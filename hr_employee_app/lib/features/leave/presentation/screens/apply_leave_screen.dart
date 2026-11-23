@@ -1113,7 +1113,8 @@ class _DayPortionSelector extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
-                for (final LeaveDayPortion portion in LeaveDayPortion.values)
+                for (final LeaveDayPortion portion
+                    in LeaveDayPortion.selectable)
                   Expanded(
                     child: _PortionSegment(
                       label: portion.label,

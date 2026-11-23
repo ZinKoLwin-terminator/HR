@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
+using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.Settings;
 using Apex.Hrms.Application.UseCases;
@@ -16,7 +17,8 @@ namespace Apex.Hrms.Application.Employees;
 /// last-active-HR-Administrator rule runs first (under the administrator lock, see <see cref="UserRules.ChangeAdministratorAsync"/>):
 /// an exit that would remove the last active administrator is refused with a Conflict and nothing changes.
 /// An employee without an account, or whose account is already inactive, changes no login, but the save still runs under the
-/// administrator lock so it cannot interleave with linking an account to the employee.
+/// administrator lock so it cannot interleave with linking an account to the employee. A scheduled shift move of the employee
+/// is deleted in the same save: it must never be applied to a former employee.
 /// </summary>
 internal sealed class ExitEmployeeHandler(
     EntityLoader<Employee> loader,
@@ -24,6 +26,7 @@ internal sealed class ExitEmployeeHandler(
     IEntityDescriptor<Employee> descriptor,
     IEnumerable<ICommandActivity<Employee, ExitEmployeeCommand>> wording,
     IRepository<Employee> employees,
+    ShiftTimeline shiftTimeline,
     ICurrentUser currentUser,
     IRepository<AppAccount> accounts,
     IRepository<AppRole> roles,
@@ -63,6 +66,8 @@ internal sealed class ExitEmployeeHandler(
         {
             return Result.Failure<EmployeeDto>(AppError.Forbidden(AdministratorOnlyMessage));
         }
+
+        await shiftTimeline.CancelPendingAsync(employee.Id, cancellationToken);
 
         var result = account is null
             ? await SaveWithoutAccountAsync(employee, command, cancellationToken)

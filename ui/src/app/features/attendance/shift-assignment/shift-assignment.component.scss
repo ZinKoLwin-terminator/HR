@@ -1,31 +1,319 @@
 :host {
   display: block;
+  /* Room for the floating selection bar so it never hides the last rows. */
+  padding-bottom: 96px;
 }
 
-.assign-bar {
+// ---- Shift cards ----------------------------------------------------------------------
+
+.cards {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 2px 2px 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.card {
+  --shift-color: var(--app-color-primary);
+
+  display: flex;
+  flex: 1 0 150px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  max-width: 240px;
+  padding: 10px 14px 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-left: 3px solid var(--shift-color);
+  border-radius: var(--app-radius-md);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  text-align: left;
+
+  &:is(button) {
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s,
+      background-color 0.15s;
+
+    &:hover:not(.is-on) {
+      background: var(--mat-sys-surface-container-low);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  // "All employees" has no shift colour: a plain card.
+  &:first-child {
+    border-left-width: 1px;
+    border-left-color: var(--app-card-border, var(--mat-sys-outline-variant));
+  }
+
+  &.is-on {
+    border-color: var(--app-color-primary);
+    box-shadow: 0 0 0 1px var(--app-color-primary);
+  }
+}
+
+.card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.card__name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card__count {
+  flex: none;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 22px;
+}
+
+.card__hint {
+  font-size: 11px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.card--none {
+  --shift-color: var(--mat-sys-outline);
+}
+
+.card--warn {
+  --shift-color: light-dark(#d97706, #fbbf24);
+
+  .card__count {
+    color: light-dark(#b45309, #fbbf24);
+  }
+}
+
+// ---- Search and filters ------------------------------------------------------------------
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.bar__search {
+  flex: 0 1 280px;
+}
+
+.bar__select {
+  width: 180px;
+}
+
+.bar__count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// ---- Table cells ----------------------------------------------------------------------------
+
+.shift-pill {
+  --shift-color: var(--app-color-primary);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-low);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.shift-pill__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--shift-color);
+}
+
+.shift-pill__name {
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.shift-pill__time {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.shift-pill--none {
+  border-style: dashed;
+  background: transparent;
+  color: light-dark(#b45309, #fbbf24);
+  font-weight: 600;
+}
+
+.updated {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: light-dark(#dcfce7, #14532d);
+  color: light-dark(#15803d, #86efac);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.since {
+  display: block;
+  font-size: 12.5px;
+}
+
+.since__next {
+  display: block;
+  // Wrap inside the cell instead of widening the column and squeezing the names.
+  max-width: 200px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+  white-space: normal;
+}
+
+.change {
+  font-weight: 700;
+}
+
+// ---- Floating selection bar ---------------------------------------------------------
+
+.assign {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
-  padding: 10px 16px;
+  margin-top: 12px;
+  padding: 12px 16px;
   border-radius: var(--app-radius-lg);
-  border: 1px dashed var(--mat-sys-outline-variant);
-  color: var(--mat-sys-on-surface-variant);
+  background: var(--app-color-primary);
+  box-shadow: 0 10px 30px rgb(15 23 42 / 30%);
+  color: #fff;
+  animation: assign-in 0.18s ease-out;
+}
 
-  &.active {
-    border-style: solid;
-    border-color: var(--mat-sys-primary);
-    background: var(--mat-sys-primary-container);
-    color: var(--mat-sys-on-primary-container);
+@keyframes assign-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 
-.assign-bar__count {
-  font: var(--mat-sys-label-large);
-  min-width: 140px;
+.assign__text {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.assign-bar__shift {
-  min-width: 260px;
+.assign__count {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.assign__summary {
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+
+.assign__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.assign__label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.assign__shift,
+.assign__date {
+  // Light field on the dark bar.
+  --mdc-outlined-text-field-container-color: #fff;
+  --mat-form-field-outlined-container-color: #fff;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.assign__shift {
+  width: 250px;
+}
+
+.assign__date {
+  width: 170px;
+}
+
+.assign__error,
+.assign__hint {
+  max-width: 260px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fecaca;
+}
+
+.assign__cancel {
+  --mat-button-outlined-label-text-color: #fff;
+  --mat-button-outlined-outline-color: rgb(255 255 255 / 50%);
+}
+
+.assign__go {
+  --mat-button-filled-container-color: #14b8a6;
+  --mat-button-filled-label-text-color: #fff;
+  --mat-button-filled-disabled-container-color: rgb(255 255 255 / 18%);
+  --mat-button-filled-disabled-label-text-color: rgb(255 255 255 / 60%);
+  font-weight: 700;
+}
+
+@media (max-width: 699.98px) {
+  .bar__search,
+  .bar__select {
+    flex: 1 1 100%;
+    width: auto;
+  }
+
+  .bar__count {
+    margin-left: 0;
+  }
+
+  .assign__field,
+  .assign__shift,
+  .assign__date,
+  .assign__cancel,
+  .assign__go {
+    flex: 1 1 100%;
+    width: auto;
+  }
 }

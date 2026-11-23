@@ -37,6 +37,12 @@ export interface LeavePolicy extends Entity {
   status: RecordStatus;
 }
 
+/** How many current employees a policy decides leave for today (`GET /api/leave-policies/usage`). */
+export interface LeavePolicyUsage {
+  leavePolicyId: number;
+  employees: number;
+}
+
 export type LeaveStatus = 'Draft' | 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled';
 
 export const LEAVE_STATUSES: readonly LeaveStatus[] = [
@@ -47,22 +53,46 @@ export const LEAVE_STATUSES: readonly LeaveStatus[] = [
   'Cancelled',
 ];
 
+/** Which half of the day a half-day leave is. */
+export type HalfDayPeriod = 'Morning' | 'Afternoon';
+
+export const HALF_DAY_PERIODS: readonly HalfDayPeriod[] = ['Morning', 'Afternoon'];
+
 export interface LeaveApplication extends Entity {
   applicationNo: string;
   employeeId: number;
   leaveTypeId: number;
-  startDate: string;
-  endDate: string;
-  /** Working days requested (0.5 for a half day). */
+  /** First day of leave; null only for a draft saved without dates (then `endDate` is null too). */
+  startDate: string | null;
+  /** Last day of leave; set exactly when `startDate` is. */
+  endDate: string | null;
+  /** Working days requested (0.5 for a half day; 0 for a draft without dates). */
   days: number;
   halfDay: boolean;
-  reason: string;
+  /** Morning or afternoon of a half day; null for a full day or a half day recorded without its half. */
+  halfDayPeriod: HalfDayPeriod | null;
+  /** Null only for a draft saved without one. */
+  reason: string | null;
   documentName: string | null;
   status: LeaveStatus;
   appliedOn: string;
   approverId: number | null;
   actionedOn: string | null;
+  /** Remarks of the decision or cancellation; null when none were given. */
   approverRemarks: string | null;
+  /**
+   * Name of whoever approved, rejected or cancelled, as it was then (the API sends it). When it is
+   * the employee's own name on a cancelled request, the employee cancelled it.
+   */
+  actionedByName?: string | null;
+}
+
+/** A leave application with its dates: every application except a draft saved without them. */
+export type DatedLeaveApplication = LeaveApplication & { startDate: string; endDate: string };
+
+/** Narrows to an application that has its dates (always true past Draft). */
+export function hasDates(a: LeaveApplication): a is DatedLeaveApplication {
+  return a.startDate !== null && a.endDate !== null;
 }
 
 // ---- Balances ---------------------------------------------------------------
@@ -114,6 +144,13 @@ export interface LeaveCalendarEntry {
   color: string;
   status: 'Approved' | 'Submitted';
   halfDay: boolean;
+  /** First day of the whole leave (may be before the days shown). */
+  startDate: string;
+  /** Last day of the whole leave (may be after the days shown). */
+  endDate: string;
+  /** Which half of the day, for a half day whose part is known. */
+  halfDayPeriod: HalfDayPeriod | null;
+  departmentName: string | null;
 }
 
 export interface LeaveCalendarDay {

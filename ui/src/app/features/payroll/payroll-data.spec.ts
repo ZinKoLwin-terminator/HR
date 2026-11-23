@@ -13,6 +13,7 @@ import {
   SalaryAssignmentDataService,
   SalaryComponentDataService,
   SalaryStructureDataService,
+  SalaryStructureSummaryDataService,
 } from '../../core/services/data/payroll-data.services';
 import { DashboardDataService } from '../../core/services/data/dashboard-data.service';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
@@ -126,6 +127,53 @@ describe('payroll data', () => {
       const inUse = await expectError(firstValueFrom(structures.delete(1)), 'Conflict');
       expect(inUse.message).toContain('salary assignment(s)');
     });
+
+    it('summarises who is on each structure today and stamps every save', async () => {
+      const summary = TestBed.inject(SalaryStructureSummaryDataService);
+      const employees = await firstValueFrom(TestBed.inject(EmployeeDataService).getAll());
+      const all = await firstValueFrom(assignments.getAll());
+      // The rule of the API: the latest assignment effective today, for employees who have not left.
+      const expected = new Map<number, number[]>();
+      for (const employee of employees.filter((e) => !e.exitDate || e.exitDate >= today)) {
+        const current = all
+          .filter((a) => a.employeeId === employee.id && a.effectiveFrom <= today)
+          .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+        if (current) {
+          expected.set(current.structureId, [
+            ...(expected.get(current.structureId) ?? []),
+            employee.id,
+          ]);
+        }
+      }
+
+      const rows = await firstValueFrom(summary.getSummary());
+      const list = await firstValueFrom(structures.getAll());
+      expect(rows.map((r) => r.structureId)).toEqual(list.map((s) => s.id).sort((a, b) => a - b));
+      for (const row of rows) {
+        const ids = (expected.get(row.structureId) ?? []).sort((a, b) => a - b);
+        expect(row.employeeCount).toBe(ids.length);
+        expect(row.employeeIds).toEqual(ids.slice(0, 5));
+      }
+      expect(rows.some((r) => r.employeeCount > 5)).toBe(true);
+
+      const before = Date.now();
+      const created = await firstValueFrom(
+        structures.create({
+          code: 'SALES',
+          name: 'Sales',
+          description: '',
+          componentIds: [1],
+          status: 'Active',
+        }),
+      );
+      expect(Date.parse(created.modifiedAt!)).toBeGreaterThanOrEqual(before);
+      const fresh = (await firstValueFrom(summary.getSummary())).find(
+        (r) => r.structureId === created.id,
+      )!;
+      expect(fresh.employeeCount).toBe(0);
+      expect(fresh.employeeIds).toEqual([]);
+      expect(fresh.modifiedBy).toBeTruthy();
+    });
   });
 
   describe('salary assignments', () => {
@@ -192,6 +240,81 @@ describe('payroll data', () => {
       expect(after.net).toBeCloseTo(after.gross - after.deductions, 2);
       expect(after.assumptions.join(' ')).toMatch(/Staff structure/);
       expect(after.assumptions.join(' ')).toMatch(/not real tax/i);
+    });
+
+    it('previews a revision against the salary in force before it, saving nothing', async () => {
+      const count = (await firstValueFrom(assignments.getAll())).length;
+      const mine = (await firstValueFrom(assignments.getAll()))
+        .filter((a) => a.employeeId === 15)
+        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
+      const date = addDays(mine[0].effectiveFrom, 1);
+      const basic = mine[0].basicSalary + 100_000;
+
+      const preview = await firstValueFrom(
+        assignments.preview({
+          employeeId: 15,
+          structureId: 1,
+          basicSalary: basic,
+          effectiveFrom: date,
+        }),
+      );
+
+      expect(preview.previous?.id).toBe(mine[0].id);
+      expect(preview.previousEndsOn).toBe(mine[0].effectiveFrom);
+      expect(preview.changePercent).toBeCloseTo(
+        ((basic - mine[0].basicSalary) / mine[0].basicSalary) * 100,
+        1,
+      );
+      expect(preview.gradeCode).toBe('G3');
+      expect(preview.basic).toBe(basic);
+      expect(preview.net).toBeCloseTo(preview.gross - preview.totalDeductions, 2);
+      expect(preview.issues).toEqual([]);
+      expect((await firstValueFrom(assignments.getAll())).length).toBe(count);
+    });
+
+    it('lists every broken rule in the preview, and editing a row leaves it out', async () => {
+      const first = (await firstValueFrom(assignments.getAll()))
+        .filter((a) => a.employeeId === 15)
+        .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))[0];
+
+      const broken = await firstValueFrom(
+        assignments.preview({
+          employeeId: 15,
+          structureId: 1,
+          basicSalary: 5_000_000,
+          effectiveFrom: first.effectiveFrom,
+        }),
+      );
+      expect(broken.inBand).toBe(false);
+      expect(broken.bandPosition).toBe(100);
+      expect(broken.issues.map((i) => i.field)).toEqual(['basicSalary', 'effectiveFrom']);
+      expect(broken.issues[0].message).toMatch(/G3 band/);
+
+      const edit = await firstValueFrom(
+        assignments.preview({
+          employeeId: 15,
+          structureId: 1,
+          basicSalary: first.basicSalary,
+          effectiveFrom: first.effectiveFrom,
+          assignmentId: first.id,
+        }),
+      );
+      expect(edit.previous).toBeNull();
+      expect(edit.changePercent).toBeNull();
+      expect(edit.nextEffectiveFrom).not.toBeNull();
+      expect(edit.issues).toEqual([]);
+
+      await expectError(
+        firstValueFrom(
+          assignments.preview({
+            employeeId: 999,
+            structureId: 1,
+            basicSalary: 1,
+            effectiveFrom: today,
+          }),
+        ),
+        'NotFound',
+      );
     });
   });
 
@@ -393,6 +516,7 @@ describe('payroll data', () => {
           endDate: end,
           days: 0,
           halfDay: false,
+          halfDayPeriod: null,
           reason: 'Personal',
           documentName: null,
           status: 'Draft',

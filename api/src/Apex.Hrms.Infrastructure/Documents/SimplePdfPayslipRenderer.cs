@@ -1,0 +1,220 @@
+using System.Globalization;
+using System.Text;
+using Apex.Hrms.Application.Payroll.Payslips;
+
+namespace Apex.Hrms.Infrastructure.Documents;
+
+/// <summary>
+/// Writes a payslip as a one-page A4 PDF with the standard Helvetica fonts, without a PDF library. Text outside Latin-1 (for
+/// example Myanmar script) cannot be drawn by the standard fonts and is shown as "?". Nothing is stored: the bytes go to the
+/// caller only. The page says the figures are a demonstration, as every payslip of this HRMS does. Used by the HRMS API
+/// (payroll downloads) and the mobile API (the employee's own payslip).
+/// </summary>
+public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
+{
+    private const int PageWidth = 595;
+    private const int PageHeight = 842;
+    private const int Left = 50;
+    private const int Right = PageWidth - 50;
+    private const int Middle = PageWidth / 2;
+    private const int LineHeight = 16;
+
+    private static readonly Encoding Latin1 = Encoding.Latin1;
+
+    public byte[] RenderPdf(PayslipDocumentModel payslip)
+    {
+        ArgumentNullException.ThrowIfNull(payslip);
+        var page = new PageWriter();
+        var y = PageHeight - 50;
+
+        page.Text(Left, y, 9, bold: false, "SAMPLE PAYSLIP - demonstration figures, not real tax or statutory calculations.");
+        y -= 26;
+
+        page.Text(Left, y, 16, bold: true, payslip.CompanyName.Length > 0 ? payslip.CompanyName : "Payslip");
+        page.TextRight(Right, y, 9, bold: true, "PAYSLIP");
+        y -= 16;
+        if (!string.IsNullOrWhiteSpace(payslip.CompanyAddress))
+        {
+            page.Text(Left, y, 9, bold: false, payslip.CompanyAddress);
+        }
+
+        page.TextRight(Right, y - 2, 14, bold: true, payslip.PeriodLabel);
+        y -= 18;
+        page.TextRight(
+            Right,
+            y,
+            9,
+            bold: false,
+            $"Pay date {payslip.PayDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  No. {payslip.PayslipNumber}");
+        y -= 10;
+        page.Line(Left, y, Right, y, 1.2);
+        y -= 20;
+
+        var details = new[]
+        {
+            ("Employee", payslip.EmployeeName),
+            ("Employee code", payslip.EmployeeCode),
+            ("Department", payslip.DepartmentName),
+            ("Position", payslip.PositionTitle),
+            ("Salary structure", string.IsNullOrWhiteSpace(payslip.SalaryStructureName) ? "-" : payslip.SalaryStructureName),
+            ("Bank account", $"{payslip.BankName} {payslip.AccountMasked}".Trim()),
+        };
+        for (var index = 0; index < details.Length; index += 2)
+        {
+            Detail(page, Left, y, details[index]);
+            Detail(page, Middle, y, details[index + 1]);
+            y -= 26;
+        }
+
+        page.Text(
+            Left,
+            y,
+            9,
+            bold: false,
+            $"Days paid {payslip.PaidDays} / {payslip.PeriodDays}    Unpaid leave {payslip.UnpaidLeaveDays.ToString("0.#", CultureInfo.InvariantCulture)} day(s)    Currency {payslip.CurrencyCode}");
+        y -= 22;
+
+        y = Section(page, y, "EARNINGS", payslip.Earnings, "Gross pay", payslip.GrossEarnings, minus: false);
+        y -= 8;
+        y = Section(page, y, "DEDUCTIONS", payslip.Deductions, "Total deductions", payslip.TotalDeductions, minus: true);
+        y -= 10;
+        page.Line(Left, y + 12, Right, y + 12, 1.2);
+        page.Text(Left, y - 4, 13, bold: true, "Net pay");
+        page.TextRight(Right, y - 4, 13, bold: true, $"{payslip.CurrencyCode} {Amount(payslip.NetPay)}");
+
+        page.Text(Left, 50, 8, bold: false, payslip.Footer);
+        return page.ToPdf();
+    }
+
+    private static void Detail(PageWriter page, int x, int y, (string Label, string Value) detail)
+    {
+        page.Text(x, y, 8, bold: false, detail.Label.ToUpperInvariant());
+        page.Text(x, y - 11, 10, bold: true, detail.Value);
+    }
+
+    private static int Section(PageWriter page, int y, string title, IReadOnlyList<PayslipDocumentLine> lines, string totalLabel, decimal total, bool minus)
+    {
+        page.Text(Left, y, 10, bold: true, title);
+        y -= 5;
+        page.Line(Left, y, Right, y, 0.6);
+        y -= 14;
+        foreach (var line in lines)
+        {
+            page.Text(Left, y, 10, bold: false, line.Label);
+            page.TextRight(Right, y, 10, bold: false, (minus ? "- " : string.Empty) + Amount(line.Amount));
+            if (!string.IsNullOrWhiteSpace(line.Basis))
+            {
+                y -= 11;
+                page.Text(Left, y, 8, bold: false, line.Basis);
+            }
+
+            y -= LineHeight;
+        }
+
+        if (lines.Count == 0)
+        {
+            page.Text(Left, y, 10, bold: false, "None");
+            y -= LineHeight;
+        }
+
+        page.Text(Left, y, 10, bold: true, totalLabel);
+        page.TextRight(Right, y, 10, bold: true, (minus ? "- " : string.Empty) + Amount(total));
+        return y - LineHeight;
+    }
+
+    /// <summary>Whole units when there is no fraction, else two decimals, as on the payslip screen.</summary>
+    private static string Amount(decimal amount) =>
+        amount.ToString(amount == decimal.Truncate(amount) ? "#,##0" : "#,##0.00", CultureInfo.InvariantCulture);
+
+    /// <summary>Builds the content stream of the page and the file around it.</summary>
+    private sealed class PageWriter
+    {
+        private readonly StringBuilder content = new();
+
+        public void Text(int x, int y, int size, bool bold, string text) =>
+            content.Append(CultureInfo.InvariantCulture, $"BT /{(bold ? "F2" : "F1")} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n");
+
+        /// <summary>Right-aligned text; the width is an estimate from the average Helvetica glyph width.</summary>
+        public void TextRight(int right, int y, int size, bool bold, string text)
+        {
+            var width = (int)Math.Ceiling(text.Length * size * (bold ? 0.58 : 0.53));
+            Text(Math.Max(Left, right - width), y, size, bold, text);
+        }
+
+        public void Line(int x1, int y1, int x2, int y2, double width) =>
+            content.Append(CultureInfo.InvariantCulture, $"{width} w {x1} {y1} m {x2} {y2} l S\n");
+
+        public byte[] ToPdf()
+        {
+            var stream = Latin1.GetBytes(content.ToString());
+            byte[] contents = [.. Ascii(FormattableString.Invariant($"<< /Length {stream.Length} >>\nstream\n")), .. stream, .. Ascii("\nendstream")];
+            var objects = new List<byte[]>
+            {
+                Ascii("<< /Type /Catalog /Pages 2 0 R >>"),
+                Ascii("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+                Ascii(FormattableString.Invariant($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>")),
+                contents,
+                Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+                Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
+            };
+
+            using var output = new MemoryStream();
+            Write(output, "%PDF-1.4\n");
+            var offsets = new List<long>();
+            for (var index = 0; index < objects.Count; index++)
+            {
+                offsets.Add(output.Position);
+                Write(output, FormattableString.Invariant($"{index + 1} 0 obj\n"));
+                output.Write(objects[index]);
+                Write(output, "\nendobj\n");
+            }
+
+            var xref = output.Position;
+            Write(output, FormattableString.Invariant($"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n"));
+            foreach (var offset in offsets)
+            {
+                Write(output, FormattableString.Invariant($"{offset:D10} 00000 n \n"));
+            }
+
+            Write(output, FormattableString.Invariant($"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
+            return output.ToArray();
+        }
+
+        /// <summary>A PDF string literal: backslash and parentheses escaped, anything the font cannot show replaced by "?".</summary>
+        private static string Escape(string text)
+        {
+            var builder = new StringBuilder(text.Length);
+            foreach (var character in text)
+            {
+                switch (character)
+                {
+                    case '\\' or '(' or ')':
+                        builder.Append('\\').Append(character);
+                        break;
+                    case < ' ':
+                        builder.Append(' ');
+                        break;
+                    case '•':
+                        // The bullets of a masked bank account.
+                        builder.Append('*');
+                        break;
+                    case '×':
+                        builder.Append('x');
+                        break;
+                    case > 'ÿ':
+                        builder.Append('?');
+                        break;
+                    default:
+                        builder.Append(character);
+                        break;
+                }
+            }
+
+            return builder.ToString();
+        }
+
+        private static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
+
+        private static void Write(Stream output, string text) => output.Write(Encoding.ASCII.GetBytes(text));
+    }
+}

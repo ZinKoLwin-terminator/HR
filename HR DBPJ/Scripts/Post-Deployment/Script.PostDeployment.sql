@@ -1,5 +1,7 @@
--- Reference data only (idempotent). Never put sample HR data here: no employees, no users.
--- Nothing below deletes rows; removing a module, action or role is a deliberate, reviewed migration.
+-- Reference data (idempotent), plus one one-off, idempotent data backfill derived from rows already in
+-- the database (the shift assignment timeline, at the end). Never put sample HR data here: no
+-- employees, no users. Nothing below deletes rows; removing a module, action or role is a deliberate,
+-- reviewed migration.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -225,6 +227,64 @@ BEGIN
         (N'OTHER',            N'Other',                          N'Anything that does not fit another category.',                             1, 30, 10);
 END;
 
+-- ---- Shift assignment timeline (one-off data backfill) --------------------------------------------
+-- Gives each employee who has a shift but no att.EmployeeShiftAssignment row one applied row, so the
+-- shift-assignment screen can show "Since". Idempotent: an employee with any row is skipped, so a later
+-- deployment adds nothing and never touches rows the API wrote. Nothing is invented: the dates come from
+-- hr.Employee and its temporal history.
+-- Start date: the business date of the last change of hr.Employee.ShiftId (the latest version whose
+-- ShiftId differs from the version before it), else the joining date; never before the joining date.
+-- Exception: a future joiner starts today, as the API's Employee.Create does (min(JoiningDate, today)),
+-- because the API treats every applied row as dated today or earlier.
+-- Business dates use 'Myanmar Standard Time', the Windows name of the API's Business:TimeZone default
+-- Asia/Yangon (BusinessTimeZone.cs in the API). Change both together if that setting changes.
+DECLARE @BusinessToday date = CAST((SYSUTCDATETIME() AT TIME ZONE 'UTC') AT TIME ZONE 'Myanmar Standard Time' AS date);
+
+WITH [EmployeeVersion] AS
+(
+    -- Period columns are always UTC. ValidToUtc breaks ties: several updates in one transaction share a
+    -- ValidFromUtc, and their zero-length versions come before the one that lasts.
+    SELECT e.[Id] AS [EmployeeId],
+           e.[ShiftId],
+           e.[ValidFromUtc],
+           ROW_NUMBER() OVER (PARTITION BY e.[Id] ORDER BY e.[ValidFromUtc], e.[ValidToUtc]) AS [VersionNo],
+           LAG(e.[ShiftId]) OVER (PARTITION BY e.[Id] ORDER BY e.[ValidFromUtc], e.[ValidToUtc]) AS [PreviousShiftId]
+    FROM [hr].[Employee] FOR SYSTEM_TIME ALL AS e
+),
+[LastShiftChange] AS
+(
+    -- The first version is the employee's creation, not a change (and LAG gives NULL there).
+    SELECT v.[EmployeeId],
+           CAST((MAX(v.[ValidFromUtc]) AT TIME ZONE 'UTC') AT TIME ZONE 'Myanmar Standard Time' AS date) AS [ChangedOn]
+    FROM [EmployeeVersion] AS v
+    WHERE v.[VersionNo] > 1
+      AND (v.[ShiftId] <> v.[PreviousShiftId]
+           OR (v.[ShiftId] IS NULL AND v.[PreviousShiftId] IS NOT NULL)
+           OR (v.[ShiftId] IS NOT NULL AND v.[PreviousShiftId] IS NULL))
+    GROUP BY v.[EmployeeId]
+),
+[ShiftStart] AS
+(
+    -- CASE, not GREATEST/LEAST: those need SQL Server 2022 and the project targets 2019.
+    -- No change found (c.[ChangedOn] IS NULL) falls through to the joining date.
+    SELECT e.[Id] AS [EmployeeId],
+           e.[ShiftId],
+           CASE
+               WHEN c.[ChangedOn] > e.[JoiningDate] THEN c.[ChangedOn]
+               WHEN e.[JoiningDate] > @BusinessToday THEN @BusinessToday
+               ELSE e.[JoiningDate]
+           END AS [EffectiveFrom]
+    FROM [hr].[Employee] AS e
+    LEFT JOIN [LastShiftChange] AS c ON c.[EmployeeId] = e.[Id]
+    WHERE e.[ShiftId] IS NOT NULL
+)
+INSERT INTO [att].[EmployeeShiftAssignment] ([EmployeeId], [ShiftId], [EffectiveFrom], [AppliedOn])
+SELECT s.[EmployeeId], s.[ShiftId], s.[EffectiveFrom], s.[EffectiveFrom]
+FROM [ShiftStart] AS s
+-- UPDLOCK, HOLDLOCK: a running API cannot add a first row for the same employee in between.
+WHERE NOT EXISTS (SELECT 1 FROM [att].[EmployeeShiftAssignment] AS a WITH (UPDLOCK, HOLDLOCK)
+                  WHERE a.[EmployeeId] = s.[EmployeeId]);
+
 COMMIT TRANSACTION;
 
-PRINT 'Post-deployment: reference data is up to date.';
+PRINT 'Post-deployment: reference data and the shift assignment backfill are up to date.';

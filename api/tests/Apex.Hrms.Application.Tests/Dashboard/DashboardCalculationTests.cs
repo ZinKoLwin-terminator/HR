@@ -259,7 +259,7 @@ public sealed class DashboardCalculationTests
     public void Attendance_figures_map_the_overview_day_and_trend()
     {
         var day = DashboardCalculations.Attendance(new AttendanceDaySummaryDto(Today, 20, 12, 3, 1, 2, 2, 80.0m));
-        var trend = DashboardCalculations.AttendanceTrend([new AttendanceTrendDayDto(Today, 12, 3, 2, 2)]);
+        var trend = DashboardCalculations.AttendanceTrend([new AttendanceTrendDayDto(Today.AddDays(-1), 0, 0, 0, 0, 0, 0), new AttendanceTrendDayDto(Today, 18, 11, 3, 1, 2, 2)]);
 
         Assert.Equal(new TodayAttendanceSummaryDto(Today, 20, 12, 3, 2, 2, 1, 80.0m), day);
         Assert.Equal(new AttendanceTrendPointDto(Today, 12, 3, 2, 2), Assert.Single(trend));
@@ -267,8 +267,8 @@ public sealed class DashboardCalculationTests
 
     // ---- Upcoming events ----
 
-    private static Holiday HolidayOn(DateOnly date, string name = "Thadingyut", string type = "Public") =>
-        Holiday.Create(new HolidayDetails(date, name, type)).Value;
+    private static Holiday HolidayOn(DateOnly date, string name = "Thadingyut", string type = "Public", int? companyId = null) =>
+        Holiday.Create(new HolidayDetails(date, name, type, companyId)).Value;
 
     private static IReadOnlyList<UpcomingEventDto> Events(
         IReadOnlyList<Holiday>? holidays = null,
@@ -293,6 +293,17 @@ public sealed class DashboardCalculationTests
                 new UpcomingEventDto(D(2026, 11, 25), "Noel Pryce", "Probation review due", "Probation"),
             ],
             events);
+    }
+
+    [Fact]
+    public void Company_holidays_of_several_companies_on_one_date_are_each_an_event()
+    {
+        var events = Events(
+            [HolidayOn(D(2026, 11, 13), "Founders Day", "Company", 1), HolidayOn(D(2026, 11, 13), "Staff Day", "Company", 2)],
+            employees: []);
+
+        Assert.Equal(["Founders Day", "Staff Day"], events.Select(e => e.Title));
+        Assert.All(events, e => Assert.Equal("Company holiday", e.Subtitle));
     }
 
     [Fact]
@@ -393,5 +404,59 @@ public sealed class DashboardCalculationTests
         var next = DashboardCalculations.NextOccurrence(D(1996, 2, 29), D(2028, 1, 10));
 
         Assert.Equal(D(2028, 2, 29), next);
+    }
+
+    // ---- Needs your attention ----
+
+    [Fact]
+    public void Pending_leave_names_the_department_and_counts_other_people_of_it_off_on_those_days()
+    {
+        var pending = Leave(10, 1, D(2026, 11, 16), D(2026, 11, 18));
+        LeaveApplication[] other =
+        [
+            pending,
+            Leave(11, 2, D(2026, 11, 18), approved: true), // same department, overlaps
+            Leave(12, 2, D(2026, 11, 17)), // same person again: counted once
+            Leave(13, 3, D(2026, 11, 16)), // other department
+            Leave(14, 2, D(2026, 11, 19), approved: true), // after the pending leave
+        ];
+
+        var item = DashboardCalculations.PendingLeaves([pending], EmployeeNames, LeaveTypeNames, Employees, DepartmentNames, other).Single();
+
+        Assert.Equal("Engineering", item.Department);
+        Assert.Equal(1, item.OthersOffInDepartment);
+    }
+
+    [Fact]
+    public void Probation_reviews_list_probation_ends_within_30_days_including_overdue_ones()
+    {
+        EmployeeFigureRow[] rows =
+        [
+            .. Employees,
+            Row(7, 1, EmploymentStatus.Probation, D(2026, 6, 1), probationEnd: D(2026, 11, 1), first: "Ada", last: "Overdue"),
+            Row(8, 1, EmploymentStatus.Probation, D(2026, 10, 1), probationEnd: D(2027, 1, 1), first: "Ben", last: "Later"),
+        ];
+
+        var reviews = DashboardCalculations.ProbationReviews(rows, Today);
+
+        Assert.Equal([(7, D(2026, 11, 1)), (2, D(2026, 11, 25))], reviews.Select(r => (r.EmployeeId, r.Date)));
+    }
+
+    [Fact]
+    public void Employees_without_salary_counts_current_employees_with_no_assignment_in_force()
+    {
+        Assert.Equal(2, DashboardCalculations.EmployeesWithoutSalary(Employees, new HashSet<int> { 1, 2, 4 }));
+    }
+
+    [Fact]
+    public void Recruitment_keeps_the_three_busiest_openings_and_five_earliest_interviews()
+    {
+        OpenPositionDto[] openings = [new(1, "A", "X", 1), new(2, "B", "X", 5), new(3, "C", "X", 3), new(4, "D", "X", 4)];
+        InterviewSlotDto[] slots = [.. Enumerable.Range(1, 6).Select(i => new InterviewSlotDto(i, $"C{i}", "Job", Today.AddDays(6 - i), new TimeOnly(10, 0)))];
+
+        var summary = DashboardCalculations.Recruitment(new RecruitmentRows(4, 4, new Dictionary<string, int>(), 6, openings, slots));
+
+        Assert.Equal([2, 4, 3], summary.TopOpenings!.Select(o => o.Id));
+        Assert.Equal([6, 5, 4, 3, 2], summary.InterviewsThisWeek!.Select(i => i.Id));
     }
 }

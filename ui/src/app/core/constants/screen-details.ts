@@ -176,12 +176,12 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
 
   '/attendance/overview': [
     b(
-      'Today’s status at a glance: present, late, on leave and absent, with a department breakdown chart.',
-      'ယနေ့အခြေအနေ အကျဉ်းချုပ် — ရောက်သူ၊ နောက်ကျသူ၊ ခွင့်ယူသူ၊ ပျက်ကွက်သူနှင့် ဌာနအလိုက် Chart။',
+      'Any day at a glance: scheduled, checked in, late, absent, on leave and half day, the attendance rate (checked in ÷ scheduled people not on leave), a department breakdown and the last 14 days.',
+      'မည်သည့်နေ့မဆို အကျဉ်းချုပ် — အလုပ်ဆင်းရမည့်သူ၊ ရောက်သူ၊ နောက်ကျသူ၊ ပျက်ကွက်သူ၊ ခွင့်ယူသူ၊ နေ့တစ်ဝက်၊ Attendance rate (ခွင့်မယူသူထဲမှ ရောက်သူ %)၊ ဌာနအလိုက်နှင့် နောက်ဆုံး ၁၄ ရက်။',
     ),
     b(
-      'On a weekend or holiday it shows the last working day instead.',
-      'စနေ၊ တနင်္ဂနွေ သို့ အားလပ်ရက်ဖြစ်လျှင် နောက်ဆုံးအလုပ်လုပ်သည့်နေ့ကို ပြသည်။',
+      'On a day nobody was scheduled (weekend or holiday) a banner says so and offers the latest earlier working day. Select a bar of the 14-day chart to open that day.',
+      'မည်သူမျှ အလုပ်ဆင်းရန်မရှိသည့်နေ့ (စနေ၊ တနင်္ဂနွေ သို့ အားလပ်ရက်) တွင် သတိပေးချက်ပြပြီး နောက်ဆုံးအလုပ်လုပ်သည့်နေ့သို့ သွားနိုင်သည်။ ၁၄ ရက် Chart ၏ Bar ကိုရွေး၍ ထိုနေ့ကို ဖွင့်နိုင်သည်။',
     ),
   ],
   '/attendance/check-in': [
@@ -234,12 +234,12 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/attendance/holidays': [
     b(
-      'Add, edit or delete public and company holidays. There can be one holiday per date.',
-      'အများပြည်သူနှင့် ကုမ္ပဏီအားလပ်ရက်များကို ထည့်၊ ပြင်၊ ဖျက်နိုင်သည် — တစ်ရက်လျှင် အားလပ်ရက်တစ်ခုသာ ရှိနိုင်သည်။',
+      'Add, edit or delete public and company holidays. A company holiday is for all companies or one company. A date holds one holiday for all companies, or one per company.',
+      'အများပြည်သူနှင့် ကုမ္ပဏီအားလပ်ရက်များကို ထည့်၊ ပြင်၊ ဖျက်နိုင်သည်။ ကုမ္ပဏီအားလပ်ရက်ကို ကုမ္ပဏီအားလုံး သို့မဟုတ် ကုမ္ပဏီတစ်ခုအတွက် သတ်မှတ်နိုင်သည်။ တစ်ရက်တွင် ကုမ္ပဏီအားလုံးအတွက် အားလပ်ရက်တစ်ခု သို့မဟုတ် ကုမ္ပဏီတစ်ခုလျှင် တစ်ခု ရှိနိုင်သည်။',
     ),
     b(
-      'Holidays affect leave day counts and working days: they are not counted as leave days, and payroll excludes them from working days. Punches on a holiday count as Present.',
-      'အားလပ်ရက်များသည် ခွင့်ရက်ရေနှင့် အလုပ်ရက်ရေကို သက်ရောက်သည် — ခွင့်ရက်အဖြစ် မရေတွက်ပါ၊ လစာတွက်ချက်ရာတွင်လည်း အလုပ်ရက်မှ နုတ်သည်။ အားလပ်ရက်တွင် Punch လုပ်လျှင် Present ဟု သတ်မှတ်သည်။',
+      "Holidays affect leave day counts and working days of the employees they apply to (a company holiday only to that company's staff): they are not counted as leave days, and payroll excludes them from working days. Punches on a holiday count as Present.",
+      'အားလပ်ရက်များသည် သက်ဆိုင်သော ဝန်ထမ်းများ၏ ခွင့်ရက်ရေနှင့် အလုပ်ရက်ရေကို သက်ရောက်သည် (ကုမ္ပဏီအားလပ်ရက်သည် ထိုကုမ္ပဏီဝန်ထမ်းများကိုသာ) — ခွင့်ရက်အဖြစ် မရေတွက်ပါ၊ လစာတွက်ချက်ရာတွင်လည်း အလုပ်ရက်မှ နုတ်သည်။ အားလပ်ရက်တွင် Punch လုပ်လျှင် Present ဟု သတ်မှတ်သည်။',
     ),
   ],
   '/attendance/shift-assignment': [
@@ -248,8 +248,16 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ဝန်ထမ်းများကို Shift ခွဲပေးသည် (တစ်ဦးချင်း သို့ အစုလိုက်)။',
     ),
     b(
-      'A change applies to future punches; existing records keep their old shift.',
-      'ပြောင်းလဲမှုသည် အနာဂတ် Punch များအတွက်သာ — ရှိပြီးသားမှတ်တမ်းများသည် Shift အဟောင်းအတိုင်းကျန်သည်။',
+      'Choose when the new shift starts. Today applies at once; a later date (up to a year ahead) schedules the move: the Since column then shows “Moves to … on …”, and the shift changes when that day begins. A new assignment replaces a scheduled move; an employee who leaves keeps their shift and the scheduled move is cancelled.',
+      'Shift အသစ် စမည့်ရက်ကို ရွေးပါ။ ယနေ့ဆိုလျှင် ချက်ချင်းသက်ရောက်သည်။ နောက်ရက် (တစ်နှစ်အတွင်း) ဆိုလျှင် Since ကော်လံတွင် “Moves to … on …” ဟုပြပြီး ထိုရက်စတွင် ပြောင်းသည်။ ခွဲပေးမှုအသစ်က စီစဉ်ထားသော ပြောင်းရွှေ့မှုကို အစားထိုးသည်။ နုတ်ထွက်သွားသော ဝန်ထမ်းသည် လက်ရှိ Shift အတိုင်းကျန်ပြီး စီစဉ်ထားသော ပြောင်းရွှေ့မှုကို ပယ်ဖျက်သည်။',
+    ),
+    b(
+      'A change applies to punches from its start date; existing records keep their old shift.',
+      'ပြောင်းလဲမှုသည် စမည့်ရက်မှစ၍ Punch များအတွက်သာ — ရှိပြီးသားမှတ်တမ်းများသည် Shift အဟောင်းအတိုင်းကျန်သည်။',
+    ),
+    b(
+      'The “No shift yet” card lists employees without a shift. Employees already on the chosen shift (or already moving to it on that date) are skipped.',
+      '“No shift yet” ကတ်သည် Shift မရှိသေးသော ဝန်ထမ်းများကို ပြသည်။ ရွေးထားသော Shift ပေါ်ရှိပြီးသူ (သို့ ထိုရက်တွင် ပြောင်းရန်စီစဉ်ပြီးသူ) များကို ကျော်သည်။',
     ),
     b(
       'Export every employee with the current shift to Excel, or import a file with Employee Code and Shift Code to assign shifts in bulk (Data Exchange → Import).',
@@ -272,6 +280,14 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပြီး ခွင့်ပြု/ပယ်ချသည် (၁၅ မိနစ်–၁၂ နာရီ၊ အနာဂတ်မရ)။',
     ),
     b(
+      'Opens on Pending. Approve or reject from the row; an approval can be undone from the toast for a few seconds. Rejecting needs remarks, shown to the employee.',
+      'Pending ကို အရင်ပြသည်။ Row မှာပဲ ခွင့်ပြု/ပယ်ချနိုင်ပြီး ခွင့်ပြုပြီးနောက် toast ထဲက Undo ဖြင့် စက္ကန့်အနည်းငယ်အတွင်း ပြန်ဖျက်နိုင်သည်။ ပယ်ချရန် Remarks လိုသည် (ဝန်ထမ်းမြင်ရသည်)။',
+    ),
+    b(
+      'Each request shows its effect: a missing check-in or check-out filled, a late mark removed (from the shift start plus grace), the change in time at work, or a half day.',
+      'Request တစ်ခုချင်းစီ၏ အကျိုးသက်ရောက်မှုကို ပြသည်: ပျောက်နေသော Check-in/Check-out ဖြည့်ခြင်း၊ Late ဖယ်ခြင်း (Shift စချိန် + Grace မှ)၊ အလုပ်ချိန် အပြောင်းအလဲ သို့ Half day။',
+    ),
+    b(
       'Only approved requests are paid in Payroll, at 1.5× the hourly rate. One request per employee per date.',
       'ခွင့်ပြုပြီးတောင်းခံမှုများကိုသာ Payroll တွင် နာရီစားနှုန်း ၁.၅ ဆဖြင့် ပေးသည်။ ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် တစ်ခုသာ။',
     ),
@@ -288,6 +304,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'One Pending request per employee per date. When approved, the record is recalculated and marked Manual.',
       'ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် Pending တစ်ခုသာ။ ခွင့်ပြုလျှင် မှတ်တမ်းကို ပြန်တွက်ပြီး Manual အဖြစ်မှတ်သည်။',
+    ),
+    b(
+      'Opens on Pending. Approve or reject from the row; an approval can be undone from the toast for a few seconds. Rejecting needs remarks, shown to the employee.',
+      'Pending ကို အရင်ပြသည်။ Row မှာပဲ ခွင့်ပြု/ပယ်ချနိုင်ပြီး ခွင့်ပြုပြီးနောက် toast ထဲက Undo ဖြင့် စက္ကန့်အနည်းငယ်အတွင်း ပြန်ဖျက်နိုင်သည်။ ပယ်ချရန် Remarks လိုသည် (ဝန်ထမ်းမြင်ရသည်)။',
     ),
   ],
 
@@ -608,6 +628,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Value must be above 0 and a percentage cannot exceed 100. A component used by a structure cannot be deleted.',
       'တန်ဖိုး ၀ ထက်ကြီးရမည်၊ % သည် ၁၀၀ မကျော်ရ။ Structure တွင်သုံးထားသော Component ကို ဖျက်၍မရ။',
     ),
+    b(
+      '“Try it on a salary” works every component out on a sample basic salary and shows the gross, deductions and net. % of gross is for deductions; gross is basic plus active earnings. Inactive components are shown faded and skipped in payroll.',
+      '“Try it on a salary” တွင် နမူနာ Basic လစာတစ်ခုအပေါ် Component တစ်ခုချင်း ငွေပမာဏနှင့် Gross / Deductions / Net ကို ပြသည်။ Gross ၏ % သည် နုတ်ငွေအတွက်သာ (Gross = Basic + Active ဝင်ငွေများ)။ Inactive Component ကို မှိန်ပြပြီး Payroll တွင် ထည့်မတွက်။',
+    ),
   ],
   '/payroll/salary-structures': [
     b(
@@ -623,6 +647,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'Give each employee a basic salary and a structure from an effective date. A raise is a new row; old rows stay as history.',
       'ဝန်ထမ်းတစ်ဦးစီအား Effective Date မှစ၍ Basic လစာနှင့် Structure ပေးသည်။ လစာတိုးလျှင် အတန်းအသစ်ထည့်ပြီး အဟောင်းများ မှတ်တမ်းအဖြစ်ကျန်သည်။',
+    ),
+    b(
+      'Current shows one row per employee; Scheduled shows rows that start later; All history shows every row. Open a row for its band, pay and history. Edit this row fixes a mistake; Revise salary adds a new dated row. The reason (Starting salary, Annual revision, Promotion, Correction) is kept at the start of the remarks.',
+      'Current တွင် ဝန်ထမ်းတစ်ဦး တစ်ကြောင်းသာ ပြသည်၊ Scheduled တွင် နောက်မှ စမည့် အတန်းများ၊ All history တွင် အတန်းအားလုံး ပြသည်။ အတန်းကိုဖွင့်လျှင် Band၊ လစာနှင့် မှတ်တမ်းကို မြင်ရသည်။ Edit this row သည် အမှားပြင်ရန်၊ Revise salary သည် ရက်အသစ်ဖြင့် အတန်းအသစ်ထည့်ရန် ဖြစ်သည်။ အကြောင်းရင်း (Starting salary၊ Annual revision၊ Promotion၊ Correction) ကို Remarks ၏ အစတွင် သိမ်းသည်။',
     ),
     b(
       'Basic must be inside the job grade’s band and the date cannot be before joining. Employees with no salary are skipped in payroll with a warning.',

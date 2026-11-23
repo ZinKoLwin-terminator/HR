@@ -1,0 +1,76 @@
+<header class="head">
+  <app-avatar [name]="row.employeeName" [size]="48" shape="rounded" />
+  <div class="head__text">
+    <h2 mat-dialog-title>{{ row.employeeName }}</h2>
+    <p class="head__meta">{{ meta }}</p>
+  </div>
+  <button mat-icon-button type="button" aria-label="Close" (click)="close()">
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<mat-dialog-content class="body">
+  <ul class="cards" aria-label="Leave balances">
+    @for (c of cards; track c.balance.leaveTypeId) {
+      @let b = c.balance;
+      <li class="card" [class.card--low]="c.low">
+        <div class="card__top">
+          <span class="card__name">
+            <span class="card__dot" [style.background]="b.color" aria-hidden="true"></span>
+            {{ b.name }}
+          </span>
+          <span class="card__left">
+            <strong>{{ days(b.available) }}</strong> left
+          </span>
+        </div>
+        <span class="bar" aria-hidden="true">
+          <span class="bar__taken" [style.width.%]="c.bar.taken" [style.background]="b.color"></span
+          ><span
+            class="bar__pending"
+            [style.width.%]="c.bar.pending"
+            [style.background]="b.color"
+          ></span>
+        </span>
+        <dl class="figures">
+          <div>
+            <dt>Entitled</dt>
+            <dd>{{ days(b.entitled) }}</dd>
+          </div>
+          <div>
+            <dt>Taken</dt>
+            <dd>{{ days(b.taken) }}</dd>
+          </div>
+          <div>
+            <dt>Pending</dt>
+            <dd [class.is-pending]="b.pending > 0">{{ days(b.pending) }}</dd>
+          </div>
+        </dl>
+        @if (c.carryForward !== null) {
+          <p class="card__note">Carry forward up to {{ c.carryForward }}</p>
+        }
+        @if (c.source) {
+          <p class="card__source">{{ c.source }}</p>
+        }
+      </li>
+    }
+  </ul>
+
+  <p class="info">
+    <mat-icon aria-hidden="true">info</mat-icon>
+    <span
+      >Approved leave counts as taken; leave waiting for approval is held as pending. Leave counts
+      in the year it starts.</span
+    >
+  </p>
+</mat-dialog-content>
+
+<mat-dialog-actions class="foot">
+  <button mat-button type="button" class="link" (click)="close('applications')">
+    View {{ firstName }}’s applications
+  </button>
+  <span class="spacer"></span>
+  @if (data.canApply) {
+    <button mat-stroked-button type="button" (click)="close('apply')">Apply for leave</button>
+  }
+  <button mat-flat-button type="button" (click)="close()">Close</button>
+</mat-dialog-actions>

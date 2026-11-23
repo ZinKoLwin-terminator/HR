@@ -4,7 +4,11 @@ using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Application.Payroll.Structures;
 
-/// <summary>Mirrors the SalaryStructure interface in payroll.models.ts. <c>componentIds</c> is in display order.</summary>
+/// <summary>
+/// Mirrors the SalaryStructure interface in payroll.models.ts. <c>componentIds</c> is in display order. <c>modifiedAt</c> is
+/// the UTC time of the last save (status changes included); who saved it is in <see cref="SalaryStructureSummaryDto"/>,
+/// because the name needs a join this mapping does not make.
+/// </summary>
 public sealed record SalaryStructureDto(
     int Id,
     string Code,
@@ -12,6 +16,7 @@ public sealed record SalaryStructureDto(
     string Description,
     IReadOnlyList<int> ComponentIds,
     string Status,
+    DateTime ModifiedAt,
     byte[] RowVersion) : IIdentified;
 
 internal interface ISalaryStructureFields

@@ -47,6 +47,46 @@ internal sealed class ShiftWorkDayConfiguration : IEntityTypeConfiguration<Shift
 }
 
 /// <summary>
+/// Maps att.EmployeeShiftAssignment, the shift timeline of the employee aggregate (the relationship to the employee is
+/// configured with it). The table is system-versioned: SQL Server keeps att.EmployeeShiftAssignmentHistory itself, so the
+/// history table and the period columns are not mapped.
+/// </summary>
+internal sealed class EmployeeShiftAssignmentConfiguration : IEntityTypeConfiguration<EmployeeShiftAssignment>
+{
+    public const string PendingFilter = "[AppliedOn] IS NULL";
+
+    public void Configure(EntityTypeBuilder<EmployeeShiftAssignment> builder)
+    {
+        builder.ToTable("EmployeeShiftAssignment", "att");
+        builder.HasKey(assignment => assignment.Id).HasName("PK_EmployeeShiftAssignment");
+        builder.Property(assignment => assignment.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+        builder.Ignore(assignment => assignment.IsPending);
+
+        builder.Property(assignment => assignment.EffectiveFrom).HasColumnType("date");
+        builder.Property(assignment => assignment.AppliedOn).HasColumnType("date");
+
+        builder.HasIndex(assignment => new { assignment.EmployeeId, assignment.EffectiveFrom })
+            .IsUnique()
+            .HasDatabaseName("UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom");
+        builder.HasIndex(assignment => assignment.EmployeeId)
+            .IsUnique()
+            .HasFilter(PendingFilter)
+            .HasDatabaseName("UQ_EmployeeShiftAssignment_OnePending");
+        builder.HasIndex(assignment => assignment.EffectiveFrom)
+            .IncludeProperties(assignment => new { assignment.EmployeeId, assignment.ShiftId })
+            .HasFilter(PendingFilter)
+            .HasDatabaseName("IX_EmployeeShiftAssignment_Due");
+        builder.HasIndex(assignment => assignment.ShiftId).HasDatabaseName("IX_EmployeeShiftAssignment_ShiftId");
+
+        builder.HasOne<Shift>().WithMany()
+            .HasForeignKey(assignment => assignment.ShiftId)
+            .HasConstraintName("FK_EmployeeShiftAssignment_Shift")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>
 /// Maps att.AttendanceRecord. Its key is a bigint in the table; the entity id is an int like every other, so the key is
 /// converted (the table would need billions of rows to outgrow it).
 /// </summary>

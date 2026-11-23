@@ -64,6 +64,21 @@ export interface SalaryStructure extends Entity {
   description: string;
   componentIds: number[];
   status: RecordStatus;
+  /** ISO time (UTC) of the last save, status changes included. Set by the server; never sent. */
+  modifiedAt?: string;
+}
+
+/**
+ * Who is on a structure today (`GET /api/salary-structures/summary`): employees whose latest
+ * assignment effective today is on it and who have not left. No salary figures.
+ */
+export interface SalaryStructureSummary {
+  structureId: number;
+  employeeCount: number;
+  /** The first few employee ids (at most 5, by id), for avatars. */
+  employeeIds: number[];
+  /** Display name of whoever last saved the structure; null when unknown. */
+  modifiedBy: string | null;
 }
 
 /** An employee's basic salary and structure from a date onwards. Newer rows supersede older ones. */
@@ -73,6 +88,64 @@ export interface SalaryAssignment extends Entity {
   basicSalary: number;
   effectiveFrom: string;
   remarks: string;
+}
+
+/**
+ * The values of the assign, revise or edit form, before saving. `assignmentId` is the row being
+ * edited (left out of the neighbours and the date clash); leave it out for a new row.
+ */
+export interface SalaryPreviewRequest {
+  employeeId: number;
+  structureId: number;
+  /** 0 is allowed so the form can preview before a salary is typed. */
+  basicSalary: number;
+  effectiveFrom: string;
+  assignmentId?: number | null;
+}
+
+/** Another assignment of the same employee, next to the previewed one by date. */
+export interface SalaryPreviewNeighbour {
+  id: number;
+  structureId: number;
+  basicSalary: number;
+  effectiveFrom: string;
+}
+
+/** A rule the form values break: the same field and message a save would return. */
+export interface SalaryPreviewIssue {
+  field: string;
+  message: string;
+}
+
+/**
+ * `POST /api/salary-assignments/preview`. Sample figures for a full month at the previewed basic
+ * in the month of `effectiveFrom` (no proration, overtime or unpaid leave). Nothing is saved.
+ */
+export interface SalaryPreview {
+  employeeId: number;
+  gradeCode: string;
+  gradeName: string;
+  bandMin: number;
+  bandMax: number;
+  /** 0–100, clamped. */
+  bandPosition: number;
+  inBand: boolean;
+  /** The assignment in force the day before `effectiveFrom`; null for a first salary. */
+  previous: SalaryPreviewNeighbour | null;
+  /** Last day the previous salary applies once this row is saved. */
+  previousEndsOn: string | null;
+  /** Change against the previous basic, one decimal; null for a first salary. */
+  changePercent: number | null;
+  /** When a later assignment already exists, the day it takes over from this one. */
+  nextEffectiveFrom: string | null;
+  basic: number;
+  earnings: PayLine[];
+  deductions: PayLine[];
+  gross: number;
+  totalDeductions: number;
+  net: number;
+  /** Every rule a save would reject (a save stops at the first). Empty when it can be saved. */
+  issues: SalaryPreviewIssue[];
 }
 
 export interface PayLine {
@@ -110,6 +183,18 @@ export interface Payslip extends Entity {
   unpaidLeaveDays: number;
   overtimeMinutes: number;
   generatedOn: string;
+  /** "PS-000123" (API). */
+  payslipNumber?: string;
+  /** Address of the employing company, copied at processing (API; null on older payslips). */
+  companyAddress?: string | null;
+  /** Salary structure used, copied at processing (API; null on older payslips). */
+  salaryStructureName?: string | null;
+}
+
+/** When the employee first opened a payslip in self-service (web "My payslips" or the mobile app). */
+export interface PayslipView {
+  payslipId: number;
+  firstViewedAtUtc: string;
 }
 
 export interface PayslipFilter {

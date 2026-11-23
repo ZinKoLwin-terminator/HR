@@ -1,10 +1,14 @@
-import { Injectable } from '@angular/core';
-import { LeavePolicy, LeaveType } from '../../core/models/leave.models';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, throwError } from 'rxjs';
+import { LeavePolicy, LeavePolicyUsage, LeaveType } from '../../core/models/leave.models';
 import {
   LeavePolicyDataService,
   LeaveTypeDataService,
 } from '../../core/services/data/leave-data.services';
+import { API_BASE_URL } from '../api-base-url';
 import { HttpCrudService } from '../http-crud.service';
+import { mapHttpError } from '../http-error.mapper';
 
 // HTTP implementations of the leave type and leave policy contracts. Status changes go through the
 // shared activate/deactivate commands and every PUT/DELETE carries the rowVersion (see HttpCrudService).
@@ -48,4 +52,13 @@ export class LeavePolicyHttpService
     'minServiceMonths',
     'status',
   ] as const;
+  private readonly client = inject(HttpClient);
+  private readonly apiBase = inject(API_BASE_URL);
+
+  /** `GET /api/leave-policies/usage` (leave:Edit). */
+  usage(): Observable<LeavePolicyUsage[]> {
+    return this.client
+      .get<LeavePolicyUsage[]>(`${this.apiBase}/leave-policies/usage`)
+      .pipe(catchError((e) => throwError(() => mapHttpError(e))));
+  }
 }

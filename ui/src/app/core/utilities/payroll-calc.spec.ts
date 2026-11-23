@@ -4,7 +4,10 @@ import { SalaryComponent } from '../models/payroll.models';
 import {
   calculatePay,
   collectPayrollAdjustments,
+  componentAmount,
+  componentTotals,
   describeComponent,
+  sampleGross,
   PayInput,
 } from './payroll-calc';
 
@@ -217,5 +220,47 @@ describe('collectPayrollAdjustments', () => {
       ot({ employeeId: 2, minutes: 700 }),
     ];
     expect(collect([], records).overtimeMinutes).toBe(150);
+  });
+});
+
+describe('componentTotals', () => {
+  // The sample set from the salary components screen.
+  const SET: SalaryComponent[] = [
+    comp({ id: 1, code: 'HOUSING', calculation: 'PercentOfBasic', value: 10 }),
+    comp({ id: 2, code: 'TRANSPORT', value: 50_000 }),
+    comp({ id: 3, code: 'MEAL', value: 30_000 }),
+    comp({ id: 4, code: 'PERFORMANCE', calculation: 'PercentOfBasic', value: 5 }),
+    comp({ id: 5, code: 'EXECUTIVE', value: 300_000 }),
+    comp({ id: 6, code: 'TAX', type: 'Deduction', calculation: 'PercentOfGross', value: 5 }),
+    comp({ id: 7, code: 'SOCIAL', type: 'Deduction', calculation: 'PercentOfGross', value: 2 }),
+    comp({
+      id: 8,
+      code: 'PENSION',
+      type: 'Deduction',
+      calculation: 'PercentOfBasic',
+      value: 3,
+      status: 'Inactive',
+    }),
+  ];
+
+  it('adds active earnings to basic for gross and leaves inactive deductions out', () => {
+    const totals = componentTotals(500_000, SET);
+    expect(totals.gross).toBe(955_000);
+    expect(totals.totalDeductions).toBe(66_850);
+    expect(totals.net).toBe(888_150);
+    expect(totals.amounts.get(6)).toBe(47_750);
+    // Shown for the inactive component, but not counted.
+    expect(totals.amounts.get(8)).toBe(15_000);
+  });
+
+  it('works out gross for other salaries', () => {
+    expect(sampleGross(1_000_000, SET)).toBe(1_530_000);
+    expect(sampleGross(3_000_000, SET)).toBe(3_830_000);
+  });
+
+  it('pays an earning set to % of gross on basic, as the payroll run does', () => {
+    const earning = { type: 'Earning', calculation: 'PercentOfGross', value: 10 } as const;
+    expect(componentAmount(earning, 500_000, 955_000)).toBe(50_000);
+    expect(componentAmount({ ...earning, type: 'Deduction' }, 500_000, 955_000)).toBe(95_500);
   });
 });

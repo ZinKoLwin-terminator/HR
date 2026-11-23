@@ -1,0 +1,301 @@
+// Shared by the approval dialogs (Overtime, Adjustments): header, sections, history, remarks,
+// quick-pick chips and the footer with Delete / Reject / Approve.
+:host {
+  display: block;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 14px 22px;
+}
+
+.head--ruled {
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--app-color-primary);
+  color: #fff;
+}
+
+.head__text {
+  flex: 1;
+  min-width: 0;
+
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+h2[mat-dialog-title] {
+  margin: 0;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--mat-sys-on-surface);
+
+  &::before {
+    display: none;
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 22px !important;
+  max-height: 70vh;
+}
+
+.body--tight-top {
+  padding-top: 4px !important;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--app-radius-md);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  font-size: 13px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.label {
+  display: block;
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface);
+}
+
+.req {
+  color: var(--mat-sys-error);
+}
+
+.muted {
+  font-weight: 400;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.caps {
+  display: block;
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--app-radius-md);
+  background: var(--mat-sys-surface-container-low);
+}
+
+.reason {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mat-sys-on-surface);
+}
+
+// History: Requested → Waiting / Approved by … / Rejected by …
+.history ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--app-radius-md);
+  background: var(--mat-sys-surface-container-low);
+  list-style: none;
+}
+
+.history li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #f59e0b;
+
+  &.dot--done {
+    background: var(--mat-sys-outline);
+  }
+  &[data-status='Approved'] {
+    background: #10b981;
+  }
+  &[data-status='Rejected'] {
+    background: #ef4444;
+  }
+}
+
+.history__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.history__sub {
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Approver remarks
+.remarks textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+
+  &:focus {
+    outline: none;
+    border-color: var(--app-color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-primary) 15%, transparent);
+  }
+
+  &.invalid {
+    border-color: var(--mat-sys-error);
+  }
+}
+
+.error {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  color: var(--mat-sys-error);
+}
+
+// Quick-pick chips (reasons)
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 999px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(.chip--on) {
+    background: var(--mat-sys-surface-container-low);
+  }
+
+  &.chip--on {
+    border-color: var(--app-color-primary);
+    background: var(--app-color-primary);
+    color: #fff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+// Footer
+.foot {
+  gap: 8px;
+  padding: 12px 22px !important;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-low);
+}
+
+.foot__note {
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.delete {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.reject {
+  color: var(--mat-sys-error);
+}
+
+.approve {
+  background: #0f766e;
+  color: #fff;
+}
+
+button mat-spinner {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+@media (max-width: 599.98px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .foot__note {
+    display: none;
+  }
+}

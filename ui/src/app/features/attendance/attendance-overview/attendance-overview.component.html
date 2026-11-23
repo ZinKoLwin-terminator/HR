@@ -1,59 +1,49 @@
 <app-page-header
   title="Attendance dashboard"
-  description="Who is in, late, absent or on leave — for any day."
+  description="Who is in, late, absent or on leave on any day."
 >
-  <a pageActions mat-stroked-button routerLink="/attendance/check-in">
-    <mat-icon>touch_app</mat-icon>Check in / out
-  </a>
-  <a pageActions mat-flat-button routerLink="/attendance/records">
-    <mat-icon>fact_check</mat-icon>All records
-  </a>
-  <ng-container pageSearch>
-    <div class="day-nav" role="group" aria-label="Day">
-      <button mat-icon-button type="button" aria-label="Previous day" (click)="shiftDay(-1)">
+  <div pageTools class="header-tools">
+    <div class="stepper" role="group" aria-label="Day">
+      <button type="button" class="stepper__arrow" aria-label="Previous day" (click)="shiftDay(-1)">
         <mat-icon>chevron_left</mat-icon>
       </button>
-      <mat-form-field subscriptSizing="dynamic" class="date-field">
-        <mat-label>Date</mat-label>
+      <span class="stepper__date">
+        <button
+          type="button"
+          class="stepper__label"
+          [attr.aria-label]="'Choose date, ' + dateLabel()"
+          (click)="openPicker()"
+        >
+          {{ dateLabel() }}
+        </button>
         <input
-          matInput
+          #dateInput
+          class="stepper__input"
           type="date"
+          aria-label="Date"
+          tabindex="-1"
           [value]="date()"
           [max]="today"
           (change)="pickDate($any($event.target).value)"
         />
-      </mat-form-field>
+      </span>
       <button
-        mat-icon-button
         type="button"
+        class="stepper__arrow"
         aria-label="Next day"
         [disabled]="isToday()"
         (click)="shiftDay(1)"
       >
         <mat-icon>chevron_right</mat-icon>
       </button>
-      <button mat-stroked-button type="button" [disabled]="isToday()" (click)="pickDate(today)">
-        Today
-      </button>
     </div>
-    <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
-      <app-filter-field label="Branch">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Branch"
-            [value]="branchId()"
-            (selectionChange)="branchId.set($event.value)"
-          >
-            <mat-option [value]="null">All branches</mat-option>
-            @for (option of branchOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
+    <button mat-stroked-button type="button" [disabled]="isToday()" (click)="pickDate(today)">
+      Today
+    </button>
+    <a mat-stroked-button routerLink="/attendance/records">
+      <mat-icon>format_list_bulleted</mat-icon>All records
+    </a>
+  </div>
 </app-page-header>
 
 @if (resource.error() && !overview()) {
@@ -64,126 +54,296 @@
   @if (resource.error()) {
     <app-error-banner [message]="errorText()" (retry)="resource.reload()" />
   }
+  @let s = o.summary;
   <div
     class="page"
     [class.refreshing]="resource.isLoading()"
     [attr.aria-busy]="resource.isLoading()"
   >
-    @if (!isToday()) {
-      <p class="note" role="note">
-        <mat-icon aria-hidden="true">info</mat-icon>
-        Showing {{ o.summary.date | date: 'fullDate' }}.
-      </p>
+    @if (noSchedule(); as n) {
+      <div class="banner" role="note">
+        <mat-icon class="banner__icon" aria-hidden="true">calendar_today</mat-icon>
+        <p class="banner__text">{{ n.message }}</p>
+        @if (n.target; as target) {
+          <button type="button" class="banner__action" (click)="pickDate(target)">
+            Show {{ n.targetLabel }}
+          </button>
+        }
+      </div>
     }
 
-    @if (o.summary.scheduled === 0) {
-      <app-empty-state
-        icon="event_busy"
-        title="No working-day records for this date"
-        message="It may be a weekend or holiday. Choose another date."
-      />
-    } @else {
-      <section class="kpis" aria-label="Attendance summary">
-        <app-stat-card
-          label="Scheduled"
-          [value]="o.summary.scheduled"
-          icon="groups"
-          hint="Expected to work"
-        />
-        <app-stat-card
-          label="Checked in"
-          [value]="checkedIn()"
-          icon="how_to_reg"
-          tone="success"
-          [hint]="o.summary.attendanceRate + '% attendance rate'"
-        />
-        <app-stat-card
-          label="Late"
-          [value]="o.summary.late"
-          icon="alarm"
-          tone="warning"
-          hint="After the grace period"
-        />
-        <app-stat-card
-          label="Absent"
-          [value]="o.summary.absent"
-          icon="person_off"
-          tone="danger"
-          hint="No check-in recorded"
-        />
-        <app-stat-card
-          label="On leave"
-          [value]="o.summary.onLeave"
-          icon="beach_access"
-          tone="neutral"
-          hint="Approved leave"
-        />
-        <app-stat-card
-          label="Half day"
-          [value]="o.summary.halfDay"
-          icon="timelapse"
-          tone="primary"
-          hint="Under 4 hours worked"
-        />
+    <!-- KPIs -->
+    <section class="kpis" aria-label="Attendance summary">
+      <div class="kpi" data-kind="scheduled">
+        <span class="kpi__label"><span class="swatch" aria-hidden="true"></span>Scheduled</span>
+        <span class="kpi__value">{{ s.scheduled }}</span>
+        <span class="kpi__hint">Expected to work</span>
+      </div>
+      <div class="kpi" data-kind="present">
+        <span class="kpi__label"><span class="swatch" aria-hidden="true"></span>Checked in</span>
+        <span class="kpi__value"
+          >{{ checkedIn() }}
+          @if (s.scheduled > 0) {
+            <span class="kpi__of"
+              ><span aria-hidden="true">/</span><span class="cdk-visually-hidden">of</span>
+              {{ expected() }}</span
+            >
+          }
+        </span>
+        <span class="kpi__hint">Present, late or half day</span>
+      </div>
+      <div class="kpi" data-kind="late">
+        <span class="kpi__label"><span class="swatch" aria-hidden="true"></span>Late</span>
+        <span class="kpi__value">{{ s.late }}</span>
+        <span class="kpi__hint">After the grace period</span>
+      </div>
+      <div class="kpi" data-kind="absent">
+        <span class="kpi__label"><span class="swatch" aria-hidden="true"></span>Absent</span>
+        <span class="kpi__value">{{ s.absent }}</span>
+        <span class="kpi__hint" [class.kpi__hint--alert]="s.absent > 0">No check-in recorded</span>
+      </div>
+      <div class="kpi" data-kind="leave">
+        <span class="kpi__label"><span class="swatch" aria-hidden="true"></span>On leave</span>
+        <span class="kpi__value">{{ s.onLeave }}</span>
+        <span class="kpi__hint">Approved leave</span>
+      </div>
+      <div class="kpi" data-kind="half">
+        <span class="kpi__label"><span class="swatch" aria-hidden="true"></span>Half day</span>
+        <span class="kpi__value">{{ s.halfDay }}</span>
+        <span class="kpi__hint">Left after half a shift</span>
+      </div>
+    </section>
+
+    <!-- Attendance rate -->
+    <section class="panel rate" aria-labelledby="rate-heading">
+      <div class="rate__figure">
+        <h2 id="rate-heading" class="rate__label">Attendance rate</h2>
+        @if (rate(); as value) {
+          <p class="rate__value">{{ value }}%</p>
+          <p class="rate__sub">{{ checkedIn() }} of {{ expected() }} expected checked in</p>
+        } @else if (rate() === 0) {
+          <p class="rate__value">0%</p>
+          <p class="rate__sub">0 of {{ expected() }} expected checked in</p>
+        } @else {
+          <p class="rate__value rate__value--empty">
+            <span class="rate__dash" aria-hidden="true"></span
+            ><span class="cdk-visually-hidden">No rate</span>
+          </p>
+          <p class="rate__sub">
+            {{ s.scheduled > 0 ? 'Everyone scheduled is on leave' : 'No one scheduled' }}
+          </p>
+        }
+      </div>
+      <div class="rate__chart">
+        <div class="bar bar--rate" role="img" [attr.aria-label]="rateBarLabel()">
+          @for (seg of rateSegments(); track seg.kind) {
+            <span class="bar__seg" [attr.data-kind]="seg.kind" [style.width.%]="seg.percent"></span>
+          }
+        </div>
+        <ul class="legend" aria-label="Legend">
+          @for (k of kinds; track k.kind) {
+            <li>
+              <span class="swatch" [attr.data-kind]="k.kind" aria-hidden="true"></span>{{ k.label }}
+            </li>
+          }
+        </ul>
+      </div>
+    </section>
+
+    <div class="row row--charts">
+      <!-- By department -->
+      <section class="panel" aria-labelledby="dept-heading">
+        <header class="panel__header">
+          <div>
+            <h2 id="dept-heading">By department</h2>
+            <p>Scheduled employees on {{ shortDate() }}</p>
+          </div>
+        </header>
+        <div class="panel__body">
+          @if (departments().length) {
+            <ul class="depts">
+              @for (d of departments(); track d.id) {
+                <li class="dept">
+                  <span class="dept__name">{{ d.name }}</span>
+                  <span class="bar bar--dept" role="img" [attr.aria-label]="d.label">
+                    @for (seg of d.segments; track seg.kind) {
+                      <span
+                        class="bar__seg"
+                        [attr.data-kind]="seg.kind"
+                        [style.width.%]="seg.percent"
+                      ></span>
+                    }
+                  </span>
+                  <span class="dept__count" aria-hidden="true"
+                    >{{ d.checkedIn }} of {{ d.total }}</span
+                  >
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="panel__empty">Nobody was scheduled on this day.</p>
+          }
+        </div>
       </section>
 
-      <div class="grid">
-        <app-department-attendance-chart [departments]="o.byDepartment" />
-        <app-attendance-trend-chart [points]="o.trend" />
-      </div>
-
-      <div class="grid grid--halves">
-        <section class="card" aria-labelledby="late-heading">
-          <div class="card__header">
-            <div>
-              <h2 id="late-heading">Late arrivals</h2>
-              <p>Longest delays first</p>
-            </div>
-            <a routerLink="/attendance/exceptions" class="link-button">See all</a>
+      <!-- Last 14 days -->
+      <section class="panel trend" aria-labelledby="trend-heading">
+        <header class="panel__header">
+          <div>
+            <h2 id="trend-heading">Last 14 days</h2>
+            <p>Scheduled employees per day</p>
           </div>
+        </header>
+        <div class="panel__body">
+          <div class="trend__plot" role="group" aria-labelledby="trend-heading">
+            @for (c of columns(); track c.date; let i = $index) {
+              <button
+                type="button"
+                class="trend__col"
+                [class.trend__col--selected]="c.selected"
+                [attr.aria-label]="c.label"
+                [attr.aria-pressed]="c.selected"
+                [tabindex]="i === tabStop() ? 0 : -1"
+                (click)="pickDate(c.date)"
+                (keydown)="moveFocus($event, i)"
+              >
+                <span class="trend__area">
+                  @if (c.scheduled > 0) {
+                    <span class="trend__stack" [style.height.%]="c.height">
+                      @if (c.rate !== null) {
+                        <span class="trend__rate" aria-hidden="true">{{ c.rate }}%</span>
+                      }
+                      @for (seg of c.segments; track seg.kind) {
+                        <span
+                          class="trend__seg"
+                          [attr.data-kind]="seg.kind"
+                          [style.height.%]="seg.percent"
+                        ></span>
+                      }
+                    </span>
+                  } @else if (c.selected) {
+                    <span class="trend__placeholder"></span>
+                  }
+                </span>
+                <span class="trend__x" aria-hidden="true">
+                  <span>{{ c.weekday }}</span>
+                  <span>{{ c.day }}</span>
+                </span>
+              </button>
+            }
+          </div>
+          <p class="trend__note">
+            Weekends and holidays are shown as gaps. Select a bar to open that day.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <div class="row row--lists">
+      <!-- Late arrivals -->
+      <section class="panel" aria-labelledby="late-heading">
+        <header class="panel__header">
+          <div>
+            <h2 id="late-heading">Late arrivals</h2>
+            <p>Longest delay first</p>
+          </div>
+          <a routerLink="/attendance/exceptions" class="panel__link">See all</a>
+        </header>
+        @if (o.late.length) {
           <ul class="people">
             @for (p of o.late; track p.employeeId) {
-              <li>
-                <app-avatar [name]="p.name" [size]="36" />
-                <span class="people__text">
-                  <a [routerLink]="['/employees', p.employeeId]" class="people__name">{{
+              <li class="person">
+                <app-avatar [name]="p.name" [size]="36" shape="rounded" />
+                <span class="person__text">
+                  <a [routerLink]="['/employees', p.employeeId]" class="person__name">{{
                     p.name
                   }}</a>
-                  <span class="people__meta">{{ p.department }} · {{ p.detail }}</span>
+                  <span class="person__meta">{{
+                    p.department + (p.checkIn ? ' · in at ' + p.checkIn : '')
+                  }}</span>
                 </span>
+                <span class="person__value" data-kind="late"
+                  >{{ delayLabel(p.lateMinutes)
+                  }}<span class="cdk-visually-hidden"> late</span></span
+                >
               </li>
-            } @empty {
-              <li class="muted">Nobody was late.</li>
             }
           </ul>
-        </section>
+        } @else {
+          <p class="all-clear">
+            <span class="all-clear__tile" aria-hidden="true"><mat-icon>check</mat-icon></span>
+            Nobody was late.
+          </p>
+        }
+      </section>
 
-        <section class="card" aria-labelledby="absent-heading">
-          <div class="card__header">
-            <div>
-              <h2 id="absent-heading">Absent</h2>
-              <p>No check-in recorded</p>
-            </div>
-            <a routerLink="/attendance/adjustments" class="link-button">Adjustments</a>
+      <!-- Absent -->
+      <section class="panel" aria-labelledby="absent-heading">
+        <header class="panel__header">
+          <div>
+            <h2 id="absent-heading">Absent</h2>
+            <p>Scheduled, no check-in</p>
           </div>
+          <a routerLink="/attendance/adjustments" class="panel__link">Adjustments</a>
+        </header>
+        @if (o.absent.length) {
           <ul class="people">
             @for (p of o.absent; track p.employeeId) {
-              <li>
-                <app-avatar [name]="p.name" [size]="36" />
-                <span class="people__text">
-                  <a [routerLink]="['/employees', p.employeeId]" class="people__name">{{
+              <li class="person">
+                <app-avatar [name]="p.name" [size]="36" shape="rounded" />
+                <span class="person__text">
+                  <a [routerLink]="['/employees', p.employeeId]" class="person__name">{{
                     p.name
                   }}</a>
-                  <span class="people__meta">{{ p.department }}</span>
+                  <span class="person__meta">{{
+                    p.department +
+                      (p.shiftStart && p.shiftEnd ? ' · ' + p.shiftStart + ' – ' + p.shiftEnd : '')
+                  }}</span>
                 </span>
               </li>
-            } @empty {
-              <li class="muted">Nobody was absent.</li>
             }
           </ul>
-        </section>
-      </div>
-    }
+        } @else {
+          <p class="all-clear">
+            <span class="all-clear__tile" aria-hidden="true"><mat-icon>check</mat-icon></span>
+            Everyone scheduled checked in.
+          </p>
+        }
+      </section>
+
+      <!-- On leave or half day -->
+      <section class="panel" aria-labelledby="leave-heading">
+        <header class="panel__header">
+          <div>
+            <h2 id="leave-heading">On leave or half day</h2>
+            <p>Approved leave</p>
+          </div>
+        </header>
+        @if (o.onLeave.length) {
+          <ul class="people">
+            @for (p of o.onLeave; track p.employeeId) {
+              <li class="person">
+                <app-avatar [name]="p.name" [size]="36" shape="rounded" />
+                <span class="person__text">
+                  <a [routerLink]="['/employees', p.employeeId]" class="person__name">{{
+                    p.name
+                  }}</a>
+                  <span class="person__meta">{{ p.detail }}</span>
+                </span>
+                @if (p.kind === 'HalfDay') {
+                  <span class="person__value" data-kind="half">Half day</span>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="all-clear">
+            <span class="all-clear__tile" aria-hidden="true"><mat-icon>check</mat-icon></span>
+            Nobody is on leave.
+          </p>
+        }
+      </section>
+    </div>
   </div>
 } @else {
   <mat-progress-bar mode="indeterminate" aria-label="Loading attendance" />

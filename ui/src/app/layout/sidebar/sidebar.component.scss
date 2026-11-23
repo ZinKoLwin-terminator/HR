@@ -186,11 +186,19 @@
   font-size: 12.5px;
   padding-left: 22px;
 
+  /* Current page: a light pill with an accent line on its left edge. */
   &.active {
-    background: var(--app-sidebar-active-bg);
-    color: var(--app-sidebar-active-fg);
-    font-weight: 500;
+    background: light-dark(#ffffff, var(--app-sidebar-active-bg));
+    color: light-dark(var(--app-color-primary), var(--app-sidebar-active-fg));
+    box-shadow: inset 3px 0 0 var(--app-sidebar-accent);
+    font-weight: 600;
   }
+}
+
+/* The group holding the current page reads as selected too. */
+.nav__group.active {
+  background: var(--app-sidebar-hover);
+  color: var(--app-sidebar-fg-strong);
 }
 
 .nav__label {

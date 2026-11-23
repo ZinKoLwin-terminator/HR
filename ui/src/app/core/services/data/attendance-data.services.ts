@@ -6,11 +6,15 @@ import {
   AttendanceListItem,
   AttendanceOverview,
   AttendanceRecord,
+  AttendanceRecordSummary,
+  AttendanceSummaryRequest,
   Holiday,
   OvertimeRecord,
   PunchRequest,
   ScheduleQuery,
   Shift,
+  ShiftAssignmentRequest,
+  ShiftAssignmentResult,
   ShiftRef,
   WorkSchedule,
 } from '../../models/attendance.models';
@@ -26,6 +30,15 @@ export abstract class ShiftDataService extends CrudDataService<Shift> {}
 export abstract class ShiftLookupDataService {
   abstract getLookup(): Observable<ShiftRef[]>;
 }
+/**
+ * Gives employees a shift from a date, all or nothing. The server decides each employee's outcome
+ * (Assigned today, Scheduled for later, or Skipped when nothing would change); a validation failure
+ * names the field (`employeeIds`, `shiftId` or `effectiveFrom`).
+ */
+export abstract class ShiftAssignmentDataService {
+  abstract assign(request: ShiftAssignmentRequest): Observable<ShiftAssignmentResult>;
+}
+
 export abstract class HolidayDataService extends CrudDataService<Holiday> {}
 
 export abstract class AttendanceRecordDataService extends CrudDataService<
@@ -35,6 +48,8 @@ export abstract class AttendanceRecordDataService extends CrudDataService<
 > {
   /** Records a check-in or check-out and returns the updated day record. */
   abstract punch(request: PunchRequest): Observable<AttendanceRecord>;
+  /** Counts for the cards and status chips; see {@link AttendanceRecordSummary} for the filters used. */
+  abstract summarize(request: AttendanceSummaryRequest): Observable<AttendanceRecordSummary>;
 }
 
 export abstract class AttendanceAdjustmentDataService extends CrudDataService<AttendanceAdjustment> {

@@ -1,7 +1,11 @@
 import { Injectable } from '@angular/core';
 import { EMPTY, Observable, catchError, expand, map, reduce, switchMap } from 'rxjs';
 import { CreateModel, UpdateModel } from '../../core/models/common.models';
-import { SalaryAssignment } from '../../core/models/payroll.models';
+import {
+  SalaryAssignment,
+  SalaryPreview,
+  SalaryPreviewRequest,
+} from '../../core/models/payroll.models';
 import { SalaryAssignmentDataService } from '../../core/services/data/payroll-data.services';
 import {
   ApiShape,
@@ -46,6 +50,18 @@ export class SalaryAssignmentHttpService
       reduce((all, items) => [...all, ...items], [] as SalaryAssignment[]),
       catchError((e) => this.fail(e)),
     );
+  }
+
+  preview(request: SalaryPreviewRequest): Observable<SalaryPreview> {
+    return this.http
+      .post<SalaryPreview>(`${this.url}/preview`, {
+        employeeId: Number(request.employeeId),
+        structureId: Number(request.structureId),
+        basicSalary: Number(request.basicSalary) || 0,
+        effectiveFrom: request.effectiveFrom,
+        assignmentId: request.assignmentId ?? null,
+      })
+      .pipe(catchError((e) => this.fail(e)));
   }
 
   create(model: CreateModel<SalaryAssignment>): Observable<SalaryAssignment> {

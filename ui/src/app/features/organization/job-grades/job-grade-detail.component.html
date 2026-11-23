@@ -1,0 +1,367 @@
+@if (record.error()) {
+  <app-empty-state
+    [icon]="meta.icon"
+    title="Job grade not found"
+    message="This grade may have been deleted, or the link is incorrect."
+  >
+    <a mat-flat-button [routerLink]="meta.listRoute">Back to the list</a>
+  </app-empty-state>
+} @else if (current(); as g) {
+  @let place = this.place();
+  @let employees = employeeCount();
+  <header class="head">
+    <a
+      mat-stroked-button
+      class="head__back no-print"
+      [routerLink]="meta.listRoute"
+      aria-label="Back to the list"
+    >
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <span class="head__tile head__tile--solid" aria-hidden="true">{{ g.code }}</span>
+    <div class="head__main">
+      <span class="eyebrow">Job grade</span>
+      <h1>{{ g.name }}</h1>
+      <div class="head__tags">
+        <app-status-badge [status]="g.status" />
+        <span class="small muted">
+          Level {{ g.level }}{{ place ? ' of ' + place.total : '' }}
+          @if (employees !== null) {
+            · {{ countOf(employees, 'employee') }}
+          }
+          · {{ countOf(related().length, 'position') }}
+        </span>
+      </div>
+    </div>
+    <div class="head__actions no-print">
+      @if (place) {
+        <nav class="stepper" aria-label="Other grades">
+          @if (place.previous; as prev) {
+            <a
+              class="stepper__btn"
+              [routerLink]="[meta.listRoute, prev.id]"
+              [attr.aria-label]="'Previous grade: ' + prev.code + ' ' + prev.name"
+              ><mat-icon>chevron_left</mat-icon></a
+            >
+          } @else {
+            <span class="stepper__btn is-off" aria-hidden="true"
+              ><mat-icon>chevron_left</mat-icon></span
+            >
+          }
+          <span class="stepper__pos">{{ place.index + 1 }} / {{ place.total }}</span>
+          @if (place.next; as next) {
+            <a
+              class="stepper__btn"
+              [routerLink]="[meta.listRoute, next.id]"
+              [attr.aria-label]="'Next grade: ' + next.code + ' ' + next.name"
+              ><mat-icon>chevron_right</mat-icon></a
+            >
+          } @else {
+            <span class="stepper__btn is-off" aria-hidden="true"
+              ><mat-icon>chevron_right</mat-icon></span
+            >
+          }
+        </nav>
+      }
+      @if (canEdit() || canDelete()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="head__more"
+          [matMenuTriggerFor]="more"
+          aria-label="More actions"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+        <mat-menu #more="matMenu" xPosition="before">
+          @if (canEdit()) {
+            @if (g.status === 'Active') {
+              <button mat-menu-item type="button" (click)="setStatus('Inactive')">
+                <mat-icon>toggle_off</mat-icon><span>Deactivate</span>
+              </button>
+            } @else {
+              <button mat-menu-item type="button" (click)="setStatus('Active')">
+                <mat-icon>toggle_on</mat-icon><span>Activate</span>
+              </button>
+            }
+          }
+          @if (canDelete()) {
+            <button mat-menu-item type="button" class="danger" (click)="deleteRecord()">
+              <mat-icon>delete</mat-icon><span>Delete</span>
+            </button>
+          }
+        </mat-menu>
+      }
+      @if (canEdit()) {
+        <a mat-flat-button [routerLink]="editLink()"> <mat-icon>edit</mat-icon>Edit job grade </a>
+      }
+    </div>
+  </header>
+
+  <mat-tab-group
+    class="tabs"
+    [selectedIndex]="tabIndex()"
+    (selectedIndexChange)="onTab($event)"
+    animationDuration="0ms"
+    mat-align-tabs="start"
+    mat-stretch-tabs="false"
+    aria-label="Job grade information"
+  >
+    <!-- ================= Overview ================= -->
+    <mat-tab label="Overview">
+      <ng-template matTabContent>
+        <div class="overview">
+          <div class="overview__main">
+            @if (band(); as b) {
+              <section class="card band" aria-labelledby="h-band">
+                <header class="band__head">
+                  <h2 id="h-band" class="info__title">Salary band</h2>
+                  <span class="chip">Monthly · sample figures</span>
+                </header>
+                <div class="band__figures">
+                  <div>
+                    <p class="label">Monthly range</p>
+                    <p class="band__range">
+                      {{ money(g.minSalary) }} – {{ money(g.maxSalary) }}
+                      <span class="band__cur">{{ currency() }}</span>
+                    </p>
+                  </div>
+                  <dl class="band__stats">
+                    <div>
+                      <dt class="label">Midpoint</dt>
+                      <dd>{{ money(b.midpoint) }}</dd>
+                    </div>
+                    <div>
+                      <dt class="label">Spread</dt>
+                      <dd>
+                        {{ money(b.spread) }}
+                        @if (b.spreadPercent !== null) {
+                          <span class="band__pct">({{ b.spreadPercent }}%)</span>
+                        }
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                @if (neighbours(); as n) {
+                  <div class="compare">
+                    <p class="compare__title">Compared with neighbouring grades</p>
+                    <ul class="compare__rows">
+                      @for (row of n.rows; track row.grade.id) {
+                        <li class="compare__row" [class.is-current]="row.current">
+                          <span class="mini-tile">{{ row.grade.code }}</span>
+                          <span class="compare__name">{{ row.grade.name }}</span>
+                          <span class="compare__track" aria-hidden="true">
+                            <span
+                              class="compare__bar"
+                              [style.left.%]="row.left"
+                              [style.width.%]="row.width"
+                            ></span>
+                          </span>
+                          <span class="compare__amt"
+                            >{{ money(row.grade.minSalary) }} –
+                            {{ money(row.grade.maxSalary) }}</span
+                          >
+                        </li>
+                      }
+                    </ul>
+                    <p class="compare__note">{{ n.note }}</p>
+                  </div>
+                }
+              </section>
+            }
+
+            <section class="tiles" aria-label="Key figures">
+              <div class="card tile">
+                <span class="label">Level</span>
+                <strong
+                  >{{ g.level }}
+                  @if (place) {
+                    <span class="tile__of">of {{ place.total }}</span>
+                  }
+                </strong>
+              </div>
+              <div class="card tile">
+                <span class="label">Employees</span>
+                <strong>{{ employees ?? '—' }}</strong>
+              </div>
+              <div class="card tile">
+                <span class="label">Positions</span>
+                <strong>{{ relatedData.isLoading() ? '…' : related().length }}</strong>
+              </div>
+              <div class="card tile">
+                <span class="label">Next grade</span>
+                <strong>{{ place?.next?.code ?? '—' }}</strong>
+              </div>
+            </section>
+
+            <section class="card info" aria-labelledby="h-about">
+              <h2 id="h-about" class="info__title">About this grade</h2>
+              @if (g.description.trim()) {
+                <p class="about">{{ g.description }}</p>
+              } @else {
+                <p class="about unset">
+                  No description yet.
+                  @if (canEdit()) {
+                    <a [routerLink]="editLink()" [queryParams]="{ complete: 1 }">Add one</a>
+                  }
+                </p>
+              }
+            </section>
+          </div>
+
+          <aside class="overview__side" aria-label="Summary">
+            <section class="card side-card" aria-labelledby="h-status">
+              <h2 id="h-status" class="info__title">Status</h2>
+              <p class="status-line" [class.is-off]="g.status !== 'Active'">
+                <span class="dot" aria-hidden="true"></span>{{ g.status }}
+              </p>
+              <p class="muted small">
+                {{
+                  g.status === 'Active'
+                    ? 'Positions can be placed on this grade.'
+                    : "Inactive grades can't be picked for new positions."
+                }}
+              </p>
+            </section>
+
+            @if (ladder().length > 0) {
+              <section class="card side-card" aria-labelledby="h-ladder">
+                <header class="ladder__head">
+                  <h2 id="h-ladder" class="info__title">Grade ladder</h2>
+                  <span class="muted small">Senior at top</span>
+                </header>
+                <ol class="ladder">
+                  @for (step of ladder(); track step.id) {
+                    <li>
+                      <a
+                        class="ladder__row"
+                        [class.is-current]="step.id === g.id"
+                        [routerLink]="[meta.listRoute, step.id]"
+                        [attr.aria-current]="step.id === g.id ? 'page' : null"
+                      >
+                        <span class="mini-tile">{{ step.code }}</span>
+                        <span class="ladder__name">{{ step.name }}</span>
+                        <span class="ladder__amt"
+                          >{{ short(step.minSalary) }}–{{ short(step.maxSalary) }}</span
+                        >
+                      </a>
+                    </li>
+                  }
+                </ol>
+              </section>
+            }
+
+            <button type="button" class="card link-card no-print" (click)="showRelated()">
+              <span class="link-card__icon" aria-hidden="true"><mat-icon>work</mat-icon></span>
+              <span class="link-card__text">
+                <strong>{{ countOf(related().length, 'position') }}</strong>
+                <span class="muted small">
+                  @if (employees !== null) {
+                    {{ countOf(employees, 'employee') }} ·
+                  }
+                  view all
+                </span>
+              </span>
+              <mat-icon aria-hidden="true">chevron_right</mat-icon>
+            </button>
+          </aside>
+        </div>
+      </ng-template>
+    </mat-tab>
+
+    <!-- ================= Positions ================= -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        Positions
+        <span class="count" aria-label="Positions">{{ related().length }}</span>
+      </ng-template>
+      <ng-template matTabContent>
+        <section class="card list-card" aria-labelledby="h-related">
+          <header class="list-card__head">
+            <div>
+              <h2 id="h-related" class="info__title">Positions in {{ g.code }} · {{ g.name }}</h2>
+              <p class="muted small">
+                {{ countOf(related().length, 'position') }}
+                @if (employees !== null) {
+                  · {{ countOf(employees, 'employee') }}
+                }
+              </p>
+            </div>
+          </header>
+
+          @if (relatedFailed()) {
+            <app-empty-state
+              icon="error"
+              title="Positions could not be loaded"
+              message="Check your connection and try again."
+            >
+              <button mat-flat-button type="button" (click)="relatedData.reload()">
+                Try again
+              </button>
+            </app-empty-state>
+          } @else if (relatedData.isLoading()) {
+            <mat-progress-bar mode="indeterminate" aria-label="Loading positions" />
+          } @else if (positionRows().length === 0) {
+            <app-empty-state
+              icon="work"
+              title="No positions on this grade yet"
+              message="Positions are given a grade when they are created or edited."
+            />
+          } @else {
+            <div class="table-scroll" role="region" aria-labelledby="h-related" tabindex="0">
+              <table class="pos-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Position</th>
+                    <th scope="col" class="hide-sm">Department</th>
+                    @if (employees !== null) {
+                      <th scope="col" class="num">Employees</th>
+                      <th scope="col" class="hide-sm">Share of grade</th>
+                    } @else {
+                      <th scope="col" class="num">Approved</th>
+                    }
+                    <th scope="col"><span class="cdk-visually-hidden">Open</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of positionRows(); track row.position.id) {
+                    <tr (click)="openRelated(row.position)">
+                      <th scope="row">
+                        <a
+                          [routerLink]="['/organization/positions', row.position.id]"
+                          (click)="$event.stopPropagation()"
+                          >{{ row.position.title }}</a
+                        >
+                        @if (row.position.status !== 'Active') {
+                          <app-status-badge [status]="row.position.status" />
+                        }
+                      </th>
+                      <td class="hide-sm">{{ row.department }}</td>
+                      @if (employees !== null) {
+                        <td class="num">{{ row.employees }}</td>
+                        <td class="hide-sm">
+                          <span class="share">
+                            <span class="share__track" aria-hidden="true">
+                              <span class="share__fill" [style.width.%]="row.share"></span>
+                            </span>
+                            <span class="share__pct">{{ row.share }}%</span>
+                          </span>
+                        </td>
+                      } @else {
+                        <td class="num">{{ row.position.headcount }}</td>
+                      }
+                      <td class="chev" aria-hidden="true"><mat-icon>chevron_right</mat-icon></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      </ng-template>
+    </mat-tab>
+  </mat-tab-group>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+}

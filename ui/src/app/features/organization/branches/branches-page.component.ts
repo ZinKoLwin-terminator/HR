@@ -5,6 +5,7 @@ import { Branch, BranchType } from '../../../core/models/organization.models';
 import { BranchDataService } from '../../../core/services/data/organization-data.services';
 import { CrudPageConfig, FieldOption } from '../../../shared/components/crud/crud.models';
 import { OrgLookups, STATUS_OPTIONS, nameMap, options, personField } from '../organization-lookups';
+import { companyInitials } from '../companies/company-fields';
 import { OrganizationPageBase } from '../organization-page.component';
 
 const BRANCH_TYPES: BranchType[] = ['Head Office', 'Branch', 'Regional Office', 'Warehouse'];
@@ -34,19 +35,32 @@ export class BranchesPageComponent extends OrganizationPageBase<Branch> {
       title: 'Branches',
       excel: { moduleCode: 'branches' },
       description: 'Head offices, branches, regional offices and warehouses.',
+      workspace: {
+        plural: 'branches',
+        hints: { total: 'Across all companies', active: 'Open now', inactive: 'Closed or on hold' },
+      },
       entityLabel: 'Branch',
       service: this.service,
       searchLabel: 'Search by code, name or city',
       defaultSort: { active: 'name', direction: 'asc' },
+      // Status is filtered by the workspace's All / Active / Inactive tabs.
       filters: [
         { key: 'companyId', label: 'Company', options: companyOptions },
         { key: 'type', label: 'Type', options: TYPE_OPTIONS },
-        { key: 'status', label: 'Status', options: STATUS_OPTIONS },
       ],
       nameOf: (b) => b.name,
+      detailsRoute: (b) => ['/organization/branches', b.id],
+      editRoute: (b) => ['/organization/branches', b.id, 'edit'],
+      createRoute: ['/organization/branches', 'new'],
       columns: [
-        { key: 'code', header: 'Code', sortable: true, width: '110px' },
-        { key: 'name', header: 'Branch', sortable: true },
+        { key: 'code', header: 'Code', type: 'code', sortable: true, width: '110px', nowrap: true },
+        {
+          key: 'name',
+          header: 'Branch',
+          sortable: true,
+          badge: (b) => companyInitials(b.name),
+          subtitle: (b) => b.type,
+        },
         {
           key: 'companyId',
           header: 'Company',
@@ -54,8 +68,13 @@ export class BranchesPageComponent extends OrganizationPageBase<Branch> {
           hideBelow: 'md',
           value: (b) => companyName(b.companyId),
         },
-        { key: 'type', header: 'Type', sortable: true, hideBelow: 'lg' },
-        { key: 'city', header: 'City', sortable: true, hideBelow: 'sm' },
+        {
+          key: 'city',
+          header: 'Location',
+          sortable: true,
+          hideBelow: 'sm',
+          subtitle: (b) => b.country,
+        },
         ...(canPick
           ? [
               {
@@ -66,6 +85,14 @@ export class BranchesPageComponent extends OrganizationPageBase<Branch> {
               },
             ]
           : []),
+        {
+          key: 'openedDate',
+          header: 'Opened',
+          type: 'date',
+          sortable: true,
+          hideBelow: 'lg',
+          nowrap: true,
+        },
         { key: 'status', header: 'Status', type: 'status', sortable: true },
       ],
       newItem: () => ({ country: 'Myanmar', type: 'Branch', status: 'Active' }),

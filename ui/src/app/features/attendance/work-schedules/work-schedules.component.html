@@ -1,63 +1,144 @@
 <app-page-header
   title="Work schedules"
-  description="Weekly roster based on each employee's assigned shift, public holidays and approved leave."
+  description="Weekly roster from each employee's shift, holidays and approved leave."
 >
-  <ng-container pageSearch>
+  <div pageActions class="header-actions">
     <div class="week-nav" role="group" aria-label="Week">
-      <button mat-icon-button type="button" aria-label="Previous week" (click)="shiftWeek(-1)">
+      <button
+        class="week-nav__btn"
+        type="button"
+        aria-label="Previous week"
+        (click)="shiftWeek(-1)"
+      >
         <mat-icon>chevron_left</mat-icon>
       </button>
       <span class="week-label" aria-live="polite">
-        {{ weekStart() | date: 'dd MMM' }} – {{ weekEnd() | date: 'dd MMM yyyy' }}
+        {{ weekStart() | date: 'd' }} – {{ weekEnd() | date: 'd MMM yyyy' }}
       </span>
-      <button mat-icon-button type="button" aria-label="Next week" (click)="shiftWeek(1)">
+      <button class="week-nav__btn" type="button" aria-label="Next week" (click)="shiftWeek(1)">
         <mat-icon>chevron_right</mat-icon>
       </button>
-      <button mat-stroked-button type="button" [disabled]="isThisWeek()" (click)="goToThisWeek()">
-        This week
-      </button>
     </div>
-
-    <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
-      <app-filter-field label="Department">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Department"
-            [value]="departmentId()"
-            (selectionChange)="departmentId.set($event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of departmentOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Branch">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Branch"
-            [value]="branchId()"
-            (selectionChange)="branchId.set($event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of branchOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
+    <button mat-stroked-button type="button" [disabled]="isThisWeek()" (click)="goToThisWeek()">
+      This week
+    </button>
+    <button mat-stroked-button type="button" [disabled]="!data()" (click)="print()">
+      <mat-icon>print</mat-icon>
+      Print
+    </button>
+  </div>
 </app-page-header>
 
+@if (printing()) {
+  <div class="print-only">
+    <app-print-header
+      title="Work schedule"
+      [subtitle]="
+        (weekStart() | date: 'd MMM') +
+        ' – ' +
+        (weekEnd() | date: 'd MMM yyyy') +
+        (filterSummary() ? ' · ' + filterSummary() : '')
+      "
+    />
+  </div>
+}
+
+<section class="stats" aria-label="This week">
+  <div class="stat" data-tone="shift">
+    <span class="stat__value">{{ stats().shifts }}</span>
+    <span class="stat__label">Shifts this week</span>
+  </div>
+  <div class="stat" data-tone="holiday">
+    <span class="stat__value">{{ stats().holidays }}</span>
+    <span class="stat__label">Holiday days</span>
+  </div>
+  <div class="stat" data-tone="leave">
+    <span class="stat__value">{{ stats().leave }}</span>
+    <span class="stat__label">Leave days</span>
+  </div>
+  <div class="stat" data-tone="multi">
+    <span class="stat__value"
+      >{{ stats().multi }} {{ stats().multi === 1 ? 'person' : 'people' }}</span
+    >
+    <span class="stat__label">On more than one shift</span>
+  </div>
+</section>
+
+<div class="card toolbar no-print">
+  <app-search-field
+    class="toolbar__search"
+    label="Search employee"
+    [value]="search()"
+    (searchChange)="search.set($event)"
+  />
+  <mat-form-field subscriptSizing="dynamic" class="toolbar__select">
+    <mat-select
+      placeholder="All companies"
+      aria-label="Company"
+      [value]="companyId()"
+      (selectionChange)="setCompany($event.value)"
+    >
+      <mat-option [value]="null">All companies</mat-option>
+      @for (option of companyOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field subscriptSizing="dynamic" class="toolbar__select">
+    <mat-select
+      placeholder="All departments"
+      aria-label="Department"
+      [value]="departmentId()"
+      (selectionChange)="departmentId.set($event.value)"
+    >
+      <mat-option [value]="null">All departments</mat-option>
+      @for (option of departmentOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field subscriptSizing="dynamic" class="toolbar__select">
+    <mat-select
+      placeholder="All branches"
+      aria-label="Branch"
+      [value]="branchId()"
+      (selectionChange)="branchId.set($event.value)"
+    >
+      <mat-option [value]="null">All branches</mat-option>
+      @for (option of branchOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <div class="toolbar__group">
+    <span class="toolbar__group-label" id="schedule-group-by">Group by</span>
+    <div class="segmented" role="group" aria-labelledby="schedule-group-by">
+      @for (option of groupOptions; track option.value) {
+        <button
+          type="button"
+          class="segmented__btn"
+          [class.segmented__btn--on]="groupBy() === option.value"
+          [attr.aria-pressed]="groupBy() === option.value"
+          (click)="groupBy.set(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      }
+    </div>
+  </div>
+</div>
+
 <ul class="legend" aria-label="Legend">
-  <li><span class="chip" data-kind="Shift">Shift</span> Working</li>
-  <li><span class="chip" data-kind="Off">Off</span> Day off</li>
-  <li><span class="chip" data-kind="Holiday">Holiday</span> Public / company holiday</li>
-  <li><span class="chip" data-kind="Leave">Leave</span> Approved leave</li>
+  @for (shift of data()?.shifts ?? []; track shift.id) {
+    <li>
+      <span class="swatch" data-kind="Shift" [style.--stripe]="shift.color"></span>
+      {{ shift.name }}
+    </li>
+  }
+  <li><span class="swatch" data-kind="Off"></span> Day off</li>
+  <li><span class="swatch" data-kind="Holiday"></span> Holiday</li>
+  <li><span class="swatch" data-kind="Leave"></span> Approved leave</li>
+  <li><span class="swatch" data-kind="NoShift"></span> No shift assigned</li>
 </ul>
 
 @if (schedule.error()) {
@@ -69,45 +150,160 @@
     <div class="scroll" role="region" aria-label="Weekly schedule" tabindex="0">
       <table class="schedule">
         <caption class="cdk-visually-hidden">
-          Work schedule for the week of
+          Work schedule for
           {{
-            d.weekStart
+            d.weekStart | date: 'd MMM'
+          }}
+          –
+          {{
+            weekEnd() | date: 'd MMM yyyy'
           }}
         </caption>
+        <colgroup>
+          <col class="col-who" />
+          @for (day of d.days; track day) {
+            <col />
+          }
+        </colgroup>
         <thead>
           <tr>
             <th scope="col" class="who">Employee</th>
             @for (day of d.days; track day) {
-              <th scope="col" [class.today]="day === today">
-                {{ day | date: 'EEE' }}<br /><span class="day-num">{{ day | date: 'dd MMM' }}</span>
+              <th
+                scope="col"
+                class="day"
+                [class.today]="day === today"
+                [attr.aria-current]="day === today ? 'date' : null"
+              >
+                <span class="day__name">{{ day | date: 'EEE' }}</span>
+                <span class="day__num">{{ day | date: 'd' }}</span>
+                @if (holidayNoteByDate().get(day); as holiday) {
+                  <span class="day__note day__note--holiday" [title]="holiday">{{ holiday }}</span>
+                } @else if (day === today) {
+                  <span class="day__note day__note--today">Today</span>
+                } @else {
+                  <span class="day__note">{{ day | date: 'MMM' }}</span>
+                }
               </th>
             }
           </tr>
         </thead>
-        <tbody>
-          @for (row of d.rows; track row.employeeId) {
+        @for (group of groups(); track group.key) {
+          <tbody>
+            @if (group.title !== null) {
+              <tr class="group-row">
+                <th scope="rowgroup" colspan="8">
+                  <span class="group-row__mark" aria-hidden="true"></span>
+                  {{ group.title }}
+                  <span class="group-row__count"
+                    >{{ group.rows.length }}
+                    {{ group.rows.length === 1 ? 'employee' : 'employees' }}</span
+                  >
+                </th>
+              </tr>
+            }
+            @for (row of group.rows; track row.employeeId) {
+              <tr class="person-row">
+                <th scope="row" class="who">
+                  <div class="who__inner">
+                    <app-avatar [name]="row.employeeName" [size]="28" shape="rounded" />
+                    <div class="who__text">
+                      <span class="who__name" [title]="row.employeeName">{{
+                        row.employeeName
+                      }}</span>
+                      <span class="who__meta" [title]="subtitle(row)">{{ subtitle(row) }}</span>
+                      @if (row.shiftIds.length > 1) {
+                        <span class="multi" [matTooltip]="shiftNames(row)">
+                          <span class="multi__dots" aria-hidden="true">
+                            @for (shift of shiftsOf(row); track shift.id) {
+                              <span class="multi__dot" [style.background]="shift.color"></span>
+                            }
+                          </span>
+                          {{ row.shiftIds.length }} shifts
+                          <span class="cdk-visually-hidden">: {{ shiftNames(row) }}</span>
+                        </span>
+                      }
+                    </div>
+                  </div>
+                </th>
+                @for (cell of row.cells; track cell.date) {
+                  <td [class.today]="cell.date === today">
+                    @switch (cell.kind) {
+                      @case ('Shift') {
+                        <div
+                          class="cell"
+                          data-kind="Shift"
+                          [style.--stripe]="shiftById().get(cell.shiftId!)?.color"
+                        >
+                          <span class="cell__main">{{ shiftTimes(cell) }}</span>
+                          <span class="cell__sub">{{ shiftById().get(cell.shiftId!)?.name }}</span>
+                        </div>
+                      }
+                      @case ('Off') {
+                        <div class="cell" data-kind="Off">
+                          <span class="cell__main">Off</span>
+                        </div>
+                      }
+                      @case ('Holiday') {
+                        <div class="cell" data-kind="Holiday" [title]="cell.label">
+                          <span class="cell__main">{{ cell.label }}</span>
+                          <span class="cell__sub">{{ holidayKind(cell) }}</span>
+                        </div>
+                      }
+                      @case ('Leave') {
+                        <div class="cell" data-kind="Leave" [title]="cell.label">
+                          <span class="cell__main">{{ cell.label }}</span>
+                          <span class="cell__sub">Approved</span>
+                        </div>
+                      }
+                      @default {
+                        <div class="cell" data-kind="NoShift">
+                          <span class="cell__main">No shift</span>
+                          <a
+                            class="cell__sub cell__link"
+                            routerLink="/attendance/shift-assignment"
+                            [attr.aria-label]="'Assign a shift to ' + row.employeeName"
+                            >Assign one</a
+                          >
+                        </div>
+                      }
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        } @empty {
+          <tbody>
             <tr>
+              <td colspan="8">
+                <app-empty-state icon="event_busy" title="No employees match the filters">
+                  <button mat-stroked-button type="button" (click)="clearFilters()">
+                    Clear filters
+                  </button>
+                </app-empty-state>
+              </td>
+            </tr>
+          </tbody>
+        }
+        @if (rows().length > 0) {
+          <tfoot>
+            <tr class="working-row">
               <th scope="row" class="who">
-                <span class="who__name">{{ row.employeeName }}</span>
-                <span class="who__meta">
-                  <span class="dot" [style.background]="row.shiftColor" aria-hidden="true"></span>
-                  {{ row.department }} · {{ row.shiftName }}
-                </span>
+                Working
+                <span class="who__meta">People on shift each day</span>
               </th>
-              @for (cell of row.cells; track cell.date) {
-                <td [class.today]="cell.date === today">
-                  <span class="chip" [attr.data-kind]="cell.kind">{{ cell.label }}</span>
+              @for (day of workingByDay(); track day.date) {
+                <td [class.today]="day.date === today">
+                  <span class="working__count">{{ day.count }}</span>
+                  <span class="working__bar" aria-hidden="true"
+                    ><span [style.width.%]="day.percent"></span
+                  ></span>
                 </td>
               }
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="8">
-                <app-empty-state icon="event_busy" title="No employees match the filters" />
-              </td>
-            </tr>
-          }
-        </tbody>
+          </tfoot>
+        }
       </table>
     </div>
   </div>

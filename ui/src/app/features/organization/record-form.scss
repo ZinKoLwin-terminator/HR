@@ -1,0 +1,297 @@
+// Layout of an organization record form page (company add/edit, branch add): header, settings-
+// style sections, a status switch card and a sticky glass save bar.
+:host {
+  display: block;
+  // Compact controls for this screen: 32px buttons with tighter padding.
+  --mat-button-filled-container-height: 32px;
+  --mat-button-outlined-container-height: 32px;
+  --mat-button-text-container-height: 32px;
+  --mat-button-filled-horizontal-padding: 12px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-filled-label-text-size: 12.5px;
+  --mat-button-outlined-label-text-size: 12.5px;
+  --mat-button-text-label-text-size: 12.5px;
+}
+
+.code-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 6px;
+  background: var(--mat-sys-surface);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+// ---- Header -----------------------------------------------------------------
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.head__back {
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+
+  mat-icon {
+    margin: 0;
+  }
+}
+
+.head__tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-title-medium);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+// The name, with the code and status on the line below it.
+.head__main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font: var(--mat-sys-title-large);
+    font-size: 18px;
+    line-height: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--app-color-primary);
+    overflow-wrap: anywhere;
+  }
+}
+
+.head__tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode {
+  font: var(--mat-sys-label-small);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.head__state {
+  margin: 0;
+  font: var(--mat-sys-label-medium);
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+
+  &.is-dirty {
+    color: light-dark(#b45309, #fbbf24);
+  }
+}
+
+// ---- Sections ---------------------------------------------------------------
+
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--app-radius-md);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  font: var(--mat-sys-body-medium);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  padding: 16px 18px 8px;
+}
+
+.section__intro,
+.switch-card {
+  h2 {
+    margin: 0 0 4px;
+    font: var(--mat-sys-title-small);
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0;
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.section__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-items: start;
+
+  .span-all {
+    grid-column: 1 / -1;
+  }
+
+  // A locked field (the company code) reads as fixed, not as a disabled error.
+  .locked {
+    opacity: 0.85;
+  }
+}
+
+.switch-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+}
+
+// ---- Choice chips (branch type) -------------------------------------------------
+
+.chips {
+  grid-column: 1 / -1;
+  margin: 2px 0 10px;
+}
+
+.chips__label {
+  display: block;
+  margin-bottom: 6px;
+  font: var(--mat-sys-label-medium);
+  font-weight: 600;
+
+  .req {
+    color: var(--mat-sys-error);
+  }
+}
+
+.chips__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 6px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-medium);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+
+  &:hover {
+    background: var(--mat-sys-surface-container);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  &.is-on {
+    border-color: var(--app-color-primary);
+    background: var(--app-color-primary);
+    color: #fff;
+  }
+}
+
+// ---- Sticky save bar ----------------------------------------------------------
+
+.action-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  // Frosted glass: the form stays faintly visible, blurred, as it scrolls under the bar.
+  border: 1px solid light-dark(rgb(203 213 225 / 70%), rgb(255 255 255 / 10%));
+  // Light gray glass (slate tint), not white, so it reads as a bar over the white cards.
+  background: light-dark(rgb(226 232 240 / 55%), rgb(20 28 40 / 50%)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  // A thin, soft shadow lifts the glass bar off the form.
+  box-shadow:
+    0 -1px 0 light-dark(rgb(255 255 255 / 60%), rgb(255 255 255 / 4%)) inset,
+    0 1px 2px light-dark(rgb(15 23 42 / 6%), rgb(0 0 0 / 30%)),
+    0 4px 14px -2px light-dark(rgb(15 23 42 / 10%), rgb(0 0 0 / 40%)) !important;
+
+  mat-spinner {
+    display: inline-block;
+    margin-right: 8px;
+  }
+}
+
+.action-bar__note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 0 0;
+  font: var(--mat-sys-body-small);
+  font-weight: 600;
+  color: light-dark(#b45309, #fbbf24);
+
+  &.is-error {
+    color: var(--mat-sys-error);
+  }
+
+  mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+// ---- Responsive -------------------------------------------------------------
+
+@media (max-width: 1099.98px) {
+  .section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 699.98px) {
+  .section__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head {
+    flex-wrap: wrap;
+  }
+  .head__state {
+    width: 100%;
+  }
+  .section,
+  .switch-card {
+    padding: 14px;
+  }
+}

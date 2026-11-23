@@ -1,4 +1,7 @@
+import { hasDates } from '../core/models/leave.models';
+import { holidayClash } from '../core/utilities/holiday-scope';
 import { MOCK_ATTENDANCE_RECORDS } from './attendance/attendance-records.mock';
+import { MOCK_HOLIDAYS } from './attendance/holidays.mock';
 import { MOCK_SHIFTS } from './attendance/shifts.mock';
 import { MOCK_EMPLOYEES } from './employees/employees.mock';
 import { MOCK_LEAVE_APPLICATIONS } from './leave/leave-applications.mock';
@@ -54,6 +57,20 @@ describe('mock data integrity', () => {
     });
   });
 
+  it('keeps holidays valid: existing companies, Public for all, no clashing dates', () => {
+    expect(ids(MOCK_HOLIDAYS).size).toBe(MOCK_HOLIDAYS.length);
+    MOCK_HOLIDAYS.forEach((h) => {
+      if (h.type === 'Public') expect(h.companyId).toBeNull();
+      if (h.companyId !== null) expect(companies.has(h.companyId)).toBe(true);
+    });
+    MOCK_HOLIDAYS.forEach((a) => {
+      const clashes = MOCK_HOLIDAYS.filter(
+        (b) => b.id !== a.id && b.date === a.date && holidayClash(a.companyId, b.companyId),
+      );
+      expect(clashes, `${a.name} ${a.date}`).toEqual([]);
+    });
+  });
+
   it('references valid people from the organization datasets', () => {
     const people = [
       ...MOCK_BRANCHES.map((b) => b.managerEmployeeId),
@@ -86,14 +103,18 @@ describe('mock data integrity', () => {
     MOCK_LEAVE_APPLICATIONS.forEach((l) => {
       expect(employees.has(l.employeeId)).toBe(true);
       expect(leaveTypes.has(l.leaveTypeId)).toBe(true);
-      expect(l.endDate >= l.startDate).toBe(true);
+      // Seeded applications always have their dates (only a draft saved by a user may lack them).
+      expect(hasDates(l)).toBe(true);
+      expect(l.endDate! >= l.startDate!).toBe(true);
       expect(l.days).toBeGreaterThan(0);
     });
     MOCK_ATTENDANCE_RECORDS.forEach((r) => expect(employees.has(r.employeeId)).toBe(true));
   });
 
   it('marks approved leave days as On Leave in attendance', () => {
-    const approved = MOCK_LEAVE_APPLICATIONS.filter((l) => l.status === 'Approved' && !l.halfDay);
+    const approved = MOCK_LEAVE_APPLICATIONS.filter(hasDates).filter(
+      (l) => l.status === 'Approved' && !l.halfDay,
+    );
     for (const leave of approved) {
       const records = MOCK_ATTENDANCE_RECORDS.filter(
         (r) =>

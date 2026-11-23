@@ -376,12 +376,16 @@ public sealed class EmployeeHandlerTests : IDisposable
         var interns = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter(EmploymentType: "Intern")), default));
         var unknown = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter(EmploymentStatus: "Gone")), default));
         var unsortable = await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, new SortState("nationalId", "asc"), null, new EmployeeFilter()), default);
+        var ofCompany = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter(CompanyId: org.Company.Id)), default));
+        var otherCompany = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter(CompanyId: org.Company.Id + 1000)), default));
 
         Assert.Equal(2, all.Total);
         Assert.Equal("EMP002", Assert.Single(all.Items).EmployeeCode);
         Assert.Equal("Ben Hartley", Assert.Single(search.Items).FullName);
         Assert.Equal("EMP002", Assert.Single(interns.Items).EmployeeCode);
         Assert.Empty(unknown.Items);
+        Assert.Equal(2, ofCompany.Total);
+        Assert.Empty(otherCompany.Items);
         ResultAssert.FailedOnField(unsortable, "sort");
         Assert.Null(host.Get<IServiceProvider>().GetService<IGetAllHandler<EmployeeDto>>());
         Assert.Null(host.Get<IServiceProvider>().GetService<IGetAllHandler<EmployeeListItemDto>>());

@@ -7,20 +7,32 @@
     <a mat-flat-button routerLink="/employees/list">Back to employees</a>
   </app-empty-state>
 } @else if (view(); as v) {
-  <section class="card hero" aria-label="Employee summary" [class.no-print]="printing()">
+  <section class="hero" aria-label="Employee summary" [class.no-print]="printing()">
     <div class="hero__top">
-      <app-avatar
-        [name]="v.name"
-        [photoUrl]="v.employee.photoUrl"
-        [size]="52"
-        [decorative]="false"
-      />
+      <div class="hero__avatar">
+        @if (v.employee.photoUrl) {
+          <img [src]="v.employee.photoUrl" [alt]="v.name" />
+        } @else {
+          <span role="img" [attr.aria-label]="v.name">{{ v.initials }}</span>
+        }
+        @if (v.active) {
+          <span class="hero__presence" aria-hidden="true"></span>
+        }
+      </div>
       <div class="hero__main">
         <div class="hero__title">
           <h1>{{ v.name }}</h1>
+          <span class="hero__code" title="Employee ID">
+            <span class="sr-only">Employee ID </span>{{ v.employee.employeeCode }}
+          </span>
           <app-status-badge [status]="v.employee.employmentStatus" />
         </div>
-        <p class="hero__role">{{ v.position }} · {{ v.department }}</p>
+        <p class="hero__role">
+          <strong>{{ v.position }}</strong> · {{ v.department }}
+          @if (v.company) {
+            · {{ v.company }}
+          }
+        </p>
       </div>
       <div class="hero__actions">
         <button
@@ -29,7 +41,7 @@
           [attr.aria-label]="'Print profile of ' + v.name"
           (click)="printProfile()"
         >
-          <mat-icon>print</mat-icon>Print profile
+          <mat-icon>print</mat-icon>Print
         </button>
         <a
           mat-stroked-button
@@ -40,48 +52,59 @@
         </a>
         @if (permissions.can('employees:Edit')) {
           <a mat-flat-button [routerLink]="['/employees', v.employee.id, 'edit']">
-            <mat-icon>edit</mat-icon>Edit
+            <mat-icon>edit</mat-icon>Edit profile
           </a>
         }
         @if (permissions.can('employees:Delete')) {
-          <button mat-stroked-button type="button" class="delete" (click)="deleteEmployee()">
-            <mat-icon>delete</mat-icon>Delete
+          <button
+            mat-stroked-button
+            type="button"
+            class="hero__more"
+            aria-label="More actions"
+            [matMenuTriggerFor]="moreMenu"
+          >
+            <mat-icon>more_vert</mat-icon>
           </button>
+          <mat-menu #moreMenu="matMenu" xPosition="before">
+            <button mat-menu-item type="button" class="delete" (click)="deleteEmployee()">
+              <mat-icon>delete</mat-icon>
+              <span>Delete employee</span>
+            </button>
+          </mat-menu>
         }
       </div>
     </div>
 
     <dl class="hero__facts" aria-label="Key facts">
-      <div title="Employee ID">
-        <mat-icon aria-hidden="true">badge</mat-icon>
-        <dt class="sr-only">Employee ID</dt>
-        <dd>{{ v.employee.employeeCode }}</dd>
-      </div>
       <div title="Location">
         <mat-icon aria-hidden="true">store</mat-icon>
         <dt class="sr-only">Location</dt>
         <dd>{{ v.branch }}</dd>
       </div>
       <div title="Type">
-        <mat-icon aria-hidden="true">work</mat-icon>
+        <mat-icon aria-hidden="true">work_outline</mat-icon>
         <dt class="sr-only">Type</dt>
         <dd>{{ v.employee.employmentType }}</dd>
       </div>
       <div title="Joined">
         <mat-icon aria-hidden="true">event</mat-icon>
         <dt class="sr-only">Joined</dt>
-        <dd>{{ v.employee.joiningDate | appDate }} · {{ v.tenure }}</dd>
+        <dd>Joined {{ v.employee.joiningDate | appDate }} · {{ v.tenure }}</dd>
       </div>
       <div title="Email">
-        <mat-icon aria-hidden="true">mail</mat-icon>
+        <mat-icon aria-hidden="true">mail_outline</mat-icon>
         <dt class="sr-only">Email</dt>
-        <dd>{{ v.employee.workEmail }}</dd>
+        <dd>
+          <a [href]="'mailto:' + v.employee.workEmail">{{ v.employee.workEmail }}</a>
+        </dd>
       </div>
       @if (permissions.can('employees:ViewSensitive')) {
         <div title="Phone">
           <mat-icon aria-hidden="true">call</mat-icon>
           <dt class="sr-only">Phone</dt>
-          <dd>{{ v.employee.phone }}</dd>
+          <dd>
+            <a [href]="'tel:' + v.employee.phone">{{ v.employee.phone }}</a>
+          </dd>
         </div>
       }
     </dl>
@@ -99,6 +122,7 @@
     (selectedIndexChange)="onTab($event)"
     animationDuration="0ms"
     mat-align-tabs="start"
+    mat-stretch-tabs="false"
     aria-label="Employee information"
     [class.no-print]="printing()"
   >
@@ -114,11 +138,17 @@
         </div>
       </ng-template>
     </mat-tab>
-    <mat-tab label="Documents">
+    <mat-tab>
+      <ng-template mat-tab-label>
+        Documents
+        @if (documentCount(); as count) {
+          <span class="tab-count">{{ count }}</span>
+        }
+      </ng-template>
       <ng-template matTabContent>
         <div class="tab-content">
           @if (permissions.can('employees:ViewSensitive')) {
-            <app-profile-documents-tab [employee]="v.employee" />
+            <app-profile-documents-tab [employee]="v.employee" (changed)="documents.reload()" />
           } @else {
             <app-empty-state
               icon="lock"

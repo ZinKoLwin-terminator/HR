@@ -1,187 +1,217 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { catchError, of } from 'rxjs';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { catchError, filter, of } from 'rxjs';
 import { LeaveApplication, LeaveType } from '../../../core/models/leave.models';
-import { LeaveTypeDataService } from '../../../core/services/data/leave-data.services';
-import { CrudPageComponent } from '../../../shared/components/crud/crud-page.component';
-import { CrudPageConfig, FieldOption } from '../../../shared/components/crud/crud.models';
-import { STATUS_OPTIONS } from '../../organization/organization-lookups';
-import { LeaveApplicationDataService } from '../../../core/services/data/leave-data.services';
+import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import {
+  LeaveApplicationDataService,
+  LeaveTypeDataService,
+} from '../../../core/services/data/leave-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
+import {
+  UiNotificationService,
+  errorMessage,
+} from '../../../core/services/ui-notification.service';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  LeaveTypeDetailsData,
+  LeaveTypeDetailsDialogComponent,
+  LeaveTypeDetailsResult,
+} from './leave-type-details-dialog.component';
+import {
+  LeaveTypeFormData,
+  LeaveTypeFormDialogComponent,
+} from './leave-type-form-dialog.component';
+import { compareLeaveTypes, eligibilityLabel, longestRequestText, tint } from './leave-type-utils';
 
-const GENDER_OPTIONS: FieldOption[] = [
-  { value: 'Female', label: 'Women only' },
-  { value: 'Male', label: 'Men only' },
-];
+type RuleFilter = 'all' | 'paid' | 'unpaid' | 'document';
 
+/** Leave types: list with rules and usage, details and add / edit dialogs. */
 @Component({
   selector: 'app-leave-types-page',
-  imports: [CrudPageComponent, MatProgressBarModule],
-  template: `
-    @if (config(); as cfg) {
-      <app-crud-page [config]="cfg" />
-    } @else {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading leave types" />
-    }
-  `,
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    EmptyStateComponent,
+    PageHeaderComponent,
+  ],
+  templateUrl: './leave-types-page.component.html',
+  styleUrl: './leave-types-page.component.scss',
 })
 export class LeaveTypesPageComponent {
-  private readonly types = inject(LeaveTypeDataService);
+  private readonly typesApi = inject(LeaveTypeDataService);
   private readonly applicationsApi = inject(LeaveApplicationDataService);
-  /** For the per-type usage count; `null` when it cannot be read (the column is then hidden). */
-  private readonly applications = rxResource({
+  private readonly permissions = inject(PermissionService);
+  private readonly dialog = inject(MatDialog);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(UiNotificationService);
+  private readonly printer = inject(PrintService);
+
+  // UX only; the server enforces. leave:Create alone is the employee's own applications, so
+  // managing leave types also needs leave:Edit.
+  protected readonly canEdit = computed(() => this.permissions.can('leave:Edit'));
+  protected readonly canCreate = computed(
+    () => this.canEdit() && this.permissions.can('leave:Create'),
+  );
+  protected readonly canDelete = computed(() => this.permissions.can('leave:Delete'));
+
+  protected readonly year = new Date().getFullYear();
+  protected readonly search = signal('');
+  protected readonly rule = signal<RuleFilter>('all');
+  protected readonly ruleTabs: { value: RuleFilter; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'paid', label: 'Paid' },
+    { value: 'unpaid', label: 'Unpaid' },
+    { value: 'document', label: 'Document needed' },
+  ];
+
+  protected readonly types = rxResource({ stream: () => this.typesApi.getAll() });
+
+  /** Applications, for the per-type usage; `null` when they cannot be read (usage is hidden). */
+  protected readonly applications = rxResource({
     stream: () =>
       this.applicationsApi.getAll().pipe(catchError(() => of(null as LeaveApplication[] | null))),
   });
 
-  protected readonly config = computed<CrudPageConfig<LeaveType> | null>(() => {
+  /** Applications this year per leave type id, or null when usage is not available. */
+  protected readonly usage = computed(() => {
     const apps = safeValue(this.applications);
-    if (apps === undefined) {
+    if (!apps) {
       return null;
     }
-    const used = new Map<number, number>();
-    for (const a of apps ?? []) used.set(a.leaveTypeId, (used.get(a.leaveTypeId) ?? 0) + 1);
-
-    return {
-      title: 'Leave types',
-      description: 'Categories of leave, their yearly entitlement and rules.',
-      entityLabel: 'Leave type',
-      service: this.types,
-      searchLabel: 'Search by code or name',
-      defaultSort: { active: 'name', direction: 'asc' },
-      filters: [{ key: 'status', label: 'Status', options: STATUS_OPTIONS }],
-      nameOf: (t) => t.name,
-      columns: [
-        { key: 'code', header: 'Code', sortable: true, width: '90px' },
-        { key: 'name', header: 'Leave type', sortable: true },
-        {
-          key: 'defaultDaysPerYear',
-          header: 'Days / year',
-          type: 'number',
-          align: 'end',
-          sortable: true,
-        },
-        {
-          key: 'isPaid',
-          header: 'Pay',
-          hideBelow: 'sm',
-          value: (t) => (t.isPaid ? 'Paid' : 'Unpaid'),
-        },
-        {
-          key: 'requiresDocument',
-          header: 'Document',
-          hideBelow: 'md',
-          value: (t) => (t.requiresDocument ? 'Required' : '—'),
-        },
-        {
-          key: 'maxConsecutiveDays',
-          header: 'Max at a time',
-          type: 'number',
-          align: 'end',
-          hideBelow: 'md',
-          sortable: true,
-        },
-        {
-          key: 'carryForward',
-          header: 'Carry forward',
-          hideBelow: 'lg',
-          value: (t) => (t.carryForward ? `Up to ${t.maxCarryForwardDays} days` : 'No'),
-        },
-        {
-          key: 'eligibleGender',
-          header: 'Eligibility',
-          hideBelow: 'lg',
-          value: (t) =>
-            t.eligibleGender
-              ? t.eligibleGender === 'Female'
-                ? 'Women only'
-                : 'Men only'
-              : 'Everyone',
-        },
-        ...(apps
-          ? [
-              {
-                key: 'applications',
-                header: 'Applications',
-                type: 'number' as const,
-                align: 'end' as const,
-                hideBelow: 'lg' as const,
-                value: (t: LeaveType) => used.get(t.id) ?? 0,
-              },
-            ]
-          : []),
-        { key: 'status', header: 'Status', type: 'status', sortable: true },
-      ],
-      newItem: () => ({
-        defaultDaysPerYear: 10,
-        isPaid: true,
-        requiresDocument: false,
-        maxConsecutiveDays: 5,
-        carryForward: false,
-        maxCarryForwardDays: 0,
-        eligibleGender: null,
-        color: '#3f6fd8',
-        status: 'Active',
-      }),
-      fields: [
-        {
-          key: 'code',
-          label: 'Code',
-          type: 'text',
-          required: true,
-          pattern: 'code',
-          maxLength: 6,
-          lockedOnEdit: true,
-          hint: 'e.g. SAB',
-        },
-        { key: 'name', label: 'Leave type name', type: 'text', required: true, maxLength: 60 },
-        { key: 'description', label: 'Description', type: 'textarea', maxLength: 250 },
-        {
-          key: 'defaultDaysPerYear',
-          label: 'Default days per year',
-          type: 'number',
-          required: true,
-          min: 0,
-          max: 365,
-          hint: 'Policies can override this per grade',
-        },
-        {
-          key: 'maxConsecutiveDays',
-          label: 'Maximum consecutive days',
-          type: 'number',
-          required: true,
-          min: 1,
-          max: 365,
-        },
-        {
-          key: 'eligibleGender',
-          label: 'Eligibility',
-          type: 'select',
-          nullable: true,
-          options: () => GENDER_OPTIONS,
-          hint: 'Empty = everyone',
-        },
-        { key: 'color', label: 'Calendar colour', type: 'color' },
-        { key: 'isPaid', label: 'Paid leave', type: 'toggle' },
-        { key: 'requiresDocument', label: 'Supporting document required', type: 'toggle' },
-        { key: 'carryForward', label: 'Unused days carry forward', type: 'toggle' },
-        {
-          key: 'maxCarryForwardDays',
-          label: 'Maximum carry-forward days',
-          type: 'number',
-          required: true,
-          min: 0,
-          max: 365,
-        },
-        {
-          key: 'status',
-          label: 'Status',
-          type: 'select',
-          required: true,
-          options: () => STATUS_OPTIONS,
-        },
-      ],
-    };
+    const prefix = String(this.year);
+    const counts = new Map<number, number>();
+    for (const a of apps) {
+      if (a.startDate?.startsWith(prefix)) {
+        counts.set(a.leaveTypeId, (counts.get(a.leaveTypeId) ?? 0) + 1);
+      }
+    }
+    return counts;
   });
+
+  /** The highest usage, the full width of the usage bars. */
+  private readonly maxUsage = computed(() => Math.max(1, ...(this.usage()?.values() ?? [])));
+
+  protected readonly all = computed(() =>
+    [...(safeValue(this.types) ?? [])].sort(compareLeaveTypes),
+  );
+
+  protected readonly rows = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    const rule = this.rule();
+    return this.all().filter(
+      (t) =>
+        (rule === 'all' ||
+          (rule === 'paid' && t.isPaid) ||
+          (rule === 'unpaid' && !t.isPaid) ||
+          (rule === 'document' && t.requiresDocument)) &&
+        (!term || t.code.toLowerCase().includes(term) || t.name.toLowerCase().includes(term)),
+    );
+  });
+
+  protected readonly errorText = computed(() =>
+    this.types.error() ? errorMessage(this.types.error()) : '',
+  );
+
+  // ---- Template helpers ---------------------------------------------------------
+
+  protected usedBy(type: LeaveType): number | null {
+    const usage = this.usage();
+    return usage ? (usage.get(type.id) ?? 0) : null;
+  }
+
+  protected usagePercent(type: LeaveType): number {
+    return ((this.usedBy(type) ?? 0) / this.maxUsage()) * 100;
+  }
+
+  protected longest(type: LeaveType): string {
+    return longestRequestText(type);
+  }
+
+  protected eligible(type: LeaveType): string {
+    return eligibilityLabel(type.eligibleGender);
+  }
+
+  protected tileBg(color: string): string {
+    return tint(color, 12);
+  }
+
+  protected tileBorder(color: string): string {
+    return tint(color, 28);
+  }
+
+  // ---- Actions ------------------------------------------------------------------
+
+  protected print(): void {
+    this.printer.print();
+  }
+
+  protected openDetails(type: LeaveType): void {
+    const data: LeaveTypeDetailsData = {
+      type,
+      applications: this.usedBy(type),
+      canEdit: this.canEdit(),
+      canDelete: this.canDelete(),
+    };
+    this.dialog
+      .open<LeaveTypeDetailsDialogComponent, LeaveTypeDetailsData, LeaveTypeDetailsResult>(
+        LeaveTypeDetailsDialogComponent,
+        { data, width: '680px', maxWidth: '96vw', autoFocus: 'dialog' },
+      )
+      .afterClosed()
+      .subscribe((result) => {
+        if (result === 'edit') this.openForm(type);
+        if (result === 'delete') this.remove(type);
+      });
+  }
+
+  protected openForm(type: LeaveType | null = null): void {
+    this.dialog
+      .open<LeaveTypeFormDialogComponent, LeaveTypeFormData, LeaveType>(
+        LeaveTypeFormDialogComponent,
+        {
+          data: { type },
+          width: '680px',
+          maxWidth: '96vw',
+          disableClose: true,
+          autoFocus: 'first-tabbable',
+        },
+      )
+      .afterClosed()
+      .pipe(filter((saved): saved is LeaveType => !!saved))
+      .subscribe((saved) => {
+        this.toast.success(
+          `Leave type "${saved.name}" ${type ? 'updated' : 'created'} successfully.`,
+        );
+        this.refresh();
+      });
+  }
+
+  private remove(type: LeaveType): void {
+    this.confirm
+      .confirmDelete('Leave type', type.name)
+      .pipe(filter(Boolean))
+      .subscribe(() =>
+        this.typesApi.delete(type.id).subscribe({
+          next: () => {
+            this.toast.success(`Leave type "${type.name}" deleted.`);
+            this.refresh();
+          },
+          error: (error: unknown) => this.toast.error(error),
+        }),
+      );
+  }
+
+  private refresh(): void {
+    this.types.reload();
+    this.applications.reload();
+  }
 }

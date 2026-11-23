@@ -2,27 +2,37 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { PunchKind, Shift } from '../../../core/models/attendance.models';
+import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
 import {
   AttendanceRecordDataService,
   HolidayDataService,
   ShiftDataService,
 } from '../../../core/services/data/attendance-data.services';
-import { dayOffOn } from '../../../core/utilities/attendance-calc';
+import { dayOffOn, minutesBetween } from '../../../core/utilities/attendance-calc';
 import {
   UiNotificationService,
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
-import { formatDuration, todayIso } from '../../../shared/utilities/date.util';
+import {
+  BadgeTone,
+  StatusBadgeComponent,
+} from '../../../shared/components/status-badge/status-badge.component';
+import {
+  formatDuration,
+  minutesToTime,
+  parseIsoDate,
+  startOfMonth,
+  timeToMinutes,
+} from '../../../shared/utilities/date.util';
+import { isValidTimeZone, isoDateInZone } from '../../../shared/utilities/format.util';
 import {
   OrganizationLookupService,
   employeeOptions,
@@ -31,17 +41,82 @@ import { safeValue } from '../../../shared/utilities/resource-value';
 
 type DayState = 'idle' | 'working' | 'done' | 'leave';
 
-const pad = (n: number) => String(n).padStart(2, '0');
+/** The progress ring on the right of the clock card. */
+interface Ring {
+  label: string;
+  value: string;
+  sub: string;
+  /** 0 – 1 */
+  progress: number;
+}
+
+/** One step of the "Today" timeline. */
+interface Step {
+  label: string;
+  sub: string;
+  time: string;
+  done: boolean;
+  current: boolean;
+  late: boolean;
+}
+
+interface Action {
+  label: string;
+  icon: string;
+  kind: PunchKind | null;
+  /** Visual style of the single big button. */
+  variant: 'in' | 'out' | 'idle';
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Monday-first week order, for describing a shift's working days. */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+/** Progress target when there is no shift to measure against. */
+const DEFAULT_DAY_MINUTES = 8 * 60;
+const RING_RADIUS = 52;
+
+const clockFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Wall-clock time of an instant in the organization's time zone (browser zone when unknown). */
+function wallClock(instant: Date, zone: string): { hh: string; mm: string; ss: string } {
+  const key = isValidTimeZone(zone) ? zone : '';
+  let formatter = clockFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', {
+      ...(key ? { timeZone: key } : {}),
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    clockFormatters.set(key, formatter);
+  }
+  const parts = Object.fromEntries(formatter.formatToParts(instant).map((p) => [p.type, p.value]));
+  return { hh: parts['hour'] ?? '00', mm: parts['minute'] ?? '00', ss: parts['second'] ?? '00' };
+}
+
+/** "Monday to Friday", "Monday, Wednesday and Friday". */
+export function describeWorkDays(workDays: readonly number[]): string {
+  const days = WEEK_ORDER.filter((d) => workDays.includes(d));
+  if (days.length === 0) return 'no days';
+  if (days.length === 7) return 'every day';
+  const positions = days.map((d) => WEEK_ORDER.indexOf(d));
+  const contiguous = positions.every((p, i) => i === 0 || p === positions[i - 1] + 1);
+  const names = days.map((d) => DAY_NAMES[d]);
+  if (contiguous && names.length >= 3) return `${names[0]} to ${names[names.length - 1]}`;
+  return names.length === 1
+    ? names[0]
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 @Component({
   selector: 'app-check-in',
   imports: [
     DatePipe,
     MatButtonModule,
-    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
     MatSelectModule,
+    RouterLink,
     PageHeaderComponent,
     StatusBadgeComponent,
     ErrorBannerComponent,
@@ -56,13 +131,25 @@ export class CheckInComponent {
   private readonly holidaysApi = inject(HolidayDataService);
   private readonly toast = inject(UiNotificationService);
   private readonly user = inject(CurrentUserService);
+  private readonly settings = inject(AppSettingsService);
 
-  // Live clock
+  // ---- Live clock, in the organization's time zone (Asia/Yangon by default) ----
   protected readonly now = signal(new Date());
-  protected readonly clock = computed(() => {
-    const d = this.now();
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  private readonly wall = computed(() => wallClock(this.now(), this.settings.timezone()));
+  protected readonly clockHm = computed(() => `${this.wall().hh}:${this.wall().mm}`);
+  protected readonly clockSec = computed(() => this.wall().ss);
+  /** Minutes since midnight, wall clock. */
+  private readonly nowMinutes = computed(
+    () => Number(this.wall().hh) * 60 + Number(this.wall().mm),
+  );
+  /** Today's date in the same zone as the clock, so the two never disagree around midnight. */
+  protected readonly today = computed(() => {
+    const zone = this.settings.timezone();
+    return isValidTimeZone(zone)
+      ? isoDateInZone(this.now(), zone)
+      : isoDateInZone(this.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
+  protected readonly todayDate = computed(() => parseIsoDate(this.today()));
 
   /** The demo has no login, so the person punching can be chosen. */
   protected readonly employeeId = signal<number>(this.user.current().employeeId ?? 2);
@@ -101,31 +188,46 @@ export class CheckInComponent {
       : this.history().find((r) => r.shiftId !== null)?.shiftId;
     return safeValue(this.people)?.shifts.find((s) => s.id === shiftId) ?? null;
   });
+  protected readonly graceEnd = computed(() => {
+    const s = this.shift();
+    return s ? minutesToTime(timeToMinutes(s.startTime) + s.graceMinutes) : '';
+  });
 
-  protected readonly today = todayIso();
-
-  /** Loaded on its own: if it fails, the screen still works and only the day-off notice is missing. */
+  /** Loaded on its own: if it fails, the screen still works and only the day-off line is missing. */
   private readonly holidays = rxResource({ stream: () => this.holidaysApi.getAll() });
-  /** Today is a holiday, or not one of the shift's working days (same rule as the server). */
+  /**
+   * Today is a holiday for the employee's company, or not one of the shift's working days (same
+   * rule as the server). Without the full employee record the company is unknown, so only the
+   * holidays for every company count here; the server still decides the recorded status.
+   */
   protected readonly dayOff = computed(() =>
-    dayOffOn(this.today, this.shift(), safeValue(this.holidays) ?? []),
+    dayOffOn(
+      this.today(),
+      this.shift(),
+      safeValue(this.holidays) ?? [],
+      safeValue(this.people)?.people.employeeRecords.find((e) => e.id === this.employeeId())
+        ?.companyId ?? null,
+    ),
   );
-  protected readonly dayOffNotice = computed(() => {
+  /** One line inside the clock card on a day off: [bold lead, rest]. */
+  protected readonly dayOffLine = computed<[string, string] | null>(() => {
     const off = this.dayOff();
-    if (!off) return '';
-    const day = off.holiday
-      ? `Today is a holiday: ${off.holiday.name}.`
-      : `Today is not a working day of the ${this.shift()?.name ?? 'shift'}.`;
-    return `${day} Working today is recorded as Present, with no late minutes.`;
+    if (!off) return null;
+    if (off.holiday) return ['Holiday:', `${off.holiday.name}.`];
+    const s = this.shift();
+    return [
+      'Not a scheduled day.',
+      s ? `Your ${s.name} runs ${describeWorkDays(s.workDays)}.` : '',
+    ];
   });
 
   protected readonly recent = rxResource({
-    params: () => ({ id: this.employeeId() }),
+    params: () => ({ id: this.employeeId(), today: this.today() }),
     stream: ({ params }) =>
       this.attendanceApi.query({
         pageIndex: 0,
         pageSize: 8,
-        filters: { employeeId: params.id },
+        filters: { employeeId: params.id, dateTo: params.today },
         sort: { active: 'date', direction: 'desc' },
       }),
   });
@@ -135,8 +237,34 @@ export class CheckInComponent {
     this.recent.error() ? errorMessage(this.recent.error()) : '',
   );
   protected readonly todayRecord = computed(
-    () => this.history().find((r) => r.date === this.today) ?? null,
+    () => this.history().find((r) => r.date === this.today()) ?? null,
   );
+  protected readonly branchName = computed(() => this.history()[0]?.branchName ?? '');
+
+  /** This month so far, for the summary card. */
+  private readonly month = rxResource({
+    params: () => ({ id: this.employeeId(), from: startOfMonth(this.today()), to: this.today() }),
+    stream: ({ params }) =>
+      this.attendanceApi.query({
+        pageIndex: 0,
+        pageSize: 31,
+        filters: { employeeId: params.id, dateFrom: params.from, dateTo: params.to },
+        sort: { active: 'date', direction: 'desc' },
+      }),
+  });
+  protected readonly monthStats = computed(() => {
+    const items = safeValue(this.month)?.items ?? [];
+    const worked = items.filter((r) => r.workedMinutes > 0);
+    const avg = worked.length
+      ? worked.reduce((sum, r) => sum + r.workedMinutes, 0) / worked.length / 60
+      : null;
+    return {
+      present: items.filter((r) => r.status === 'Present' || r.status === 'Half Day').length,
+      late: items.filter((r) => r.status === 'Late').length,
+      absent: items.filter((r) => r.status === 'Absent').length,
+      avgHours: avg === null ? '—' : `${avg.toFixed(1)} h`,
+    };
+  });
 
   protected readonly state = computed<DayState>(() => {
     const record = this.todayRecord();
@@ -145,23 +273,231 @@ export class CheckInComponent {
     return record.checkOut ? 'done' : 'working';
   });
 
-  protected readonly heading = computed(() => {
+  /**
+   * Shift start / end and "now" on one minute axis. A night shift's end rolls into the next day,
+   * and so does "now" once past midnight while the shift is still running.
+   */
+  private readonly axis = computed(() => {
+    const s = this.shift();
+    if (!s) return null;
+    const start = timeToMinutes(s.startTime);
+    let end = timeToMinutes(s.endTime);
+    let now = this.nowMinutes();
+    if (s.isNightShift && end <= start) {
+      end += 1440;
+      if (now < start && this.state() === 'working') now += 1440;
+    }
+    return { start, end, now };
+  });
+
+  protected readonly ring = computed<Ring>(() => {
+    const s = this.shift();
+    const record = this.todayRecord();
+    const off = this.dayOff();
+    const axis = this.axis();
+    switch (this.state()) {
+      case 'leave':
+        return { label: 'On leave', value: '—', sub: 'Approved leave', progress: 0 };
+      case 'done':
+        return {
+          label: 'Worked',
+          value: formatDuration(record?.workedMinutes ?? 0),
+          sub: s?.breakMinutes ? `After ${s.breakMinutes} min break` : `Out at ${record?.checkOut}`,
+          progress: 1,
+        };
+      case 'working': {
+        const checkIn = record?.checkIn ?? this.clockHm();
+        const soFar = minutesBetween(checkIn, this.clockHm());
+        if (s && !off) {
+          const total = Math.max(1, minutesBetween(checkIn, s.endTime));
+          const toGo = total - soFar;
+          return {
+            label: 'Worked so far',
+            value: formatDuration(soFar),
+            sub: toGo > 0 ? `${formatDuration(toGo)} to go` : 'Shift has ended',
+            progress: Math.min(1, soFar / total),
+          };
+        }
+        return {
+          label: 'Worked so far',
+          value: formatDuration(soFar),
+          sub: `Since ${checkIn}`,
+          progress: Math.min(1, soFar / DEFAULT_DAY_MINUTES),
+        };
+      }
+      default: {
+        if (off) {
+          return {
+            label: off.status === 'Holiday' ? 'Holiday' : 'Day off',
+            value: '—',
+            sub: off.holiday?.name ?? 'No shift today',
+            progress: 0,
+          };
+        }
+        if (!s || !axis) {
+          return { label: 'No shift', value: '—', sub: 'None assigned', progress: 0 };
+        }
+        if (axis.now < axis.start) {
+          return {
+            label: 'Shift starts',
+            value: `in ${formatDuration(axis.start - axis.now)}`,
+            sub: `at ${s.startTime}`,
+            progress: 0,
+          };
+        }
+        if (axis.now <= axis.start + s.graceMinutes) {
+          return {
+            label: 'Shift started',
+            value: `${formatDuration(axis.now - axis.start)} ago`,
+            sub: `On time until ${this.graceEnd()}`,
+            progress: 0,
+          };
+        }
+        return {
+          label: 'Late by',
+          value: formatDuration(axis.now - axis.start),
+          sub: `Shift started ${s.startTime}`,
+          progress: 0,
+        };
+      }
+    }
+  });
+  protected readonly ringCircumference = 2 * Math.PI * RING_RADIUS;
+  protected readonly ringOffset = computed(
+    () => this.ringCircumference * (1 - this.ring().progress),
+  );
+
+  /** The one big button: Check in → Check out → Done for today. */
+  protected readonly action = computed<Action>(() => {
+    if (this.busy())
+      return { label: 'Saving…', icon: 'hourglass_top', kind: null, variant: 'idle' };
+    switch (this.state()) {
+      case 'leave':
+        return { label: 'On leave today', icon: 'beach_access', kind: null, variant: 'idle' };
+      case 'working':
+        return { label: 'Check out', icon: 'logout', kind: 'out', variant: 'out' };
+      case 'done':
+        return { label: 'Done for today', icon: 'task_alt', kind: null, variant: 'idle' };
+      default:
+        return {
+          label: this.dayOff() ? 'Check in anyway' : 'Check in',
+          icon: 'login',
+          kind: 'in',
+          variant: 'in',
+        };
+    }
+  });
+
+  /** Advice beside the button. */
+  protected readonly hint = computed(() => {
+    const s = this.shift();
+    const record = this.todayRecord();
+    const off = this.dayOff();
+    const axis = this.axis();
+    switch (this.state()) {
+      case 'leave':
+        return 'You are on approved leave today, so punching is turned off.';
+      case 'done':
+        return `You checked out at ${record?.checkOut}. See you on your next shift.`;
+      case 'working': {
+        const how = off
+          ? 'recorded as Present'
+          : (record?.lateMinutes ?? 0) > 0
+            ? `late by ${formatDuration(record?.lateMinutes ?? 0)}`
+            : 'on time';
+        return `Checked in at ${record?.checkIn} · ${how}. Check out when you leave.`;
+      }
+      default:
+        if (off) {
+          return "Today isn't on your schedule. If you work anyway, it's recorded as Present with no late minutes.";
+        }
+        if (!s || !axis) return 'No shift is assigned, so no late minutes are counted.';
+        if (axis.now <= axis.start + s.graceMinutes) {
+          return `Check in before ${this.graceEnd()} to be on time.`;
+        }
+        return `Checking in now will be marked Late by ${formatDuration(axis.now - axis.start)}.`;
+    }
+  });
+
+  /** Badge on the "Today" card. */
+  protected readonly todayBadge = computed<{ label: string; tone: BadgeTone }>(() => {
     const record = this.todayRecord();
     switch (this.state()) {
       case 'leave':
-        return 'You are on approved leave today';
-      case 'working':
-        return `Checked in at ${record?.checkIn}`;
+        return { label: 'On leave', tone: 'info' };
       case 'done':
-        return `Day complete · ${formatDuration(record?.workedMinutes ?? 0)} worked`;
-      default: {
-        const off =
-          record?.status === 'Weekend' || record?.status === 'Holiday'
-            ? record.status
-            : this.dayOff()?.status;
-        return off ? `Today is a ${off.toLowerCase()}` : 'Ready to check in';
-      }
+        return {
+          label: record?.status ?? 'Present',
+          tone: record?.status === 'Present' ? 'success' : 'warning',
+        };
+      case 'working':
+        return (record?.lateMinutes ?? 0) > 0
+          ? { label: 'Checked in late', tone: 'warning' }
+          : { label: 'Checked in', tone: 'success' };
+      default:
+        return this.dayOff()
+          ? { label: 'Day off', tone: 'info' }
+          : { label: 'Not checked in', tone: 'neutral' };
     }
+  });
+
+  /** Shift starts → You checked in → Shift ends → You checked out. */
+  protected readonly steps = computed<Step[]>(() => {
+    const s = this.shift();
+    const record = this.todayRecord();
+    const off = this.dayOff();
+    const axis = this.axis();
+    const state = this.state();
+    const scheduled = !!s && !off;
+    const late = (record?.lateMinutes ?? 0) > 0;
+    return [
+      {
+        label: 'Shift starts',
+        time: scheduled ? s.startTime : '—',
+        sub: off ? (off.holiday?.name ?? 'Not a scheduled day') : (s?.name ?? 'No shift assigned'),
+        done: scheduled && !!axis && (axis.now >= axis.start || state !== 'idle'),
+        current: false,
+        late: false,
+      },
+      {
+        label: 'You checked in',
+        time: record?.checkIn ?? '—',
+        sub: record?.checkIn
+          ? late
+            ? `Late by ${formatDuration(record.lateMinutes)}`
+            : off
+              ? 'Recorded as Present'
+              : 'On time'
+          : state === 'leave'
+            ? 'On leave'
+            : 'Waiting',
+        done: !!record?.checkIn,
+        current: state === 'idle',
+        late,
+      },
+      {
+        label: 'Shift ends',
+        time: scheduled ? s.endTime : '—',
+        sub: 'Expected end',
+        done:
+          scheduled &&
+          (state === 'done' || (!!axis && state === 'working' && axis.now >= axis.end)),
+        current: false,
+        late: false,
+      },
+      {
+        label: 'You checked out',
+        time: record?.checkOut ?? '—',
+        sub: record?.checkOut
+          ? `Worked ${formatDuration(record.workedMinutes)}`
+          : record?.checkIn
+            ? 'Still at work'
+            : '—',
+        done: !!record?.checkOut,
+        current: state === 'working',
+        late: false,
+      },
+    ];
   });
 
   constructor() {
@@ -173,15 +509,15 @@ export class CheckInComponent {
     this.employeeId.set(id);
   }
 
-  protected punch(kind: PunchKind): void {
-    if (this.busy()) {
+  protected punch(): void {
+    const kind = this.action().kind;
+    if (this.busy() || !kind) {
       return; // prevent double submission
     }
-    const d = new Date();
-    const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const time = this.clockHm();
     this.busy.set(true);
     this.attendanceApi
-      .punch({ employeeId: this.employeeId(), date: todayIso(), time, kind })
+      .punch({ employeeId: this.employeeId(), date: this.today(), time, kind })
       .subscribe({
         next: (record) => {
           this.busy.set(false);
@@ -199,6 +535,7 @@ export class CheckInComponent {
               : `${name} checked out at ${time}. Worked ${formatDuration(record.workedMinutes)}.`,
           );
           this.recent.reload();
+          this.month.reload();
         },
         error: (error: unknown) => {
           this.busy.set(false);

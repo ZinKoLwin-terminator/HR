@@ -26,25 +26,13 @@ public static class LeaveEntitlement
         EntitlementProfile employee,
         DateOnly asOf)
     {
-        var candidates = policies
-            .Where(policy =>
-                policy.Status == RecordStatus.Active
-                && policy.LeaveTypeId == type.Id
-                && (policy.JobGradeId is null || policy.JobGradeId == employee.JobGradeId)
-                && (policy.EmploymentType is null || policy.EmploymentType == employee.EmploymentType))
-            .ToList();
+        var candidates = Candidates(type.Id, policies, employee);
         if (candidates.Count == 0)
         {
             return type.DefaultDaysPerYear;
         }
 
-        var service = MonthsBetween(employee.JoiningDate, asOf);
-        var chosen = candidates
-            .Where(policy => service >= policy.MinServiceMonths)
-            .OrderByDescending(Specificity)
-            .ThenByDescending(policy => policy.DaysPerYear)
-            .ThenBy(policy => policy.Id)
-            .FirstOrDefault();
+        var chosen = Choose(candidates, employee, asOf);
         if (chosen is null)
         {
             return 0;
@@ -53,6 +41,37 @@ public static class LeaveEntitlement
         return chosen.Accrual == LeaveAccrual.Monthly
             ? RoundToHalfDay(chosen.DaysPerYear * asOf.Month / 12m)
             : chosen.DaysPerYear;
+    }
+
+    /// <summary>
+    /// The policy that decides <paramref name="leaveTypeId"/> for the employee on <paramref name="asOf"/> (rules 1 and 2), or
+    /// null when the type's default applies or no matching policy's minimum service is reached yet.
+    /// </summary>
+    public static LeavePolicy? DecidingPolicy(
+        int leaveTypeId,
+        IEnumerable<LeavePolicy> policies,
+        EntitlementProfile employee,
+        DateOnly asOf) =>
+        Choose(Candidates(leaveTypeId, policies, employee), employee, asOf);
+
+    private static List<LeavePolicy> Candidates(int leaveTypeId, IEnumerable<LeavePolicy> policies, EntitlementProfile employee) =>
+        policies
+            .Where(policy =>
+                policy.Status == RecordStatus.Active
+                && policy.LeaveTypeId == leaveTypeId
+                && (policy.JobGradeId is null || policy.JobGradeId == employee.JobGradeId)
+                && (policy.EmploymentType is null || policy.EmploymentType == employee.EmploymentType))
+            .ToList();
+
+    private static LeavePolicy? Choose(List<LeavePolicy> candidates, EntitlementProfile employee, DateOnly asOf)
+    {
+        var service = MonthsBetween(employee.JoiningDate, asOf);
+        return candidates
+            .Where(policy => service >= policy.MinServiceMonths)
+            .OrderByDescending(Specificity)
+            .ThenByDescending(policy => policy.DaysPerYear)
+            .ThenBy(policy => policy.Id)
+            .FirstOrDefault();
     }
 
     /// <summary>Whole months between two dates (a started month does not count); never negative.</summary>

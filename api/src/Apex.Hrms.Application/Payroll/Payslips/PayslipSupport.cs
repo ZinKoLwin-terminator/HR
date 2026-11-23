@@ -11,7 +11,8 @@ public sealed record PayLineDto(string Code, string Name, decimal Amount, string
 
 /// <summary>
 /// Mirrors the Payslip interface in payroll.models.ts. DEMONSTRATION figures, not statutory calculations. A payslip is salary
-/// data (personal data): only callers with payroll access receive it. <c>accountMasked</c> is the only account detail it
+/// data (personal data): only callers with payroll access receive it. <c>payslipNumber</c> is "PS-" and the id; the company
+/// address and salary structure are copied at processing and null on payslips made before they were. <c>accountMasked</c> is the only account detail it
 /// holds: four bullets, a space and the last four digits. The full number never leaves the employee's bank record.
 /// </summary>
 public sealed record PayslipDto(
@@ -38,7 +39,10 @@ public sealed record PayslipDto(
     int WorkingDays,
     decimal UnpaidLeaveDays,
     int OvertimeMinutes,
-    DateOnly GeneratedOn) : IIdentified;
+    DateOnly GeneratedOn,
+    string PayslipNumber,
+    string? CompanyAddress,
+    string? SalaryStructureName) : IIdentified;
 
 /// <summary>Filters of the payslip list: a run's payslips and an employee's payslips are this list filtered by <c>runId</c> or <c>employeeId</c>.</summary>
 public sealed record PayslipFilter(int? RunId = null, int? EmployeeId = null, int? DepartmentId = null);
@@ -69,7 +73,10 @@ internal sealed class PayslipMapping : IDtoMapper<Payslip, PayslipDto>
         entity.WorkingDays,
         entity.UnpaidLeaveDays,
         entity.OvertimeMinutes,
-        entity.GeneratedOn);
+        entity.GeneratedOn,
+        Payslip.NumberOf(entity.Id),
+        entity.CompanyAddress,
+        entity.SalaryStructureName);
 
     private static PayLineDto Line(PayslipLine line) => new(line.Code, line.Name, line.Amount, line.Basis);
 }

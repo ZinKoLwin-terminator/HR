@@ -35,7 +35,7 @@ public static class LeaveBalances
         int year,
         Func<LeaveType, decimal> entitlementFor)
     {
-        var inYear = applications.Where(application => application.StartDate.Year == year).ToList();
+        var inYear = applications.Where(application => application.StartDate?.Year == year).ToList();
         return
         [
             .. types

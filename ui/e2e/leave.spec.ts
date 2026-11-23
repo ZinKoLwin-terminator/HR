@@ -2,7 +2,10 @@ import { Locator, Page } from '@playwright/test';
 import { dialogFocused, expect, test } from './fixtures';
 import { closeFilters, openFilters } from './filters';
 
-const rows = (page: Page) => page.locator('tr.mat-mdc-row');
+/** Rows of the leave applications list (its own table, not the shared data table). */
+const appRows = (page: Page) => page.locator('tr.app-row');
+/** Rows of the leave balances list. */
+const balRows = (page: Page) => page.locator('tr.bal-row');
 const dialog = (page: Page) => page.getByRole('dialog');
 const alertDialog = (page: Page) => page.getByRole('alertdialog');
 
@@ -31,28 +34,31 @@ async function chooseInDialog(page: Page, name: string, option: string | RegExp,
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
-async function rowMenu(page: Page, rowText: string | RegExp, action: string) {
-  await rows(page)
-    .filter({ hasText: rowText })
-    .first()
-    .getByRole('button', { name: /^Actions for/ })
-    .click();
-  await page.getByRole('menuitem', { name: action }).click();
-}
-
-async function total(page: Page): Promise<number> {
-  const text = await page.locator('mat-paginator .mat-mdc-paginator-range-label').innerText();
-  return Number(/of (\d+)/.exec(text)?.[1] ?? 0);
-}
-
 test.describe('leave types', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop flows');
 
+  const typeRows = (page: Page) => page.locator('tr.type-row');
+  /** Opens a leave type's details from the list, then runs one of its actions. */
+  async function typeAction(page: Page, name: string, action: 'Edit leave type' | 'Delete') {
+    await typeRows(page).filter({ hasText: name }).click();
+    await dialog(page).getByRole('button', { name: action, exact: true }).click();
+  }
+
   test('validates, creates, edits and deletes; protects types in use', async ({ page }) => {
     await page.goto('/leave/types');
-    await expect(rows(page)).toHaveCount(7);
-    await expect(rows(page).filter({ hasText: 'Annual Leave' })).toContainText('Up to 5 days');
-    await expect(rows(page).filter({ hasText: 'Maternity Leave' })).toContainText('Women only');
+    await expect(typeRows(page)).toHaveCount(7);
+    await expect(typeRows(page).filter({ hasText: 'Annual leave' })).toContainText(
+      'Carry forward 5 days',
+    );
+    await expect(typeRows(page).filter({ hasText: 'Maternity leave' })).toContainText('Women only');
+
+    // Details: rules in words, and no Delete for a type that has applications
+    await typeRows(page).filter({ hasText: 'Casual leave' }).click();
+    await expect(dialog(page)).toContainText('No document needed');
+    await expect(dialog(page)).toContainText('All employees can take it');
+    await expect(dialog(page).getByRole('button', { name: /^View \d+ application/ })).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+    await dialog(page).locator('mat-dialog-actions').getByRole('button', { name: 'Close' }).click();
 
     await page.getByRole('button', { name: 'Add leave type' }).click();
     await dialogFocused(page);
@@ -60,40 +66,58 @@ test.describe('leave types', () => {
     await expect(dialog(page).getByText('Code is required.')).toBeVisible();
     await dialog(page).getByLabel('Code').fill('SAB');
     await dialog(page).getByLabel('Leave type name').fill('Sabbatical');
-    await dialog(page).getByLabel('Default days per year').fill('20');
+    await dialog(page).getByLabel('Days per year').fill('20');
 
-    // Carry-forward cannot exceed the yearly entitlement (data rule)
-    await dialog(page)
-      .getByRole('switch', { name: /carry forward/ })
-      .click();
-    await dialog(page).getByLabel('Maximum carry-forward days').fill('40');
+    // One request cannot be longer than the year
+    await dialog(page).getByLabel('Longest single request').fill('30');
     await dialog(page).getByRole('button', { name: 'Create leave type' }).click();
-    await expect(
-      dialog(page)
-        .getByText(/cannot exceed the yearly entitlement/)
-        .first(),
-    ).toBeVisible();
-    await dialog(page).getByLabel('Maximum carry-forward days').fill('5');
+    await expect(dialog(page).getByText('Can’t be more than the days per year.')).toBeVisible();
+    await dialog(page).getByLabel('Longest single request').fill('10');
+
+    // The carry-forward amount appears only with carry forward on, and is capped by the year
+    await expect(dialog(page).getByLabel('Carry forward up to')).toHaveCount(0);
+    await dialog(page).getByRole('switch', { name: 'Carry forward unused days' }).click();
+    await dialog(page).getByLabel('Carry forward up to').fill('40');
+    await dialog(page).getByRole('button', { name: 'Create leave type' }).click();
+    await expect(dialog(page).getByText('Can’t be more than the days per year.')).toBeVisible();
+    await dialog(page).getByLabel('Carry forward up to').fill('5');
+
+    // Eligibility and the live preview
+    await dialog(page).getByRole('radio', { name: 'Women only' }).click();
+    await expect(dialog(page).locator('.preview')).toContainText('Carry forward 5 days');
+    await expect(dialog(page).locator('.preview')).toContainText('Women only');
+
     await dialog(page).getByRole('button', { name: 'Create leave type' }).click();
     await expect(page.getByText('Leave type "Sabbatical" created successfully.')).toBeVisible();
-    await expect(rows(page)).toHaveCount(8);
-    await expect(rows(page).filter({ hasText: 'Sabbatical' })).toContainText('Up to 5 days');
+    await expect(typeRows(page)).toHaveCount(8);
+    await expect(typeRows(page).filter({ hasText: 'Sabbatical' })).toContainText(
+      'Carry forward 5 days',
+    );
 
-    await rowMenu(page, 'Sabbatical', 'Edit');
+    await typeAction(page, 'Sabbatical', 'Edit leave type');
     await expect(dialog(page).getByLabel('Code')).toBeDisabled();
-    await dialogFocused(page);
-    await dialog(page).getByLabel('Default days per year').fill('25');
+    await expect(dialog(page).getByLabel('Leave type name')).toBeFocused();
+    await dialog(page).getByLabel('Days per year').fill('25');
     await dialog(page).getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Leave type "Sabbatical" updated successfully.')).toBeVisible();
 
-    await rowMenu(page, 'Annual Leave', 'Delete');
-    await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByText(/cannot be deleted because it is used by/)).toBeVisible();
+    // A duplicate code is refused by the data rules
+    await page.getByRole('button', { name: 'Add leave type' }).click();
+    await dialogFocused(page);
+    await dialog(page).getByLabel('Code').fill('AL');
+    await dialog(page).getByLabel('Leave type name').fill('Copy');
+    await dialog(page).getByRole('button', { name: 'Create leave type' }).click();
+    await expect(
+      dialog(page)
+        .getByText(/already exists/)
+        .first(),
+    ).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
 
-    await rowMenu(page, 'Sabbatical', 'Delete');
+    await typeAction(page, 'Sabbatical', 'Delete');
     await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Leave type "Sabbatical" deleted.')).toBeVisible();
-    await expect(rows(page)).toHaveCount(7);
+    await expect(typeRows(page)).toHaveCount(7);
   });
 });
 
@@ -102,108 +126,116 @@ test.describe('leave policies', () => {
 
   test('lists policies and refuses a clashing active policy', async ({ page }) => {
     await page.goto('/leave/policies');
-    await expect(rows(page)).toHaveCount(9);
-    await expect(rows(page).filter({ hasText: 'standard (after 3 months)' })).toContainText('3 mo');
-    await expect(rows(page).filter({ hasText: 'monthly accrual' })).toContainText('Monthly');
+    const policyRows = page.locator('tr.policy-row');
+    await expect(policyRows).toHaveCount(9);
+    await expect(policyRows.filter({ hasText: 'standard (after 3 months)' })).toContainText(
+      '3 months',
+    );
+    await expect(policyRows.filter({ hasText: 'monthly accrual' })).toContainText(
+      '0.5 days a month',
+    );
 
     await page.getByRole('button', { name: 'Add leave policy' }).click();
     await dialogFocused(page);
-    await dialog(page).getByLabel('Policy name').fill('Annual leave — executives (copy)');
-    await chooseInDialog(page, 'Leave type', 'Annual Leave');
+    await dialog(page)
+      .getByRole('radio', { name: /Annual leave/i })
+      .click();
     await dialog(page).getByLabel('Days per year').fill('30');
     await chooseInDialog(page, 'Job grade', 'G9 · Executive');
-    await dialog(page).getByRole('button', { name: 'Create leave policy' }).click();
+    // The same group as "Annual leave — executives": refused before saving
     await expect(
-      dialog(page)
-        .getByText(/active policy already exists/)
-        .first(),
+      dialog(page).getByText(/already exists: Annual leave — executives/i),
     ).toBeVisible();
 
-    // Targeting another employment type makes it a different group
+    // Targeting another employment type makes it a different group, named after it
     await chooseInDialog(page, 'Employment type', 'Part-time');
-    await dialog(page).getByRole('button', { name: 'Create leave policy' }).click();
+    await expect(dialog(page).getByText(/part-time executives/i)).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Create policy' }).click();
     await expect(page.getByText(/Leave policy ".*" created successfully\./)).toBeVisible();
-    await expect(rows(page)).toHaveCount(10);
+    await expect(policyRows).toHaveCount(10);
 
-    await rowMenu(page, 'executives (copy)', 'Delete');
+    await policyRows.filter({ hasText: 'part-time executives' }).click();
+    await dialog(page).getByRole('button', { name: 'Delete' }).click();
     await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText(/deleted\./)).toBeVisible();
-    await expect(rows(page)).toHaveCount(9);
+    await expect(policyRows).toHaveCount(9);
   });
 });
 
 test.describe('leave applications', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop flows');
 
-  test('shows calculated days and eligible types, then runs a draft through submit and cancel', async ({
+  test('applies with a live day count and eligible types, then submits and withdraws', async ({
     page,
   }) => {
     await page.goto('/leave/applications');
-    await expect(rows(page)).toHaveCount(10);
+    await expect(appRows(page)).toHaveCount(32);
+    await expect(page.getByText('32 of 32 applications')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Add leave application' }).click();
+    await page.getByRole('button', { name: 'Apply for leave' }).click();
     await dialogFocused(page);
     await chooseInDialog(page, 'Employee', 'Hnin Ei Phyu (EMP006)');
-    // Leave types follow the employee: women see maternity but not paternity leave
-    await openSelect(dialog(page).getByRole('combobox', { name: 'Leave type' }));
-    await expect(page.getByRole('option', { name: 'Maternity Leave' })).toBeVisible();
-    await expect(page.getByRole('option', { name: 'Paternity Leave' })).toHaveCount(0);
-    await page.getByRole('option', { name: 'Medical Leave', exact: true }).click();
+    // Leave types follow the employee: women can take maternity but not paternity leave
+    await expect(dialog(page).getByRole('radio', { name: /Maternity leave/ })).toBeEnabled();
+    await expect(dialog(page).getByRole('radio', { name: /Paternity leave/ })).toBeDisabled();
+    await expect(dialog(page).getByRole('radio', { name: /Paternity leave/ })).toContainText(
+      'Not available',
+    );
+    await dialog(page)
+      .getByRole('radio', { name: /Medical leave/ })
+      .click();
 
-    // Number of days is calculated and read-only; weekends are excluded
-    const days = dialog(page).getByLabel('Number of days');
-    await expect(days).toBeDisabled();
-    await dialog(page).getByLabel('Start date').fill('2027-03-01');
-    await dialog(page).getByLabel('End date').fill('2027-03-05');
-    await expect(days).toHaveValue('5');
-    await dialog(page).getByLabel('End date').fill('2027-03-09');
-    await expect(days).toHaveValue('7');
-    await dialog(page).getByRole('switch', { name: 'Half day' }).click();
-    await expect(days).toHaveValue('0.5');
-    await dialog(page).getByRole('switch', { name: 'Half day' }).click();
-    await dialog(page).getByLabel('End date').fill('2027-03-02');
-    await expect(days).toHaveValue('2');
+    // The days are counted as the dates change; weekends are excluded
+    const count = dialog(page).locator('.summary strong');
+    await dialog(page).getByLabel('First day').fill('2027-03-01');
+    await dialog(page).getByLabel('Last day').fill('2027-03-05');
+    await expect(count).toHaveText('5');
+    await dialog(page).getByLabel('Last day').fill('2027-03-09');
+    await expect(count).toHaveText('7');
+    await expect(dialog(page).locator('app-leave-day-cells li.cell--off')).toHaveCount(2);
 
-    // Cross-field validation
-    await dialog(page).getByLabel('End date').fill('2027-02-20');
-    await dialog(page).getByLabel('Reason').click();
+    // Half days (morning or afternoon) are for a single date
+    const afternoon = dialog(page).getByRole('radio', { name: 'Afternoon' });
+    await expect(afternoon).toBeDisabled();
+    await expect(dialog(page).getByRole('radio', { name: 'Morning' })).toBeDisabled();
+    await dialog(page).getByLabel('Last day').fill('2027-03-01');
+    await afternoon.click();
+    await expect(count).toHaveText('0.5');
+    await expect(dialog(page).locator('app-leave-day-cells li').first()).toContainText('afternoon');
+    await dialog(page).getByLabel('Last day').fill('2027-03-02');
+    await expect(count).toHaveText('2');
+    await expect(dialog(page).getByRole('radio', { name: 'Full day' })).toBeChecked();
+
+    // Dates the server would refuse
+    await dialog(page).getByLabel('Last day').fill('2027-02-20');
     await expect(
-      dialog(page).getByText('End date must be on or after the start date.'),
+      dialog(page).getByText("The last day can't be before the first day."),
     ).toBeVisible();
-    await dialog(page).getByLabel('End date').fill('2027-03-02');
+    await dialog(page).getByLabel('First day').fill('2027-03-06');
+    await dialog(page).getByLabel('Last day').fill('2027-03-07');
+    await expect(dialog(page).getByText(/Every chosen day is a weekend or holiday/)).toBeVisible();
 
-    // Weekend-only dates have no working days
-    await dialog(page).getByLabel('Start date').fill('2027-03-06');
-    await dialog(page).getByLabel('End date').fill('2027-03-07');
+    // Medical leave needs a document to be submitted, but a draft can be saved without one
+    await dialog(page).getByLabel('First day').fill('2027-03-01');
+    await dialog(page).getByLabel('Last day').fill('2027-03-02');
     await dialog(page).getByLabel('Reason').fill('Doctor visit');
-    await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
-    await expect(
-      dialog(page)
-        .getByText(/no working days/)
-        .first(),
-    ).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+    await expect(dialog(page).getByText(/needs a supporting document/)).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
+    await expect(page.getByText(/LV-\d{4}-\d{4} saved as a draft\./)).toBeVisible();
 
-    await dialog(page).getByLabel('Start date').fill('2027-03-01');
-    await dialog(page).getByLabel('End date').fill('2027-03-02');
-    await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
-    await expect(
-      page.getByText(
-        /Leave application "LV-\d{4}-\d{4} · Hnin Ei Phyu \(EMP006\)" created successfully\./,
-      ),
-    ).toBeVisible();
+    // The new draft is in the list
+    await page.getByRole('searchbox', { name: /Search by name/ }).fill('doctor visit');
+    await expect(appRows(page)).toHaveCount(1);
+    await expect(appRows(page).first()).toContainText('Draft');
+    await expect(appRows(page).first()).toContainText('Mon 1 – Tue 2 Mar');
 
-    // The new draft appears with status Draft
-    await page.getByRole('searchbox', { name: /Search by application/ }).fill('doctor visit');
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText('Draft');
-    await expect(rows(page).first()).toContainText('01 Mar – 02 Mar');
-
-    // Medical leave needs a document before it can be submitted
-    await rowMenu(page, 'Draft', 'Submit for approval');
-    await dialog(page).getByRole('button', { name: 'Submit' }).click();
-    await expect(page.getByText(/needs a supporting document/)).toBeVisible();
-
-    await rowMenu(page, 'Draft', 'Edit');
+    // Details: progress, the days and the draft's actions; Edit adds the document and submits
+    await appRows(page).first().click();
+    await expect(dialog(page)).toContainText('Not sent yet');
+    await expect(dialog(page)).toContainText('No document attached');
+    await dialog(page).getByRole('button', { name: 'Edit' }).click();
+    await expect(dialog(page)).toContainText('Edit draft');
     await dialog(page)
       .locator('input[type=file]')
       .setInputFiles({
@@ -211,114 +243,189 @@ test.describe('leave applications', () => {
         mimeType: 'application/pdf',
         buffer: Buffer.from('x'),
       });
-    await dialog(page).getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByText(/updated successfully/)).toBeVisible();
-    await rowMenu(page, 'Draft', 'Submit for approval');
-    await dialog(page).getByRole('button', { name: 'Submit' }).click();
-    await expect(page.getByText(/submitted for approval\./)).toBeVisible();
-    await expect(rows(page).first()).toContainText('Submitted');
+    await expect(dialog(page)).toContainText('certificate.pdf');
+    await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+    await expect(page.getByText(/LV-\d{4}-\d{4} submitted for approval\./)).toBeVisible();
+    await expect(appRows(page).first()).toContainText('Waiting');
 
-    // Submitted applications are locked: no Edit / Delete
-    await rows(page)
-      .first()
-      .getByRole('button', { name: /^Actions for/ })
-      .click();
-    await expect(page.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
-    await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    // A waiting request can only be withdrawn
+    await appRows(page).first().click();
+    await expect(dialog(page)).toContainText('Waiting for approval');
+    await expect(dialog(page)).toContainText('certificate.pdf');
+    await expect(dialog(page).getByRole('button', { name: 'Edit' })).toHaveCount(0);
+    await expect(dialog(page).getByRole('button', { name: 'Delete draft' })).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+    await expect(dialog(page)).toHaveCount(0);
 
     // Overlapping dates for the same employee are refused
-    await page.getByRole('button', { name: 'Add leave application' }).click();
+    await page.getByRole('button', { name: 'Apply for leave' }).click();
     await dialogFocused(page);
     await chooseInDialog(page, 'Employee', 'Hnin Ei Phyu (EMP006)');
-    await openSelect(dialog(page).getByRole('combobox', { name: 'Leave type' }));
-    await page.getByRole('option', { name: 'Casual Leave', exact: true }).click();
-    await dialog(page).getByLabel('Start date').fill('2027-03-02');
-    await dialog(page).getByLabel('End date').fill('2027-03-02');
+    await dialog(page)
+      .getByRole('radio', { name: /Casual leave/ })
+      .click();
+    await dialog(page).getByLabel('First day').fill('2027-03-02');
+    await dialog(page).getByLabel('Last day').fill('2027-03-02');
     await dialog(page).getByLabel('Reason').fill('Overlap attempt');
-    await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
+    await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
     await expect(
       dialog(page)
         .getByText(/overlap LV-/)
         .first(),
     ).toBeVisible();
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
-    // Cancel the submitted request with a reason
-    await rowMenu(page, 'Submitted', 'Cancel leave');
+    // Withdraw with a reason
+    await appRows(page).first().click();
+    await dialog(page).getByRole('button', { name: 'Withdraw request' }).click();
     await dialogFocused(page);
     await alertDialog(page).getByLabel('Reason (optional)').fill('Plans changed');
-    await alertDialog(page).getByRole('button', { name: 'Cancel leave' }).click();
-    await expect(page.getByText(/LV-\d{4}-\d{4} cancelled\./)).toBeVisible();
-    await expect(rows(page).first()).toContainText('Cancelled');
+    await alertDialog(page).getByRole('button', { name: 'Withdraw request' }).click();
+    await expect(page.getByText(/LV-\d{4}-\d{4} withdrawn\./)).toBeVisible();
+    await expect(appRows(page).first()).toContainText('Cancelled');
   });
 
-  test('deletes a draft after confirmation', async ({ page }) => {
+  test('filters by status and deletes a draft after confirmation', async ({ page }) => {
     await page.goto('/leave/applications');
-    await expect(rows(page).first()).toBeVisible();
-    const drafts = (await rows(page).filter({ hasText: 'Draft' }).count()) > 0;
-    expect(drafts).toBe(true); // seeded drafts exist
-    const before = await total(page);
-    await rowMenu(page, 'Draft', 'Delete');
+    await expect(appRows(page)).toHaveCount(32);
+
+    await page.getByRole('button', { name: /^Waiting/ }).click();
+    await expect(appRows(page)).toHaveCount(9);
+    await expect(appRows(page).filter({ hasNotText: 'Waiting' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Draft/ }).click();
+    await expect(appRows(page)).toHaveCount(2);
+    await appRows(page).first().click();
+    await dialog(page).getByRole('button', { name: 'Delete draft' }).click();
     await expect(alertDialog(page)).toContainText('permanently removed');
     await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText(/deleted\./)).toBeVisible();
-    await expect.poll(() => total(page)).toBe(before - 1);
+    await expect(appRows(page)).toHaveCount(1);
+  });
+
+  test('saves a draft with only the employee and leave type, then completes it', async ({
+    page,
+  }) => {
+    await page.goto('/leave/applications');
+    await page.getByRole('button', { name: 'Apply for leave' }).click();
+    await dialogFocused(page);
+    await chooseInDialog(page, 'Employee', 'Hnin Ei Phyu (EMP006)');
+    await dialog(page)
+      .getByRole('radio', { name: /Annual leave/ })
+      .click();
+
+    // Submitting needs the dates and a reason; a draft does not
+    await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+    await expect(dialog(page).getByText('Choose the dates before submitting.')).toBeVisible();
+    await expect(dialog(page).getByText('Give a reason before submitting.')).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
+    await expect(page.getByText(/LV-\d{4}-\d{4} saved as a draft\./)).toBeVisible();
+
+    const row = appRows(page).filter({ hasText: 'Hnin Ei Phyu' }).first();
+    await expect(row).toContainText('Dates not chosen yet');
+    await row.click();
+    await expect(dialog(page)).toContainText('Not written yet');
+    await dialog(page).getByRole('button', { name: 'Edit' }).click();
+    await dialog(page).getByLabel('First day').fill('2027-03-03');
+    await dialog(page).getByLabel('Last day').fill('2027-03-03');
+    await dialog(page).getByRole('radio', { name: 'Morning' }).click();
+    await dialog(page).getByLabel('Reason').fill('Morning appointment');
+    await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+    await expect(page.getByText(/LV-\d{4}-\d{4} submitted for approval\./)).toBeVisible();
+
+    await page.getByRole('searchbox', { name: /Search by name/ }).fill('morning appointment');
+    await expect(appRows(page)).toHaveCount(1);
+    await expect(appRows(page).first()).toContainText('0.5 days · morning');
+    await expect(appRows(page).first()).toContainText('Waiting');
   });
 });
 
 test.describe('leave approvals', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop flows');
 
-  test('approves with remarks, rejects only with a reason, and records history', async ({
+  const cards = (page: Page) => page.locator('button.q');
+  const panel = (page: Page) => page.locator('section.panel');
+  const remarks = (page: Page) => panel(page).getByPlaceholder('Shown to the employee');
+  const historyRows = (page: Page) => page.locator('tr.h-row');
+
+  test('reviews the queue with team cover, undoes, decides and records history', async ({
     page,
   }) => {
+    // A controlled clock lets the test pass the Undo window of a decision.
+    await page.clock.install();
     await page.goto('/leave/approvals');
-    await expect(rows(page)).toHaveCount(7);
-    await expect(page.getByRole('button', { name: 'Add leave application' })).toHaveCount(0);
+    await expect(cards(page)).toHaveCount(9);
+    await expect(panel(page).locator('.p-foot__count')).toHaveText('1 of 9 waiting');
 
-    // Approve
-    await rowMenu(page, /LV-/, 'Approve');
-    await expect(dialog(page)).toContainText('Approve leave?');
-    await dialogFocused(page);
-    await dialog(page).getByLabel('Remarks (optional)').fill('Enjoy the break');
-    await dialog(page).getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText(/LV-\d{4}-\d{4} approved\./)).toBeVisible();
-    await expect.poll(() => total(page)).toBe(6);
+    // Team cover: two Engineering teammates are off on the same days
+    const pyae = cards(page).filter({ hasText: 'Pyae Phyo Kyaw' });
+    await expect(pyae).toContainText('2 teammates off then');
+    await pyae.click();
+    await expect(panel(page)).toContainText('Engineering cover');
+    await expect(panel(page)).toContainText('2 of 13 teammates also off');
+    await expect(panel(page)).toContainText('Phyu Sin Thant');
+    await expect(panel(page)).toContainText(/\d+ → \d+ days/);
 
-    // Reject needs a reason
-    await rowMenu(page, /LV-/, 'Reject');
-    await dialogFocused(page);
-    await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
-    await expect(alertDialog(page).getByText('Reason for rejection is required.')).toBeVisible();
-    await alertDialog(page).getByLabel('Reason for rejection').fill('Not enough team cover');
-    await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
-    await expect(page.getByText(/LV-\d{4}-\d{4} rejected\./)).toBeVisible();
-    await expect.poll(() => total(page)).toBe(5);
+    // Rejecting needs remarks
+    await panel(page).getByRole('button', { name: 'Reject' }).click();
+    await expect(panel(page).getByRole('alert')).toContainText('Give a reason');
+    await expect(cards(page)).toHaveCount(9);
+    await remarks(page).fill('Not enough team cover');
+    await panel(page).getByRole('button', { name: 'Reject' }).click();
+    await expect(page.getByText('Annual leave for Pyae Phyo Kyaw rejected.')).toBeVisible();
+    // The next request comes up at once
+    await expect(cards(page)).toHaveCount(8);
+    await expect(panel(page).locator('.p-head__name')).not.toHaveText('Pyae Phyo Kyaw');
 
-    // Both decisions are in the history
-    await page.getByRole('tab', { name: 'Decision history' }).click();
-    await expect(rows(page).filter({ hasText: 'Enjoy the break' })).toHaveCount(1);
-    await expect(rows(page).filter({ hasText: 'Not enough team cover' })).toContainText('Rejected');
-    await expect(rows(page).filter({ hasText: 'Su Myat Noe' }).first()).toBeVisible();
+    // Undo brings it back with the remarks typed
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(cards(page)).toHaveCount(9);
+    await expect(panel(page).locator('.p-head__name')).toHaveText('Pyae Phyo Kyaw');
+    await expect(remarks(page)).toHaveValue('Not enough team cover');
+
+    // Approve it this time; the decision is sent when the Undo window closes
+    await remarks(page).fill('Enjoy the wedding');
+    await panel(page).getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Annual leave for Pyae Phyo Kyaw approved.')).toBeVisible();
+    await page.clock.fastForward(7000);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await expect(cards(page)).toHaveCount(8);
+
+    // Reject another
+    await cards(page).filter({ hasText: 'Kaung Myat Thu' }).click();
+    await remarks(page).fill('Release week');
+    await panel(page).getByRole('button', { name: 'Reject' }).click();
+    await page.clock.fastForward(7000);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await expect(cards(page)).toHaveCount(7);
+
+    // Both decisions are in the history, with who decided
+    await page.getByRole('button', { name: /^Decision history/ }).click();
+    const approved = historyRows(page).filter({ hasText: 'Enjoy the wedding' });
+    await expect(approved).toContainText('Approved');
+    await expect(approved).toContainText('Su Myat Noe');
+    await expect(historyRows(page).filter({ hasText: 'Release week' })).toContainText('Rejected');
+    await expect(historyRows(page).filter({ hasText: 'No remarks' }).first()).toBeVisible();
+
+    // Employees cancelled the cancelled requests themselves
+    await page.locator('.chip', { hasText: 'Cancelled' }).click();
+    await expect(historyRows(page)).toHaveCount(2);
+    await expect(historyRows(page).filter({ hasNotText: 'Employee' })).toHaveCount(0);
   });
 
   test('refuses to let the signed-in user decide their own request', async ({ page }) => {
     await page.goto('/leave/applications');
-    await page.getByRole('button', { name: 'Add leave application' }).click();
+    await page.getByRole('button', { name: 'Apply for leave' }).click();
     await dialogFocused(page);
     await chooseInDialog(page, 'Employee', 'Su Myat Noe (EMP002)');
-    await openSelect(dialog(page).getByRole('combobox', { name: 'Leave type' }));
-    await page.getByRole('option', { name: 'Annual Leave', exact: true }).click();
-    await dialog(page).getByLabel('Start date').fill('2027-04-12');
-    await dialog(page).getByLabel('End date').fill('2027-04-13');
+    await dialog(page)
+      .getByRole('radio', { name: /Annual leave/ })
+      .click();
+    await dialog(page).getByLabel('First day').fill('2027-04-12');
+    await dialog(page).getByLabel('Last day').fill('2027-04-13');
     await dialog(page).getByLabel('Reason').fill('Own request');
-    await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
-    await expect(page.getByText(/created successfully/)).toBeVisible();
-    await page.getByRole('searchbox', { name: /Search by application/ }).fill('own request');
-    await expect(rows(page)).toHaveCount(1);
-    await rowMenu(page, 'Draft', 'Submit for approval');
-    await dialog(page).getByRole('button', { name: 'Submit' }).click();
+    await dialog(page).getByRole('button', { name: 'Submit request' }).click();
     await expect(page.getByText(/submitted for approval/)).toBeVisible();
 
     // Navigate inside the app (a reload would reset the sample data)
@@ -327,16 +434,11 @@ test.describe('leave approvals', () => {
       .getByRole('link', { name: 'Leave Approvals' })
       .click();
     // The screen does not offer a decision on your own request (the service refuses it too).
-    const own = rows(page).filter({ hasText: 'Su Myat Noe' });
-    await expect(own).toHaveCount(1);
-    const actions = own.getByRole('button', { name: /^Actions for/ });
-    if ((await actions.count()) > 0) {
-      await actions.click();
-      await expect(page.getByRole('menuitem', { name: 'Approve' })).toHaveCount(0);
-      await expect(page.getByRole('menuitem', { name: 'Reject' })).toHaveCount(0);
-      await page.keyboard.press('Escape');
-    }
-    await expect(own).toHaveCount(1);
+    await cards(page).filter({ hasText: 'Su Myat Noe' }).click();
+    await expect(panel(page).locator('.p-head__name')).toHaveText('Su Myat Noe');
+    await expect(panel(page)).toContainText('This is your own request');
+    await expect(panel(page).getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(panel(page).getByRole('button', { name: 'Reject' })).toHaveCount(0);
   });
 });
 
@@ -345,34 +447,57 @@ test.describe('leave balances', () => {
 
   test('shows policy-based entitlements, years and per-employee details', async ({ page }) => {
     await page.goto('/leave/balances');
-    await expect(rows(page)).toHaveCount(10);
-    await expect(rows(page).first()).toContainText('Thura Aung');
-    await expect(rows(page).first()).toContainText('/ 25');
+    await expect(balRows(page)).toHaveCount(50);
+    await expect(page.locator('.stat')).toHaveCount(4);
+    await expect(balRows(page).first()).toContainText('Thura Aung');
+    await expect(balRows(page).first()).toContainText('/ 25');
 
     // A previous year has no leave taken
-    await choose(page, 'Year', String(new Date().getFullYear() - 1));
-    await expect(rows(page).first()).toContainText('25 / 25');
-    await choose(page, 'Year', String(new Date().getFullYear()));
+    await page
+      .getByRole('combobox', { name: 'Year' })
+      .selectOption(String(new Date().getFullYear() - 1));
+    await expect(balRows(page).first()).toContainText('Annual: 25 of 25 days left');
+    await page
+      .getByRole('combobox', { name: 'Year' })
+      .selectOption(String(new Date().getFullYear()));
+
+    // Low balance: annual or casual 2 days or fewer
+    await page.getByRole('button', { name: 'Low balance', exact: true }).click();
+    await expect(balRows(page).filter({ hasNot: page.locator('.cell--low') })).toHaveCount(0);
+    await page.getByRole('button', { name: 'All employees', exact: true }).click();
 
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('aye chan');
-    await expect(rows(page)).toHaveCount(1);
-    await rows(page).first().click();
+    await expect(balRows(page)).toHaveCount(1);
+    await balRows(page).first().click();
     await expect(dialog(page)).toContainText('Aye Chan Moe');
-    await expect(dialog(page).getByRole('row', { name: /Maternity Leave/ })).toBeVisible();
-    await expect(dialog(page).getByRole('row', { name: /Paternity Leave/ })).toHaveCount(0);
-    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(dialog(page).locator('.card', { hasText: 'Maternity leave' })).toBeVisible();
+    await expect(dialog(page).locator('.card', { hasText: 'Paternity leave' })).toHaveCount(0);
+    await expect(dialog(page).locator('.card', { hasText: 'Annual leave' })).toContainText(
+      'Carry forward up to 5',
+    );
+    await dialog(page).getByRole('button', { name: 'Close' }).last().click();
     await expect(dialog(page)).toHaveCount(0);
 
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('');
-    await choose(page, 'Department', 'Human Resources');
-    await expect(rows(page).first()).toContainText('Human Resources');
-    await expect(rows(page).filter({ hasNotText: 'Human Resources' })).toHaveCount(0);
+    await page
+      .getByRole('combobox', { name: 'Department' })
+      .selectOption({ label: 'Human Resources' });
+    await expect(balRows(page).first()).toContainText('Human Resources');
+    await expect(balRows(page).filter({ hasNotText: 'Human Resources' })).toHaveCount(0);
+
+    // The details link to the employee's applications
+    await balRows(page).first().click();
+    await dialog(page)
+      .getByRole('button', { name: /^View .+’s applications$/ })
+      .click();
+    await expect(page).toHaveURL(/\/leave\/applications\?q=EMP/);
+    await expect(page.getByRole('searchbox', { name: /Search by name/ })).toHaveValue(/^EMP/);
   });
 
   test('the employee profile uses the same entitlements', async ({ page }) => {
     await page.goto('/employees/1?tab=leave');
     await expect(page.getByRole('heading', { name: /Leave balances/ })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Annual Leave/ })).toContainText('25');
+    await expect(page.getByRole('row', { name: /Annual leave/ })).toContainText('25');
   });
 
   // LV-E29: leave applied for this year but starting next year counts in next year's balance.
@@ -380,56 +505,59 @@ test.describe('leave balances', () => {
     // Fixed date so the application number and the years are known (the clock keeps running).
     await page.clock.install({ time: new Date('2026-11-20T09:00:00') });
     await page.goto('/leave/applications');
-    await page.getByRole('button', { name: 'Add leave application' }).click();
+    await page.getByRole('button', { name: 'Apply for leave' }).click();
     await dialogFocused(page);
     await chooseInDialog(page, 'Employee', 'Hnin Ei Phyu (EMP006)');
-    await chooseInDialog(page, 'Leave type', 'Annual Leave');
-    await dialog(page).getByLabel('Start date').fill('2027-03-01');
-    await dialog(page).getByLabel('End date').fill('2027-03-05');
-    await expect(dialog(page).getByLabel('Number of days')).toHaveValue('5');
+    await dialog(page)
+      .getByRole('radio', { name: /Annual leave/ })
+      .click();
+    await dialog(page).getByLabel('First day').fill('2027-03-01');
+    await dialog(page).getByLabel('Last day').fill('2027-03-05');
+    await expect(dialog(page).locator('.summary strong')).toHaveText('5');
     await dialog(page).getByLabel('Reason').fill('Family trip in March');
-    await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
+    await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
     // The number carries the year it was applied in, not the year of the leave.
-    await expect(
-      page.getByText(
-        'Leave application "LV-2026-0030 · Hnin Ei Phyu (EMP006)" created successfully.',
-      ),
-    ).toBeVisible();
+    await expect(page.getByText('LV-2026-0033 saved as a draft.')).toBeVisible();
 
-    await page.getByRole('searchbox', { name: /Search by application/ }).fill('trip in march');
-    await expect(rows(page)).toHaveCount(1);
-    await rowMenu(page, 'Draft', 'Submit for approval');
-    await dialog(page).getByRole('button', { name: 'Submit' }).click();
+    // Submit it from the details
+    await page.getByRole('searchbox', { name: /Search by name/ }).fill('trip in march');
+    await expect(appRows(page)).toHaveCount(1);
+    await appRows(page).first().click();
+    await dialog(page).getByRole('button', { name: 'Submit', exact: true }).click();
+    await dialog(page)
+      .filter({ hasText: 'Submit for approval?' })
+      .getByRole('button', { name: 'Submit', exact: true })
+      .click();
     await expect(page.getByText(/submitted for approval\./)).toBeVisible();
 
     // Navigate inside the app (a reload would reset the sample data)
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
     await nav.getByRole('link', { name: 'Leave Approvals' }).click();
-    await rowMenu(page, 'Hnin Ei Phyu', 'Approve');
-    await dialogFocused(page);
-    await dialog(page).getByLabel('Remarks (optional)').fill('OK');
-    await dialog(page).getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText('LV-2026-0030 approved.')).toBeVisible();
+    await page.locator('button.q', { hasText: 'Hnin Ei Phyu' }).click();
+    await page.locator('section.panel').getByPlaceholder('Shown to the employee').fill('OK');
+    await page.locator('section.panel').getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Annual leave for Hnin Ei Phyu approved.')).toBeVisible();
+    // Sent when the Undo window closes
+    await page.clock.fastForward(7000);
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 
     await nav.getByRole('link', { name: 'Leave Balances' }).click();
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('hnin ei');
-    await expect(rows(page)).toHaveCount(1);
+    await expect(balRows(page)).toHaveCount(1);
 
-    /** Taken days of Annual Leave in the details dialog (cells: entitled, taken, pending, available). */
+    /** Taken days of Annual leave in the details dialog (figures: entitled, taken, pending). */
     const annualTaken = async () => {
-      await rows(page).first().click();
-      const cells = dialog(page)
-        .getByRole('row', { name: /Annual Leave/ })
-        .getByRole('cell');
-      const taken = (await cells.nth(1).innerText()).trim();
-      await dialog(page).getByRole('button', { name: 'Close' }).click();
+      await balRows(page).first().click();
+      const figures = dialog(page).locator('.card', { hasText: 'Annual leave' }).locator('dd');
+      const taken = (await figures.nth(1).innerText()).trim();
+      await dialog(page).getByRole('button', { name: 'Close' }).last().click();
       await expect(dialog(page)).toHaveCount(0);
       return taken;
     };
 
     // This year's balance is unchanged; next year's has the 5 days.
     expect(await annualTaken()).toBe('0');
-    await choose(page, 'Year', '2027');
+    await page.getByRole('combobox', { name: 'Year' }).selectOption('2027');
     await expect(dialog(page)).toHaveCount(0);
     await expect.poll(annualTaken).toBe('5');
   });
@@ -443,43 +571,50 @@ test.describe('leave balances', () => {
     await expect(page.getByRole('option')).toHaveText(['2027', '2026', '2025']);
     await page.getByRole('option', { name: '2027' }).click();
     await expect(page.getByRole('heading', { name: 'Leave balances · 2027' })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Annual Leave/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Annual leave/ })).toBeVisible();
   });
 });
 
 test.describe('leave calendar', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop flows');
 
-  test('shows leave by day, filters, month navigation and day details', async ({ page }) => {
+  test('shows leave as bars, filters, month navigation and day details', async ({ page }) => {
     await page.goto('/leave/calendar');
-    const grid = page.getByRole('table', { name: 'Leave calendar' });
-    await expect(grid.locator('thead th')).toHaveCount(7);
-    await expect(grid.locator('.chip').first()).toBeVisible();
+    const grid = page.getByRole('grid', { name: 'Leave calendar' });
+    await expect(grid.getByRole('columnheader')).toHaveCount(7);
+    await expect(grid.locator('.bar').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Today' })).toBeDisabled();
 
-    // Pending requests are drawn dashed and can be hidden
-    await expect(grid.locator('.chip.pending').first()).toBeVisible();
-    await openFilters(page);
-    await page.getByRole('switch', { name: 'Show pending requests' }).click();
-    await expect(grid.locator('.chip.pending')).toHaveCount(0);
-    await expect(grid.locator('.chip').first()).toBeVisible();
-    await page.getByRole('switch', { name: 'Show pending requests' }).click();
-    await closeFilters(page);
+    // Waiting leave is drawn dashed; Approved hides it, Waiting shows only it
+    await expect(grid.locator('.bar.bar--waiting').first()).toBeVisible();
+    const status = page.getByRole('group', { name: 'Status' });
+    await status.getByRole('button', { name: 'Approved' }).click();
+    await expect(grid.locator('.bar.bar--waiting')).toHaveCount(0);
+    await expect(grid.locator('.bar').first()).toBeVisible();
+    await status.getByRole('button', { name: 'Waiting' }).click();
+    await expect(grid.locator('.bar:not(.bar--waiting)')).toHaveCount(0);
+    await status.getByRole('button', { name: 'All leave' }).click();
 
-    // Day details
-    await grid
-      .locator('button.day', { has: page.locator('.chip') })
-      .first()
+    // Day details in the side panel
+    const panel = page.getByRole('complementary', { name: 'Selected day' });
+    await expect(panel.getByText(/^Today$/i)).toBeVisible();
+    const busyDay = grid.locator('button.day[aria-label*="away: "]:not([tabindex="0"])').first();
+    await busyDay.click();
+    await expect(panel.locator('.person').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Today' })).toBeEnabled();
+
+    // Leave type filter through the legend
+    const all = await grid.locator('.bar').count();
+    await page
+      .getByRole('group', { name: 'Leave types' })
+      .getByRole('button', { name: 'Casual' })
       .click();
-    await expect(dialog(page).getByRole('listitem').first()).toBeVisible();
-    await dialog(page).getByRole('button', { name: 'Close' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-
-    // Filters
-    const all = await grid.locator('.chip').count();
-    await choose(page, 'Leave type', 'Casual Leave');
-    await expect.poll(async () => grid.locator('.chip').count()).toBeLessThan(all);
-    await choose(page, 'Leave type', 'All');
+    await expect.poll(async () => grid.locator('.bar').count()).toBeLessThan(all);
+    await page
+      .getByRole('group', { name: 'Leave types' })
+      .getByRole('button', { name: 'Casual' })
+      .click();
+    await page.getByRole('button', { name: 'Today' }).click();
 
     // Month navigation
     const label = page.locator('.month-label');
@@ -507,7 +642,7 @@ test.describe('leave on mobile', () => {
     ).toBe(false);
 
     await page.goto('/leave/applications');
-    await expect(rows(page).first()).toBeVisible();
+    await expect(appRows(page).first()).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Employee' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
   });

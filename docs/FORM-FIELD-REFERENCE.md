@@ -11,7 +11,6 @@ App ထဲက ဖောင်တွေကို code (`*-page.component.ts`၊ `
 - **Date**: "not in future" ဆိုတာ ယနေ့ ဒါမှမဟုတ် အတိတ်ပဲ ရမယ်။
 - **Phone**: ဂဏန်း၊ space၊ `-` နဲ့ အစမှာ `+` ပါလို့ရ (ဥပမာ `+95 9 555 0111`)၊ အနည်းဆုံး ဂဏန်း ၈ လုံး။
 - ဖောင်ထဲက ပြဿနာကို field အောက်မှာ အနီရောင်နဲ့ ပြတယ်။ Server (mock) ကနေ ပြန်လာတဲ့ message ကိုလည်း တူညီစွာ ပြတယ်။
-- **Holiday ဖောင် မရှိပါ**: app ထဲမှာ Holiday ထည့်တဲ့ screen မရှိပါဘူး။
 
 ---
 
@@ -237,9 +236,9 @@ Inactive ဖြစ်နေတဲ့ Company/Branch/Department/Position ကိ�
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
 | Employee | ဘယ်သူ | * | |
-| Date to correct | ပြင်ချင်တဲ့ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ်၊ **အဲဒီရက်မှာ attendance record ရှိရမယ်** |
-| Set status (optional) | Status အတင်းသတ်မှတ် (Present/Late/Half Day/Absent) | | |
-| Correct check-in / check-out | မှန်ကန်တဲ့ In/Out | – | မဖြည့်ရင် မူလအတိုင်း။ **အနည်းဆုံး time တစ်ခု ဒါမှမဟုတ် status တစ်ခု** ပြောင်းရမယ်။ Out > In (night shift မဟုတ်ရင်) |
+| Date | ပြင်ချင်တဲ့ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ်၊ **အဲဒီရက်မှာ attendance record ရှိရမယ်**။ ဘေးက Recorded မှာ မှတ်ထားတဲ့ In/Out ကို ပြ |
+| Correct check-in / check-out | မှန်ကန်တဲ့ In/Out | * | မှတ်ထားတဲ့ အချိန်နဲ့ စဖြည့်ထား။ **အနည်းဆုံး time တစ်ခု ပြောင်း (သို့) Half day ရွေး**ရမယ်။ Out > In (night shift မဟုတ်ရင်) |
+| Full day / Half day | တစ်နေ့လုံး / နေ့တစ်ဝက် | | Half day ရွေးရင် status ကို Half Day အဖြစ် သတ်မှတ် |
 | Reason | အကြောင်းရင်း | * | ≤ 250 |
 
 တူညီတဲ့ employee + date ကို Pending request နှစ်ခု မရ။ Approve မှ record ပြန်တွက်။
@@ -247,6 +246,18 @@ Inactive ဖြစ်နေတဲ့ Company/Branch/Department/Position ကိ�
 ### Check In / Out (ဖောင်မဟုတ်၊ ခလုတ်)
 
 "Acting as" ကနေ ဝန်ထမ်းရွေးပြီး Check in/out နှိပ်ရင် **ယနေ့ရက် + browser နာရီ** နဲ့ record ဖြစ်တယ်။
+
+### Holiday (`/attendance/holidays`၊ `attendance:Edit`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Holiday name | အားလပ်ရက်အမည် | * | ≤ 100၊ space သက်သက် မရ |
+| Type | Public holiday / Company holiday | * | Public = ကုမ္ပဏီအားလုံး (`companyId` = null အမြဲ) |
+| Company | ဘယ်ကုမ္ပဏီအတွက် | * (Company ဆိုမှ) | Type = Company ရွေးမှ ပေါ်တယ်။ **All companies** (default၊ `companyId` = null) ဒါမှမဟုတ် Active ကုမ္ပဏီတစ်ခု (ပြင်တဲ့အခါ သိမ်းထားတဲ့ Inactive ကုမ္ပဏီကိုလည်း ပြတယ်)။ မရှိတဲ့ ကုမ္ပဏီ၊ Public + ကုမ္ပဏီ ဆို server က `companyId` error ပြန်တယ် |
+| Date / Start date | ရက် | * | **တစ်ရက်မှာ ကုမ္ပဏီတစ်ခုလျှင် holiday တစ်ခု**: All companies (Public အပါ) holiday ရှိတဲ့ရက်မှာ တခြား holiday မထည့်ရ၊ ကုမ္ပဏီတူ holiday နှစ်ခုလည်း မရ၊ ကုမ္ပဏီကွဲရင် ရ |
+| Lasts more than one day / End date | ရက်ဆက် / ဆုံးရက် | – / * | End ≥ Start၊ အများဆုံး ၃၁ ရက်။ Record က ရက်တစ်ရက် တစ်ခုစီ |
+
+Holiday က ဝန်ထမ်းတစ်ယောက်ကို သက်ရောက်တာ: `companyId` = null ဒါမှမဟုတ် ဝန်ထမ်းရဲ့ ကုမ္ပဏီ ဖြစ်မှ။ Work Schedules၊ Check in၊ Leave ရက်တွက်၊ Payroll working days အားလုံး ဒီစည်းမျဉ်းကို သုံးတယ်။ Calendar မှာ တစ်ရက်တည်း holiday အများ (ကုမ္ပဏီကွဲ) ရှိရင် အရေအတွက် badge ပြပြီး နှိပ်ရင် အားလုံးကို ကုမ္ပဏီနဲ့တကွ ပြတယ်။
 
 ---
 
@@ -273,14 +284,14 @@ Inactive ဖြစ်နေတဲ့ Company/Branch/Department/Position ကိ�
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Policy name | အမည် | * | ≤ 80 |
-| Leave type | ဘယ်ခွင့်အတွက် | * | |
+| Policy name | အမည် (ရိုက်စရာမလို) | | Leave type + grade + employment type ကနေ အလိုလို ထုတ်ပေး ("Annual leave — managers")၊ edit မှာ group မပြောင်းရင် နာမည်ဟောင်း ဆက်သုံး |
+| Leave type | ဘယ်ခွင့်အတွက် (အရောင်ပါ chip) | * | Leave type + grade + employment type တူတဲ့ policy ရှိပြီးသားဆို save မရ (ဘယ် policy နဲ့ ထပ်နေလဲ ပြ) |
 | Days per year | တစ်နှစ်ရက် | * | 0–365 |
 | Job grade | ဘယ်အဆင့်အတွက် | | အလွတ် = All grades |
 | Employment type | ဘယ်အမျိုးအစားအတွက် | | အလွတ် = All types |
-| Accrual | Upfront (တစ်ခါတည်းပေး) / Monthly (လစဉ်စုလာ) | * | Monthly = ရက် × လ ÷ 12 (ယနေ့ရဲ့ လ အရ၊ half-day အဆင့်) |
+| Accrual | Upfront (တစ်ခါတည်းပေး) / Monthly (လစဉ်စုလာ) ကတ် ၂ ခု | * | Monthly = ရက် × လ ÷ 12 (ယနေ့ရဲ့ လ အရ၊ half-day အဆင့်) |
 | Min. service (months) | အနည်းဆုံး အလုပ်လုပ်ထားရမယ့်လ | * | မပြည့်ရင် policy ကျော်၊ policy ရှိပေမဲ့ မပြည့်ရင် **0 ရက်** |
-| Status | | * | |
+| Active | switch | | Inactive policy ကို entitlement တွက်ရာမှာ ကျော် |
 
 Policy ရွေးပုံ: ကိုက်တဲ့ policy တွေထဲ grade ကိုက်ရင် ၂ မှတ်၊ employment type ကိုက်ရင် ၁ မှတ်။ အမှတ်များတာ အနိုင်ရ။
 
@@ -515,7 +526,3 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 
 ---
 
-## Holiday ဖောင် မရှိပါ
-
-Holiday (`date`၊ `name`၊ `type` = Public/Company) ဆိုတဲ့ data model ရှိပေမဲ့ ထည့်/ပြင်တဲ့ screen၊ route မရှိပါဘူး။
-ဒါကြောင့် ရုံးပိတ်ရက်ကို Leave ရက်တွက်တာ၊ Work Schedules နဲ့ Payroll working days မှာ မထည့်နိုင်ပါဘူး။

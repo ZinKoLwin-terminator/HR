@@ -56,6 +56,7 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `LeaveApplicationMockService`             | Submit/decide workflow, day counting, overlap and balance checks                       |
 | `Overtime` / `AttendanceAdjustment` mocks | Pending → approved/rejected                                                            |
+| `ShiftAssignmentMockService`              | Effective-dated shift timeline: assign now or schedule, Since / next move, applying due moves (see below) |
 | `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay` |
 | `PayslipMockService`                      | Read-only; replaced/removed by payroll processing                                      |
 | `Salary*MockService`                      | Band, effective-date and reference rules                                               |
@@ -77,6 +78,32 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 
 Mock services reference each other through `inject` (or a lazy `Injector.get` where two services need
 each other, to avoid circular construction).
+
+### Shift assignment timeline
+
+Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.services.ts`, one method `assign`), bound to
+`ShiftAssignmentMockService` (`mock-services/attendance/shift-assignment-mock.service.ts`) or to the HTTP adapter
+`ShiftAssignmentHttpService` (`POST /api/employees/shift-assignments`). Shared rules in `core/utilities/shift-assignment.ts`
+(200 employees, 365 days ahead, `isUnchangedShiftAssignment`, and `shiftOnDate`, the work schedule's day-by-day lookup).
+
+- **Store:** timeline rows `{ id, employeeId, shiftId, effectiveFrom, appliedOn }` (`appliedOn` null = scheduled), persisted
+  under the key `shift_assignments` when browser persistence is on. There is no seed: an employee without rows has been on
+  the current shift since joining, so Since falls back to the joining date.
+- **Rules it repeats** (the API's, with the API's field messages): all or nothing; 1 to 200 employees, none unknown or
+  exited; an active shift; a start date from today to a year ahead; Assigned, Scheduled or Skipped as the API decides; one
+  scheduled move per employee, replaced by any new assignment; a second change on the same day rewrites today's row.
+- **Imitating the activator:** the API applies due moves with a background job. The mock applies them on read instead:
+  `EmployeeMockService.applyDueShifts()` runs before every employee-service call, every `filterNow` and every assignment,
+  marks the due rows applied and copies their shifts to the employees.
+- **Other mocks:** `EmployeeMockService` adds `shiftSince`, `nextShiftId` and `nextShiftFrom` to the list items, filters
+  `withoutShift`, records a row when an employee is created with a shift (from the joining date, or today for a future joiner) or the
+  shift changes on the form or by an Excel import (today, cancelling the scheduled move), removes the rows with the employee,
+  and snapshots them with the employees for all-or-nothing imports. `ShiftMockService` refuses to delete a shift that any
+  row names. `WorkScheduleMockService` reads the timeline day by day.
+- **Leavers, as in the API:** the due move of an employee who has left (Resigned or Terminated) is deleted, never applied,
+  and an exit deletes the employee's scheduled move, so a leaver keeps their shift.
+- **Differences from the API:** the activity text differs (`Shift "…" from today: EMP001, …`), and the `employeeIds`
+  error shows either "not found" or "has left", not both.
 
 ### KPI and performance (demo only)
 

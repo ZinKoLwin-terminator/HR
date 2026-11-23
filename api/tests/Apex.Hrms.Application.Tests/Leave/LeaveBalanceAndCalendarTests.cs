@@ -230,6 +230,33 @@ public sealed class LeaveBalanceAndCalendarTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_entry_carries_the_whole_leave_dates_the_half_day_part_and_the_department()
+    {
+        var (org, employee, type) = await SeedAsync();
+        var colleague = await host.CreateLeaveEmployeeAsync(org, "ben@example.test", "Male");
+        var longLeave = ResultAssert.Succeeded(await host.Approve(
+            await host.SubmittedAsync(LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 12), D(11, 20)))));
+        await host.SubmittedAsync(
+            LeaveFixtures.NewApplication(colleague.Id, type.Id, D(11, 17), D(11, 17), halfDay: true) with { HalfDayPeriod = "Afternoon" });
+
+        // The range starts after the long leave began: the entry still tells its real first day.
+        var calendar = ResultAssert.Succeeded(await host.Calendar(new LeaveCalendarRequest(D(11, 16), D(11, 18))));
+
+        var tuesday = calendar.Days.Single(day => day.Date == D(11, 17));
+        var mia = tuesday.Entries.Single(entry => entry.EmployeeId == employee.Id);
+        var ben = tuesday.Entries.Single(entry => entry.EmployeeId == colleague.Id);
+        Assert.Equal(longLeave.Id, mia.ApplicationId);
+        Assert.Equal(D(11, 12), mia.StartDate);
+        Assert.Equal(D(11, 20), mia.EndDate);
+        Assert.Null(mia.HalfDayPeriod);
+        Assert.Equal(org.Department.Name, mia.DepartmentName);
+        Assert.Equal(D(11, 17), ben.StartDate);
+        Assert.Equal(D(11, 17), ben.EndDate);
+        Assert.Equal("Afternoon", ben.HalfDayPeriod);
+        Assert.Equal(org.Department.Name, ben.DepartmentName);
+    }
+
+    [Fact]
     public async Task Pending_leave_can_be_left_out_and_drafts_and_rejected_leave_never_show()
     {
         await CalendarDataAsync();

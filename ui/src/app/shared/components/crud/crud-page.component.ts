@@ -20,8 +20,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
-import { ActivatedRoute, ActivatedRouteSnapshot } from '@angular/router';
-import { Observable, filter } from 'rxjs';
+import { ActivatedRoute, ActivatedRouteSnapshot, Router } from '@angular/router';
+import { Observable, catchError, concatMap, filter, forkJoin, from, map, of, toArray } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import {
   CreateModel,
@@ -39,7 +39,9 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { MoneyPipe } from '../../pipes/money.pipe';
 import { ListQuery } from '../../utilities/list-query';
+import { downloadCsv, toCsv } from '../../utilities/csv';
 import { readAllPages } from '../../utilities/paged-query';
+import { StatCardComponent } from '../stat-card/stat-card.component';
 import { safeValue } from '../../utilities/resource-value';
 import { ExcelActionsComponent } from '../excel/excel-actions.component';
 import { DataTableComponent } from '../data-table/data-table.component';
@@ -61,6 +63,24 @@ import { EntityFormDialogComponent } from './entity-form-dialog.component';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
 
 type Row = Entity & { status?: string };
+
+/** Row counts by status, for the workspace summary cards and status tabs. */
+interface StatusCounts {
+  all: number;
+  active: number;
+  inactive: number;
+}
+
+/** The status tabs of the workspace layout (`null` = All). */
+const STATUS_TABS: {
+  value: 'Active' | 'Inactive' | null;
+  label: string;
+  key: keyof StatusCounts;
+}[] = [
+  { value: null, label: 'All', key: 'all' },
+  { value: 'Active', label: 'Active', key: 'active' },
+  { value: 'Inactive', label: 'Inactive', key: 'inactive' },
+];
 
 /** Most rows one "print all" will lay out. */
 export const PRINT_ROW_CAP = 1000;
@@ -103,9 +123,11 @@ function permissionModuleOf(snapshot: ActivatedRouteSnapshot | null): string | n
     DataTableComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
+    StatCardComponent,
   ],
   templateUrl: './crud-page.component.html',
   styleUrl: './crud-page.component.scss',
+  host: { '[class.workspace]': '!!workspace()' },
 })
 export class CrudPageComponent<T extends Entity> implements OnInit {
   readonly config = input.required<CrudPageConfig<T>>();
@@ -119,6 +141,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   private readonly permissions = inject(PermissionService);
   private readonly printer = inject(PrintService);
   private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
   /** Permission module of the route this page sits under (`data.permission` = `module:Action`). */
   private readonly module = permissionModuleOf(
     inject(ActivatedRoute, { optional: true })?.snapshot ?? null,
@@ -250,6 +273,178 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   });
 
   protected readonly rowLabel = (row: T) => this.config().nameOf(row);
+
+  // ---------------------------------------------------------------------------
+  // Workspace layout (see CrudPageConfig.workspace)
+  // ---------------------------------------------------------------------------
+
+  /** The workspace settings when the layout applies (a page with statuses, not embedded). */
+  protected readonly workspace = computed(() => {
+    const cfg = this.config();
+    return cfg.workspace && !cfg.embedded && cfg.hasStatus !== false ? cfg.workspace : null;
+  });
+  protected readonly statusTabs = STATUS_TABS;
+
+  /** Bumped after every change so the counts are read again. */
+  private readonly countsVersion = signal(0);
+
+  /** Counts over the whole list, for the summary cards. */
+  private readonly overallCounts = rxResource({
+    params: () => (this.workspace() ? this.countsVersion() : undefined),
+    stream: () => this.countByStatus('', {}),
+  });
+
+  /**
+   * Counts under the current search and the filters other than status, for the tabs. Not
+   * requested while there is neither (the overall counts then answer).
+   */
+  private readonly scopedCounts = rxResource({
+    params: () => {
+      if (!this.workspace()) return undefined;
+      const search = this.query.search();
+      const filters = this.filtersWithoutStatus();
+      if (!search && Object.keys(filters).length === 0) return undefined;
+      // A string, so an unchanged scope does not ask again.
+      return JSON.stringify({ v: this.countsVersion(), search, filters });
+    },
+    stream: ({ params }) => {
+      const { search, filters } = JSON.parse(params) as {
+        search: string;
+        filters: Record<string, unknown>;
+      };
+      return this.countByStatus(search, filters);
+    },
+  });
+
+  protected readonly summary = computed(() => safeValue(this.overallCounts) ?? null);
+  protected readonly tabCounts = computed(() =>
+    this.query.search() || Object.keys(this.filtersWithoutStatus()).length
+      ? (safeValue(this.scopedCounts) ?? null)
+      : this.summary(),
+  );
+  protected readonly statusFilter = computed(
+    () => (this.query.filters()['status'] as string | null | undefined) ?? null,
+  );
+
+  /** Applied filters other than status, without empty values. */
+  private filtersWithoutStatus(): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(this.query.filters()).filter(
+        ([key, value]) => key !== 'status' && value !== null && value !== undefined && value !== '',
+      ),
+    );
+  }
+
+  private countByStatus(search: string, filters: Record<string, unknown>) {
+    const cfg = this.config();
+    const total = (status: string | null) =>
+      cfg.service
+        .query({
+          pageIndex: 0,
+          pageSize: 1,
+          search: search || undefined,
+          filters: { ...filters, ...(status ? { status } : {}), ...cfg.lockedFilters },
+        })
+        .pipe(map((page) => page.total));
+    return forkJoin({ all: total(null), active: total('Active'), inactive: total('Inactive') });
+  }
+
+  protected setStatusTab(value: string | null): void {
+    this.query.setFilter('status', value);
+  }
+
+  /** Selected rows by id (kept across pages; cleared after any change to the data). */
+  protected readonly selected = signal<ReadonlyMap<number, T>>(new Map());
+  protected readonly selectedIds = computed<ReadonlySet<number>>(
+    () => new Set(this.selected().keys()),
+  );
+  protected readonly selectedHas = computed(() => {
+    const rows = [...this.selected().values()];
+    return {
+      active: rows.some((r) => this.statusOf(r) === 'Active'),
+      inactive: rows.some((r) => this.statusOf(r) === 'Inactive'),
+    };
+  });
+
+  protected onSelection(ids: ReadonlySet<number>): void {
+    const previous = this.selected();
+    const visible = new Map((this.result()?.items ?? []).map((r) => [r.id, r]));
+    const next = new Map<number, T>();
+    for (const id of ids) {
+      const row = visible.get(id) ?? previous.get(id);
+      if (row) next.set(id, row);
+    }
+    this.selected.set(next);
+  }
+
+  protected clearSelection(): void {
+    this.selected.set(new Map());
+  }
+
+  /** Saves the selected rows as CSV: every field of the details view, in form order. */
+  protected exportSelected(): void {
+    const cfg = this.config();
+    const rows = [...this.selected().values()];
+    if (rows.length === 0) return;
+    const fields = cfg.fields.filter(
+      (f) => !f.formOnly && !f.createOnly && f.type !== 'password' && f.type !== 'file',
+    );
+    const csv = toCsv(
+      fields.map((f) => f.label),
+      rows.map((row) => fields.map((f) => (row as unknown as Record<string, unknown>)[f.key])),
+    );
+    const plural = this.workspace()?.plural ?? 'rows';
+    const today = new Date().toISOString().slice(0, 10);
+    downloadCsv(`${plural.replace(/\s+/g, '-').toLowerCase()}-selected-${today}.csv`, csv);
+    this.toast.success(
+      `Exported ${rows.length} ${rows.length === 1 ? cfg.entityLabel.toLowerCase() : plural}.`,
+    );
+  }
+
+  /** Activates or deactivates every selected row not already in that status, after confirming. */
+  protected setSelectedStatus(status: 'Active' | 'Inactive'): void {
+    const cfg = this.config();
+    const rows = [...this.selected().values()].filter((r) => this.statusOf(r) !== status);
+    if (rows.length === 0) return;
+    const verb = status === 'Active' ? 'Activate' : 'Deactivate';
+    const noun = rows.length === 1 ? cfg.entityLabel.toLowerCase() : this.workspace()?.plural;
+    this.confirm
+      .confirm({
+        title: `${verb} ${rows.length} ${noun}?`,
+        message: rows.map((r) => cfg.nameOf(r)).join(', '),
+        confirmText: verb,
+        destructive: status === 'Inactive',
+      })
+      .pipe(
+        filter(Boolean),
+        concatMap(() =>
+          from(rows).pipe(
+            concatMap((row) =>
+              cfg.service.update(row.id, { status } as unknown as UpdateModel<T>).pipe(
+                map(() => null),
+                catchError((error: unknown) => of(error)),
+              ),
+            ),
+            toArray(),
+          ),
+        ),
+      )
+      .subscribe((outcomes) => {
+        const failures = outcomes.filter((o) => o !== null);
+        const done = outcomes.length - failures.length;
+        const past = status === 'Active' ? 'activated' : 'deactivated';
+        if (failures.length === 0) {
+          this.toast.success(
+            `${done} ${done === 1 ? cfg.entityLabel.toLowerCase() : this.workspace()?.plural} ${past}.`,
+          );
+        } else {
+          this.toast.error(
+            `${done} ${past}, ${failures.length} could not be: ${errorMessage(failures[0])}`,
+          );
+        }
+        this.refresh();
+      });
+  }
 
   constructor() {
     this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printRows.set(null));
@@ -426,6 +621,14 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   protected openForm(row?: T): void {
     const cfg = this.config();
     const isEdit = !!row;
+    if (row && cfg.editRoute) {
+      this.router.navigate(cfg.editRoute(row));
+      return;
+    }
+    if (!row && cfg.createRoute) {
+      this.router.navigate(cfg.createRoute);
+      return;
+    }
     const data: EntityFormDialogData<T> = {
       title: isEdit
         ? `Edit ${cfg.entityLabel.toLowerCase()}`
@@ -463,6 +666,10 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
 
   protected openDetails(row: T): void {
     const cfg = this.config();
+    if (cfg.detailsRoute) {
+      this.router.navigate(cfg.detailsRoute(row));
+      return;
+    }
     this.dialog
       .open<EntityDetailsDialogComponent, EntityDetailsDialogData, string>(
         EntityDetailsDialogComponent,
@@ -515,6 +722,8 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
 
   protected refresh(): void {
     this.page.reload();
+    this.clearSelection();
+    this.countsVersion.update((v) => v + 1);
     this.changed.emit();
   }
 

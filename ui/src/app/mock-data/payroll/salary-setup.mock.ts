@@ -17,7 +17,7 @@ const COMPONENT_SEED: ComponentSeed[] = [
     type: 'Earning',
     calculation: 'PercentOfBasic',
     value: 10,
-    description: 'Contribution towards housing costs.',
+    description: 'Help with rent or housing costs.',
     status: 'Active',
   },
   {
@@ -26,7 +26,7 @@ const COMPONENT_SEED: ComponentSeed[] = [
     type: 'Earning',
     calculation: 'Fixed',
     value: 50_000,
-    description: 'Fixed monthly commuting allowance.',
+    description: 'Daily travel to and from work.',
     status: 'Active',
   },
   {
@@ -58,7 +58,7 @@ const COMPONENT_SEED: ComponentSeed[] = [
   },
   {
     code: 'TAX',
-    name: 'Sample income tax',
+    name: 'Income tax',
     type: 'Deduction',
     calculation: 'PercentOfGross',
     value: 5,
@@ -67,7 +67,7 @@ const COMPONENT_SEED: ComponentSeed[] = [
   },
   {
     code: 'SOCIAL',
-    name: 'Sample social contribution',
+    name: 'Social security',
     type: 'Deduction',
     calculation: 'PercentOfGross',
     value: 2,
@@ -76,11 +76,11 @@ const COMPONENT_SEED: ComponentSeed[] = [
   },
   {
     code: 'PENSION',
-    name: 'Sample pension (employee)',
+    name: 'Pension (employee)',
     type: 'Deduction',
     calculation: 'PercentOfBasic',
     value: 3,
-    description: 'Not used by any structure yet.',
+    description: 'Demonstration rate only — not a real pension scheme.',
     status: 'Inactive',
   },
 ];

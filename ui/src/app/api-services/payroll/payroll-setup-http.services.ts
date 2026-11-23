@@ -1,17 +1,25 @@
-import { Injectable } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, map, throwError } from 'rxjs';
 import {
   CreateModel,
   PagedResult,
   PageRequest,
   UpdateModel,
 } from '../../core/models/common.models';
-import { SalaryComponent, SalaryStructure } from '../../core/models/payroll.models';
+import {
+  SalaryComponent,
+  SalaryStructure,
+  SalaryStructureSummary,
+} from '../../core/models/payroll.models';
 import {
   SalaryComponentDataService,
   SalaryStructureDataService,
+  SalaryStructureSummaryDataService,
 } from '../../core/services/data/payroll-data.services';
+import { API_BASE_URL } from '../api-base-url';
 import { HttpCrudService } from '../http-crud.service';
+import { mapHttpError } from '../http-error.mapper';
 
 /** The API stores no empty text, so an optional description arrives as null. */
 function withDescription<T extends { description?: string | null }>(item: T): T {
@@ -62,6 +70,19 @@ export class SalaryComponentHttpService
     return super
       .query(request)
       .pipe(map((page) => ({ ...page, items: page.items.map(withDescription) })));
+  }
+}
+
+/** HTTP implementation of the structure summary (`GET /api/salary-structures/summary`). */
+@Injectable({ providedIn: 'root' })
+export class SalaryStructureSummaryHttpService implements SalaryStructureSummaryDataService {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = inject(API_BASE_URL);
+
+  getSummary(): Observable<SalaryStructureSummary[]> {
+    return this.http
+      .get<SalaryStructureSummary[]>(`${this.baseUrl}/salary-structures/summary`)
+      .pipe(catchError((e) => throwError(() => mapHttpError(e))));
   }
 }
 

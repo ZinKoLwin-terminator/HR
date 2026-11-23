@@ -1,0 +1,263 @@
+<app-page-header
+  title="Shift management"
+  description="Working hours, breaks, grace periods and working days for each shift."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canEdit()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add shift
+    </button>
+  }
+</app-page-header>
+
+<!-- Search, status and view -->
+<div class="bar no-print">
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search code or name"
+      aria-label="Search by code or name"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+  <div class="chips" role="group" aria-label="Status">
+    @for (tab of statusTabs; track tab.value) {
+      <button
+        type="button"
+        class="chip-btn"
+        [class.is-on]="status() === tab.value"
+        [attr.aria-pressed]="status() === tab.value"
+        (click)="status.set(tab.value)"
+      >
+        {{ tab.label }}
+      </button>
+    }
+  </div>
+  <span class="bar__count">{{ rows().length }} of {{ all().length }} shifts</span>
+  <div class="views" role="group" aria-label="View">
+    <button
+      type="button"
+      [class.is-on]="view() === 'list'"
+      [attr.aria-pressed]="view() === 'list'"
+      (click)="view.set('list')"
+    >
+      List
+    </button>
+    <button
+      type="button"
+      [class.is-on]="view() === 'timeline'"
+      [attr.aria-pressed]="view() === 'timeline'"
+      (click)="view.set('timeline')"
+    >
+      Timeline
+    </button>
+  </div>
+</div>
+
+@if (shifts.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading shifts" />
+} @else if (shifts.error()) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Shifts could not be loaded" [message]="errorText()">
+      <button mat-flat-button type="button" (click)="shifts.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (view() === 'list') {
+  <!-- List -->
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="shift-table" aria-label="Shifts">
+        <thead>
+          <tr>
+            <th scope="col">Shift</th>
+            <th scope="col">Hours</th>
+            <th scope="col" class="hide-md">Work time</th>
+            <th scope="col" class="hide-md">Break</th>
+            <th scope="col" class="hide-md">Grace</th>
+            <th scope="col" class="hide-sm">Working days</th>
+            @if (assigned()) {
+              <th scope="col" class="hide-md">Employees</th>
+            }
+            <th scope="col">Status</th>
+            <th scope="col" class="go"><span class="sr-only">Details</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of rows(); track s.id) {
+            <tr
+              class="shift-row"
+              [class.is-inactive]="s.status !== 'Active'"
+              tabindex="0"
+              [attr.aria-label]="s.name + ', open details'"
+              (click)="openDetails(s)"
+              (keydown.enter)="openDetails(s)"
+            >
+              <td>
+                <div class="name">
+                  <span class="name__bar" [style.background]="s.color" aria-hidden="true"></span>
+                  <div class="name__text">
+                    <span class="name__title">{{ s.name }}</span>
+                    <span class="name__tags">
+                      <span class="code">{{ s.code }}</span>
+                      @if (s.isNightShift) {
+                        <span class="overnight"
+                          ><mat-icon aria-hidden="true">dark_mode</mat-icon>Overnight</span
+                        >
+                      }
+                    </span>
+                  </div>
+                </div>
+              </td>
+              <td class="hours">
+                <span class="hours__text">
+                  {{ s.startTime }} – {{ s.endTime }}
+                  @if (s.isNightShift) {
+                    <span class="plus-day">+1 day</span>
+                  }
+                </span>
+                <app-shift-day-bar
+                  [start]="s.startTime"
+                  [end]="s.endTime"
+                  [color]="s.color"
+                  [height]="4"
+                />
+              </td>
+              <td class="hide-md strong">{{ workTime(s) }}</td>
+              <td class="hide-md">{{ s.breakMinutes }} min</td>
+              <td class="hide-md">{{ s.graceMinutes }} min</td>
+              <td class="hide-sm">
+                <span class="days" aria-hidden="true">
+                  @for (d of days; track d.value) {
+                    @let on = s.workDays.includes(d.value);
+                    <span
+                      class="day"
+                      [class.is-on]="on"
+                      [style.background]="on ? s.color : null"
+                      [style.color]="on ? textOn(s.color) : null"
+                      [title]="d.label"
+                      >{{ d.letter }}</span
+                    >
+                  }
+                </span>
+                <span class="sr-only">{{ daysText(s) }}</span>
+              </td>
+              @if (assigned()) {
+                <td class="hide-md">{{ countOf(s) }}</td>
+              }
+              <td>
+                <span class="status" [class.status--on]="s.status === 'Active'">{{
+                  s.status
+                }}</span>
+              </td>
+              <td class="go"><mat-icon aria-hidden="true">chevron_right</mat-icon></td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="none">No shifts match the search.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+} @else {
+  <!-- Timeline -->
+  @let sum = summary();
+  <section class="panel timeline" aria-labelledby="tl-heading">
+    <header class="timeline__head">
+      <div>
+        <h2 id="tl-heading">24-hour coverage</h2>
+        <p>
+          @if (sum.gaps.length) {
+            No active shift
+            @for (gap of sum.gaps; track gap.from; let last = $last) {
+              {{ gap.from }} – {{ gap.to }}{{ last ? '' : ', ' }}
+            }
+          } @else {
+            Every hour of the day is covered.
+          }
+        </p>
+      </div>
+      <dl class="stats">
+        <div>
+          <dt>Active shifts</dt>
+          <dd>{{ sum.activeShifts }}</dd>
+        </div>
+        @if (sum.employees !== null) {
+          <div>
+            <dt>Employees</dt>
+            <dd>{{ sum.employees }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Hours covered</dt>
+          <dd>{{ sum.hours }} / 24</dd>
+        </div>
+      </dl>
+    </header>
+
+    <div class="tl">
+      <div class="tl__row tl__row--scale" aria-hidden="true">
+        <span class="tl__label tl__label--head">Shift</span>
+        <div class="tl__scale">
+          @for (mark of hourMarks; track mark; let i = $index) {
+            <span [style.left.%]="(i / 8) * 100">{{ mark }}</span>
+          }
+        </div>
+      </div>
+      @for (s of rows(); track s.id) {
+        <button
+          type="button"
+          class="tl__row"
+          [class.is-inactive]="s.status !== 'Active'"
+          [attr.aria-label]="
+            s.name + ', ' + s.startTime + ' to ' + s.endTime + ', ' + s.status + ', open details'
+          "
+          (click)="openDetails(s)"
+        >
+          <span class="tl__label">
+            <span class="name__bar" [style.background]="s.color" aria-hidden="true"></span>
+            <span class="tl__text">
+              <span class="name__title">{{ s.name }}</span>
+              <span class="tl__sub">
+                {{ s.code }} · {{ daysLabel(s) }}
+                @if (countOf(s) !== null) {
+                  · {{ countOf(s) }} employees
+                }
+              </span>
+            </span>
+          </span>
+          <span class="tl__track" aria-hidden="true">
+            @for (line of [1, 2, 3, 4, 5, 6, 7]; track line) {
+              <span class="tl__grid" [style.left.%]="(line / 8) * 100"></span>
+            }
+            @for (seg of segments(s); track $index) {
+              <span
+                class="tl__bar"
+                [style.left.%]="seg.left"
+                [style.width.%]="seg.width"
+                [style.background]="s.color"
+                [style.color]="textOn(s.color)"
+              >
+                @if (!s.isNightShift) {
+                  {{ s.startTime }} – {{ s.endTime }}
+                } @else if (seg.carried) {
+                  → {{ s.endTime }}
+                } @else {
+                  {{ s.startTime }} →
+                }
+              </span>
+            }
+          </span>
+        </button>
+      } @empty {
+        <p class="none">No shifts match the search.</p>
+      }
+    </div>
+    <p class="timeline__note">Select a shift to see its details. Faded rows are inactive shifts.</p>
+  </section>
+}

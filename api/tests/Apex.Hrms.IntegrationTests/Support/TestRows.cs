@@ -25,7 +25,7 @@ internal static partial class TestRows
     /// <summary>The rows owned by an employee, removed before the employee (the database would cascade; this is explicit).</summary>
     private static readonly string[] EmployeeChildTables =
     [
-        "hr.EmployeeDocument", "hr.EmploymentHistory", "hr.EmployeeBankAccount", "hr.EmployeeBlacklist",
+        "hr.EmployeeDocument", "hr.EmploymentHistory", "hr.EmployeeBankAccount", "hr.EmployeeBlacklist", "att.EmployeeShiftAssignment",
     ];
 
     /// <summary>The rows owned by an identity user, removed before the user (the database would cascade; this is explicit).</summary>
@@ -261,6 +261,7 @@ internal static partial class TestRows
     /// <summary>The tagged shifts, after the employees and day records that point at them (the work days go with the shift).</summary>
     private static async Task DeleteShiftsAsync(SqlConnection connection, string pattern)
     {
+        await ExecuteAsync(connection, pattern, $"DELETE FROM att.EmployeeShiftAssignment WHERE ShiftId IN ({TaggedShifts})");
         await ExecuteAsync(connection, pattern, $"DELETE FROM att.ShiftWorkDay WHERE ShiftId IN ({TaggedShifts})");
         await ExecuteAsync(connection, pattern, "DELETE FROM att.Shift WHERE Code LIKE @pattern");
     }

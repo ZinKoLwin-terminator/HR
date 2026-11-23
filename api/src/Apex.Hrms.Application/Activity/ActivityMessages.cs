@@ -36,6 +36,20 @@ public static class ActivityMessages
     public static string Punch(string employeeCode, bool checkIn, TimeOnly time) =>
         $"{employeeCode} checked {(checkIn ? "in" : "out")} at {time.ToString("HH:mm", CultureInfo.InvariantCulture)}";
 
+    /// <summary>
+    /// Employees moved to a shift: <c>Shift "Morning" assigned to EMP001, EMP002 from 2026-12-01</c> (today: <c>from today</c>).
+    /// Employees are named by code; after ten codes the rest are counted.
+    /// </summary>
+    public static string ShiftAssigned(string shiftName, IReadOnlyList<string> employeeCodes, DateOnly effectiveFrom, DateOnly today)
+    {
+        var from = effectiveFrom == today ? "today" : effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return $"Shift \"{shiftName}\" assigned to {EmployeeCodes(employeeCodes)} from {from}";
+    }
+
+    /// <summary>Scheduled shift moves that fell due were applied: <c>2 scheduled shift move(s) applied: EMP001, EMP002</c>.</summary>
+    public static string ShiftMovesApplied(IReadOnlyList<string> employeeCodes) =>
+        $"{employeeCodes.Count.ToString(CultureInfo.InvariantCulture)} scheduled shift move(s) applied: {EmployeeCodes(employeeCodes)}";
+
     /// <summary>An attendance adjustment decided: <c>ADJ-0004 approved for 2026-11-09</c>.</summary>
     public static string AdjustmentDecided(string label, string decision, DateOnly date) =>
         $"{label} {decision.ToLowerInvariant()} for {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
@@ -62,4 +76,14 @@ public static class ActivityMessages
     /// <summary>An administrator approved a hire although the candidate matches the list: the application, never the reason or the employee.</summary>
     public static string HireApprovedDespiteMatch(string applicationNo) =>
         $"Hire of {applicationNo} approved despite a do-not-rehire match";
+
+    /// <summary>At most ten codes, then the rest counted: <c>EMP001, EMP002 ... EMP010 and 3 more</c>.</summary>
+    private static string EmployeeCodes(IReadOnlyList<string> employeeCodes)
+    {
+        const int Listed = 10;
+        var codes = string.Join(", ", employeeCodes.Take(Listed));
+        return employeeCodes.Count > Listed
+            ? $"{codes} and {(employeeCodes.Count - Listed).ToString(CultureInfo.InvariantCulture)} more"
+            : codes;
+    }
 }

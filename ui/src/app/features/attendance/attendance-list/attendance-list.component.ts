@@ -1,192 +1,243 @@
-import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { formatDate } from '@angular/common';
+import {
+  Component,
+  LOCALE_ID,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
-import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { PagedResult } from '../../../core/models/common.models';
 import {
-  ATTENDANCE_STATUSES,
   AttendanceFilter,
   AttendanceListItem,
+  AttendanceRecordSummary,
+  AttendanceStatus,
 } from '../../../core/models/attendance.models';
 import { AttendanceRecordDataService } from '../../../core/services/data/attendance-data.services';
 import { errorMessage } from '../../../core/services/ui-notification.service';
-import {
-  EntityDetailsDialogData,
-  FieldConfig,
-  FormValues,
-} from '../../../shared/components/crud/crud.models';
-import { EntityDetailsDialogComponent } from '../../../shared/components/crud/entity-details-dialog.component';
-import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
-import {
-  TableAction,
-  TableActionEvent,
-  TableColumn,
-} from '../../../shared/components/data-table/data-table.models';
-import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import {
-  FilterFieldComponent,
-  FilterPopupComponent,
-} from '../../../shared/components/filter-popup/filter-popup.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { formatDuration } from '../../../shared/utilities/date.util';
-import { ListQuery } from '../../../shared/utilities/list-query';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
-import {
-  OrganizationLookupService,
-  employeeOptions,
-  options,
-} from '../../organization/organization-lookups';
+import { parseIsoDate } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { OrganizationLookupService } from '../../organization/organization-lookups';
+import {
+  AttendanceListMode,
+  DELAYS,
+  PERIODS,
+  PeriodKey,
+  StatusTone,
+  delayRatio,
+  lateAfter,
+  pageItems,
+  periodRange,
+  shiftHours,
+  shortDuration,
+  statusLabel,
+  statusTone,
+} from './attendance-list.utils';
+import { openAttendanceRecord } from './attendance-record-dialog.component';
 
-export type AttendanceListMode = 'all' | 'late' | 'early';
+export type { AttendanceListMode } from './attendance-list.utils';
 
-const minutes = (value: number) => (value > 0 ? formatDuration(value) : '—');
-
-const DETAIL_FIELDS: FieldConfig[] = [
-  { key: 'employeeText', label: 'Employee', type: 'text' },
-  { key: 'date', label: 'Date', type: 'date' },
-  { key: 'departmentName', label: 'Department', type: 'text' },
-  { key: 'shiftName', label: 'Shift', type: 'text' },
-  { key: 'checkIn', label: 'Check-in', type: 'text' },
-  { key: 'checkOut', label: 'Check-out', type: 'text' },
-  { key: 'workedText', label: 'Worked', type: 'text' },
-  { key: 'lateText', label: 'Late by', type: 'text' },
-  { key: 'earlyText', label: 'Left early by', type: 'text' },
-  { key: 'overtimeText', label: 'Overtime', type: 'text' },
-  { key: 'status', label: 'Status', type: 'text' },
-  { key: 'source', label: 'Source', type: 'text' },
-  { key: 'remarks', label: 'Remarks', type: 'text', fullWidth: true },
+/** Rows per page: the records list pages by 10, the late / early lists show up to 50. */
+const RECORDS_PAGE_SIZE = 10;
+const EXCEPTIONS_PAGE_SIZE = 50;
+/** Order of the status chips: attended first, then the days nobody worked (as in the design). */
+const CHIP_ORDER: readonly AttendanceStatus[] = [
+  'Present',
+  'Late',
+  'Half Day',
+  'On Leave',
+  'Absent',
+  'Holiday',
+  'Weekend',
 ];
 
+interface Row {
+  item: AttendanceListItem;
+  dateText: string;
+  hours: string;
+  worked: string;
+  overtime: string;
+  status: string;
+  tone: StatusTone;
+  lateAfter: string;
+  late: string;
+  early: string;
+  ratio: number;
+  label: string;
+}
+
+interface StatusChip {
+  status: AttendanceStatus | null;
+  label: string;
+  count: number | null;
+  tone: StatusTone | null;
+}
+
 /**
- * Attendance records with filters (employee, department, branch, date range,
- * status). `late` / `early` modes show only exceptions.
+ * Attendance records (`all`) and the Late & early lists (`late` / `early`): page header with
+ * Export, filter bar (search, period, department, plus status chips or delay chips), a table of
+ * the day records and a pager. Late & early also shows the two summary cards that switch the view
+ * (`modeChange`). A row opens the record dialog.
  */
 @Component({
   selector: 'app-attendance-list',
   imports: [
-    NgTemplateOutlet,
-    ExcelActionsComponent,
-    PageHeaderComponent,
     MatButtonModule,
-    MatDatepickerModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
+    MatProgressBarModule,
     MatSelectModule,
-    FilterFieldComponent,
-    FilterPopupComponent,
-    SearchFieldComponent,
-    DataTableComponent,
+    AvatarComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
+    ExcelActionsComponent,
+    PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './attendance-list.component.html',
-  styleUrl: './attendance-list.component.scss',
+  styleUrls: ['./attendance-tones.scss', './attendance-list.component.scss'],
 })
 export class AttendanceListComponent {
   readonly mode = input<AttendanceListMode>('all');
-  /** When set, the list renders its own page header with search + filters on the title row. */
-  readonly title = input('');
-  readonly description = input('');
+  /** Late & early: the summary card the user picked. */
+  readonly modeChange = output<'late' | 'early'>();
 
   private readonly api = inject(AttendanceRecordDataService);
   private readonly lookupService = inject(OrganizationLookupService);
   private readonly dialog = inject(MatDialog);
-  private readonly appConfig = inject(APP_CONFIG);
+  private readonly locale = inject(LOCALE_ID);
 
-  protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
-  protected readonly query = new ListQuery<AttendanceFilter>({
-    pageSize: this.appConfig.defaultPageSize,
-    sort: { active: 'date', direction: 'desc' },
+  protected readonly periods = PERIODS;
+  protected readonly delays = DELAYS;
+  protected readonly isRecords = computed(() => this.mode() === 'all');
+
+  // ---- Filters -----------------------------------------------------------------------
+  protected readonly search = signal('');
+  /** Records default to the last 7 days, Late & early to the last 14 (kept when switching view). */
+  protected readonly period = linkedSignal<boolean, PeriodKey>({
+    source: this.isRecords,
+    computation: (records) => (records ? '7d' : '14d'),
   });
-  protected readonly statuses = ATTENDANCE_STATUSES;
-
-  protected readonly lookups = rxResource({ stream: () => this.lookupService.load() });
-  protected readonly employeeOptions = computed(() =>
-    employeeOptions(safeValue(this.lookups)?.employees ?? []),
-  );
-  protected readonly departmentOptions = computed(() =>
-    options(safeValue(this.lookups)?.departments ?? [], (d) => d.name),
-  );
-  protected readonly branchOptions = computed(() =>
-    options(safeValue(this.lookups)?.branches ?? [], (b) => b.name),
-  );
-
-  /** Removable chips describing every applied filter. */
-  protected readonly activeChips = computed(() => {
-    const f = this.query.filters();
-    const labelOf = (opts: { value: unknown; label: string }[], v: unknown) =>
-      opts.find((o) => o.value === v)?.label ?? String(v);
-    const chips: { key: keyof AttendanceFilter | 'search'; name: string; label: string }[] = [];
-    const term = this.query.search();
-    if (term) chips.push({ key: 'search', name: 'Search', label: term });
-    if (f.employeeId)
-      chips.push({
-        key: 'employeeId',
-        name: 'Employee',
-        label: labelOf(this.employeeOptions(), f.employeeId),
-      });
-    if (f.departmentId)
-      chips.push({
-        key: 'departmentId',
-        name: 'Department',
-        label: labelOf(this.departmentOptions(), f.departmentId),
-      });
-    if (f.branchId)
-      chips.push({
-        key: 'branchId',
-        name: 'Branch',
-        label: labelOf(this.branchOptions(), f.branchId),
-      });
-    if (f.status) chips.push({ key: 'status', name: 'Status', label: f.status });
-    if (f.dateFrom) chips.push({ key: 'dateFrom', name: 'From', label: f.dateFrom });
-    if (f.dateTo) chips.push({ key: 'dateTo', name: 'To', label: f.dateTo });
-    return chips;
+  protected readonly companyId = signal<number | null>(null);
+  protected readonly departmentId = signal<number | null>(null);
+  protected readonly status = signal<AttendanceStatus | null>(null);
+  protected readonly workingDaysOnly = signal(true);
+  protected readonly delay = signal(0);
+  /** Back to the first page whenever the view or a filter changes. */
+  protected readonly pageIndex = linkedSignal({
+    source: () => [
+      this.mode(),
+      this.search(),
+      this.period(),
+      this.companyId(),
+      this.departmentId(),
+      this.status(),
+      this.workingDaysOnly(),
+      this.delay(),
+    ],
+    computation: () => 0,
   });
-  /** Number of applied filters (excluding the search term). */
-  protected readonly filterCount = computed(
-    () => this.activeChips().filter((c) => c.key !== 'search').length,
+  protected readonly pageSize = computed(() =>
+    this.isRecords() ? RECORDS_PAGE_SIZE : EXCEPTIONS_PAGE_SIZE,
   );
 
-  /** Filters of the Excel export: the applied filters, plus the exception of the late/early lists. */
-  protected readonly excelFilters = computed<Record<string, unknown>>(() => ({
-    ...this.query.filters(),
-    ...(this.mode() === 'late' ? { lateOnly: true } : {}),
-    ...(this.mode() === 'early' ? { earlyOnly: true } : {}),
-  }));
-  protected readonly excelSummary = computed(() =>
-    this.activeChips()
-      .filter((c) => c.key !== 'search')
-      .map((c) => `${c.name}: ${c.label}`),
+  private readonly organization = rxResource({
+    stream: () => this.lookupService.organization(),
+  });
+  protected readonly companies = computed(() =>
+    [...(safeValue(this.organization)?.companies ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+  );
+  /** Departments of the chosen company (all of them when none is chosen). */
+  protected readonly departments = computed(() => {
+    const companyId = this.companyId();
+    return [...(safeValue(this.organization)?.departments ?? [])]
+      .filter((d) => companyId === null || d.companyId === companyId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  /** The applied filters, as the list request and the Excel export use them. */
+  protected readonly filters = computed<Partial<AttendanceFilter>>(() => {
+    const mode = this.mode();
+    const delay = this.delay() || null;
+    return {
+      ...periodRange(this.period()),
+      companyId: this.companyId(),
+      departmentId: this.departmentId(),
+      status: mode === 'all' ? this.status() : null,
+      workingDaysOnly: mode === 'all' && this.workingDaysOnly() ? true : null,
+      lateOnly: mode === 'late' ? true : null,
+      earlyOnly: mode === 'early' ? true : null,
+      minLateMinutes: mode === 'late' ? delay : null,
+      minEarlyMinutes: mode === 'early' ? delay : null,
+    };
+  });
+
+  /** Something differs from the defaults (shows Clear). */
+  protected readonly hasFilters = computed(
+    () =>
+      !!this.search() ||
+      this.period() !== (this.isRecords() ? '7d' : '14d') ||
+      this.companyId() !== null ||
+      this.departmentId() !== null ||
+      (this.isRecords() && (this.status() !== null || !this.workingDaysOnly())) ||
+      (!this.isRecords() && this.delay() !== 0),
   );
 
+  protected readonly excelSummary = computed(() => {
+    const summary = [`Period: ${PERIODS.find((p) => p.key === this.period())?.label}`];
+    const company = this.companies().find((c) => c.id === this.companyId());
+    if (company) summary.push(`Company: ${company.name}`);
+    const department = this.departments().find((d) => d.id === this.departmentId());
+    if (department) summary.push(`Department: ${department.name}`);
+    if (this.mode() === 'all') {
+      if (this.status()) summary.push(`Status: ${statusLabel(this.status()!)}`);
+      if (this.workingDaysOnly()) summary.push('Days off and holidays hidden');
+    } else {
+      summary.push(this.mode() === 'late' ? 'Late arrivals' : 'Early departures');
+      const delay = DELAYS.find((d) => d.minutes === this.delay());
+      if (delay && delay.minutes) summary.push(`Delay: ${delay.label}`);
+    }
+    return summary;
+  });
+
+  // ---- Data --------------------------------------------------------------------------------
   protected readonly page = rxResource({
-    params: () => ({ request: this.query.request(), mode: this.mode() }),
-    stream: ({ params }) =>
-      this.api.query({
-        ...params.request,
-        filters: {
-          ...params.request.filters,
-          lateOnly: params.mode === 'late' ? true : null,
-          earlyOnly: params.mode === 'early' ? true : null,
-        },
-      }),
+    params: () => ({
+      pageIndex: this.pageIndex(),
+      pageSize: this.pageSize(),
+      search: this.search(),
+      filters: this.filters(),
+      sort: {
+        active:
+          this.mode() === 'late'
+            ? 'lateMinutes'
+            : this.mode() === 'early'
+              ? 'earlyLeaveMinutes'
+              : 'date',
+        direction: 'desc' as const,
+      },
+    }),
+    stream: ({ params }) => this.api.query(params),
   });
   protected readonly result = linkedSignal<
     PagedResult<AttendanceListItem> | undefined,
@@ -199,101 +250,150 @@ export class AttendanceListComponent {
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
 
-  protected readonly columns = computed<TableColumn<AttendanceListItem>[]>(() => {
-    const base: TableColumn<AttendanceListItem>[] = [
-      { key: 'date', header: 'Date', type: 'date', sortable: true, nowrap: true },
-      {
-        key: 'employeeName',
-        header: 'Employee',
-        sortable: true,
-        value: (r) => `${r.employeeName} (${r.employeeCode})`,
+  /** Counts of the chips and cards; ignores the status and delay (each shows its own total). */
+  protected readonly summary = rxResource({
+    params: () => ({
+      search: this.search(),
+      filters: {
+        ...periodRange(this.period()),
+        companyId: this.companyId(),
+        departmentId: this.departmentId(),
+        workingDaysOnly: this.isRecords() && this.workingDaysOnly() ? true : null,
       },
-      { key: 'departmentName', header: 'Department', sortable: true, hideBelow: 'lg' },
-      { key: 'shiftName', header: 'Shift', hideBelow: 'lg' },
-    ];
-    const status: TableColumn<AttendanceListItem> = {
-      key: 'status',
-      header: 'Status',
-      type: 'status',
-      sortable: true,
-    };
-    const checkIn: TableColumn<AttendanceListItem> = {
-      key: 'checkIn',
-      header: 'Check-in',
-      sortable: true,
-      nowrap: true,
-    };
-    const checkOut: TableColumn<AttendanceListItem> = {
-      key: 'checkOut',
-      header: 'Check-out',
-      sortable: true,
-      nowrap: true,
-    };
+    }),
+    stream: ({ params }) => this.api.summarize(params),
+  });
+  private readonly counts = linkedSignal<
+    AttendanceRecordSummary | undefined,
+    AttendanceRecordSummary | undefined
+  >({
+    source: () => safeValue(this.summary),
+    computation: (value, previous) => value ?? previous?.value,
+  });
+
+  protected readonly total = computed(() => this.result()?.total ?? 0);
+  protected readonly countText = computed(() => {
+    const n = this.total();
     switch (this.mode()) {
       case 'late':
-        return [
-          ...base,
-          checkIn,
-          {
-            key: 'lateMinutes',
-            header: 'Late by',
-            sortable: true,
-            align: 'end',
-            value: (r) => minutes(r.lateMinutes),
-          },
-          status,
-        ];
+        return `${n} late arrival${n === 1 ? '' : 's'}`;
       case 'early':
-        return [
-          ...base,
-          checkOut,
-          {
-            key: 'earlyLeaveMinutes',
-            header: 'Left early by',
-            sortable: true,
-            align: 'end',
-            value: (r) => minutes(r.earlyLeaveMinutes),
-          },
-          {
-            key: 'workedMinutes',
-            header: 'Worked',
-            align: 'end',
-            hideBelow: 'md',
-            value: (r) => minutes(r.workedMinutes),
-          },
-          status,
-        ];
+        return `${n} early departure${n === 1 ? '' : 's'}`;
       default:
-        return [
-          ...base,
-          checkIn,
-          checkOut,
-          {
-            key: 'workedMinutes',
-            header: 'Worked',
-            sortable: true,
-            align: 'end',
-            hideBelow: 'md',
-            value: (r) => minutes(r.workedMinutes),
-          },
-          {
-            key: 'overtimeMinutes',
-            header: 'Overtime',
-            sortable: true,
-            align: 'end',
-            hideBelow: 'lg',
-            value: (r) => minutes(r.overtimeMinutes),
-          },
-          status,
-          { key: 'source', header: 'Source', hideBelow: 'lg' },
-        ];
+        return `${n} record${n === 1 ? '' : 's'}`;
     }
   });
 
-  protected readonly actions: TableAction<AttendanceListItem>[] = [
-    { id: 'view', label: 'View details', icon: 'visibility' },
-  ];
-  protected readonly rowLabel = (r: AttendanceListItem) => `${r.employeeName} on ${r.date}`;
+  protected readonly cards = computed(() => {
+    const s = this.summary.error() ? undefined : this.counts();
+    const people = (n: number | undefined) =>
+      n === undefined ? '' : `${n} ${n === 1 ? 'person' : 'people'}`;
+    return [
+      {
+        view: 'late' as const,
+        title: 'Late arrivals',
+        text: 'Checked in after the grace period',
+        icon: 'login',
+        count: s ? String(s.late) : '—',
+        people: people(s?.latePeople),
+      },
+      {
+        view: 'early' as const,
+        title: 'Early departures',
+        text: 'Checked out before the shift ended',
+        icon: 'logout',
+        count: s ? String(s.early) : '—',
+        people: people(s?.earlyPeople),
+      },
+    ];
+  });
+
+  /**
+   * "All" and one chip per status with records, each with its count from the summary. Until the
+   * summary arrives, or when it fails (an API without `/summary`), only "All" is shown, counted with
+   * the list total (plus the selected status, if any, counted the same way, so it can be cleared).
+   */
+  protected readonly statusChips = computed<StatusChip[]>(() => {
+    const s = this.summary.error() ? undefined : this.counts();
+    const selected = this.status();
+    const listTotal = this.result() ? this.total() : null;
+    const chip = (status: AttendanceStatus, count: number | null): StatusChip => ({
+      status,
+      label: statusLabel(status),
+      count,
+      tone: statusTone(status),
+    });
+    if (!s) {
+      const all: StatusChip = {
+        status: null,
+        label: 'All',
+        count: selected === null ? listTotal : null,
+        tone: null,
+      };
+      return selected ? [all, chip(selected, listTotal)] : [all];
+    }
+    const order = (status: AttendanceStatus) => CHIP_ORDER.indexOf(status);
+    const chips = s.statusCounts
+      .filter((c) => c.count > 0)
+      .sort((a, b) => order(a.status) - order(b.status))
+      .map((c) => chip(c.status, c.count));
+    if (selected && !chips.some((c) => c.status === selected)) {
+      chips.push(chip(selected, 0));
+    }
+    return [{ status: null, label: 'All', count: s.total, tone: null }, ...chips];
+  });
+
+  protected readonly rows = computed<Row[]>(() =>
+    (this.result()?.items ?? []).map((item) => {
+      const dateText = formatDate(parseIsoDate(item.date), 'EEE, d MMM', this.locale);
+      const late = shortDuration(item.lateMinutes);
+      const early = shortDuration(item.earlyLeaveMinutes);
+      const extra =
+        this.mode() === 'late'
+          ? `, ${late} late`
+          : this.mode() === 'early'
+            ? `, left ${early} early`
+            : `, ${statusLabel(item.status)}`;
+      return {
+        item,
+        dateText,
+        hours: shiftHours(item),
+        worked: shortDuration(item.workedMinutes),
+        overtime: shortDuration(item.overtimeMinutes),
+        status: statusLabel(item.status),
+        tone: statusTone(item.status),
+        lateAfter: lateAfter(item),
+        late,
+        early,
+        ratio: delayRatio(this.mode() === 'early' ? item.earlyLeaveMinutes : item.lateMinutes),
+        label: `Open attendance of ${item.employeeName} on ${dateText}${extra}`,
+      };
+    }),
+  );
+
+  protected readonly pageCount = computed(() =>
+    Math.max(1, Math.ceil(this.total() / this.pageSize())),
+  );
+  protected readonly pages = computed(() => pageItems(this.pageIndex(), this.pageCount()));
+  protected readonly rangeText = computed(() => {
+    const total = this.total();
+    if (!total) return '';
+    const from = this.pageIndex() * this.pageSize() + 1;
+    const to = Math.min(total, from + this.pageSize() - 1);
+    return `Showing ${from}–${to} of ${total}`;
+  });
+  protected readonly showPager = computed(
+    () => this.total() > 0 && (this.isRecords() || this.pageCount() > 1),
+  );
+
+  protected readonly title = computed(() =>
+    this.isRecords() ? 'Attendance records' : 'Late arrivals & early departures',
+  );
+  protected readonly description = computed(() =>
+    this.isRecords()
+      ? 'Daily check-in and check-out for every scheduled employee.'
+      : 'Arrivals after the grace period and departures before the end of the shift.',
+  );
   protected readonly emptyTitle = computed(() =>
     this.mode() === 'late'
       ? 'No late arrivals found'
@@ -301,52 +401,64 @@ export class AttendanceListComponent {
         ? 'No early departures found'
         : 'No attendance records found',
   );
+  protected readonly skeleton = [0, 1, 2, 3, 4];
 
-  protected setFilter<K extends keyof AttendanceFilter>(
-    key: K,
-    value: AttendanceFilter[K] | null,
-  ): void {
-    this.query.setFilter(key, value === '' ? null : value);
+  // ---- Actions ----------------------------------------------------------------------------
+  protected selectView(view: 'late' | 'early'): void {
+    if (view !== this.mode()) this.modeChange.emit(view);
   }
 
-  protected value<K extends keyof AttendanceFilter>(key: K): AttendanceFilter[K] | null {
-    return (this.query.filters()[key] ?? null) as AttendanceFilter[K] | null;
-  }
-
-  protected removeChip(key: keyof AttendanceFilter | 'search'): void {
-    if (key === 'search') this.query.setSearch('');
-    else this.setFilter(key, null);
-  }
-
-  protected openDetails({ row }: TableActionEvent<AttendanceListItem>): void {
-    this.showDetails(row);
-  }
-
-  protected showDetails(r: AttendanceListItem): void {
-    const values: FormValues = {
-      ...r,
-      employeeText: `${r.employeeName} (${r.employeeCode})`,
-      checkIn: r.checkIn ?? '—',
-      checkOut: r.checkOut ?? '—',
-      workedText: minutes(r.workedMinutes),
-      lateText: minutes(r.lateMinutes),
-      earlyText: minutes(r.earlyLeaveMinutes),
-      overtimeText: minutes(r.overtimeMinutes),
+  /** Arrow keys move between the two cards (tabs), Home / End to the first / last. */
+  protected onCardKey(event: KeyboardEvent): void {
+    const keys: Record<string, 'late' | 'early'> = {
+      ArrowLeft: 'late',
+      ArrowUp: 'late',
+      Home: 'late',
+      ArrowRight: 'early',
+      ArrowDown: 'early',
+      End: 'early',
     };
-    this.dialog.open<EntityDetailsDialogComponent, EntityDetailsDialogData>(
-      EntityDetailsDialogComponent,
-      {
-        data: {
-          title: `Attendance · ${r.date}`,
-          subtitle: r.employeeName,
-          fields: DETAIL_FIELDS,
-          row: values,
-          id: r.id,
-          readonly: true,
-        },
-        width: '640px',
-        maxWidth: '96vw',
-      },
+    const view = keys[event.key];
+    if (!view) return;
+    event.preventDefault();
+    this.selectView(view);
+    const list = (event.currentTarget as HTMLElement).closest('[role="tablist"]');
+    list?.querySelector<HTMLElement>(`[data-view="${view}"]`)?.focus();
+  }
+
+  /** Choosing a company drops a department of another company. */
+  protected setCompany(id: number | null): void {
+    this.companyId.set(id);
+    const department = safeValue(this.organization)?.departments.find(
+      (d) => d.id === this.departmentId(),
     );
+    if (id !== null && department && department.companyId !== id) this.departmentId.set(null);
+  }
+
+  protected setDepartment(id: number | null): void {
+    this.departmentId.set(id);
+  }
+
+  protected goTo(index: number): void {
+    if (index >= 0 && index < this.pageCount()) this.pageIndex.set(index);
+  }
+
+  protected clear(): void {
+    this.search.set('');
+    this.period.set(this.isRecords() ? '7d' : '14d');
+    this.companyId.set(null);
+    this.departmentId.set(null);
+    this.status.set(null);
+    this.workingDaysOnly.set(true);
+    this.delay.set(0);
+  }
+
+  protected open(row: Row): void {
+    openAttendanceRecord(this.dialog, row.item);
+  }
+
+  protected onRowKey(event: Event, row: Row): void {
+    event.preventDefault();
+    this.open(row);
   }
 }

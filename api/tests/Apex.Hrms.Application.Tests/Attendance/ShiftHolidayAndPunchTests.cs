@@ -116,14 +116,14 @@ public sealed class ShiftHolidayAndPunchTests : IDisposable
     // ---- Holidays ----
 
     [Fact]
-    public async Task Holidays_are_unique_by_date()
+    public async Task A_holiday_for_every_company_takes_its_date()
     {
         await host.CreateHolidayAsync(new DateOnly(2026, 11, 20));
 
         var duplicate = await host.CreateHoliday(new DateOnly(2026, 11, 20), "Another");
 
         var error = ResultAssert.FailedOnField(duplicate, "date");
-        Assert.Equal("A holiday already exists on 2026-11-20.", error.Message);
+        Assert.Equal("Water Festival on 2026-11-20 already applies to every company.", error.Message);
     }
 
     [Fact]

@@ -4,8 +4,10 @@ import { CrudPageComponent } from '../../../shared/components/crud/crud-page.com
 import { Department } from '../../../core/models/organization.models';
 import { DepartmentDataService } from '../../../core/services/data/organization-data.services';
 import { CrudPageConfig } from '../../../shared/components/crud/crud.models';
-import { OrgLookups, STATUS_OPTIONS, nameMap, options, personField } from '../organization-lookups';
+import { companyInitials } from '../companies/company-fields';
+import { OrgLookups, STATUS_OPTIONS, nameMap, options } from '../organization-lookups';
 import { OrganizationPageBase } from '../organization-page.component';
+import { departmentFields } from './department-fields';
 
 @Component({
   selector: 'app-departments-page',
@@ -32,24 +34,31 @@ export class DepartmentsPageComponent extends OrganizationPageBase<Department> {
       title: 'Departments',
       excel: { moduleCode: 'departments' },
       description: 'Functional departments within each branch.',
+      workspace: {
+        plural: 'departments',
+        hints: { total: 'Across all branches', active: 'In use', inactive: 'Closed or merged' },
+      },
       entityLabel: 'Department',
       service: this.service,
       searchLabel: 'Search by code, name or cost center',
       defaultSort: { active: 'name', direction: 'asc' },
+      // Status is filtered by the workspace's All / Active / Inactive tabs.
       filters: [
         { key: 'companyId', label: 'Company', options: companyOptions },
         { key: 'branchId', label: 'Branch', options: options(l.branches, (b) => b.name) },
-        { key: 'status', label: 'Status', options: STATUS_OPTIONS },
       ],
       nameOf: (d) => d.name,
+      detailsRoute: (d) => ['/organization/departments', d.id],
+      editRoute: (d) => ['/organization/departments', d.id, 'edit'],
+      createRoute: ['/organization/departments', 'new'],
       columns: [
-        { key: 'code', header: 'Code', sortable: true, width: '90px' },
-        { key: 'name', header: 'Department', sortable: true },
+        { key: 'code', header: 'Code', type: 'code', sortable: true, width: '100px', nowrap: true },
         {
-          key: 'branchId',
-          header: 'Branch',
-          hideBelow: 'sm',
-          value: (d) => branchName(d.branchId),
+          key: 'name',
+          header: 'Department',
+          sortable: true,
+          badge: (d) => companyInitials(d.name),
+          subtitle: (d) => branchName(d.branchId),
         },
         {
           key: 'companyId',
@@ -67,50 +76,12 @@ export class DepartmentsPageComponent extends OrganizationPageBase<Department> {
               },
             ]
           : []),
-        { key: 'costCenter', header: 'Cost center', sortable: true, hideBelow: 'lg' },
+        { key: 'costCenter', header: 'Cost center', sortable: true, hideBelow: 'lg', nowrap: true },
         { key: 'status', header: 'Status', type: 'status', sortable: true },
       ],
       newItem: () => ({ status: 'Active' }),
       fields: [
-        {
-          key: 'companyId',
-          label: 'Company',
-          type: 'select',
-          required: true,
-          options: () => companyOptions,
-        },
-        {
-          key: 'branchId',
-          label: 'Branch',
-          type: 'select',
-          required: true,
-          dependsOn: 'companyId',
-          hint: 'Only branches of the selected company',
-          options: (values) =>
-            options(
-              l.branches.filter((b) => b.companyId === values['companyId']),
-              (b) => b.name,
-            ),
-        },
-        {
-          key: 'code',
-          label: 'Department code',
-          type: 'text',
-          required: true,
-          pattern: 'code',
-          maxLength: 10,
-          lockedOnEdit: true,
-        },
-        { key: 'name', label: 'Department name', type: 'text', required: true, maxLength: 100 },
-        {
-          key: 'headEmployeeId',
-          label: 'Department head',
-          type: 'select',
-          nullable: true,
-          ...personField('headEmployeeId', l.employees, canPick),
-        },
-        { key: 'costCenter', label: 'Cost center', type: 'text', maxLength: 20 },
-        { key: 'description', label: 'Description', type: 'textarea', maxLength: 300 },
+        ...departmentFields(l, canPick),
         {
           key: 'status',
           label: 'Status',

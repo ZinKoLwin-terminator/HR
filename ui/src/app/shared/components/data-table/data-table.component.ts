@@ -63,6 +63,13 @@ export class DataTableComponent<T extends Entity> {
   readonly emptyIcon = input('search_off');
   readonly clickableRows = input(false);
   readonly showPaginator = input(true);
+  /**
+   * `compact`: the Material paginator. `numbered`: "Showing 1 – 10 of 42 {itemsLabel}", a rows per
+   * page choice and numbered page buttons.
+   */
+  readonly pager = input<'compact' | 'numbered'>('compact');
+  /** Plural noun of the rows for the numbered pager, e.g. "companies". */
+  readonly itemsLabel = input('rows');
   /** Adds a checkbox column. Selection is kept across pages by row id. */
   readonly selectable = input(false);
   readonly selectedIds = model<ReadonlySet<number>>(new Set());
@@ -83,6 +90,17 @@ export class DataTableComponent<T extends Entity> {
     ...this.columns().map((c) => c.key),
     ...(this.actions().length ? ['__actions'] : []),
   ]);
+
+  /** The largest band end per column on this page, so the bars share one scale. */
+  private readonly bandScale = computed(() => {
+    const scale = new Map<string, number>();
+    for (const column of this.columns()) {
+      if (!column.band) continue;
+      const ends = this.rows().map((r) => column.band!(r)?.[1] ?? 0);
+      scale.set(column.key, Math.max(0, ...ends));
+    }
+    return scale;
+  });
 
   protected readonly allSelected = computed(
     () => this.rows().length > 0 && this.rows().every((r) => this.selectedIds().has(r.id)),
@@ -107,6 +125,57 @@ export class DataTableComponent<T extends Entity> {
       else next.delete(row.id);
     }
     this.selectedIds.set(next);
+  }
+
+  protected readonly pageCount = computed(() =>
+    Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))),
+  );
+  protected readonly rangeStart = computed(() =>
+    this.total() === 0 ? 0 : this.pageIndex() * this.pageSize() + 1,
+  );
+  protected readonly rangeEnd = computed(() =>
+    Math.min(this.total(), (this.pageIndex() + 1) * this.pageSize()),
+  );
+
+  /** Zero-based page indexes to offer as buttons; `null` marks a gap ("…"). */
+  protected readonly pageNumbers = computed<(number | null)[]>(() =>
+    pageWindow(this.pageIndex(), this.pageCount()),
+  );
+
+  protected goTo(pageIndex: number, pageSize = this.pageSize()): void {
+    const last = Math.max(0, Math.ceil(this.total() / Math.max(1, pageSize)) - 1);
+    const next = Math.min(Math.max(0, pageIndex), last);
+    if (next === this.pageIndex() && pageSize === this.pageSize()) return;
+    this.pageChange.emit({
+      pageIndex: next,
+      pageSize,
+      length: this.total(),
+      previousPageIndex: this.pageIndex(),
+    });
+  }
+
+  /** Changes the page size and keeps the first row of the current page in view. */
+  protected setPageSize(value: string): void {
+    const size = Number(value);
+    if (!size) return;
+    this.goTo(Math.floor((this.pageIndex() * this.pageSize()) / size), size);
+  }
+
+  /** Stable tint (0–5) for a badge, so a record keeps its colour across pages. */
+  protected hueOf(text: string): number {
+    let hash = 0;
+    for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return hash % 6;
+  }
+
+  /** Left offset and width (percent) of a row's band bar. */
+  protected bandBox(column: TableColumn<T>, row: T): { left: number; width: number } | null {
+    const range = column.band?.(row);
+    const max = this.bandScale().get(column.key) ?? 0;
+    if (!range || max <= 0) return null;
+    const left = Math.max(0, Math.min(100, (range[0] / max) * 100));
+    const right = Math.max(left, Math.min(100, (range[1] / max) * 100));
+    return { left, width: Math.max(right - left, 2) };
   }
 
   protected cellValue(column: TableColumn<T>, row: T): string | number | null | undefined {
@@ -135,4 +204,20 @@ export class DataTableComponent<T extends Entity> {
   }
 
   protected trackById = (_: number, row: T) => row.id;
+}
+
+/**
+ * Page buttons around the current page: always the first and last page, up to two pages either
+ * side of the current one, and `null` where pages are skipped. Seven or fewer pages are all shown.
+ */
+export function pageWindow(current: number, count: number): (number | null)[] {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i);
+  const from = Math.max(1, Math.min(current - 2, count - 6));
+  const to = Math.min(count - 2, Math.max(current + 2, 5));
+  const pages: (number | null)[] = [0];
+  if (from > 1) pages.push(null);
+  for (let i = from; i <= to; i++) pages.push(i);
+  if (to < count - 2) pages.push(null);
+  pages.push(count - 1);
+  return pages;
 }

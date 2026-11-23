@@ -1,0 +1,316 @@
+<app-page-header
+  title="Salary structures"
+  description="Packages of earnings and deductions given to employees. All figures are sample data."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add structure
+    </button>
+  }
+</app-page-header>
+
+<!-- View, status and search -->
+<div class="bar no-print">
+  <div class="bar__left">
+    <div class="tabs" role="group" aria-label="View">
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="view() === 'cards'"
+        [attr.aria-pressed]="view() === 'cards'"
+        (click)="view.set('cards')"
+      >
+        Structures
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="view() === 'compare'"
+        [attr.aria-pressed]="view() === 'compare'"
+        (click)="view.set('compare')"
+      >
+        Compare
+      </button>
+    </div>
+    @if (view() === 'cards') {
+      <div class="pills" role="group" aria-label="Status">
+        @for (t of statusTabs; track t.value) {
+          <button
+            type="button"
+            class="pill"
+            [class.is-on]="status() === t.value"
+            [attr.aria-pressed]="status() === t.value"
+            (click)="status.set(t.value)"
+          >
+            {{ t.label }} <span class="pill__count">{{ counts()[t.value] }}</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+  @if (view() === 'cards') {
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Search code or name"
+        aria-label="Search by code or name"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </label>
+  }
+</div>
+
+<!-- The basic salary every amount below is worked out on -->
+<div class="basis no-print">
+  <span class="basis__label" id="ss-basis">Pay worked out on a monthly basic of</span>
+  <div class="basis__chips" role="radiogroup" aria-labelledby="ss-basis">
+    @for (b of basics; track b) {
+      <button
+        type="button"
+        role="radio"
+        class="basis__chip"
+        [class.is-on]="basic() === b"
+        [attr.aria-checked]="basic() === b"
+        (click)="basic.set(b)"
+      >
+        {{ amount(b) }}
+      </button>
+    }
+  </div>
+</div>
+
+@if (structures.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading salary structures" />
+} @else if (structures.error()) {
+  <section class="panel">
+    <app-empty-state
+      icon="error"
+      title="Salary structures could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="structures.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (view() === 'cards') {
+  <div class="cards">
+    @for (card of cards(); track card.structure.id) {
+      @let s = card.structure;
+      @let seg = bar(card.pay);
+      <article
+        class="st-card"
+        [class.is-inactive]="s.status !== 'Active'"
+        [attr.aria-labelledby]="'ss-card-' + s.id"
+      >
+        <div class="st-card__top">
+          <span class="code">{{ s.code }}</span>
+          <span class="status" [class.status--on]="s.status === 'Active'">{{ s.status }}</span>
+          <span class="spacer"></span>
+          @if (canEdit()) {
+            <button
+              mat-icon-button
+              type="button"
+              class="no-print"
+              [attr.aria-label]="'Edit ' + s.name"
+              (click)="openForm(s)"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+          }
+        </div>
+        <h2 class="st-card__title" [id]="'ss-card-' + s.id">{{ s.name }}</h2>
+        <p class="st-card__who">{{ s.description || 'Who gets it is not described yet.' }}</p>
+
+        <div class="people">
+          @if (card.summary.employeeIds.length) {
+            <span class="stack" aria-hidden="true">
+              @for (id of card.summary.employeeIds.slice(0, 4); track id) {
+                <app-avatar [name]="nameOf(id)" [size]="26" />
+              }
+              @if (card.summary.employeeCount > 4) {
+                <span class="more">+{{ card.summary.employeeCount - 4 }}</span>
+              }
+            </span>
+          }
+          <span
+            ><strong>{{ card.summary.employeeCount }}</strong>
+            {{ card.summary.employeeCount === 1 ? 'employee' : 'employees' }}</span
+          >
+        </div>
+
+        <div class="parts">
+          <h3 class="parts__head parts__head--plus">Earnings · {{ card.earnings.length }}</h3>
+          <ul class="parts__list">
+            @for (c of card.earnings; track c.id) {
+              <li class="part" [class.is-inactive]="c.status !== 'Active'">
+                <span class="part__sign part__sign--plus" aria-hidden="true">+</span>
+                <span class="part__name">
+                  {{ c.name }}
+                  @if (c.status !== 'Active') {
+                    <span class="part__off">(inactive)</span>
+                  }
+                </span>
+                <span [class]="'chip chip--' + c.calculation">{{ chip(c) }}</span>
+              </li>
+            } @empty {
+              <li class="part part--none">None</li>
+            }
+          </ul>
+          <h3 class="parts__head parts__head--minus">Deductions · {{ card.deductions.length }}</h3>
+          <ul class="parts__list">
+            @for (c of card.deductions; track c.id) {
+              <li class="part" [class.is-inactive]="c.status !== 'Active'">
+                <span class="part__sign part__sign--minus" aria-hidden="true">–</span>
+                <span class="part__name">
+                  {{ c.name }}
+                  @if (c.status !== 'Active') {
+                    <span class="part__off">(inactive)</span>
+                  }
+                </span>
+                <span [class]="'chip chip--' + c.calculation">{{ chip(c) }}</span>
+              </li>
+            } @empty {
+              <li class="part part--none">None</li>
+            }
+          </ul>
+        </div>
+
+        <footer class="pay">
+          <p class="pay__label">
+            Pay on a basic of <strong>{{ currency() }} {{ amount(card.pay.basic) }}</strong>
+          </p>
+          <div class="pay__bar" aria-hidden="true">
+            <span class="pay__seg pay__seg--basic" [style.width.%]="seg.basic"></span>
+            <span class="pay__seg pay__seg--plus" [style.width.%]="seg.earnings"></span>
+            <span class="pay__seg pay__seg--minus" [style.width.%]="seg.deductions"></span>
+          </div>
+          <dl class="pay__totals">
+            <div>
+              <dt>Gross</dt>
+              <dd>{{ amount(card.pay.gross) }}</dd>
+            </div>
+            <div>
+              <dt>Deductions</dt>
+              <dd class="minus">– {{ amount(card.pay.totalDeductions) }}</dd>
+            </div>
+            <div class="end">
+              <dt>Net</dt>
+              <dd class="net">{{ amount(card.pay.net) }}</dd>
+            </div>
+          </dl>
+          <button
+            mat-stroked-button
+            type="button"
+            class="pay__go no-print"
+            (click)="openDetails(s)"
+          >
+            View details <mat-icon iconPositionEnd aria-hidden="true">chevron_right</mat-icon>
+          </button>
+        </footer>
+      </article>
+    } @empty {
+      <section class="panel panel--wide">
+        <p class="none">
+          {{ all().length ? 'No structures match.' : 'No salary structures yet.' }}
+        </p>
+      </section>
+    }
+  </div>
+} @else {
+  @let cmp = compare();
+  @if (!cmp.structures.length) {
+    <section class="panel">
+      <p class="none">No salary structures yet.</p>
+    </section>
+  } @else {
+    <section class="panel">
+      <div class="table-wrap">
+        <table class="cmp" aria-label="Structures compared, on the chosen basic salary">
+          <thead>
+            <tr>
+              <th scope="col" class="cmp__comp">Component</th>
+              @for (s of cmp.structures; track s.id; let i = $index) {
+                <th scope="col" class="cmp__col">
+                  <span class="cmp__code">{{ s.code }}</span>
+                  <span class="cmp__name">{{ s.name }}</span>
+                  <span class="cmp__meta"
+                    >{{ employees(cmp.summaries[i].employeeCount) }}
+                    @if (s.status !== 'Active') {
+                      · inactive
+                    }
+                  </span>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="cmp__group cmp__group--plus">
+              <th scope="colgroup" [attr.colspan]="cmp.structures.length + 1">Earnings</th>
+            </tr>
+            @for (r of cmp.earnings; track r.component.id) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: r, plus: true }" />
+            }
+            <tr class="cmp__group cmp__group--minus">
+              <th scope="colgroup" [attr.colspan]="cmp.structures.length + 1">Deductions</th>
+            </tr>
+            @for (r of cmp.deductions; track r.component.id) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: r, plus: false }" />
+            }
+          </tbody>
+          <tfoot>
+            <tr class="cmp__total">
+              <th scope="row">Gross pay</th>
+              @for (p of cmp.pays; track $index) {
+                <td>{{ amount(p.gross) }}</td>
+              }
+            </tr>
+            <tr class="cmp__total cmp__total--minus">
+              <th scope="row">Deductions</th>
+              @for (p of cmp.pays; track $index) {
+                <td>– {{ amount(p.totalDeductions) }}</td>
+              }
+            </tr>
+            <tr class="cmp__total cmp__total--net">
+              <th scope="row">Net pay</th>
+              @for (p of cmp.pays; track $index) {
+                <td>{{ currency() }} {{ amount(p.net) }}</td>
+              }
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  }
+}
+
+<ng-template #row let-r let-plus="plus">
+  <tr class="cmp__row" [class.is-inactive]="r.component.status !== 'Active'">
+    <th scope="row">
+      <span class="cmp__label">
+        <span>
+          <span class="cmp__cname">{{ r.component.name }}</span>
+          <span class="cmp__ccode"
+            >{{ r.component.code }}{{ r.component.status !== 'Active' ? ' · inactive' : '' }}</span
+          >
+        </span>
+        <span [class]="'chip chip--' + r.component.calculation">{{ chip(r.component) }}</span>
+      </span>
+    </th>
+    @for (a of r.amounts; track $index) {
+      <td>
+        @if (a === null) {
+          <span class="dash" aria-label="Not included">—</span>
+        } @else {
+          <span class="tick" [class.tick--minus]="!plus" aria-hidden="true">
+            <mat-icon>check</mat-icon>
+          </span>
+          <span class="amt" [class.amt--minus]="!plus">{{ plus ? '+' : '–' }} {{ amount(a) }}</span>
+        }
+      </td>
+    }
+  </tr>
+</ng-template>

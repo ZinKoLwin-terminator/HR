@@ -100,8 +100,6 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
             .HasConstraintName("FK_Employee_Employee_ManagerEmployeeId")
             .OnDelete(DeleteBehavior.NoAction);
 
-        // ShiftId points at att.Shift, which is not ported yet: a plain column; the database foreign key still applies.
-
         // Owned by the employee: the database removes them with it (ON DELETE CASCADE). The bank account is always
         // loaded with the employee, so responses can show the masked account number without a second query.
         builder.HasOne(employee => employee.BankAccount).WithOne()
@@ -115,6 +113,14 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
             .HasConstraintName("FK_EmploymentHistory_Employee")
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(employee => employee.History).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // The shift timeline: removed with the employee (ON DELETE CASCADE). Not auto-included: only a shift change loads the
+        // rows it needs (see Employee.ChangeShift).
+        builder.HasMany(employee => employee.ShiftAssignments).WithOne()
+            .HasForeignKey(assignment => assignment.EmployeeId)
+            .HasConstraintName("FK_EmployeeShiftAssignment_Employee")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(employee => employee.ShiftAssignments).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Indexes of the SSDT project that serve the list filters and the foreign keys.
         builder.HasIndex(employee => new { employee.BranchId, employee.CompanyId }).HasDatabaseName("IX_Employee_BranchId_CompanyId");

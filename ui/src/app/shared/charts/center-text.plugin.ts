@@ -22,10 +22,10 @@ export function centerTextPlugin(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = scheme === 'light' ? '#1b1c1f' : '#f0efec';
-      ctx.font = '700 24px Inter, Roboto, "Segoe UI", sans-serif';
+      ctx.font = '700 24px Inter, system-ui, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(value, x, y - 8);
       ctx.fillStyle = ink.muted;
-      ctx.font = '500 11px Inter, Roboto, "Segoe UI", sans-serif';
+      ctx.font = '500 11px Inter, system-ui, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(caption, x, y + 14);
       ctx.restore();
     },

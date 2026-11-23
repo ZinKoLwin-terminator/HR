@@ -9,9 +9,10 @@ import 'package:material_ui/material_ui.dart';
 /// styles from `Theme.of(context).textTheme`; this class is the single place
 /// that defines them.
 abstract final class AppTextStyles {
-  /// Set to null to use the platform default (Roboto on Android, SF on iOS).
-  /// Point this at a bundled brand face when one is supplied.
-  static const String? fontFamily = null;
+  /// The bundled brand face (see `pubspec.yaml`). Glyphs Inter lacks, such
+  /// as Myanmar script, fall back to the platform font. The display serif
+  /// (CormorantGaramond) is reserved for the APEX wordmark and auth headings.
+  static const String fontFamily = 'Inter';
 
   static TextStyle get displayLarge => TextStyle(
     fontFamily: fontFamily,

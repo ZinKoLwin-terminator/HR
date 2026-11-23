@@ -1,0 +1,328 @@
+<app-page-header
+  title="Payroll processing"
+  description="Create a period, process it, review, approve, then mark it as paid. Sample figures only — no real payments are made."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="newPeriod()">
+      <mat-icon>add</mat-icon>New payroll period
+    </button>
+  }
+</app-page-header>
+
+@if (runs.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading payroll periods" />
+} @else if (runs.error()) {
+  <section class="panel">
+    <app-empty-state
+      icon="error"
+      title="Payroll periods could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="runs.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else {
+  <div class="top">
+    <!-- Current period -->
+    <section class="panel current" aria-labelledby="current-heading">
+      @if (current(); as r) {
+        <p class="eyebrow">Current period <app-payroll-status [status]="r.status" /></p>
+        <h2 id="current-heading" class="current__title">{{ title(r) }}</h2>
+        <p class="current__meta">
+          Pay date <strong>{{ day(r.payDate) }}</strong>
+          @if (r.status !== 'Paid') {
+            · {{ relative(r.payDate) }}
+          }
+        </p>
+        <app-payroll-steps class="current__steps" [run]="r" />
+
+        @if (r.status === 'Draft') {
+          @if (checks().length) {
+            <ul class="checks" aria-label="Before processing">
+              @for (c of checks(); track c.key) {
+                <li [class]="'check check--' + c.tone">
+                  <mat-icon aria-hidden="true">{{
+                    c.tone === 'ok' ? 'check_circle' : 'error'
+                  }}</mat-icon>
+                  <span
+                    ><span class="cdk-visually-hidden">{{
+                      c.tone === 'ok' ? 'Done:' : 'Warning:'
+                    }}</span>
+                    {{ c.short }}</span
+                  >
+                </li>
+              }
+            </ul>
+          }
+          <div class="current__cta">
+            <button mat-flat-button type="button" class="big" (click)="open(r)">
+              <mat-icon>payments</mat-icon>Open and process
+            </button>
+            @if (toPay() !== null) {
+              <span class="muted">{{ toPay() }} employees with a salary</span>
+            }
+          </div>
+        } @else {
+          <dl class="current__totals">
+            <div>
+              <dt>Payslips</dt>
+              <dd>{{ r.employeeCount }}</dd>
+            </div>
+            <div>
+              <dt>Gross</dt>
+              <dd>{{ money(r.totalGross) }}</dd>
+            </div>
+            <div>
+              <dt>Net pay</dt>
+              <dd class="is-net">{{ money(r.totalNet) }}</dd>
+            </div>
+          </dl>
+          <div class="current__cta">
+            <button mat-flat-button type="button" class="big" (click)="open(r)">
+              <mat-icon>{{ r.status === 'Paid' ? 'visibility' : 'fact_check' }}</mat-icon>
+              {{
+                r.status === 'Pending Approval'
+                  ? 'Review and approve'
+                  : r.status === 'Approved'
+                    ? 'Open to mark as paid'
+                    : 'View payroll'
+              }}
+            </button>
+          </div>
+        }
+      } @else {
+        <app-empty-state
+          icon="calendar_month"
+          title="No payroll periods yet"
+          message="Create the first period to start processing payroll."
+        >
+          @if (canCreate()) {
+            <button mat-flat-button type="button" (click)="newPeriod()">
+              <mat-icon>add</mat-icon>New payroll period
+            </button>
+          }
+        </app-empty-state>
+      }
+    </section>
+
+    <!-- Net pay by month -->
+    <section class="panel chart" aria-labelledby="chart-heading">
+      <header class="chart__head">
+        <h2 id="chart-heading">Net pay by month</h2>
+        <span class="muted">MMK, millions</span>
+      </header>
+      @if (chart().length) {
+        <div class="bars" role="img" [attr.aria-label]="'Net pay by month. ' + chartSummary()">
+          @for (b of chart(); track b.run.id) {
+            <div class="bars__col">
+              <span class="bars__value">{{ b.value }}</span>
+              <span class="bars__track">
+                <span
+                  class="bars__bar"
+                  [class.is-latest]="b.latest"
+                  [style.height.%]="b.height"
+                ></span>
+              </span>
+              <span class="bars__label">{{ b.label }}</span>
+            </div>
+          }
+        </div>
+        <p class="chart__note">{{ chartSummary() }}</p>
+        <table class="cdk-visually-hidden">
+          <caption>
+            Net pay by month (MMK)
+          </caption>
+          <tbody>
+            @for (b of chart(); track b.run.id) {
+              <tr>
+                <th scope="row">{{ b.run.periodName }}</th>
+                <td>{{ money(b.run.totalNet) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="chart__empty">Net pay appears here once a period is processed.</p>
+      }
+    </section>
+  </div>
+
+  <!-- Status filters and search -->
+  <div class="bar no-print">
+    <div class="pills" role="group" aria-label="Status">
+      @for (f of filters(); track f.value) {
+        <button
+          type="button"
+          class="pill"
+          [class.is-on]="status() === f.value"
+          [attr.aria-pressed]="status() === f.value"
+          (click)="status.set(f.value)"
+        >
+          {{ f.label }} <span class="pill__count">{{ f.count }}</span>
+        </button>
+      }
+    </div>
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Search period"
+        aria-label="Search by period"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </label>
+  </div>
+
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="grid" aria-label="Payroll periods">
+        <thead>
+          <tr>
+            <th scope="col">Period</th>
+            <th scope="col" class="hide-md">Pay date</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num hide-sm">Employees</th>
+            <th scope="col" class="num hide-md">Gross</th>
+            <th scope="col" class="num hide-lg">Deductions</th>
+            <th scope="col" class="num">Net pay (MMK)</th>
+            <th scope="col" class="num hide-sm">Vs prev.</th>
+            <th scope="col" class="no-print"><span class="cdk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.run.id) {
+            @let r = row.run;
+            @let draft = r.status === 'Draft';
+            <tr class="period-row">
+              <td>
+                <a class="period" [routerLink]="['/payroll/processing', r.id]">{{
+                  r.periodName
+                }}</a>
+                <span class="sub">{{
+                  draft ? 'Not processed yet' : r.employeeCount + ' payslips'
+                }}</span>
+              </td>
+              <td class="hide-md nowrap">{{ day(r.payDate) }}</td>
+              <td><app-payroll-status [status]="r.status" /></td>
+              <td class="num hide-sm">{{ draft ? '—' : r.employeeCount }}</td>
+              <td class="num hide-md">{{ draft ? '—' : money(r.totalGross) }}</td>
+              <td class="num hide-lg">
+                @if (draft) {
+                  —
+                } @else {
+                  <span class="minus">− {{ money(r.totalDeductions) }}</span>
+                }
+              </td>
+              <td class="num">
+                @if (draft) {
+                  —
+                } @else {
+                  <strong>{{ money(r.totalNet) }}</strong>
+                }
+              </td>
+              <td class="num hide-sm">
+                @if (row.change === null) {
+                  <span class="muted">—</span>
+                } @else {
+                  <span
+                    class="change"
+                    [class.change--up]="row.change >= 0"
+                    [class.change--down]="row.change < 0"
+                    >{{ percent(row.change) }}</span
+                  >
+                }
+              </td>
+              <td class="no-print end">
+                <span class="actions">
+                  @switch (r.status) {
+                    @case ('Draft') {
+                      <button
+                        mat-flat-button
+                        type="button"
+                        class="small"
+                        [attr.aria-label]="'Process ' + r.periodName"
+                        (click)="open(r)"
+                      >
+                        Process
+                      </button>
+                      @if (canEdit()) {
+                        <button
+                          mat-icon-button
+                          type="button"
+                          class="delete"
+                          matTooltip="Delete draft"
+                          [attr.aria-label]="'Delete ' + r.periodName"
+                          (click)="remove(r)"
+                        >
+                          <mat-icon>delete_outline</mat-icon>
+                        </button>
+                      }
+                    }
+                    @case ('Pending Approval') {
+                      <button
+                        mat-flat-button
+                        type="button"
+                        class="small"
+                        [attr.aria-label]="'Review ' + r.periodName"
+                        (click)="open(r)"
+                      >
+                        Review
+                      </button>
+                    }
+                    @case ('Approved') {
+                      @if (canApprove()) {
+                        <button
+                          mat-flat-button
+                          type="button"
+                          class="small"
+                          [attr.aria-label]="'Mark ' + r.periodName + ' as paid'"
+                          (click)="markPaid(r)"
+                        >
+                          Mark as paid
+                        </button>
+                      } @else {
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          class="small"
+                          [attr.aria-label]="'View ' + r.periodName"
+                          (click)="open(r)"
+                        >
+                          View
+                        </button>
+                      }
+                    }
+                    @default {
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        class="small"
+                        [attr.aria-label]="'View ' + r.periodName"
+                        (click)="open(r)"
+                      >
+                        View
+                      </button>
+                    }
+                  }
+                </span>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="none">
+                {{ all().length ? 'No periods match.' : 'No payroll periods yet.' }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer class="panel__foot">
+      {{ rows().length }} {{ rows().length === 1 ? 'period' : 'periods' }}
+    </footer>
+  </section>
+}

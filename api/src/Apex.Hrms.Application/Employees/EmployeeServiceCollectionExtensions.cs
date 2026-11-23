@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,9 +24,11 @@ internal static class EmployeeServiceCollectionExtensions
         services.TryAddScoped<EntityLoader<Employee>>();
         services.AddScoped<EmployeeRules>();
         services.AddScoped<EmployeeCodeGenerator>();
+        services.AddScoped<ShiftTimeline>();
 
-        // Reads: list rows, the employee without personal data, and the personal data on its own.
-        services.AddScoped<IQueryHandler<EmployeeListItemDto, EmployeeFilter>, QueryHandler<Employee, EmployeeListItemDto, EmployeeFilter>>();
+        // Reads: list rows (the generic page plus the shift timeline), the employee without personal data, and the personal data on its own.
+        services.AddScoped<QueryHandler<Employee, EmployeeListItemDto, EmployeeFilter>>();
+        services.AddScoped<IQueryHandler<EmployeeListItemDto, EmployeeFilter>, EmployeeListQueryHandler>();
         services.AddScoped<IGetByIdHandler<EmployeeDto>, GetByIdHandler<Employee, EmployeeDto>>();
         services.AddScoped<IGetByIdHandler<EmployeePersonalDto>, GetByIdHandler<Employee, EmployeePersonalDto>>();
         services.AddScoped<IGetByIdHandler<BankAccountDto>, BankAccountGetHandler>();
@@ -39,6 +42,7 @@ internal static class EmployeeServiceCollectionExtensions
         services.AddScoped<IUpdateHandler<EmployeePersonalUpdateRequest, EmployeePersonalDto>, EmployeePersonalUpdateHandler>();
         services.AddScoped<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>, BankAccountUpdateHandler>();
         services.AddDelete<Employee, EmployeeDto>();
+        services.AddScoped<IShiftAssignmentHandler, ShiftAssignmentHandler>();
 
         // Commands: leaving, coming back, and moving between the current statuses.
         services.AddScoped<ICommandAction<Employee, ExitEmployeeCommand>, ExitEmployeeAction>();

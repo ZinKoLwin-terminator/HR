@@ -1,0 +1,29 @@
+// Overtime-only bits; the layout is in ../approvals/approval-page.scss.
+.time {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mini-bar {
+  display: block;
+  width: 100%;
+  max-width: 120px;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-high);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--approval-teal-bar);
+  }
+}
+
+.reason {
+  color: var(--app-color-primary);
+}

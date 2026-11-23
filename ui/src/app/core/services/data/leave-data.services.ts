@@ -8,6 +8,7 @@ import {
   LeaveCalendarMonth,
   LeaveCalendarQuery,
   LeavePolicy,
+  LeavePolicyUsage,
   LeaveType,
 } from '../../models/leave.models';
 import { CrudDataService } from './crud-data.service';
@@ -15,7 +16,14 @@ import { CrudDataService } from './crud-data.service';
 export type LeaveDecision = 'Approved' | 'Rejected';
 
 export abstract class LeaveTypeDataService extends CrudDataService<LeaveType> {}
-export abstract class LeavePolicyDataService extends CrudDataService<LeavePolicy> {}
+export abstract class LeavePolicyDataService extends CrudDataService<LeavePolicy> {
+  /**
+   * Per policy, the current employees it decides leave for today (the most specific active policy
+   * whose minimum service is reached). Counts only; needs leave:Edit, and only the employees the
+   * caller may see count.
+   */
+  abstract usage(): Observable<LeavePolicyUsage[]>;
+}
 
 export abstract class LeaveApplicationDataService extends CrudDataService<LeaveApplication> {
   /** Draft → Submitted. Checks balance, documents and overlaps. */

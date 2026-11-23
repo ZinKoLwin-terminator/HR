@@ -1,12 +1,16 @@
+import { hasDates } from '../../core/models/leave.models';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { APP_CONFIG } from '../../core/configuration/app-config';
 import { AttendanceRecord } from '../../core/models/attendance.models';
 import {
+  AttentionSummary,
   AttendanceTrendPoint,
   CountByLabel,
   DashboardSummary,
   HeadcountGrowthPoint,
+  InterviewSlot,
+  OpenPosition,
   PayrollSummary,
   PendingLeaveItem,
   RecruitmentSummary,
@@ -15,6 +19,7 @@ import {
 } from '../../core/models/dashboard.models';
 import { CURRENT_EMPLOYMENT_STATUSES, Employee, fullName } from '../../core/models/employee.models';
 import { DashboardDataService } from '../../core/services/data/dashboard-data.service';
+import { CurrentUserService } from '../../core/services/current-user.service';
 import {
   addDays,
   addMonths,
@@ -28,13 +33,22 @@ import {
   AttendanceRecordMockService,
   HolidayMockService,
 } from '../attendance/attendance-mock.services';
+import {
+  AttendanceAdjustmentMockService,
+  OvertimeMockService,
+} from '../attendance/attendance-workflow-mock.services';
+import { SalaryAssignmentMockService } from '../payroll/payroll-setup-mock.services';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { LeaveApplicationMockService, LeaveTypeMockService } from '../leave/leave-mock.services';
 import { mockResponse } from '../mock-response';
-import { DepartmentMockService } from '../organization/organization-mock.services';
+import {
+  CompanyMockService,
+  DepartmentMockService,
+} from '../organization/organization-mock.services';
 import { PayrollRunMockService } from '../payroll/payroll-mock.services';
 import {
   ApplicationMockService,
+  CandidateMockService,
   InterviewMockService,
   JobOpeningMockService,
 } from '../recruitment/recruitment-mock.services';
@@ -50,6 +64,7 @@ export class DashboardMockService implements DashboardDataService {
   private readonly departments = inject(DepartmentMockService);
   private readonly attendance = inject(AttendanceRecordMockService);
   private readonly holidays = inject(HolidayMockService);
+  private readonly companies = inject(CompanyMockService);
   private readonly leaves = inject(LeaveApplicationMockService);
   private readonly leaveTypes = inject(LeaveTypeMockService);
   private readonly payrollRuns = inject(PayrollRunMockService);
@@ -57,6 +72,11 @@ export class DashboardMockService implements DashboardDataService {
   private readonly jobOpenings = inject(JobOpeningMockService);
   private readonly applications = inject(ApplicationMockService);
   private readonly interviews = inject(InterviewMockService);
+  private readonly candidates = inject(CandidateMockService);
+  private readonly overtime = inject(OvertimeMockService);
+  private readonly adjustments = inject(AttendanceAdjustmentMockService);
+  private readonly salaries = inject(SalaryAssignmentMockService);
+  private readonly user = inject(CurrentUserService);
 
   getSummary(): Observable<DashboardSummary> {
     return mockResponse(() => this.buildSummary(), this.latency);
@@ -71,6 +91,7 @@ export class DashboardMockService implements DashboardDataService {
     const attendanceToday = this.todayAttendance(today);
     const pending = this.leaves
       .records()
+      .filter(hasDates)
       .filter((l) => l.status === 'Submitted')
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
     const monthStart = startOfMonth(today);
@@ -92,6 +113,7 @@ export class DashboardMockService implements DashboardDataService {
       attendanceToday,
       pendingLeaveApprovals: pending.length,
       pendingLeaves: pending.slice(0, 5).map((l) => this.toPendingItem(l.id)),
+      attention: this.attention(today, current),
       payroll: this.payrollSummary(),
       recruitment: this.recruitmentSummary(today),
       departmentDistribution: this.departmentDistribution(current),
@@ -106,7 +128,38 @@ export class DashboardMockService implements DashboardDataService {
     const open = this.jobOpenings.records().filter((j) => j.status === 'Open');
     const applications = this.applications.records();
     const stages = ['Applied', 'Screening', 'Interview', 'Selected'] as const;
+    const inProgress = applications.filter((a) => a.stage !== 'Rejected' && a.stage !== 'Selected');
+    const topOpenings: OpenPosition[] = open
+      .map((j) => ({
+        id: j.id,
+        title: j.title,
+        department: this.departments.findById(j.departmentId)?.name ?? '',
+        applicants: inProgress.filter((a) => a.jobOpeningId === j.id).length,
+      }))
+      .sort((a, b) => b.applicants - a.applicants || a.title.localeCompare(b.title))
+      .slice(0, 3);
+    // The rest of this week: today to Sunday.
+    const weekEnd = addDays(today, (7 - new Date(`${today}T00:00:00`).getDay()) % 7);
+    const interviewsThisWeek: InterviewSlot[] = this.interviews
+      .records()
+      .filter((i) => i.status === 'Scheduled' && i.date >= today && i.date <= weekEnd)
+      .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))
+      .slice(0, 5)
+      .map((i) => {
+        const application = this.applications.findById(i.applicationId);
+        const candidate = application && this.candidates.findById(application.candidateId);
+        const job = application && this.jobOpenings.findById(application.jobOpeningId);
+        return {
+          id: i.id,
+          candidateName: candidate ? `${candidate.firstName} ${candidate.lastName}` : 'Candidate',
+          jobTitle: job?.title ?? '',
+          date: i.date,
+          startTime: i.startTime.slice(0, 5),
+        };
+      });
     return {
+      topOpenings,
+      interviewsThisWeek,
       openJobs: open.length,
       openPositions: open.reduce((sum, j) => sum + j.vacancies, 0),
       activeCandidates: applications.filter((a) => a.stage !== 'Rejected' && a.stage !== 'Selected')
@@ -137,7 +190,15 @@ export class DashboardMockService implements DashboardDataService {
     const late = count('Late');
     const halfDay = count('Half Day');
     const scheduled = records.length;
+    const absentNames = records
+      .filter((r) => r.status === 'Absent')
+      .map((r) => this.employees.findById(r.employeeId))
+      .filter((e): e is Employee => !!e)
+      .map((e) => fullName(e))
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, 8);
     return {
+      absentNames,
       date,
       scheduled,
       present,
@@ -154,12 +215,34 @@ export class DashboardMockService implements DashboardDataService {
   private toPendingItem(id: number): PendingLeaveItem {
     const leave = this.leaves.findById(id)!;
     const employee = this.employees.findById(leave.employeeId);
+    const start = leave.startDate ?? '';
+    const end = leave.endDate ?? '';
+    // Other people of the same department on approved or submitted leave on any of these days.
+    const othersOff = new Set(
+      this.leaves
+        .records()
+        .filter(hasDates)
+        .filter(
+          (l) =>
+            (l.status === 'Approved' || l.status === 'Submitted') &&
+            l.employeeId !== leave.employeeId &&
+            l.startDate <= end &&
+            l.endDate >= start &&
+            this.employees.findById(l.employeeId)?.departmentId === employee?.departmentId,
+        )
+        .map((l) => l.employeeId),
+    ).size;
     return {
+      department: employee
+        ? (this.departments.findById(employee.departmentId)?.name ?? null)
+        : null,
+      othersOffInDepartment: employee ? othersOff : 0,
       id: leave.id,
       employeeName: employee ? fullName(employee) : `Employee #${leave.employeeId}`,
       leaveTypeName: this.leaveTypes.findById(leave.leaveTypeId)?.name ?? 'Leave',
-      startDate: leave.startDate,
-      endDate: leave.endDate,
+      // Submitted leave always has its dates; only a draft may lack them.
+      startDate: leave.startDate ?? '',
+      endDate: leave.endDate ?? '',
       days: leave.days,
       appliedOn: leave.appliedOn,
     };
@@ -187,6 +270,39 @@ export class DashboardMockService implements DashboardDataService {
       totalDeductions: latest.totalDeductions,
       totalNet: latest.totalNet,
       netChangePercent: Math.round(change * 10) / 10,
+      processedOn: latest.processedOn,
+      processedBy: latest.processedBy ?? null,
+    };
+  }
+
+  /** Mirrors the API's "needs your attention" figures (the demo shows them all; the API gates them by permission). */
+  private attention(today: string, current: Employee[]): AttentionSummary {
+    const own = this.user.current().employeeId ?? -1;
+    const ot = this.overtime
+      .records()
+      .filter((o) => o.status === 'Pending' && o.employeeId !== own);
+    const adj = this.adjustments
+      .records()
+      .filter((a) => a.status === 'Pending' && a.employeeId !== own);
+    const withSalary = new Set(
+      this.salaries
+        .records()
+        .filter((a) => a.effectiveFrom <= today)
+        .map((a) => a.employeeId),
+    );
+    const until = addDays(today, UPCOMING_WINDOW_DAYS);
+    const earliest = (dates: string[]) => (dates.length ? [...dates].sort()[0] : null);
+    return {
+      pendingOvertime: ot.length,
+      oldestOvertimeRequestedOn: earliest(ot.map((o) => o.requestedOn)),
+      pendingAdjustments: adj.length,
+      oldestAdjustmentDate: earliest(adj.map((a) => a.date)),
+      employeesWithoutSalary: current.filter((e) => !withSalary.has(e.id)).length,
+      probationReviews: current
+        .filter((e) => e.employmentStatus === 'Probation' && !!e.probationEndDate)
+        .filter((e) => (e.probationEndDate ?? '') <= until)
+        .sort((a, b) => (a.probationEndDate ?? '').localeCompare(b.probationEndDate ?? ''))
+        .map((e) => ({ employeeId: e.id, name: fullName(e), date: e.probationEndDate ?? '' })),
     };
   }
 
@@ -262,7 +378,11 @@ export class DashboardMockService implements DashboardDataService {
         events.push({
           date: h.date,
           title: h.name,
-          subtitle: `${h.type} holiday`,
+          // A company's own holiday names the company (a date may hold one per company).
+          subtitle:
+            h.companyId === null || h.companyId === undefined
+              ? `${h.type} holiday`
+              : `${h.type} holiday · ${this.companies.findById(h.companyId)?.name ?? 'One company'}`,
           type: 'Holiday',
         });
       }
@@ -296,7 +416,7 @@ export class DashboardMockService implements DashboardDataService {
       }
     }
     for (const l of this.leaves.records()) {
-      if (l.status === 'Approved' && l.startDate > today && inWindow(l.startDate)) {
+      if (l.status === 'Approved' && hasDates(l) && l.startDate > today && inWindow(l.startDate)) {
         const employee = this.employees.findById(l.employeeId);
         events.push({
           date: l.startDate,

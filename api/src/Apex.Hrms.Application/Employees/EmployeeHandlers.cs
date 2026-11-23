@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
+using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
@@ -93,6 +94,7 @@ internal sealed class EmployeeUpdateHandler(
     IValidator<EmployeeUpdateRequest> validator,
     EmployeeRules rules,
     EntityLoader<Employee> loader,
+    ShiftTimeline timeline,
     IClock clock,
     ICurrentUser user,
     IActivityRecorder activity,
@@ -127,10 +129,31 @@ internal sealed class EmployeeUpdateHandler(
             return Result.Failure<EmployeeDto>(allowed.Error);
         }
 
-        var updated = employee.Update(details, new ChangeContext(clock.Today, user.DisplayName), allowed.Value);
+        // A different shift goes through the shift timeline: it applies today and cancels a scheduled move. The same shift
+        // leaves the timeline (and a scheduled move) alone.
+        var today = clock.Today;
+        ShiftChange? shiftChange = null;
+        if (details.ShiftId != employee.ShiftId)
+        {
+            var openRows = await timeline.OpenRowsAsync(employee.Id, today, cancellationToken);
+            var changed = employee.ChangeShift(details.ShiftId, today, openRows, today);
+            if (changed.IsFailure)
+            {
+                return Result.Failure<EmployeeDto>(changed.Error);
+            }
+
+            shiftChange = changed.Value;
+        }
+
+        var updated = employee.Update(details, new ChangeContext(today, user.DisplayName), allowed.Value);
         if (updated.IsFailure)
         {
             return Result.Failure<EmployeeDto>(updated.Error);
+        }
+
+        if (shiftChange is not null)
+        {
+            timeline.Apply(shiftChange);
         }
 
         activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(mapper.Label, mapper.ActivitySubject(employee)));

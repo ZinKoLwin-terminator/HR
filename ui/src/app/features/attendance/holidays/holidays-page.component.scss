@@ -1,0 +1,620 @@
+:host {
+  display: block;
+
+  --holiday-public: var(--app-color-primary);
+  --holiday-company: #14b8a6;
+}
+
+// Shared card shell.
+.stat,
+.bar,
+.panel {
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+// ---- Year switcher (header) --------------------------------------------------------
+
+.year {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--app-card-bg);
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 34px;
+    border: 0;
+    background: transparent;
+    color: var(--mat-sys-on-surface-variant);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--mat-sys-on-surface);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: -2px;
+      border-radius: 8px;
+    }
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+}
+
+.year__value {
+  min-width: 40px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+// ---- Summary ------------------------------------------------------------------------
+
+.stats {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+}
+
+.stat__value {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 22px;
+  color: var(--mat-sys-on-surface);
+}
+
+.stat__label {
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+
+  &--accent {
+    color: light-dark(#b45309, #fbbf24);
+  }
+}
+
+// "Next holiday" card: dark, with a date tile.
+.stat--next {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  border-color: transparent;
+  background: linear-gradient(
+    135deg,
+    var(--app-color-primary),
+    color-mix(in srgb, var(--app-color-primary) 75%, #0d9488)
+  );
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.stat__tile {
+  --tile-size: 40px;
+  border-color: transparent;
+}
+
+.stat__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stat__hint {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.stat__name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ---- Search / type / view -----------------------------------------------------------
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 260px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface-variant);
+
+  &:focus-within {
+    border-color: var(--app-color-primary);
+  }
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+    font-size: 12.5px;
+  }
+}
+
+.company {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface-variant);
+
+  &:focus-within {
+    border-color: var(--app-color-primary);
+  }
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  select {
+    max-width: 180px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 999px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  // Coloured dot for the type chips.
+  &[data-type='Public']::before,
+  &[data-type='Company']::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--holiday-public);
+  }
+  &[data-type='Company']::before {
+    background: var(--holiday-company);
+  }
+
+  &:hover:not(.is-on) {
+    background: var(--mat-sys-surface-container-low);
+  }
+
+  &.is-on {
+    border-color: var(--app-color-primary);
+    background: var(--app-color-primary);
+    color: #fff;
+
+    &::before {
+      background: #fff;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.views {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container);
+
+  button {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--mat-sys-on-surface-variant);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &.is-on {
+      background: var(--app-card-bg);
+      color: var(--mat-sys-on-surface);
+      box-shadow: 0 1px 2px rgb(16 24 40 / 12%);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+  }
+}
+
+// ---- List ---------------------------------------------------------------------------
+
+.panel {
+  overflow: hidden;
+}
+
+.month + .month {
+  margin-top: 12px;
+}
+
+.month__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--mat-sys-on-surface);
+}
+
+.month__count {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-lowest);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+
+  &.is-past {
+    app-holiday-date-tile,
+    .row__text,
+    .type {
+      opacity: 0.6;
+    }
+  }
+}
+
+.row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.row__name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.row__date {
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.row__when {
+  min-width: 80px;
+  font-size: 11.5px;
+  text-align: right;
+  color: var(--mat-sys-outline);
+
+  &--soon {
+    font-weight: 700;
+    color: var(--app-color-primary);
+  }
+}
+
+.row__go {
+  color: var(--mat-sys-outline);
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+// Type chip with a dot.
+.type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--holiday-public) 10%, transparent);
+  color: var(--holiday-public);
+  font-size: 11px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &[data-type='Company'] {
+    background: light-dark(#ccfbf1, #0f3b36);
+    color: light-dark(#0f766e, #99f6e4);
+  }
+}
+
+// ---- Year calendar -----------------------------------------------------------------
+
+.year-cal {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 24px;
+  padding: 16px 18px;
+}
+
+.cal__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.cal__name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--mat-sys-on-surface);
+}
+
+.cal--current .cal__name {
+  color: light-dark(#c2410c, #fdba74);
+}
+
+.cal__count {
+  font-size: 11px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.cal__dow {
+  padding-bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.cal__blank,
+.cal__day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.15;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.cal__day {
+  color: var(--mat-sys-on-surface);
+
+  &--weekend {
+    background: var(--mat-sys-surface-container);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &--holiday {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: var(--holiday-public);
+    color: #fff;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+
+    &[data-type='Company'] {
+      background: var(--holiday-company);
+    }
+
+    &:hover {
+      filter: brightness(1.1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 1px;
+    }
+  }
+
+  &--today {
+    box-shadow: inset 0 0 0 2px light-dark(#ea580c, #fb923c);
+  }
+}
+
+// Count badge: several companies' holidays on one date.
+.cal__more {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  border: 1px solid var(--mat-sys-surface);
+  border-radius: 999px;
+  background: light-dark(#ea580c, #fb923c);
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.legend {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--holiday-public);
+
+  &[data-type='Company'] {
+    background: var(--holiday-company);
+  }
+
+  &--weekend {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &--today {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px light-dark(#ea580c, #fb923c);
+  }
+}
+
+// ---- Responsive --------------------------------------------------------------------
+
+@media (max-width: 1199.98px) {
+  .year-cal {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 899.98px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat--next {
+    grid-column: 1 / -1;
+  }
+  .year-cal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .row__when {
+    display: none;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .year-cal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .views {
+    margin-left: 0;
+  }
+}

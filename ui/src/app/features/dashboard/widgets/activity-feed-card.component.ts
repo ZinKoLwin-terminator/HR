@@ -21,8 +21,8 @@ const ICONS: Record<ActivityCategory, string> = {
     <section class="card" aria-labelledby="activity-heading">
       <div class="card__header">
         <div>
-          <h2 id="activity-heading">Recent activities</h2>
-          <p>Latest changes across modules</p>
+          <h2 id="activity-heading">Recent activity</h2>
+          <p>Across all modules</p>
         </div>
       </div>
       <ul class="list">

@@ -1,0 +1,289 @@
+@if (branch.error()) {
+  <app-empty-state
+    icon="store"
+    title="Branch not found"
+    message="This branch may have been deleted, or the link is incorrect."
+  >
+    <a mat-flat-button routerLink="/organization/branches">Back to branches</a>
+  </app-empty-state>
+} @else if (branchValue(); as b) {
+  <header class="head">
+    <a
+      mat-stroked-button
+      class="head__back no-print"
+      routerLink="/organization/branches"
+      aria-label="Back to branches"
+    >
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    <div class="head__main">
+      <h1>{{ b.name }}</h1>
+      <div class="head__tags">
+        <span class="code-tag">{{ b.code }}</span>
+        <app-status-badge [status]="b.status" />
+        <span class="small muted">{{ b.type }}</span>
+      </div>
+    </div>
+    <div class="head__actions no-print">
+      @if (canEdit() || canDelete()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="head__more"
+          [matMenuTriggerFor]="more"
+          aria-label="More actions"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+        <mat-menu #more="matMenu" xPosition="before">
+          @if (canEdit()) {
+            @if (b.status === 'Active') {
+              <button mat-menu-item type="button" (click)="setStatus('Inactive')">
+                <mat-icon>toggle_off</mat-icon><span>Deactivate</span>
+              </button>
+            } @else {
+              <button mat-menu-item type="button" (click)="setStatus('Active')">
+                <mat-icon>toggle_on</mat-icon><span>Activate</span>
+              </button>
+            }
+          }
+          @if (canDelete()) {
+            <button mat-menu-item type="button" class="danger" (click)="deleteBranch()">
+              <mat-icon>delete</mat-icon><span>Delete</span>
+            </button>
+          }
+        </mat-menu>
+      }
+      @if (canEdit()) {
+        <a mat-flat-button [routerLink]="['/organization/branches', b.id, 'edit']">
+          <mat-icon>edit</mat-icon>Edit branch
+        </a>
+      }
+    </div>
+  </header>
+
+  <mat-tab-group
+    class="tabs"
+    [selectedIndex]="tabIndex()"
+    (selectedIndexChange)="onTab($event)"
+    animationDuration="0ms"
+    mat-align-tabs="start"
+    mat-stretch-tabs="false"
+    aria-label="Branch information"
+  >
+    <!-- ================= Overview ================= -->
+    <mat-tab label="Overview">
+      <ng-template matTabContent>
+        <div class="overview">
+          <div class="overview__main">
+            <section class="card info" aria-labelledby="h-info">
+              <h2 id="h-info" class="info__title">Branch information</h2>
+              <dl class="facts">
+                <div>
+                  <dt>Company</dt>
+                  <dd>
+                    @if (company(); as c) {
+                      <a [routerLink]="['/organization/companies', c.id]">{{ c.name }}</a>
+                    } @else {
+                      —
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>Branch type</dt>
+                  <dd>{{ b.type }}</dd>
+                </div>
+                <div>
+                  <dt>Opened</dt>
+                  <dd>{{ b.openedDate | appDate }}</dd>
+                </div>
+                <div>
+                  <dt>Branch manager</dt>
+                  <dd [class.unset]="!managerName()">{{ managerName() ?? 'Not assigned' }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="card info" aria-labelledby="h-contact">
+              <h2 id="h-contact" class="info__title">Contact</h2>
+              <dl class="facts">
+                <div>
+                  <dt>Email</dt>
+                  @if (b.email) {
+                    <dd>
+                      <a [href]="'mailto:' + b.email">{{ b.email }}</a>
+                    </dd>
+                  } @else {
+                    <dd class="unset">Not set</dd>
+                  }
+                </div>
+                <div>
+                  <dt>Phone</dt>
+                  <dd [class.unset]="!b.phone">{{ b.phone || 'Not set' }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="card info" aria-labelledby="h-location">
+              <h2 id="h-location" class="info__title">Location</h2>
+              <dl class="facts">
+                <div class="span-all">
+                  <dt>Address</dt>
+                  <dd [class.unset]="!b.address">{{ b.address || 'Not set' }}</dd>
+                </div>
+                <div>
+                  <dt>City</dt>
+                  <dd>{{ b.city }}</dd>
+                </div>
+                <div>
+                  <dt>Country</dt>
+                  <dd>{{ b.country }}</dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+
+          <aside class="overview__side" aria-label="Summary">
+            <section class="card side-card" aria-labelledby="h-status">
+              <h2 id="h-status" class="info__title">Status</h2>
+              <p class="status-line" [class.is-off]="b.status !== 'Active'">
+                <span class="dot" aria-hidden="true"></span>{{ b.status }}
+              </p>
+              <p class="muted small">
+                @if (b.status === 'Active') {
+                  New employees can be placed in this branch.
+                } @else {
+                  Inactive branches can't be picked for new employees.
+                }
+              </p>
+            </section>
+
+            <section class="card side-card" aria-labelledby="h-glance">
+              <h2 id="h-glance" class="info__title">At a glance</h2>
+              <dl class="glance">
+                <div>
+                  <dt>Branch code</dt>
+                  <dd>{{ b.code }}</dd>
+                </div>
+                <div>
+                  <dt>Type</dt>
+                  <dd>{{ b.type }}</dd>
+                </div>
+                <div>
+                  <dt>Company</dt>
+                  <dd>{{ company()?.code ?? '—' }}</dd>
+                </div>
+                <div>
+                  <dt>City</dt>
+                  <dd>{{ b.city }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <button type="button" class="card link-card no-print" (click)="showDepartments()">
+              <span class="link-card__icon" aria-hidden="true"
+                ><mat-icon>account_tree</mat-icon></span
+              >
+              <span class="link-card__text">
+                <strong
+                  >{{ departments().length }} department{{
+                    departments().length === 1 ? '' : 's'
+                  }}</strong
+                >
+                <span class="muted small">{{ activeDepartments() }} active · view all</span>
+              </span>
+              <mat-icon aria-hidden="true">chevron_right</mat-icon>
+            </button>
+
+            @if (missing().length > 0 && canEdit()) {
+              <div class="missing no-print" role="note">
+                <span class="missing__dot" aria-hidden="true"></span>
+                <p>
+                  <strong
+                    >{{ missing().length }} detail{{
+                      missing().length === 1 ? '' : 's'
+                    }}
+                    missing.</strong
+                  >
+                  Add {{ missingText() }} to complete this record.
+                  <a
+                    [routerLink]="['/organization/branches', b.id, 'edit']"
+                    [queryParams]="{ complete: 1 }"
+                    >Complete now</a
+                  >
+                </p>
+              </div>
+            }
+          </aside>
+        </div>
+      </ng-template>
+    </mat-tab>
+
+    <!-- ================= Departments ================= -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        Departments <span class="count" aria-label="departments">{{ departments().length }}</span>
+      </ng-template>
+      <ng-template matTabContent>
+        <section class="card list-card" aria-labelledby="h-departments">
+          <header class="list-card__head">
+            <div>
+              <h2 id="h-departments" class="info__title">Departments of {{ b.name }}</h2>
+              <p class="muted small">
+                {{ departments().length }} department{{ departments().length === 1 ? '' : 's' }} ·
+                {{ activeDepartments() }} active
+              </p>
+            </div>
+            <div class="list-card__tools">
+              <app-search-field
+                label="Search departments"
+                placeholder="Search departments"
+                [value]="search()"
+                [debounceMs]="150"
+                (searchChange)="search.set($event)"
+              />
+              <a mat-stroked-button routerLink="/organization/departments">
+                <mat-icon>open_in_new</mat-icon>Manage departments
+              </a>
+            </div>
+          </header>
+
+          @if (departmentsFailed()) {
+            <app-empty-state
+              icon="error"
+              title="Departments could not be loaded"
+              message="Check your connection and try again."
+            >
+              <button mat-flat-button type="button" (click)="departmentData.reload()">
+                Try again
+              </button>
+            </app-empty-state>
+          } @else {
+            <app-data-table
+              [caption]="'Departments of ' + b.name"
+              [columns]="departmentColumns()"
+              [rows]="visibleDepartments()"
+              [total]="visibleDepartments().length"
+              [pageSize]="visibleDepartments().length || 10"
+              [showPaginator]="false"
+              [loading]="departmentData.isLoading()"
+              [rowLabel]="departmentLabel"
+              [emptyTitle]="
+                search() ? 'No departments match “' + search() + '”' : 'No departments yet'
+              "
+              [emptyMessage]="
+                search()
+                  ? 'Try a different code, name or cost center.'
+                  : 'Departments of this branch are added under Organization > Departments.'
+              "
+              [emptyIcon]="search() ? 'search_off' : 'account_tree'"
+            />
+          }
+        </section>
+      </ng-template>
+    </mat-tab>
+  </mat-tab-group>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading branch" />
+}

@@ -27,6 +27,43 @@ Overview dashboard, check in/out (simulated), records, late & early exceptions, 
 assignment, work schedules (weekly grid), overtime requests and attendance adjustments with an
 approval workflow. Daily status is derived from shift rules, holidays and approved leave.
 
+**Attendance records and Late & early.** Records lists the day records (last 7 days by default, days
+off and holidays hidden) with a period, department and search filter, status chips with counts, and
+10 rows per page. Late & early has two summary cards (late arrivals / early departures, with the
+number of people) that switch the view (`?view=early`), delay chips (15 min+, 30 min+, 1 hour+) and
+a delay bar per row. A row opens the record dialog: the day on a timeline against the shift, late /
+early / overtime minutes, the grace rule, and links to the employee's attendance history and to a
+prefilled adjustment request.
+
+**Shift assignment (effective-dated).** Each employee has a shift timeline; the current shift is the one in force today.
+Contract: `api/README.md`, "Shift assignments (effective-dated)".
+
+- **Screen** (Attendance > Shift assignment): cards for All employees, each active shift (with its count) and **No shift
+  yet** (employees without a shift, highlighted when there are any); each card filters the list. Search, department and
+  branch filters. Columns: Employee, Department · Branch, Current shift, **Since** (the day the current shift began, with
+  "Moves to {shift} on {date}" under it when a move is scheduled; not sortable) and a Change / Assign menu on each row.
+- **Bulk assign:** select employees (any pages), choose an active shift (inactive ones are listed but disabled) and
+  **Starts on** (default today, from today up to a year ahead). Today applies at once; a later date schedules the move
+  and the shift changes when that day begins in the organization's time zone. The bar previews the selection ("Now: 2 on
+  Warehouse Morning, 1 on no shift · 2 skipped, already on it") and the button counts only the employees that would
+  change. More than 200 selected disables the button with a hint. A refused date is shown under the Starts on field.
+- **Row Change / Assign** always starts today.
+- **Outcomes:** Assigned (from today), Scheduled (later date) or Skipped (already on the shift with nothing scheduled, or
+  already moving to it on that date). All or nothing: one bad employee, shift or date refuses the whole request. The toast
+  says, for example, "2 employees move to Warehouse Morning from 1 Dec 2026 · 1 skipped, already on it"; changed rows show
+  "Updated".
+- **One scheduled move per employee.** Any new assignment replaces it: this screen, the employee form and Excel imports
+  (which start today). Assigning the shift the employee is already on cancels a move elsewhere. Exiting an employee
+  cancels it too (API). Changing a shift and changing it back on the same day keeps the earlier Since date.
+- **Work Schedules** looks the shift up day by day from the timeline, so a scheduled move shows from its start date; a
+  day with no shift shows "No shift" (no fallback to another shift).
+- **Shift delete** is refused while any assignment, past, current or scheduled, names the shift. Deactivate it instead.
+- **Known limitations:** Excel import has no "Starts on" column (a row that changes the shift applies today and silently
+  cancels a scheduled move) and the export has no Since or Next columns; punches and the attendance overview use the
+  current shift only, so a scheduled move counts for them once it has been applied; a move applied late (the server was
+  down at midnight) shows its intended start date as Since. In the API build the moves are applied by a background job
+  shortly after business midnight; the demo build applies due moves whenever the employee data is read.
+
 ## Leave
 
 Leave types, policies (the most specific active policy for an employee's job grade, with minimum service and monthly accrual), balances, applications with

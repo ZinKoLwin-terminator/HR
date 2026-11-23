@@ -52,7 +52,7 @@ describe('ProfileSalaryTabComponent', () => {
     const el = await render(of(SUMMARY));
 
     expect(el.querySelector('[role="alert"]')).toBeNull();
-    expect(el.textContent).toContain('Monthly salary (sample)');
+    expect(el.textContent).toContain('Monthly salary');
     expect(el.textContent).toContain('Grade G3');
     expect(el.textContent).toContain('Sample rule for the test');
     expect(el.textContent).toContain('25%');

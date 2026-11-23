@@ -232,3 +232,15 @@ internal static class PayrollFixtures
     private static Result Decided(OvertimeRecord overtime) =>
         overtime.Decide(ApprovalDecision.Approve, new ApprovalActor(99, null, "Approver"), null, overtime.Date);
 }
+
+/// <summary>Records the payslip documents asked for and returns a tiny stand-in PDF naming the payslip.</summary>
+internal sealed class FakePayslipRenderer : Apex.Hrms.Application.Payroll.Payslips.IPayslipDocumentRenderer
+{
+    public List<Apex.Hrms.Application.Payroll.Payslips.PayslipDocumentModel> Rendered { get; } = [];
+
+    public byte[] RenderPdf(Apex.Hrms.Application.Payroll.Payslips.PayslipDocumentModel payslip)
+    {
+        Rendered.Add(payslip);
+        return System.Text.Encoding.ASCII.GetBytes($"%PDF-fake {payslip.PayslipNumber}");
+    }
+}

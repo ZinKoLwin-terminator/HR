@@ -1,0 +1,201 @@
+<app-page-header
+  title="Attendance adjustments"
+  description="Corrections to missed or wrong check-in and check-out times. Approval updates the attendance record."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="exportCsv()">
+    <mat-icon>download</mat-icon>Export
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add adjustment
+    </button>
+  }
+</app-page-header>
+
+@let s = stats();
+<section class="stats" aria-label="Adjustments summary">
+  <div class="stat" data-tone="orange">
+    <span class="stat__value">{{ s.pending }}</span>
+    <span class="stat__label">Waiting for approval</span>
+  </div>
+  <div class="stat" data-tone="red">
+    <span class="stat__value">{{ s.missing }}</span>
+    <span class="stat__label">Missing punches</span>
+  </div>
+  <div class="stat" data-tone="amber">
+    <span class="stat__value">{{ s.lateRemoved }}</span>
+    <span class="stat__label">Would remove a late mark</span>
+  </div>
+  <div class="stat" data-tone="teal">
+    <span class="stat__value">{{ s.decided }}</span>
+    <span class="stat__label">Decided this month</span>
+  </div>
+</section>
+
+<div class="bar no-print">
+  <div class="tabs" role="group" aria-label="Status">
+    @for (t of tabs; track t) {
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="tab() === t"
+        [attr.aria-pressed]="tab() === t"
+        (click)="setTab(t)"
+      >
+        {{ t }}
+        <span class="tab__count" [attr.data-tab]="t">{{ counts()[t] }}</span>
+      </button>
+    }
+  </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search employee or reason"
+      aria-label="Search employee or reason"
+      [value]="search()"
+      (input)="setSearch($any($event.target).value)"
+    />
+  </label>
+</div>
+
+@if (requests.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading adjustments" />
+} @else if (loadError()) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Adjustments could not be loaded" [message]="loadError()">
+      <button mat-flat-button type="button" (click)="requests.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (!filtered().length) {
+  <section class="panel">
+    @if (search()) {
+      <app-empty-state
+        icon="search_off"
+        title="No matches"
+        message="No adjustment requests match the search."
+      />
+    } @else if (tab() === 'Pending') {
+      <app-empty-state
+        icon="task_alt"
+        title="All caught up"
+        message="No adjustment is waiting for a decision."
+      />
+    } @else {
+      <app-empty-state
+        icon="edit_calendar"
+        [title]="'No ' + (tab() === 'All' ? '' : tab().toLowerCase() + ' ') + 'adjustment requests'"
+      />
+    }
+  </section>
+} @else {
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="approval-table" aria-label="Adjustment requests">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Times</th>
+            <th scope="col" class="hide-sm">Effect</th>
+            <th scope="col" class="hide-md">Reason</th>
+            <th scope="col" class="status-col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of visible(); track row.request.id) {
+            @let a = row.request;
+            <tr
+              class="approval-row adj-row"
+              tabindex="0"
+              [attr.aria-label]="row.ref + ', ' + row.name + ', ' + a.date + ', open details'"
+              (click)="openDetails(row)"
+              (keydown.enter)="openDetails(row)"
+            >
+              <td>
+                <div class="who">
+                  <app-avatar [name]="row.name" [size]="34" />
+                  <div class="who__text">
+                    <span class="who__name">{{ row.name }}</span>
+                    <span class="who__sub">
+                      @if (row.code) {
+                        <strong>{{ row.code }}</strong> ·
+                      }
+                      {{ row.date | date: 'EEE, d MMM' }}
+                    </span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <dl class="times">
+                  <dt>Recorded</dt>
+                  <dd class="times__old">
+                    {{ row.changes[0].recorded }} – {{ row.changes[1].recorded }}
+                  </dd>
+                  <dt>Requested</dt>
+                  <dd class="times__new">
+                    <span [class.changed]="row.changes[0].changed">{{
+                      row.changes[0].requested
+                    }}</span>
+                    –
+                    <span [class.changed]="row.changes[1].changed">{{
+                      row.changes[1].requested
+                    }}</span>
+                  </dd>
+                </dl>
+              </td>
+              <td class="hide-sm">
+                <div class="effects effects--stacked">
+                  @for (e of row.effects; track e.kind) {
+                    <span class="effect" [attr.data-kind]="e.kind">{{ e.label }}</span>
+                  }
+                </div>
+              </td>
+              <td class="hide-md reason">{{ a.reason }}</td>
+              <td class="status-col">
+                @if (row.decidable) {
+                  <div class="decide">
+                    <button
+                      type="button"
+                      class="decide__reject"
+                      [attr.aria-label]="'Reject ' + row.ref + ' for ' + row.name"
+                      title="Reject"
+                      (click)="$event.stopPropagation(); openDetails(row, true)"
+                      (keydown.enter)="$event.stopPropagation()"
+                    >
+                      <mat-icon>close</mat-icon>
+                    </button>
+                    <button
+                      type="button"
+                      class="decide__approve"
+                      [attr.aria-label]="'Approve ' + row.ref + ' for ' + row.name"
+                      (click)="$event.stopPropagation(); approve(row)"
+                      (keydown.enter)="$event.stopPropagation()"
+                    >
+                      <mat-icon>check</mat-icon>Approve
+                    </button>
+                  </div>
+                } @else {
+                  <div class="state">
+                    <app-status-badge [status]="a.status" />
+                    @if (a.status !== 'Pending' && a.decidedBy) {
+                      <span class="state__by">by {{ a.decidedBy }}</span>
+                    }
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (filtered().length > visible().length) {
+      <div class="more no-print">
+        <span>Showing {{ visible().length }} of {{ filtered().length }}</span>
+        <button mat-stroked-button type="button" (click)="showMore()">Show more</button>
+      </div>
+    }
+  </section>
+}

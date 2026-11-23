@@ -6,18 +6,34 @@ using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Application.Leave;
 
-/// <summary>Counts working days: weekends (configuration) and the holidays in att.Holiday are left out.</summary>
-internal sealed class WorkingDayCalculator(IBusinessWeek week, IRepository<Holiday> holidays)
+/// <summary>
+/// Counts an employee's working days: weekends (configuration) and the holidays in att.Holiday that apply to the employee's
+/// company (those for every company and those for that company) are left out.
+/// </summary>
+internal sealed class WorkingDayCalculator(IBusinessWeek week, IRepository<Holiday> holidays, IRepository<Employee> employees)
 {
-    public async Task<int> CountAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    /// <summary>Working days from <paramref name="from"/> to <paramref name="to"/> (inclusive) for employees of <paramref name="companyId"/>.</summary>
+    public async Task<int> CountAsync(int companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
         if (to < from)
         {
             return 0;
         }
 
-        var inRange = await holidays.ListAsync(holiday => holiday.Date >= from && holiday.Date <= to, cancellationToken);
+        var inRange = await holidays.ListAsync(
+            Holiday.AppliesTo(companyId).And(holiday => holiday.Date >= from && holiday.Date <= to),
+            cancellationToken);
         return WorkingDays.Count(from, to, week.WeekendDays, inRange.Select(holiday => holiday.Date).ToHashSet());
+    }
+
+    /// <summary>
+    /// Working days of the applicant <paramref name="employeeId"/>, whose company decides which company holidays count.
+    /// An unknown employee (rejected by the leave rules afterwards) gets only the holidays for every company.
+    /// </summary>
+    public async Task<int> CountForEmployeeAsync(int employeeId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var employee = employeeId > 0 ? await employees.FindAsync(employeeId, cancellationToken) : null;
+        return await CountAsync(employee?.CompanyId ?? 0, from, to, cancellationToken);
     }
 }
 

@@ -31,6 +31,7 @@ internal static class PayrollServiceCollectionExtensions
         .AddCrudResource<SalaryComponent, SalaryComponentDetails, SalaryComponentCreateRequest, SalaryComponentUpdateRequest, SalaryComponentDto, SalaryComponentFilter, SalaryComponentMapping, SalaryComponentRules, SalaryComponentQuerySpecification>();
 
     private static IServiceCollection AddSalaryStructures(this IServiceCollection services) => services
+        .AddScoped<ISalaryStructureSummaryHandler, SalaryStructureSummaryHandler>()
         .AddCrudResource<SalaryStructure, SalaryStructureDetails, SalaryStructureCreateRequest, SalaryStructureUpdateRequest, SalaryStructureDto, SalaryStructureFilter, SalaryStructureMapping, SalaryStructureRules, SalaryStructureQuerySpecification>();
 
     /// <summary>Assignments have no code and no status: reads are shared, create, update and delete have their own flows.</summary>
@@ -42,6 +43,8 @@ internal static class PayrollServiceCollectionExtensions
         services.AddScoped<IQuerySpecification<SalaryAssignment, SalaryAssignmentFilter>, SalaryAssignmentQuerySpecification>();
         services.TryAddScoped<EntityLoader<SalaryAssignment>>();
         services.AddScoped<SalaryAssignmentRules>();
+        services.TryAddScoped<SampleMonthlyPay>();
+        services.AddScoped<ISalaryPreviewHandler, SalaryPreviewHandler>();
 
         // There is deliberately no "get all" handler: salaries are only listed in pages of a limited size.
         services.AddScoped<IGetByIdHandler<SalaryAssignmentDto>, GetByIdHandler<SalaryAssignment, SalaryAssignmentDto>>();
@@ -75,6 +78,8 @@ internal static class PayrollServiceCollectionExtensions
         services.AddScoped<IQuerySpecification<Payslip, PayslipFilter>, PayslipQuerySpecification>();
         services.AddScoped<IGetByIdHandler<PayslipDto>, PayslipGetHandler>();
         services.AddScoped<IMyPayslipsHandler, MyPayslipsHandler>();
+        services.AddScoped<IPayslipViewsHandler, PayslipViewsHandler>();
+        services.AddScoped<IPayslipDocumentsHandler, PayslipDocumentsHandler>();
         services.AddScoped<IQueryHandler<PayslipDto, PayslipFilter>, QueryHandler<Payslip, PayslipDto, PayslipFilter>>();
         return services;
     }

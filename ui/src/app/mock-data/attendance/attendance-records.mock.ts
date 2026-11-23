@@ -4,7 +4,8 @@ import {
   AttendanceStatus,
 } from '../../core/models/attendance.models';
 import { Employee } from '../../core/models/employee.models';
-import { LeaveApplication } from '../../core/models/leave.models';
+import { holidayAppliesTo } from '../../core/utilities/holiday-scope';
+import { LeaveApplication, hasDates } from '../../core/models/leave.models';
 import {
   addDays,
   dayOfWeek,
@@ -39,6 +40,7 @@ function findApprovedLeave(
     (l) =>
       l.employeeId === employeeId &&
       l.status === 'Approved' &&
+      hasDates(l) &&
       date >= l.startDate &&
       date <= l.endDate,
   );
@@ -68,7 +70,9 @@ function buildRecord(
     remarks: '',
   };
 
-  const holiday = MOCK_HOLIDAYS.find((h) => h.date === date);
+  const holiday = MOCK_HOLIDAYS.find(
+    (h) => h.date === date && holidayAppliesTo(h, employee.companyId),
+  );
   if (holiday) {
     return { ...base, status: 'Holiday', remarks: holiday.name };
   }

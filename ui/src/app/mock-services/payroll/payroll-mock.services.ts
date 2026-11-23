@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { APP_CONFIG } from '../../core/configuration/app-config';
-import { PayrollRun, Payslip, PayslipFilter } from '../../core/models/payroll.models';
+import { PayrollRun, Payslip, PayslipFilter, PayslipView } from '../../core/models/payroll.models';
+import { ExcelFile } from '../../core/models/excel.models';
 import { CurrentUserService } from '../../core/services/current-user.service';
 import { mockError, mockResponse } from '../mock-response';
 import { PagedResult } from '../../core/models/common.models';
@@ -19,6 +20,7 @@ import {
 import { MOCK_PAYROLL_RUNS, MOCK_PAYSLIPS } from '../../mock-data/payroll/payroll-runs.mock';
 import { paginate } from '../../shared/utilities/query.util';
 import { endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
+import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
 import { HolidayMockService } from '../attendance/attendance-mock.services';
 import { OvertimeMockService } from '../attendance/attendance-workflow-mock.services';
 import { EmployeeMockService } from '../employees/employee-mock.service';
@@ -54,6 +56,35 @@ export class PayslipMockService
 
   protected override describe(entity: Payslip): string {
     return `${entity.employeeName} · ${entity.periodName}`;
+  }
+
+  /** The demo has no PDF generator; screens offer printing instead. */
+  readonly canDownload = false;
+  private readonly firstViews = new Map<number, string>();
+
+  /** Called when an employee opens their own payslip (My payslips). Keeps the first time only. */
+  recordView(payslipId: number): void {
+    if (!this.firstViews.has(payslipId)) this.firstViews.set(payslipId, new Date().toISOString());
+  }
+
+  views(runId: number): Observable<PayslipView[]> {
+    return mockResponse(
+      () =>
+        this.records()
+          .filter((p) => p.runId === runId && this.firstViews.has(p.id))
+          .map((p) => ({ payslipId: p.id, firstViewedAtUtc: this.firstViews.get(p.id)! })),
+      0,
+    );
+  }
+
+  downloadPdf(): Observable<ExcelFile> {
+    return throwError(() =>
+      mockError('Unknown', 'PDF downloads need the API. Print the payslip instead.'),
+    );
+  }
+
+  downloadZip(): Observable<ExcelFile> {
+    return this.downloadPdf();
   }
 
   /** Replaces all payslips of a run with new ones. */
@@ -111,6 +142,7 @@ export class MyPayslipMockService implements MyPayslipDataService {
       if (!found) {
         throw mockError('NotFound', 'Payslip not found.');
       }
+      this.payslips.recordView(found.id);
       return found;
     }, this.latency);
   }
@@ -233,13 +265,8 @@ export class PayrollRunMockService
         );
       }
 
-      const holidaySet = new Set(this.holidays.records().map((h) => h.date));
-      const workingDays = periodWorkingDays(
-        run.startDate,
-        run.endDate,
-        holidaySet,
-        this.weekendDays,
-      );
+      // Holidays apply per company: each employee gets those for every company plus their own.
+      const holidayDates = holidayDatesByCompany(this.holidays.records());
       const drafts: PayslipDraft[] = [];
       const warnings: string[] = [];
 
@@ -248,6 +275,13 @@ export class PayrollRunMockService
           continue; // not employed in this period
         }
         const label = `${e.employeeCode} ${e.firstName} ${e.lastName}`;
+        const holidaySet = holidayDates(e.companyId);
+        const workingDays = periodWorkingDays(
+          run.startDate,
+          run.endDate,
+          holidaySet,
+          this.weekendDays,
+        );
         const assignment = this.assignments.currentFor(e.id, run.endDate);
         const structure = assignment ? this.structures.findById(assignment.structureId) : undefined;
         if (!assignment || !structure) {

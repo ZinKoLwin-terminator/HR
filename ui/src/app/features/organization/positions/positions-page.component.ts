@@ -4,8 +4,10 @@ import { CrudPageComponent } from '../../../shared/components/crud/crud-page.com
 import { Position } from '../../../core/models/organization.models';
 import { PositionDataService } from '../../../core/services/data/organization-data.services';
 import { CrudPageConfig } from '../../../shared/components/crud/crud.models';
+import { companyInitials } from '../companies/company-fields';
 import { OrgLookups, STATUS_OPTIONS, nameMap, options } from '../organization-lookups';
 import { OrganizationPageBase } from '../organization-page.component';
+import { positionFields } from './position-fields';
 
 @Component({
   selector: 'app-positions-page',
@@ -40,24 +42,31 @@ export class PositionsPageComponent extends OrganizationPageBase<Position> {
       title: 'Positions',
       excel: { moduleCode: 'positions' },
       description: 'Approved positions, grades and headcount.',
+      workspace: {
+        plural: 'positions',
+        hints: { total: 'Across all departments', active: 'Open for hiring', inactive: 'Retired' },
+      },
       entityLabel: 'Position',
       service: this.service,
       searchLabel: 'Search by code or title',
       defaultSort: { active: 'title', direction: 'asc' },
+      // Status is filtered by the workspace's All / Active / Inactive tabs.
       filters: [
         { key: 'departmentId', label: 'Department', options: departmentOptions },
         { key: 'jobGradeId', label: 'Job grade', options: gradeOptions },
-        { key: 'status', label: 'Status', options: STATUS_OPTIONS },
       ],
       nameOf: (p) => p.title,
+      detailsRoute: (p) => ['/organization/positions', p.id],
+      editRoute: (p) => ['/organization/positions', p.id, 'edit'],
+      createRoute: ['/organization/positions', 'new'],
       columns: [
-        { key: 'code', header: 'Code', sortable: true, width: '110px' },
-        { key: 'title', header: 'Position', sortable: true },
+        { key: 'code', header: 'Code', type: 'code', sortable: true, width: '110px', nowrap: true },
         {
-          key: 'departmentId',
-          header: 'Department',
-          hideBelow: 'sm',
-          value: (p) => departmentName(p.departmentId),
+          key: 'title',
+          header: 'Position',
+          sortable: true,
+          badge: (p) => companyInitials(p.title),
+          subtitle: (p) => departmentName(p.departmentId),
         },
         {
           key: 'jobGradeId',
@@ -89,63 +98,7 @@ export class PositionsPageComponent extends OrganizationPageBase<Position> {
       ],
       newItem: () => ({ headcount: 1, status: 'Active' }),
       fields: [
-        {
-          key: 'departmentId',
-          label: 'Department',
-          type: 'select',
-          required: true,
-          options: () => departmentOptions,
-        },
-        {
-          key: 'sectionId',
-          label: 'Section',
-          type: 'select',
-          nullable: true,
-          dependsOn: 'departmentId',
-          hint: 'Only sections of the selected department',
-          options: (values) =>
-            options(
-              l.sections.filter((s) => s.departmentId === values['departmentId']),
-              (s) => s.name,
-            ),
-        },
-        {
-          key: 'code',
-          label: 'Position code',
-          type: 'text',
-          required: true,
-          pattern: 'code',
-          maxLength: 12,
-          lockedOnEdit: true,
-          hint: 'e.g. POS-034',
-        },
-        { key: 'title', label: 'Position title', type: 'text', required: true, maxLength: 100 },
-        {
-          key: 'jobGradeId',
-          label: 'Job grade',
-          type: 'select',
-          required: true,
-          options: () => gradeOptions,
-        },
-        {
-          key: 'headcount',
-          label: 'Approved headcount',
-          type: 'number',
-          required: true,
-          min: 1,
-          max: 500,
-        },
-        {
-          key: 'reportsToPositionId',
-          label: 'Reports to',
-          type: 'select',
-          nullable: true,
-          options: (_values, { id }) =>
-            options(
-              l.positions.filter((p) => p.id !== id),
-              (p) => `${p.title} (${departmentName(p.departmentId)})`,
-            ),
-        },
+        ...positionFields(l),
         {
           key: 'status',
           label: 'Status',
@@ -153,7 +106,6 @@ export class PositionsPageComponent extends OrganizationPageBase<Position> {
           required: true,
           options: () => STATUS_OPTIONS,
         },
-        { key: 'description', label: 'Description', type: 'textarea', maxLength: 300 },
       ],
     };
   }

@@ -11,17 +11,25 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { forkJoin, map, of, startWith, switchMap } from 'rxjs';
-import { isAppError } from '../../../core/models/common.models';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { Observable, catchError, forkJoin, map, of, startWith, switchMap } from 'rxjs';
+import { CreateModel, isAppError } from '../../../core/models/common.models';
 import { DOCUMENT_TYPES, DocumentType } from '../../../core/models/employee-extras.models';
 import { Employee } from '../../../core/models/employee.models';
+import { ADMIN_ROLE_NAME, AppUser } from '../../../core/models/settings.models';
+import { MIN_PASSWORD_LENGTH, SERVER_SESSION } from '../../../core/services/auth.service';
+import { CurrentUserService } from '../../../core/services/current-user.service';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
 import { EmployeeDocumentDataService } from '../../../core/services/data/employee-extras-data.services';
+import {
+  RoleDataService,
+  UserDataService,
+} from '../../../core/services/data/settings-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
@@ -45,6 +53,22 @@ export interface EmployeeFormData {
   suggestedCode: string | null;
 }
 
+/** What the form saved: the employee, and how the optional user account went (create only). */
+export interface EmployeeSaveResult {
+  employee: Employee;
+  /** `none` when no account was asked for; `failed` keeps the reason in `accountError`. */
+  account: 'none' | 'created' | 'failed';
+  accountError?: string;
+}
+
+interface AccountRequest {
+  roleId: number;
+  initialPassword?: string;
+}
+
+/** The role a new account starts with when it exists (the administrator can pick another). */
+const DEFAULT_ACCOUNT_ROLE = 'Employee';
+
 interface PendingDocument {
   key: number;
   type: DocumentType;
@@ -59,6 +83,17 @@ interface NavItem {
   /** Present for data sections, used to flag validation errors. */
   section?: FormSection;
 }
+
+/** Progress of one section, shown in the side navigation and on the section card. */
+export interface SectionStatus {
+  state: 'complete' | 'error' | 'todo';
+  /** Short text under the section name: "Complete", "Required", "2 fields to fix"… */
+  label: string;
+  /** Fields with a visible error (touched, or the form was submitted). */
+  errors: number;
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const MAX_PHOTO_BYTES = 1024 * 1024;
 
@@ -97,6 +132,7 @@ const BANK_FIELDS: ReadonlySet<string> = new Set([
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatSlideToggleModule,
     FormFieldComponent,
     AvatarComponent,
   ],
@@ -105,7 +141,7 @@ const BANK_FIELDS: ReadonlySet<string> = new Set([
 })
 export class EmployeeFormComponent implements OnInit, AfterViewInit {
   readonly data = input.required<EmployeeFormData>();
-  readonly saved = output<Employee>();
+  readonly saved = output<EmployeeSaveResult>();
   readonly cancelled = output<void>();
 
   private readonly employeesApi = inject(EmployeeDataService);
@@ -113,6 +149,11 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly permissions = inject(PermissionService);
+  private readonly usersApi = inject(UserDataService);
+  private readonly rolesApi = inject(RoleDataService);
+  private readonly currentUser = inject(CurrentUserService);
+  /** True in the API build: a real account, so it needs an initial password. */
+  private readonly apiMode = inject(SERVER_SESSION);
 
   /** Section currently in view, highlighted in the side navigation. */
   protected readonly activeId = signal('personal');
@@ -122,6 +163,8 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   protected form!: FieldFormGroup;
   private allFields: FieldConfig[] = [];
   private values!: Signal<unknown>;
+  /** Changes on every value, status or touched change, so progress and errors stay current. */
+  private formState!: Signal<unknown>;
 
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
@@ -131,6 +174,8 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   // Profile photo
   protected readonly photoUrl = signal<string | null>(null);
   protected readonly photoError = signal('');
+  /** A file is being dragged over the drop zone. */
+  protected readonly photoDragging = signal(false);
   private photoChanged = false;
 
   // Documents (added to the employee when the form is saved)
@@ -148,9 +193,10 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   };
   protected readonly documentTitleField: FieldConfig = {
     key: 'title',
-    label: 'Title (optional)',
+    label: 'Title',
     type: 'text',
     maxLength: 80,
+    placeholder: 'e.g. Signed offer letter',
   };
   protected readonly documentFileField: FieldConfig = {
     key: 'file',
@@ -161,8 +207,32 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   };
   protected documentForm = buildFormGroup(
     [this.documentTypeField, this.documentTitleField, this.documentFileField],
-    { type: 'Resume' },
+    { type: null },
   );
+
+  // User account: created right after the employee is saved. Offered only when adding, and only to
+  // HR Administrators (the only role the server lets manage users). UX only; the server enforces.
+  protected canCreateAccount = false;
+  protected readonly createAccount = signal(false);
+  protected readonly roleOptions = signal<FieldOption[]>([]);
+  protected readonly rolesError = signal('');
+  protected readonly accountRoleField: FieldConfig = {
+    key: 'roleId',
+    label: 'Role',
+    type: 'select',
+    required: true,
+    hint: 'Decides what the user can see and do',
+  };
+  protected readonly accountPasswordField: FieldConfig = {
+    key: 'initialPassword',
+    label: 'Initial password',
+    type: 'password',
+    required: true,
+    minLength: MIN_PASSWORD_LENGTH,
+    hint: `At least ${MIN_PASSWORD_LENGTH} characters. Share it with the employee in person; it is never shown again.`,
+  };
+  protected accountFields: FieldConfig[] = [];
+  protected accountForm: FieldFormGroup = buildFormGroup([], {});
 
   private completed = false;
 
@@ -196,6 +266,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       { id: 'photo', title: 'Profile photo', icon: 'photo_camera' },
       { id: 'documents', title: 'Documents', icon: 'folder_shared' },
     ];
+    this.setUpAccount(employee);
 
     this.form = buildFormGroup(this.allFields, toFormValues(employee, suggestedCode), {
       disabledKeys: new Set([
@@ -214,6 +285,10 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       ],
     });
     this.values = toSignal(this.form.valueChanges.pipe(startWith(null)), {
+      injector: this.injector,
+      initialValue: null,
+    });
+    this.formState = toSignal(this.form.events.pipe(startWith(null)), {
       injector: this.injector,
       initialValue: null,
     });
@@ -265,7 +340,101 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     if (this.completed || !this.form) {
       return false;
     }
-    return this.form.dirty || this.photoChanged || this.pendingDocuments().length > 0;
+    return (
+      this.form.dirty ||
+      this.photoChanged ||
+      this.pendingDocuments().length > 0 ||
+      this.createAccount()
+    );
+  }
+
+  /** The account section: shown when adding and the signed-in user is an HR Administrator. */
+  private setUpAccount(employee: Employee | null): void {
+    this.canCreateAccount =
+      employee === null && this.currentUser.current().roles.includes(ADMIN_ROLE_NAME);
+    if (!this.canCreateAccount) {
+      return;
+    }
+    this.navItems.push({ id: 'account', title: 'User account', icon: 'manage_accounts' });
+    this.accountFields = [
+      this.accountRoleField,
+      ...(this.apiMode ? [this.accountPasswordField] : []),
+    ];
+    this.accountForm = buildFormGroup(this.accountFields, { roleId: null });
+    this.accountForm.disable(); // off until the toggle is switched on
+    this.rolesApi
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (roles) => {
+          const active = roles.filter((r) => r.status === 'Active');
+          this.roleOptions.set(active.map((r) => ({ value: r.id, label: r.name })));
+          const preset = active.find((r) => r.name === DEFAULT_ACCOUNT_ROLE);
+          const roleControl = this.accountForm.controls['roleId'];
+          if (preset && !roleControl.value) {
+            roleControl.setValue(preset.id);
+          }
+        },
+        error: () =>
+          this.rolesError.set('Roles could not be loaded, so no account can be created now.'),
+      });
+  }
+
+  protected toggleAccount(on: boolean): void {
+    this.createAccount.set(on);
+    if (on) {
+      this.accountForm.enable();
+    } else {
+      this.accountForm.disable();
+    }
+  }
+
+  protected accountControl(field: FieldConfig): AbstractControl {
+    return this.accountForm.controls[field.key];
+  }
+
+  /** The account to create, read before the save starts (null when switched off). */
+  private accountRequest(): AccountRequest | null {
+    if (!this.canCreateAccount || !this.createAccount()) {
+      return null;
+    }
+    const raw = this.accountForm.getRawValue() as FormValues;
+    return {
+      roleId: Number(raw['roleId']),
+      ...(this.apiMode ? { initialPassword: String(raw['initialPassword'] ?? '') } : {}),
+    };
+  }
+
+  /**
+   * Creates the account of a just-saved employee. Never fails the save: the employee is already
+   * stored, so a refused account is reported (the administrator can add it from Settings > Users).
+   * The password lives only in this request; it is not kept, logged or shown.
+   */
+  private createAccountFor(
+    employee: Employee,
+    request: AccountRequest | null,
+  ): Observable<EmployeeSaveResult> {
+    if (!request) {
+      return of({ employee, account: 'none' });
+    }
+    const model = {
+      employeeId: employee.id,
+      roleId: request.roleId,
+      status: 'Active',
+      ...(request.initialPassword !== undefined
+        ? { initialPassword: request.initialPassword }
+        : {}),
+    } as unknown as CreateModel<AppUser>;
+    return this.usersApi.create(model).pipe(
+      map((): EmployeeSaveResult => ({ employee, account: 'created' })),
+      catchError((error: unknown) =>
+        of<EmployeeSaveResult>({
+          employee,
+          account: 'failed',
+          accountError: isAppError(error) ? error.message : undefined,
+        }),
+      ),
+    );
   }
 
   protected optionsFor(field: FieldConfig): FieldOption[] {
@@ -285,12 +454,71 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     return this.documentForm.controls[field.key];
   }
 
-  protected sectionHasErrors(item: NavItem): boolean {
-    this.values();
-    return (
-      this.submitted() && !!item.section?.fields.some((f) => this.form.controls[f.key].invalid)
-    );
+  protected status(item: NavItem): SectionStatus {
+    this.formState();
+    if (item.id === 'photo') {
+      return this.photoUrl()
+        ? { state: 'complete', label: 'Photo added', errors: 0 }
+        : { state: 'todo', label: 'Optional', errors: 0 };
+    }
+    if (item.id === 'account') {
+      if (!this.createAccount()) {
+        return { state: 'todo', label: 'Optional', errors: 0 };
+      }
+      const invalid = Object.values(this.accountForm.controls).filter((c) => c.invalid);
+      const errors = invalid.filter((c) => this.submitted() || c.touched).length;
+      if (errors) {
+        return { state: 'error', label: `${plural(errors, 'field')} to fix`, errors };
+      }
+      return invalid.length
+        ? { state: 'todo', label: 'Required', errors: 0 }
+        : { state: 'complete', label: 'Account to create', errors: 0 };
+    }
+    if (item.id === 'documents') {
+      const count = this.pendingDocuments().length;
+      return count
+        ? { state: 'complete', label: `${plural(count, 'file')} to attach`, errors: 0 }
+        : { state: 'todo', label: 'Optional', errors: 0 };
+    }
+    const fields = item.section?.fields ?? [];
+    const controls = fields.map((f) => this.form.controls[f.key]);
+    const invalid = controls.filter((c) => c.invalid);
+    const errors = invalid.filter((c) => this.submitted() || c.touched).length;
+    if (errors) {
+      return { state: 'error', label: `${plural(errors, 'field')} to fix`, errors };
+    }
+    const required = fields.some((f) => f.required);
+    const started = controls.some((c) => c.enabled && hasValue(c.value));
+    if (!invalid.length && (required || started)) {
+      return { state: 'complete', label: 'Complete', errors: 0 };
+    }
+    return { state: 'todo', label: required ? 'Required' : 'Optional', errors: 0 };
   }
+
+  /** Sections done, for the progress bar and the action bar. */
+  protected progress(): { done: number; total: number; percent: number } {
+    const total = this.navItems.length;
+    const done = this.navItems.filter((item) => this.status(item).state === 'complete').length;
+    return { done, total, percent: total ? Math.round((done / total) * 100) : 0 };
+  }
+
+  /** After a failed save attempt: how many fields and sections still need fixing. */
+  protected validationSummary(): { fields: number; sections: number } | null {
+    this.formState();
+    if (!this.submitted()) {
+      return null;
+    }
+    const fields =
+      this.allFields.filter((f) => this.form.controls[f.key].invalid).length +
+      this.accountFields.filter((f) => this.accountForm.controls[f.key].invalid).length;
+    if (!fields) {
+      return null;
+    }
+    const sections = this.navItems.filter((item) => this.status(item).state === 'error').length;
+    return { fields, sections };
+  }
+
+  protected readonly plural = plural;
 
   protected goTo(id: string): void {
     this.activeId.set(id);
@@ -305,6 +533,21 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
+    this.readPhoto(file);
+  }
+
+  protected onPhotoDragOver(event: DragEvent): void {
+    event.preventDefault(); // allow dropping
+    this.photoDragging.set(true);
+  }
+
+  protected onPhotoDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.photoDragging.set(false);
+    this.readPhoto(event.dataTransfer?.files?.[0]);
+  }
+
+  private readPhoto(file: File | undefined): void {
     this.photoError.set('');
     if (!file) {
       return;
@@ -350,7 +593,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
         fileName: String(raw['file']),
       },
     ]);
-    this.documentForm.reset({ type: 'Resume', title: '', file: '' });
+    this.documentForm.reset({ type: null, title: '', file: '' });
   }
 
   protected removeDocument(key: number): void {
@@ -366,15 +609,18 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     this.submitted.set(true);
     this.formError.set('');
     this.form.markAllAsTouched();
-    if (this.form.invalid) {
-      const count = this.allFields.filter((f) => this.form.controls[f.key].invalid).length;
-      this.formError.set(
-        `Please correct ${count || 'the highlighted'} field${count === 1 ? '' : 's'} before saving.`,
-      );
+    this.accountForm.markAllAsTouched();
+    // A switched-off (disabled) account form is never invalid.
+    if (this.form.invalid || this.accountForm.invalid) {
+      // The summary banner (validationSummary) explains what is wrong; take the user to the first field.
       queueMicrotask(() => {
-        const invalid = document.querySelector<HTMLElement>('.emp-form .mat-form-field-invalid');
+        const invalid = document.querySelector<HTMLElement>(
+          '.emp-form .mat-form-field-invalid, .emp-form .segmented--invalid',
+        );
         invalid?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        invalid?.querySelector<HTMLElement>('input, textarea, .mat-mdc-select')?.focus();
+        invalid
+          ?.querySelector<HTMLElement>('input, textarea, .mat-mdc-select, button')
+          ?.focus({ preventScroll: true });
       });
       return;
     }
@@ -384,6 +630,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     const model = toEmployeeModel(values, this.photoUrl());
     const existing = this.data().employee;
     const documents = this.pendingDocuments();
+    const account = existing ? null : this.accountRequest();
 
     const request = existing
       ? this.employeesApi.update(existing.id, model)
@@ -406,11 +653,12 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
               ).pipe(map(() => employee))
             : of(employee),
         ),
+        switchMap((employee) => this.createAccountFor(employee, account)),
       )
       .subscribe({
-        next: (employee) => {
+        next: (result) => {
           this.completed = true;
-          this.saved.emit(employee);
+          this.saved.emit(result);
         },
         error: (error: unknown) => {
           this.saving.set(false);
@@ -426,4 +674,11 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
         },
       });
   }
+}
+
+function hasValue(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  return value !== null && value !== undefined && String(value).trim() !== '';
 }

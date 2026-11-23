@@ -1,0 +1,308 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialogModule } from '@angular/material/dialog';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
+import { EmployeeFilter } from '../../../core/models/employee.models';
+import { AppSettingsService } from '../../../core/services/app-settings.service';
+import { ShiftAssignmentDataService } from '../../../core/services/data/attendance-data.services';
+import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
+import { UiNotificationService } from '../../../core/services/ui-notification.service';
+import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
+import { ListQuery } from '../../../shared/utilities/list-query';
+import { addDays, todayIso } from '../../../shared/utilities/date.util';
+import { ShiftAssignmentComponent } from './shift-assignment.component';
+
+async function settle(fixture: ComponentFixture<unknown>, rounds = 8) {
+  for (let i = 0; i < rounds; i++) {
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    fixture.detectChanges();
+  }
+  await fixture.whenStable();
+}
+
+/** The component's protected members the tests drive (the UI path is covered by E2E). */
+interface Internals {
+  selected: { (): ReadonlySet<number>; set(v: ReadonlySet<number>): void };
+  targetShiftId: { set(v: number | null): void };
+  setEffectiveFrom(value: string | null): void;
+  query: ListQuery<EmployeeFilter>;
+  assign(): void;
+}
+
+const rows = (fixture: ComponentFixture<unknown>) =>
+  fixture.debugElement
+    .queryAll(By.css('tr.mat-mdc-row'))
+    .map((r) => r.nativeElement as HTMLTableRowElement);
+
+// Each test renders the whole screen (cards, table, menus): allow for a busy machine.
+describe('ShiftAssignmentComponent', { timeout: 15_000 }, () => {
+  let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    toast = { success: vi.fn(), error: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [MatDialogModule],
+      providers: [
+        provideRouter([]),
+        provideMockDataServices(),
+        { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
+        {
+          provide: UiNotificationService,
+          useValue: { ...toast, info: vi.fn() },
+        },
+      ],
+    });
+  });
+
+  async function render() {
+    const fixture = TestBed.createComponent(ShiftAssignmentComponent);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el, internals: fixture.componentInstance as unknown as Internals };
+  }
+
+  const card = (el: HTMLElement, name: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.cards button')).find((b) =>
+      b.querySelector('.card__name')?.textContent?.includes(name),
+    )!;
+  const assignButton = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('section.assign button.assign__go')!;
+
+  it('assigning from today changes the shift at once and says "from today"', async () => {
+    const { fixture, el, internals } = await render();
+    const employees = TestBed.inject(EmployeeDataService);
+    const before = await firstValueFrom(employees.getById(2));
+    expect(before.shiftId).not.toBe(3);
+
+    internals.selected.set(new Set([2]));
+    internals.targetShiftId.set(3);
+    await settle(fixture, 2);
+    expect(assignButton(el).textContent).toContain('Assign to 1 employee');
+    assignButton(el).click();
+    await settle(fixture);
+
+    expect((await firstValueFrom(employees.getById(2))).shiftId).toBe(3);
+    expect(toast.success).toHaveBeenCalledWith('1 employee moves to Warehouse Evening from today');
+    const row = rows(fixture).find((r) => r.textContent?.includes('EMP002'))!;
+    expect(row.textContent).toContain('Updated');
+    expect(row.textContent).toContain('Warehouse Evening');
+    expect(row.querySelector('.since__next')).toBeNull();
+  });
+
+  it('a later start date keeps the current shift and shows "Moves to … on …"', async () => {
+    const { fixture, el, internals } = await render();
+    const employees = TestBed.inject(EmployeeDataService);
+    const before = await firstValueFrom(employees.getById(2));
+    const from = addDays(todayIso(), 9);
+    const shown = TestBed.inject(AppSettingsService).formatDate(from);
+
+    internals.selected.set(new Set([2]));
+    internals.targetShiftId.set(3);
+    internals.setEffectiveFrom(from);
+    await settle(fixture, 2);
+    assignButton(el).click();
+    await settle(fixture);
+
+    const after = await firstValueFrom(employees.getById(2));
+    expect(after.shiftId).toBe(before.shiftId);
+    expect(toast.success).toHaveBeenCalledWith(
+      `1 employee moves to Warehouse Evening from ${shown}`,
+    );
+    const row = rows(fixture).find((r) => r.textContent?.includes('EMP002'))!;
+    const next = row.querySelector('.since__next')!;
+    expect(next.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      `Moves to Warehouse Evening on ${shown}`,
+    );
+    expect(row.textContent).toContain('Updated');
+    // The bar closes and the date goes back to today for the next selection.
+    expect(internals.selected().size).toBe(0);
+    expect(el.querySelector('section.assign')).toBeNull();
+  });
+
+  it('adds the skipped count to the message', async () => {
+    const { fixture, el, internals } = await render();
+    const page = await firstValueFrom(
+      TestBed.inject(EmployeeDataService).query({
+        pageIndex: 0,
+        pageSize: 500,
+        filters: { employmentStatus: 'Active' },
+      }),
+    );
+    const onTwo = page.items.find((e) => e.shiftId === 2)!;
+    const notOnTwo = page.items.find((e) => e.shiftId !== 2)!;
+    // The preview knows the shift of employees on pages already shown: show both first.
+    internals.query.setFilter('shiftId', 2);
+    await settle(fixture);
+    internals.query.setFilter('shiftId', null);
+    internals.query.setSearch(notOnTwo.employeeCode);
+    await settle(fixture);
+    internals.selected.set(new Set([onTwo.id, notOnTwo.id]));
+    internals.targetShiftId.set(2);
+    await settle(fixture, 2);
+    // The preview counts only the employee who would change.
+    expect(assignButton(el).textContent).toContain('Assign to 1 employee');
+    // The server (mock) gets the whole selection and decides the skip itself.
+    internals.assign();
+    await settle(fixture);
+    expect(toast.success).toHaveBeenCalledWith(
+      '1 employee moves to Warehouse Morning from today · 1 skipped, already on it',
+    );
+  });
+
+  it('the "No shift yet" card lists employees without a shift; a shift card clears it', async () => {
+    const employees = TestBed.inject(EmployeeDataService);
+    await firstValueFrom(employees.update(5, { shiftId: null }));
+    const { fixture, el, internals } = await render();
+
+    const none = card(el, 'No shift yet');
+    expect(none.getAttribute('aria-pressed')).toBe('false');
+    expect(none.querySelector('.card__count')?.textContent?.trim()).toBe('1');
+    expect(none.classList).toContain('card--warn');
+
+    none.click();
+    await settle(fixture);
+    expect(none.getAttribute('aria-pressed')).toBe('true');
+    expect(card(el, 'All employees').getAttribute('aria-pressed')).toBe('false');
+    expect(internals.query.filters().withoutShift).toBe(true);
+    expect(internals.query.filters().shiftId ?? null).toBeNull();
+    expect(rows(fixture)).toHaveLength(1);
+    expect(rows(fixture)[0].textContent).toContain('EMP005');
+    expect(rows(fixture)[0].textContent).toContain('No shift assigned');
+    // The row action offers "Assign" rather than "Change".
+    expect(rows(fixture)[0].querySelector('button.change')?.textContent?.trim()).toBe('Assign');
+
+    const morning = card(el, 'Warehouse Morning');
+    morning.click();
+    await settle(fixture);
+    expect(morning.getAttribute('aria-pressed')).toBe('true');
+    expect(card(el, 'No shift yet').getAttribute('aria-pressed')).toBe('false');
+    expect(internals.query.filters().withoutShift ?? null).toBeNull();
+    expect(internals.query.filters().shiftId).toBe(2);
+    expect(rows(fixture).length).toBeGreaterThan(0);
+    expect(rows(fixture).every((r) => r.textContent?.includes('Warehouse Morning'))).toBe(true);
+
+    // "All employees" clears both.
+    card(el, 'All employees').click();
+    await settle(fixture);
+    expect(card(el, 'All employees').getAttribute('aria-pressed')).toBe('true');
+    expect(internals.query.filters().withoutShift ?? null).toBeNull();
+    expect(internals.query.filters().shiftId ?? null).toBeNull();
+  });
+
+  it('refuses more than 200 employees at a time with a hint', async () => {
+    const { fixture, el, internals } = await render();
+    internals.selected.set(new Set(Array.from({ length: 201 }, (_, i) => i + 1)));
+    internals.targetShiftId.set(2);
+    await settle(fixture, 2);
+    expect(el.querySelector('.assign__hint')?.textContent?.trim()).toBe(
+      'Select at most 200 employees at a time.',
+    );
+    expect(assignButton(el).disabled).toBe(true);
+
+    internals.selected.set(new Set(Array.from({ length: 200 }, (_, i) => i + 1)));
+    await settle(fixture, 2);
+    expect(el.querySelector('.assign__hint')).toBeNull();
+  });
+
+  it('shows the server’s start date error under the field, not as a toast', async () => {
+    const { fixture, el, internals } = await render();
+    internals.selected.set(new Set([2]));
+    internals.targetShiftId.set(3);
+    internals.setEffectiveFrom(addDays(todayIso(), -1));
+    await settle(fixture, 2);
+    assignButton(el).click();
+    await settle(fixture);
+
+    const error = el.querySelector('#shift-starts-on-error');
+    expect(error?.textContent?.trim()).toBe('The start date cannot be before today.');
+    expect(error?.getAttribute('role')).toBe('alert');
+    const input = el.querySelector<HTMLInputElement>('#shift-starts-on')!;
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('shift-starts-on-error');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    // The selection stays so the user can correct the date.
+    expect(internals.selected().size).toBe(1);
+
+    // A new date clears the message.
+    internals.setEffectiveFrom(todayIso());
+    await settle(fixture, 2);
+    expect(el.querySelector('#shift-starts-on-error')).toBeNull();
+    expect(input.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('checks the start date before submitting', async () => {
+    const { fixture, el, internals } = await render();
+    internals.selected.set(new Set([2]));
+    internals.targetShiftId.set(3);
+    await settle(fixture, 2);
+    const input = el.querySelector<HTMLInputElement>('#shift-starts-on')!;
+    const message = () => el.querySelector('#shift-starts-on-error')?.textContent?.trim();
+    expect(message()).toBeUndefined();
+
+    internals.setEffectiveFrom(addDays(todayIso(), 366));
+    await settle(fixture, 2);
+    expect(message()).toBe('The start date cannot be more than a year ahead.');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('#shift-starts-on-error')?.getAttribute('role')).toBe('alert');
+
+    internals.setEffectiveFrom(addDays(todayIso(), -1));
+    await settle(fixture, 2);
+    expect(message()).toBe('The start date cannot be before today.');
+
+    // An empty or half-typed date is reported once the field has been left.
+    internals.setEffectiveFrom(null);
+    await settle(fixture, 2);
+    expect(message()).toBeUndefined();
+    input.dispatchEvent(new Event('blur'));
+    await settle(fixture, 2);
+    expect(message()).toBe('Enter the date the shift starts.');
+    expect(assignButton(el).disabled).toBe(true);
+
+    internals.setEffectiveFrom(addDays(todayIso(), 30));
+    await settle(fixture, 2);
+    expect(message()).toBeUndefined();
+    expect(input.getAttribute('aria-invalid')).not.toBe('true');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('says a scheduled move was cancelled, not that the employee moves', async () => {
+    const employees = TestBed.inject(EmployeeDataService);
+    const current = (await firstValueFrom(employees.getById(2))).shiftId!;
+    const elsewhere = current === 3 ? 2 : 3;
+    await firstValueFrom(
+      TestBed.inject(ShiftAssignmentDataService).assign({
+        employeeIds: [2],
+        shiftId: elsewhere,
+        effectiveFrom: addDays(todayIso(), 5),
+      }),
+    );
+    const { fixture, internals } = await render();
+    internals.selected.set(new Set([2]));
+    internals.targetShiftId.set(current);
+    await settle(fixture, 2);
+    internals.assign();
+    await settle(fixture);
+    expect(toast.success).toHaveBeenCalledWith('1 scheduled move cancelled');
+    expect((await firstValueFrom(employees.getById(2))).shiftId).toBe(current);
+  });
+
+  it('other assignment errors are shown as a toast', async () => {
+    const { fixture, internals } = await render();
+    const employees = TestBed.inject(EmployeeDataService);
+    const left = (
+      await firstValueFrom(employees.query({ pageIndex: 0, pageSize: 500, filters: {} }))
+    ).items.find((e) => e.employmentStatus === 'Resigned')!;
+    internals.selected.set(new Set([left.id]));
+    internals.targetShiftId.set(2);
+    await settle(fixture, 2);
+    internals.assign();
+    await settle(fixture);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const [error] = toast.error.mock.calls[0] as [{ fieldErrors?: Record<string, string> }];
+    expect(error.fieldErrors?.['employeeIds']).toBe(`${left.employeeCode} has left.`);
+  });
+});

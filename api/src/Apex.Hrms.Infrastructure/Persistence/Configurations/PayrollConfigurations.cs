@@ -175,6 +175,8 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(payslip => payslip.DepartmentName).HasMaxLength(100);
         builder.Property(payslip => payslip.PositionTitle).HasMaxLength(100);
         builder.Property(payslip => payslip.CompanyName).HasMaxLength(100);
+        builder.Property(payslip => payslip.CompanyAddress).HasMaxLength(330);
+        builder.Property(payslip => payslip.SalaryStructureName).HasMaxLength(60);
         builder.Property(payslip => payslip.BankName).HasMaxLength(60);
         builder.Property(payslip => payslip.AccountMasked).HasMaxLength(9);
         builder.Property(payslip => payslip.BasicSalary).HasColumnType("decimal(18,2)");
@@ -208,6 +210,23 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
             .HasConstraintName("FK_PayslipLine_Payslip")
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(payslip => payslip.Lines).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+/// <summary>Maps pay.PayslipView: the first time an employee opened a payslip. The database removes it with the payslip.</summary>
+internal sealed class PayslipViewConfiguration : IEntityTypeConfiguration<PayslipView>
+{
+    public void Configure(EntityTypeBuilder<PayslipView> builder)
+    {
+        builder.ToTable("PayslipView", "pay");
+        builder.HasKey(view => view.Id).HasName("PK_PayslipView");
+        builder.Property(view => view.Id).UseIdentityColumn();
+        builder.Property(view => view.FirstViewedAtUtc).HasColumnType("datetime2(3)");
+        builder.HasIndex(view => view.PayslipId).IsUnique().HasDatabaseName("UQ_PayslipView_PayslipId");
+        builder.HasOne<Payslip>().WithMany()
+            .HasForeignKey(view => view.PayslipId)
+            .HasConstraintName("FK_PayslipView_Payslip")
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

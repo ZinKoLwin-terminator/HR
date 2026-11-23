@@ -1,3 +1,51 @@
+// ---- Header -------------------------------------------------------------------------------
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 14px;
+}
+
+.head__title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--mat-sys-on-surface);
+}
+
+.head__date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 6px 0 0;
+  font: var(--mat-sys-body-large);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.day-tag {
+  padding: 2px 10px;
+  border-radius: 6px;
+  font: var(--mat-sys-label-large);
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+}
+
+.head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick {
+  margin-bottom: 16px;
+}
+
+// ---- Body ---------------------------------------------------------------------------------
 .dashboard {
   display: flex;
   flex-direction: column;
@@ -9,44 +57,101 @@
   }
 }
 
+// Five figures in one card, split by hairlines.
 .kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  padding: 0;
+  overflow: hidden;
 }
 
-.grid {
-  display: grid;
-  gap: 16px;
-  align-items: stretch;
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+  border-left: 1px solid var(--mat-sys-outline-variant);
+  color: inherit;
+  text-decoration: none;
 
-  &--wide {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-  &--ops {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  &--overview {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
-  }
-  &--halves {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  &--thirds {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  &:first-child {
+    border-left: 0;
   }
 }
 
-.note {
+a.kpi:hover,
+a.kpi:focus-visible {
+  outline: 0;
+  background: color-mix(in srgb, var(--app-color-primary) 4%, transparent);
+}
+
+.kpi__label {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--app-radius-md);
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
   font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.kpi__value {
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--mat-sys-on-surface);
+  font-variant-numeric: tabular-nums;
+
+  small {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.kpi__hint {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.kpi__hint--danger {
+  color: var(--mat-sys-error);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+
+  &--primary {
+    background: var(--app-color-primary);
+  }
+  &--success {
+    background: var(--app-color-success);
+  }
+  &--violet {
+    background: #8b5cf6;
+  }
+  &--danger {
+    background: var(--app-color-error);
+  }
+  &--teal {
+    background: #0f766e;
+  }
+}
+
+// Three cards per row, all as tall as the tallest (each card fills its cell and grows its content).
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+
+  > * {
+    display: block;
+    min-width: 0;
+  }
 }
 
 .loading {
@@ -58,53 +163,42 @@
   text-align: center;
 }
 
-@media (max-width: 1439.98px) {
-  .grid--ops {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 1279.98px) {
   .kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .grid--wide,
-  .grid--thirds,
-  .grid--overview {
+  .kpi:nth-child(4) {
+    border-left: 0;
+  }
+  .kpi:nth-child(n + 4) {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+  .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .grid--overview app-headcount-growth-chart {
-    grid-column: 1 / -1;
-    order: -1;
-  }
-}
-
-@media (max-width: 1023.98px) {
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .grid--halves {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 719.98px) {
-  .grid--wide,
-  .grid--thirds,
-  .grid--ops,
-  .grid--overview {
+  .head__title {
+    font-size: 22px;
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi {
+    padding: 12px 14px;
+  }
+  .kpi:nth-child(n) {
+    border-left: 0;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+  .kpi:nth-child(-n + 2) {
+    border-top: 0;
+  }
+  .kpi:nth-child(even) {
+    border-left: 1px solid var(--mat-sys-outline-variant);
+  }
+  .grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-@media (max-width: 479.98px) {
-  .kpis {
-    gap: 10px;
-  }
-}
-
-// Chart/list widgets fill their grid cell so cards in a row share one height.
-.grid > * {
-  display: block;
-  min-width: 0;
 }

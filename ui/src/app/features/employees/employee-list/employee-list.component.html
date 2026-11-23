@@ -2,123 +2,20 @@
   title="Employees"
   description="Search, filter and manage employee records across the organization."
 >
-  <ng-container pageSearch>
-    <app-search-field
-      label="Search by employee code or name"
-      [value]="query.search()"
-      (searchChange)="query.setSearch($event)"
-    />
-    <app-filter-popup [activeCount]="filterCount()" (cleared)="query.reset()">
-      <app-filter-field label="Joined from">
-        <mat-form-field subscriptSizing="dynamic">
-          <input
-            matInput
-            placeholder="dd/mm/yyyy"
-            autocomplete="off"
-            aria-label="Joined from"
-            [matDatepicker]="fromPicker"
-            [value]="value('joiningFrom')"
-            [max]="value('joiningTo')"
-            (click)="fromPicker.open()"
-            (dateInput)="setFilter('joiningFrom', $event.value)"
-          />
-          <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
-          <mat-datepicker #fromPicker />
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Joined to">
-        <mat-form-field subscriptSizing="dynamic">
-          <input
-            matInput
-            placeholder="dd/mm/yyyy"
-            autocomplete="off"
-            aria-label="Joined to"
-            [matDatepicker]="toPicker"
-            [value]="value('joiningTo')"
-            [min]="value('joiningFrom')"
-            (click)="toPicker.open()"
-            (dateInput)="setFilter('joiningTo', $event.value)"
-          />
-          <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
-          <mat-datepicker #toPicker />
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Status">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Status"
-            [value]="value('employmentStatus')"
-            (selectionChange)="setFilter('employmentStatus', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (status of statusOptions; track status) {
-              <mat-option [value]="status">{{ status }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Department">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Department"
-            [value]="value('departmentId')"
-            (selectionChange)="setFilter('departmentId', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of departmentOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Branch">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Branch"
-            [value]="value('branchId')"
-            (selectionChange)="setFilter('branchId', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of branchOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Employment type">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Employment type"
-            [value]="value('employmentType')"
-            (selectionChange)="setFilter('employmentType', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (type of typeOptions; track type) {
-              <mat-option [value]="type">{{ type }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
-  @if (permissions.can('excel:Export')) {
-    <button pageTools mat-stroked-button type="button" (click)="openExport()">
-      <mat-icon>download</mat-icon>Export
-    </button>
-  }
   @if (permissions.can('excel:Import')) {
     <a
-      pageTools
+      pageActions
       mat-stroked-button
       routerLink="/data-exchange/import"
       [queryParams]="{ module: 'employees' }"
     >
-      <mat-icon>upload_file</mat-icon>Import
+      <mat-icon>upload</mat-icon>Import
     </a>
+  }
+  @if (permissions.can('excel:Export')) {
+    <button pageActions mat-stroked-button type="button" (click)="openExport()">
+      <mat-icon>download</mat-icon>Export
+    </button>
   }
   @if (permissions.can('employees:Create')) {
     <a pageActions mat-flat-button routerLink="/employees/new">
@@ -127,14 +24,215 @@
   }
 </app-page-header>
 
+<!-- Summary cards (also status filters) -->
+<div class="stats" role="group" aria-label="Employees by status">
+  @for (card of statCards(); track card.label) {
+    <button
+      type="button"
+      class="stat"
+      [class.is-on]="card.selected"
+      [attr.aria-pressed]="card.selected"
+      (click)="setStatus(card.status)"
+    >
+      <span class="stat__icon" [attr.data-tone]="card.tone" aria-hidden="true"
+        ><mat-icon>{{ card.icon }}</mat-icon></span
+      >
+      <span class="stat__text">
+        <span class="stat__value">{{ card.count ?? '—' }}</span>
+        <span class="stat__label">{{ card.label }}</span>
+      </span>
+    </button>
+  }
+</div>
+
+<!-- Search, filters and view -->
+<div class="bar">
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search name, code or email"
+      aria-label="Search by employee code, name or email"
+      [value]="query.search()"
+      (input)="onSearchInput($any($event.target).value)"
+    />
+  </label>
+  <app-filter-popup
+    buttonLabel="Filters"
+    align="start"
+    [panelWidth]="400"
+    [activeCount]="filterCount()"
+    [doneLabel]="'Show ' + total() + ' employee' + (total() === 1 ? '' : 's')"
+    (cleared)="query.reset()"
+  >
+    <div class="ef">
+      <div class="ef__section">
+        <div class="ef__head">
+          <span class="ef__label">Joined date</span>
+          <span class="ef__presets">
+            @for (preset of joinPresets; track preset.id) {
+              <button type="button" class="ef__preset" (click)="applyJoinPreset(preset.id)">
+                {{ preset.label }}
+              </button>
+            }
+          </span>
+        </div>
+        <div class="ef__range">
+          <mat-form-field subscriptSizing="dynamic">
+            <input
+              matInput
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              aria-label="Joined from"
+              [matDatepicker]="fromPicker"
+              [value]="value('joiningFrom')"
+              [max]="value('joiningTo')"
+              (click)="fromPicker.open()"
+              (dateInput)="setFilter('joiningFrom', $event.value)"
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
+            <mat-datepicker #fromPicker />
+          </mat-form-field>
+          <span class="ef__to">to</span>
+          <mat-form-field subscriptSizing="dynamic">
+            <input
+              matInput
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              aria-label="Joined to"
+              [matDatepicker]="toPicker"
+              [value]="value('joiningTo')"
+              [min]="value('joiningFrom')"
+              (click)="toPicker.open()"
+              (dateInput)="setFilter('joiningTo', $event.value)"
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
+            <mat-datepicker #toPicker />
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="ef__section">
+        <span class="ef__label" id="ef-status">Status</span>
+        <div class="ef__chips" role="group" aria-labelledby="ef-status">
+          <button
+            type="button"
+            class="ef__chip"
+            [class.is-on]="!value('employmentStatus')"
+            [attr.aria-pressed]="!value('employmentStatus')"
+            (click)="setStatus(null)"
+          >
+            All
+          </button>
+          @for (status of statusOptions; track status) {
+            <button
+              type="button"
+              class="ef__chip"
+              [class.is-on]="value('employmentStatus') === status"
+              [attr.aria-pressed]="value('employmentStatus') === status"
+              (click)="setStatus(status)"
+            >
+              {{ statusLabel(status) }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <app-filter-field label="Company">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-select
+            placeholder="All companies"
+            aria-label="Company"
+            [value]="value('companyId')"
+            (selectionChange)="setCompany($event.value)"
+          >
+            <mat-option [value]="null">All companies</mat-option>
+            @for (option of companyOptions(); track option.value) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </app-filter-field>
+
+      <app-filter-field label="Department">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-select
+            placeholder="All departments"
+            aria-label="Department"
+            [value]="value('departmentId')"
+            (selectionChange)="setFilter('departmentId', $event.value)"
+          >
+            <mat-option [value]="null">All departments</mat-option>
+            @for (option of departmentOptions(); track option.value) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </app-filter-field>
+
+      <div class="ef__pair">
+        <app-filter-field label="Branch">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All branches"
+              aria-label="Branch"
+              [value]="value('branchId')"
+              (selectionChange)="setFilter('branchId', $event.value)"
+            >
+              <mat-option [value]="null">All branches</mat-option>
+              @for (option of branchOptions(); track option.value) {
+                <mat-option [value]="option.value">{{ option.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Employment type">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All types"
+              aria-label="Employment type"
+              [value]="value('employmentType')"
+              (selectionChange)="setFilter('employmentType', $event.value)"
+            >
+              <mat-option [value]="null">All types</mat-option>
+              @for (type of typeOptions; track type) {
+                <mat-option [value]="type">{{ type }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </div>
+    </div>
+  </app-filter-popup>
+
+  <div class="views" role="group" aria-label="View">
+    <button
+      type="button"
+      [class.is-on]="view() === 'table'"
+      [attr.aria-pressed]="view() === 'table'"
+      (click)="view.set('table')"
+    >
+      Table
+    </button>
+    <button
+      type="button"
+      [class.is-on]="view() === 'cards'"
+      [attr.aria-pressed]="view() === 'cards'"
+      (click)="view.set('cards')"
+    >
+      Cards
+    </button>
+  </div>
+</div>
+
 @if (activeChips().length > 0) {
-  <div class="filters__active" aria-label="Active filters">
+  <div class="active-filters" aria-label="Active filters">
     @for (chip of activeChips(); track chip.key) {
-      <span class="chip">
-        <span class="chip__key">{{ chip.name }}:</span> {{ chip.label }}
+      <span class="active-chip">
+        <span class="active-chip__key">{{ chip.name }}:</span> {{ chip.label }}
         <button
           type="button"
-          class="chip__remove"
+          class="active-chip__remove"
           [attr.aria-label]="'Remove ' + chip.name + ' filter'"
           (click)="removeChip(chip.key)"
         >
@@ -142,11 +240,65 @@
         </button>
       </span>
     }
-    <button mat-button type="button" class="filters__clear" (click)="query.reset()">
+    <button mat-button type="button" class="active-filters__clear" (click)="query.reset()">
       <mat-icon>filter_alt_off</mat-icon>Clear filters
     </button>
   </div>
 }
+
+<ng-template #pager>
+  <div class="pager">
+    <span class="pager__info">Showing {{ range() }} of {{ total() }} employees</span>
+    <label class="pager__size">
+      Rows per page
+      <select
+        [value]="query.pageSize()"
+        (change)="setPageSize(+$any($event.target).value)"
+        aria-label="Rows per page"
+      >
+        @for (size of pageSizeOptions; track size) {
+          <option [value]="size" [selected]="size === query.pageSize()">{{ size }}</option>
+        }
+      </select>
+    </label>
+    <nav class="pager__pages" aria-label="Pages">
+      <button
+        type="button"
+        class="pager__btn"
+        aria-label="Previous page"
+        [disabled]="query.pageIndex() === 0"
+        (click)="goToPage(query.pageIndex() - 1)"
+      >
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      @for (p of pages(); track $index) {
+        @if (p === null) {
+          <span class="pager__gap" aria-hidden="true">…</span>
+        } @else {
+          <button
+            type="button"
+            class="pager__btn"
+            [class.is-on]="p === query.pageIndex()"
+            [attr.aria-current]="p === query.pageIndex() ? 'page' : null"
+            [attr.aria-label]="'Page ' + (p + 1)"
+            (click)="goToPage(p)"
+          >
+            {{ p + 1 }}
+          </button>
+        }
+      }
+      <button
+        type="button"
+        class="pager__btn"
+        aria-label="Next page"
+        [disabled]="query.pageIndex() >= pageCount() - 1"
+        (click)="goToPage(query.pageIndex() + 1)"
+      >
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+  </div>
+</ng-template>
 
 @if (page.error() && !result()) {
   <app-empty-state icon="error" title="Employees could not be loaded" [message]="errorText()">
@@ -156,33 +308,224 @@
   @if (page.error()) {
     <app-error-banner [message]="errorText()" (retry)="page.reload()" />
   }
-  <app-data-table
-    caption="Employees"
-    [columns]="columns"
-    [rows]="result()?.items ?? []"
-    [total]="result()?.total ?? 0"
-    [pageIndex]="query.pageIndex()"
-    [pageSize]="query.pageSize()"
-    [pageSizeOptions]="pageSizeOptions"
-    [sort]="query.sort()"
-    [loading]="page.isLoading()"
-    [actions]="actions()"
-    [rowLabel]="rowLabel"
-    [clickableRows]="true"
-    emptyTitle="No employees found"
-    (pageChange)="query.onPage($event)"
-    (sortChange)="query.setSort($event)"
-    (action)="onAction($event)"
-    (rowClick)="openProfile($event)"
-  >
-    <ng-template appCellTemplate="fullName" let-row>
-      <a class="person" [routerLink]="['/employees', row.id]">
-        <app-avatar [name]="row.fullName" [photoUrl]="row.photoUrl" [size]="34" />
-        <span class="person__text">
-          <span class="person__name">{{ row.fullName }}</span>
-          <span class="person__email">{{ row.workEmail }}</span>
-        </span>
-      </a>
-    </ng-template>
-  </app-data-table>
+
+  @if (view() === 'table') {
+    <section class="panel" [class.is-loading]="page.isLoading()">
+      @if (selectedCount()) {
+        <div class="selection" role="region" aria-label="Selection">
+          <span class="selection__count"
+            >{{ selectedCount() }} employee{{ selectedCount() === 1 ? '' : 's' }} selected</span
+          >
+          <button type="button" class="selection__btn" (click)="exportSelected()">
+            <mat-icon>download</mat-icon>Export selected
+          </button>
+          <a class="selection__btn" [href]="mailtoSelected()">
+            <mat-icon>mail_outline</mat-icon>Email
+          </a>
+          <button
+            type="button"
+            class="selection__close"
+            aria-label="Clear selection"
+            (click)="clearSelection()"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      }
+      <div class="table-wrap">
+        <table class="emp-table" aria-label="Employees">
+          <thead>
+            <tr>
+              <th scope="col" class="check">
+                <mat-checkbox
+                  aria-label="Select all employees on this page"
+                  [checked]="allOnPageSelected()"
+                  [indeterminate]="someOnPageSelected()"
+                  [disabled]="!items().length"
+                  (change)="togglePage()"
+                />
+              </th>
+              <th scope="col" [attr.aria-sort]="sortState('fullName')">
+                <button type="button" class="sort" (click)="sortBy('fullName')">
+                  Employee
+                  <mat-icon class="sort__icon" aria-hidden="true">{{
+                    sortState('fullName') === 'descending' ? 'arrow_downward' : 'arrow_upward'
+                  }}</mat-icon>
+                </button>
+              </th>
+              <th scope="col" class="hide-md" [attr.aria-sort]="sortState('positionTitle')">
+                <button type="button" class="sort" (click)="sortBy('positionTitle')">
+                  Role
+                  <mat-icon class="sort__icon" aria-hidden="true">{{
+                    sortState('positionTitle') === 'descending' ? 'arrow_downward' : 'arrow_upward'
+                  }}</mat-icon>
+                </button>
+              </th>
+              <th scope="col" class="hide-lg" [attr.aria-sort]="sortState('branchName')">
+                <button type="button" class="sort" (click)="sortBy('branchName')">
+                  Branch
+                  <mat-icon class="sort__icon" aria-hidden="true">{{
+                    sortState('branchName') === 'descending' ? 'arrow_downward' : 'arrow_upward'
+                  }}</mat-icon>
+                </button>
+              </th>
+              <th scope="col" class="hide-lg" [attr.aria-sort]="sortState('employmentType')">
+                <button type="button" class="sort" (click)="sortBy('employmentType')">
+                  Type
+                  <mat-icon class="sort__icon" aria-hidden="true">{{
+                    sortState('employmentType') === 'descending' ? 'arrow_downward' : 'arrow_upward'
+                  }}</mat-icon>
+                </button>
+              </th>
+              <th scope="col" class="hide-sm" [attr.aria-sort]="sortState('joiningDate')">
+                <button type="button" class="sort" (click)="sortBy('joiningDate')">
+                  Joined
+                  <mat-icon class="sort__icon" aria-hidden="true">{{
+                    sortState('joiningDate') === 'descending' ? 'arrow_downward' : 'arrow_upward'
+                  }}</mat-icon>
+                </button>
+              </th>
+              <th scope="col" [attr.aria-sort]="sortState('employmentStatus')">
+                <button type="button" class="sort" (click)="sortBy('employmentStatus')">
+                  Status
+                  <mat-icon class="sort__icon" aria-hidden="true">{{
+                    sortState('employmentStatus') === 'descending'
+                      ? 'arrow_downward'
+                      : 'arrow_upward'
+                  }}</mat-icon>
+                </button>
+              </th>
+              <th scope="col" class="go"><span class="sr-only">Open</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of items(); track row.id) {
+              <tr class="emp-row" [class.is-selected]="isSelected(row)">
+                <td class="check">
+                  <mat-checkbox
+                    [aria-label]="'Select ' + row.fullName"
+                    [checked]="isSelected(row)"
+                    (change)="toggle(row)"
+                  />
+                </td>
+                <td>
+                  <a class="person" [routerLink]="['/employees', row.id]">
+                    @if (row.photoUrl) {
+                      <img class="person__avatar" [src]="row.photoUrl" alt="" />
+                    } @else {
+                      <span
+                        class="person__avatar"
+                        [style.background]="avatarColor(row.fullName)"
+                        aria-hidden="true"
+                        >{{ initials(row.fullName) }}</span
+                      >
+                    }
+                    <span class="person__text">
+                      <span class="person__name">{{ row.fullName }}</span>
+                      <span class="person__meta">
+                        <span class="person__code">{{ row.employeeCode }}</span> ·
+                        {{ row.workEmail }}
+                      </span>
+                    </span>
+                  </a>
+                </td>
+                <td class="hide-md">
+                  <span class="two">
+                    <span class="two__main">{{ row.positionTitle }}</span>
+                    <span class="two__sub">{{ row.departmentName }}</span>
+                  </span>
+                </td>
+                <td class="hide-lg branch">{{ row.branchName }}</td>
+                <td class="hide-lg">
+                  <span class="type" [attr.data-type]="typeTone(row.employmentType)">{{
+                    row.employmentType
+                  }}</span>
+                </td>
+                <td class="hide-sm">
+                  <span class="two">
+                    <span class="two__main nowrap">{{ row.joiningDate | appDate }}</span>
+                    <span class="two__sub">{{ tenure(row) }}</span>
+                  </span>
+                </td>
+                <td>
+                  <span class="status" [attr.data-tone]="statusTone(row.employmentStatus)">{{
+                    row.employmentStatus
+                  }}</span>
+                </td>
+                <td class="go">
+                  <a
+                    class="go__link"
+                    [routerLink]="['/employees', row.id]"
+                    tabindex="-1"
+                    aria-hidden="true"
+                  >
+                    <mat-icon>chevron_right</mat-icon>
+                  </a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (!items().length && !page.isLoading()) {
+        <app-empty-state
+          icon="person_search"
+          title="No employees found"
+          message="Try another search or clear the filters."
+        />
+      }
+      <ng-container [ngTemplateOutlet]="pager" />
+    </section>
+  } @else {
+    <!-- Cards -->
+    @if (items().length) {
+      <ul class="cards" [class.is-loading]="page.isLoading()" aria-label="Employees">
+        @for (row of items(); track row.id) {
+          <li>
+            <a class="ecard" [routerLink]="['/employees', row.id]">
+              <span class="ecard__top">
+                @if (row.photoUrl) {
+                  <img class="ecard__avatar" [src]="row.photoUrl" alt="" />
+                } @else {
+                  <span
+                    class="ecard__avatar"
+                    [style.background]="avatarColor(row.fullName)"
+                    aria-hidden="true"
+                    >{{ initials(row.fullName) }}</span
+                  >
+                }
+                <span class="status" [attr.data-tone]="statusTone(row.employmentStatus)">{{
+                  row.employmentStatus
+                }}</span>
+              </span>
+              <span class="ecard__name">{{ row.fullName }}</span>
+              <span class="ecard__role">{{ row.positionTitle }}</span>
+              <span class="ecard__dept">{{ row.departmentName }}</span>
+              <span class="ecard__foot">
+                <span class="ecard__line">
+                  <span class="person__code">{{ row.employeeCode }}</span>
+                  <span>{{ row.employmentType }}</span>
+                </span>
+                <span class="ecard__line ecard__line--muted">
+                  <span>{{ row.branchName }}</span>
+                  <span>{{ tenure(row) }}</span>
+                </span>
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
+    } @else if (!page.isLoading()) {
+      <section class="panel">
+        <app-empty-state
+          icon="person_search"
+          title="No employees found"
+          message="Try another search or clear the filters."
+        />
+      </section>
+    }
+    <section class="panel panel--pager">
+      <ng-container [ngTemplateOutlet]="pager" />
+    </section>
+  }
 }

@@ -1,127 +1,90 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { catchError, forkJoin, of } from 'rxjs';
-import { LeaveCalendarDay, LeaveCalendarMonth, LeaveType } from '../../../core/models/leave.models';
+import {
+  LeaveCalendarDay,
+  LeaveCalendarEntry,
+  LeaveCalendarMonth,
+  LeaveType,
+} from '../../../core/models/leave.models';
 import {
   LeaveCalendarDataService,
   LeaveTypeDataService,
 } from '../../../core/services/data/leave-data.services';
 import { errorMessage } from '../../../core/services/ui-notification.service';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
-import { addMonths, todayIso } from '../../../shared/utilities/date.util';
-import { OrganizationLookupService, options } from '../../organization/organization-lookups';
+import { addDays, addMonths, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
-
-/** Everyone on leave on one day. */
+import { OrganizationLookupService, options } from '../../organization/organization-lookups';
 import {
-  FilterFieldComponent,
-  FilterPopupComponent,
-} from '../../../shared/components/filter-popup/filter-popup.component';
+  CalendarStatusFilter,
+  dayEntries,
+  filterByStatus,
+  layoutWeeks,
+  shortTypeName,
+} from './leave-calendar-layout';
 
-@Component({
-  selector: 'app-leave-day-dialog',
-  imports: [DatePipe, MatDialogModule, MatButtonModule, StatusBadgeComponent],
-  template: `
-    <h2 mat-dialog-title>{{ data.date | date: 'fullDate' }}</h2>
-    <mat-dialog-content>
-      @if (data.holiday) {
-        <p class="holiday">Holiday: {{ data.holiday }}</p>
-      }
-      <ul class="list">
-        @for (e of data.entries; track e.applicationId) {
-          <li>
-            <span class="dot" [style.background]="e.color" aria-hidden="true"></span>
-            <span class="who">
-              <span class="who__name">{{ e.employeeName }}</span>
-              <span class="who__meta"
-                >{{ e.leaveTypeName }}{{ e.halfDay ? ' · half day' : '' }}</span
-              >
-            </span>
-            <app-status-badge [status]="e.status" />
-          </li>
-        } @empty {
-          <li class="muted">Nobody is on leave.</li>
-        }
-      </ul>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Close</button>
-    </mat-dialog-actions>
-  `,
-  styles: `
-    .holiday {
-      margin: 0 0 12px;
-      color: var(--app-on-success-container);
-      font: var(--mat-sys-label-large);
-    }
-    .list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    li {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 8px 0;
-      border-top: 1px solid var(--mat-sys-outline-variant);
-    }
-    li:first-child {
-      border-top: 0;
-    }
-    .dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      flex: none;
-    }
-    .who {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-    }
-    .who__name {
-      font: var(--mat-sys-label-large);
-    }
-    .who__meta {
-      font: var(--mat-sys-body-small);
-      color: var(--mat-sys-on-surface-variant);
-    }
-  `,
-})
-export class LeaveDayDialogComponent {
-  protected readonly data = inject<LeaveCalendarDay>(MAT_DIALOG_DATA);
-}
+const STATUS_OPTIONS: readonly { value: CalendarStatusFilter; label: string }[] = [
+  { value: 'all', label: 'All leave' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'waiting', label: 'Waiting' },
+];
 
-const MAX_CHIPS = 3;
+const WEEKDAYS: readonly { short: string; long: string }[] = [
+  { short: 'Mon', long: 'Monday' },
+  { short: 'Tue', long: 'Tuesday' },
+  { short: 'Wed', long: 'Wednesday' },
+  { short: 'Thu', long: 'Thursday' },
+  { short: 'Fri', long: 'Friday' },
+  { short: 'Sat', long: 'Saturday' },
+  { short: 'Sun', long: 'Sunday' },
+];
 
-/** Month calendar of approved (and optionally pending) leave. */
+/** Arrow keys move the selected day by these many days. */
+const KEY_STEPS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+};
+
+/**
+ * Month calendar of approved and waiting leave. Each leave is one bar per week; the selected day's
+ * people are listed in the side panel.
+ */
 @Component({
   selector: 'app-leave-calendar',
   imports: [
-    FilterFieldComponent,
-    FilterPopupComponent,
+    AvatarComponent,
     DatePipe,
+    EmptyStateComponent,
+    ErrorBannerComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
-    MatSlideToggleModule,
     PageHeaderComponent,
-    EmptyStateComponent,
-    ErrorBannerComponent,
+    StatusBadgeComponent,
   ],
   templateUrl: './leave-calendar.component.html',
   styleUrl: './leave-calendar.component.scss',
@@ -130,27 +93,22 @@ export class LeaveCalendarComponent {
   private readonly calendarApi = inject(LeaveCalendarDataService);
   private readonly typesApi = inject(LeaveTypeDataService);
   private readonly lookupService = inject(OrganizationLookupService);
-  private readonly dialog = inject(MatDialog);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly today = todayIso();
-  protected readonly maxChips = MAX_CHIPS;
+  protected readonly weekdays = WEEKDAYS;
+  protected readonly statusOptions = STATUS_OPTIONS;
+  protected readonly shortTypeName = shortTypeName;
+
   protected readonly month = signal(this.today.slice(0, 7));
   protected readonly departmentId = signal<number | null>(null);
   protected readonly leaveTypeId = signal<number | null>(null);
-  protected readonly includePending = signal(true);
-
-  protected readonly filterCount = computed(
-    () =>
-      (this.departmentId() === null ? 0 : 1) +
-      (this.leaveTypeId() === null ? 0 : 1) +
-      (this.includePending() ? 0 : 1),
+  protected readonly status = signal<CalendarStatusFilter>('all');
+  /** Today in the current month, else the first of the month shown. */
+  protected readonly selected = linkedSignal(() =>
+    this.month() === this.today.slice(0, 7) ? this.today : `${this.month()}-01`,
   );
-
-  protected clearFilters(): void {
-    this.departmentId.set(null);
-    this.leaveTypeId.set(null);
-    this.includePending.set(true);
-  }
 
   private readonly lookups = rxResource({
     stream: () =>
@@ -162,8 +120,11 @@ export class LeaveCalendarComponent {
   protected readonly departmentOptions = computed(() =>
     options(safeValue(this.lookups)?.org.departments ?? [], (d) => d.name),
   );
-  protected readonly typeOptions = computed(() =>
-    options(safeValue(this.lookups)?.types ?? [], (t) => t.name),
+  /** Active leave types, for the colour legend (which also filters by type). */
+  protected readonly legend = computed(() =>
+    (safeValue(this.lookups)?.types ?? [])
+      .filter((t) => t.status === 'Active' || t.id === this.leaveTypeId())
+      .sort((a, b) => a.name.localeCompare(b.name)),
   );
 
   protected readonly resource = rxResource({
@@ -171,7 +132,7 @@ export class LeaveCalendarComponent {
       month: this.month(),
       departmentId: this.departmentId(),
       leaveTypeId: this.leaveTypeId(),
-      includePending: this.includePending(),
+      includePending: this.status() !== 'approved',
     }),
     stream: ({ params }) => this.calendarApi.getMonth(params),
   });
@@ -189,19 +150,30 @@ export class LeaveCalendarComponent {
 
   protected readonly monthStart = computed(() => `${this.month()}-01`);
   protected readonly isCurrentMonth = computed(() => this.month() === this.today.slice(0, 7));
-  protected readonly weeks = computed(() => {
-    const days = this.data()?.days ?? [];
-    const weeks: LeaveCalendarDay[][] = [];
-    for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
-    return weeks;
-  });
-  /** Days of the month that have leave (used by the compact list view on small screens). */
+  protected readonly days = computed(() => filterByStatus(this.data()?.days ?? [], this.status()));
+  protected readonly weeks = computed(() => layoutWeeks(this.days()));
+  /** Days of the month with leave or a holiday (the compact list on small screens). */
   protected readonly agenda = computed(() =>
-    (this.data()?.days ?? []).filter((d) => d.inMonth && (d.entries.length > 0 || d.holiday)),
+    this.days().filter((d) => d.inMonth && (d.entries.length > 0 || d.holiday)),
   );
-  protected readonly totalLeaveDays = computed(
-    () => (this.data()?.days ?? []).filter((d) => d.inMonth && d.entries.length > 0).length,
+
+  protected readonly selectedDay = computed(
+    () => this.days().find((d) => d.date === this.selected()) ?? null,
   );
+  protected readonly selectedEntries = computed(() => {
+    const day = this.selectedDay();
+    return day ? dayEntries(day) : [];
+  });
+  protected readonly awayCount = computed(
+    () => new Set(this.selectedEntries().map((e) => e.employeeId)).size,
+  );
+  protected readonly waitingCount = computed(
+    () => this.selectedEntries().filter((e) => e.status === 'Submitted').length,
+  );
+  protected readonly dayKind = computed(() => {
+    const date = this.selected();
+    return date === this.today ? 'Today' : date < this.today ? 'Past day' : 'Upcoming';
+  });
 
   protected shiftMonth(delta: number): void {
     this.month.set(addMonths(this.monthStart(), delta).slice(0, 7));
@@ -209,19 +181,53 @@ export class LeaveCalendarComponent {
 
   protected goToToday(): void {
     this.month.set(this.today.slice(0, 7));
+    this.selected.set(this.today);
   }
 
-  protected openDay(day: LeaveCalendarDay): void {
-    if (day.entries.length === 0 && !day.holiday) {
-      return;
-    }
-    this.dialog.open(LeaveDayDialogComponent, { data: day, width: '460px', maxWidth: '96vw' });
+  protected toggleType(id: number): void {
+    this.leaveTypeId.update((current) => (current === id ? null : id));
+  }
+
+  protected select(date: string): void {
+    this.selected.set(date);
+  }
+
+  /** Arrow keys move between days, Home/End to the ends of the week; focus follows. */
+  protected onDayKeydown(event: KeyboardEvent, day: LeaveCalendarDay, column: number): void {
+    let target: string | null = null;
+    if (event.key in KEY_STEPS) target = addDays(day.date, KEY_STEPS[event.key]);
+    else if (event.key === 'Home') target = addDays(day.date, -column);
+    else if (event.key === 'End') target = addDays(day.date, 6 - column);
+    if (target === null) return;
+    event.preventDefault();
+    const days = this.days();
+    if (!days.length || target < days[0].date || target > days[days.length - 1].date) return;
+    this.selected.set(target);
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLButtonElement>(`button.day[data-date="${target}"]`)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected dayLabel(day: LeaveCalendarDay): string {
     const parts = [day.date];
     if (day.holiday) parts.push(day.holiday);
-    if (day.entries.length) parts.push(`${day.entries.length} on leave`);
+    const names = day.entries.map(
+      (e) => `${e.employeeName} (${e.status === 'Submitted' ? 'waiting' : 'approved'})`,
+    );
+    parts.push(names.length ? `away: ${names.join(', ')}` : 'nobody away');
     return parts.join(', ');
+  }
+
+  protected periodText(entry: LeaveCalendarEntry): string {
+    if (!entry.halfDay) return '';
+    return entry.halfDayPeriod ? ` · ${entry.halfDayPeriod.toLowerCase()}` : ' · half day';
+  }
+
+  protected statusText(entry: LeaveCalendarEntry): string {
+    return entry.status === 'Submitted' ? 'Waiting' : 'Approved';
   }
 }

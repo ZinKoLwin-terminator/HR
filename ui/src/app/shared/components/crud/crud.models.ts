@@ -62,6 +62,10 @@ export interface FieldConfig {
   dependsOn?: string;
   /** Select shows a "None" entry and stores null. */
   nullable?: boolean;
+  /** `select` only: show the (few) options as a row of toggle buttons instead of a dropdown. */
+  display?: 'segmented';
+  /** `select` only: placeholder while there are no options (e.g. "Choose a company first"). */
+  emptyPlaceholder?: string;
   /** Spans both columns of the form grid. */
   fullWidth?: boolean;
   /** Cannot be changed after creation (e.g. codes). */
@@ -156,6 +160,34 @@ export interface CrudPageConfig<T extends Entity> {
   formNotice?: (row: FormValues | null) => string | null;
   /** Shows Export (and Import) buttons for this list, backed by the Excel module with this code. */
   excel?: { moduleCode: string; import?: boolean };
+  /**
+   * Workspace layout for a status-bearing master list: summary cards (total / active / inactive),
+   * the search, All / Active / Inactive tabs and "More filters" in the table's own toolbar, row
+   * selection with bulk Export (CSV of the selected rows) and Activate / Deactivate, and a numbered
+   * pager. Ignored when `embedded` or when `hasStatus` is false.
+   */
+  workspace?: CrudWorkspaceConfig;
+  /**
+   * Router link of a record's own detail page. When set, clicking a row (or "View details") opens
+   * that page instead of the details dialog.
+   */
+  detailsRoute?: (row: T) => unknown[];
+  /** Router link of a record's own edit page. When set, Edit opens it instead of the form dialog. */
+  editRoute?: (row: T) => unknown[];
+  /** Router link of the create page. When set, Add opens it instead of the form dialog. */
+  createRoute?: unknown[];
+}
+
+export interface CrudWorkspaceConfig {
+  /** Plural noun for counts, e.g. "companies". */
+  plural: string;
+  /** Hints under the summary card values. */
+  hints?: { total?: string; active?: string; inactive?: string };
+  /**
+   * One table card for short lists: no summary cards, status tabs or row selection; the
+   * toolbar shows "N of M <plural>" instead.
+   */
+  compact?: boolean;
 }
 
 /** A custom row action (e.g. Approve / Reject) rendered in the row menu. */

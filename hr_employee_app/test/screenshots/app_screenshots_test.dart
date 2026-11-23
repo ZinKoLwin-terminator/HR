@@ -369,6 +369,13 @@ Future<void> _loadRealFonts() async {
     ..addFont(asset('assets/fonts/CormorantGaramond-600.ttf'))
     ..addFont(asset('assets/fonts/CormorantGaramond-700.ttf'));
   await display.load();
+
+  // The bundled UI face, which the app theme names for all other text.
+  final FontLoader inter = FontLoader('Inter');
+  for (final int weight in <int>[400, 500, 600, 700, 800]) {
+    inter.addFont(asset('assets/fonts/Inter-$weight.ttf'));
+  }
+  await inter.load();
 }
 
 /// A location service that always succeeds, so the attendance screens show a

@@ -1,0 +1,276 @@
+<app-page-header
+  title="Employee salaries"
+  description="Each employee’s basic salary and structure. A row with a later date revises the salary from that day. Sample data."
+>
+  <app-excel-actions pageActions class="no-print" moduleCode="salary-assignments" />
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm('assign')">
+      <mat-icon>add</mat-icon>Assign salary
+    </button>
+  }
+</app-page-header>
+
+@let k = kpis();
+<section class="tiles" aria-label="Summary">
+  <div class="tile">
+    <span class="tile__label">Monthly basic payroll</span>
+    <span class="tile__value">{{ currency() }} {{ compact(k.monthlyBasic) }}</span>
+    <span class="tile__hint">Sum of current basic salaries</span>
+  </div>
+  <div class="tile">
+    <span class="tile__label">Employees with a salary</span>
+    <span class="tile__value">{{ k.withSalary }}</span>
+    <span class="tile__hint">
+      @if (employedCount()) {
+        of {{ employedCount() }} active employees
+      } @else {
+        With a salary in force today
+      }
+    </span>
+  </div>
+  <div class="tile">
+    <span class="tile__label">Scheduled changes</span>
+    <span class="tile__value tile__value--sched">{{ k.scheduled }}</span>
+    <span class="tile__hint">{{
+      k.nextScheduled ? 'Next on ' + day(k.nextScheduled) : 'Nothing scheduled'
+    }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile__label">Average change this year</span>
+    <span
+      class="tile__value"
+      [class.tile__value--up]="(k.averageChange ?? 0) > 0"
+      [class.tile__value--down]="(k.averageChange ?? 0) < 0"
+      >{{ k.averageChange === null ? '—' : percent(k.averageChange) }}</span
+    >
+    <span class="tile__hint">{{
+      k.revisions
+        ? 'Across ' + k.revisions + (k.revisions === 1 ? ' revision' : ' revisions')
+        : 'No revisions yet this year'
+    }}</span>
+  </div>
+</section>
+
+@if (missing().length) {
+  <section class="missing no-print" role="status">
+    <mat-icon aria-hidden="true">error_outline</mat-icon>
+    <p class="missing__text">
+      <strong
+        >{{ missing().length }} {{ missing().length === 1 ? 'employee has' : 'employees have' }} no
+        salary yet</strong
+      >
+      — they’ll be left out of the next payroll run.
+    </p>
+    <div class="missing__people">
+      @for (p of missing().slice(0, 3); track p.id) {
+        <span class="missing__chip">
+          <app-avatar [name]="p.name" [photoUrl]="p.photoUrl" [size]="22" />
+          <span>{{ p.name }}</span>
+          @if (canCreate()) {
+            <button
+              type="button"
+              class="missing__assign"
+              [attr.aria-label]="'Assign a salary to ' + p.name"
+              (click)="openForm('assign', null, p.id)"
+            >
+              Assign
+            </button>
+          }
+        </span>
+      }
+      @if (missing().length > 3) {
+        <span class="missing__more">+{{ missing().length - 3 }} more</span>
+      }
+    </div>
+  </section>
+}
+
+<div class="bar no-print">
+  <div class="bar__left">
+    <div class="tabs" role="group" aria-label="Rows">
+      @for (t of tabs; track t.value) {
+        <button
+          type="button"
+          class="tab"
+          [class.is-on]="tab() === t.value"
+          [attr.aria-pressed]="tab() === t.value"
+          (click)="tab.set(t.value)"
+        >
+          {{ t.label }} <span class="tab__count">{{ counts()[t.value] }}</span>
+        </button>
+      }
+    </div>
+    <div class="pills" role="group" aria-label="Structure">
+      <button
+        type="button"
+        class="pill"
+        [class.is-on]="structureFilter() === null"
+        [attr.aria-pressed]="structureFilter() === null"
+        (click)="structureFilter.set(null)"
+      >
+        All structures
+      </button>
+      @for (s of structureChips(); track s.id) {
+        <button
+          type="button"
+          class="pill"
+          [class.is-on]="structureFilter() === s.id"
+          [attr.aria-pressed]="structureFilter() === s.id"
+          (click)="structureFilter.set(s.id)"
+        >
+          {{ s.name }}
+        </button>
+      }
+    </div>
+  </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Name, ID or remarks"
+      aria-label="Search by name, employee ID or remarks"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+</div>
+
+@if (assignments.isLoading() && !rows().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading employee salaries" />
+} @else if (assignments.error()) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Salaries could not be loaded" [message]="errorText()">
+      <button mat-flat-button type="button" (click)="assignments.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else {
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="grid" aria-label="Employee salaries">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="hide-md">Structure</th>
+            <th scope="col">Basic salary · grade band</th>
+            <th scope="col" [attr.aria-sort]="sortAsc() ? 'ascending' : 'descending'">
+              <button type="button" class="sort" (click)="toggleSort()">
+                Effective from
+                <mat-icon aria-hidden="true">{{
+                  sortAsc() ? 'arrow_upward' : 'arrow_downward'
+                }}</mat-icon>
+              </button>
+            </th>
+            <th scope="col" class="hide-sm">State</th>
+            <th scope="col" class="hide-sm">Change</th>
+            <th scope="col" class="hide-lg">Remarks</th>
+            <th scope="col" class="no-print"><span class="cdk-visually-hidden">Open</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visible(); track r.assignment.id) {
+            @let a = r.assignment;
+            @let p = person(a.employeeId);
+            @let b = band(r);
+            <tr
+              class="salary-row"
+              [class.is-past]="r.state === 'Past'"
+              tabindex="0"
+              [attr.aria-label]="
+                p.name + ', ' + r.state + ' salary from ' + day(a.effectiveFrom) + ', open details'
+              "
+              (click)="openDetails(r)"
+              (keydown.enter)="openDetails(r)"
+            >
+              <td>
+                <span class="who">
+                  <app-avatar [name]="p.name" [photoUrl]="p.photoUrl" [size]="34" />
+                  <span class="who__text">
+                    <strong class="who__name">{{ p.name }}</strong>
+                    <span class="who__meta"
+                      >{{ p.code }}{{ p.position ? ' · ' + p.position : '' }}</span
+                    >
+                  </span>
+                </span>
+              </td>
+              <td class="hide-md">
+                <span [class]="'badge badge--' + tone(a.structureId)">{{
+                  structureName(a.structureId)
+                }}</span>
+              </td>
+              <td>
+                <span class="money">
+                  <strong>{{ currency() }} {{ amount(a.basicSalary) }}</strong>
+                  @if (p.gradeCode) {
+                    <span class="grade">{{ p.gradeCode }}</span>
+                  }
+                </span>
+                @if (b) {
+                  <span
+                    class="band"
+                    [title]="b.inside ? 'Inside the band' : 'Outside the band'"
+                    aria-hidden="true"
+                  >
+                    <span
+                      class="band__dot"
+                      [class.is-out]="!b.inside"
+                      [style.left.%]="b.position"
+                    ></span>
+                  </span>
+                  @if (!b.inside) {
+                    <span class="cdk-visually-hidden">Outside the grade band</span>
+                  }
+                }
+              </td>
+              <td>
+                <span class="date">{{ day(a.effectiveFrom) }}</span>
+                @if (r.nextChange) {
+                  <span class="date__sub date__sub--next"
+                    >Changes {{ day(r.nextChange, false) }}</span
+                  >
+                } @else {
+                  <span class="date__sub">{{ relative(a.effectiveFrom) }}</span>
+                }
+              </td>
+              <td class="hide-sm">
+                <span [class]="'state state--' + r.state">{{ r.state }}</span>
+              </td>
+              <td class="hide-sm">
+                @if (r.changePercent === null) {
+                  <span class="change">New</span>
+                } @else {
+                  <span
+                    class="change"
+                    [class.change--up]="r.changePercent > 0"
+                    [class.change--down]="r.changePercent < 0"
+                    >{{ percent(r.changePercent) }}</span
+                  >
+                }
+              </td>
+              <td class="hide-lg">
+                <span class="remarks" [title]="a.remarks">{{
+                  r.reason ? r.reason + (r.note ? ' · ' + r.note : '') : r.note || '—'
+                }}</span>
+              </td>
+              <td class="no-print end">
+                <mat-icon class="chevron" aria-hidden="true">chevron_right</mat-icon>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="none">
+                {{ rows().length ? 'No salaries match.' : 'No salaries assigned yet.' }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer class="panel__foot">
+      <span>{{ visible().length }} {{ visible().length === 1 ? 'row' : 'rows' }}</span>
+      <span>Bands come from job grades.</span>
+    </footer>
+  </section>
+}

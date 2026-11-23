@@ -9,7 +9,8 @@ namespace Apex.Hrms.Application.Payroll.Payslips;
 /// Employee self-service payslips (<c>/api/me/payslips</c>): only the signed-in caller's own payslips, and only those of
 /// runs that are Approved or Paid (never a Draft or Pending Approval run, whose figures can still change). The caller needs
 /// no payroll permission; a caller with no linked employee gets an empty page and a 404 on any id. The shape is the usual
-/// <see cref="PayslipDto"/> (masked bank account only).
+/// <see cref="PayslipDto"/> (masked bank account only). Opening a payslip records its first view (pay.PayslipView), so payroll
+/// can see who has opened theirs; the web and the mobile app both read through <see cref="GetAsync"/>.
 /// </summary>
 public interface IMyPayslipsHandler
 {
@@ -21,6 +22,9 @@ public interface IMyPayslipsHandler
 internal sealed class MyPayslipsHandler(
     IRepository<Payslip> payslips,
     IRepository<PayrollRun> runs,
+    IRepository<PayslipView> views,
+    IUnitOfWork unitOfWork,
+    IClock clock,
     ICurrentUser user,
     PayslipMapping mapper) : IMyPayslipsHandler
 {
@@ -55,9 +59,28 @@ internal sealed class MyPayslipsHandler(
             id,
             candidate => candidate.EmployeeId == own && runIds.Contains(candidate.PayrollRunId),
             cancellationToken);
-        return payslip is null
-            ? Result.Failure<PayslipDto>(NotFoundError.For("Payslip", id))
-            : Result.Success(mapper.ToDto(payslip));
+        if (payslip is null)
+        {
+            return Result.Failure<PayslipDto>(NotFoundError.For("Payslip", id));
+        }
+
+        await RecordFirstViewAsync(payslip.Id, cancellationToken);
+        return Result.Success(mapper.ToDto(payslip));
+    }
+
+    /// <summary>
+    /// Keeps the first time only. Two first views at once both pass the check; the unique key turns the second into a
+    /// conflict, which is ignored: the view is recorded either way, and reading the payslip must not fail because of it.
+    /// </summary>
+    private async Task RecordFirstViewAsync(int payslipId, CancellationToken cancellationToken)
+    {
+        if (await views.AnyAsync(view => view.PayslipId == payslipId, cancellationToken))
+        {
+            return;
+        }
+
+        views.Add(PayslipView.First(payslipId, clock.UtcNow.UtcDateTime));
+        _ = await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<int[]> ReleasedRunIdsAsync(CancellationToken cancellationToken) =>

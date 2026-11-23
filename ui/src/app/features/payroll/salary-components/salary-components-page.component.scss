@@ -1,0 +1,541 @@
+:host {
+  display: block;
+  --plus: light-dark(#0f766e, #5eead4);
+  --minus: light-dark(#c62828, #fca5a5);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// ---- Try it on a salary -----------------------------------------------------------
+
+.try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  border-radius: var(--app-radius-lg);
+  background: linear-gradient(
+    100deg,
+    var(--app-sidebar-bg-solid) 0%,
+    color-mix(in srgb, var(--app-sidebar-bg-solid) 80%, #1a5fa3) 100%
+  );
+  box-shadow: var(--app-shadow-sm);
+  color: #fff;
+}
+
+.try__intro {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.try__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 20px;
+}
+
+.try__text {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: rgb(255 255 255 / 78%);
+}
+
+.try__basics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.basic-btn {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+
+  &:hover:not(.is-on) {
+    background: rgb(255 255 255 / 14%);
+  }
+
+  &.is-on {
+    border-color: #2dd4bf;
+    background: #2dd4bf;
+    color: #042f2e;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+.try__totals {
+  display: flex;
+  gap: 18px;
+  margin: 0;
+
+  div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  dt {
+    font-size: 11.5px;
+    color: rgb(255 255 255 / 72%);
+  }
+
+  dd {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 26px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .minus {
+    color: #fca5a5;
+  }
+
+  .net {
+    color: #5eead4;
+  }
+}
+
+// ---- Tabs and search ---------------------------------------------------------------
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container-high);
+}
+
+.tab {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover:not(.is-on) {
+    color: var(--mat-sys-on-surface);
+  }
+
+  &.is-on {
+    background: var(--app-card-bg);
+    box-shadow: var(--app-shadow-sm);
+    color: var(--mat-sys-on-surface);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tab__count {
+  margin-left: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 306px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: 10px;
+  background: var(--app-card-bg);
+  color: var(--mat-sys-on-surface-variant);
+
+  &:focus-within {
+    border-color: var(--app-color-primary);
+  }
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+    font-size: 13px;
+  }
+}
+
+// ---- Groups -------------------------------------------------------------------------
+
+.panel {
+  overflow: hidden;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+
+  & + & {
+    margin-top: 16px;
+  }
+}
+
+.group {
+  --tone: var(--plus);
+
+  &--minus {
+    --tone: var(--minus);
+  }
+}
+
+.group__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 14%, transparent);
+  background: color-mix(in srgb, var(--tone) 7%, var(--app-card-bg));
+}
+
+.group__tile {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--tone);
+  color: light-dark(#fff, #111);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.group__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--tone);
+}
+
+.group__count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// ---- Table ---------------------------------------------------------------------------
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.sc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  td {
+    padding: 11px 20px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    vertical-align: middle;
+    white-space: nowrap;
+    color: var(--mat-sys-on-surface);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .num {
+    text-align: right;
+  }
+
+  .go {
+    width: 36px;
+    padding-left: 0;
+    color: var(--mat-sys-on-surface-variant);
+    text-align: right;
+
+    mat-icon {
+      vertical-align: middle;
+    }
+  }
+
+  .muted {
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+// The same column widths in both groups, so earnings and deductions line up.
+@media (min-width: 600px) {
+  .sc-table {
+    table-layout: fixed;
+
+    .name,
+    .code {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    th {
+      box-sizing: border-box;
+    }
+
+    .col-name {
+      width: 30%;
+    }
+
+    .col-calc {
+      width: 24%;
+    }
+
+    .col-amount {
+      width: 16%;
+    }
+
+    .col-used {
+      width: 14%;
+    }
+
+    .col-status {
+      width: 12%;
+    }
+
+    .go {
+      width: 4%;
+    }
+  }
+}
+
+.sc-row {
+  cursor: pointer;
+  transition: background-color 0.12s;
+
+  &:hover td,
+  &:focus-visible td {
+    background: var(--mat-sys-surface-container-lowest);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+
+  // Inactive: shown, but faded, because payroll runs skip it.
+  &.is-inactive td:not(.go) > * {
+    opacity: 0.55;
+  }
+
+  &.is-inactive td.muted {
+    opacity: 0.55;
+  }
+}
+
+.name {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.code {
+  display: block;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--app-color-primary-light);
+}
+
+.method {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+
+  &--PercentOfBasic {
+    background: light-dark(#d5f5ef, #0b3b35);
+    color: light-dark(#0f766e, #5eead4);
+  }
+
+  &--PercentOfGross {
+    background: light-dark(#e0e7ff, #1e1b4b);
+    color: light-dark(#3730a3, #c7d2fe);
+  }
+}
+
+.value {
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--plus);
+
+  &--minus {
+    color: var(--minus);
+  }
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &--on {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
+}
+
+.none {
+  margin: 0;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// ---- Responsive ------------------------------------------------------------------------
+
+@media (max-width: 1099.98px) {
+  .hide-md {
+    display: none;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .hide-sm {
+    display: none;
+  }
+
+  .try__totals {
+    width: 100%;
+    justify-content: space-between;
+
+    div {
+      align-items: flex-start;
+    }
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+
+  .sc-table th,
+  .sc-table td {
+    padding-inline: 10px;
+  }
+
+  // The whole row opens the details; the chevron only costs width here.
+  .sc-table .go {
+    display: none;
+  }
+
+  // Chip above the value, so the amount column fits on a phone.
+  .method {
+    display: table;
+    margin: 0 0 4px;
+  }
+
+  .name {
+    font-size: 13px;
+    white-space: normal;
+  }
+}
+
+@media print {
+  .try {
+    border: 1px solid #999;
+    background: none;
+    color: #000;
+    box-shadow: none;
+  }
+
+  .try__text,
+  .try__totals dt,
+  .try__totals dd,
+  .basic-btn {
+    color: inherit !important;
+  }
+
+  .basic-btn:not(.is-on) {
+    display: none;
+  }
+}

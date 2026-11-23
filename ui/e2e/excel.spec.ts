@@ -24,7 +24,11 @@ async function choose(page: Page, name: string, option: string) {
   if (inFilters) await closeFilters(page);
 }
 async function total(page: Page): Promise<number> {
-  const text = await page.locator('mat-paginator .mat-mdc-paginator-range-label').innerText();
+  // The shared paginator, or the employee list's own pager ("Showing 1–10 of 60 employees").
+  const text = await page
+    .locator('mat-paginator .mat-mdc-paginator-range-label, .pager__info')
+    .first()
+    .innerText();
   return Number(/of (\d+)/.exec(text)?.[1] ?? 0);
 }
 
@@ -50,7 +54,7 @@ test.describe('Excel export', () => {
     page,
   }) => {
     await page.goto('/employees/list');
-    await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible();
+    await expect(page.locator('tr.emp-row').first()).toBeVisible();
     await choose(page, 'Department', 'Engineering');
     await expect.poll(() => total(page)).toBeLessThan(60);
     const engineering = await total(page);
@@ -91,7 +95,7 @@ test.describe('Excel export', () => {
 
   test('exports everything with sensitive columns only when requested', async ({ page }) => {
     await page.goto('/employees/list');
-    await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible();
+    await expect(page.locator('tr.emp-row').first()).toBeVisible();
     await page.getByRole('button', { name: 'Export' }).click();
     await dialog(page).getByRole('radio', { name: 'All records', exact: true }).check();
     await dialog(page)
@@ -144,7 +148,7 @@ test.describe('Excel export', () => {
 
   test('requires at least one column', async ({ page }) => {
     await page.goto('/employees/list');
-    await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible();
+    await expect(page.locator('tr.emp-row').first()).toBeVisible();
     await page.getByRole('button', { name: 'Export' }).click();
     await dialog(page).getByRole('checkbox', { name: 'Select all' }).uncheck();
     await expect(dialog(page).getByRole('button', { name: 'Export to Excel' })).toBeDisabled();
@@ -161,7 +165,7 @@ test.describe('Excel import', () => {
     // timeout under load.
     test.slow();
     await page.goto('/employees/list');
-    await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible();
+    await expect(page.locator('tr.emp-row').first()).toBeVisible();
     await page.getByRole('link', { name: 'Import' }).click();
     await expect(page).toHaveURL(/\/data-exchange\/import\?module=employees/);
     await expect(page.getByRole('heading', { name: 'Import data', level: 1 })).toBeVisible();
@@ -286,8 +290,8 @@ test.describe('Excel import', () => {
 
     // Open the employee list in-app from the sidebar (a page reload would reset the data).
     await searchEmployeesInApp(page, 'EMP50');
-    await expect(page.locator('tr.mat-mdc-row')).toHaveCount(2);
-    await expect(page.locator('tr.mat-mdc-row').first()).toContainText('EMP501');
+    await expect(page.locator('tr.emp-row')).toHaveCount(2);
+    await expect(page.locator('tr.emp-row').first()).toContainText('EMP501');
   });
 
   test('rejects files that are not real Excel workbooks', async ({ page }) => {

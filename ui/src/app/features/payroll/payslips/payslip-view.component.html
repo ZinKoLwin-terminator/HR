@@ -7,21 +7,130 @@
     <a mat-flat-button routerLink="/payroll/payslips">Back to payslips</a>
   </app-empty-state>
 } @else if (payslip(); as p) {
-  <div class="actions no-print">
-    <button mat-stroked-button type="button" (click)="back()">
-      <mat-icon>arrow_back</mat-icon>Back
-    </button>
-    <button
-      mat-flat-button
-      type="button"
-      [attr.aria-label]="'Print payslip for ' + p.employeeName"
-      (click)="print()"
+  <header class="bar no-print">
+    <a
+      mat-stroked-button
+      class="bar__back"
+      routerLink="/payroll/payslips"
+      [queryParams]="{ run: p.runId }"
     >
-      <mat-icon>print</mat-icon>Print payslip
-    </button>
-  </div>
+      <mat-icon>chevron_left</mat-icon>Payslips
+    </a>
+    <div class="who">
+      <app-avatar [name]="p.employeeName" [size]="40" />
+      <div class="who__text">
+        <h1 class="who__name">{{ p.employeeName }}</h1>
+        <p class="who__meta">
+          {{ p.employeeCode }} · {{ p.positionTitle }} · {{ p.departmentName }}
+        </p>
+      </div>
+    </div>
+    <div class="bar__actions">
+      @if (position(); as pos) {
+        <nav class="pager" aria-label="Other payslips of this period">
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="Previous payslip"
+            [disabled]="pos.prev === null"
+            (click)="go(pos.prev)"
+          >
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          <span class="pager__text">{{ pos.index + 1 }} of {{ pos.count }}</span>
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="Next payslip"
+            [disabled]="pos.next === null"
+            (click)="go(pos.next)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </nav>
+      }
+      @if (canDownload) {
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="downloading()"
+          [attr.aria-label]="'Download PDF of the payslip for ' + p.employeeName"
+          (click)="download(p.id)"
+        >
+          <mat-icon>download</mat-icon>Download PDF
+        </button>
+      }
+      <button
+        mat-flat-button
+        type="button"
+        [attr.aria-label]="'Print payslip for ' + p.employeeName"
+        (click)="print()"
+      >
+        <mat-icon>print</mat-icon>Print
+      </button>
+    </div>
+  </header>
 
-  <app-payslip-sheet [payslip]="p" />
+  <div class="layout">
+    <app-payslip-sheet [payslip]="p" [run]="run()" [ytd]="ytd()" />
+
+    <aside class="side no-print" aria-label="About this payslip">
+      @if (status(); as s) {
+        <section class="card panel">
+          <h2 class="panel__title">Status</h2>
+          <span class="pill" [class]="'pill pill--' + s.tone">
+            <span class="pill__dot" aria-hidden="true"></span>{{ s.label }}
+          </span>
+          <p class="panel__text">{{ s.text }}</p>
+          <a mat-stroked-button class="wide" [routerLink]="['/payroll/processing', p.runId]"
+            >Open payroll run</a
+          >
+        </section>
+      }
+
+      @if (trend().length > 1) {
+        <section class="card panel" aria-labelledby="trend-heading">
+          <h2 class="panel__title" id="trend-heading">
+            Net pay, last {{ trend().length }} months
+            <span class="panel__unit">{{ currency() }}</span>
+          </h2>
+          <ol class="bars">
+            @for (b of trend(); track b.id) {
+              <li class="bars__item" [class.bars__item--current]="b.current">
+                <span class="bars__value">{{ compact(b.net) }}</span>
+                <span class="bars__track" aria-hidden="true">
+                  <span class="bars__bar" [style.height.%]="b.height"></span>
+                </span>
+                <span class="bars__month" aria-hidden="true">{{ b.month }}</span>
+                <span class="cdk-visually-hidden">{{ b.label }}: {{ amount(b.net) }}</span>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+
+      @if (others().length > 1) {
+        <section class="card panel panel--list" aria-labelledby="others-heading">
+          <h2 class="panel__title" id="others-heading">Other payslips</h2>
+          <ul class="others">
+            @for (e of others(); track e.payslip.id) {
+              <li>
+                <a
+                  class="others__row"
+                  [class.others__row--current]="e.payslip.id === p.id"
+                  [routerLink]="['/payroll/payslips', e.payslip.id]"
+                  [attr.aria-current]="e.payslip.id === p.id ? 'page' : null"
+                >
+                  <span>{{ e.label }}</span>
+                  <span class="num">{{ amount(e.payslip.netSalary) }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </aside>
+  </div>
 } @else {
   <mat-progress-bar mode="indeterminate" aria-label="Loading payslip" />
 }

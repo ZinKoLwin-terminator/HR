@@ -1,0 +1,294 @@
+@if (company.error()) {
+  <app-empty-state
+    icon="domain_disabled"
+    title="Company not found"
+    message="This company may have been deleted, or the link is incorrect."
+  >
+    <a mat-flat-button routerLink="/organization/companies">Back to companies</a>
+  </app-empty-state>
+} @else if (companyValue(); as c) {
+  <header class="head">
+    <a
+      mat-stroked-button
+      class="head__back no-print"
+      routerLink="/organization/companies"
+      aria-label="Back to companies"
+    >
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    <div class="head__main">
+      <h1>{{ c.name }}</h1>
+      <div class="head__tags">
+        <span class="code-tag">{{ c.code }}</span>
+        <app-status-badge [status]="c.status" />
+      </div>
+    </div>
+    <div class="head__actions no-print">
+      @if (canEdit() || canDelete()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="head__more"
+          [matMenuTriggerFor]="more"
+          aria-label="More actions"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+        <mat-menu #more="matMenu" xPosition="before">
+          @if (canEdit()) {
+            @if (c.status === 'Active') {
+              <button mat-menu-item type="button" (click)="setCompanyStatus('Inactive')">
+                <mat-icon>toggle_off</mat-icon><span>Deactivate</span>
+              </button>
+            } @else {
+              <button mat-menu-item type="button" (click)="setCompanyStatus('Active')">
+                <mat-icon>toggle_on</mat-icon><span>Activate</span>
+              </button>
+            }
+          }
+          @if (canDelete()) {
+            <button mat-menu-item type="button" class="danger" (click)="deleteCompany()">
+              <mat-icon>delete</mat-icon><span>Delete</span>
+            </button>
+          }
+        </mat-menu>
+      }
+      @if (canEdit()) {
+        <a mat-flat-button [routerLink]="['/organization/companies', c.id, 'edit']">
+          <mat-icon>edit</mat-icon>Edit company
+        </a>
+      }
+    </div>
+  </header>
+
+  <mat-tab-group
+    class="tabs"
+    [selectedIndex]="tabIndex()"
+    (selectedIndexChange)="onTab($event)"
+    animationDuration="0ms"
+    mat-align-tabs="start"
+    mat-stretch-tabs="false"
+    aria-label="Company information"
+  >
+    <!-- ================= Overview ================= -->
+    <mat-tab label="Overview">
+      <ng-template matTabContent>
+        <div class="overview">
+          <div class="overview__main">
+            <section class="card info" aria-labelledby="h-info">
+              <h2 id="h-info" class="info__title">Company information</h2>
+              <dl class="facts">
+                <div class="span-all">
+                  <dt>Legal name</dt>
+                  <dd>{{ c.legalName || 'Not set' }}</dd>
+                </div>
+                <div>
+                  <dt>Registration number</dt>
+                  <dd [class.unset]="!c.registrationNumber">
+                    {{ c.registrationNumber || 'Not set' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tax ID</dt>
+                  <dd [class.unset]="!c.taxId">{{ c.taxId || 'Not set' }}</dd>
+                </div>
+                <div>
+                  <dt>Industry</dt>
+                  <dd>{{ c.industry }}</dd>
+                </div>
+                <div>
+                  <dt>Founded</dt>
+                  <dd>{{ c.foundedDate | appDate }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="card info" aria-labelledby="h-contact">
+              <h2 id="h-contact" class="info__title">Contact</h2>
+              <dl class="facts">
+                <div>
+                  <dt>Email</dt>
+                  <dd>
+                    <a [href]="'mailto:' + c.email">{{ c.email }}</a>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{{ c.phone }}</dd>
+                </div>
+                <div>
+                  <dt>Website</dt>
+                  @if (c.website) {
+                    <dd>
+                      <a [href]="c.website" target="_blank" rel="noopener noreferrer">{{
+                        c.website
+                      }}</a>
+                    </dd>
+                  } @else {
+                    <dd class="unset">Not set</dd>
+                  }
+                </div>
+              </dl>
+            </section>
+
+            <section class="card info" aria-labelledby="h-location">
+              <h2 id="h-location" class="info__title">Location</h2>
+              <dl class="facts">
+                <div class="span-all">
+                  <dt>Address</dt>
+                  <dd [class.unset]="!c.address">{{ c.address || 'Not set' }}</dd>
+                </div>
+                <div>
+                  <dt>City</dt>
+                  <dd>{{ c.city }}</dd>
+                </div>
+                <div>
+                  <dt>Country</dt>
+                  <dd>{{ c.country }}</dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+
+          <aside class="overview__side" aria-label="Summary">
+            <section class="card side-card" aria-labelledby="h-status">
+              <h2 id="h-status" class="info__title">Status</h2>
+              <p class="status-line" [class.is-off]="c.status !== 'Active'">
+                <span class="dot" aria-hidden="true"></span>{{ c.status }}
+              </p>
+              <p class="muted small">
+                @if (c.status === 'Active') {
+                  Employees and payroll runs can be added to this company.
+                } @else {
+                  Inactive companies can't get new employees or payroll runs.
+                }
+              </p>
+            </section>
+
+            <section class="card side-card" aria-labelledby="h-glance">
+              <h2 id="h-glance" class="info__title">At a glance</h2>
+              <dl class="glance">
+                <div>
+                  <dt>Company code</dt>
+                  <dd>{{ c.code }}</dd>
+                </div>
+                <div>
+                  <dt>Industry</dt>
+                  <dd>{{ c.industry }}</dd>
+                </div>
+                <div>
+                  <dt>Founded</dt>
+                  <dd>{{ c.foundedDate | appDate }}</dd>
+                </div>
+                <div>
+                  <dt>City</dt>
+                  <dd>{{ c.city }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <button type="button" class="card link-card no-print" (click)="showBranches()">
+              <span class="link-card__icon" aria-hidden="true"><mat-icon>store</mat-icon></span>
+              <span class="link-card__text">
+                <strong
+                  >{{ branches().length }} branch{{ branches().length === 1 ? '' : 'es' }}</strong
+                >
+                <span class="muted small">{{ activeBranches() }} active · view all</span>
+              </span>
+              <mat-icon aria-hidden="true">chevron_right</mat-icon>
+            </button>
+
+            @if (missing().length > 0 && canEdit()) {
+              <div class="missing no-print" role="note">
+                <span class="missing__dot" aria-hidden="true"></span>
+                <p>
+                  <strong
+                    >{{ missing().length }} detail{{
+                      missing().length === 1 ? '' : 's'
+                    }}
+                    missing.</strong
+                  >
+                  Add {{ missingText() }} to complete this record.
+                  <a
+                    [routerLink]="['/organization/companies', c.id, 'edit']"
+                    [queryParams]="{ complete: 1 }"
+                    >Complete now</a
+                  >
+                </p>
+              </div>
+            }
+          </aside>
+        </div>
+      </ng-template>
+    </mat-tab>
+
+    <!-- ================= Branches ================= -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        Branches <span class="count" aria-label="branches">{{ branches().length }}</span>
+      </ng-template>
+      <ng-template matTabContent>
+        <section class="card list-card" aria-labelledby="h-branches">
+          <header class="list-card__head">
+            <div>
+              <h2 id="h-branches" class="info__title">Branches of {{ c.name }}</h2>
+              <p class="muted small">
+                {{ branches().length }} branch{{ branches().length === 1 ? '' : 'es' }} ·
+                {{ activeBranches() }} active
+              </p>
+            </div>
+            <div class="list-card__tools">
+              <app-search-field
+                label="Search branches"
+                placeholder="Search branches"
+                [value]="search()"
+                [debounceMs]="150"
+                (searchChange)="search.set($event)"
+              />
+              @if (canCreate()) {
+                <button mat-flat-button type="button" (click)="openBranchForm()">
+                  <mat-icon>add</mat-icon>Add branch
+                </button>
+              }
+            </div>
+          </header>
+
+          @if (branchesFailed()) {
+            <app-empty-state
+              icon="error"
+              title="Branches could not be loaded"
+              message="Check your connection and try again."
+            >
+              <button mat-flat-button type="button" (click)="branchData.reload()">Try again</button>
+            </app-empty-state>
+          } @else {
+            <app-data-table
+              [caption]="'Branches of ' + c.name"
+              [columns]="branchColumns()"
+              [rows]="visibleBranches()"
+              [total]="visibleBranches().length"
+              [pageSize]="visibleBranches().length || 10"
+              [showPaginator]="false"
+              [loading]="branchData.isLoading()"
+              [actions]="branchActions()"
+              [rowLabel]="branchLabel"
+              [clickableRows]="true"
+              [emptyTitle]="search() ? 'No branches match “' + search() + '”' : 'No branches yet'"
+              [emptyMessage]="
+                search()
+                  ? 'Try a different code, name or city.'
+                  : 'Add the first branch of this company.'
+              "
+              [emptyIcon]="search() ? 'search_off' : 'store'"
+              (action)="onBranchAction($event)"
+              (rowClick)="onBranchClick($event)"
+            />
+          }
+        </section>
+      </ng-template>
+    </mat-tab>
+  </mat-tab-group>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading company" />
+}

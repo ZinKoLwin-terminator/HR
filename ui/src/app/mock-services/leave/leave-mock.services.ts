@@ -4,6 +4,7 @@ import { APP_CONFIG } from '../../core/configuration/app-config';
 import { PagedResult } from '../../core/models/common.models';
 import { CURRENT_EMPLOYMENT_STATUSES, Employee, fullName } from '../../core/models/employee.models';
 import {
+  DatedLeaveApplication,
   EmployeeLeaveBalances,
   LeaveApplication,
   LeaveBalance,
@@ -12,7 +13,9 @@ import {
   LeaveCalendarMonth,
   LeaveCalendarQuery,
   LeavePolicy,
+  LeavePolicyUsage,
   LeaveType,
+  hasDates,
 } from '../../core/models/leave.models';
 import { CurrentUserService } from '../../core/services/current-user.service';
 import {
@@ -23,7 +26,14 @@ import {
   LeavePolicyDataService,
   LeaveTypeDataService,
 } from '../../core/services/data/leave-data.services';
-import { computeLeaveBalances, resolveEntitlement } from '../../core/utilities/leave-balance';
+import { holidayAppliesTo, holidayDatesFor } from '../../core/utilities/holiday-scope';
+import {
+  balanceAsOf as balanceAsOfDate,
+  computeLeaveBalances,
+  matchLeavePolicy,
+  monthsBetween,
+  resolveEntitlement,
+} from '../../core/utilities/leave-balance';
 import { MOCK_LEAVE_APPLICATIONS } from '../../mock-data/leave/leave-applications.mock';
 import { MOCK_LEAVE_POLICIES } from '../../mock-data/leave/leave-policies.mock';
 import { MOCK_LEAVE_TYPES } from '../../mock-data/leave/leave-types.mock';
@@ -51,8 +61,7 @@ const DAY_STATUSES_TO_REPLACE = new Set(['Present', 'Late', 'Absent', 'Half Day'
 
 /** Entitlements are measured as of today for the current year and as of 31 December otherwise. */
 function balanceAsOf(year: number): string {
-  const today = todayIso();
-  return year === Number(today.slice(0, 4)) ? today : `${year}-12-31`;
+  return balanceAsOfDate(year, todayIso());
 }
 
 @Injectable({ providedIn: 'root' })
@@ -112,8 +121,39 @@ export class LeavePolicyMockService
   protected readonly activityCategory = 'leave';
   protected override readonly searchFields = ['name'] as const;
 
+  private readonly injector = inject(Injector);
+
   constructor() {
     super(MOCK_LEAVE_POLICIES, 'leave_policies');
+  }
+
+  /** Same rule as the API: current employees, the deciding policy today, gender-limited types. */
+  usage(): Observable<LeavePolicyUsage[]> {
+    return mockResponse(() => {
+      const policies = this.store();
+      const types = new Map(
+        this.injector
+          .get(LeaveTypeMockService)
+          .records()
+          .map((t) => [t.id, t]),
+      );
+      const typeIds = [...new Set(policies.map((p) => p.leaveTypeId))];
+      const counts = new Map(policies.map((p) => [p.id, 0]));
+      const asOf = todayIso();
+      for (const e of this.injector.get(EmployeeMockService).records()) {
+        if (!CURRENT_EMPLOYMENT_STATUSES.includes(e.employmentStatus)) continue;
+        const service = monthsBetween(e.joiningDate, asOf);
+        for (const typeId of typeIds) {
+          const gender = types.get(typeId)?.eligibleGender;
+          if (gender && gender !== e.gender) continue;
+          const match = matchLeavePolicy(typeId, policies, e, service);
+          if (match.kind === 'policy') {
+            counts.set(match.policy.id, (counts.get(match.policy.id) ?? 0) + 1);
+          }
+        }
+      }
+      return [...counts].map(([leavePolicyId, employees]) => ({ leavePolicyId, employees }));
+    }, this.latency);
   }
 
   protected override describe(entity: LeavePolicy): string {
@@ -175,23 +215,32 @@ export class LeaveApplicationMockService
     const { dateFrom, dateTo, ...equality } = filters;
     return (
       matchesEqualityFilters(item, equality) &&
-      (!dateFrom || item.endDate >= String(dateFrom)) &&
-      (!dateTo || item.startDate <= String(dateTo))
+      (!dateFrom || (item.endDate !== null && item.endDate >= String(dateFrom))) &&
+      (!dateTo || (item.startDate !== null && item.startDate <= String(dateTo)))
     );
   }
 
-  /** Working days between two dates, excluding weekends and holidays. */
-  workingDays(startDate: string, endDate: string): number {
-    const holidaySet = new Set(this.holidays.records().map((h) => h.date));
-    return countWorkingDays(startDate, endDate, this.weekendDays, holidaySet);
+  /**
+   * Working days between two dates, excluding weekends and the holidays that apply to the
+   * employee's company (holidays for every company plus that company's own).
+   */
+  workingDays(startDate: string, endDate: string, employeeId: number): number {
+    const companyId = this.employees.findById(employeeId)?.companyId ?? null;
+    const holidays = holidayDatesFor(this.holidays.records(), companyId);
+    return countWorkingDays(startDate, endDate, this.weekendDays, holidays);
   }
 
   protected override prepare(candidate: LeaveApplication, isNew: boolean): void {
-    if (candidate.endDate && candidate.startDate) {
-      candidate.days = candidate.halfDay
+    // A draft may be saved without its dates (both or neither) and without a reason (as in the API).
+    candidate.startDate ||= null;
+    candidate.endDate ||= null;
+    candidate.reason = candidate.reason?.trim() || null;
+    candidate.halfDayPeriod = candidate.halfDay ? (candidate.halfDayPeriod ?? null) : null;
+    candidate.days = !hasDates(candidate)
+      ? 0
+      : candidate.halfDay
         ? 0.5
-        : this.workingDays(candidate.startDate, candidate.endDate);
-    }
+        : this.workingDays(candidate.startDate, candidate.endDate, candidate.employeeId);
     candidate.documentName ||= null;
     if (isNew) {
       const next = this.store().reduce((m, a) => Math.max(m, a.id), 0) + 1;
@@ -225,14 +274,22 @@ export class LeaveApplicationMockService
         leaveTypeId: 'Not available for this employee.',
       });
     }
+    if ((candidate.startDate === null) !== (candidate.endDate === null)) {
+      this.validationError('Choose both the first and the last day, or neither.', {
+        [candidate.startDate === null ? 'startDate' : 'endDate']: 'Choose this day too.',
+      });
+    }
+    if (candidate.halfDay && (!hasDates(candidate) || candidate.startDate !== candidate.endDate)) {
+      this.validationError('A half day must start and end on the same date.', {
+        endDate: 'A half day covers a single date.',
+      });
+    }
+    if (!hasDates(candidate)) {
+      return; // a draft without dates: the date rules wait until it has them
+    }
     if (candidate.endDate < candidate.startDate) {
       this.validationError('End date must be on or after the start date.', {
         endDate: 'Must be on or after the start date.',
-      });
-    }
-    if (candidate.halfDay && candidate.startDate !== candidate.endDate) {
-      this.validationError('A half day must start and end on the same date.', {
-        endDate: 'A half day covers a single date.',
       });
     }
     if (candidate.days <= 0) {
@@ -257,12 +314,13 @@ export class LeaveApplicationMockService
   }
 
   /** Submitted and approved leave of the same employee must not overlap. */
-  private ensureNoOverlap(candidate: LeaveApplication): void {
+  private ensureNoOverlap(candidate: DatedLeaveApplication): void {
     const clash = this.store().find(
       (a) =>
         a.id !== candidate.id &&
         a.employeeId === candidate.employeeId &&
         (a.status === 'Submitted' || a.status === 'Approved') &&
+        hasDates(a) &&
         a.startDate <= candidate.endDate &&
         a.endDate >= candidate.startDate,
     );
@@ -306,8 +364,33 @@ export class LeaveApplicationMockService
       if (application.status !== 'Draft') {
         this.conflictError(`Only a draft can be submitted (this one is ${application.status}).`);
       }
+      // A draft saved without dates or a reason cannot be submitted yet (as in the API).
+      if (!hasDates(application)) {
+        this.validationError('Choose the dates before submitting.', {
+          startDate: 'Choose the first and last day.',
+        });
+      }
+      if (application.days <= 0) {
+        this.validationError('The selected dates contain no working days.', {
+          endDate: 'Choose dates that include a working day.',
+        });
+      }
+      if (!application.reason?.trim()) {
+        this.validationError('Reason is required.', { reason: 'Reason is required.' });
+      }
       const employee = this.employees.findById(application.employeeId)!;
       const type = this.types.findById(application.leaveTypeId)!;
+      if (application.startDate < employee.joiningDate) {
+        this.validationError('Leave cannot start before the joining date.', {
+          startDate: `Must be on or after ${employee.joiningDate}.`,
+        });
+      }
+      if (application.days > type.maxConsecutiveDays) {
+        this.validationError(
+          `${type.name} is limited to ${type.maxConsecutiveDays} consecutive days.`,
+          { endDate: `At most ${type.maxConsecutiveDays} days at a time.` },
+        );
+      }
       this.ensureNoOverlap(application);
       if (type.requiresDocument && !application.documentName) {
         this.validationError(
@@ -352,7 +435,8 @@ export class LeaveApplicationMockService
         status: decision,
         approverId: approver.employeeId,
         actionedOn: todayIso(),
-        approverRemarks: remarks.trim() || 'Approved.',
+        approverRemarks: remarks.trim() || null,
+        actionedByName: approver.displayName,
       });
       if (decision === 'Approved') {
         this.markAttendanceOnLeave(decided);
@@ -370,13 +454,18 @@ export class LeaveApplicationMockService
           `Only submitted or approved leave can be cancelled (this one is ${application.status}).`,
         );
       }
-      if (application.status === 'Approved' && application.startDate <= todayIso()) {
+      if (
+        application.status === 'Approved' &&
+        application.startDate !== null &&
+        application.startDate <= todayIso()
+      ) {
         this.conflictError('Leave that has already started cannot be cancelled.');
       }
       const cancelled = this.change(id, {
         status: 'Cancelled',
         actionedOn: todayIso(),
-        approverRemarks: remarks.trim() || 'Cancelled.',
+        approverRemarks: remarks.trim() || null,
+        actionedByName: this.user.current().displayName,
       });
       this.activity.record('leave', `${application.applicationNo} cancelled`);
       return cancelled;
@@ -386,6 +475,7 @@ export class LeaveApplicationMockService
   /** Approved leave replaces existing attendance records for the covered working days up to today. */
   private markAttendanceOnLeave(application: LeaveApplication): void {
     const today = todayIso();
+    if (!hasDates(application)) return;
     for (const record of this.attendance.records()) {
       if (
         record.employeeId === application.employeeId &&
@@ -485,6 +575,7 @@ export class LeaveCalendarMockService implements LeaveCalendarDataService {
   private readonly types = inject(LeaveTypeMockService);
   private readonly applications = inject(LeaveApplicationMockService);
   private readonly holidays = inject(HolidayMockService);
+  private readonly departments = inject(DepartmentMockService);
 
   getMonth(query: LeaveCalendarQuery): Observable<LeaveCalendarMonth> {
     return mockResponse(() => {
@@ -493,12 +584,23 @@ export class LeaveCalendarMockService implements LeaveCalendarDataService {
       // Whole Monday → Sunday weeks around the month.
       const gridStart = addDays(first, -((dayOfWeek(first) + 6) % 7));
       const gridEnd = addDays(last, (7 - dayOfWeek(last)) % 7);
-      const holidayByDate = new Map(this.holidays.records().map((h) => [h.date, h.name]));
+      // With a department chosen, only the holidays of its company; otherwise every company's
+      // (a date may hold one holiday per company: their names are joined).
+      const companyId =
+        query.departmentId === null
+          ? undefined
+          : (this.departments.findById(query.departmentId)?.companyId ?? null);
+      const holidayByDate = new Map<string, string[]>();
+      for (const h of this.holidays.records()) {
+        if (companyId !== undefined && !holidayAppliesTo(h, companyId)) continue;
+        holidayByDate.set(h.date, [...(holidayByDate.get(h.date) ?? []), h.name]);
+      }
       const employeeById = new Map(this.employees.records().map((e) => [e.id, e]));
       const typeById = new Map(this.types.records().map((t) => [t.id, t]));
 
       const relevant = this.applications
         .records()
+        .filter(hasDates)
         .filter(
           (a) =>
             (a.status === 'Approved' || (query.includePending && a.status === 'Submitted')) &&
@@ -515,7 +617,7 @@ export class LeaveCalendarMockService implements LeaveCalendarDataService {
           date,
           inMonth: date >= first && date <= last,
           isWeekend: this.weekendDays.includes(dayOfWeek(date)),
-          holiday: holidayByDate.get(date) ?? null,
+          holiday: holidayByDate.get(date)?.join(', ') ?? null,
           entries: relevant
             .filter((a) => date >= a.startDate && date <= a.endDate)
             .map((a) => ({
@@ -529,11 +631,19 @@ export class LeaveCalendarMockService implements LeaveCalendarDataService {
               color: typeById.get(a.leaveTypeId)?.color ?? '#6b7280',
               status: a.status as 'Approved' | 'Submitted',
               halfDay: a.halfDay,
+              startDate: a.startDate,
+              endDate: a.endDate,
+              halfDayPeriod: a.halfDay ? a.halfDayPeriod : null,
+              departmentName: this.departmentName(employeeById.get(a.employeeId)?.departmentId),
             }))
             .sort((x, y) => x.employeeName.localeCompare(y.employeeName)),
         });
       }
       return { month: query.month, days };
     }, this.latency);
+  }
+
+  private departmentName(id: number | undefined): string | null {
+    return id === undefined ? null : (this.departments.findById(id)?.name ?? null);
   }
 }

@@ -13,8 +13,8 @@ html {
         tertiary: mat.$violet-palette,
       ),
       typography: (
-        plain-family: '"Plus Jakarta Sans", "Noto Sans Myanmar", "Segoe UI", Roboto, sans-serif',
-        brand-family: '"Plus Jakarta Sans", "Noto Sans Myanmar", "Segoe UI", Roboto, sans-serif',
+        plain-family: 'Inter, "Noto Sans Myanmar", system-ui, "Segoe UI", Roboto, sans-serif',
+        brand-family: 'Inter, "Noto Sans Myanmar", system-ui, "Segoe UI", Roboto, sans-serif',
       ),
       density: 0,
     )
@@ -116,6 +116,11 @@ html {
 
     .mdc-floating-label--float-above {
       font-size: 12px !important;
+    }
+
+    // The * after the label of a required field is red, so required fields stand out.
+    .mat-mdc-form-field-required-marker {
+      color: var(--mat-sys-error);
     }
 
     .mat-mdc-select,
@@ -960,6 +965,12 @@ a {
   margin: 15mm 12mm;
 }
 
+// Payslips print without browser headers and footers (see payslip-sheet.component.scss).
+@page payslip {
+  size: A4;
+  margin: 0;
+}
+
 @media print {
   .print-only {
     display: block !important;
@@ -1170,4 +1181,14 @@ a {
   box-shadow:
     0 24px 48px -12px light-dark(rgb(15 23 42 / 28%), rgb(0 0 0 / 65%)),
     0 4px 12px light-dark(rgb(15 23 42 / 8%), rgb(0 0 0 / 40%)) !important;
+}
+
+// Side sheet: a dialog docked to the right edge (e.g. the payslip preview in payroll review).
+.app-side-sheet .mat-mdc-dialog-surface {
+  border-radius: 0;
+}
+
+.app-side-sheet .mat-mdc-dialog-container .mat-mdc-dialog-surface {
+  display: flex;
+  flex-direction: column;
 }

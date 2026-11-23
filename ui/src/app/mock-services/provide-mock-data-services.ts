@@ -16,6 +16,7 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
   WorkScheduleDataService,
@@ -76,6 +77,7 @@ import {
   SalaryAssignmentDataService,
   SalaryComponentDataService,
   SalaryStructureDataService,
+  SalaryStructureSummaryDataService,
 } from '../core/services/data/payroll-data.services';
 import {
   ApplicationDataService,
@@ -120,6 +122,7 @@ import {
   ShiftMockService,
 } from './attendance/attendance-mock.services';
 import { ShiftLookupMockService } from './attendance/shift-lookup-mock.service';
+import { ShiftAssignmentMockService } from './attendance/shift-assignment-mock.service';
 import {
   AttendanceAdjustmentMockService,
   OvertimeMockService,
@@ -173,6 +176,7 @@ import {
   SalaryAssignmentMockService,
   SalaryComponentMockService,
   SalaryStructureMockService,
+  SalaryStructureSummaryMockService,
 } from './payroll/payroll-setup-mock.services';
 
 export interface MockDataOptions {
@@ -216,6 +220,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(EmployeeSalaryDataService, EmployeeSalaryMockService),
     bind(ShiftDataService, ShiftMockService),
     bind(ShiftLookupDataService, ShiftLookupMockService),
+    bind(ShiftAssignmentDataService, ShiftAssignmentMockService),
     bind(HolidayDataService, HolidayMockService),
     bind(AttendanceRecordDataService, AttendanceRecordMockService),
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentMockService),
@@ -281,6 +286,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),
     bind(SalaryStructureDataService, SalaryStructureMockService),
+    bind(SalaryStructureSummaryDataService, SalaryStructureSummaryMockService),
     bind(SalaryAssignmentDataService, SalaryAssignmentMockService),
     bind(JobOpeningDataService, JobOpeningMockService),
     bind(CandidateDataService, CandidateMockService),

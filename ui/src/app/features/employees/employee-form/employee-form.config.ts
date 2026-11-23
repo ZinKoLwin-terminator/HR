@@ -50,7 +50,14 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
       fields: [
         { key: 'firstName', label: 'First name', type: 'text', required: true, maxLength: 60 },
         { key: 'lastName', label: 'Last name', type: 'text', required: true, maxLength: 60 },
-        { key: 'gender', label: 'Gender', type: 'select', required: true, options: () => GENDERS },
+        {
+          key: 'gender',
+          label: 'Gender',
+          type: 'select',
+          display: 'segmented',
+          required: true,
+          options: () => GENDERS,
+        },
         {
           key: 'dateOfBirth',
           label: 'Date of birth',
@@ -74,6 +81,8 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'text',
           required: true,
           maxLength: 40,
+          placeholder: 'e.g. 12/KaMaYa(N)123456',
+          hint: 'NRC number, or passport number for foreign nationals',
           fullWidth: true,
         },
       ],
@@ -84,22 +93,36 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
       description: 'How to reach the employee.',
       icon: 'contact_mail',
       fields: [
-        { key: 'workEmail', label: 'Work email', type: 'email', required: true, maxLength: 120 },
-        { key: 'personalEmail', label: 'Personal email', type: 'email', maxLength: 120 },
+        {
+          key: 'workEmail',
+          label: 'Work email',
+          type: 'email',
+          required: true,
+          maxLength: 120,
+          placeholder: 'name@company.com',
+        },
+        {
+          key: 'personalEmail',
+          label: 'Personal email',
+          type: 'email',
+          maxLength: 120,
+          placeholder: 'name@gmail.com',
+        },
         {
           key: 'phone',
           label: 'Mobile phone',
           type: 'tel',
           required: true,
+          placeholder: '+95 9 …',
           hint: 'e.g. +95 9 123 456 789',
         },
-        { key: 'alternatePhone', label: 'Alternate phone', type: 'tel' },
+        { key: 'alternatePhone', label: 'Alternate phone', type: 'tel', placeholder: '+95 9 …' },
       ],
     },
     {
       id: 'address',
-      title: 'Address information',
-      description: 'Current residential address.',
+      title: 'Address',
+      description: 'Where the employee lives now.',
       icon: 'home',
       fields: [
         {
@@ -108,6 +131,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'text',
           required: true,
           maxLength: 120,
+          placeholder: 'House no., street',
           fullWidth: true,
         },
         {
@@ -115,6 +139,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           label: 'Address line 2',
           type: 'text',
           maxLength: 120,
+          placeholder: 'Ward, township',
           fullWidth: true,
         },
         { key: 'city', label: 'City', type: 'text', required: true, maxLength: 60 },
@@ -126,12 +151,12 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
     {
       id: 'emergency',
       title: 'Emergency contact',
-      description: 'Who to contact in an emergency.',
+      description: 'Who to call if something happens at work.',
       icon: 'emergency',
       fields: [
         {
           key: 'emergencyName',
-          label: 'Contact name',
+          label: 'Full name',
           type: 'text',
           required: true,
           maxLength: 80,
@@ -143,13 +168,19 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           required: true,
           options: () => RELATIONSHIPS,
         },
-        { key: 'emergencyPhone', label: 'Contact phone', type: 'tel', required: true },
+        {
+          key: 'emergencyPhone',
+          label: 'Phone',
+          type: 'tel',
+          required: true,
+          placeholder: '+95 9 …',
+        },
       ],
     },
     {
       id: 'employment',
-      title: 'Employment information',
-      description: 'Contract type, status and key dates.',
+      title: 'Employment',
+      description: 'Contract type, status, start date and probation.',
       icon: 'work_history',
       fields: [
         {
@@ -162,10 +193,13 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           lockedOnEdit: true,
           hint: 'Suggested automatically',
         },
+        { key: 'joiningDate', label: 'Joining date', type: 'date', required: true },
         {
           key: 'employmentType',
           label: 'Employment type',
           type: 'select',
+          display: 'segmented',
+          fullWidth: true,
           required: true,
           options: () => toOptions(EMPLOYMENT_TYPES),
         },
@@ -176,7 +210,6 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           required: true,
           options: () => toOptions(EMPLOYMENT_STATUSES),
         },
-        { key: 'joiningDate', label: 'Joining date', type: 'date', required: true },
         { key: 'probationEndDate', label: 'Probation end date', type: 'date' },
         {
           key: 'exitDate',
@@ -184,12 +217,23 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'date',
           hint: 'Required for resigned or terminated employees',
         },
+        {
+          key: 'shiftId',
+          label: 'Work shift',
+          type: 'select',
+          nullable: true,
+          options: () =>
+            options(
+              l.shifts.filter((s) => s.status === 'Active'),
+              (s) => `${s.name} (${s.startTime}–${s.endTime})`,
+            ),
+        },
       ],
     },
     {
       id: 'organization',
       title: 'Organization assignment',
-      description: 'Where the employee sits in the organization.',
+      description: 'Where the employee sits in the company.',
       icon: 'corporate_fare',
       fields: [
         {
@@ -205,6 +249,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'select',
           required: true,
           dependsOn: 'companyId',
+          emptyPlaceholder: 'Choose a company first',
           options: (v) =>
             options(
               org.branches.filter((b) => b.companyId === v['companyId']),
@@ -217,6 +262,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'select',
           required: true,
           dependsOn: 'branchId',
+          emptyPlaceholder: 'Choose a branch first',
           options: (v) =>
             options(
               org.departments.filter((d) => d.branchId === v['branchId']),
@@ -229,6 +275,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'select',
           nullable: true,
           dependsOn: 'departmentId',
+          emptyPlaceholder: 'Choose a department first',
           options: (v) =>
             options(
               org.sections.filter((s) => s.departmentId === v['departmentId']),
@@ -241,6 +288,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'select',
           required: true,
           dependsOn: 'departmentId',
+          emptyPlaceholder: 'Choose a department first',
           options: (v) =>
             options(
               org.positions.filter((p) => p.departmentId === v['departmentId']),
@@ -257,31 +305,27 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
         },
         {
           key: 'managerId',
-          label: 'Reporting manager',
+          label: 'Reports to',
           type: 'select',
           nullable: true,
           options: (_v, { id }) => employeeOptions(people.filter((e) => e.id !== id)),
-        },
-        {
-          key: 'shiftId',
-          label: 'Work shift',
-          type: 'select',
-          nullable: true,
-          options: () =>
-            options(
-              l.shifts.filter((s) => s.status === 'Active'),
-              (s) => `${s.name} (${s.startTime}–${s.endTime})`,
-            ),
         },
       ],
     },
     {
       id: 'bank',
-      title: 'Bank information',
-      description: 'Where salary is paid (sample data only).',
+      title: 'Bank account',
+      description: 'Used to pay salary (sample data only).',
       icon: 'account_balance',
       fields: [
-        { key: 'bankName', label: 'Bank name', type: 'text', required: true, maxLength: 60 },
+        {
+          key: 'bankName',
+          label: 'Bank name',
+          type: 'text',
+          required: true,
+          maxLength: 60,
+          placeholder: 'e.g. KBZ Bank',
+        },
         { key: 'bankBranchName', label: 'Bank branch', type: 'text', maxLength: 60 },
         {
           key: 'bankAccountName',
@@ -289,6 +333,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'text',
           required: true,
           maxLength: 80,
+          placeholder: 'As shown on the bank book',
         },
         {
           key: 'bankAccountNumber',
@@ -298,6 +343,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           pattern: 'digits',
           minLength: 8,
           maxLength: 20,
+          placeholder: '000000000000',
           hint: 'Digits only, 8–20 characters',
         },
       ],

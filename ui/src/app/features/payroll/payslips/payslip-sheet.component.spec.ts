@@ -46,8 +46,9 @@ describe('PayslipSheetComponent (printed payslip)', () => {
       'Finance',
       'Transport',
       'Income tax',
-      'Gross salary',
-      'Net salary',
+      'Gross pay',
+      'Net pay',
+      'Total deductions',
       'demonstration',
     ]) {
       expect(text).toContain(expected);
@@ -59,6 +60,24 @@ describe('PayslipSheetComponent (printed payslip)', () => {
     expect(text).toContain('Example Bank •••• 4821');
     // No run of digits long enough to be an account number appears anywhere on the sheet.
     expect(text).not.toMatch(/\d{8,}/);
+  });
+
+  it('shows whole amounts and net pay in words when nothing has a fraction', () => {
+    const text = render(payslip).textContent ?? '';
+    expect(text).toContain('One thousand fifty');
+    expect(text).not.toMatch(/1,050\.00/);
+  });
+
+  it('shows two decimals on every amount when any line has a fraction, so lines add up', () => {
+    const text =
+      render({
+        ...payslip,
+        deductions: [{ code: 'TAX', name: 'Income tax', basis: 'Sample rate', amount: 50.29 }],
+        totalDeductions: 50.29,
+        netSalary: 1049.71,
+      }).textContent ?? '';
+    expect(text).toMatch(/1,049\.71/);
+    expect(text).toMatch(/1,100\.00/);
   });
 
   it('is labelled for assistive technology and carries a print date', () => {

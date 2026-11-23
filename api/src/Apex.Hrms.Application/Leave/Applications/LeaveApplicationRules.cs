@@ -45,7 +45,15 @@ internal sealed class LeaveApplicationRules(
         }
 
         var violations = new Violations();
-        if (details.StartDate < employee.JoiningDate)
+        if (!details.HasDates)
+        {
+            // A draft without dates: the date rules wait until it has them (or is submitted).
+            return violations.ToResult();
+        }
+
+        var start = details.StartDate!.Value;
+        var end = details.EndDate!.Value;
+        if (start < employee.JoiningDate)
         {
             violations.Add(
                 "startDate",
@@ -61,7 +69,7 @@ internal sealed class LeaveApplicationRules(
                 $"{type.Name} is limited to {type.MaxConsecutiveDays} consecutive days.");
         }
 
-        var clash = await FindOverlapAsync(details.EmployeeId, details.StartDate, details.EndDate, excludedId, cancellationToken);
+        var clash = await FindOverlapAsync(details.EmployeeId, start, end, excludedId, cancellationToken);
         if (clash is not null)
         {
             violations.Add("startDate", $"Overlaps {clash.ApplicationNo}.", OverlapMessage(clash));
@@ -70,9 +78,21 @@ internal sealed class LeaveApplicationRules(
         return violations.ToResult();
     }
 
-    /// <summary>The rules checked when a draft is submitted. The status rule has been checked by the caller.</summary>
+    /// <summary>
+    /// The rules checked when a draft is submitted. The status rule has been checked by the caller. A draft saved without
+    /// dates or a reason is refused here; its days were worked out when the dates were saved, so the consecutive-day
+    /// limit and the joining date are checked again too.
+    /// </summary>
     public async Task<Result> CheckSubmitAsync(LeaveApplication application, CancellationToken cancellationToken)
     {
+        var complete = application.EnsureComplete();
+        if (complete.IsFailure)
+        {
+            return complete;
+        }
+
+        var start = application.StartDate!.Value;
+        var end = application.EndDate!.Value;
         var employee = await employees.FindAsync(application.EmployeeId, cancellationToken);
         var type = await types.FindAsync(application.LeaveTypeId, cancellationToken);
         if (employee is null || type is null)
@@ -80,8 +100,21 @@ internal sealed class LeaveApplicationRules(
             return Result.Failure(AppError.Conflict("The employee or the leave type of this application no longer exists."));
         }
 
-        var clash = await FindOverlapAsync(
-            application.EmployeeId, application.StartDate, application.EndDate, application.Id, cancellationToken);
+        if (start < employee.JoiningDate)
+        {
+            return Result.Failure(AppError.Validation(
+                "Leave cannot start before the joining date.", "startDate", $"Must be on or after {Iso(employee.JoiningDate)}."));
+        }
+
+        if (application.Days > type.MaxConsecutiveDays)
+        {
+            return Result.Failure(AppError.Validation(
+                $"{type.Name} is limited to {type.MaxConsecutiveDays} consecutive days.",
+                "endDate",
+                $"At most {type.MaxConsecutiveDays} days at a time."));
+        }
+
+        var clash = await FindOverlapAsync(application.EmployeeId, start, end, application.Id, cancellationToken);
         if (clash is not null)
         {
             return Result.Failure(AppError.Validation(OverlapMessage(clash), "startDate", $"Overlaps {clash.ApplicationNo}."));
@@ -96,7 +129,7 @@ internal sealed class LeaveApplicationRules(
         }
 
         // The balance of the year the leave starts in; the application is a draft, so it is not counted yet.
-        var lines = await balances.ForEmployeeAsync(employee, application.StartDate.Year, cancellationToken);
+        var lines = await balances.ForEmployeeAsync(employee, start.Year, cancellationToken);
         var available = lines.FirstOrDefault(line => line.LeaveTypeId == type.Id)?.Available ?? 0;
         return application.Days > available
             ? Result.Failure(AppError.Conflict(
@@ -125,7 +158,7 @@ internal sealed class LeaveApplicationRules(
     private static string OverlapMessage(LeaveApplication clash) =>
         $"These dates overlap {clash.ApplicationNo} ({Iso(clash.StartDate)} – {Iso(clash.EndDate)}).";
 
-    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
 
     /// <summary>2 and 2.0 are shown as "2"; 0.5 as "0.5".</summary>
     private static string Days(decimal days) => days.ToString("0.#", CultureInfo.InvariantCulture);

@@ -59,10 +59,20 @@ internal sealed class PayrollProcessor(
         var start = run.StartDate;
         var end = run.EndDate;
 
-        var holidayDates = (await holidays.ListAsync(holiday => holiday.Date >= start && holiday.Date <= end, cancellationToken))
-            .Select(holiday => holiday.Date)
-            .ToHashSet();
-        var workingDays = WorkingDays.Count(start, end, week.WeekendDays, holidayDates);
+        // Holidays are loaded once; each employee's working days leave out only those that apply to their company.
+        var periodHolidays = await holidays.ListAsync(holiday => holiday.Date >= start && holiday.Date <= end, cancellationToken);
+        var calendarByCompany = new Dictionary<int, (HashSet<DateOnly> HolidayDates, int WorkingDays)>();
+        (HashSet<DateOnly> HolidayDates, int WorkingDays) CalendarOf(int companyId)
+        {
+            if (!calendarByCompany.TryGetValue(companyId, out var calendar))
+            {
+                var dates = periodHolidays.Where(holiday => holiday.AppliesToCompany(companyId)).Select(holiday => holiday.Date).ToHashSet();
+                calendar = (dates, WorkingDays.Count(start, end, week.WeekendDays, dates));
+                calendarByCompany[companyId] = calendar;
+            }
+
+            return calendar;
+        }
 
         var unpaidTypeIds = (await leaveTypes.ListAsync(type => !type.IsPaid, cancellationToken))
             .Select(type => type.Id)
@@ -93,8 +103,8 @@ internal sealed class PayrollProcessor(
             .ToDictionary(department => department.Id, department => department.Name);
         var positionTitles = (await positions.ListAsync(Predicates.Always<Position>(), cancellationToken))
             .ToDictionary(position => position.Id, position => position.Title);
-        var companyNames = (await companies.ListAsync(Predicates.Always<Company>(), cancellationToken))
-            .ToDictionary(company => company.Id, company => company.Name);
+        var companyById = (await companies.ListAsync(Predicates.Always<Company>(), cancellationToken))
+            .ToDictionary(company => company.Id);
 
         var payslips = new List<Payslip>();
         var warnings = new List<string>();
@@ -115,6 +125,7 @@ internal sealed class PayrollProcessor(
                 .Select(id => componentById.GetValueOrDefault(id))
                 .OfType<SalaryComponent>()
                 .ToList();
+            var (holidayDates, workingDays) = CalendarOf(employee.CompanyId);
             var adjustments = PayrollAdjustments.Collect(
                 employee.Id, start, end, unpaidLeave, unpaidTypeIds, approvedOvertime, holidayDates, week.WeekendDays);
             var pay = PayCalculator.Calculate(new PayInput(
@@ -146,9 +157,11 @@ internal sealed class PayrollProcessor(
                 employee.DepartmentId,
                 departmentNames.GetValueOrDefault(employee.DepartmentId, Unknown),
                 positionTitles.GetValueOrDefault(employee.PositionId, Unknown),
-                companyNames.GetValueOrDefault(employee.CompanyId, Unknown),
+                companyById.GetValueOrDefault(employee.CompanyId)?.Name ?? Unknown,
                 employee.BankAccount!.BankName,
-                masked.Value);
+                masked.Value,
+                AddressOf(companyById.GetValueOrDefault(employee.CompanyId)),
+                structure.Name);
             payslips.Add(Payslip.Create(run, snapshot, pay, workingDays, adjustments, today, nowUtc, actorUserId));
         }
 
@@ -165,4 +178,12 @@ internal sealed class PayrollProcessor(
             payslips.Sum(payslip => payslip.NetSalary));
         return Result.Success(new ProcessedPayroll(payslips, warnings, totals));
     }
+
+    /// <summary>"No. 12, Pyay Road, Yangon, Myanmar": the company's address, city and country, or null when the company is unknown.</summary>
+    private static string? AddressOf(Company? company) =>
+        company is null
+            ? null
+            : string.Join(", ", new[] { company.Address, company.City, company.Country }.Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part!.Trim())) is { Length: > 0 } text
+                ? text
+                : null;
 }

@@ -71,6 +71,19 @@ public enum HistoryEventType
     Exit,
 }
 
+/// <summary>What a shift assignment did to one employee.</summary>
+public enum ShiftAssignmentOutcome
+{
+    /// <summary>The shift applies from today (or a scheduled move elsewhere was cancelled).</summary>
+    Assigned,
+
+    /// <summary>The move is stored for a later date and applied when it is due.</summary>
+    Scheduled,
+
+    /// <summary>Nothing changed: already on the shift with nothing scheduled, or already scheduled for the same shift and date.</summary>
+    Skipped,
+}
+
 public static class GenderText
 {
     public static readonly TextMap<Gender> Map = new(new Dictionary<Gender, string>
@@ -205,4 +218,16 @@ public static class HistoryEventTypeText
     public static HistoryEventType Parse(string? text) => Map.Parse(text);
 
     public static bool TryParse(string? text, out HistoryEventType value) => Map.TryParse(text, out value);
+}
+
+public static class ShiftAssignmentOutcomeText
+{
+    public static readonly TextMap<ShiftAssignmentOutcome> Map = new(new Dictionary<ShiftAssignmentOutcome, string>
+    {
+        [ShiftAssignmentOutcome.Assigned] = "Assigned",
+        [ShiftAssignmentOutcome.Scheduled] = "Scheduled",
+        [ShiftAssignmentOutcome.Skipped] = "Skipped",
+    });
+
+    public static string ToText(ShiftAssignmentOutcome value) => Map.ToText(value);
 }
