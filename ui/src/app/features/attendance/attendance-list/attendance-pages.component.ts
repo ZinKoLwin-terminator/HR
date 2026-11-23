@@ -1,46 +1,39 @@
-import { Component } from '@angular/core';
-import { MatTabsModule } from '@angular/material/tabs';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { Component, computed, inject, input } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AttendanceListComponent } from './attendance-list.component';
 
+/** `/attendance/records`: every day record, by status. */
 @Component({
   selector: 'app-attendance-records-page',
   imports: [AttendanceListComponent],
-  template: `
-    <app-attendance-list
-      mode="all"
-      title="Attendance records"
-      description="Daily check-in and check-out records. Filter by employee, department, branch, date range or status."
-    />
-  `,
+  template: `<app-attendance-list mode="all" />`,
 })
 export class AttendanceRecordsPageComponent {}
 
+/**
+ * `/attendance/exceptions`: late arrivals, or early departures with `?view=early` (so each view
+ * can be linked to).
+ */
 @Component({
   selector: 'app-attendance-exceptions-page',
-  imports: [MatTabsModule, PageHeaderComponent, AttendanceListComponent],
-  template: `
-    <app-page-header
-      title="Late arrivals and early departures"
-      description="Employees who arrived after the grace period or left before the end of their shift."
-    />
-    <mat-tab-group animationDuration="0ms" mat-align-tabs="start" aria-label="Exception type">
-      <mat-tab label="Late arrivals">
-        <ng-template matTabContent>
-          <div class="tab"><app-attendance-list mode="late" /></div>
-        </ng-template>
-      </mat-tab>
-      <mat-tab label="Early departures">
-        <ng-template matTabContent>
-          <div class="tab"><app-attendance-list mode="early" /></div>
-        </ng-template>
-      </mat-tab>
-    </mat-tab-group>
-  `,
-  styles: `
-    .tab {
-      padding-top: 20px;
-    }
-  `,
+  imports: [AttendanceListComponent],
+  template: `<app-attendance-list [mode]="mode()" (modeChange)="setView($event)" />`,
 })
-export class AttendanceExceptionsPageComponent {}
+export class AttendanceExceptionsPageComponent {
+  /** `?view=` query parameter: `early`, else late arrivals. */
+  readonly view = input<string>();
+
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  protected readonly mode = computed(() => (this.view() === 'early' ? 'early' : 'late'));
+
+  protected setView(view: 'late' | 'early'): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: view === 'early' ? 'early' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+}

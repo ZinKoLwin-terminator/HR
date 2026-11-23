@@ -4,6 +4,7 @@ using Apex.Hrms.Application.Attendance.Records;
 using Apex.Hrms.Application.Attendance.Shifts;
 using Apex.Hrms.Application.Attendance.Views;
 using Apex.Hrms.Application.Employees;
+using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.Tests.Fakes;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
@@ -354,17 +355,28 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         var late = Assert.Single(overview.Late);
         Assert.Equal(ben.Id, late.EmployeeId);
         Assert.Equal("Checked in 09:40 · 40 min late", late.Detail);
+        Assert.Equal(At(9, 40), late.CheckIn);
+        Assert.Equal(40, late.LateMinutes);
+        Assert.Equal(At(9, 0), late.ShiftStart);
+        Assert.Equal(At(18, 0), late.ShiftEnd);
         var absent = Assert.Single(overview.Absent);
         Assert.Equal("No check-in recorded", absent.Detail);
-        // Fourteen working days up to the date; the days before today have nobody recorded, so all three were absent.
+        Assert.Null(absent.CheckIn);
+        Assert.Empty(overview.OnLeave);
+        // The fourteen calendar days up to the date; the working days before today have nobody recorded, so all three were
+        // absent, and the weekends have nobody scheduled.
         Assert.Equal(14, overview.Trend.Count);
         var trendDay = overview.Trend[^1];
         Assert.Equal(Monday, trendDay.Date);
+        Assert.Equal(3, trendDay.Scheduled);
         Assert.Equal(1, trendDay.Present);
         Assert.Equal(1, trendDay.Late);
         Assert.Equal(1, trendDay.Absent);
+        Assert.Equal(Monday.AddDays(-13), overview.Trend[0].Date);
         Assert.Equal(3, overview.Trend[0].Absent);
-        Assert.DoesNotContain(overview.Trend, day => day.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+        Assert.All(
+            overview.Trend.Where(day => day.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday),
+            day => Assert.Equal(0, day.Scheduled));
     }
 
     [Fact]
@@ -412,6 +424,10 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
 
         Assert.Equal(1, overview.Summary.OnLeave);
         Assert.Equal(0, overview.Summary.Absent);
+        var entry = Assert.Single(overview.OnLeave);
+        Assert.Equal(employee.Id, entry.EmployeeId);
+        Assert.Equal("Leave", entry.Kind);
+        Assert.Equal(type.Name, entry.Detail);
     }
 
     // ---- Schedule ----
@@ -431,14 +447,55 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         Assert.Equal(7, week.Days.Count);
         var row = Assert.Single(week.Rows);
         Assert.Equal(employee.Id, row.EmployeeId);
+        Assert.Equal(org.Department.Id, row.DepartmentId);
         Assert.Equal(org.Department.Name, row.Department);
-        Assert.Equal(shift.Name, row.ShiftName);
-        Assert.Equal(shift.Color, row.ShiftColor);
+        Assert.Equal(org.Branch.Id, row.BranchId);
+        Assert.Equal(org.Branch.Name, row.Branch);
+        Assert.Equal([shift.Id], row.ShiftIds);
         Assert.Equal(7, row.Cells.Count);
-        Assert.Equal(new ScheduleCellDto(Monday, "Shift", "09:00–18:00"), row.Cells[0]);
-        Assert.Equal(new ScheduleCellDto(Monday.AddDays(2), "Holiday", "Water Festival"), row.Cells[2]);
-        Assert.Equal(new ScheduleCellDto(Monday.AddDays(3), "Leave", "On leave"), row.Cells[3]);
-        Assert.Equal(new ScheduleCellDto(Monday.AddDays(5), "Off", "Off"), row.Cells[5]);
+        Assert.Equal(new ScheduleCellDto(Monday, "Shift", "09:00–18:00", shift.Id), row.Cells[0]);
+        Assert.Equal(new ScheduleCellDto(Monday.AddDays(2), "Holiday", "Water Festival", shift.Id), row.Cells[2]);
+        Assert.Equal(new ScheduleCellDto(Monday.AddDays(3), "Leave", type.Name, shift.Id), row.Cells[3]);
+        Assert.Equal(new ScheduleCellDto(Monday.AddDays(5), "Off", "Off", shift.Id), row.Cells[5]);
+        var legend = Assert.Single(week.Shifts);
+        Assert.Equal(new ScheduleShiftDto(shift.Id, shift.Code, shift.Name, "09:00", "18:00", shift.Color), legend);
+        Assert.Equal([new ScheduleHolidayDto(Monday.AddDays(2), "Water Festival", "Public")], week.Holidays);
+    }
+
+    [Fact]
+    public async Task The_schedule_follows_a_shift_change_during_the_week()
+    {
+        var (_, employee, day) = await SeedWorkerAsync();
+        var evening = await host.CreateShiftAsync(NewShift("EVE", "Evening Shift", At(14, 0), At(22, 0), workDays: [1, 2, 3, 4, 5, 6]));
+        ResultAssert.Succeeded(await host.Get<IShiftAssignmentHandler>().HandleAsync(
+            new ShiftAssignmentRequest([employee.Id], evening.Id, Monday.AddDays(2)), default));
+
+        var week = ResultAssert.Succeeded(await host.Get<IWorkScheduleHandler>().HandleAsync(new WorkScheduleRequest(Monday), default));
+
+        var row = Assert.Single(week.Rows);
+        Assert.Equal([day.Id, evening.Id], row.ShiftIds);
+        Assert.Equal(["09:00–18:00", "09:00–18:00", "14:00–22:00", "14:00–22:00", "14:00–22:00", "14:00–22:00", "Off"], row.Cells.Select(cell => cell.Label));
+        Assert.Equal(day.Id, row.Cells[1].ShiftId);
+        Assert.Equal(evening.Id, row.Cells[5].ShiftId);
+        Assert.Equal([day.Id, evening.Id], week.Shifts.Select(shift => shift.Id));
+    }
+
+    [Fact]
+    public async Task An_employee_without_a_shift_has_no_shift_days_but_keeps_holidays()
+    {
+        var org = await host.SeedOrgAsync();
+        await host.CreateShiftAsync();
+        var employee = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, email: "noshift@example.test") with { ShiftId = null });
+        await host.CreateHolidayAsync(Monday.AddDays(1));
+
+        var week = ResultAssert.Succeeded(await host.Get<IWorkScheduleHandler>().HandleAsync(new WorkScheduleRequest(Monday), default));
+
+        var row = Assert.Single(week.Rows, r => r.EmployeeId == employee.Id);
+        Assert.Empty(row.ShiftIds);
+        Assert.Equal(new ScheduleCellDto(Monday, "NoShift", "No shift"), row.Cells[0]);
+        Assert.Equal("Holiday", row.Cells[1].Kind);
+        Assert.Equal(6, row.Cells.Count(cell => cell.Kind == "NoShift"));
+        Assert.Empty(week.Shifts);
     }
 
     [Fact]
@@ -450,5 +507,7 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         Assert.Single(ResultAssert.Succeeded(await handler.HandleAsync(new WorkScheduleRequest(Monday, org.Department.Id, org.Branch.Id), default)).Rows);
         Assert.Empty(ResultAssert.Succeeded(await handler.HandleAsync(new WorkScheduleRequest(Monday, org.Department.Id + 100), default)).Rows);
         Assert.Empty(ResultAssert.Succeeded(await handler.HandleAsync(new WorkScheduleRequest(Monday, null, org.Branch.Id + 100), default)).Rows);
+        Assert.Single(ResultAssert.Succeeded(await handler.HandleAsync(new WorkScheduleRequest(Monday, CompanyId: org.Company.Id), default)).Rows);
+        Assert.Empty(ResultAssert.Succeeded(await handler.HandleAsync(new WorkScheduleRequest(Monday, CompanyId: org.Company.Id + 100), default)).Rows);
     }
 }

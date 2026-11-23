@@ -26,6 +26,7 @@ internal sealed class SalaryStructureMapping :
         entity.Description ?? string.Empty,
         entity.ComponentIds,
         entity.Status.ToString(),
+        DateTime.SpecifyKind(entity.ModifiedAtUtc, DateTimeKind.Utc),
         entity.RowVersion);
 
     public Result Validate(SalaryStructureDetails details, SalaryStructure? existing) => SalaryStructure.Validate(details);

@@ -21,6 +21,19 @@ internal static class MobileResults
 {
     public static IResult Ok(object data) => new EnvelopeResult(StatusCodes.Status200OK, new ApiEnvelope(true, null, data, null, null));
 
+    /// <summary>200 whose <c>data</c> the contract allows to be null (today's attendance before the first punch).</summary>
+    public static IResult OkOrNull(object? data) => new EnvelopeResult(StatusCodes.Status200OK, new ApiEnvelope(true, null, data, null, null));
+
+    public static IResult Created(object data) => new EnvelopeResult(StatusCodes.Status201Created, new ApiEnvelope(true, null, data, null, null));
+
+    /// <summary>A use case result as the envelope, with <paramref name="shape"/> applied to the value.</summary>
+    public static IResult ToEnvelope<T>(this Result<T> result, Func<T, object?> shape) where T : notnull =>
+        result.IsSuccess ? OkOrNull(shape(result.Value)) : Error(result.Error);
+
+    /// <summary>A use case result that creates something: 201 with the value, or the status of its error.</summary>
+    public static IResult ToCreated<T>(this Result<T> result) where T : notnull =>
+        result.IsSuccess ? Created(result.Value) : Error(result.Error);
+
     public static IResult NoContent() => Results.NoContent();
 
     /// <summary>The 401 of a signed-in endpoint whose token names no session.</summary>

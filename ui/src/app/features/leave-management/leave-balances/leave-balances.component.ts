@@ -1,294 +1,390 @@
-import { DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
-import { catchError, forkJoin, of } from 'rxjs';
+import { Router } from '@angular/router';
+import { catchError, filter, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
-import { PagedResult } from '../../../core/models/common.models';
-import { EmployeeLeaveBalances, LeaveType } from '../../../core/models/leave.models';
+import { Holiday } from '../../../core/models/attendance.models';
+import { Employee } from '../../../core/models/employee.models';
+import {
+  EmployeeLeaveBalances,
+  LeaveBalance,
+  LeavePolicy,
+  LeaveType,
+} from '../../../core/models/leave.models';
+import { AuthService } from '../../../core/services/auth.service';
+import { HolidayDataService } from '../../../core/services/data/attendance-data.services';
 import {
   LeaveBalanceDataService,
+  LeavePolicyDataService,
   LeaveTypeDataService,
 } from '../../../core/services/data/leave-data.services';
-import { errorMessage } from '../../../core/services/ui-notification.service';
-import { balanceYearOptions } from '../../../core/utilities/leave-balance';
-import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
+import { PermissionService } from '../../../core/services/permission.service';
 import {
-  TableAction,
-  TableActionEvent,
-  TableColumn,
-} from '../../../shared/components/data-table/data-table.models';
+  UiNotificationService,
+  errorMessage,
+} from '../../../core/services/ui-notification.service';
+import {
+  balanceAsOf,
+  balanceYearOptions,
+  matchLeavePolicy,
+  monthsBetween,
+} from '../../../core/utilities/leave-balance';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import {
-  FilterFieldComponent,
-  FilterPopupComponent,
-} from '../../../shared/components/filter-popup/filter-popup.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
-import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { SortState } from '../../../core/models/common.models';
-import { OrganizationLookupService, options } from '../../organization/organization-lookups';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { todayIso } from '../../../shared/utilities/date.util';
+import { readAllPages } from '../../../shared/utilities/paged-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { OrganizationLookupService, options } from '../../organization/organization-lookups';
+import {
+  LeaveApplicationFormData,
+  LeaveApplicationFormDialogComponent,
+  LeaveApplicationFormResult,
+} from '../leave-applications/leave-application-form-dialog.component';
+import {
+  LeaveBalanceDetailsData,
+  LeaveBalanceDetailsDialogComponent,
+  LeaveBalanceDetailsResult,
+} from './leave-balance-details-dialog.component';
+import {
+  BalanceView,
+  CellTone,
+  LOW_BALANCE_DAYS,
+  SUMMARY_CODES,
+  TypeUsage,
+  cellTone,
+  columnTypes,
+  days,
+  entitlementSource,
+  hasLowBalance,
+  hasPendingLeave,
+  shortTypeName,
+  typeUsage,
+  usageBar,
+} from './leave-balance-utils';
 
-type Row = EmployeeLeaveBalances & { id: number };
+/** Rows drawn at first; "Show more" adds the same again. */
+const PAGE = 50;
+/** Most employees read for a year (the API serves 200 per page). */
+const ROW_CAP = 5000;
 
-/** Every balance of one employee, with a usage bar per leave type. */
-@Component({
-  selector: 'app-leave-balance-dialog',
-  imports: [DecimalPipe, MatDialogModule, MatButtonModule, MatProgressBarModule],
-  template: `
-    <h2 mat-dialog-title>{{ data.row.employeeName }} · {{ data.year }}</h2>
-    <mat-dialog-content>
-      <p class="sub">{{ data.row.employeeCode }} · {{ data.row.departmentName }}</p>
-      <table class="simple-table">
-        <caption class="cdk-visually-hidden">
-          Leave balances
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Leave type</th>
-            <th scope="col" class="num">Entitled</th>
-            <th scope="col" class="num">Taken</th>
-            <th scope="col" class="num">Pending</th>
-            <th scope="col" class="num">Available</th>
-            <th scope="col" class="bar">Used</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (b of data.row.balances; track b.leaveTypeId) {
-            <tr>
-              <th scope="row">
-                <span class="dot" [style.background]="b.color" aria-hidden="true"></span
-                >{{ b.name }}
-              </th>
-              <td class="num">{{ b.entitled | number: '1.0-1' }}</td>
-              <td class="num">{{ b.taken | number: '1.0-1' }}</td>
-              <td class="num">{{ b.pending | number: '1.0-1' }}</td>
-              <td class="num strong">{{ b.available | number: '1.0-1' }}</td>
-              <td class="bar">
-                <mat-progress-bar
-                  mode="determinate"
-                  [value]="usage(b.taken + b.pending, b.entitled)"
-                  [attr.aria-label]="b.name + ' used'"
-                />
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      <p class="note">
-        Entitlements follow the leave policies for the employee's grade and employment type.
-        Approved leave counts as taken; submitted leave is held as pending. Leave counts in the year
-        it starts.
-      </p>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Close</button>
-    </mat-dialog-actions>
-  `,
-  styles: `
-    .sub {
-      margin: 0 0 12px;
-      color: var(--mat-sys-on-surface-variant);
-    }
-    .note {
-      margin: 12px 0 0;
-      font: var(--mat-sys-body-small);
-      color: var(--mat-sys-on-surface-variant);
-    }
-    .dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      margin-right: 8px;
-      border-radius: 50%;
-    }
-    .strong {
-      font-weight: 600;
-    }
-    .bar {
-      width: 130px;
-      min-width: 100px;
-    }
-  `,
-})
-export class LeaveBalanceDialogComponent {
-  protected readonly data = inject<{ row: EmployeeLeaveBalances; year: number }>(MAT_DIALOG_DATA);
-
-  protected usage(used: number, entitled: number): number {
-    return entitled ? Math.min(100, Math.round((used / entitled) * 100)) : 0;
-  }
+interface Cell {
+  balance: LeaveBalance;
+  tone: CellTone;
+  bar: { taken: number; pending: number };
 }
 
+interface Row {
+  data: EmployeeLeaveBalances;
+  /** One per column; null when the employee has no balance of that type. */
+  cells: (Cell | null)[];
+}
+
+/**
+ * Leave balances: company-wide use per leave type, then one row per employee with the days left
+ * of each leave type. A row opens every balance of the employee with where its days come from.
+ */
 @Component({
   selector: 'app-leave-balances',
   imports: [
-    ExcelActionsComponent,
-    FilterFieldComponent,
-    FilterPopupComponent,
     MatButtonModule,
-    MatFormFieldModule,
     MatIconModule,
-    MatSelectModule,
-    PageHeaderComponent,
-    SearchFieldComponent,
-    DataTableComponent,
+    MatProgressBarModule,
+    AvatarComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
+    ExcelActionsComponent,
+    PageHeaderComponent,
   ],
   templateUrl: './leave-balances.component.html',
+  styleUrl: './leave-balances.component.scss',
 })
 export class LeaveBalancesComponent {
   private readonly balancesApi = inject(LeaveBalanceDataService);
   private readonly typesApi = inject(LeaveTypeDataService);
+  private readonly policiesApi = inject(LeavePolicyDataService);
+  private readonly holidaysApi = inject(HolidayDataService);
   private readonly lookupService = inject(OrganizationLookupService);
+  private readonly permissions = inject(PermissionService);
+  private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
-  private readonly appConfig = inject(APP_CONFIG);
+  private readonly toast = inject(UiNotificationService);
+  private readonly router = inject(Router);
+  private readonly weekendDays = inject(APP_CONFIG).weekendDays;
 
-  protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
   protected readonly currentYear = new Date().getFullYear();
   protected readonly yearOptions = balanceYearOptions(this.currentYear);
+  protected readonly lowDays = LOW_BALANCE_DAYS;
+  protected readonly days = days;
 
   protected readonly year = signal(this.currentYear);
   protected readonly search = signal('');
   protected readonly departmentId = signal<number | null>(null);
-  protected readonly branchId = signal<number | null>(null);
-  protected readonly pageIndex = signal(0);
-  protected readonly pageSize = signal(this.appConfig.defaultPageSize);
-  protected readonly sort = signal<SortState>({ active: 'employeeCode', direction: 'asc' });
+  protected readonly view = signal<BalanceView>('all');
+  protected readonly limit = signal(PAGE);
 
-  private readonly lookups = rxResource({
-    stream: () =>
-      forkJoin({
-        org: this.lookupService.organization(),
-        types: this.typesApi.getAll().pipe(catchError(() => of([] as LeaveType[]))),
-      }),
-  });
-  protected readonly departmentOptions = computed(() =>
-    options(safeValue(this.lookups)?.org.departments ?? [], (d) => d.name),
-  );
-  protected readonly branchOptions = computed(() =>
-    options(safeValue(this.lookups)?.org.branches ?? [], (b) => b.name),
-  );
+  // UX only; the server enforces.
+  private readonly canApply = computed(() => this.permissions.can('leave:Create'));
 
-  protected readonly page = rxResource({
-    params: () => ({
-      year: this.year(),
-      search: this.search(),
-      departmentId: this.departmentId(),
-      branchId: this.branchId(),
-      pageIndex: this.pageIndex(),
-      pageSize: this.pageSize(),
-      sort: this.sort(),
-    }),
-    stream: ({ params }) => this.balancesApi.query(params),
+  protected readonly views: readonly { value: BalanceView; label: string }[] = [
+    { value: 'all', label: 'All employees' },
+    { value: 'low', label: 'Low balance' },
+    { value: 'pending', label: 'Has pending leave' },
+  ];
+
+  /** Every employee's balances for the year (the cards are company-wide; filters apply here). */
+  protected readonly balances = rxResource({
+    params: () => ({ year: this.year() }),
+    stream: ({ params }) =>
+      readAllPages(
+        (r) =>
+          this.balancesApi.query({
+            year: params.year,
+            search: '',
+            departmentId: null,
+            branchId: null,
+            pageIndex: r.pageIndex,
+            pageSize: r.pageSize,
+            sort: { active: 'employeeCode', direction: 'asc' },
+          }),
+        {},
+        ROW_CAP,
+      ),
   });
-  protected readonly result = linkedSignal<
-    PagedResult<EmployeeLeaveBalances> | undefined,
-    PagedResult<Row> | undefined
+  /** Keeps the previous year on screen while the next one loads. */
+  private readonly loaded = linkedSignal<
+    EmployeeLeaveBalances[] | undefined,
+    EmployeeLeaveBalances[] | undefined
   >({
-    source: () => safeValue(this.page),
-    computation: (value, previous) =>
-      value
-        ? { ...value, items: value.items.map((r) => ({ ...r, id: r.employeeId })) }
-        : previous?.value,
+    source: () => safeValue(this.balances)?.items,
+    computation: (value, previous) => value ?? previous?.value,
   });
-  /** Applied filters (year always has a value, so it is not counted). */
-  protected readonly filterCount = computed(
-    () => (this.departmentId() === null ? 0 : 1) + (this.branchId() === null ? 0 : 1),
+  protected readonly all = computed(() => this.loaded() ?? []);
+
+  // Lookups: each falls back to an empty list (a 403 included).
+  private readonly org = rxResource({ stream: () => this.lookupService.organization() });
+  private readonly people = rxResource({ stream: () => this.lookupService.people() });
+  private readonly typesRes = rxResource({
+    stream: () => this.typesApi.getAll().pipe(catchError(() => of([] as LeaveType[]))),
+  });
+  private readonly policiesRes = rxResource({
+    stream: () => this.policiesApi.getAll().pipe(catchError(() => of([] as LeavePolicy[]))),
+  });
+  private readonly holidaysRes = rxResource({
+    stream: () => this.holidaysApi.getAll().pipe(catchError(() => of([] as Holiday[]))),
+  });
+
+  private readonly types = computed(() => safeValue(this.typesRes) ?? []);
+  protected readonly departmentOptions = computed(() =>
+    options(safeValue(this.org)?.departments ?? [], (d) => d.name),
   );
+
+  /**
+   * The table's columns. From the leave types when they are readable, else from the balances
+   * themselves (types open to everyone appear in every row).
+   */
+  protected readonly columns = computed(() => {
+    const types = columnTypes(this.types());
+    if (types.length) {
+      return types.map((t) => ({ id: t.id, label: shortTypeName(t.name), color: t.color }));
+    }
+    const first = this.all()[0]?.balances ?? [];
+    return first
+      .filter((b) =>
+        this.all().every((r) => r.balances.some((x) => x.leaveTypeId === b.leaveTypeId)),
+      )
+      .map((b) => ({ id: b.leaveTypeId, label: shortTypeName(b.name), color: b.color }));
+  });
+
+  // ---- Cards ------------------------------------------------------------------------
+
+  protected readonly usage = computed(() =>
+    SUMMARY_CODES.map((code) => typeUsage(this.all(), code)).filter(
+      (u): u is TypeUsage => u !== null,
+    ),
+  );
+  protected readonly lowCount = computed(() => this.all().filter(hasLowBalance).length);
+  protected readonly lowPercent = computed(() =>
+    this.all().length ? Math.round((this.lowCount() / this.all().length) * 100) : 0,
+  );
+
+  // ---- List -------------------------------------------------------------------------
+
+  protected readonly filtered = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    const dept = this.departmentId();
+    const view = this.view();
+    return this.all().filter(
+      (r) =>
+        (dept === null || r.departmentId === dept) &&
+        (view === 'all' || (view === 'low' ? hasLowBalance(r) : hasPendingLeave(r))) &&
+        (!term ||
+          r.employeeName.toLowerCase().includes(term) ||
+          r.employeeCode.toLowerCase().includes(term)),
+    );
+  });
+
+  protected readonly rows = computed<Row[]>(() => {
+    const columns = this.columns();
+    return this.filtered()
+      .slice(0, this.limit())
+      .map((data) => ({
+        data,
+        cells: columns.map((c) => {
+          const balance = data.balances.find((b) => b.leaveTypeId === c.id);
+          return balance ? { balance, tone: cellTone(balance), bar: usageBar(balance) } : null;
+        }),
+      }));
+  });
 
   /** Filters of the Excel export (the year decides which balances are written). */
   protected readonly excelFilters = computed<Record<string, unknown>>(() => ({
     year: this.year(),
     ...(this.departmentId() === null ? {} : { departmentId: this.departmentId() }),
-    ...(this.branchId() === null ? {} : { branchId: this.branchId() }),
   }));
-
-  protected clearFilters(): void {
-    this.departmentId.set(null);
-    this.branchId.set(null);
-    this.pageIndex.set(0);
-  }
-
-  protected readonly errorText = computed(() =>
-    this.page.error() ? errorMessage(this.page.error()) : '',
-  );
-
-  /** One column per leave type available to everyone (gender-specific types appear in the details). */
-  protected readonly columns = computed<TableColumn<Row>[]>(() => {
-    const types = (safeValue(this.lookups)?.types ?? []).filter(
-      (t) => t.status === 'Active' && !t.eligibleGender,
-    );
-    return [
-      { key: 'employeeCode', header: 'Code', sortable: true, width: '100px' },
-      { key: 'employeeName', header: 'Employee', sortable: true },
-      { key: 'departmentName', header: 'Department', sortable: true, hideBelow: 'lg' },
-      ...types.map<TableColumn<Row>>((t, index) => ({
-        key: `type_${t.id}`,
-        header: t.name,
-        align: 'end',
-        nowrap: true,
-        hideBelow: index < 3 ? undefined : 'md',
-        value: (row) => {
-          const b = row.balances.find((x) => x.leaveTypeId === t.id);
-          return b ? `${b.available} / ${b.entitled}` : '—';
-        },
-      })),
-    ];
+  protected readonly excelSummary = computed(() => {
+    const dept = this.departmentOptions().find((o) => o.value === this.departmentId());
+    return [`Year: ${this.year()}`, ...(dept ? [`Department: ${dept.label}`] : [])];
   });
 
-  protected readonly actions: TableAction<Row>[] = [
-    { id: 'view', label: 'View all balances', icon: 'visibility' },
-  ];
-  protected readonly rowLabel = (r: Row) => r.employeeName;
+  protected readonly errorText = computed(() =>
+    this.balances.error() ? errorMessage(this.balances.error()) : '',
+  );
 
-  constructor() {
-    effect(() => {
-      const value = safeValue(this.page);
-      if (value && value.pageIndex !== this.pageIndex()) {
-        this.pageIndex.set(value.pageIndex);
-      }
-    });
+  // ---- Template helpers -------------------------------------------------------------
+
+  protected setYear(value: string): void {
+    this.year.set(Number(value) || this.currentYear);
+    this.limit.set(PAGE);
   }
 
-  protected setSearch(term: string): void {
-    this.search.set(term);
-    this.pageIndex.set(0);
+  protected setDepartment(value: string): void {
+    this.departmentId.set(value ? Number(value) : null);
+    this.limit.set(PAGE);
   }
 
-  protected setFilter(kind: 'department' | 'branch' | 'year', value: number | null): void {
-    if (kind === 'department') this.departmentId.set(value);
-    else if (kind === 'branch') this.branchId.set(value);
-    else this.year.set(value ?? this.currentYear);
-    this.pageIndex.set(0);
+  protected setView(view: BalanceView): void {
+    this.view.set(view);
+    this.limit.set(PAGE);
   }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.limit.set(PAGE);
+  }
+
+  protected showMore(): void {
+    this.limit.update((n) => n + PAGE);
+  }
+
+  /** Screen-reader text of a cell: "Annual: 15 of 22 days left, 3 waiting for approval". */
+  protected cellLabel(column: { label: string }, b: LeaveBalance): string {
+    const pending = b.pending > 0 ? `, ${days(b.pending)} waiting for approval` : '';
+    return `${column.label}: ${days(b.available)} of ${days(b.entitled)} days left${pending}`;
+  }
+
+  // ---- Details ----------------------------------------------------------------------
 
   protected openDetails(row: Row): void {
-    this.dialog.open(LeaveBalanceDialogComponent, {
-      data: { row, year: this.year() },
-      width: '720px',
-      maxWidth: '96vw',
-    });
+    const data = row.data;
+    const year = this.year();
+    const record = (safeValue(this.people)?.employeeRecords ?? []).find(
+      (e) => e.id === data.employeeId,
+    );
+    const grade = record
+      ? (safeValue(this.org)?.jobGrades.find((g) => g.id === record.jobGradeId) ?? null)
+      : null;
+    const details: LeaveBalanceDetailsData = {
+      row: data,
+      year,
+      types: this.types(),
+      grade,
+      employmentType: record?.employmentType ?? null,
+      sources: this.sources(data, record, year),
+      canApply: this.canApply(),
+    };
+    this.dialog
+      .open<LeaveBalanceDetailsDialogComponent, LeaveBalanceDetailsData, LeaveBalanceDetailsResult>(
+        LeaveBalanceDetailsDialogComponent,
+        {
+          data: details,
+          width: '720px',
+          maxWidth: '96vw',
+          autoFocus: 'dialog',
+        },
+      )
+      .afterClosed()
+      .subscribe((result) => {
+        if (result === 'applications') {
+          void this.router.navigate(['/leave/applications'], {
+            queryParams: { q: data.employeeCode },
+          });
+        }
+        if (result === 'apply') this.apply(data.employeeId);
+      });
   }
 
-  protected onAction(event: TableActionEvent<Row>): void {
-    this.openDetails(event.row);
+  /** Where each entitlement comes from, when the employee record and the policies are readable. */
+  private sources(
+    data: EmployeeLeaveBalances,
+    record: Employee | undefined,
+    year: number,
+  ): Map<number, string> {
+    const sources = new Map<number, string>();
+    const policies = safeValue(this.policiesRes);
+    const types = new Map(this.types().map((t) => [t.id, t]));
+    if (!record || !policies) return sources;
+    const months = monthsBetween(record.joiningDate, balanceAsOf(year, todayIso()));
+    for (const b of data.balances) {
+      const type = types.get(b.leaveTypeId);
+      if (!type) continue;
+      sources.set(
+        b.leaveTypeId,
+        entitlementSource(type, matchLeavePolicy(type.id, policies, record, months)),
+      );
+    }
+    return sources;
   }
 
-  protected onSort(sort: SortState): void {
-    this.sort.set(sort);
-    this.pageIndex.set(0);
-  }
-
-  protected onPage(event: { pageIndex: number; pageSize: number }): void {
-    this.pageIndex.set(event.pageIndex);
-    this.pageSize.set(event.pageSize);
+  private apply(employeeId: number): void {
+    const people = safeValue(this.people);
+    const data: LeaveApplicationFormData = {
+      application: null,
+      employees: people?.employeeRecords.length
+        ? people.employeeRecords
+        : (people?.employees ?? []),
+      types: this.types(),
+      holidays: safeValue(this.holidaysRes) ?? [],
+      weekendDays: this.weekendDays,
+      ownEmployeeId: this.auth.session()?.employeeId ?? null,
+      employeeId,
+    };
+    this.dialog
+      .open<
+        LeaveApplicationFormDialogComponent,
+        LeaveApplicationFormData,
+        LeaveApplicationFormResult
+      >(LeaveApplicationFormDialogComponent, {
+        data,
+        width: '680px',
+        maxWidth: '96vw',
+        disableClose: true,
+        autoFocus: 'first-tabbable',
+      })
+      .afterClosed()
+      .pipe(filter((result): result is LeaveApplicationFormResult => !!result))
+      .subscribe((result) => {
+        const no = result.application.applicationNo;
+        this.toast.success(
+          result.submitted ? `${no} submitted for approval.` : `${no} saved as a draft.`,
+        );
+        this.balances.reload();
+      });
   }
 }

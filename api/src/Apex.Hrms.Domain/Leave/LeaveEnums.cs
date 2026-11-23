@@ -19,6 +19,28 @@ public enum LeaveAccrual
     Monthly,
 }
 
+/// <summary>Which half of the day a half-day leave is.</summary>
+public enum HalfDayPeriod
+{
+    Morning,
+    Afternoon,
+}
+
+public static class HalfDayPeriodText
+{
+    public static readonly TextMap<HalfDayPeriod> Map = new(new Dictionary<HalfDayPeriod, string>
+    {
+        [HalfDayPeriod.Morning] = "Morning",
+        [HalfDayPeriod.Afternoon] = "Afternoon",
+    });
+
+    public static string ToText(HalfDayPeriod value) => Map.ToText(value);
+
+    public static HalfDayPeriod Parse(string? text) => Map.Parse(text);
+
+    public static bool TryParse(string? text, out HalfDayPeriod value) => Map.TryParse(text, out value);
+}
+
 public static class LeaveStatusText
 {
     public static readonly TextMap<LeaveStatus> Map = new(new Dictionary<LeaveStatus, string>

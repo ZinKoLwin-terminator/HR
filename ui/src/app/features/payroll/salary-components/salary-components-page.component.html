@@ -1,0 +1,171 @@
+<app-page-header
+  title="Salary components"
+  description="Earnings and deductions that salary structures are built from. All rates are sample values."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add component
+    </button>
+  }
+</app-page-header>
+
+<!-- Try it on a salary -->
+<section class="try" aria-labelledby="sc-try-title">
+  <div class="try__intro">
+    <h2 class="try__title" id="sc-try-title">Try it on a salary</h2>
+    <p class="try__text">Amounts below update for this monthly basic salary.</p>
+  </div>
+  <div class="try__basics" role="radiogroup" aria-labelledby="sc-try-title">
+    @for (b of basics; track b) {
+      <button
+        type="button"
+        role="radio"
+        class="basic-btn"
+        [class.is-on]="basic() === b"
+        [attr.aria-checked]="basic() === b"
+        (click)="basic.set(b)"
+      >
+        {{ amount(b) }}
+      </button>
+    }
+  </div>
+  <dl class="try__totals" aria-live="polite">
+    <div>
+      <dt>Gross</dt>
+      <dd>{{ amount(totals().gross) }}</dd>
+    </div>
+    <div>
+      <dt>Deductions</dt>
+      <dd class="minus">– {{ amount(totals().totalDeductions) }}</dd>
+    </div>
+    <div>
+      <dt>Net</dt>
+      <dd class="net">{{ amount(totals().net) }}</dd>
+    </div>
+  </dl>
+</section>
+
+<!-- Type tabs and search -->
+<div class="bar no-print">
+  <div class="tabs" role="group" aria-label="Show">
+    @for (t of tabs; track t.value) {
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="tab() === t.value"
+        [attr.aria-pressed]="tab() === t.value"
+        (click)="tab.set(t.value)"
+      >
+        {{ t.label }} <span class="tab__count">{{ counts()[t.value] }}</span>
+      </button>
+    }
+  </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search code or name"
+      aria-label="Search by code or name"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+</div>
+
+@if (components.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading salary components" />
+} @else if (components.error()) {
+  <section class="panel">
+    <app-empty-state
+      icon="error"
+      title="Salary components could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="components.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else {
+  @for (g of groups(); track g.type) {
+    @let earning = g.type === 'Earning';
+    <section
+      class="panel group"
+      [class.group--plus]="earning"
+      [class.group--minus]="!earning"
+      [attr.aria-labelledby]="'sc-group-' + g.type"
+    >
+      <header class="group__head">
+        <span class="group__tile" aria-hidden="true">
+          <mat-icon>{{ earning ? 'add' : 'remove' }}</mat-icon>
+        </span>
+        <h2 class="group__title" [id]="'sc-group-' + g.type">{{ g.title }}</h2>
+        <span class="group__count"
+          >{{ g.rows.length }} component{{ g.rows.length === 1 ? '' : 's' }}</span
+        >
+      </header>
+      <div class="table-wrap">
+        <table class="sc-table" [attr.aria-label]="g.title">
+          <thead>
+            <tr>
+              <th scope="col" class="col-name">Component</th>
+              <th scope="col" class="col-calc">Calculation</th>
+              <th scope="col" class="num col-amount">On {{ amount(basic()) }} basic</th>
+              @if (usage()) {
+                <th scope="col" class="hide-md col-used">Used in</th>
+              }
+              <th scope="col" class="hide-sm col-status">Status</th>
+              <th scope="col" class="go"><span class="sr-only">Details</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of g.rows; track c.id) {
+              <tr
+                class="sc-row"
+                [class.is-inactive]="c.status !== 'Active'"
+                tabindex="0"
+                [attr.aria-label]="c.name + ', open details'"
+                (click)="openDetails(c)"
+                (keydown.enter)="openDetails(c)"
+              >
+                <td>
+                  <span class="name">{{ c.name }}</span>
+                  <span class="code">{{ c.code }}</span>
+                </td>
+                <td>
+                  <span [class]="'method method--' + c.calculation">{{ method(c) }}</span>
+                  <span class="value">{{ value(c) }}</span>
+                </td>
+                <td class="num">
+                  <span class="amount" [class.amount--minus]="!earning">{{ onBasic(c) }}</span>
+                  @if (c.status !== 'Active') {
+                    <span class="sr-only">(not counted: inactive)</span>
+                  }
+                </td>
+                @if (usage()) {
+                  @let used = usedIn(c);
+                  <td class="hide-md" [class.muted]="!used">
+                    {{ used ? used + ' structure' + (used === 1 ? '' : 's') : 'Not used' }}
+                  </td>
+                }
+                <td class="hide-sm">
+                  <span class="status" [class.status--on]="c.status === 'Active'">{{
+                    c.status
+                  }}</span>
+                </td>
+                <td class="go"><mat-icon aria-hidden="true">chevron_right</mat-icon></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @empty {
+    <section class="panel">
+      <p class="none">
+        {{ all().length ? 'No components match the search.' : 'No salary components yet.' }}
+      </p>
+    </section>
+  }
+}

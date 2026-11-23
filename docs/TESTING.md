@@ -21,7 +21,7 @@ by the tests. If a server is already running on 4300 it is reused locally.
 
 Locally Playwright uses at most 3 workers: more overload the dev server on Windows (blank pages,
 `ERR_ADDRESS_IN_USE`). Tests that depend on today's date must not assume yesterday was a working day;
-the attendance dashboard test picks the most recent weekday explicitly.
+the attendance dashboard test opens the latest earlier day with somebody scheduled from its 14-day chart.
 
 ## What is covered
 

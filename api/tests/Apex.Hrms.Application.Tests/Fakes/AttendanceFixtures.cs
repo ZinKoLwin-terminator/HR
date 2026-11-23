@@ -61,8 +61,9 @@ internal static class AttendanceFixtures
     public static async Task<ShiftDto> CreateShiftAsync(this TestHost host, ShiftCreateRequest? request = null) =>
         ResultAssert.Succeeded(await host.CreateShift(request));
 
-    public static Task<Result<HolidayDto>> CreateHoliday(this TestHost host, DateOnly date, string name = "Water Festival", string type = "Public") =>
-        host.Get<ICreateHandler<HolidayCreateRequest, HolidayDto>>().HandleAsync(new HolidayCreateRequest(date, name, type), default);
+    public static Task<Result<HolidayDto>> CreateHoliday(
+        this TestHost host, DateOnly date, string name = "Water Festival", string type = "Public", int? companyId = null) =>
+        host.Get<ICreateHandler<HolidayCreateRequest, HolidayDto>>().HandleAsync(new HolidayCreateRequest(date, name, type, companyId), default);
 
     public static async Task<HolidayDto> CreateHolidayAsync(this TestHost host, DateOnly date, string name = "Water Festival") =>
         ResultAssert.Succeeded(await host.CreateHoliday(date, name));

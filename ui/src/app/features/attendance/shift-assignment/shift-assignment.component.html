@@ -1,61 +1,7 @@
 <app-page-header
   title="Shift assignment"
-  description="Select employees and assign them a shift. Changes apply immediately to schedules and attendance rules."
+  description="Select employees and give them a shift from today or a later date. Schedules and attendance rules follow the new shift from its start date."
 >
-  <ng-container pageSearch>
-    <app-search-field
-      label="Search by employee code or name"
-      [value]="query.search()"
-      (searchChange)="query.setSearch($event)"
-    />
-    <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
-      <app-filter-field label="Department">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Department"
-            [value]="value('departmentId')"
-            (selectionChange)="setFilter('departmentId', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of departmentOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Branch">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Branch"
-            [value]="value('branchId')"
-            (selectionChange)="setFilter('branchId', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of branchOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Current shift">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Current shift"
-            [value]="value('shiftId')"
-            (selectionChange)="setFilter('shiftId', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of shiftOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
   <app-excel-actions
     pageTools
     moduleCode="shift-assignments"
@@ -64,41 +10,91 @@
   />
 </app-page-header>
 
-<section
-  class="assign-bar"
-  [class.active]="selected().size > 0"
-  aria-label="Assign shift to selected employees"
->
-  <span class="assign-bar__count" aria-live="polite">
-    {{ selected().size }} employee{{ selected().size === 1 ? '' : 's' }} selected
-  </span>
-  <mat-form-field subscriptSizing="dynamic" class="assign-bar__shift">
-    <mat-label>Assign shift</mat-label>
-    <mat-select [value]="targetShiftId()" (selectionChange)="targetShiftId.set($event.value)">
-      @for (shift of shifts(); track shift.id) {
-        <mat-option [value]="shift.id"
-          >{{ shift.name }} ({{ shift.startTime }}–{{ shift.endTime }})</mat-option
-        >
+<!-- Shift cards: pick one to show only its employees -->
+<div class="cards" role="group" aria-label="Filter by shift">
+  <button
+    type="button"
+    class="card"
+    [class.is-on]="activeShiftId() === null && !showingWithoutShift()"
+    [attr.aria-pressed]="activeShiftId() === null && !showingWithoutShift()"
+    (click)="showShift(null)"
+  >
+    <span class="card__top">
+      <span class="card__name">All employees</span>
+      <span class="card__count">{{ totalEmployees() ?? '–' }}</span>
+    </span>
+    <span class="card__hint">Every shift</span>
+  </button>
+  @for (card of shiftCards(); track card.shift.id) {
+    <button
+      type="button"
+      class="card"
+      [style.--shift-color]="card.color"
+      [class.is-on]="activeShiftId() === card.shift.id"
+      [attr.aria-pressed]="activeShiftId() === card.shift.id"
+      (click)="showShift(card.shift.id)"
+    >
+      <span class="card__top">
+        <span class="card__name" [title]="card.shift.name">{{ card.shift.name }}</span>
+        <span class="card__count">{{ card.count ?? '–' }}</span>
+      </span>
+      <span class="card__hint">{{ card.shift.startTime }} – {{ card.shift.endTime }}</span>
+    </button>
+  }
+  <button
+    type="button"
+    class="card card--none"
+    [class.card--warn]="(withoutShift() ?? 0) > 0"
+    [class.is-on]="showingWithoutShift()"
+    [attr.aria-pressed]="showingWithoutShift()"
+    (click)="showWithoutShift()"
+  >
+    <span class="card__top">
+      <span class="card__name">No shift yet</span>
+      <span class="card__count">{{ withoutShift() ?? '–' }}</span>
+    </span>
+    <span class="card__hint">Needs a shift</span>
+  </button>
+</div>
+
+<!-- Search and filters -->
+<div class="bar">
+  <app-search-field
+    class="bar__search"
+    label="Search name or code"
+    [value]="query.search()"
+    (searchChange)="query.setSearch($event)"
+  />
+  <mat-form-field subscriptSizing="dynamic" class="bar__select">
+    <mat-select
+      aria-label="Department"
+      placeholder="All departments"
+      [value]="value('departmentId')"
+      (selectionChange)="setFilter('departmentId', $event.value)"
+    >
+      <mat-option [value]="null">All departments</mat-option>
+      @for (option of departmentOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
       }
     </mat-select>
   </mat-form-field>
-  <button
-    mat-flat-button
-    type="button"
-    [disabled]="
-      selected().size === 0 ||
-      targetShiftId() === null ||
-      saving() ||
-      !permissions.can('employees:Edit')
-    "
-    (click)="assign()"
-  >
-    <mat-icon>assignment_ind</mat-icon>Assign to selected
-  </button>
-  <button mat-button type="button" [disabled]="selected().size === 0" (click)="clearSelection()">
-    Clear selection
-  </button>
-</section>
+  <mat-form-field subscriptSizing="dynamic" class="bar__select">
+    <mat-select
+      aria-label="Branch"
+      placeholder="All branches"
+      [value]="value('branchId')"
+      (selectionChange)="setFilter('branchId', $event.value)"
+    >
+      <mat-option [value]="null">All branches</mat-option>
+      @for (option of branchOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <span class="bar__count" aria-live="polite">
+    {{ result()?.total ?? 0 }} of {{ totalEmployees() ?? 0 }} employees
+  </span>
+</div>
 
 @if (page.error() && !result()) {
   <app-empty-state icon="error" title="Employees could not be loaded" [message]="errorText()">
@@ -110,7 +106,7 @@
   }
   <app-data-table
     caption="Employees and their shifts"
-    [columns]="columns"
+    [columns]="visibleColumns()"
     [rows]="result()?.items ?? []"
     [total]="result()?.total ?? 0"
     [pageIndex]="query.pageIndex()"
@@ -119,10 +115,156 @@
     [sort]="query.sort()"
     [loading]="page.isLoading()"
     [rowLabel]="rowLabel"
-    [selectable]="true"
+    [selectable]="canEdit()"
     [(selectedIds)]="selected"
+    itemsLabel="employees"
     emptyTitle="No employees found"
     (pageChange)="query.onPage($event)"
     (sortChange)="query.setSort($event)"
-  />
+  >
+    <ng-template appCellTemplate="shiftName" let-row>
+      @if (shiftOf(row); as s) {
+        <span class="shift-pill" [style.--shift-color]="s.color">
+          <span class="shift-pill__dot" aria-hidden="true"></span>
+          <span class="shift-pill__name">{{ s.shift.name }}</span>
+          <span class="shift-pill__time">{{ s.shift.startTime }} – {{ s.shift.endTime }}</span>
+        </span>
+      } @else {
+        <span class="shift-pill shift-pill--none">No shift assigned</span>
+      }
+      @if (updatedIds().has(row.id)) {
+        <span class="updated">Updated</span>
+      }
+    </ng-template>
+    <ng-template appCellTemplate="shiftSince" let-row>
+      <span class="since">{{ row.shiftSince ? (row.shiftSince | appDate) : '—' }}</span>
+      @if (row.nextShiftFrom) {
+        <span class="since__next">
+          Moves to {{ row.nextShiftId === null ? 'no shift' : shiftName(row.nextShiftId) }} on
+          {{ row.nextShiftFrom | appDate }}
+        </span>
+      }
+    </ng-template>
+    <ng-template appCellTemplate="change" let-row>
+      <button
+        mat-button
+        type="button"
+        class="change"
+        [matMenuTriggerFor]="shiftMenu"
+        [matMenuTriggerData]="{ row }"
+        [disabled]="saving()"
+        [attr.aria-label]="
+          (row.shiftId === null ? 'Assign shift to ' : 'Change shift for ') + row.fullName
+        "
+      >
+        {{ row.shiftId === null ? 'Assign' : 'Change' }}
+      </button>
+    </ng-template>
+  </app-data-table>
+}
+
+<mat-menu #shiftMenu="matMenu" xPosition="before">
+  <ng-template matMenuContent let-row="row">
+    @for (shift of pickerShifts(); track shift.id) {
+      <button
+        mat-menu-item
+        type="button"
+        [disabled]="row.shiftId === shift.id || shift.status !== 'Active'"
+        (click)="change(row, shift)"
+      >
+        <mat-icon>{{ row.shiftId === shift.id ? 'check' : 'schedule' }}</mat-icon>
+        <span
+          >{{ shift.name }} · {{ shift.startTime }} – {{ shift.endTime
+          }}{{ shift.status !== 'Active' ? ' (inactive)' : '' }}</span
+        >
+      </button>
+    } @empty {
+      <button mat-menu-item type="button" disabled>No active shifts</button>
+    }
+  </ng-template>
+</mat-menu>
+
+<!-- Floating bar for the selection -->
+@if (selected().size > 0) {
+  <section class="assign" aria-label="Assign shift to selected employees">
+    <div class="assign__text">
+      <span class="assign__count" aria-live="polite">
+        {{ selected().size }} employee{{ selected().size === 1 ? '' : 's' }} selected
+      </span>
+      @if (selectionSummary()) {
+        <span class="assign__summary">{{ selectionSummary() }}</span>
+      }
+      @if (tooMany()) {
+        <span class="assign__hint" role="status">
+          Select at most {{ maxEmployees }} employees at a time.
+        </span>
+      }
+    </div>
+    <div class="assign__field">
+      <span class="assign__label" aria-hidden="true">Assign shift</span>
+      <mat-form-field subscriptSizing="dynamic" class="assign__shift">
+        <mat-select
+          aria-label="Assign shift"
+          placeholder="Choose a shift"
+          [value]="targetShiftId()"
+          (selectionChange)="targetShiftId.set($event.value)"
+        >
+          @for (shift of pickerShifts(); track shift.id) {
+            <mat-option [value]="shift.id" [disabled]="shift.status !== 'Active'"
+              >{{ shift.name }} · {{ shift.startTime }}–{{ shift.endTime
+              }}{{ shift.status !== 'Active' ? ' (inactive)' : '' }}</mat-option
+            >
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <div class="assign__field">
+      <label class="assign__label" for="shift-starts-on">Starts on</label>
+      <mat-form-field subscriptSizing="dynamic" class="assign__date">
+        <input
+          id="shift-starts-on"
+          matInput
+          placeholder="dd/mm/yyyy"
+          autocomplete="off"
+          [matDatepicker]="startsOnPicker"
+          [formControl]="dateControl"
+          [min]="today()"
+          [max]="latestStart()"
+          [errorStateMatcher]="dateErrorState"
+          [attr.aria-describedby]="dateMessage() ? 'shift-starts-on-error' : null"
+          (click)="startsOnPicker.open()"
+          (blur)="dateTouched.set(true)"
+        />
+        <mat-datepicker-toggle matIconSuffix [for]="startsOnPicker" />
+        <mat-datepicker #startsOnPicker />
+      </mat-form-field>
+      @if (dateMessage()) {
+        <span id="shift-starts-on-error" class="assign__error" role="alert">{{
+          dateMessage()
+        }}</span>
+      }
+    </div>
+    <button mat-stroked-button type="button" class="assign__cancel" (click)="clearSelection()">
+      Clear selection
+    </button>
+    <button
+      mat-flat-button
+      type="button"
+      class="assign__go"
+      [disabled]="
+        targetShiftId() === null ||
+        effectiveFrom() === null ||
+        toAssign().length === 0 ||
+        tooMany() ||
+        saving()
+      "
+      (click)="assign()"
+    >
+      {{
+        targetShiftId() === null
+          ? 'Assign to selected'
+          : 'Assign to ' + toAssign().length + ' employee' + (toAssign().length === 1 ? '' : 's')
+      }}
+    </button>
+  </section>
 }

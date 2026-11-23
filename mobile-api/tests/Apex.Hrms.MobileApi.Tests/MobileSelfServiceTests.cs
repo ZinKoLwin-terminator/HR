@@ -1,0 +1,173 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using Apex.Hrms.MobileApi.Auth;
+using Apex.Hrms.MobileApi.Endpoints;
+using Apex.Hrms.MobileApi.Tests.Support;
+
+namespace Apex.Hrms.MobileApi.Tests;
+
+/// <summary>
+/// The self-service and grievance endpoints at the HTTP edge: sign-in required, the grants of the web API required for writes,
+/// and the requests refused before any database work. The test employee's role holds attendance:View and leave:Create only.
+/// </summary>
+public sealed class MobileSelfServiceTests
+{
+    [Theory]
+    [InlineData("GET", "/api/v1/dashboard/summary")]
+    [InlineData("GET", "/api/v1/attendance/today")]
+    [InlineData("POST", "/api/v1/attendance/check-in")]
+    [InlineData("GET", "/api/v1/attendance/history")]
+    [InlineData("GET", "/api/v1/leave/balances")]
+    [InlineData("POST", "/api/v1/leave/requests")]
+    [InlineData("GET", "/api/v1/payslips")]
+    [InlineData("GET", "/api/v1/payslips/1/pdf")]
+    [InlineData("GET", "/api/v1/employees/me")]
+    [InlineData("PUT", "/api/v1/employees/me/contact")]
+    [InlineData("GET", "/api/v1/notifications")]
+    [InlineData("GET", "/api/v1/grievances/my")]
+    public async Task Every_self_service_endpoint_needs_a_signed_in_employee(string method, string path)
+    {
+        using var host = new MobileHost();
+        using var client = host.CreateClient();
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var body = await MobileHost.Json(response);
+        Assert.False(body.GetProperty("success").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_punch_needs_the_attendance_create_grant()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var response = await client.PostAsJsonAsync("/api/v1/attendance/check-in", new { capturedAt = DateTime.UtcNow, deviceId = "device-a" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(MobilePermissions.NotPermitted, (await MobileHost.Json(response)).GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Grievances_need_the_grievance_grants()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var list = await client.GetAsync("/api/v1/grievances/my");
+        using var create = await client.PostAsJsonAsync("/api/v1/grievances/my", new { categoryId = 1, subject = "A subject" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_grant_removed_from_the_role_takes_effect_on_the_next_request()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+        host.Accounts.Set(TestPeople.Account(host.Employee.Id) with { Permissions = ["attendance:View"] });
+
+        using var content = new StringContent("hello", Encoding.UTF8, "text/plain");
+        using var response = await client.PostAsync("/api/v1/leave/requests", content);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_leave_request_must_be_a_form_or_json()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var content = new StringContent("hello", Encoding.UTF8, "text/plain");
+        using var response = await client.PostAsync("/api/v1/leave/requests", content);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_incomplete_leave_request_names_each_missing_field()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var form = new MultipartFormDataContent { { new StringContent("Sideways"), "dayPortion" } };
+        using var response = await client.PostAsync("/api/v1/leave/requests", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await MobileHost.Json(response)).GetProperty("errors");
+        foreach (var field in new[] { "leaveTypeId", "startDate", "endDate", "dayPortion", "reason" })
+        {
+            Assert.True(errors.TryGetProperty(field, out _), field);
+        }
+    }
+
+    [Fact]
+    public async Task A_leave_file_of_another_type_is_refused()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("1"), "leaveTypeId" },
+            { new StringContent("2026-04-02"), "startDate" },
+            { new StringContent("2026-04-03"), "endDate" },
+            { new StringContent("FullDay"), "dayPortion" },
+            { new StringContent("Family matters out of town."), "reason" },
+            { new ByteArrayContent([1, 2, 3]), "attachments", "tool.exe" },
+        };
+        using var response = await client.PostAsync("/api/v1/leave/requests", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await MobileHost.Json(response)).GetProperty("errors").TryGetProperty("attachments", out _));
+    }
+
+    [Fact]
+    public async Task The_profile_photo_is_managed_by_hr()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var form = new MultipartFormDataContent { { new ByteArrayContent([1, 2, 3]), "file", "me.jpg" } };
+        using var response = await client.PostAsync("/api/v1/employees/me/photo", form);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(MobileSelfServiceEndpoints.PhotoManagedByHr, (await MobileHost.Json(response)).GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("/api/v1/attendance/not-a-number")]
+    [InlineData("/api/v1/leave/requests/-4")]
+    [InlineData("/api/v1/payslips/abc")]
+    public async Task An_id_that_is_not_a_record_id_is_not_found(string path)
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_invalid_attendance_month_is_refused()
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var response = await client.GetAsync("/api/v1/attendance/summary?year=2026&month=13");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await MobileHost.Json(response)).GetProperty("errors").TryGetProperty("month", out _));
+    }
+
+    private static async Task<HttpClient> SignedInClientAsync(MobileHost host)
+    {
+        var login = await host.LoginAsync();
+        return host.CreateClient(login.GetProperty("accessToken").GetString());
+    }
+}

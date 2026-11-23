@@ -201,6 +201,74 @@ describe('EmployeeHttpService', () => {
       expect(all[0].nationalId).toBe('');
       http.verify();
     });
+
+    it('sends withoutShift as a query parameter and leaves out an empty shift filter', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(
+        service.query({
+          pageIndex: 0,
+          pageSize: 1,
+          filters: { withoutShift: true, shiftId: null },
+        }),
+      );
+      const req = http.expectOne((r) => r.url === `${BASE}/query`);
+      expect(req.request.params.get('withoutShift')).toBe('true');
+      expect(req.request.params.has('shiftId')).toBe(false);
+      req.flush({ items: [], total: 3, pageIndex: 0, pageSize: 1 });
+      answerLookups(http);
+      expect((await promise).total).toBe(3);
+
+      // Not set: no parameter at all.
+      const plain = firstValueFrom(
+        service.query({ pageIndex: 0, pageSize: 1, filters: { withoutShift: null, shiftId: 2 } }),
+      );
+      const second = http.expectOne((r) => r.url === `${BASE}/query`);
+      expect(second.request.params.has('withoutShift')).toBe(false);
+      expect(second.request.params.get('shiftId')).toBe('2');
+      second.flush({ items: [], total: 0, pageIndex: 0, pageSize: 1 });
+      await plain; // organization names are cached from the first query
+
+      http.verify();
+    });
+
+    it('maps the shift timeline fields of a list row (Since and the scheduled move)', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.query({ pageIndex: 0, pageSize: 10 }));
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            {
+              ...listItem,
+              shiftSince: '2024-03-04T00:00:00',
+              nextShiftId: 4,
+              nextShiftFrom: '2026-12-01T00:00:00',
+            },
+            // An older server (or a row without a timeline) sends none of the three fields.
+            { ...listItem, id: 6, employeeCode: 'EMP006', shiftId: null },
+            { ...listItem, id: 7, employeeCode: 'EMP007', shiftSince: null, nextShiftId: null },
+          ],
+          total: 3,
+          pageIndex: 0,
+          pageSize: 10,
+        });
+      answerLookups(http);
+      const [moving, bare, cleared] = (await promise).items;
+      expect(moving).toMatchObject({
+        shiftId: 9,
+        shiftSince: '2024-03-04',
+        nextShiftId: 4,
+        nextShiftFrom: '2026-12-01',
+      });
+      expect(bare).toMatchObject({
+        shiftId: null,
+        shiftSince: null,
+        nextShiftId: null,
+        nextShiftFrom: null,
+      });
+      expect(cleared).toMatchObject({ shiftSince: null, nextShiftId: null, nextShiftFrom: null });
+      http.verify();
+    });
   });
 
   describe('detail', () => {

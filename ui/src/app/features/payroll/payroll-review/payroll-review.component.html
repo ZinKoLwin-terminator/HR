@@ -1,9 +1,5 @@
 @if (runs.error()) {
-  <app-empty-state
-    icon="error"
-    title="Payroll period could not be loaded"
-    [message]="runsErrorText()"
-  >
+  <app-empty-state icon="error" title="Payroll period could not be loaded" [message]="errorText()">
     <button mat-flat-button type="button" (click)="runs.reload()">Try again</button>
   </app-empty-state>
 } @else if (notFound()) {
@@ -15,246 +11,482 @@
     <a mat-flat-button routerLink="/payroll/processing">Back to payroll processing</a>
   </app-empty-state>
 } @else if (run(); as r) {
-  <div [class.no-print]="printingAll()">
-    <app-page-header
-      [title]="'Payroll review · ' + r.periodName"
-      description="Sample figures from demonstration rules. Review before approving."
-    >
-      @if (hasPayslips()) {
-        <button
-          pageActions
-          mat-stroked-button
-          type="button"
-          [disabled]="!allPayslipList().length"
-          [attr.aria-label]="'Print all payslips for ' + r.periodName"
-          (click)="printAll()"
-        >
-          <mat-icon>print</mat-icon>Print all payslips
-        </button>
-      }
-      <a pageActions mat-stroked-button routerLink="/payroll/processing"
-        ><mat-icon>arrow_back</mat-icon>All periods</a
-      >
-      @if (r.status === 'Draft' && canProcess()) {
-        <button pageActions mat-flat-button type="button" (click)="process(r)">
-          <mat-icon>calculate</mat-icon>Process payroll
-        </button>
-      }
-      @if (r.status === 'Pending Approval' && canApprove()) {
-        <button pageActions mat-flat-button type="button" (click)="approve(r)">
-          <mat-icon>check_circle</mat-icon>Approve
-        </button>
-      }
-      @if (r.status === 'Approved' && canApprove()) {
-        <button pageActions mat-flat-button type="button" (click)="markPaid(r)">
-          <mat-icon>paid</mat-icon>Mark as paid (sample)
-        </button>
-      }
-      @if ((r.status === 'Pending Approval' || r.status === 'Approved') && canApprove()) {
-        <button
-          pageActions
-          mat-stroked-button
-          type="button"
-          class="danger-outline"
-          (click)="returnToDraft(r)"
-        >
-          <mat-icon>undo</mat-icon>Return to draft
-        </button>
-      }
-    </app-page-header>
-
-    <!-- Status timeline -->
-    <ol class="steps" aria-label="Payroll status">
-      @for (step of steps; track step; let i = $index) {
-        <li
-          [class.done]="i < stepIndex()"
-          [class.current]="i === stepIndex()"
-          [attr.aria-current]="i === stepIndex() ? 'step' : null"
-        >
-          <span class="steps__dot" aria-hidden="true">{{ i < stepIndex() ? '✓' : i + 1 }}</span>
-          <span class="steps__label">{{ step }}</span>
-        </li>
-      }
-    </ol>
-    <p class="meta">
-      <app-status-badge [status]="r.status" />
-      <span>Pay date {{ r.payDate | appDate }}</span>
-      @if (r.processedOn) {
-        <span>· processed {{ r.processedOn | appDate }}</span>
-      }
-      @if (r.approvedBy) {
-        <span>· approved by {{ r.approvedBy }} on {{ r.approvedOn | appDate }}</span>
-      }
-      @if (r.paidOn) {
-        <span>· paid {{ r.paidOn | appDate }}</span>
-      }
-    </p>
-
-    @if (r.warnings.length) {
-      <section class="warnings" role="alert" aria-label="Processing warnings">
-        <mat-icon aria-hidden="true">warning</mat-icon>
-        <div>
-          <strong>{{ r.warnings.length }} warning{{ r.warnings.length === 1 ? '' : 's' }}</strong>
-          <ul>
-            @for (w of r.warnings; track w) {
-              <li>{{ w }}</li>
+  <div [class.no-print]="printing().length">
+    <a class="back no-print" routerLink="/payroll/processing">
+      <mat-icon aria-hidden="true">chevron_left</mat-icon>All periods
+    </a>
+    <header class="head">
+      <div class="head__text">
+        <h1 class="head__title">
+          {{ r.periodName }} payroll
+          <app-payroll-status [status]="r.status" />
+          @if (locked()) {
+            <mat-icon class="lock" aria-label="Payslips are locked" role="img">lock</mat-icon>
+          }
+        </h1>
+        <p class="head__meta">
+          Pay date {{ day(r.payDate) }} ·
+          {{
+            isDraft()
+              ? 'not processed yet'
+              : r.employeeCount + ' payslips, sample figures from demonstration rules'
+          }}
+        </p>
+      </div>
+      <div class="head__actions no-print">
+        @switch (r.status) {
+          @case ('Draft') {
+            @if (canProcess()) {
+              <button mat-flat-button type="button" (click)="process(r)">
+                <mat-icon>payments</mat-icon>Process payroll
+              </button>
             }
-          </ul>
-        </div>
-      </section>
+          }
+          @case ('Pending Approval') {
+            @if (canApprove()) {
+              <button
+                mat-stroked-button
+                type="button"
+                class="danger-outline"
+                (click)="returnToDraft(r)"
+              >
+                <mat-icon>arrow_back</mat-icon>Return to draft
+              </button>
+            }
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="!payslipList().length"
+              (click)="printAll()"
+            >
+              <mat-icon>print</mat-icon>Print payslips
+            </button>
+            @if (canApprove()) {
+              <button mat-flat-button type="button" (click)="approve(r)">
+                <mat-icon>check</mat-icon>Approve payroll
+              </button>
+            }
+          }
+          @case ('Approved') {
+            @if (canApprove()) {
+              <button
+                mat-stroked-button
+                type="button"
+                class="danger-outline"
+                (click)="returnToDraft(r)"
+              >
+                <mat-icon>arrow_back</mat-icon>Reopen
+              </button>
+            }
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="!payslipList().length"
+              (click)="downloadBankFile(r)"
+            >
+              <mat-icon>download</mat-icon>Bank transfer file
+            </button>
+            @if (canApprove()) {
+              <button mat-flat-button type="button" (click)="markPaid(r)">
+                <mat-icon>payments</mat-icon>Mark as paid
+              </button>
+            }
+          }
+          @default {
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="!payslipList().length"
+              (click)="downloadBankFile(r)"
+            >
+              <mat-icon>download</mat-icon>Bank transfer file
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="!payslipList().length"
+              (click)="printAll()"
+            >
+              <mat-icon>print</mat-icon>Print all payslips
+            </button>
+          }
+        }
+      </div>
+    </header>
+
+    <app-payroll-steps class="card steps" [run]="r" [detailed]="true" />
+
+    @if (r.status === 'Approved') {
+      <p class="banner banner--info" role="status">
+        <mat-icon aria-hidden="true">info</mat-icon>
+        <span
+          >Approved{{ r.approvedBy ? ' by ' + r.approvedBy : '' }} on {{ day(r.approvedOn) }}. Send
+          the bank transfer, then mark the period as paid. Payslips are locked.</span
+        >
+      </p>
+    } @else if (r.status === 'Paid') {
+      <p class="banner banner--ok" role="status">
+        <mat-icon aria-hidden="true">check</mat-icon>
+        <span
+          >Paid on {{ day(r.paidOn) }}. Payslips are locked and visible to employees in My
+          payslips.</span
+        >
+      </p>
+    }
+    @if (r.warnings.length) {
+      <details class="banner banner--warn">
+        <summary>
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          {{ r.warnings.length }} employee{{ r.warnings.length === 1 ? ' was' : 's were' }} skipped
+          when processing
+        </summary>
+        <ul>
+          @for (w of r.warnings; track w) {
+            <li>{{ w }}</li>
+          }
+        </ul>
+      </details>
     }
 
-    @if (!hasPayslips()) {
-      <app-empty-state
-        icon="calculate"
-        title="This period has not been processed yet"
-        message="Process the payroll to generate sample payslips for everyone employed in the period."
-      >
-        <button mat-flat-button type="button" (click)="process(r)">
-          <mat-icon>calculate</mat-icon>Process payroll
-        </button>
-      </app-empty-state>
+    @if (isDraft()) {
+      <!-- Draft: checks and estimate -->
+      <div class="draft">
+        <section class="card" aria-labelledby="checks-heading">
+          <header class="card__head card__head--line">
+            <h2 id="checks-heading">Before you process</h2>
+            <p>Processing reads these as they are now. Warnings don’t block it.</p>
+          </header>
+          @if (checks().length) {
+            <ul class="checklist">
+              @for (c of checks(); track c.key) {
+                <li class="checklist__item">
+                  <span [class]="'mark mark--' + c.tone" aria-hidden="true">
+                    <mat-icon>{{ c.tone === 'ok' ? 'check' : 'priority_high' }}</mat-icon>
+                  </span>
+                  <span class="checklist__text">
+                    <strong
+                      ><span class="cdk-visually-hidden">{{
+                        c.tone === 'ok' ? 'Done:' : 'Warning:'
+                      }}</span>
+                      {{ c.title }}</strong
+                    >
+                    <span>{{ c.detail }}</span>
+                  </span>
+                  @if (c.action) {
+                    <a mat-stroked-button class="small" [routerLink]="c.action.link">{{
+                      c.action.label
+                    }}</a>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <mat-progress-bar mode="indeterminate" aria-label="Loading checks" />
+          }
+        </section>
+
+        <section class="card calc" aria-labelledby="calc-heading">
+          <header class="card__head">
+            <h2 id="calc-heading">What will be calculated</h2>
+          </header>
+          @if (estimate(); as e) {
+            <dl class="estimate">
+              <div>
+                <dt>Payslips</dt>
+                <dd>{{ e.payslips }}</dd>
+              </div>
+              <div>
+                <dt>{{ e.gross === null ? 'Est. basic' : 'Est. gross' }}</dt>
+                <dd>{{ currency() }} {{ compact(e.gross ?? e.basic) }}</dd>
+              </div>
+              @if (e.deductions !== null && e.net !== null) {
+                <div>
+                  <dt>Est. deductions</dt>
+                  <dd class="minus">− {{ compact(e.deductions) }}</dd>
+                </div>
+                <div>
+                  <dt>Est. net</dt>
+                  <dd class="plus">{{ currency() }} {{ compact(e.net) }}</dd>
+                </div>
+              }
+            </dl>
+            <p class="calc__note">
+              Estimates use current salaries
+              {{
+                previous()
+                  ? 'and the allowance and deduction rates of ' + previous()!.periodName
+                  : ''
+              }}
+              for {{ day(r.startDate, false) }}–{{ day(r.endDate, false) }}. Exact figures appear
+              after processing.
+            </p>
+          } @else {
+            <p class="calc__note">
+              Payslips are calculated for everyone employed in the period who has a salary,
+              including approved overtime and unpaid leave.
+            </p>
+          }
+          @if (canProcess()) {
+            <button mat-flat-button type="button" class="wide" (click)="process(r)">
+              <mat-icon>payments</mat-icon>Process payroll
+            </button>
+          }
+        </section>
+      </div>
     } @else {
-      <section class="kpis" aria-label="Payroll totals (sample)">
-        <app-stat-card label="Employees paid" [value]="r.employeeCount" icon="groups" />
-        <app-stat-card
-          label="Basic salary"
-          [value]="r.totalBasic | money"
-          icon="payments"
-          tone="neutral"
-        />
-        <app-stat-card
-          label="Allowances & overtime"
-          [value]="r.totalAllowances | money"
-          icon="add_card"
-          tone="primary"
-        />
-        <app-stat-card
-          label="Gross salary"
-          [value]="r.totalGross | money"
-          icon="account_balance_wallet"
-          tone="success"
-        />
-        <app-stat-card
-          label="Deductions"
-          [value]="r.totalDeductions | money"
-          icon="remove_circle_outline"
-          tone="warning"
-        />
-        <app-stat-card
-          label="Net salary"
-          [value]="r.totalNet | money"
-          icon="price_check"
-          tone="success"
-          [hint]="
+      <!-- Totals -->
+      <section class="card totals" aria-label="Payroll totals (sample)">
+        <div class="total">
+          <span class="total__label">Payslips</span>
+          <strong class="total__value">{{ r.employeeCount }}</strong>
+          <span class="total__hint">{{ countChange() }}</span>
+        </div>
+        <div class="total">
+          <span class="total__label">Basic salary</span>
+          <strong class="total__value">{{ money(r.totalBasic) }}</strong>
+          <span class="total__hint">after proration</span>
+        </div>
+        <div class="total">
+          <span class="total__label">Allowances &amp; OT</span>
+          <strong class="total__value">{{ money(r.totalAllowances) }}</strong>
+          <span class="total__hint">{{ currency() }}</span>
+        </div>
+        <div class="total">
+          <span class="total__label">Gross pay</span>
+          <strong class="total__value">{{ money(r.totalGross) }}</strong>
+          <span class="total__hint">{{ currency() }}</span>
+        </div>
+        <div class="total">
+          <span class="total__label">Deductions</span>
+          <strong class="total__value minus">− {{ money(r.totalDeductions) }}</strong>
+          <span class="total__hint">tax, social, unpaid leave</span>
+        </div>
+        <div class="total total--net">
+          <span class="total__label">Net pay</span>
+          <strong class="total__value plus">{{ money(r.totalNet) }}</strong>
+          <span class="total__hint">{{
             netChange() === null
-              ? 'No earlier period to compare'
-              : (netChange()! > 0 ? '+' : '') + netChange() + '% vs ' + previous()?.periodName
-          "
-        />
+              ? 'No earlier period'
+              : percent(netChange()!) + ' vs ' + previousLabel()
+          }}</span>
+        </div>
       </section>
 
-      <div class="grid">
-        <section class="card" aria-labelledby="dept-heading">
-          <div class="card__header">
-            <div>
-              <h2 id="dept-heading">By department</h2>
-              <p>Net salary, sample figures</p>
+      @if (loadingPayslips() && !payslipList().length) {
+        <mat-progress-bar mode="indeterminate" aria-label="Loading payslips" />
+      } @else if (payslipsError() && !payslipList().length) {
+        <section class="card">
+          <app-empty-state
+            icon="error"
+            title="Payslips could not be loaded"
+            [message]="payslipsError()"
+          />
+        </section>
+      } @else {
+        <div class="pair">
+          <!-- Needs a look -->
+          <section class="card" aria-labelledby="look-heading">
+            <header class="card__head card__head--row card__head--line">
+              <h2 id="look-heading">Needs a look</h2>
+              <span class="muted"
+                >{{ flaggedCount() }} payslip{{ flaggedCount() === 1 ? '' : 's' }} flagged</span
+              >
+            </header>
+            <ul class="looks">
+              @for (f of flagSummary(); track f.key) {
+                <li>
+                  <button type="button" class="look" (click)="focusTable(f.key)">
+                    <span [class]="'dot dot--' + f.tone" aria-hidden="true"></span>
+                    <span class="look__text">
+                      <strong>{{ f.label }}</strong>
+                      <span>{{ f.hint }}</span>
+                    </span>
+                    <span class="count">{{ f.count }}</span>
+                    <mat-icon aria-hidden="true">chevron_right</mat-icon>
+                  </button>
+                </li>
+              } @empty {
+                <li class="looks__none">
+                  <mat-icon aria-hidden="true">check_circle</mat-icon>Nothing unusual in this run.
+                </li>
+              }
+            </ul>
+          </section>
+
+          <!-- Net pay by department -->
+          <section class="card" aria-labelledby="dept-heading">
+            <header class="card__head card__head--row">
+              <h2 id="dept-heading">Net pay by department</h2>
+              <span class="muted">{{ currency() }} · employees</span>
+            </header>
+            <ul class="depts">
+              @for (d of departments(); track d.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="dept"
+                    [class.is-on]="department() === d.id"
+                    [attr.aria-label]="
+                      d.name +
+                      ', net ' +
+                      money(d.net) +
+                      ', ' +
+                      d.count +
+                      ' employees. Show payslips'
+                    "
+                    (click)="focusTable('all', d.id)"
+                  >
+                    <span class="dept__name">{{ d.name }}</span>
+                    <span class="dept__track" aria-hidden="true">
+                      <span class="dept__bar" [style.width.%]="d.width"></span>
+                    </span>
+                    <strong class="dept__net">{{ money(d.net) }}</strong>
+                    <span class="dept__count">{{ d.count }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        </div>
+
+        <!-- Payslips -->
+        <section class="card" aria-labelledby="payslips-heading">
+          <header class="table-bar">
+            <h2 id="payslips-heading">Payslips</h2>
+            <div class="pills" role="group" aria-label="Show">
+              @for (c of chips(); track c.value) {
+                <button
+                  type="button"
+                  class="pill"
+                  [class.is-on]="view() === c.value"
+                  [attr.aria-pressed]="view() === c.value"
+                  (click)="setView(c.value)"
+                >
+                  {{ c.label }} <span class="pill__count">{{ c.count }}</span>
+                </button>
+              }
+              @if (extraFilter(); as f) {
+                <button
+                  type="button"
+                  class="pill is-on"
+                  [attr.aria-label]="'Remove filter ' + f.label"
+                  (click)="setView('all')"
+                >
+                  {{ f.label }} <mat-icon aria-hidden="true">close</mat-icon>
+                </button>
+              }
             </div>
-          </div>
-          <div class="scroll">
-            <table class="simple-table">
-              <caption class="cdk-visually-hidden">
-                Payroll by department
-              </caption>
+            <span class="table-bar__spacer"></span>
+            <select
+              class="field"
+              aria-label="Department"
+              [value]="department() ?? ''"
+              (change)="setDepartment($any($event.target).value)"
+            >
+              <option value="">All departments</option>
+              @for (d of departments(); track d.id) {
+                <option [value]="d.id" [selected]="department() === d.id">{{ d.name }}</option>
+              }
+            </select>
+            <label class="search">
+              <mat-icon aria-hidden="true">search</mat-icon>
+              <input
+                type="search"
+                placeholder="Name or code"
+                aria-label="Search by employee name or code"
+                [value]="search()"
+                (input)="search.set($any($event.target).value)"
+              />
+            </label>
+          </header>
+          <div class="table-wrap">
+            <table class="grid" aria-label="Payslips for the period">
               <thead>
                 <tr>
-                  <th scope="col">Department</th>
-                  <th scope="col" class="num">Employees</th>
-                  <th scope="col" class="num">Gross</th>
-                  <th scope="col" class="num">Net</th>
+                  <th scope="col">Employee</th>
+                  <th scope="col" class="hide-lg">Department</th>
+                  <th scope="col" class="num hide-sm">Basic</th>
+                  <th scope="col" class="num hide-md">Earnings</th>
+                  <th scope="col" class="num hide-md">Deductions</th>
+                  <th scope="col" class="num">Net pay</th>
+                  <th scope="col" class="num hide-sm">Vs {{ previousLabel() ?? 'prev.' }}</th>
+                  <th scope="col" class="hide-lg">Notes</th>
                 </tr>
               </thead>
               <tbody>
-                @for (d of departments(); track d.name) {
+                @for (row of visible(); track row.payslip.id; let i = $index) {
+                  @let p = row.payslip;
+                  <tr
+                    class="slip-row"
+                    tabindex="0"
+                    [attr.aria-label]="
+                      p.employeeName + ', net ' + money(p.netSalary) + ', open payslip'
+                    "
+                    (click)="openPayslip(i)"
+                    (keydown.enter)="openPayslip(i)"
+                  >
+                    <td>
+                      <span class="who">
+                        <app-avatar [name]="p.employeeName" [size]="32" />
+                        <span class="who__text">
+                          <strong>{{ p.employeeName }}</strong>
+                          <span>{{ p.employeeCode }}</span>
+                        </span>
+                      </span>
+                    </td>
+                    <td class="hide-lg">{{ p.departmentName }}</td>
+                    <td class="num hide-sm">{{ money(p.basicSalary) }}</td>
+                    <td class="num hide-md plus">+ {{ money(p.grossSalary - p.basicSalary) }}</td>
+                    <td class="num hide-md minus">− {{ money(p.totalDeductions) }}</td>
+                    <td class="num">
+                      <strong>{{ money(p.netSalary) }}</strong>
+                    </td>
+                    <td class="num hide-sm">
+                      @if (row.change !== null) {
+                        <span class="change" [class.change--down]="row.change < 0">{{
+                          percent(row.change)
+                        }}</span>
+                      } @else if (row.isNew) {
+                        <span class="change">New</span>
+                      } @else {
+                        <span class="muted">—</span>
+                      }
+                    </td>
+                    <td class="hide-lg">
+                      <span class="tags">
+                        @for (t of row.tags; track t.text) {
+                          <span [class]="'tag tag--' + t.tone">{{ t.text }}</span>
+                        }
+                      </span>
+                    </td>
+                  </tr>
+                } @empty {
                   <tr>
-                    <th scope="row">{{ d.name }}</th>
-                    <td class="num">{{ d.count }}</td>
-                    <td class="num">{{ d.gross | money }}</td>
-                    <td class="num">{{ d.net | money }}</td>
+                    <td colspan="8" class="none">No payslips match.</td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
-        </section>
-
-        <section aria-labelledby="payslips-heading">
-          <div class="card__header">
-            <div>
-              <h2 id="payslips-heading">Payslips</h2>
-              <p>Select a payslip to preview it.</p>
-            </div>
-          </div>
-          <div class="toolbar" role="search" aria-label="Filter payslips">
-            <app-search-field
-              class="grow"
-              label="Search by employee name or code"
-              [value]="query.search()"
-              (searchChange)="query.setSearch($event)"
-            />
-            <mat-form-field subscriptSizing="dynamic">
-              <mat-label>Department</mat-label>
-              <mat-select
-                [value]="query.filters()['departmentId'] ?? null"
-                (selectionChange)="setDepartment($event.value)"
-              >
-                <mat-option [value]="null">All</mat-option>
-                @for (option of departmentOptions(); track option.value) {
-                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </div>
-          @if (page.error() && !result()) {
-            <app-empty-state
-              icon="error"
-              title="Payslips could not be loaded"
-              [message]="errorText()"
+          <footer class="card__foot">
+            <span
+              >Showing {{ visible().length }} of {{ filtered().length }} payslip{{
+                filtered().length === 1 ? '' : 's'
+              }}</span
             >
-              <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-            </app-empty-state>
-          } @else {
-            @if (page.error()) {
-              <app-error-banner [message]="errorText()" (retry)="page.reload()" />
+            @if (filtered().length > visible().length) {
+              <button mat-stroked-button type="button" (click)="showAll.set(true)">
+                Show all {{ filtered().length }}
+              </button>
             }
-            <app-data-table
-              caption="Payslips for the period"
-              [columns]="columns"
-              [rows]="result()?.items ?? []"
-              [total]="result()?.total ?? 0"
-              [pageIndex]="query.pageIndex()"
-              [pageSize]="query.pageSize()"
-              [pageSizeOptions]="pageSizeOptions"
-              [sort]="query.sort()"
-              [loading]="page.isLoading()"
-              [rowLabel]="rowLabel"
-              [clickableRows]="true"
-              emptyTitle="No payslips match"
-              (pageChange)="query.onPage($event)"
-              (sortChange)="query.setSort($event)"
-              (rowClick)="openPayslip($event)"
-            />
-          }
+          </footer>
         </section>
-      </div>
+      }
     }
   </div>
 
-  @if (printingAll()) {
-    @for (p of allPayslipList(); track p.id) {
-      <app-payslip-sheet class="print-only print-page" [payslip]="p" />
-    }
+  @for (p of printing(); track p.id) {
+    <app-payslip-sheet class="print-only print-page" [payslip]="p" />
   }
 } @else {
   <mat-progress-bar mode="indeterminate" aria-label="Loading payroll period" />

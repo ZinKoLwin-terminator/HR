@@ -59,6 +59,18 @@ internal static class AttendanceEndpoints
                 CancellationToken cancellationToken) =>
                 (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
             .RequireAuthorization(view);
+
+        // The counts of the list's cards and status chips: the search and the list's filters, minus status, late / early /
+        // overtime only and the minimum minutes (see AttendanceRecordSummaryHandler). A literal segment, never read as an id.
+        group.MapGet(
+            "/summary",
+            async (
+                [FromQuery] string? search,
+                [AsParameters] AttendanceFilter filter,
+                IAttendanceRecordSummaryHandler handler,
+                CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(search, filter, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
         group.MapGet("/{id:int}", async (int id, IGetByIdHandler<AttendanceListItemDto> handler, CancellationToken cancellationToken) =>
             (await handler.HandleAsync(id, cancellationToken)).ToOk())
             .RequireAuthorization(view);

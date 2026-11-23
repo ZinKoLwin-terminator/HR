@@ -109,6 +109,11 @@ export interface EmployeeListItem extends Entity {
   joiningDate: string;
   shiftId: number | null;
   shiftName: string;
+  /** yyyy-MM-dd the current shift (or the lack of one) started; null when nothing is recorded. */
+  shiftSince: string | null;
+  /** A scheduled move (both set or both null): the shift and the day it starts. */
+  nextShiftId: number | null;
+  nextShiftFrom: string | null;
 }
 
 /** Minimal, non-personal employee row for pickers (no email, phone, dates or salary). */
@@ -120,6 +125,7 @@ export interface EmployeeLookupItem extends Entity {
 }
 
 export interface EmployeeFilter {
+  companyId: number | null;
   departmentId: number | null;
   branchId: number | null;
   shiftId: number | null;
@@ -127,6 +133,8 @@ export interface EmployeeFilter {
   employmentType: EmploymentType | null;
   joiningFrom: string | null;
   joiningTo: string | null;
+  /** True: only employees without a shift. False or null: no filter. */
+  withoutShift: boolean | null;
 }
 
 export function fullName(person: { firstName: string; lastName: string }): string {

@@ -35,6 +35,12 @@ internal static class ResultExtensions
             ? Results.File(result.Value.Content, result.Value.ContentType, fileDownloadName: result.Value.FileName)
             : result.ToProblem();
 
+    /// <summary>A generated payslip PDF or ZIP, always a download.</summary>
+    public static IResult ToFile(this Result<Apex.Hrms.Application.Payroll.Payslips.PayslipFile> result) =>
+        result.IsSuccess
+            ? Results.File(result.Value.Content, result.Value.ContentType, fileDownloadName: result.Value.FileName)
+            : result.ToProblem();
+
     public static IResult ToNoContent(this Result result) =>
         result.IsSuccess ? Results.NoContent() : result.ToProblem();
 

@@ -1,12 +1,16 @@
-﻿import { Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { CrudPageComponent } from '../../../shared/components/crud/crud-page.component';
+import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { JobGrade } from '../../../core/models/organization.models';
+import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { JobGradeDataService } from '../../../core/services/data/organization-data.services';
+import { CrudPageComponent } from '../../../shared/components/crud/crud-page.component';
 import { CrudPageConfig } from '../../../shared/components/crud/crud.models';
+import { TableColumn } from '../../../shared/components/data-table/data-table.models';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
-import { STATUS_OPTIONS } from '../organization-lookups';
+import { OrgLookups, STATUS_OPTIONS } from '../organization-lookups';
 import { OrganizationPageBase } from '../organization-page.component';
+import { JOB_GRADE_FIELDS } from './job-grade-fields';
 
 @Component({
   selector: 'app-job-grades-page',
@@ -21,63 +25,75 @@ import { OrganizationPageBase } from '../organization-page.component';
 })
 export class JobGradesPageComponent extends OrganizationPageBase<JobGrade> {
   private readonly service = inject(JobGradeDataService);
+  private readonly appConfig = inject(APP_CONFIG);
+  private readonly settings = inject(AppSettingsService);
 
-  protected buildConfig(): CrudPageConfig<JobGrade> {
+  protected buildConfig(l: OrgLookups): CrudPageConfig<JobGrade> {
+    const amount = new Intl.NumberFormat(this.appConfig.locale, { maximumFractionDigits: 0 });
+    const gradeOfPosition = new Map(l.positions.map((p) => [p.id, p.jobGradeId]));
+
+    // People per grade need every employee (employees:View); without it positions are counted.
+    const canCount = this.canSeeEmployees();
+    const perGrade = new Map<number, number>();
+    const add = (gradeId: number | undefined) => {
+      if (gradeId !== undefined) perGrade.set(gradeId, (perGrade.get(gradeId) ?? 0) + 1);
+    };
+    if (canCount) {
+      for (const e of l.employeeRecords) {
+        if (e.employmentStatus !== 'Resigned' && e.employmentStatus !== 'Terminated') {
+          add(gradeOfPosition.get(e.positionId));
+        }
+      }
+    } else {
+      for (const p of l.positions) add(p.jobGradeId);
+    }
+    const countColumn: TableColumn<JobGrade> = {
+      key: canCount ? 'employees' : 'positions',
+      header: canCount ? 'Employees' : 'Positions',
+      type: 'number',
+      hideBelow: 'md',
+      value: (g) => perGrade.get(g.id) ?? 0,
+    };
+
     return {
       title: 'Job grades',
       excel: { moduleCode: 'job-grades' },
-      description: 'Grade levels and their sample monthly salary bands.',
+      description: 'Grade levels and their sample monthly salary ranges.',
+      workspace: { plural: 'grades', compact: true },
       entityLabel: 'Job grade',
       service: this.service,
-      searchLabel: 'Search by code or name',
+      searchLabel: 'Search code or name',
       defaultSort: { active: 'level', direction: 'asc' },
-      filters: [{ key: 'status', label: 'Status', options: STATUS_OPTIONS }],
       nameOf: (g) => `${g.code} ${g.name}`,
       groupValidators: [HrmsValidators.minMax('minSalary', 'maxSalary')],
+      detailsRoute: (g) => ['/organization/job-grades', g.id],
+      editRoute: (g) => ['/organization/job-grades', g.id, 'edit'],
+      createRoute: ['/organization/job-grades', 'new'],
       columns: [
-        { key: 'code', header: 'Code', sortable: true, width: '80px' },
-        { key: 'name', header: 'Grade', sortable: true },
-        { key: 'level', header: 'Level', type: 'number', sortable: true, align: 'end' },
+        { key: 'code', header: 'Code', type: 'tile', sortable: true, width: '72px' },
+        {
+          key: 'name',
+          header: 'Grade',
+          sortable: true,
+          subtitle: (g) => g.description?.trim() || null,
+          clipSubtitle: true,
+        },
+        { key: 'level', header: 'Level', type: 'number', sortable: true, width: '80px' },
         {
           key: 'minSalary',
-          header: 'Min salary',
-          type: 'currency',
+          header: `Monthly salary (${this.settings.currencyCode()})`,
           sortable: true,
-          align: 'end',
           hideBelow: 'sm',
+          nowrap: true,
+          value: (g) => `${amount.format(g.minSalary)} – ${amount.format(g.maxSalary)}`,
+          band: (g) => [g.minSalary, g.maxSalary],
         },
-        {
-          key: 'maxSalary',
-          header: 'Max salary',
-          type: 'currency',
-          sortable: true,
-          align: 'end',
-          hideBelow: 'sm',
-        },
+        countColumn,
         { key: 'status', header: 'Status', type: 'status', sortable: true },
       ],
       newItem: () => ({ level: 1, status: 'Active' }),
       fields: [
-        {
-          key: 'code',
-          label: 'Grade code',
-          type: 'text',
-          required: true,
-          pattern: 'code',
-          maxLength: 6,
-          lockedOnEdit: true,
-          hint: 'e.g. G10',
-        },
-        { key: 'name', label: 'Grade name', type: 'text', required: true, maxLength: 60 },
-        {
-          key: 'level',
-          label: 'Level',
-          type: 'number',
-          required: true,
-          min: 1,
-          max: 20,
-          hint: '1 = most junior',
-        },
+        ...JOB_GRADE_FIELDS,
         {
           key: 'status',
           label: 'Status',
@@ -85,23 +101,6 @@ export class JobGradesPageComponent extends OrganizationPageBase<JobGrade> {
           required: true,
           options: () => STATUS_OPTIONS,
         },
-        {
-          key: 'minSalary',
-          label: 'Minimum monthly salary (sample)',
-          type: 'number',
-          required: true,
-          min: 0,
-          max: 1_000_000_000,
-        },
-        {
-          key: 'maxSalary',
-          label: 'Maximum monthly salary (sample)',
-          type: 'number',
-          required: true,
-          min: 0,
-          max: 1_000_000_000,
-        },
-        { key: 'description', label: 'Description', type: 'textarea', maxLength: 300 },
       ],
     };
   }

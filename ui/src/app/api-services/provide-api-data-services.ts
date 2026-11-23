@@ -15,6 +15,7 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
   WorkScheduleDataService,
@@ -87,6 +88,7 @@ import {
   SalaryAssignmentDataService,
   SalaryComponentDataService,
   SalaryStructureDataService,
+  SalaryStructureSummaryDataService,
 } from '../core/services/data/payroll-data.services';
 import { DashboardDataService } from '../core/services/data/dashboard-data.service';
 import {
@@ -105,6 +107,7 @@ import {
 } from './attendance/attendance-approval-http.services';
 import { HolidayHttpService, ShiftHttpService } from './attendance/attendance-http.services';
 import { ShiftLookupHttpService } from './attendance/shift-lookup-http.service';
+import { ShiftAssignmentHttpService } from './attendance/shift-assignment-http.service';
 import { AttendanceRecordHttpService } from './attendance/attendance-record-http.service';
 import {
   AttendanceOverviewHttpService,
@@ -145,6 +148,7 @@ import { PayrollRunHttpService } from './payroll/payroll-run-http.service';
 import {
   SalaryComponentHttpService,
   SalaryStructureHttpService,
+  SalaryStructureSummaryHttpService,
 } from './payroll/payroll-setup-http.services';
 import { MyPayslipHttpService } from './payroll/my-payslip-http.service';
 import { PayslipHttpService } from './payroll/payslip-http.service';
@@ -268,6 +272,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     // Attendance: shifts, holidays, read-only records with punches, adjustments, overtime, overview, schedule.
     bind(ShiftDataService, ShiftHttpService),
     bind(ShiftLookupDataService, ShiftLookupHttpService),
+    bind(ShiftAssignmentDataService, ShiftAssignmentHttpService),
     bind(HolidayDataService, HolidayHttpService),
     bind(AttendanceRecordDataService, AttendanceRecordHttpService),
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentHttpService),
@@ -295,6 +300,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     // Payroll: components, structures, assignments (paged), runs (with the workflow commands) and read-only payslips.
     bind(SalaryComponentDataService, SalaryComponentHttpService),
     bind(SalaryStructureDataService, SalaryStructureHttpService),
+    bind(SalaryStructureSummaryDataService, SalaryStructureSummaryHttpService),
     bind(SalaryAssignmentDataService, SalaryAssignmentHttpService),
     bind(PayrollRunDataService, PayrollRunHttpService),
     bind(PayslipDataService, PayslipHttpService),

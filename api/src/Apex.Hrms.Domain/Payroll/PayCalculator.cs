@@ -185,13 +185,15 @@ public sealed record PayrollAdjustments(decimal UnpaidLeaveDays, int OvertimeMin
         {
             if (leave.EmployeeId != employeeId
                 || leave.Status != LeaveStatus.Approved
-                || !unpaidLeaveTypeIds.Contains(leave.LeaveTypeId))
+                || !unpaidLeaveTypeIds.Contains(leave.LeaveTypeId)
+                || leave.StartDate is not { } leaveStart
+                || leave.EndDate is not { } leaveEnd)
             {
                 continue;
             }
 
-            var start = leave.StartDate > periodStart ? leave.StartDate : periodStart;
-            var end = leave.EndDate < periodEnd ? leave.EndDate : periodEnd;
+            var start = leaveStart > periodStart ? leaveStart : periodStart;
+            var end = leaveEnd < periodEnd ? leaveEnd : periodEnd;
             if (start <= end)
             {
                 unpaidLeaveDays += leave.HalfDay ? LeaveApplication.HalfDayDays : WorkingDays.Count(start, end, weekendDays, holidays);

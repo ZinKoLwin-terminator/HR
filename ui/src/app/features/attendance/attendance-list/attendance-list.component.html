@@ -1,160 +1,160 @@
-<ng-template #bar>
-  <app-search-field
-    label="Search by employee name or code"
-    [value]="query.search()"
-    (searchChange)="query.setSearch($event)"
+<app-page-header class="head" [title]="title()" [description]="description()">
+  <app-excel-actions
+    pageTools
+    moduleCode="attendance-records"
+    [allowImport]="false"
+    [search]="search()"
+    [filters]="filters()"
+    [filterSummary]="excelSummary()"
   />
-  <app-filter-popup [activeCount]="filterCount()" (cleared)="query.reset()">
-    <app-filter-field label="From">
-      <mat-form-field subscriptSizing="dynamic">
-        <input
-          aria-label="From"
-          matInput
-          placeholder="dd/mm/yyyy"
-          autocomplete="off"
-          [matDatepicker]="fromPicker"
-          [value]="value('dateFrom')"
-          [max]="value('dateTo')"
-          (click)="fromPicker.open()"
-          (dateInput)="setFilter('dateFrom', $event.value)"
-        />
-        <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
-        <mat-datepicker #fromPicker />
-      </mat-form-field>
-    </app-filter-field>
+</app-page-header>
 
-    <app-filter-field label="To">
-      <mat-form-field subscriptSizing="dynamic">
-        <input
-          aria-label="To"
-          matInput
-          placeholder="dd/mm/yyyy"
-          autocomplete="off"
-          [matDatepicker]="toPicker"
-          [value]="value('dateTo')"
-          [min]="value('dateFrom')"
-          (click)="toPicker.open()"
-          (dateInput)="setFilter('dateTo', $event.value)"
-        />
-        <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
-        <mat-datepicker #toPicker />
-      </mat-form-field>
-    </app-filter-field>
-
-    <app-filter-field label="Employee">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-select
-          placeholder="All"
-          aria-label="Employee"
-          [value]="value('employeeId')"
-          (selectionChange)="setFilter('employeeId', $event.value)"
-        >
-          <mat-option [value]="null">All</mat-option>
-          @for (option of employeeOptions(); track option.value) {
-            <mat-option [value]="option.value">{{ option.label }}</mat-option>
+@if (!isRecords()) {
+  <div class="cards" role="tablist" aria-label="Exception type">
+    @for (card of cards(); track card.view) {
+      <button
+        type="button"
+        role="tab"
+        class="card"
+        [class]="'card card--' + card.view"
+        [class.card--selected]="mode() === card.view"
+        [id]="'attendance-tab-' + card.view"
+        [attr.data-view]="card.view"
+        aria-controls="attendance-exceptions-panel"
+        [attr.aria-selected]="mode() === card.view"
+        [tabIndex]="mode() === card.view ? 0 : -1"
+        (click)="selectView(card.view)"
+        (keydown)="onCardKey($event)"
+      >
+        <span class="card__icon" aria-hidden="true">
+          <mat-icon>{{ card.icon }}</mat-icon>
+        </span>
+        <span class="card__text">
+          <span class="card__title">{{ card.title }}</span>
+          <span class="card__sub">{{ card.text }}</span>
+        </span>
+        <span class="card__figures">
+          <span class="card__count">{{ card.count }}</span>
+          @if (card.people) {
+            <span class="card__people">{{ card.people }}</span>
           }
-        </mat-select>
-      </mat-form-field>
-    </app-filter-field>
+        </span>
+      </button>
+    }
+  </div>
+}
 
-    <app-filter-field label="Department">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-select
-          placeholder="All"
-          aria-label="Department"
-          [value]="value('departmentId')"
-          (selectionChange)="setFilter('departmentId', $event.value)"
-        >
-          <mat-option [value]="null">All</mat-option>
-          @for (option of departmentOptions(); track option.value) {
-            <mat-option [value]="option.value">{{ option.label }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-    </app-filter-field>
+<section class="filters" role="search" aria-label="Filters">
+  <div class="filters__row">
+    <app-search-field
+      class="filters__search"
+      label="Search name or code"
+      [value]="search()"
+      (searchChange)="search.set($event)"
+    />
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filters__select">
+      <mat-select
+        aria-label="Period"
+        panelWidth=""
+        [value]="period()"
+        (selectionChange)="period.set($event.value)"
+      >
+        @for (option of periods; track option.key) {
+          <mat-option [value]="option.key">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="filters__select filters__select--wide"
+    >
+      <mat-select
+        aria-label="Company"
+        placeholder="All companies"
+        panelWidth=""
+        [value]="companyId()"
+        (selectionChange)="setCompany($event.value)"
+      >
+        <mat-option [value]="null">All companies</mat-option>
+        @for (company of companies(); track company.id) {
+          <mat-option [value]="company.id">{{ company.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="filters__select filters__select--wide"
+    >
+      <mat-select
+        aria-label="Department"
+        placeholder="All departments"
+        panelWidth=""
+        [value]="departmentId()"
+        (selectionChange)="setDepartment($event.value)"
+      >
+        <mat-option [value]="null">All departments</mat-option>
+        @for (department of departments(); track department.id) {
+          <mat-option [value]="department.id">{{ department.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
 
-    <app-filter-field label="Branch">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-select
-          placeholder="All"
-          aria-label="Branch"
-          [value]="value('branchId')"
-          (selectionChange)="setFilter('branchId', $event.value)"
-        >
-          <mat-option [value]="null">All</mat-option>
-          @for (option of branchOptions(); track option.value) {
-            <mat-option [value]="option.value">{{ option.label }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-    </app-filter-field>
-
-    @if (mode() === 'all') {
-      <app-filter-field label="Status">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Status"
-            [value]="value('status')"
-            (selectionChange)="setFilter('status', $event.value)"
+    @if (isRecords()) {
+      <mat-checkbox
+        class="filters__check"
+        [checked]="workingDaysOnly()"
+        (change)="workingDaysOnly.set($event.checked)"
+        >Hide days off &amp; holidays</mat-checkbox
+      >
+    }
+  </div>
+  <div class="filters__row">
+    @if (isRecords()) {
+      <div class="chips chips--status" role="group" aria-label="Status">
+        @for (chip of statusChips(); track chip.status) {
+          <button
+            type="button"
+            class="chip"
+            [class]="chip.tone ? 'chip tone-' + chip.tone : 'chip'"
+            [class.chip--on]="status() === chip.status"
+            [attr.aria-pressed]="status() === chip.status"
+            (click)="status.set(chip.status)"
           >
-            <mat-option [value]="null">All</mat-option>
-            @for (status of statuses; track status) {
-              <mat-option [value]="status">{{ status }}</mat-option>
+            @if (chip.tone) {
+              <span class="dot" aria-hidden="true"></span>
             }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
+            {{ chip.label }}
+            @if (chip.count !== null) {
+              <span class="chip__count">{{ chip.count }}</span>
+            }
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="chips" role="group" aria-label="Minimum delay">
+        @for (option of delays; track option.minutes) {
+          <button
+            type="button"
+            class="chip"
+            [class.chip--on]="delay() === option.minutes"
+            [attr.aria-pressed]="delay() === option.minutes"
+            (click)="delay.set(option.minutes)"
+          >
+            {{ option.label }}
+          </button>
+        }
+      </div>
     }
-  </app-filter-popup>
-</ng-template>
-
-@if (title()) {
-  <app-page-header [title]="title()" [description]="description()">
-    <ng-container pageSearch>
-      <ng-container *ngTemplateOutlet="bar" />
-    </ng-container>
-    <app-excel-actions
-      pageTools
-      moduleCode="attendance-records"
-      [allowImport]="false"
-      [search]="query.search()"
-      [filters]="excelFilters()"
-      [filterSummary]="excelSummary()"
-    />
-  </app-page-header>
-} @else {
-  <div class="filters" role="search" aria-label="Filters">
-    <ng-container *ngTemplateOutlet="bar" />
-    <app-excel-actions
-      moduleCode="attendance-records"
-      [allowImport]="false"
-      [search]="query.search()"
-      [filters]="excelFilters()"
-      [filterSummary]="excelSummary()"
-    />
+    <span class="filters__end">
+      @if (hasFilters()) {
+        <button type="button" class="filters__clear" (click)="clear()">Clear</button>
+      }
+      <span class="filters__count" role="status">{{ countText() }}</span>
+    </span>
   </div>
-}
-@if (activeChips().length > 0) {
-  <div class="filters__active" aria-label="Active filters">
-    @for (chip of activeChips(); track chip.key) {
-      <span class="chip">
-        <span class="chip__key">{{ chip.name }}:</span> {{ chip.label }}
-        <button
-          type="button"
-          class="chip__remove"
-          [attr.aria-label]="'Remove ' + chip.name + ' filter'"
-          (click)="removeChip(chip.key)"
-        >
-          <mat-icon>close</mat-icon>
-        </button>
-      </span>
-    }
-    <button mat-button type="button" class="filters__clear" (click)="query.reset()">
-      <mat-icon>filter_alt_off</mat-icon>Clear filters
-    </button>
-  </div>
-}
+</section>
 
 @if (page.error() && !result()) {
   <app-empty-state icon="error" title="Attendance could not be loaded" [message]="errorText()">
@@ -164,23 +164,223 @@
   @if (page.error()) {
     <app-error-banner [message]="errorText()" (retry)="page.reload()" />
   }
-  <app-data-table
-    caption="Attendance records"
-    [columns]="columns()"
-    [rows]="result()?.items ?? []"
-    [total]="result()?.total ?? 0"
-    [pageIndex]="query.pageIndex()"
-    [pageSize]="query.pageSize()"
-    [pageSizeOptions]="pageSizeOptions"
-    [sort]="query.sort()"
-    [loading]="page.isLoading()"
-    [actions]="actions"
-    [rowLabel]="rowLabel"
-    [clickableRows]="true"
-    [emptyTitle]="emptyTitle()"
-    (pageChange)="query.onPage($event)"
-    (sortChange)="query.setSort($event)"
-    (action)="openDetails($event)"
-    (rowClick)="showDetails($event)"
-  />
+  <section
+    class="sheet"
+    [attr.id]="isRecords() ? null : 'attendance-exceptions-panel'"
+    [attr.role]="isRecords() ? null : 'tabpanel'"
+    [attr.aria-labelledby]="isRecords() ? null : 'attendance-tab-' + mode()"
+    [attr.aria-label]="isRecords() ? 'Attendance records' : null"
+    [attr.aria-busy]="page.isLoading()"
+  >
+    @if (page.isLoading()) {
+      <mat-progress-bar class="sheet__progress" mode="indeterminate" aria-label="Loading" />
+    }
+
+    @if (result() && total() === 0) {
+      <app-empty-state
+        icon="event_busy"
+        [title]="emptyTitle()"
+        message="Try another period, department or search."
+      >
+        @if (hasFilters()) {
+          <button mat-stroked-button type="button" (click)="clear()">Clear filters</button>
+        }
+      </app-empty-state>
+    } @else {
+      <div class="sheet__scroll">
+        <table class="table" [class]="'table table--' + mode()">
+          <caption class="cdk-visually-hidden">
+            {{
+              title()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="c-emp">Employee</th>
+              <th scope="col" class="c-date">Date</th>
+              <th scope="col" class="c-shift">Shift</th>
+              @switch (mode()) {
+                @case ('late') {
+                  <th scope="col" class="c-bar">Checked in</th>
+                  <th scope="col" class="c-delay">Late by</th>
+                  <th scope="col" class="c-worked">Worked</th>
+                }
+                @case ('early') {
+                  <th scope="col" class="c-bar">Checked out</th>
+                  <th scope="col" class="c-delay">Early by</th>
+                  <th scope="col" class="c-worked">Worked</th>
+                }
+                @default {
+                  <th scope="col" class="c-inout">
+                    In <span aria-hidden="true">→</span><span class="cdk-visually-hidden">to</span>
+                    Out
+                  </th>
+                  <th scope="col" class="c-worked">Worked</th>
+                  <th scope="col" class="c-ot">Overtime</th>
+                  <th scope="col" class="c-status">Status</th>
+                }
+              }
+              <th scope="col" class="c-go"><span class="cdk-visually-hidden">Details</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (!result()) {
+              @for (i of skeleton; track i) {
+                <tr class="skeleton" aria-hidden="true">
+                  <td colspan="8"><span class="skeleton__bar"></span></td>
+                </tr>
+              }
+            }
+            @for (row of rows(); track row.item.id) {
+              <tr
+                class="row"
+                tabindex="0"
+                [attr.aria-label]="row.label"
+                (click)="open(row)"
+                (keydown.enter)="onRowKey($event, row)"
+                (keydown.space)="onRowKey($event, row)"
+              >
+                <td class="c-emp">
+                  <span class="emp">
+                    <app-avatar [name]="row.item.employeeName" [size]="36" shape="rounded" />
+                    <span class="stack">
+                      <span class="emp__name">{{ row.item.employeeName }}</span>
+                      <span class="muted">
+                        {{ row.item.employeeCode }} · {{ row.item.departmentName }}
+                      </span>
+                    </span>
+                  </span>
+                </td>
+                <td class="c-date strong">{{ row.dateText }}</td>
+                <td class="c-shift">
+                  <span class="stack">
+                    <span>{{ row.item.shiftName }}</span>
+                    @if (row.hours) {
+                      <span class="muted">{{ row.hours }}</span>
+                    }
+                  </span>
+                </td>
+                @switch (mode()) {
+                  @case ('late') {
+                    <td class="c-bar">
+                      <span class="when">
+                        <span class="when__time">{{ row.item.checkIn ?? '—' }}</span>
+                        @if (row.lateAfter) {
+                          <span class="when__rule"> · late after {{ row.lateAfter }}</span>
+                        }
+                      </span>
+                      <span class="track" aria-hidden="true">
+                        <span
+                          class="track__fill track__fill--late"
+                          [style.width.%]="row.ratio * 100"
+                        ></span>
+                      </span>
+                    </td>
+                    <td class="c-delay">
+                      <span class="delay delay--late">{{ row.late }}</span>
+                    </td>
+                    <td class="c-worked strong">{{ row.worked }}</td>
+                  }
+                  @case ('early') {
+                    <td class="c-bar">
+                      <span class="when">
+                        <span class="when__time">{{ row.item.checkOut ?? '—' }}</span>
+                        @if (row.item.shiftEnd) {
+                          <span class="when__rule"> · shift ends {{ row.item.shiftEnd }}</span>
+                        }
+                      </span>
+                      <span class="track" aria-hidden="true">
+                        <span
+                          class="track__fill track__fill--early"
+                          [style.width.%]="row.ratio * 100"
+                        ></span>
+                      </span>
+                    </td>
+                    <td class="c-delay">
+                      <span class="delay delay--early">{{ row.early }}</span>
+                    </td>
+                    <td class="c-worked strong">{{ row.worked }}</td>
+                  }
+                  @default {
+                    <td class="c-inout">
+                      <span
+                        class="io"
+                        [class.io--late]="row.item.lateMinutes > 0"
+                        [attr.title]="row.item.lateMinutes > 0 ? 'Late by ' + row.late : null"
+                        >{{ row.item.checkIn ?? '—' }}</span
+                      >
+                      <span class="io__arrow" aria-hidden="true">→</span
+                      ><span class="cdk-visually-hidden">to</span>
+                      <span
+                        class="io"
+                        [class.io--early]="row.item.earlyLeaveMinutes > 0"
+                        [attr.title]="
+                          row.item.earlyLeaveMinutes > 0 ? 'Left early by ' + row.early : null
+                        "
+                        >{{ row.item.checkOut ?? '—' }}</span
+                      >
+                    </td>
+                    <td class="c-worked strong">{{ row.worked }}</td>
+                    <td class="c-ot" [class.muted]="row.overtime === '—'">{{ row.overtime }}</td>
+                    <td class="c-status">
+                      <span class="pill" [class]="'pill tone-' + row.tone">
+                        <span class="dot" aria-hidden="true"></span>{{ row.status }}
+                      </span>
+                    </td>
+                  }
+                }
+                <td class="c-go" aria-hidden="true">
+                  <mat-icon>chevron_right</mat-icon>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (showPager()) {
+        <nav class="pager" aria-label="Pages">
+          <span class="pager__range">{{ rangeText() }}</span>
+          @if (pageCount() > 1) {
+            <span class="pager__pages">
+              <button
+                type="button"
+                class="pager__btn"
+                aria-label="Previous page"
+                [disabled]="pageIndex() === 0"
+                (click)="goTo(pageIndex() - 1)"
+              >
+                <mat-icon>chevron_left</mat-icon>
+              </button>
+              @for (p of pages(); track $index) {
+                @if (p === null) {
+                  <span class="pager__gap" aria-hidden="true">…</span>
+                } @else {
+                  <button
+                    type="button"
+                    class="pager__btn"
+                    [class.pager__btn--on]="p === pageIndex()"
+                    [attr.aria-current]="p === pageIndex() ? 'page' : null"
+                    [attr.aria-label]="'Page ' + (p + 1)"
+                    (click)="goTo(p)"
+                  >
+                    {{ p + 1 }}
+                  </button>
+                }
+              }
+              <button
+                type="button"
+                class="pager__btn"
+                aria-label="Next page"
+                [disabled]="pageIndex() >= pageCount() - 1"
+                (click)="goTo(pageIndex() + 1)"
+              >
+                <mat-icon>chevron_right</mat-icon>
+              </button>
+            </span>
+          }
+        </nav>
+      }
+    }
+  </section>
 }

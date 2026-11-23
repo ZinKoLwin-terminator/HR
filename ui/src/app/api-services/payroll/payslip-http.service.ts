@@ -1,10 +1,12 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
+import { ExcelFile } from '../../core/models/excel.models';
 import { PagedResult, PageRequest } from '../../core/models/common.models';
-import { PayLine, Payslip, PayslipFilter } from '../../core/models/payroll.models';
+import { PayLine, Payslip, PayslipFilter, PayslipView } from '../../core/models/payroll.models';
 import { PayslipDataService } from '../../core/services/data/payroll-data.services';
 import { API_BASE_URL } from '../api-base-url';
+import { excelError, fileNameFromDisposition } from '../excel/excel-http.service';
 import { MAX_SEARCH_LENGTH } from '../http-crud.service';
 import { mapHttpError } from '../http-error.mapper';
 
@@ -38,6 +40,43 @@ export class PayslipHttpService implements PayslipDataService {
     return this.http.get<Payslip>(`${this.url}/${id}`).pipe(
       map(normalise),
       catchError((e) => throwError(() => mapHttpError(e))),
+    );
+  }
+
+  readonly canDownload = true;
+
+  views(runId: number): Observable<PayslipView[]> {
+    return this.http
+      .get<PayslipView[]>(`${this.url}/views`, { params: new HttpParams().set('runId', runId) })
+      .pipe(catchError((e) => throwError(() => mapHttpError(e))));
+  }
+
+  downloadPdf(id: number): Observable<ExcelFile> {
+    return this.file(
+      this.http.get(`${this.url}/${id}/pdf`, { observe: 'response', responseType: 'blob' }),
+      `payslip-${id}.pdf`,
+    );
+  }
+
+  downloadZip(runId: number, ids: readonly number[] = []): Observable<ExcelFile> {
+    let params = new HttpParams().set('runId', runId);
+    if (ids.length) params = params.set('ids', ids.join(','));
+    return this.file(
+      this.http.get(`${this.url}/zip`, { params, observe: 'response', responseType: 'blob' }),
+      `payslips-${runId}.zip`,
+    );
+  }
+
+  private file(
+    response: Observable<HttpResponse<Blob>>,
+    fallbackName: string,
+  ): Observable<ExcelFile> {
+    return response.pipe(
+      map((r) => ({
+        fileName: fileNameFromDisposition(r.headers.get('Content-Disposition'), fallbackName),
+        blob: r.body ?? new Blob(),
+      })),
+      catchError(excelError),
     );
   }
 

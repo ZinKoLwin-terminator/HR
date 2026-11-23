@@ -1,43 +1,75 @@
+import { DatePipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RecruitmentSummary } from '../../../core/models/dashboard.models';
 
-/** Hiring snapshot: headline numbers plus a pipeline funnel. */
+/** The data says "Selected"; the funnel calls that step "Offer". */
+const STAGE_LABELS: Record<string, string> = { Selected: 'Offer' };
+
+/** Hiring: the pipeline funnel, the busiest open positions and this week's interviews. */
 @Component({
   selector: 'app-recruitment-summary-card',
-  imports: [RouterLink],
+  imports: [DatePipe, RouterLink],
   template: `
-    <section class="card" aria-labelledby="recruitment-heading">
+    <section class="card" aria-labelledby="hiring-heading">
       <div class="card__header">
         <div>
-          <h2 id="recruitment-heading">Recruitment summary</h2>
-          <p>Open roles and candidate pipeline</p>
+          <h2 id="hiring-heading">Hiring</h2>
+          <p>
+            {{ recruitment().openPositions }} open position{{
+              recruitment().openPositions === 1 ? '' : 's'
+            }}
+          </p>
         </div>
-        <a routerLink="/recruitment/pipeline" class="link-button">View pipeline</a>
+        <a routerLink="/recruitment/pipeline" class="link-button">Pipeline ›</a>
       </div>
-      <dl class="facts">
-        <div>
-          <dt>Open positions</dt>
-          <dd>{{ data().openPositions }}</dd>
-        </div>
-        <div>
-          <dt>Active candidates</dt>
-          <dd>{{ data().activeCandidates }}</dd>
-        </div>
-        <div>
-          <dt>Interviews</dt>
-          <dd>{{ data().upcomingInterviews }}</dd>
-        </div>
-      </dl>
       <ul class="funnel" aria-label="Applications by stage">
-        @for (f of data().funnel; track f.label) {
+        @for (f of recruitment().funnel; track f.label; let i = $index) {
           <li>
-            <span class="funnel__label">{{ f.label }}</span>
-            <span class="funnel__bar" aria-hidden="true"
-              ><span class="funnel__fill" [style.width.%]="width(f.count)"></span
+            <span class="funnel__label">{{ stage(f.label) }}</span>
+            <span class="funnel__track" aria-hidden="true"
+              ><span
+                class="funnel__fill"
+                [attr.data-step]="i"
+                [style.width.%]="width(f.count)"
+              ></span
             ></span>
             <span class="funnel__count num">{{ f.count }}</span>
           </li>
+        }
+      </ul>
+
+      @if (openings().length) {
+        <h3 class="section-title">Open positions</h3>
+        <ul class="rows">
+          @for (o of openings(); track o.id) {
+            <li>
+              <span
+                ><strong>{{ o.title }}</strong>
+                @if (o.department) {
+                  <span class="muted"> · {{ o.department }}</span>
+                }
+              </span>
+              <span class="muted"
+                >{{ o.applicants }} applicant{{ o.applicants === 1 ? '' : 's' }}</span
+              >
+            </li>
+          }
+        </ul>
+      }
+
+      <h3 class="section-title">Interviews this week</h3>
+      <ul class="rows">
+        @for (i of interviews(); track i.id) {
+          <li>
+            <span
+              ><strong>{{ i.candidateName }}</strong
+              ><span class="muted"> · {{ i.jobTitle }}</span></span
+            >
+            <span class="muted num">{{ i.date | date: 'EEE' }} {{ i.startTime }}</span>
+          </li>
+        } @empty {
+          <li class="muted">None scheduled.</li>
         }
       </ul>
     </section>
@@ -49,74 +81,91 @@ import { RecruitmentSummary } from '../../../core/models/dashboard.models';
     }
     .card {
       height: 100%;
-    }
-    .facts {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      margin: 0 0 16px;
-    }
-    .facts > div {
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: color-mix(in srgb, var(--app-color-primary) 6%, transparent);
-    }
-    dt {
-      font: var(--mat-sys-label-small);
-      color: var(--mat-sys-on-surface-variant);
-    }
-    dd {
-      margin: 2px 0 0;
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-direction: column;
     }
     .funnel {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
+      list-style: none;
       margin: 0;
       padding: 0;
-      list-style: none;
     }
     .funnel li {
       display: grid;
-      grid-template-columns: 76px minmax(0, 1fr) 28px;
+      grid-template-columns: 84px minmax(0, 1fr) 28px;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
+      font: var(--mat-sys-body-medium);
     }
-    .funnel__label {
-      font: var(--mat-sys-label-medium);
-      color: var(--mat-sys-on-surface-variant);
-    }
-    .funnel__bar {
-      height: 8px;
-      border-radius: 999px;
-      background: var(--mat-sys-surface-container-high);
-      overflow: hidden;
+    .funnel__track {
+      height: 24px;
+      border-radius: 4px;
+      background: var(--mat-sys-surface-container);
     }
     .funnel__fill {
       display: block;
       height: 100%;
-      border-radius: inherit;
-      background: linear-gradient(90deg, var(--app-color-primary-lighter), var(--app-color-accent));
+      min-width: 4px;
+      border-radius: 4px;
+      background: var(--app-color-primary);
+    }
+    .funnel__fill[data-step='1'] {
+      background: light-dark(#2f6fa8, #3f86c6);
+    }
+    .funnel__fill[data-step='2'] {
+      background: light-dark(#5b8fc0, #5e9ad0);
+    }
+    .funnel__fill[data-step='3'] {
+      background: light-dark(#8fb1d4, #7fb0dc);
     }
     .funnel__count {
       text-align: right;
-      font: var(--mat-sys-label-large);
+      font-weight: 600;
+    }
+    .section-title {
+      margin: 16px 0 6px;
+      padding-top: 14px;
+      border-top: 1px solid var(--mat-sys-outline-variant);
+      font: var(--mat-sys-label-medium);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .rows {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font: var(--mat-sys-body-medium);
+    }
+    .rows li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .rows strong {
+      font-weight: 600;
     }
   `,
 })
 export class RecruitmentSummaryCardComponent {
   readonly recruitment = input.required<RecruitmentSummary>();
-  protected readonly data = this.recruitment;
 
+  protected readonly openings = computed(() => this.recruitment().topOpenings ?? []);
+  protected readonly interviews = computed(() => this.recruitment().interviewsThisWeek ?? []);
   private readonly max = computed(() =>
     Math.max(1, ...this.recruitment().funnel.map((f) => f.count)),
   );
 
+  protected stage(label: string): string {
+    return STAGE_LABELS[label] ?? label;
+  }
+
   protected width(count: number): number {
-    return Math.round((count / this.max()) * 100);
+    return (count / this.max()) * 100;
   }
 }

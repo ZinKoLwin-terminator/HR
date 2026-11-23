@@ -1,3 +1,5 @@
+using Apex.Hrms.Infrastructure.Evidence;
+using Apex.Hrms.Infrastructure.Security;
 using Apex.Hrms.Mobile.Application;
 using Apex.Hrms.Mobile.Infrastructure;
 using Apex.Hrms.MobileApi.Endpoints;
@@ -21,12 +23,17 @@ public sealed partial class Program
 
         MobileApiExtensions.EnsureHostFilteringIsConfigured(builder.Configuration, builder.Environment);
 
-        // Clean Architecture: Mobile.Domain (session rules) <- Mobile.Application (use cases, ports) <- Mobile.Infrastructure
-        // (EF, Identity, JWT adapters) <- this host (HTTP only). The infrastructure brings only the shared persistence and
-        // Identity of api/src; add the shared module of a feature (AddAttendance, AddLeave ...) when its mobile endpoints come.
+        // Clean Architecture: Mobile.Domain (session rules) <- Mobile.Application (use cases, ports; builds on the shared HRMS use
+        // cases of api/src) <- Mobile.Infrastructure (EF, Identity, JWT and PDF adapters; the shared HRMS infrastructure) <- this
+        // host (HTTP only). The shared file stores and grievance pseudonyms need the content root, so they are added here, with the
+        // same configuration keys as the web API (Kpi:EvidenceFolder, Grievance:FileFolder, Grievance:PseudonymKey): both hosts
+        // must point at the same folders and use the same pseudonym key.
         builder.Services
             .AddMobileApplication()
             .AddMobileInfrastructure(builder.Configuration)
+            .AddEvidenceStorage(builder.Configuration, builder.Environment.ContentRootPath)
+            .AddGrievanceFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
+            .AddGrievancePseudonyms(builder.Configuration)
             .AddMobileApi(builder.Configuration);
 
         var app = builder.Build();
@@ -35,6 +42,8 @@ public sealed partial class Program
         app.MapMobileOpenApi();
         app.MapMobileHealthEndpoints();
         app.MapMobileAuthEndpoints();
+        app.MapMobileSelfServiceEndpoints();
+        app.MapMobileGrievanceEndpoints();
 
         await app.RunAsync();
     }

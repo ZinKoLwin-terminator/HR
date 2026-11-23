@@ -1,14 +1,22 @@
-# HR Employee App — API Contracts (PLACEHOLDER SPEC)
+# HR Employee App — API Contracts
 
-> **STATUS: PLACEHOLDER / PROPOSED.**
-> No backend API contract was supplied when this app was built. Everything in this
-> document is a *proposal* authored by the Flutter team to unblock UI development.
-> It is **not** a description of an existing ASP.NET Core API.
+> **STATUS: IMPLEMENTED by the mobile API** (`mobile-api/` in this repository; see
+> `mobile-api/README.md`), under `/api/v1`: §2 to §8 and the grievances of §10.
+> This document began as a proposal by the Flutter team; the notes marked
+> **Implemented** below record where the API differs from it. Not implemented:
+> forgot/reset password (§2), `POST /devices/register` (§8), profile photo upload
+> (§7, always 422: the photo is managed by HR) and grievance attachments (§10).
 >
-> The backend team must review this document and either (a) implement it as-is, or
-> (b) return corrections. Until a contract is agreed, the app ships with
-> `AppConfig.useMockData == true`, which serves local fixtures and displays a
-> permanent **"MOCK DATA"** banner so no one mistakes fixtures for real data.
+> The app still ships with `AppConfig.useMockData == true` by default, which serves
+> local fixtures and displays a permanent **"MOCK DATA"** banner. Run it against the
+> API with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
+> --dart-define=USE_MOCK_DATA=false`.
+>
+> **Implemented, for every endpoint of §3 to §8:** the caller acts only for their own
+> employee record. Ids are the HRMS's integer keys, sent as text. Writes need the grant
+> the web API asks for (attendance:Create to punch, leave:Create to apply or cancel,
+> grievance:Create for grievances), else `403`. Business-rule refusals come from the
+> HRMS rules and are `400` (with `errors`) or `409` (with `message`), rarely `422`.
 
 ---
 
@@ -235,6 +243,16 @@ Returns `204`. The server revokes all other refresh tokens for the user.
 
 ## 4. Attendance
 
+> **Implemented**, through the HRMS punch rules: the server stamps the date and time
+> (`capturedAt` is ignored), one check-in a day (`409` "Already checked in at 09:02."),
+> a check-out only after it, no punch on approved leave. There is **no geofence** and the
+> HRMS stores no location, remark or `Idempotency-Key`: they are accepted and dropped, so a
+> record never carries `checkInLocation` / `checkOutLocation`. A late day is `Present`
+> with `isLateArrival`; a weekend is `WeeklyOff`. `workedMinutes` is null until the
+> check-out. `/attendance/today` also returns yesterday's still-open night shift.
+> Summary: `totalWorkingDays` are the month's days that are neither weekend nor holiday;
+> `presentDays` counts present, late and half days.
+
 ### Enums
 
 `attendanceStatus`: `Present` · `Absent` · `OnLeave` · `Holiday` · `WeeklyOff` · `HalfDay`
@@ -332,6 +350,17 @@ Single `AttendanceRecord`.
 ---
 
 ## 5. Leave
+
+> **Implemented.** `POST /leave/requests` (multipart, or the same fields as JSON) creates
+> **and submits** the request in one step through the HRMS rules (overlap, supporting
+> document, balance); `201`. Only the attachments' **names** are kept (in the HRMS's
+> `DocumentName`, as on the web), so an attachment has `sizeBytes: 0` and no
+> `downloadUrl`. `contactDuringLeave` is not stored. The HRMS keeps which half a half day
+> is: `FirstHalf` is stored as the morning and `SecondHalf` as the afternoon, and both read
+> back as sent. Older half days saved without their half read back as `dayPortion:
+> "HalfDay"` (the app shows "Half day"). Lists leave out drafts made on the web. Cancel follows the HRMS rule: a
+> pending request, or approved leave that has not started. A request also carries
+> `applicationNo` (for example `LV-2026-0013`).
 
 ### Enums
 
@@ -439,6 +468,12 @@ Returns the updated `LeaveRequest`. Allowed only while the status is `Pending`.
 > `Cache-Control: no-store`. The app never writes payslip JSON to disk and stores the
 > downloaded PDF only in the app-private directory.
 
+> **Implemented.** Only payslips of Approved or Paid payroll runs (as on the web's
+> self-service). The currency is the organisation's (General settings). Basic salary is
+> the first earnings line. `paidDays` are the days employed in the period, `lopDays` the
+> unpaid leave days. The PDF is a one-page document rendered on request (never stored);
+> text outside Latin-1 is shown as "?". Every response carries `Cache-Control: no-store`.
+
 ### GET `/payslips?pageNumber=1&pageSize=12&year=2026`
 
 Paginated `PayslipSummary`:
@@ -486,6 +521,13 @@ Header: `Content-Disposition: attachment; filename="payslip-2026-03.pdf"`.
 ---
 
 ## 7. Employee profile
+
+> **Implemented**, except the photo upload (always `422` "Your profile photo is managed
+> by HR. Ask HR to change it."). Both `PUT`s answer the updated profile. `bloodGroup` is
+> not kept (always null); `workLocation` is the branch; `confirmationDate` is the end of
+> probation. The emergency contact keeps name, relationship (an unknown one is stored as
+> Other) and phone; its `alternateNumber` and `address` are not stored. The HRMS keeps the
+> address in parts: a changed address text becomes line 1, and the city and country stay.
 
 ### GET `/employees/me`
 
@@ -548,6 +590,13 @@ Response `data`: `{ "profilePhotoUrl": "https://..." }`
 ---
 
 ## 8. Notifications
+
+> **Implemented**, except `POST /devices/register` (no push provider yet; the app never
+> calls it). The caller sees their own notifications and the broadcasts; the HRMS has one
+> read flag per row, so reading a broadcast marks it read for everyone, and `readAt` is
+> always null. The HRMS keeps no type: it is worked out from the wording, route and icon
+> (`General` otherwise). `deepLink` is set only for something the app can open, for
+> example `hrapp://grievance/12` for the employee's own grievance.
 
 ### Enums
 
@@ -616,7 +665,12 @@ ships a **no-op** push service; see `core/services/push_notification_service.dar
 
 ## 10. Grievances — self-service (REAL API, not a proposal)
 
-Unlike §2–§8, this section describes an API that exists:
+> **Also on the mobile API** under `/api/v1/grievances` with the same paths, bodies,
+> answers and rules (the same use cases), inside the §1.1 envelope, which
+> `GrievanceRemoteDataSourceImpl` unwraps; so `API_BASE_URL=…/api/v1` serves grievances
+> too. Errors there use the §1.2 envelope (`message`), not problem details.
+
+Unlike the original proposal of §2–§8, this section describes an API that exists:
 `api/src/Apex.Hrms.Api/Endpoints/GrievanceEndpoints.cs` (`MapSelf`), DTOs in
 `Apex.Hrms.Application/Grievances/GrievanceModels.cs`, rules in
 `Apex.Hrms.Domain/Grievances/GrievanceCase.cs` and

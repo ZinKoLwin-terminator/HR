@@ -18,7 +18,7 @@ export async function closeFilters(page: Page): Promise<void> {
   if ((await button.first().getAttribute('aria-expanded')) === 'true') {
     const dialog = page.getByRole('dialog', { name: 'Filters' });
     // Use the popup's own button: Escape is swallowed when focus is in a closed select/datepicker.
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: /^(Done|Show \d+ employees?)$/ }).click();
     await dialog.waitFor({ state: 'detached' });
   }
 }

@@ -1,6 +1,7 @@
 import { Holiday } from '../../core/models/attendance.models';
 
-type HolidaySeed = [date: string, name: string, type: Holiday['type']];
+/** companyId: the one company a Company holiday is for; omitted = every company. */
+type HolidaySeed = [date: string, name: string, type: Holiday['type'], companyId?: number];
 
 /**
  * SAMPLE holiday calendar for demonstration only — not an official
@@ -22,11 +23,15 @@ const SEED: HolidaySeed[] = [
   ['2026-12-31', 'Year-End Holiday', 'Company'],
   ['2027-01-01', "New Year's Day", 'Public'],
   ['2027-01-04', 'Independence Day', 'Public'],
+  // Company-specific days (appended so the ids above stay stable): one date, two companies.
+  ['2026-12-24', 'Logistics Family Day', 'Company', 2],
+  ['2026-12-24', 'Technologies Team Day', 'Company', 1],
 ];
 
-export const MOCK_HOLIDAYS: Holiday[] = SEED.map(([date, name, type], index) => ({
+export const MOCK_HOLIDAYS: Holiday[] = SEED.map(([date, name, type, companyId], index) => ({
   id: index + 1,
   date,
   name,
   type,
+  companyId: companyId ?? null,
 }));

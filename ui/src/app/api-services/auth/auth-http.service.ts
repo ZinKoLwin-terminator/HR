@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, throwError } from 'rxjs';
 import { CurrentUser } from '../../core/services/current-user.service';
 import { AuthDataService } from '../../core/services/data/auth-data.service';
 import { API_BASE_URL } from '../api-base-url';
@@ -35,7 +35,7 @@ function toCurrentUser(user: ApiSessionUser): CurrentUser {
  *
  * Anti-forgery: the API issues the `XSRF-TOKEN` cookie from `GET auth/antiforgery`, and Angular
  * echoes it in `X-XSRF-TOKEN` on unsafe requests. The token is tied to the identity, so it is
- * fetched again after login and logout.
+ * fetched again after login and logout, and when a session is restored (`me`).
  */
 @Injectable({ providedIn: 'root' })
 export class AuthHttpService implements AuthDataService {
@@ -51,10 +51,21 @@ export class AuthHttpService implements AuthDataService {
     return this.http.get<void>(`${this.url}/antiforgery`).pipe(map(() => undefined));
   }
 
+  /**
+   * The signed-in user. Also fetches an anti-forgery token for that identity: a session restored
+   * on page load can outlive its anti-forgery cookies (they end with the browser session, a
+   * "remember me" session does not) or find them overwritten (cookies are shared by every port on
+   * the host). A failed token fetch does not fail the session; the interceptor retries writes.
+   */
   me(): Observable<CurrentUser> {
     return this.http.get<ApiSessionUser>(`${this.url}/me`).pipe(
-      map(toCurrentUser),
       catchError((e) => throwError(() => mapHttpError(e))),
+      switchMap((user) =>
+        this.antiforgery().pipe(
+          catchError(() => of(undefined)),
+          map(() => toCurrentUser(user)),
+        ),
+      ),
     );
   }
 

@@ -12,6 +12,14 @@ export function balanceYearOptions(currentYear: number): number[] {
   return [currentYear + 1, currentYear, currentYear - 1];
 }
 
+/**
+ * The date a year's balance is worked out on: today for the current year (monthly accrual and
+ * length of service count up to today), otherwise the year's last day.
+ */
+export function balanceAsOf(year: number, today: string): string {
+  return year === Number(today.slice(0, 4)) ? today : `${year}-12-31`;
+}
+
 /** Optional per-type entitlement override (see {@link resolveEntitlement}). */
 export type EntitlementResolver = (type: LeaveType) => number;
 
@@ -32,7 +40,7 @@ export function computeLeaveBalances(
     .filter((t) => t.status === 'Active' && (!t.eligibleGender || t.eligibleGender === gender))
     .map((type) => {
       const mine = applications.filter(
-        (a) => a.leaveTypeId === type.id && a.startDate.startsWith(prefix),
+        (a) => a.leaveTypeId === type.id && !!a.startDate?.startsWith(prefix),
       );
       const sum = (status: LeaveApplication['status']) =>
         mine.filter((a) => a.status === status).reduce((total, a) => total + a.days, 0);
@@ -53,7 +61,7 @@ export function computeLeaveBalances(
 }
 
 /** Whole months between two ISO dates (never negative). */
-function monthsBetween(from: string, to: string): number {
+export function monthsBetween(from: string, to: string): number {
   const a = new Date(`${from}T00:00:00`);
   const b = new Date(`${to}T00:00:00`);
   let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
@@ -62,6 +70,51 @@ function monthsBetween(from: string, to: string): number {
 }
 
 type EntitlementEmployee = Pick<Employee, 'jobGradeId' | 'employmentType' | 'joiningDate'>;
+
+/** How specific a policy is: a job grade outranks an employment type; both outrank neither. */
+export function policySpecificity(
+  policy: Pick<LeavePolicy, 'jobGradeId' | 'employmentType'>,
+): number {
+  return (policy.jobGradeId !== null ? 2 : 0) + (policy.employmentType !== null ? 1 : 0);
+}
+
+/**
+ * Which policy decides a leave type for an employee profile:
+ *  - `policy`: the most specific active policy whose minimum service is reached;
+ *  - `default`: no active policy covers the profile, so the leave type's default applies;
+ *  - `too-early`: policies cover the profile but none has its minimum service reached yet
+ *    (`needsMonths` is the shortest service that would qualify).
+ */
+export type PolicyMatch =
+  | { kind: 'policy'; policy: LeavePolicy }
+  | { kind: 'default' }
+  | { kind: 'too-early'; needsMonths: number };
+
+export function matchLeavePolicy(
+  leaveTypeId: number,
+  policies: readonly LeavePolicy[],
+  profile: Pick<Employee, 'jobGradeId' | 'employmentType'>,
+  serviceMonths: number,
+): PolicyMatch {
+  const candidates = policies.filter(
+    (p) =>
+      p.status === 'Active' &&
+      p.leaveTypeId === leaveTypeId &&
+      (p.jobGradeId === null || p.jobGradeId === profile.jobGradeId) &&
+      (p.employmentType === null || p.employmentType === profile.employmentType),
+  );
+  if (candidates.length === 0) {
+    return { kind: 'default' };
+  }
+  const chosen = candidates
+    .filter((p) => serviceMonths >= p.minServiceMonths)
+    .sort(
+      (a, b) => policySpecificity(b) - policySpecificity(a) || b.daysPerYear - a.daysPerYear,
+    )[0];
+  return chosen
+    ? { kind: 'policy', policy: chosen }
+    : { kind: 'too-early', needsMonths: Math.min(...candidates.map((p) => p.minServiceMonths)) };
+}
 
 /**
  * Yearly entitlement of a leave type for an employee.
@@ -81,26 +134,19 @@ export function resolveEntitlement(
   employee: EntitlementEmployee,
   asOf: string,
 ): number {
-  const candidates = policies.filter(
-    (p) =>
-      p.status === 'Active' &&
-      p.leaveTypeId === type.id &&
-      (p.jobGradeId === null || p.jobGradeId === employee.jobGradeId) &&
-      (p.employmentType === null || p.employmentType === employee.employmentType),
+  const match = matchLeavePolicy(
+    type.id,
+    policies,
+    employee,
+    monthsBetween(employee.joiningDate, asOf),
   );
-  if (candidates.length === 0) {
+  if (match.kind === 'default') {
     return type.defaultDaysPerYear;
   }
-  const service = monthsBetween(employee.joiningDate, asOf);
-  const score = (p: LeavePolicy) =>
-    (p.jobGradeId !== null ? 2 : 0) + (p.employmentType !== null ? 1 : 0);
-  const eligible = candidates
-    .filter((p) => service >= p.minServiceMonths)
-    .sort((a, b) => score(b) - score(a) || b.daysPerYear - a.daysPerYear);
-  const chosen = eligible[0];
-  if (!chosen) {
+  if (match.kind === 'too-early') {
     return 0;
   }
+  const chosen = match.policy;
   if (chosen.accrual === 'Monthly') {
     const month = Number(asOf.slice(5, 7));
     return Math.round(((chosen.daysPerYear * month) / 12) * 2) / 2;

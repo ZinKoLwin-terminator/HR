@@ -1,4 +1,5 @@
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
@@ -36,10 +37,8 @@ internal sealed class EmployeeSalarySummaryHandler(
     Apex.Hrms.Application.Security.SelfService self,
     IRepository<SalaryAssignment> assignments,
     IRepository<SalaryStructure> structures,
-    IRepository<SalaryComponent> components,
     IRepository<JobGrade> grades,
-    IRepository<Holiday> holidays,
-    IBusinessWeek week,
+    SampleMonthlyPay monthlyPay,
     IClock clock) : IGetByIdHandler<EmployeeSalarySummaryDto>
 {
     private const string Unknown = "—";
@@ -72,28 +71,9 @@ internal sealed class EmployeeSalarySummaryHandler(
                 $"{employee.FirstName} {employee.LastName} has no salary assignment yet."));
         }
 
-        var componentIds = structure.ComponentIds;
-        var byId = (await components.ListAsync(c => componentIds.Contains(c.Id), cancellationToken))
-            .ToDictionary(c => c.Id);
-        var structureComponents = componentIds.Select(id => byId.GetValueOrDefault(id)).OfType<SalaryComponent>().ToList();
-
-        var periodStart = new DateOnly(today.Year, today.Month, 1);
-        var periodEnd = periodStart.AddMonths(1).AddDays(-1);
-        var holidayDates = (await holidays.ListAsync(h => h.Date >= periodStart && h.Date <= periodEnd, cancellationToken))
-            .Select(h => h.Date)
-            .ToHashSet();
-
         // A full month at the current salary: no proration, overtime or unpaid leave.
-        var pay = PayCalculator.Calculate(new PayInput(
-            assignment.BasicSalary,
-            structureComponents,
-            periodStart,
-            periodEnd,
-            new DateOnly(1900, 1, 1),
-            ExitDate: null,
-            WorkingDays.Count(periodStart, periodEnd, week.WeekendDays, holidayDates),
-            UnpaidLeaveDays: 0,
-            OvertimeMinutes: 0))!;
+        var (pay, structureComponents) = await monthlyPay.CalculateAsync(
+            assignment.BasicSalary, structure, employee.CompanyId, today, cancellationToken);
 
         var grade = await grades.FindAsync(employee.JobGradeId, cancellationToken);
         var min = grade?.MinSalary ?? assignment.BasicSalary;
@@ -120,7 +100,7 @@ internal sealed class EmployeeSalarySummaryHandler(
             ? (int)Math.Clamp(Math.Round((basic - min) / (max - min) * 100, 0, MidpointRounding.AwayFromZero), 0, 100)
             : 0;
 
-    private static List<string> Assumptions(SalaryAssignment assignment, SalaryStructure structure, List<SalaryComponent> structureComponents)
+    private static List<string> Assumptions(SalaryAssignment assignment, SalaryStructure structure, IReadOnlyList<SalaryComponent> structureComponents)
     {
         var lines = new List<string>
         {

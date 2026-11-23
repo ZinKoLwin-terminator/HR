@@ -44,6 +44,7 @@ const holiday = {
   date: '2026-12-25',
   name: 'Year End',
   type: 'Public',
+  companyId: null,
   rowVersion: 'HOLV1',
 };
 const adjustment = {
@@ -219,21 +220,75 @@ describe('Attendance HTTP adapters', () => {
       await hPut;
     });
 
-    it('queries holidays by date range and type', async () => {
+    it('queries holidays by date range, type and company', async () => {
       const { http, holidays } = setup();
       const first = firstValueFrom(
         holidays.query({
           pageIndex: 0,
           pageSize: 50,
-          filters: { dateFrom: '2026-12-01', dateTo: '2026-12-31', type: 'Public' },
+          filters: { dateFrom: '2026-12-01', dateTo: '2026-12-31', type: 'Public', companyId: 2 },
         }),
       );
       const req = http.expectOne((r) => r.url === '/api/holidays/query');
       expect(req.request.params.get('dateFrom')).toBe('2026-12-01');
       expect(req.request.params.get('dateTo')).toBe('2026-12-31');
       expect(req.request.params.get('type')).toBe('Public');
+      expect(req.request.params.get('companyId')).toBe('2');
       req.flush(page([holiday]));
       await first;
+
+      const second = firstValueFrom(
+        holidays.query({ pageIndex: 0, pageSize: 50, filters: { companyId: null } }),
+      );
+      const req2 = http.expectOne((r) => r.url === '/api/holidays/query');
+      expect(req2.request.params.has('companyId')).toBe(false);
+      req2.flush(page([]));
+      await second;
+    });
+
+    it('sends companyId on create and update, null for every company', async () => {
+      const { http, holidays } = setup();
+      const created = firstValueFrom(
+        holidays.create({ date: '2026-12-25', name: 'Year End', type: 'Public', companyId: null }),
+      );
+      const post = http.expectOne('/api/holidays');
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({
+        date: '2026-12-25',
+        name: 'Year End',
+        type: 'Public',
+        companyId: null,
+      });
+      post.flush(holiday);
+      await created;
+
+      const updated = firstValueFrom(holidays.update(8, { type: 'Company', companyId: 2 }));
+      await tick();
+      const put = http.expectOne('/api/holidays/8');
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual({ type: 'Company', companyId: 2, rowVersion: 'HOLV1' });
+      put.flush({ ...holiday, type: 'Company', companyId: 2, rowVersion: 'HOLV2' });
+      await updated;
+    });
+
+    it('maps a companyId field error from the server', async () => {
+      const { http, holidays } = setup();
+      const failed = rejection(
+        firstValueFrom(
+          holidays.create({ date: '2026-12-25', name: 'Year End', type: 'Public', companyId: 2 }),
+        ),
+      );
+      http.expectOne('/api/holidays').flush(
+        {
+          title: 'Validation failed',
+          status: 400,
+          errors: { companyId: ['A public holiday applies to every company.'] },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      const error = await failed;
+      expect(error.code).toBe('Validation');
+      expect(error.fieldErrors?.['companyId']).toBe('A public holiday applies to every company.');
     });
 
     it('maps a 409 to the reload message', async () => {
@@ -348,6 +403,91 @@ describe('Attendance HTTP adapters', () => {
       );
       expect((await rejection(firstValueFrom(records.delete(1)))).code).toBe('Forbidden');
       http.expectNone(() => true);
+    });
+
+    it('sends the minimum delay and working-days filters on the records query', async () => {
+      const { http, records } = setup();
+      const done = firstValueFrom(
+        records.query({
+          pageIndex: 0,
+          pageSize: 50,
+          filters: {
+            lateOnly: true,
+            minLateMinutes: 30,
+            minEarlyMinutes: null,
+            workingDaysOnly: true,
+          },
+        }),
+      );
+      const req = http.expectOne((r) => r.url === '/api/attendance-records/query');
+      const p = req.request.params;
+      expect(p.get('minLateMinutes')).toBe('30');
+      expect(p.get('workingDaysOnly')).toBe('true');
+      expect(p.has('minEarlyMinutes')).toBe(false);
+      req.flush(page([]));
+      await done;
+    });
+
+    it('summarize sends the search and the scope filters only, and maps the counts', async () => {
+      const { http, records } = setup();
+      const done = firstValueFrom(
+        records.summarize({
+          search: '  kyaw ',
+          filters: {
+            dateFrom: '2026-11-09',
+            dateTo: '2026-11-22',
+            departmentId: 4,
+            branchId: null,
+            workingDaysOnly: true,
+            status: 'Late',
+            lateOnly: true,
+            earlyOnly: true,
+            overtimeOnly: true,
+            minLateMinutes: 30,
+            minEarlyMinutes: 15,
+          },
+        }),
+      );
+      const req = http.expectOne((r) => r.url === '/api/attendance-records/summary');
+      expect(req.request.method).toBe('GET');
+      const p = req.request.params;
+      expect(p.keys().sort()).toEqual(
+        ['dateFrom', 'dateTo', 'departmentId', 'search', 'workingDaysOnly'].sort(),
+      );
+      expect(p.get('search')).toBe('kyaw');
+      expect(p.get('departmentId')).toBe('4');
+      req.flush({
+        total: 76,
+        statusCounts: [
+          { status: 'Present', count: 57, extra: 1 },
+          { status: 'Late', count: 19 },
+        ],
+        late: 19,
+        latePeople: 12,
+        early: 15,
+        earlyPeople: 8,
+        unexpected: true,
+      });
+      expect(await done).toEqual({
+        total: 76,
+        statusCounts: [
+          { status: 'Present', count: 57 },
+          { status: 'Late', count: 19 },
+        ],
+        late: 19,
+        latePeople: 12,
+        early: 15,
+        earlyPeople: 8,
+      });
+    });
+
+    it('summarize without a search sends no search, and maps errors', async () => {
+      const { http, records } = setup();
+      const failed = rejection(firstValueFrom(records.summarize({ search: '  ', filters: {} })));
+      const req = http.expectOne((r) => r.url === '/api/attendance-records/summary');
+      expect(req.request.params.keys()).toEqual([]);
+      req.flush({ title: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+      expect((await failed).code).toBe('Forbidden');
     });
   });
 
@@ -617,10 +757,49 @@ describe('Attendance HTTP adapters', () => {
             name: 'Ann',
             department: 'Ops',
             detail: 'Checked in 09:42',
+            checkIn: '09:42',
+            lateMinutes: 27,
+            shiftStart: '09:00',
+            shiftEnd: '18:00',
+            extra: 'ignored',
           },
         ],
-        absent: [],
-        trend: [{ date: '2026-11-10', present: 6, late: 2, absent: 1, onLeave: 1 }],
+        absent: [
+          {
+            employeeId: 3,
+            employeeCode: 'E003',
+            name: 'Bo',
+            department: 'IT',
+            detail: 'No check-in recorded',
+            checkIn: null,
+            lateMinutes: 0,
+            shiftStart: '09:00',
+            shiftEnd: '18:00',
+          },
+        ],
+        onLeave: [
+          {
+            employeeId: 4,
+            employeeCode: 'E004',
+            name: 'Cy',
+            department: 'Ops',
+            kind: 'Leave',
+            detail: 'Annual Leave',
+            extra: 'ignored',
+          },
+        ],
+        trend: [
+          {
+            date: '2026-11-10',
+            scheduled: 10,
+            present: 6,
+            late: 2,
+            halfDay: 0,
+            absent: 1,
+            onLeave: 1,
+            extra: 'ignored',
+          },
+        ],
       });
       const overview = await done;
       expect(overview.summary).toEqual({
@@ -634,8 +813,40 @@ describe('Attendance HTTP adapters', () => {
         attendanceRate: 80,
       });
       expect(overview.byDepartment[0].department).toBe('Ops');
-      expect(overview.late[0].name).toBe('Ann');
-      expect(overview.trend.length).toBe(1);
+      expect(overview.late[0]).toEqual({
+        employeeId: 2,
+        employeeCode: 'E002',
+        name: 'Ann',
+        department: 'Ops',
+        detail: 'Checked in 09:42',
+        checkIn: '09:42',
+        lateMinutes: 27,
+        shiftStart: '09:00',
+        shiftEnd: '18:00',
+      });
+      expect(overview.absent[0].checkIn).toBeNull();
+      expect(overview.absent[0].shiftEnd).toBe('18:00');
+      expect(overview.onLeave).toEqual([
+        {
+          employeeId: 4,
+          employeeCode: 'E004',
+          name: 'Cy',
+          department: 'Ops',
+          kind: 'Leave',
+          detail: 'Annual Leave',
+        },
+      ]);
+      expect(overview.trend).toEqual([
+        {
+          date: '2026-11-10',
+          scheduled: 10,
+          present: 6,
+          late: 2,
+          halfDay: 0,
+          absent: 1,
+          onLeave: 1,
+        },
+      ]);
     });
 
     it('omits branchId when none is chosen', async () => {
@@ -681,26 +892,49 @@ describe('Attendance HTTP adapters', () => {
       expect(req.request.params.has('branchId')).toBe(false);
       req.flush({
         weekStart: '2026-11-09',
-        days: ['2026-11-09', '2026-11-10'],
+        days: ['2026-11-09', '2026-11-10', '2026-11-11'],
         rows: [
           {
             employeeId: 2,
             employeeCode: 'E002',
             employeeName: 'Ann',
+            departmentId: 2,
             department: 'Ops',
-            shiftName: 'Day',
-            shiftColor: '#1976d2',
+            branchId: 1,
+            branch: 'Head office',
+            shiftIds: [3],
             cells: [
-              { date: '2026-11-09', kind: 'Shift', label: '09:00–18:00' },
-              { date: '2026-11-10', kind: 'Off', label: 'Off' },
+              { date: '2026-11-09', kind: 'Shift', label: '09:00–18:00', shiftId: 3 },
+              { date: '2026-11-10', kind: 'Off', label: 'Off', shiftId: 3 },
+              // A server that leaves out a null shift id still maps to null.
+              { date: '2026-11-11', kind: 'NoShift', label: 'No shift' },
             ],
           },
         ],
+        shifts: [
+          {
+            id: 3,
+            code: 'DAY',
+            name: 'Day',
+            startTime: '09:00',
+            endTime: '18:00',
+            color: '#1976d2',
+          },
+        ],
+        holidays: [{ date: '2026-11-11', name: 'Year End', type: 'Public' }],
       });
       const week = await done;
-      expect(week.days.length).toBe(2);
-      expect(week.rows[0].cells[1]).toEqual({ date: '2026-11-10', kind: 'Off', label: 'Off' });
-      expect(week.rows[0].shiftColor).toBe('#1976d2');
+      expect(week.days.length).toBe(3);
+      expect(week.rows[0].cells[1]).toEqual({
+        date: '2026-11-10',
+        kind: 'Off',
+        label: 'Off',
+        shiftId: 3,
+      });
+      expect(week.rows[0].cells[2].shiftId).toBeNull();
+      expect(week.rows[0]).toMatchObject({ branchId: 1, branch: 'Head office', shiftIds: [3] });
+      expect(week.shifts[0].color).toBe('#1976d2');
+      expect(week.holidays).toEqual([{ date: '2026-11-11', name: 'Year End', type: 'Public' }]);
     });
   });
 });

@@ -21,8 +21,8 @@ export const ATTENDANCE_ROUTES: Routes = [
   },
   {
     path: 'records',
-    title: 'Attendance Records',
-    data: { breadcrumb: 'Attendance Records' },
+    title: 'Attendance records',
+    data: { breadcrumb: 'Attendance records' },
     loadComponent: () =>
       import('./attendance-list/attendance-pages.component').then(
         (m) => m.AttendanceRecordsPageComponent,
@@ -30,8 +30,8 @@ export const ATTENDANCE_ROUTES: Routes = [
   },
   {
     path: 'exceptions',
-    title: 'Late & Early Departures',
-    data: { breadcrumb: 'Late & Early' },
+    title: 'Late & early',
+    data: { breadcrumb: 'Late & early' },
     loadComponent: () =>
       import('./attendance-list/attendance-pages.component').then(
         (m) => m.AttendanceExceptionsPageComponent,

@@ -68,6 +68,10 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
         en: 'A change applies to future punches only; existing records keep their old shift.',
         my: 'ပြောင်းလဲမှုသည် အနာဂတ် Punch များအတွက်သာ — ရှိပြီးသားမှတ်တမ်းများသည် Shift အဟောင်းအတိုင်း ကျန်ပါတယ်။',
       },
+      {
+        en: 'Pick the day the new shift starts: today changes it at once; a later date (up to a year ahead) schedules the move, shown as “Moves to … on …” until that day begins.',
+        my: 'Shift အသစ် စမည့်ရက်ကို ရွေးပါ — ယနေ့ဆိုလျှင် ချက်ချင်းပြောင်းသည်။ နောက်ရက် (တစ်နှစ်အတွင်း) ဆိုလျှင် ထိုရက်ရောက်သည်အထိ “Moves to … on …” ဟု ပြပြီး ထိုရက်စတွင် ပြောင်းပါတယ်။',
+      },
     ],
   },
 

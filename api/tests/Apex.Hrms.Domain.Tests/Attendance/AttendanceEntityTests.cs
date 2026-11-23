@@ -266,9 +266,48 @@ public sealed class AttendanceEntityTests
     [Fact]
     public void A_holiday_needs_a_name_and_a_known_type()
     {
-        AssertFailure(Holiday.Create(new HolidayDetails(Today, " ", "Public")), ErrorType.Validation, "name");
-        AssertFailure(Holiday.Create(new HolidayDetails(Today, "Water Festival", "Religious")), ErrorType.Validation, "type");
-        Assert.True(Holiday.Create(new HolidayDetails(Today, "Water Festival", "Company")).IsSuccess);
+        AssertFailure(Holiday.Create(new HolidayDetails(Today, " ", "Public", null)), ErrorType.Validation, "name");
+        AssertFailure(Holiday.Create(new HolidayDetails(Today, "Water Festival", "Religious", null)), ErrorType.Validation, "type");
+        Assert.True(Holiday.Create(new HolidayDetails(Today, "Water Festival", "Company", null)).IsSuccess);
+    }
+
+    [Fact]
+    public void A_public_holiday_cannot_be_for_one_company()
+    {
+        var result = Holiday.Create(new HolidayDetails(Today, "Water Festival", "Public", 2));
+
+        AssertFailure(result, ErrorType.Validation, "companyId");
+        Assert.Equal(["A public holiday applies to every company."], result.Error.FieldErrors!["companyId"]);
+    }
+
+    [Fact]
+    public void A_company_holiday_keeps_its_company_and_applies_only_to_it()
+    {
+        var forOne = Holiday.Create(new HolidayDetails(Today, "Founders Day", "Company", 2)).Value;
+        var forAll = Holiday.Create(new HolidayDetails(Today, "Year-End Holiday", "Company", null)).Value;
+        var publicHoliday = Holiday.Create(new HolidayDetails(Today, "Water Festival", "Public", null)).Value;
+
+        Assert.Equal(2, forOne.CompanyId);
+        Assert.True(forOne.AppliesToCompany(2));
+        Assert.False(forOne.AppliesToCompany(1));
+        Assert.True(forAll.AppliesToCompany(1));
+        Assert.True(publicHoliday.AppliesToCompany(1));
+
+        // The expression twin (used in EF queries) gives the same answers.
+        var appliesToOne = Holiday.AppliesTo(1).Compile();
+        Assert.False(appliesToOne(forOne));
+        Assert.True(appliesToOne(forAll));
+        Assert.True(Holiday.AppliesTo(2).Compile()(forOne));
+    }
+
+    [Fact]
+    public void A_holiday_can_move_to_every_company()
+    {
+        var holiday = Holiday.Create(new HolidayDetails(Today, "Founders Day", "Company", 2)).Value;
+
+        Assert.True(holiday.Update(new HolidayDetails(Today, "Founders Day", "Company", null)).IsSuccess);
+
+        Assert.Null(holiday.CompanyId);
     }
 
     // ---- Adjustment requests ----

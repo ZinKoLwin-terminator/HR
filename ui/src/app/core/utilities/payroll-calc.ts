@@ -1,4 +1,4 @@
-import { LeaveApplication, LeaveType } from '../models/leave.models';
+import { LeaveApplication, LeaveType, hasDates } from '../models/leave.models';
 import { OvertimeRecord } from '../models/attendance.models';
 import { PayLine, SalaryComponent } from '../models/payroll.models';
 import { countWorkingDays, diffInDays } from '../../shared/utilities/date.util';
@@ -27,6 +27,64 @@ export function describeComponent(
     default:
       return `Fixed ${component.value}`;
   }
+}
+
+/**
+ * Full-month amount of one component, by the same rules as {@link calculatePay}: a fixed amount, or a
+ * percentage of basic. Only a deduction can be a percentage of gross; an earning set to "% of gross"
+ * is paid on basic, as the payroll run does.
+ */
+export function componentAmount(
+  component: Pick<SalaryComponent, 'type' | 'calculation' | 'value'>,
+  basic: number,
+  gross: number,
+): number {
+  if (component.calculation === 'Fixed') {
+    return round2(component.value);
+  }
+  const base =
+    component.type === 'Deduction' && component.calculation === 'PercentOfGross' ? gross : basic;
+  return round2((base * component.value) / 100);
+}
+
+/** Full-month gross for a basic salary: basic plus every active earning. */
+export function sampleGross(basic: number, components: readonly SalaryComponent[]): number {
+  return round2(
+    basic +
+      components
+        .filter((c) => c.type === 'Earning' && c.status === 'Active')
+        .reduce((sum, c) => sum + componentAmount(c, basic, 0), 0),
+  );
+}
+
+export interface ComponentTotals {
+  gross: number;
+  totalDeductions: number;
+  net: number;
+  /** Amount of every component (inactive ones too, for display) by id. */
+  amounts: Map<number, number>;
+}
+
+/**
+ * What a full month on `basic` comes to if every active component applied (no proration, overtime or
+ * unpaid leave). Sample figures for the salary components screen, not a payslip.
+ */
+export function componentTotals(
+  basic: number,
+  components: readonly SalaryComponent[],
+): ComponentTotals {
+  const gross = sampleGross(basic, components);
+  const amounts = new Map<number, number>();
+  let totalDeductions = 0;
+  for (const c of components) {
+    const amount = componentAmount(c, basic, gross);
+    amounts.set(c.id, amount);
+    if (c.type === 'Deduction' && c.status === 'Active') {
+      totalDeductions += amount;
+    }
+  }
+  totalDeductions = round2(totalDeductions);
+  return { gross, totalDeductions, net: round2(gross - totalDeductions), amounts };
 }
 
 export interface PayInput {
@@ -147,7 +205,12 @@ export function collectPayrollAdjustments(
   const unpaidTypes = new Set(leaveTypes.filter((t) => !t.isPaid).map((t) => t.id));
   let unpaidLeaveDays = 0;
   for (const l of leaves) {
-    if (l.employeeId !== employeeId || l.status !== 'Approved' || !unpaidTypes.has(l.leaveTypeId))
+    if (
+      l.employeeId !== employeeId ||
+      l.status !== 'Approved' ||
+      !unpaidTypes.has(l.leaveTypeId) ||
+      !hasDates(l)
+    )
       continue;
     const start = l.startDate > periodStart ? l.startDate : periodStart;
     const end = l.endDate < periodEnd ? l.endDate : periodEnd;

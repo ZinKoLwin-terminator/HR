@@ -1,41 +1,40 @@
 <app-page-header
   title="Payroll history"
-  description="Processed payroll periods and how gross and net pay moved over time. Sample figures only."
+  description="How gross pay, deductions and net pay moved across processed periods. Sample figures only."
 >
-  <ng-container pageSearch>
-    <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
-      <app-filter-field label="Year">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Year"
-            [value]="year()"
-            (selectionChange)="year.set($event.value)"
-          >
-            <mat-option [value]="null">All years</mat-option>
-            @for (y of yearOptions(); track y) {
-              <mat-option [value]="y">{{ y }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Status">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Status"
-            [value]="status()"
-            (selectionChange)="status.set($event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (s of statuses; track s) {
-              <mat-option [value]="s">{{ s }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
+  <div pageActions class="tabs no-print" role="group" aria-label="Periods shown">
+    <button
+      type="button"
+      class="tab"
+      [class.is-on]="scope() === 'all'"
+      [attr.aria-pressed]="scope() === 'all'"
+      (click)="scope.set('all')"
+    >
+      Include pending
+    </button>
+    <button
+      type="button"
+      class="tab"
+      [class.is-on]="scope() === 'paid'"
+      [attr.aria-pressed]="scope() === 'paid'"
+      (click)="scope.set('paid')"
+    >
+      Paid only
+    </button>
+  </div>
+  <button
+    pageActions
+    mat-stroked-button
+    type="button"
+    class="no-print"
+    [disabled]="!periods().length"
+    (click)="exportCsv()"
+  >
+    <mat-icon>download</mat-icon>Export CSV
+  </button>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
 </app-page-header>
 
 @if (resource.error()) {
@@ -43,47 +42,297 @@
     <button mat-flat-button type="button" (click)="resource.reload()">Try again</button>
   </app-empty-state>
 } @else if (resource.hasValue()) {
-  <section class="kpis" aria-label="Summary (sample)">
-    <app-stat-card label="Periods" [value]="totals().periods" icon="event_note" />
-    <app-stat-card
-      label="Total net paid"
-      [value]="totals().net | money"
-      icon="price_check"
-      tone="success"
-    />
-    <app-stat-card
-      label="Average net per period"
-      [value]="totals().average | money"
-      icon="functions"
-      tone="neutral"
-    />
-    <app-stat-card
-      label="Total deductions"
-      [value]="totals().deductions | money"
-      icon="remove_circle_outline"
-      tone="warning"
-    />
+  @let t = totals();
+  <section class="panel kpis" aria-label="Summary (sample)">
+    <div class="kpi">
+      <span class="kpi__label"
+        >Net pay, {{ t.periods }} {{ t.periods === 1 ? 'period' : 'periods' }}</span
+      >
+      <strong class="kpi__value plus">{{ currency() }} {{ money(t.net) }}</strong>
+      <span class="kpi__sub">{{ t.statusText || 'No periods' }}</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi__label">Average net per period</span>
+      <strong class="kpi__value">{{ currency() }} {{ money(t.averageNet) }}</strong>
+      <span class="kpi__sub">Avg {{ money(t.perPayslip) }} per payslip</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi__label">Deductions</span>
+      <strong class="kpi__value minus">{{ currency() }} {{ money(t.deductions) }}</strong>
+      <span class="kpi__sub">{{ share(t.deductionShare) }} of gross</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi__label">Headcount paid</span>
+      <strong class="kpi__value">
+        @if (t.headFrom !== t.headTo) {
+          {{ t.headFrom }}
+          <mat-icon class="kpi__arrow" aria-label="to">arrow_forward</mat-icon>
+        }
+        {{ t.headTo }}
+      </strong>
+      <span class="kpi__sub">{{ t.headText }}</span>
+    </div>
   </section>
 
-  @if (rows().length) {
-    <div class="block"><app-payroll-trend-chart [runs]="trend()" /></div>
+  @if (periods().length) {
+    <div class="split">
+      <!-- Gross per period, split into net and deductions -->
+      <section class="panel trend" aria-labelledby="trend-title">
+        <div class="panel__head panel__head--row">
+          <div>
+            <h2 id="trend-title">Gross pay, split into net and deductions</h2>
+            <p>Each bar is the gross for a period. Select a bar to see its breakdown.</p>
+          </div>
+          <div class="tabs no-print" role="group" aria-label="Show as">
+            <button
+              type="button"
+              class="tab"
+              [class.is-on]="view() === 'chart'"
+              [attr.aria-pressed]="view() === 'chart'"
+              (click)="view.set('chart')"
+            >
+              Chart
+            </button>
+            <button
+              type="button"
+              class="tab"
+              [class.is-on]="view() === 'table'"
+              [attr.aria-pressed]="view() === 'table'"
+              (click)="view.set('table')"
+            >
+              Table
+            </button>
+          </div>
+        </div>
+
+        <ul class="legend" aria-label="Legend">
+          <li><span class="swatch swatch--net"></span>Net pay</li>
+          <li><span class="swatch swatch--ded"></span>Deductions</li>
+          <li><span class="swatch swatch--pending"></span>Pending approval</li>
+        </ul>
+
+        @if (view() === 'chart') {
+          @let ax = axis();
+          <div class="chart">
+            <div class="chart__axis" aria-hidden="true">
+              @for (tick of ax.ticks; track tick) {
+                <span [style.bottom.%]="barHeight(tick)">{{ tick ? compact(tick) : '0' }}</span>
+              }
+              <span class="chart__unit">{{ currency() }}</span>
+            </div>
+            <div class="chart__plot">
+              @for (tick of ax.ticks; track tick) {
+                <span class="chart__grid" [style.bottom.%]="barHeight(tick)"></span>
+              }
+              @for (p of periods(); track p.run.id) {
+                @let on = selected()?.run.id === p.run.id;
+                <button
+                  type="button"
+                  class="col"
+                  [class.is-on]="on"
+                  [class.is-pending]="p.pending"
+                  [attr.aria-pressed]="on"
+                  [attr.aria-label]="barLabel(p)"
+                  (click)="select(p)"
+                >
+                  <span class="col__bar" [style.height.%]="barHeight(p.run.totalGross)">
+                    <span class="col__value">{{ compact(p.run.totalGross) }}</span>
+                    <span class="col__ded" [style.flex-grow]="p.run.totalDeductions"></span>
+                    <span class="col__net" [style.flex-grow]="p.run.totalNet"></span>
+                  </span>
+                </button>
+              }
+            </div>
+            <div class="chart__labels" aria-hidden="true">
+              @for (p of periods(); track p.run.id) {
+                <span [class.is-on]="selected()?.run.id === p.run.id">
+                  {{ p.month }}
+                  <small [class.plus]="(p.change ?? 0) > 0" [class.minus]="(p.change ?? 0) < 0">{{
+                    percent(p.change)
+                  }}</small>
+                </span>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="scroll">
+            <table class="mini">
+              <caption class="cdk-visually-hidden">
+                Gross, deductions and net pay per period
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Period</th>
+                  <th scope="col" class="num">Gross</th>
+                  <th scope="col" class="num">Deductions</th>
+                  <th scope="col" class="num">Net</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of periods(); track p.run.id) {
+                  <tr>
+                    <th scope="row">{{ p.run.periodName }}</th>
+                    <td class="num">{{ money(p.run.totalGross) }}</td>
+                    <td class="num minus">− {{ money(p.run.totalDeductions) }}</td>
+                    <td class="num strong">{{ money(p.run.totalNet) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <!-- The selected period -->
+      @if (selected(); as s) {
+        <section class="panel detail" aria-labelledby="detail-title" aria-live="polite">
+          <div class="detail__head">
+            <h2 id="detail-title">{{ s.run.periodName }}</h2>
+            <app-payroll-status [status]="s.run.status" />
+          </div>
+          <div class="facts">
+            <div class="fact">
+              <span>Payslips</span><strong>{{ s.run.employeeCount }}</strong>
+            </div>
+            <div class="fact">
+              <span>Net per payslip</span>
+              <strong>{{
+                money(s.run.employeeCount ? s.run.totalNet / s.run.employeeCount : 0)
+              }}</strong>
+            </div>
+            <div class="fact">
+              <span>Net pay</span><strong class="plus">{{ compact(s.run.totalNet) }}</strong>
+            </div>
+            <div class="fact">
+              <span>vs previous</span>
+              <strong [class.plus]="(s.change ?? 0) > 0" [class.minus]="(s.change ?? 0) < 0">{{
+                percent(s.change)
+              }}</strong>
+            </div>
+          </div>
+
+          <h3 class="detail__sub">Where gross pay went</h3>
+          @if (loadingShares()) {
+            <mat-progress-bar mode="indeterminate" aria-label="Loading the breakdown" />
+          } @else if (sharesFailed()) {
+            <p class="muted">The breakdown could not be loaded.</p>
+          } @else if (!shares().length) {
+            <p class="muted">No payslips in this period.</p>
+          } @else {
+            <ul class="shares">
+              @for (line of shares(); track line.label) {
+                <li>
+                  <div class="shares__row">
+                    <span>{{ line.label }}</span>
+                    <span class="shares__amount">
+                      <strong
+                        >{{ line.kind === 'deduction' ? '− ' : '' }}{{ money(line.amount) }}</strong
+                      >
+                      <span class="muted">{{ share(line.percent) }}</span>
+                    </span>
+                  </div>
+                  <span class="meter" aria-hidden="true">
+                    <span
+                      [class]="'meter__fill meter__fill--' + line.kind"
+                      [style.width.%]="line.percent"
+                    ></span>
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+
+          <a
+            mat-stroked-button
+            class="detail__open no-print"
+            [routerLink]="['/payroll/processing', s.run.id]"
+          >
+            Open payroll run <mat-icon iconPositionEnd>chevron_right</mat-icon>
+          </a>
+        </section>
+      }
+    </div>
   }
 
-  <app-data-table
-    caption="Payroll periods"
-    [columns]="columns"
-    [rows]="rows()"
-    [total]="rows().length"
-    [pageSize]="rows().length || 10"
-    [showPaginator]="false"
-    [actions]="actions"
-    [rowLabel]="rowLabel"
-    [clickableRows]="true"
-    emptyTitle="No processed periods"
-    emptyMessage="Process a payroll period to see it here."
-    (action)="onAction($event)"
-    (rowClick)="open($event)"
-  />
+  <!-- Every period -->
+  <section class="panel">
+    @if (newestFirst().length) {
+      <div class="scroll">
+        <table class="periods">
+          <caption class="cdk-visually-hidden">
+            Payroll periods
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Period</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="hide-md">Pay date</th>
+              <th scope="col" class="num hide-sm">Employees</th>
+              <th scope="col" class="num hide-sm">Gross</th>
+              <th scope="col" class="num hide-lg">Deductions</th>
+              <th scope="col" class="num">Net ({{ currency() }})</th>
+              <th scope="col" class="num hide-sm">Change</th>
+              <th scope="col" class="no-print"><span class="cdk-visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of newestFirst(); track p.run.id) {
+              <tr [class.is-pending]="p.pending">
+                <th scope="row">
+                  <span class="period">{{ p.run.periodName }}</span>
+                  <span class="muted">{{ range(p.run) }}</span>
+                </th>
+                <td><app-payroll-status [status]="p.run.status" /></td>
+                <td class="hide-md nowrap">{{ date(p.run.payDate) }}</td>
+                <td class="num hide-sm">{{ p.run.employeeCount }}</td>
+                <td class="num hide-sm">{{ money(p.run.totalGross) }}</td>
+                <td class="num hide-lg minus">− {{ money(p.run.totalDeductions) }}</td>
+                <td class="num strong">{{ money(p.run.totalNet) }}</td>
+                <td
+                  class="num hide-sm"
+                  [class.plus]="(p.change ?? 0) > 0"
+                  [class.minus]="(p.change ?? 0) < 0"
+                >
+                  {{ percent(p.change) }}
+                </td>
+                <td class="no-print">
+                  <a
+                    mat-stroked-button
+                    class="small"
+                    [routerLink]="['/payroll/payslips']"
+                    [queryParams]="{ run: p.run.id }"
+                    [attr.aria-label]="'Payslips, ' + p.run.periodName"
+                    >Payslips</a
+                  >
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">
+                Total, {{ t.periods }} {{ t.periods === 1 ? 'period' : 'periods' }}
+              </th>
+              <td></td>
+              <td class="hide-md"></td>
+              <td class="num hide-sm muted">{{ t.payslips }} payslips</td>
+              <td class="num hide-sm">{{ money(t.gross) }}</td>
+              <td class="num hide-lg minus">− {{ money(t.deductions) }}</td>
+              <td class="num plus">{{ money(t.net) }}</td>
+              <td class="hide-sm"></td>
+              <td class="no-print"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    } @else {
+      <app-empty-state
+        icon="history"
+        [title]="scope() === 'paid' ? 'No paid periods yet' : 'No processed periods'"
+        message="Process a payroll period to see it here."
+      />
+    }
+  </section>
 } @else {
   <mat-progress-bar mode="indeterminate" aria-label="Loading payroll history" />
 }

@@ -1,220 +1,313 @@
-import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
-import { of } from 'rxjs';
-import { SERVER_SESSION } from '../../../core/services/auth.service';
-import { PAYROLL_RUN_STATUSES, PayrollRun } from '../../../core/models/payroll.models';
+import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, filter, of } from 'rxjs';
+import { PayrollRun, PayrollRunStatus } from '../../../core/models/payroll.models';
 import { PayrollRunDataService } from '../../../core/services/data/payroll-data.services';
-import { CrudPageComponent } from '../../../shared/components/crud/crud-page.component';
-import { CrudExtraAction, CrudPageConfig } from '../../../shared/components/crud/crud.models';
+import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
+import {
+  UiNotificationService,
+  errorMessage,
+} from '../../../core/services/ui-notification.service';
+import {
+  changePercent,
+  currentRun,
+  previousProcessedRun,
+  readinessChecks,
+  withoutSalary,
+} from '../../../core/utilities/payroll-period';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { todayIso } from '../../../shared/utilities/date.util';
+import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  amount,
+  dayMonth,
+  percentText,
+  relativeDate,
+} from '../employee-salaries/employee-salary-utils';
+import { NewPeriodData, NewPeriodDialogComponent } from './new-period-dialog.component';
+import { PayrollActionData, PayrollActionDialogComponent } from './payroll-action-dialog.component';
+import { PayrollReadinessLoader } from './payroll-readiness';
+import { PayrollStatusComponent, PayrollStepsComponent } from './payroll-steps.component';
 
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
+type StatusFilter = 'all' | PayrollRunStatus;
+
+interface PeriodRow {
+  run: PayrollRun;
+  change: number | null;
+}
+
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
   'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-].map((label, i) => ({ value: i + 1, label }));
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
-/** Payroll periods: create, process, review, approve and mark as paid (all sample data). */
+/** Payroll periods: the current one with its checks, net pay by month and every period. Sample data. */
 @Component({
   selector: 'app-payroll-processing-page',
-  imports: [CrudPageComponent],
-  template: `<app-crud-page [config]="config" />`,
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatTooltipModule,
+    EmptyStateComponent,
+    PageHeaderComponent,
+    PayrollStatusComponent,
+    PayrollStepsComponent,
+  ],
+  templateUrl: './payroll-processing-page.component.html',
+  styleUrl: './payroll-processing-page.component.scss',
 })
 export class PayrollProcessingPageComponent {
-  private readonly runs = inject(PayrollRunDataService);
+  private readonly api = inject(PayrollRunDataService);
+  private readonly readiness = inject(PayrollReadinessLoader);
+  private readonly permissions = inject(PermissionService);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(UiNotificationService);
   private readonly router = inject(Router);
-  private readonly apiMode = inject(SERVER_SESSION);
+  private readonly printer = inject(PrintService);
 
-  private readonly year = new Date().getFullYear();
-  private readonly isDraft = (r: PayrollRun) => r.status === 'Draft';
+  // UX only; the server enforces. Deleting a period needs payroll:Edit (no Delete permission).
+  protected readonly canCreate = computed(() => this.permissions.can('payroll:Create'));
+  protected readonly canEdit = computed(() => this.permissions.can('payroll:Edit'));
+  protected readonly canApprove = computed(() => this.permissions.can('payroll:Approve'));
 
-  private readonly review: CrudExtraAction<PayrollRun> = {
-    id: 'review',
-    permission: 'View',
-    label: 'Review',
-    icon: 'fact_check',
-    silent: true,
-    run: (r) => {
-      this.router.navigate(['/payroll/processing', r.id]);
-      return of(null);
-    },
-    successMessage: () => '',
-  };
-  private readonly process: CrudExtraAction<PayrollRun> = {
-    id: 'process',
-    permission: 'Edit',
-    label: 'Process payroll',
-    icon: 'calculate',
-    visible: this.isDraft,
-    confirm: {
-      title: 'Process payroll?',
-      message: (r) =>
-        `Generate sample payslips for everyone employed in ${r.periodName}? You can review them before approving.`,
-      confirmText: 'Process',
-    },
-    run: (r) => this.runs.process(r.id),
-    successMessage: (r) =>
-      `${r.periodName} processed. Review the payslips and any warnings, then approve.`,
-  };
-  private readonly approve: CrudExtraAction<PayrollRun> = {
-    id: 'approve',
-    permission: 'Approve',
-    label: 'Approve',
-    icon: 'check_circle',
-    visible: (r) => r.status === 'Pending Approval',
-    confirm: {
-      title: 'Approve payroll?',
-      message: (r) => `Approve ${r.periodName} for ${r.employeeCount} employees (sample figures)?`,
-      confirmText: 'Approve',
-    },
-    run: (r) => this.runs.approve(r.id),
-    successMessage: (r) => `${r.periodName} approved.`,
-  };
-  private readonly markPaid: CrudExtraAction<PayrollRun> = {
-    id: 'paid',
-    permission: 'Approve',
-    label: 'Mark as paid (sample)',
-    icon: 'paid',
-    visible: (r) => r.status === 'Approved',
-    confirm: {
-      title: 'Mark as paid?',
-      message: (r) =>
-        `This only records ${r.periodName} as paid in the demo. No payment is made and no bank is contacted.`,
+  protected readonly today = todayIso();
+  protected readonly status = signal<StatusFilter>('all');
+  protected readonly search = signal('');
+  /** Periods deleted but still undoable: hidden until the toast closes. */
+  private readonly hidden = signal<ReadonlySet<number>>(new Set());
+
+  protected readonly runs = rxResource({ stream: () => this.api.getAll() });
+  private readonly sources = rxResource({
+    stream: () => this.readiness.load().pipe(catchError(() => of(null))),
+  });
+
+  protected readonly all = computed(() => {
+    const hidden = this.hidden();
+    return (safeValue(this.runs) ?? [])
+      .filter((r) => !hidden.has(r.id))
+      .sort((a, b) => b.startDate.localeCompare(a.startDate));
+  });
+
+  protected readonly current = computed(() => currentRun(this.all()));
+
+  protected readonly checks = computed(() => {
+    const run = this.current();
+    const sources = safeValue(this.sources);
+    return run?.status === 'Draft' && sources ? readinessChecks(run, sources) : [];
+  });
+
+  /** Employees with a salary in the current draft period: what processing will produce. */
+  protected readonly toPay = computed(() => {
+    const run = this.current();
+    const s = safeValue(this.sources);
+    if (!run || run.status !== 'Draft' || !s?.employees?.length || !s.assignments) return null;
+    const missing = withoutSalary(run, s.employees, s.assignments)?.length ?? 0;
+    const employed = s.employees.filter(
+      (e) => e.joiningDate <= run.endDate && (!e.exitDate || e.exitDate >= run.startDate),
+    ).length;
+    return employed - missing;
+  });
+
+  protected readonly filters = computed(() => {
+    const runs = this.all();
+    const count = (s: PayrollRunStatus) => runs.filter((r) => r.status === s).length;
+    return [
+      { value: 'all' as StatusFilter, label: 'All', count: runs.length },
+      { value: 'Draft' as StatusFilter, label: 'Draft', count: count('Draft') },
+      {
+        value: 'Pending Approval' as StatusFilter,
+        label: 'Pending approval',
+        count: count('Pending Approval'),
+      },
+      { value: 'Approved' as StatusFilter, label: 'Approved', count: count('Approved') },
+      { value: 'Paid' as StatusFilter, label: 'Paid', count: count('Paid') },
+    ];
+  });
+
+  protected readonly rows = computed<PeriodRow[]>(() => {
+    const runs = this.all();
+    const status = this.status();
+    const term = this.search().trim().toLowerCase();
+    return runs
+      .filter((r) => status === 'all' || r.status === status)
+      .filter((r) => !term || r.periodName.toLowerCase().includes(term))
+      .map((run) => ({
+        run,
+        change:
+          run.status === 'Draft'
+            ? null
+            : changePercent(run.totalNet, previousProcessedRun(run, runs)?.totalNet),
+      }));
+  });
+
+  /** The last six processed periods, oldest first. */
+  protected readonly chart = computed(() => {
+    const runs = this.all()
+      .filter((r) => r.status !== 'Draft' && r.totalNet > 0)
+      .slice(0, 6)
+      .reverse();
+    const max = Math.max(...runs.map((r) => r.totalNet), 1);
+    return runs.map((r, i) => ({
+      run: r,
+      label: MONTH_SHORT[r.month - 1],
+      value: (r.totalNet / 1_000_000).toFixed(1),
+      height: Math.max(4, Math.round((r.totalNet / max) * 100)),
+      latest: i === runs.length - 1,
+    }));
+  });
+
+  protected readonly chartSummary = computed(() => {
+    const bars = this.chart();
+    if (bars.length < 2)
+      return bars.length ? `${bars[0].run.periodName} is the only processed period.` : '';
+    const last = bars[bars.length - 1].run;
+    const prev = bars[bars.length - 2].run;
+    const change = changePercent(last.totalNet, prev.totalNet) ?? 0;
+    const month = (r: PayrollRun) => r.periodName.split(' ')[0];
+    const people = last.employeeCount - prev.employeeCount;
+    const direction =
+      change === 0
+        ? 'the same as'
+        : `${Math.abs(change).toFixed(1)}% ${change > 0 ? 'above' : 'below'}`;
+    const staff =
+      people === 0
+        ? 'with the same number of employees'
+        : `with ${Math.abs(people)} ${people > 0 ? 'more' : 'fewer'} employee${Math.abs(people) === 1 ? '' : 's'}`;
+    return `${month(last)} net was ${direction} ${month(prev)}, ${staff}.`;
+  });
+
+  protected readonly errorText = computed(() =>
+    this.runs.error() ? errorMessage(this.runs.error()) : '',
+  );
+
+  // ---- Template helpers -------------------------------------------------------------
+
+  protected money(value: number): string {
+    return amount(Math.round(value));
+  }
+
+  protected percent(value: number): string {
+    return value === 0 ? '+0.0%' : percentText(value);
+  }
+
+  protected day(iso: string): string {
+    return dayMonth(iso);
+  }
+
+  protected relative(iso: string): string {
+    return relativeDate(iso, this.today);
+  }
+
+  protected title(run: PayrollRun): string {
+    return `${run.periodName} payroll`;
+  }
+
+  // ---- Actions ----------------------------------------------------------------------
+
+  protected open(run: PayrollRun): void {
+    this.router.navigate(['/payroll/processing', run.id]);
+  }
+
+  protected print(): void {
+    this.printer.print();
+  }
+
+  protected newPeriod(): void {
+    const data: NewPeriodData = {
+      runs: this.all(),
+      today: this.today,
+      sources: safeValue(this.sources) ?? null,
+    };
+    this.dialog
+      .open<NewPeriodDialogComponent, NewPeriodData, PayrollRun>(NewPeriodDialogComponent, {
+        data,
+        width: '620px',
+        maxWidth: '96vw',
+        autoFocus: 'dialog',
+      })
+      .afterClosed()
+      .pipe(filter((run): run is PayrollRun => !!run))
+      .subscribe((run) => {
+        this.toast.success(`${run.periodName} created as a draft.`);
+        this.runs.reload();
+      });
+  }
+
+  protected markPaid(run: PayrollRun): void {
+    const data: PayrollActionData = {
+      icon: 'payments',
+      title: `Mark ${run.periodName} as paid?`,
+      message:
+        'This only records the period as paid in the demo. No payment is made and no bank is contacted.',
+      rows: [
+        { label: 'Payslips', value: String(run.employeeCount) },
+        {
+          label: `Net paid on ${dayMonth(run.payDate, false)}`,
+          value: this.money(run.totalNet),
+          tone: 'good',
+        },
+      ],
       confirmText: 'Mark as paid',
-    },
-    run: (r) => this.runs.markPaid(r.id),
-    successMessage: (r) => `${r.periodName} marked as paid.`,
-  };
-  private readonly returnToDraft: CrudExtraAction<PayrollRun> = {
-    id: 'return',
-    permission: 'Approve',
-    label: 'Return to draft',
-    icon: 'undo',
-    destructive: true,
-    visible: (r) => r.status === 'Pending Approval' || r.status === 'Approved',
-    prompt: {
-      title: 'Return to draft?',
-      message: (r) => `The payslips for ${r.periodName} will be removed and the period reopened.`,
-      label: 'Reason (optional)',
-      required: false,
-      confirmText: 'Return to draft',
-    },
-    run: (r, reason) => this.runs.returnToDraft(r.id, reason),
-    successMessage: (r) => `${r.periodName} returned to draft.`,
-  };
+    };
+    this.dialog
+      .open<PayrollActionDialogComponent, PayrollActionData, boolean>(
+        PayrollActionDialogComponent,
+        {
+          data,
+          width: '520px',
+          maxWidth: '96vw',
+        },
+      )
+      .afterClosed()
+      .pipe(filter(Boolean))
+      .subscribe(() =>
+        this.api.markPaid(run.id).subscribe({
+          next: () => {
+            this.toast.success(`${run.periodName} marked as paid.`);
+            this.runs.reload();
+          },
+          error: (e: unknown) => this.toast.error(e),
+        }),
+      );
+  }
 
-  protected readonly config: CrudPageConfig<PayrollRun> = {
-    title: 'Payroll processing',
-    description:
-      'Create a period, process it to generate sample payslips, review, approve, then mark it as paid. No real payments are made.',
-    entityLabel: 'Payroll period',
-    service: this.runs,
-    // The payroll module has no Delete permission: the server needs payroll:Edit to delete.
-    permissionKeys: { Delete: 'payroll:Edit' },
-    hasStatus: false,
-    searchLabel: 'Search by period',
-    defaultSort: { active: 'startDate', direction: 'desc' },
-    nameOf: (r) => r.periodName,
-    canEdit: this.isDraft,
-    canDelete: this.isDraft,
-    extraActions: [this.review, this.process, this.approve, this.markPaid, this.returnToDraft],
-    filters: [
-      {
-        key: 'status',
-        label: 'Status',
-        options: PAYROLL_RUN_STATUSES.map((s) => ({ value: s, label: s })),
-      },
-    ],
-    columns: [
-      { key: 'startDate', header: 'Period', sortable: true, value: (r) => r.periodName },
-      {
-        key: 'payDate',
-        header: 'Pay date',
-        type: 'date',
-        sortable: true,
-        hideBelow: 'md',
-        nowrap: true,
-      },
-      { key: 'status', header: 'Status', type: 'status', sortable: true },
-      {
-        key: 'employeeCount',
-        header: 'Employees',
-        type: 'number',
-        align: 'end',
-        sortable: true,
-        hideBelow: 'sm',
-      },
-      {
-        key: 'totalGross',
-        header: 'Gross',
-        type: 'currency',
-        align: 'end',
-        sortable: true,
-        hideBelow: 'md',
-      },
-      {
-        key: 'totalDeductions',
-        header: 'Deductions',
-        type: 'currency',
-        align: 'end',
-        hideBelow: 'lg',
-      },
-      { key: 'totalNet', header: 'Net', type: 'currency', align: 'end', sortable: true },
-    ],
-    newItem: () => ({ year: this.year, month: new Date().getMonth() + 1 }),
-    // Server-owned fields (the service derives names and dates from the year and month).
-    fixedValues: {
-      periodName: '',
-      startDate: '',
-      endDate: '',
-      status: 'Draft',
-      employeeCount: 0,
-      totalBasic: 0,
-      totalAllowances: 0,
-      totalGross: 0,
-      totalDeductions: 0,
-      totalNet: 0,
-      warnings: [],
-      processedOn: null,
-      approvedBy: null,
-      approvedOn: null,
-      paidOn: null,
-    },
-    fields: [
-      {
-        key: 'year',
-        label: 'Year',
-        type: 'select',
-        required: true,
-        options: () => [this.year, this.year - 1].map((y) => ({ value: y, label: String(y) })),
-      },
-      { key: 'month', label: 'Month', type: 'select', required: true, options: () => MONTHS },
-      {
-        key: 'payDate',
-        label: 'Pay date',
-        type: 'date',
-        hint: 'Defaults to the last day of the month',
-      },
-      { key: 'periodName', label: 'Period', type: 'text', detailsOnly: true },
-      { key: 'status', label: 'Status', type: 'text', detailsOnly: true },
-      { key: 'employeeCount', label: 'Employees paid', type: 'number', detailsOnly: true },
-      { key: 'totalGross', label: 'Total gross (sample)', type: 'number', detailsOnly: true },
-      { key: 'totalNet', label: 'Total net (sample)', type: 'number', detailsOnly: true },
-      // The server records who processed a run (nobody approves their own run).
-      ...(this.apiMode
-        ? [{ key: 'processedBy', label: 'Processed by', type: 'text' as const, detailsOnly: true }]
-        : []),
-      { key: 'approvedBy', label: 'Approved by', type: 'text', detailsOnly: true },
-      { key: 'approvedOn', label: 'Approved on', type: 'date', detailsOnly: true },
-      { key: 'paidOn', label: 'Paid on', type: 'date', detailsOnly: true },
-    ],
-  };
+  /** Hides the draft at once and deletes it when the Undo toast closes without Undo. */
+  protected remove(run: PayrollRun): void {
+    this.hidden.update((ids) => new Set([...ids, run.id]));
+    const show = () => this.hidden.update((ids) => new Set([...ids].filter((id) => id !== run.id)));
+    this.toast.successWithAction(`${run.periodName} deleted.`, 'Undo').subscribe((undone) => {
+      if (undone) {
+        show();
+        return;
+      }
+      this.api.delete(run.id).subscribe({
+        // The id stays hidden: the period is gone, and showing it until the reload would flicker.
+        next: () => this.runs.reload(),
+        error: (e: unknown) => {
+          show();
+          this.toast.error(e);
+        },
+      });
+    });
+  }
 }

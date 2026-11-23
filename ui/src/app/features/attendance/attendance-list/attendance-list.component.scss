@@ -1,68 +1,657 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-/* Search + filter icon on one right-aligned row (the page header lives in the parent). */
-.filters {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-bottom: 12px;
+// ---- Page header ---------------------------------------------------------------------
+// The shared page header (same title as the other attendance pages); :host's gap spaces it.
+.head ::ng-deep .page-header {
+  margin-bottom: 0;
+}
 
-  app-search-field {
-    width: 320px;
-    min-width: 200px;
+// Export as a quiet white stroked button.
+.head {
+  --mat-button-outlined-outline-color: var(--app-card-border);
+  --mat-button-outlined-label-text-color: var(--att-brand);
+  --mat-button-outlined-container-height: 40px;
+
+  ::ng-deep .mat-mdc-outlined-button {
+    background: var(--app-card-bg);
+    box-shadow: var(--app-shadow-sm);
   }
 }
 
-.filters__active {
+// ---- Summary cards (Late & early) ---------------------------------------------------
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.card {
   display: flex;
   align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--app-card-border);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--app-transition-medium),
+    box-shadow var(--app-transition-medium);
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--att-brand) 40%, var(--app-card-border));
+  }
+
+  &:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--att-brand) 45%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+.card--selected {
+  border-color: var(--att-brand);
+  box-shadow:
+    0 0 0 1px var(--att-brand),
+    var(--app-shadow-sm);
+}
+
+.card__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+
+  .mat-icon {
+    font-size: 19px;
+    width: 19px;
+    height: 19px;
+  }
+}
+
+.card--late .card__icon {
+  background: var(--att-amber-bg);
+  color: var(--att-amber);
+}
+
+.card--early .card__icon {
+  background: var(--att-pink-bg);
+  color: var(--att-pink);
+}
+
+.card__text,
+.card__figures {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.card__text {
+  flex: 1;
+}
+
+.card__title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--att-strong);
+}
+
+.card__sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--att-muted);
+}
+
+.card__figures {
+  align-items: flex-end;
+  flex: none;
+}
+
+.card__count {
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.card--late .card__count {
+  color: var(--att-amber);
+}
+
+.card--early .card__count {
+  color: var(--att-pink);
+}
+
+.card__people {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--att-muted);
+}
+
+// ---- Filter bar ------------------------------------------------------------------------
+// Row 1: search, period, company, department and (records) the checkbox. Row 2: the status chips
+// (records) or the delay chips (late / early), with Clear and the count pushed to the right.
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--app-card-border);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.filters__row {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+}
+
+// Search takes what is left of row 1, so the filters and the count stay on one line.
+.filters__search {
+  flex: 1 1 170px;
+  min-width: 150px;
+  max-width: 360px;
+
+  ::ng-deep .search {
+    height: 38px;
+    background: var(--app-card-bg);
+  }
+}
+
+.filters__select {
+  flex: none;
+  width: 130px;
+
+  &--wide {
+    width: 156px;
+  }
+
+  ::ng-deep .mat-mdc-select-value {
+    font-weight: 600;
+  }
+}
+
+.filters__check {
+  flex: none;
+
+  ::ng-deep label {
+    padding-left: 0;
+    font-weight: 600;
+    color: var(--att-strong);
+    white-space: nowrap;
+  }
+}
+
+.filters__end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  padding-right: 4px;
+}
+
+.filters__clear {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--att-brand);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--att-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+.filters__count {
+  font-size: 13px;
+  color: var(--att-muted);
+  white-space: nowrap;
+}
+
+// Toggle chips (row 2): status (records) and delay (Late & early).
+.chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 4px 0 12px;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--app-card-border);
   border-radius: 999px;
-  font: var(--mat-sys-label-medium);
-  color: var(--mat-sys-on-secondary-container);
-  background: var(--mat-sys-secondary-container);
-}
-
-.chip__key {
-  opacity: 0.75;
-}
-
-.chip__remove {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: inherit;
-  background: transparent;
+  background: var(--app-card-bg);
+  color: var(--att-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--app-transition),
+    border-color var(--app-transition);
 
   &:hover {
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    border-color: var(--mat-sys-outline);
   }
 
-  mat-icon {
-    width: 16px;
-    height: 16px;
-    font-size: 16px;
+  &:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--att-brand) 45%, transparent);
+    outline-offset: 2px;
   }
 }
 
-.filters__clear {
-  margin-left: auto;
+.chip__count {
+  font-weight: 500;
+  color: var(--att-muted);
+}
+
+.chip--on {
+  border-color: var(--att-brand);
+  background: var(--att-brand);
+  color: var(--att-on-brand);
+
+  .chip__count {
+    color: inherit;
+    opacity: 0.72;
+  }
+
+  .dot {
+    box-shadow: 0 0 0 2px var(--att-on-brand);
+  }
+}
+
+// ---- Table sheet ------------------------------------------------------------------------
+.sheet {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--app-card-border);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.sheet__progress {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 3px;
+}
+
+.sheet__scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    padding: 14px 12px;
+    background: light-dark(#f8fafc, color-mix(in srgb, var(--mat-sys-on-surface) 4%, transparent));
+    color: var(--att-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 10px 12px;
+    border-top: 1px solid var(--app-card-border);
+    vertical-align: middle;
+    color: var(--att-strong);
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 20px;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 14px;
+  }
+}
+
+.row {
+  cursor: pointer;
+  transition: background-color var(--app-transition);
+
+  &:hover {
+    background: color-mix(in srgb, var(--att-brand) 4%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--att-brand);
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--att-brand) 6%, transparent);
+  }
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 17px;
+}
+
+.muted {
+  color: var(--att-muted);
+  font-size: 12px;
+}
+
+td.muted {
+  font-size: 13px;
+}
+
+.strong {
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.emp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.emp__name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.c-shift {
+  white-space: nowrap;
+}
+
+.c-go {
+  width: 24px;
+  color: var(--att-muted);
+
+  .mat-icon {
+    display: block;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+// In → out (records)
+.c-inout {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+td.c-inout {
+  font-size: 14px;
+}
+
+.io__arrow {
+  margin: 0 4px;
+  color: var(--att-muted);
+}
+
+.io--late {
+  color: var(--att-amber);
+  font-weight: 700;
+}
+
+.io--early {
+  color: var(--att-pink);
+  font-weight: 700;
+}
+
+// Checked in / out with the delay track (late & early)
+.c-bar {
+  width: 200px;
+}
+
+.when {
+  display: block;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.when__rule {
+  color: var(--att-muted);
+}
+
+.track {
+  position: relative;
+  display: block;
+  width: 180px;
+  max-width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--att-track);
+  overflow: hidden;
+}
+
+.track__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: inherit;
+}
+
+.track__fill--late {
+  left: 0;
+  background: var(--att-amber-fill);
+}
+
+.track__fill--early {
+  right: 0;
+  background: var(--att-pink-fill);
+}
+
+.delay {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.delay--late {
+  background: var(--att-amber-bg);
+  color: var(--att-amber);
+}
+
+.delay--early {
+  background: var(--att-pink-bg);
+  color: var(--att-pink);
+}
+
+// Loading skeleton
+.skeleton td {
+  padding: 18px 20px;
+}
+
+.skeleton__bar {
+  display: block;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--att-track) 0%,
+    color-mix(in srgb, var(--att-track) 40%, transparent) 50%,
+    var(--att-track) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton__bar {
+    animation: none;
+  }
+}
+
+// ---- Pager ---------------------------------------------------------------------------------
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 12px 20px;
+  border-top: 1px solid var(--app-card-border);
+}
+
+.pager__range {
+  font-size: 13px;
+  color: var(--att-muted);
+}
+
+.pager__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pager__btn {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--att-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--att-brand) 8%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--att-brand);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    color: var(--att-muted);
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.pager__btn--on {
+  background: var(--att-brand);
+  color: var(--att-on-brand);
+
+  &:hover:not(:disabled) {
+    background: var(--att-brand);
+  }
+}
+
+.pager__gap {
+  min-width: 20px;
+  text-align: center;
+  color: var(--att-muted);
+}
+
+// ---- Narrow screens: less important columns go first ---------------------------------------
+@container (max-width: 1000px) {
+  .c-ot {
+    display: none;
+  }
+
+  .table--late .c-shift,
+  .table--early .c-shift {
+    display: none;
+  }
+}
+
+@container (max-width: 820px) {
+  .c-shift,
+  .c-worked {
+    display: none;
+  }
+}
+
+@container (max-width: 640px) {
+  .emp app-avatar {
+    display: none;
+  }
+
+  .c-bar .track,
+  .when__rule {
+    display: none;
+  }
+
+  .c-bar {
+    width: auto;
+  }
+}
+
+@container (max-width: 480px) {
+  .table--all .c-inout,
+  .c-go {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters__search {
+    flex: 1 1 100%;
+  }
 }

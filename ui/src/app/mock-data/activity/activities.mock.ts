@@ -18,7 +18,7 @@ type ActivitySeed = [
 const ACTIVITY_SEED: ActivitySeed[] = [
   [
     'leave',
-    'Leave request submitted by Phyu Sin Thant (Annual Leave, 3 days)',
+    'Leave request submitted by Phyu Sin Thant (Annual leave, 3 days)',
     'Phyu Sin Thant',
     18,
   ],

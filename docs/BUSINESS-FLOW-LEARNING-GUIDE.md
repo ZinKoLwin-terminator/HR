@@ -119,6 +119,7 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 **သင်ယူရမယ့်အချက်:** ဝန်ထမ်းတစ်ယောက်က company → branch → department → position (နဲ့ grade) ပေါ်မှာ မူတည်ပါတယ်။ ဒါကြောင့် organization ကို အရင် သတ်မှတ်ရပါတယ်။ လုပ်သူ: **Su Myat Noe (HR Administrator)**
 
 - [ ] **Organization > Companies** ကို ဖွင့်ပါ။ Company ၃ ခု (AHT, AHL, AHV) ကို ကြည့်ပါ။ ပြီးရင် Add နဲ့ code `BNC`, name `Brand New Co` ကို ဖန်တီးပါ → "created successfully" ပေါ်ပြီး row ၄ ခု ဖြစ်ရပါမယ်
+- [ ] Company နာမည် (ဥပမာ `APEX Logistics`) ကို နှိပ်ပါ → modal မဟုတ်ဘဲ company detail page ပွင့်ပါတယ် (Overview / Branches tab)။ **Branches** tab မှာ **Add branch** နှိပ်ရင် Company က lock ဖြစ်နေပြီး branch type ကို chip နဲ့ ရွေးရပါတယ်။ Create လုပ်ရင် branch အသစ်က "New" နဲ့ list ထဲ ပေါ်ပါတယ်။ **Edit company** က page သီးသန့် (section ပုံစံ၊ အောက်ခြေမှာ Save bar ကပ်နေ) ဖြစ်ပါတယ်
 - [ ] **Organization > Departments** မှာ company အလိုက် filter လုပ်ပါ။ Department တစ်ခုမှာ Add နှိပ်ပြီး Company `AHT` ရွေးရင် Branch မှာ AHT ရဲ့ branch ၄ ခုပဲ ပေါ်ပါတယ် (Cancel နဲ့ ပိတ်ပါ)
 - [ ] **Organization > Job Grades** နဲ့ **Positions** ကို ကြည့်ပါ။ Position တိုင်းမှာ grade (G1–G9) တစ်ခု ပါပါတယ်
 - [ ] **Organization > Reporting Structure** မှာ ဘယ်သူက ဘယ်သူ့ကို report လုပ်လဲ chart ကို expand လုပ်ပြီး ကြည့်ပါ
@@ -147,7 +148,7 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 - [ ] **ဘာကြောင့်လဲ:** Leave ကို **စတဲ့နေ့ရဲ့ နှစ်** ထဲမှာ ရေတွက်ပါတယ်။ Application number (ဥပမာ `LV-2026-0030`) ထဲက နှစ်က လျှောက်တဲ့နေ့ရဲ့ နှစ်ပါ။ ဒါကြောင့် 2026 မှာ လျှောက်ပြီး 2027 မှာ စတဲ့ leave က 2027 balance ကနေပဲ လျော့ပါတယ်
 - [ ] နောက် leave တစ်ခု တင်ပြီး Reject လုပ်ပါ → Reason မပါရင် reject လုပ်လို့ မရပါဘူး။ Reject ဖြစ်ရင် ရက်တွေ ပြန်ရပါတယ်
 - [ ] ကိုယ့်အတွက် (EMP002 Su Myat Noe) leave တင်ပြီး Leave Approvals မှာ ကြည့်ပါ → ကိုယ့် row မှာ Approve / Reject မပါပါဘူး (ကိုယ့်ခွင့် ကိုယ်မအတည်ပြုရ)
-- [ ] **Leave Calendar** မှာ 2027 မတ်လကို သွားပါ → Approved leave တွေ ပေါ်ပါတယ်။ Pending ကို filter ဖွင့်မှ ပေါ်ပါတယ်
+- [ ] **Leave Calendar** မှာ 2027 မတ်လကို သွားပါ → Approved leave တွေ ပေါ်ပါတယ်။ Waiting (pending) leave ကို dashed bar နဲ့ ပြပြီး "Approved" pill ကို ရွေးရင် ဖျောက်ထားပါတယ်
 
 မေးခွန်း: Holiday ကို ဖျက်ပြီး ရက်တူ leave ပြန်လျှောက်ရင် ဘယ်နှရက် ဖြစ်မလဲ? (အဖြေ: ၅ ရက်)
 
@@ -157,9 +158,11 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 
 - [ ] **Attendance > Shift Management** မှာ shift တွေကို ကြည့်ပါ (GEN 09:00–18:00 စသည်)။ ပြီးရင် Add နဲ့ code `TST-DAY`, 08:00–16:00, break 60, grace 10, Monday–Friday ကို ဖန်တီးပါ
 - [ ] **Shift Assignment** မှာ `TST-DAY` ကို ဝန်ထမ်း ၂ ယောက်ကို တစ်ခါတည်း assign လုပ်ပါ → **Work Schedules** မှာ သူတို့ရဲ့ shift ပေါ်ပါတယ်။ Holiday နဲ့ approved leave ရက်တွေလည်း ပေါ်ပါတယ်
+- [ ] **Shift Assignment** မှာ ဝန်ထမ်းတစ်ယောက်ကို ရွေးပြီး Warehouse Morning နဲ့ **Starts on** ကို နောက်တစ်ပတ်ရက် ရွေးပြီး Assign လုပ်ပါ → Toast "1 employee moves to Warehouse Morning from …" ပေါ်ပါတယ်။ Current shift က မပြောင်းသေးဘဲ **Since** ကော်လံမှာ "Moves to Warehouse Morning on …" ပေါ်ပါတယ်။ ထိုရက် စတဲ့အခါ shift ပြောင်းပါတယ်။ **Work Schedules** မှာ အဲဒီရက်ကစပြီး shift အသစ် ပေါ်ပါတယ်။ ခွဲပေးမှုအသစ် (ဒီ screen၊ employee form ဒါမှမဟုတ် Excel import) က စီစဉ်ထားတဲ့ ပြောင်းရွှေ့မှုကို အစားထိုးပါတယ်။ Excel import က ယနေ့ကစ သက်ရောက်ပြီး သတိပေးချက် မပါဘဲ စီစဉ်ထားတာကို ဖျက်ပါတယ်
+- [ ] **No shift yet** ကတ်ကို နှိပ်ပါ → Shift မရှိသေးတဲ့ ဝန်ထမ်းတွေပဲ ပေါ်ပါတယ်။ ယနေ့မတိုင်ခင် ရက် (ဥပမာ မနေ့က) ကို Starts on မှာ ရိုက်ထည့်ရင် "The start date cannot be before today." ပေါ်ပါတယ်
 - [ ] Employee EMP056 ကို Edit လုပ်ပြီး shift NIGHT (Inactive) ကို ရွေးကြည့်ပါ → "This shift is inactive." (Cancel နဲ့ ပိတ်ပါ)
 - [ ] **Check In / Out** မှာ EMP056 Sai Htoo Aung ကို Check in လုပ်ပါ → "Checked in at HH:MM" နဲ့ Present (သို့) နောက်ကျရင် Late။ နောက်မှ Check out လုပ်ပါ
-- [ ] **Holiday မှာ ရုံးတက်ရင်:** Check In / Out မှာ "Today is a holiday: …" ဒါမှမဟုတ် "Today is not a working day of the … Shift." ဆိုတဲ့ စာ ပေါ်ရင် ဒီနေ့က holiday ဒါမှမဟုတ် shift ရဲ့ ရုံးပိတ်ရက် ဖြစ်ပါတယ်။ ဒီနေ့မှာ ဘယ်အချိန် check in လုပ်လုပ် **Present** ပဲ ဖြစ်ပြီး late မိနစ် 0 ပါ။ ရုံးတက်ရမယ့်နေ့ မဟုတ်လို့ နောက်ကျတယ်လို့ မတွက်ပါဘူး။ Toast မှာ "worked on a holiday, recorded as Present" ပေါ်ပြီး Attendance Records ရဲ့ remark မှာ "Worked on a holiday" ပါပါတယ်။ ဥပမာ sample data မှာ `2026-11-20` (Company Foundation Day) ပါ။ Late ကို စမ်းချင်ရင် ရုံးဖွင့်ရက် (holiday မဟုတ်တဲ့ တနင်္လာ–သောကြာ) မှာ 09:15 နောက်ပိုင်း check in လုပ်ပါ
+- [ ] **Holiday မှာ ရုံးတက်ရင်:** Check In / Out မှာ "Holiday: …" ဒါမှမဟုတ် "Not a scheduled day. Your … Shift runs Monday to Friday." ဆိုတဲ့ စာတစ်ကြောင်း ပေါ်ပြီး ခလုတ်က "Check in anyway" ဖြစ်နေရင် ဒီနေ့က holiday ဒါမှမဟုတ် shift ရဲ့ ရုံးပိတ်ရက် ဖြစ်ပါတယ်။ ဒီနေ့မှာ ဘယ်အချိန် check in လုပ်လုပ် **Present** ပဲ ဖြစ်ပြီး late မိနစ် 0 ပါ။ ရုံးတက်ရမယ့်နေ့ မဟုတ်လို့ နောက်ကျတယ်လို့ မတွက်ပါဘူး။ Toast မှာ "worked on a holiday, recorded as Present" ပေါ်ပြီး Attendance Records ရဲ့ remark မှာ "Worked on a holiday" ပါပါတယ်။ ဥပမာ sample data မှာ `2026-11-20` (Company Foundation Day) ပါ။ Late ကို စမ်းချင်ရင် ရုံးဖွင့်ရက် (holiday မဟုတ်တဲ့ တနင်္လာ–သောကြာ) မှာ 09:15 နောက်ပိုင်း check in လုပ်ပါ
 - [ ] **Attendance Records** မှာ status Late နဲ့ filter လုပ်ပါ။ **Late & Early** မှာ နောက်ကျတာ၊ စောပြန်တာတွေကို ကြည့်ပါ
 - [ ] **Adjustments** မှာ EMP006 အတွက် record ရှိတဲ့ ရက်ဟောင်းတစ်ရက်၊ check-in 09:05 ကို တင်ပါ → Pending။ ပြီးရင် Approve လုပ်ပါ → Record မှာ check-in 09:05 ဖြစ်ပြီး remark "Adjusted (ADJ-…)" ပေါ်ရပါမယ်
 - [ ] **Overtime** မှာ EMP056 အတွက် ယခုလထဲက ရက်တစ်ရက် 18:00–20:00 ကို ထည့်ပါ → 120 မိနစ်၊ Pending။ Approve လုပ်ပါ။ နောက်တစ်ခု ထည့်ပြီး Pending အတိုင်း ထားပါ (Flow 4 မှာ သုံးမယ်)

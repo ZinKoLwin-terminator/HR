@@ -1,0 +1,151 @@
+<app-page-header
+  title="Leave types"
+  description="Kinds of leave, their yearly entitlement and rules. Leave policies can change the days per job grade."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add leave type
+    </button>
+  }
+</app-page-header>
+
+<!-- Search and rule filter -->
+<div class="bar no-print">
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search code or name"
+      aria-label="Search by code or name"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+  <div class="chips" role="group" aria-label="Filter by rule">
+    @for (tab of ruleTabs; track tab.value) {
+      <button
+        type="button"
+        class="chip-btn"
+        [class.is-on]="rule() === tab.value"
+        [attr.aria-pressed]="rule() === tab.value"
+        (click)="rule.set(tab.value)"
+      >
+        {{ tab.label }}
+      </button>
+    }
+  </div>
+  <span class="bar__count">{{ rows().length }} of {{ all().length }} leave types</span>
+</div>
+
+@if (types.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading leave types" />
+} @else if (types.error()) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Leave types could not be loaded" [message]="errorText()">
+      <button mat-flat-button type="button" (click)="types.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else {
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="type-table" aria-label="Leave types">
+        <thead>
+          <tr>
+            <th scope="col">Leave type</th>
+            <th scope="col">Entitlement</th>
+            <th scope="col" class="hide-sm">Rules</th>
+            <th scope="col" class="hide-md">Eligible</th>
+            @if (usage()) {
+              <th scope="col" class="hide-md">Used in {{ year }}</th>
+            }
+            <th scope="col">Status</th>
+            <th scope="col" class="go"><span class="sr-only">Details</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of rows(); track t.id) {
+            <tr
+              class="type-row"
+              [class.is-inactive]="t.status !== 'Active'"
+              tabindex="0"
+              [attr.aria-label]="t.name + ', open details'"
+              (click)="openDetails(t)"
+              (keydown.enter)="openDetails(t)"
+            >
+              <td>
+                <div class="name">
+                  <span
+                    class="tile"
+                    [style.background]="tileBg(t.color)"
+                    [style.border-color]="tileBorder(t.color)"
+                    [style.color]="t.color"
+                    aria-hidden="true"
+                    >{{ t.code }}</span
+                  >
+                  <div class="name__text">
+                    <span class="name__title">{{ t.name }}</span>
+                    @if (t.description) {
+                      <span class="name__desc" [title]="t.description">{{ t.description }}</span>
+                    }
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="ent">
+                  <strong>{{ t.defaultDaysPerYear }}</strong> days / year
+                </span>
+                <span class="sub">{{ longest(t) }}</span>
+              </td>
+              <td class="hide-sm">
+                <span class="badges">
+                  <span class="badge" [class.badge--paid]="t.isPaid">{{
+                    t.isPaid ? 'Paid' : 'Unpaid'
+                  }}</span>
+                  @if (t.carryForward) {
+                    <span class="badge badge--carry"
+                      >Carry forward {{ t.maxCarryForwardDays }} day{{
+                        t.maxCarryForwardDays === 1 ? '' : 's'
+                      }}</span
+                    >
+                  }
+                  @if (t.requiresDocument) {
+                    <span class="badge badge--doc">Document needed</span>
+                  }
+                </span>
+              </td>
+              <td class="hide-md">{{ eligible(t) }}</td>
+              @if (usage()) {
+                @let used = usedBy(t) ?? 0;
+                <td class="hide-md">
+                  <span class="used">
+                    <strong>{{ used }}</strong> application{{ used === 1 ? '' : 's' }}
+                  </span>
+                  <span class="meter" aria-hidden="true">
+                    <span
+                      class="meter__fill"
+                      [style.width.%]="usagePercent(t)"
+                      [style.background]="t.color"
+                    ></span>
+                  </span>
+                </td>
+              }
+              <td>
+                <span class="status" [class.status--on]="t.status === 'Active'">{{
+                  t.status
+                }}</span>
+              </td>
+              <td class="go"><mat-icon aria-hidden="true">chevron_right</mat-icon></td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="none">No leave types match the search.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

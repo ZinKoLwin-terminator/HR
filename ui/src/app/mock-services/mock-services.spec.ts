@@ -118,7 +118,7 @@ describe('mock data services', () => {
     expect(a.present + a.late + a.absent + a.onLeave + a.halfDay).toBe(a.scheduled);
     expect(summary.departmentDistribution.reduce((s, d) => s + d.count, 0)).toBe(h.total);
     expect(summary.headcountGrowth).toHaveLength(12);
-    expect(summary.pendingLeaveApprovals).toBe(7);
+    expect(summary.pendingLeaveApprovals).toBe(9);
     expect(summary.payroll).not.toBeNull();
   });
 });

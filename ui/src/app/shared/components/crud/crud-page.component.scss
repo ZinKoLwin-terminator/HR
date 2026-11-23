@@ -1,3 +1,197 @@
 :host {
   display: block;
 }
+
+// ---------------------------------------------------------------------------
+// Workspace layout (CrudPageConfig.workspace)
+// ---------------------------------------------------------------------------
+
+// Compact buttons (header actions, "More filters"); dialogs open in an overlay and keep the default.
+:host(.workspace) {
+  --mat-button-outlined-container-height: 32px;
+  --mat-button-filled-container-height: 32px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-filled-horizontal-padding: 14px;
+  --mat-button-outlined-label-text-size: 12.5px;
+  --mat-button-filled-label-text-size: 12.5px;
+  --mat-button-outlined-icon-spacing: 6px;
+  --mat-button-filled-icon-spacing: 6px;
+
+  ::ng-deep .mat-mdc-button-base .mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  ::ng-deep .page-header {
+    margin-bottom: 14px;
+  }
+
+  ::ng-deep .page-header__tools,
+  ::ng-deep .page-header__actions {
+    gap: 8px;
+  }
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ws-toolbar {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+
+  app-search-field {
+    flex: 0 1 300px;
+  }
+}
+
+.ws-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
+}
+
+.status-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 70%, transparent);
+  background: color-mix(in srgb, var(--app-color-primary) 3%, var(--app-card-bg));
+}
+
+.status-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--app-color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+
+  &--on,
+  &--on:hover {
+    background: var(--app-card-bg);
+    color: var(--app-color-primary);
+    box-shadow:
+      0 1px 2px rgb(16 24 40 / 10%),
+      0 0 0 1px color-mix(in srgb, var(--app-color-primary) 18%, transparent);
+  }
+}
+
+.status-tab__count {
+  min-width: 18px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-tab--on .status-tab__count {
+  color: var(--app-color-secondary, var(--mat-sys-tertiary));
+}
+
+.bulk-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 6px 4px 14px;
+  border-radius: 10px;
+  background: var(--app-color-primary);
+  color: var(--mat-sys-on-primary);
+  font-size: 12.5px;
+}
+
+.bulk-bar__count {
+  margin-right: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bulk-bar__btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, #fff 16%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, #fff 26%, transparent);
+  }
+}
+
+.bulk-bar__close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, #fff 16%, transparent);
+  }
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.bulk-bar__btn:focus-visible,
+.bulk-bar__close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+@media (max-width: 719.98px) {
+  .summary {
+    gap: 8px;
+  }
+
+  .ws-toolbar app-search-field {
+    flex: 1 1 100%;
+  }
+
+  .bulk-bar {
+    flex-wrap: wrap;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin-left: 0;
+  }
+}

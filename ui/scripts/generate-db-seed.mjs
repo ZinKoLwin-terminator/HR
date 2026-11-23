@@ -968,10 +968,21 @@ function checkModules(data) {
     data.MOCK_LEAVE_POLICIES.map((p) => p.name),
     'leave policy name',
   );
-  unique(
-    data.MOCK_HOLIDAYS.map((h) => h.date),
-    'holiday date',
-  );
+  // A date holds one holiday for every company, or company holidays for different companies (the API's rule).
+  const holidayScopes = new Map();
+  for (const h of data.MOCK_HOLIDAYS) {
+    const scopes = holidayScopes.get(h.date) ?? [];
+    const companyId = h.companyId ?? null;
+    if (companyId !== null && h.type !== 'Company')
+      fail(`holiday ${h.date}: only a Company holiday has a company`);
+    if (
+      scopes.includes(null) ||
+      (companyId === null && scopes.length) ||
+      scopes.includes(companyId)
+    )
+      fail(`duplicate holiday date ${h.date}`);
+    holidayScopes.set(h.date, [...scopes, companyId]);
+  }
   const leaveTypes = byId(data.MOCK_LEAVE_TYPES);
   const holidays = new Set(data.MOCK_HOLIDAYS.map((h) => h.date));
 
@@ -1445,7 +1456,7 @@ function modulesSql(data, key) {
       user(actor),
       actor === null ? 'NULL' : str(nameOf(actor)),
       decided ? date(a.actionedOn) : cancelled ? date(cancelledOn) : 'NULL',
-      decided ? str(a.approverRemarks) : cancelled ? str('Cancelled.') : 'NULL',
+      decided || cancelled ? str(a.approverRemarks) : 'NULL',
     ];
   });
 
@@ -1957,7 +1968,7 @@ function modulesSql(data, key) {
 --      their audit log, activity log, notifications, Excel import history), with the history of the temporal tables.
 --   2. Adds the reference records the sample data needs when no record has their code (existing records are never
 --      changed): leave types (${lt.map((x) => x.code).join(', ')}), ${policies.length} leave policies (by name), the ${data.MOCK_HOLIDAYS.length} sample holidays
---      (by date), salary components and the structures ${data.MOCK_SALARY_STRUCTURES.map((s) => s.code).join(', ')} (with their components), KPI categories and
+--      (by date and company), salary components and the structures ${data.MOCK_SALARY_STRUCTURES.map((s) => s.code).join(', ')} (with their components), KPI categories and
 --      templates, the default rating bands (only into an empty table) and grievance categories.
 --   3. Inserts, with the ids of the demo:
 --      Leave        ${counts.leave} leave applications (LV-...; the next number is ${counts.leave + 1})
@@ -2079,13 +2090,23 @@ ${rows(
                         AND (p.[JobGradeId] = g.[Id] OR (p.[JobGradeId] IS NULL AND g.[Id] IS NULL))
                         AND (p.[EmploymentType] = v.[EmploymentType] OR (p.[EmploymentType] IS NULL AND v.[EmploymentType] IS NULL)));
 
-    -- Holidays (by date): leave days, payroll working days and the attendance "Holiday" days of the sample use them.
-    INSERT INTO [att].[Holiday] ([Date], [Name], [Type])
-    SELECT v.[Date], v.[Name], v.[Type]
+    -- Holidays (by date and company): leave days, payroll working days and the attendance "Holiday" days of the
+    -- sample use them. Skipped when the date already has a holiday for every company, or for the same company.
+    INSERT INTO [att].[Holiday] ([Date], [Name], [Type], [CompanyId])
+    SELECT v.[Date], v.[Name], v.[Type], v.[CompanyId]
     FROM (VALUES
-${rows(data.MOCK_HOLIDAYS.map((h) => [`CAST(${date(h.date)} AS date)`, str(h.name), `'${h.type}'`]))}
-    ) AS v ([Date], [Name], [Type])
-    WHERE NOT EXISTS (SELECT 1 FROM [att].[Holiday] AS h WHERE h.[Date] = v.[Date]);
+${rows(
+  data.MOCK_HOLIDAYS.map((h) => [
+    `CAST(${date(h.date)} AS date)`,
+    str(h.name),
+    `'${h.type}'`,
+    h.companyId ? `CAST(${num(h.companyId)} AS int)` : 'CAST(NULL AS int)',
+  ]),
+)}
+    ) AS v ([Date], [Name], [Type], [CompanyId])
+    WHERE NOT EXISTS (SELECT 1 FROM [att].[Holiday] AS h
+                      WHERE h.[Date] = v.[Date]
+                        AND (h.[CompanyId] IS NULL OR v.[CompanyId] IS NULL OR h.[CompanyId] = v.[CompanyId]));
 
     INSERT INTO [pay].[SalaryComponent] ([Code], [Name], [Type], [Calculation], [Value], [Description], [Status])
     SELECT v.[Code], v.[Name], v.[Type], v.[Calculation], v.[Value], v.[Description], v.[Status]

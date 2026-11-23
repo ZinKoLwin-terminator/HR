@@ -68,7 +68,7 @@ export class FilterFieldComponent {
       [attr.aria-expanded]="open()"
       (click)="open.set(!open())"
     >
-      <mat-icon>tune</mat-icon>Filter
+      <mat-icon>tune</mat-icon>{{ buttonLabel() }}
       @if (activeCount() > 0) {
         <span class="toggle__count">{{ activeCount() }}</span>
       }
@@ -78,13 +78,13 @@ export class FilterFieldComponent {
       cdkConnectedOverlay
       [cdkConnectedOverlayOrigin]="origin"
       [cdkConnectedOverlayOpen]="open()"
-      [cdkConnectedOverlayPositions]="positions"
+      [cdkConnectedOverlayPositions]="align() === 'start' ? startPositions : positions"
       [cdkConnectedOverlayOffsetY]="8"
       (overlayOutsideClick)="onOutsideClick($event)"
       (overlayKeydown)="$event.key === 'Escape' && open.set(false)"
       (detach)="open.set(false)"
     >
-      <div class="popup" role="dialog" [attr.aria-label]="title()">
+      <div class="popup" role="dialog" [attr.aria-label]="title()" [style.width.px]="panelWidth()">
         <div class="popup__header">
           <mat-icon class="popup__icon" aria-hidden="true">tune</mat-icon>
           <span class="popup__title">{{ title() }}</span>
@@ -111,7 +111,9 @@ export class FilterFieldComponent {
           >
             Clear all
           </button>
-          <button mat-flat-button type="button" (click)="open.set(false)">Done</button>
+          <button mat-flat-button type="button" (click)="open.set(false)">
+            {{ doneLabel() }}
+          </button>
         </div>
       </div>
     </ng-template>
@@ -132,19 +134,21 @@ export class FilterFieldComponent {
       border-color: var(--mat-sys-primary);
       background: color-mix(in srgb, var(--mat-sys-primary) 10%, transparent);
     }
+    /* Count of applied filters: a small pill after the label (inside the button). */
     .toggle__count {
-      position: absolute;
-      top: -6px;
-      right: -6px;
+      display: inline-grid;
+      place-items: center;
       min-width: 18px;
       height: 18px;
-      padding-inline: 4px;
+      margin-left: 6px;
+      padding-inline: 5px;
       border-radius: 9px;
-      background: var(--mat-sys-primary);
-      color: var(--mat-sys-on-primary);
-      font: var(--mat-sys-label-small);
-      line-height: 18px;
-      text-align: center;
+      box-sizing: border-box;
+      background: var(--app-color-primary, var(--mat-sys-primary));
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
     }
 
     .popup {
@@ -225,6 +229,14 @@ export class FilterPopupComponent {
   /** Number of active filters (shown as a badge). */
   readonly activeCount = input(0);
   readonly title = input('Filters');
+  /** Text of the toggle button (its accessible name stays "Toggle filters"). */
+  readonly buttonLabel = input('Filter');
+  /** Text of the button that closes the popup (e.g. "Show 14 employees"). */
+  readonly doneLabel = input('Done');
+  /** Popup width in px. */
+  readonly panelWidth = input(320);
+  /** Which edge of the toggle the popup lines up with. */
+  readonly align = input<'start' | 'end'>('end');
   /** Emitted when "Clear all" is pressed. */
   readonly cleared = output<void>();
 
@@ -234,6 +246,12 @@ export class FilterPopupComponent {
   protected readonly positions: ConnectedPosition[] = [
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top' },
     { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom' },
+  ];
+
+  /** Opens under the button, left-aligned; flips above if there is no room. */
+  protected readonly startPositions: ConnectedPosition[] = [
+    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top' },
+    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom' },
   ];
 
   /** Close on outside click, except inside select/datepicker panels or on the toggle itself. */

@@ -1,39 +1,268 @@
 :host {
   display: block;
+
+  // Cell kinds. Shift cells take their stripe from the shift's own colour.
+  --ws-off: light-dark(#94a3b8, #64748b);
+  --ws-holiday: light-dark(#6d4fe0, #a996ff);
+  --ws-holiday-bg: light-dark(#f3f0ff, color-mix(in srgb, #6d4fe0 16%, transparent));
+  --ws-leave: light-dark(#e08a00, #f5a524);
+  --ws-leave-fg: light-dark(#b45309, #ffc46b);
+  --ws-leave-bg: light-dark(#fff4e2, color-mix(in srgb, #e08a00 16%, transparent));
+  --ws-noshift: light-dark(#dc2626, #f87171);
+  --ws-noshift-bg: light-dark(#fff5f5, color-mix(in srgb, #dc2626 10%, transparent));
+  --ws-today: light-dark(#e8790c, #f59e0b);
+  --ws-today-bg: light-dark(#fffaeb, color-mix(in srgb, #f59e0b 8%, transparent));
+  --ws-cell-bg: light-dark(#f3f6fa, var(--mat-sys-surface-container));
+  --ws-head-bg: light-dark(#f8fafc, var(--mat-sys-surface-container-low));
+  --ws-line: light-dark(#e6ebf1, var(--mat-sys-outline-variant));
+}
+
+// ---- Header --------------------------------------------------------------------------------------
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .week-nav {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  height: 36px;
+  padding: 0 4px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-card-bg);
+  box-sizing: border-box;
+}
+
+.week-nav__btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ws-cell-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
 }
 
 .week-label {
-  min-width: 190px;
+  min-width: 132px;
+  padding: 0 6px;
   text-align: center;
-  font: var(--mat-sys-title-small);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---- Stats ---------------------------------------------------------------------------------------
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 14px 10px 30px;
+  border-radius: var(--app-radius-md);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    top: 11px;
+    bottom: 11px;
+    width: 5px;
+    border-radius: 3px;
+    background: var(--tone);
+  }
+
+  &[data-tone='shift'] {
+    --tone: var(--app-color-primary);
+  }
+  &[data-tone='holiday'] {
+    --tone: light-dark(#6366f1, #a5b4fc);
+  }
+  &[data-tone='leave'] {
+    --tone: var(--ws-leave);
+  }
+  &[data-tone='multi'] {
+    --tone: light-dark(#7c3aed, #b794f6);
+  }
+}
+
+.stat__value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// ---- Toolbar and legend --------------------------------------------------------------------------
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: var(--app-radius-md);
+}
+
+.toolbar__search {
+  flex: 1 1 150px;
+  min-width: 140px;
+  max-width: 230px;
+}
+
+// Narrower than the app's default filter field (min 160px) so the whole toolbar stays on one line.
+.toolbar__select {
+  width: 158px;
+  min-width: 0;
+}
+
+.toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.toolbar__group-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Department | Branch | None: a grey track with the chosen option raised.
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--app-radius-sm);
+  background: var(--ws-cell-bg);
+}
+
+.segmented__btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--mat-sys-on-surface);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+}
+
+.segmented__btn--on {
+  background: var(--app-card-bg);
+  color: var(--app-color-primary);
+  box-shadow: 0 1px 2px light-dark(rgb(16 24 40 / 12%), rgb(0 0 0 / 40%));
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: 4px 18px;
   list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
+  margin: 0 0 10px;
+  padding: 0 4px;
   color: var(--mat-sys-on-surface-variant);
-  font: var(--mat-sys-body-small);
+  font-size: 11.5px;
 
   li {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
   }
 }
 
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 11px;
+  border-radius: 3px;
+  box-sizing: border-box;
+  border-left: 3px solid var(--stripe);
+  background: var(--ws-cell-bg);
+
+  &[data-kind='Off'] {
+    border: 1px solid var(--ws-line);
+    background: transparent;
+  }
+  &[data-kind='Holiday'] {
+    --stripe: var(--ws-holiday);
+    background: var(--ws-holiday-bg);
+  }
+  &[data-kind='Leave'] {
+    --stripe: var(--ws-leave);
+    background: var(--ws-leave-bg);
+  }
+  &[data-kind='NoShift'] {
+    border: 1px dashed var(--ws-noshift);
+    background: var(--ws-noshift-bg);
+  }
+}
+
+// ---- Grid ----------------------------------------------------------------------------------------
+
 .grid-card {
   padding: 0;
-  overflow: hidden;
+  // clip, not hidden: no scroll container, so the day headings stay sticky against the page.
+  overflow: clip;
+  border-radius: var(--app-radius-md);
   transition: opacity 150ms ease;
 
   &.refreshing {
@@ -42,8 +271,12 @@
 }
 
 .scroll {
-  overflow: auto;
-  max-height: 68vh;
+  // The seven days fit the width; narrow screens scroll sideways instead.
+  overflow: clip;
+
+  @media (max-width: 1100px) {
+    overflow-x: auto;
+  }
 
   &:focus-visible {
     outline: 2px solid var(--mat-sys-primary);
@@ -53,100 +286,356 @@
 
 .schedule {
   width: 100%;
-  min-width: 920px;
+  min-width: 860px;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
 
+  .col-who {
+    width: 210px;
+  }
+
   th,
   td {
-    padding: 8px 10px;
-    text-align: center;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    padding: 3px;
+    vertical-align: middle;
+  }
+
+  td.today {
+    background: var(--ws-today-bg);
   }
 
   thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--mat-sys-surface-container-low);
-    font: var(--mat-sys-label-large);
+    padding: 10px 4px 8px;
+    background: var(--ws-head-bg);
+    border-bottom: 1px solid var(--ws-line);
+    font-weight: 400;
+  }
+
+  thead th.day {
+    border-left: 1px solid var(--ws-line);
+  }
+
+  thead th.who {
+    z-index: 3;
+    vertical-align: bottom;
+    padding-left: 16px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--mat-sys-on-surface-variant);
   }
 
-  .day-num {
-    font: var(--mat-sys-label-small);
-    font-weight: 400;
+  thead th.today {
+    background: light-dark(#fff6e0, color-mix(in srgb, #f59e0b 14%, transparent));
   }
 
   .who {
     position: sticky;
     left: 0;
     z-index: 1;
-    min-width: 230px;
     text-align: left;
-    background: var(--mat-sys-surface-container-lowest);
-    border-right: 1px solid var(--mat-sys-outline-variant);
+    padding: 4px 8px 4px 16px;
+    background: var(--app-card-bg);
   }
+}
 
-  thead .who {
-    z-index: 3;
-    background: var(--mat-sys-surface-container-low);
-  }
+// Day headings: weekday, date, then the holiday name, "Today" or the month.
+.day {
+  text-align: center;
 
-  .who__name {
+  > span {
     display: block;
-    font: var(--mat-sys-label-large);
-  }
-
-  .who__meta {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font: var(--mat-sys-body-small);
-    color: var(--mat-sys-on-surface-variant);
-    font-weight: 400;
-  }
-
-  .today {
-    background: color-mix(in srgb, var(--mat-sys-primary) 7%, transparent);
-  }
-
-  thead .today {
-    background: var(--mat-sys-primary-container);
-    color: var(--mat-sys-on-primary-container);
   }
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
+.day__name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
 }
 
-.chip {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font: var(--mat-sys-label-medium);
+.day__num {
+  margin: 3px auto 2px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 26px;
+  font-variant-numeric: tabular-nums;
+
+  .today & {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--ws-today);
+    color: #fff;
+    font-size: 14px;
+  }
+}
+
+.day__note {
+  overflow: hidden;
   white-space: nowrap;
-  background: var(--chip-bg);
-  color: var(--chip-fg);
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--mat-sys-on-surface-variant);
+}
 
-  &[data-kind='Shift'] {
-    --chip-bg: var(--mat-sys-primary-container);
-    --chip-fg: var(--mat-sys-on-primary-container);
-  }
+.day__note--holiday {
+  color: var(--ws-holiday);
+  font-weight: 600;
+}
+
+.day__note--today {
+  color: var(--ws-today);
+  font-weight: 700;
+}
+
+// Group headings: grey mark, name, count.
+.group-row th {
+  position: sticky;
+  left: 0;
+  padding: 10px 16px 4px;
+  text-align: left;
+  background: var(--app-card-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.group-row__mark {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--ws-off);
+  vertical-align: middle;
+}
+
+.group-row__count {
+  margin-left: 6px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Employee column.
+.who__inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.who__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.who__name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.who__meta {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.multi {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  background: light-dark(#f1ebff, color-mix(in srgb, #7c3aed 22%, transparent));
+  color: light-dark(#5b21b6, #d6c5ff);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.multi__dots {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.multi__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+// Day cells: a light tile with the kind's colour as a left stripe.
+.cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 38px;
+  padding: 3px 8px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border-left: 3px solid var(--stripe, transparent);
+  background: var(--ws-cell-bg);
+
   &[data-kind='Off'] {
-    --chip-bg: var(--mat-sys-surface-container-highest);
-    --chip-fg: var(--mat-sys-on-surface-variant);
+    border: 1px solid var(--ws-line);
+    background: transparent;
+
+    .cell__main {
+      font-weight: 600;
+      color: var(--ws-off);
+    }
   }
+
   &[data-kind='Holiday'] {
-    --chip-bg: var(--app-success-container);
-    --chip-fg: var(--app-on-success-container);
+    --stripe: var(--ws-holiday);
+    background: var(--ws-holiday-bg);
+
+    .cell__main {
+      color: var(--ws-holiday);
+    }
   }
+
   &[data-kind='Leave'] {
-    --chip-bg: var(--app-warning-container);
-    --chip-fg: var(--app-on-warning-container);
+    --stripe: var(--ws-leave);
+    background: var(--ws-leave-bg);
+
+    .cell__main {
+      color: var(--ws-leave-fg);
+    }
+
+    .cell__sub {
+      color: var(--ws-leave-fg);
+      opacity: 0.85;
+    }
+  }
+
+  &[data-kind='NoShift'] {
+    border: 1px dashed var(--ws-noshift);
+    background: var(--ws-noshift-bg);
+
+    .cell__main,
+    .cell__sub {
+      color: var(--ws-noshift);
+    }
+  }
+}
+
+.cell__main,
+.cell__sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.cell__main {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell__sub {
+  font-size: 10.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.cell__link {
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+// Footer: people on shift each day.
+.working-row {
+  th,
+  td {
+    background: var(--ws-head-bg);
+    border-top: 1px solid var(--ws-line);
+  }
+
+  th.who {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  td {
+    padding: 6px 12px;
+    text-align: center;
+  }
+
+  td.today {
+    background: light-dark(#fff6e0, color-mix(in srgb, #f59e0b 14%, transparent));
+  }
+}
+
+.working__count {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.working__bar {
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--app-color-primary) 12%, transparent);
+  overflow: hidden;
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--app-color-primary);
+  }
+}
+
+// ---- Paper ---------------------------------------------------------------------------------------
+
+@media print {
+  .scroll {
+    overflow: visible;
+  }
+
+  .schedule {
+    min-width: 0;
+
+    thead th,
+    .who,
+    .group-row th {
+      position: static;
+    }
+  }
+
+  .grid-card {
+    box-shadow: none;
   }
 }

@@ -1,9 +1,48 @@
+<ng-template #plainValue let-column let-row="row">
+  @let value = cellValue(column, row);
+  @switch (column.type) {
+    @case ('date') {
+      {{ value ? (value | appDate) : '—' }}
+    }
+    @case ('currency') {
+      <span class="num">{{ $any(value) | money }}</span>
+    }
+    @case ('number') {
+      <span class="num">{{ $any(value) | number }}</span>
+    }
+    @case ('status') {
+      @if (value) {
+        <app-status-badge [status]="'' + value" />
+      }
+    }
+    @case ('code') {
+      @if (value) {
+        <span class="code-tag">{{ value }}</span>
+      } @else {
+        —
+      }
+    }
+    @case ('tile') {
+      @if (value) {
+        <span class="cell-tile">{{ value }}</span>
+      } @else {
+        —
+      }
+    }
+    @default {
+      {{ value ?? '—' }}
+    }
+  }
+</ng-template>
+
 <div class="table-card">
   <div class="table-progress" aria-hidden="true">
     @if (loading()) {
       <mat-progress-bar mode="indeterminate" />
     }
   </div>
+
+  <div class="table-toolbar"><ng-content select="[tableToolbar]" /></div>
 
   <div class="table-scroll" role="region" [attr.aria-label]="caption()" tabindex="0">
     <table
@@ -50,25 +89,47 @@
                 [ngTemplateOutletContext]="{ $implicit: row }"
               />
             } @else {
-              @let value = cellValue(column, row);
-              @switch (column.type) {
-                @case ('date') {
-                  {{ value ? (value | appDate) : '—' }}
-                }
-                @case ('currency') {
-                  <span class="num">{{ $any(value) | money }}</span>
-                }
-                @case ('number') {
-                  <span class="num">{{ $any(value) | number }}</span>
-                }
-                @case ('status') {
-                  @if (value) {
-                    <app-status-badge [status]="'' + value" />
+              @let subtitle = column.subtitle ? column.subtitle(row) : null;
+              @let band = column.band ? bandBox(column, row) : null;
+              @if (column.badge || subtitle || column.band) {
+                <span class="cell-ident">
+                  @if (column.badge) {
+                    @let badge = column.badge(row);
+                    <span class="cell-badge" aria-hidden="true" [attr.data-hue]="hueOf(badge)">{{
+                      badge
+                    }}</span>
                   }
-                }
-                @default {
-                  {{ value ?? '—' }}
-                }
+                  <span class="cell-stack">
+                    <span class="cell-main">
+                      <ng-container
+                        [ngTemplateOutlet]="plainValue"
+                        [ngTemplateOutletContext]="{ $implicit: column, row }"
+                      />
+                    </span>
+                    @if (subtitle) {
+                      <span
+                        class="cell-sub"
+                        [class.cell-sub--clip]="column.clipSubtitle"
+                        [attr.title]="column.clipSubtitle ? subtitle : null"
+                        >{{ subtitle }}</span
+                      >
+                    }
+                    @if (band) {
+                      <span class="cell-band" aria-hidden="true">
+                        <span
+                          class="cell-band__fill"
+                          [style.left.%]="band.left"
+                          [style.width.%]="band.width"
+                        ></span>
+                      </span>
+                    }
+                  </span>
+                </span>
+              } @else {
+                <ng-container
+                  [ngTemplateOutlet]="plainValue"
+                  [ngTemplateOutletContext]="{ $implicit: column, row }"
+                />
               }
             }
           </td>
@@ -140,7 +201,78 @@
     }
   </div>
 
-  @if (showPaginator()) {
+  @if (showPaginator() && pager() === 'numbered') {
+    <nav class="pager" [attr.aria-label]="'Pagination for ' + caption()">
+      <p class="pager__range" aria-live="polite">
+        Showing <strong>{{ rangeStart() }}</strong> – <strong>{{ rangeEnd() }}</strong> of
+        <strong>{{ total() }}</strong> {{ itemsLabel() }}
+      </p>
+      <div class="pager__controls">
+        <label class="pager__size">
+          <span>Rows per page</span>
+          <select [value]="'' + pageSize()" (change)="setPageSize($any($event.target).value)">
+            @for (size of pageSizeOptions(); track size) {
+              <option [value]="'' + size" [selected]="size === pageSize()">{{ size }}</option>
+            }
+          </select>
+        </label>
+        <span class="pager__pages">
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="First page"
+            [disabled]="pageIndex() === 0"
+            (click)="goTo(0)"
+          >
+            <mat-icon>first_page</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="Previous page"
+            [disabled]="pageIndex() === 0"
+            (click)="goTo(pageIndex() - 1)"
+          >
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          @for (page of pageNumbers(); track $index) {
+            @if (page === null) {
+              <span class="pager__gap" aria-hidden="true">…</span>
+            } @else {
+              <button
+                type="button"
+                class="pager__page"
+                [class.pager__page--current]="page === pageIndex()"
+                [attr.aria-current]="page === pageIndex() ? 'page' : null"
+                [attr.aria-label]="'Page ' + (page + 1)"
+                (click)="goTo(page)"
+              >
+                {{ page + 1 }}
+              </button>
+            }
+          }
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="Next page"
+            [disabled]="pageIndex() >= pageCount() - 1"
+            (click)="goTo(pageIndex() + 1)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="Last page"
+            [disabled]="pageIndex() >= pageCount() - 1"
+            (click)="goTo(pageCount() - 1)"
+          >
+            <mat-icon>last_page</mat-icon>
+          </button>
+        </span>
+      </div>
+    </nav>
+  } @else if (showPaginator()) {
     <mat-paginator
       [length]="total()"
       [pageIndex]="pageIndex()"

@@ -18,6 +18,12 @@ public static class DashboardCalculations
     public const int UpcomingEventLimit = 10;
     public const int GrowthMonths = 12;
     public const int RecentActivityLimit = 6;
+    public const int TopOpeningLimit = 3;
+    public const int InterviewLimit = 5;
+
+    /// <summary>The attendance trend shows the last 14 days anyone was scheduled, looked for in the last 28 calendar days.</summary>
+    public const int AttendanceTrendDays = 14;
+    public const int AttendanceTrendLookbackDays = 28;
 
     private static readonly string[] FunnelStages = ["Applied", "Screening", "Interview", "Selected"];
 
@@ -69,21 +75,79 @@ public static class DashboardCalculations
         return points;
     }
 
-    /// <summary>The submitted applications, earliest start first; the dashboard shows the first five and counts them all.</summary>
+    /// <summary>
+    /// The submitted applications, earliest start first; the dashboard shows the first five and counts them all. Submitted
+    /// leave always has its dates (only a draft may lack them). With <paramref name="employees"/> each item names the
+    /// department and counts the other people of that department whose approved or submitted leave in
+    /// <paramref name="otherLeave"/> shares at least one day with it.
+    /// </summary>
     public static IReadOnlyList<PendingLeaveItemDto> PendingLeaves(
         IReadOnlyList<LeaveApplication> submitted,
         IReadOnlyDictionary<int, string> employeeNames,
-        IReadOnlyDictionary<int, string> leaveTypeNames) =>
-        [.. submitted
+        IReadOnlyDictionary<int, string> leaveTypeNames,
+        IReadOnlyList<EmployeeFigureRow>? employees = null,
+        IReadOnlyDictionary<int, string>? departmentNames = null,
+        IReadOnlyList<LeaveApplication>? otherLeave = null)
+    {
+        var departmentOf = (employees ?? []).ToDictionary(e => e.Id, e => e.DepartmentId);
+        var others = (otherLeave ?? [])
+            .Where(l => l.StartDate is not null && l.EndDate is not null
+                && l.Status is LeaveStatus.Approved or LeaveStatus.Submitted)
+            .ToList();
+
+        int OthersOff(LeaveApplication pending)
+        {
+            if (!departmentOf.TryGetValue(pending.EmployeeId, out var department))
+            {
+                return 0;
+            }
+
+            return others
+                .Where(l => l.EmployeeId != pending.EmployeeId
+                    && departmentOf.GetValueOrDefault(l.EmployeeId, -1) == department
+                    && l.StartDate <= pending.EndDate
+                    && l.EndDate >= pending.StartDate)
+                .Select(l => l.EmployeeId)
+                .Distinct()
+                .Count();
+        }
+
+        string? DepartmentName(int employeeId) =>
+            departmentOf.TryGetValue(employeeId, out var department)
+                ? departmentNames?.GetValueOrDefault(department)
+                : null;
+
+        return [.. submitted
             .OrderBy(l => l.StartDate)
             .Select(l => new PendingLeaveItemDto(
                 l.Id,
                 employeeNames.GetValueOrDefault(l.EmployeeId) ?? $"Employee #{l.EmployeeId}",
                 leaveTypeNames.GetValueOrDefault(l.LeaveTypeId) ?? "Leave",
-                l.StartDate,
-                l.EndDate,
+                l.StartDate.GetValueOrDefault(),
+                l.EndDate.GetValueOrDefault(),
                 l.Days,
-                l.AppliedOn))];
+                l.AppliedOn,
+                DepartmentName(l.EmployeeId),
+                OthersOff(l)))];
+    }
+
+    /// <summary>
+    /// Employees on probation whose probation ends by <paramref name="today"/> + 30 days (an overdue review is still due),
+    /// earliest first.
+    /// </summary>
+    public static IReadOnlyList<PersonOnDateDto> ProbationReviews(IReadOnlyList<EmployeeFigureRow> employees, DateOnly today)
+    {
+        var until = today.AddDays(UpcomingWindowDays);
+        return [.. employees
+            .Where(e => e.Status == EmploymentStatus.Probation && e.ProbationEndDate is { } end && end <= until)
+            .OrderBy(e => e.ProbationEndDate)
+            .ThenBy(e => e.FullName, StringComparer.Ordinal)
+            .Select(e => new PersonOnDateDto(e.Id, e.FullName, e.ProbationEndDate.GetValueOrDefault()))];
+    }
+
+    /// <summary>Current employees with no salary assignment in force on <paramref name="today"/>.</summary>
+    public static int EmployeesWithoutSalary(IReadOnlyList<EmployeeFigureRow> employees, IReadOnlySet<int> employeesWithSalary) =>
+        employees.Count(e => e.IsCurrent && !employeesWithSalary.Contains(e.Id));
 
     public static RecruitmentSummaryDto Recruitment(RecruitmentRows rows)
     {
@@ -93,7 +157,9 @@ public static class DashboardCalculations
             rows.OpenPositions,
             rows.StageCounts.Where(pair => pair.Key is not ("Rejected" or "Selected")).Sum(pair => pair.Value),
             rows.UpcomingInterviews,
-            [.. FunnelStages.Select(stage => new CountByLabelDto(stage, Stage(stage)))]);
+            [.. FunnelStages.Select(stage => new CountByLabelDto(stage, Stage(stage)))],
+            [.. (rows.TopOpenings ?? []).OrderByDescending(o => o.Applicants).Take(TopOpeningLimit)],
+            [.. (rows.InterviewsThisWeek ?? []).OrderBy(i => i.Date).ThenBy(i => i.StartTime).Take(InterviewLimit)]);
     }
 
     /// <summary>
@@ -120,10 +186,13 @@ public static class DashboardCalculations
             latest.TotalGross,
             latest.TotalDeductions,
             latest.TotalNet,
-            Math.Round(change, 1, MidpointRounding.AwayFromZero));
+            Math.Round(change, 1, MidpointRounding.AwayFromZero),
+            latest.ProcessedOn,
+            latest.ProcessedBy);
     }
 
-    public static TodayAttendanceSummaryDto Attendance(AttendanceDaySummaryDto summary) => new(
+    /// <param name="absentNames">Who was absent that day (the overview's list), or null to leave the names out.</param>
+    public static TodayAttendanceSummaryDto Attendance(AttendanceDaySummaryDto summary, IReadOnlyList<string>? absentNames = null) => new(
         summary.Date,
         summary.Scheduled,
         summary.Present,
@@ -131,10 +200,18 @@ public static class DashboardCalculations
         summary.Absent,
         summary.OnLeave,
         summary.HalfDay,
-        summary.AttendanceRate);
+        summary.AttendanceRate,
+        absentNames);
 
+    /// <summary>
+    /// The last <see cref="AttendanceTrendDays"/> days of the overview's calendar-day trend on which anyone was scheduled.
+    /// Present counts half days too (the dashboard has no half-day series).
+    /// </summary>
     public static IReadOnlyList<AttendanceTrendPointDto> AttendanceTrend(IReadOnlyList<AttendanceTrendDayDto> trend) =>
-        [.. trend.Select(day => new AttendanceTrendPointDto(day.Date, day.Present, day.Late, day.Absent, day.OnLeave))];
+        [.. trend
+            .Where(day => day.Scheduled > 0)
+            .TakeLast(AttendanceTrendDays)
+            .Select(day => new AttendanceTrendPointDto(day.Date, day.Present + day.HalfDay, day.Late, day.Absent, day.OnLeave))];
 
     /// <summary>
     /// The next 30 days: holidays, birthdays, work anniversaries (a year or more), probation reviews of employees on
@@ -188,12 +265,12 @@ public static class DashboardCalculations
 
         foreach (var leave in approvedLeave)
         {
-            if (leave.Status == LeaveStatus.Approved && leave.StartDate > today && InWindow(leave.StartDate))
+            if (leave.Status == LeaveStatus.Approved && leave.StartDate is { } start && start > today && InWindow(start))
             {
                 var name = employeeNames.GetValueOrDefault(leave.EmployeeId) ?? $"Employee #{leave.EmployeeId}";
                 var type = leaveTypeNames.GetValueOrDefault(leave.LeaveTypeId) ?? "Leave";
                 events.Add(new UpcomingEventDto(
-                    leave.StartDate,
+                    start,
                     name,
                     $"{type} · {leave.Days.ToString("0.#", CultureInfo.InvariantCulture)} day(s)",
                     "Leave"));

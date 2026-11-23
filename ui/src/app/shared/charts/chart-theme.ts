@@ -46,7 +46,7 @@ export const CHART_INK: Record<ColorScheme, ChartInk> = {
   },
 };
 
-const FONT_FAMILY = 'Inter, Roboto, "Segoe UI", sans-serif';
+const FONT_FAMILY = 'Inter, system-ui, "Segoe UI", Roboto, sans-serif';
 
 /** Recessive, hairline chrome shared by all charts. */
 export function baseChartOptions(scheme: ColorScheme): ChartOptions {

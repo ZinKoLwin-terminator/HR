@@ -49,6 +49,7 @@ const application = (overrides: Partial<LeaveApplication>): LeaveApplication => 
   endDate: '2026-03-03',
   days: 2,
   halfDay: false,
+  halfDayPeriod: null,
   reason: '',
   documentName: null,
   status: 'Approved',

@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddPersistenceAndIdentity(configuration);
 
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
+        services.AddSingleton<Apex.Hrms.Application.Payroll.Payslips.IPayslipDocumentRenderer, Documents.SimplePdfPayslipRenderer>();
         services.AddScoped(typeof(IRecordCounter<>), typeof(EfRecordCounter<>));
         services.AddScoped<EfActivityRecorder>();
         services.AddScoped<IActivityRecorder>(provider => provider.GetRequiredService<EfActivityRecorder>());
@@ -47,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IReadModel, EfReadModel>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IPayrollRunOutput, EfPayrollRunOutput>();
+        services.AddScoped<IDueShiftAssignments, EfDueShiftAssignments>();
         services.AddScoped<IActivityMute>(provider => provider.GetRequiredService<EfActivityRecorder>());
         services.AddScoped<IImportBatchStore, EfImportBatchStore>();
         services.AddScoped<IBatchTransactionFactory, EfBatchTransactionFactory>();

@@ -1,0 +1,428 @@
+// Layout of an organization record page (company, branch): header, Overview cards with a
+// summary sidebar, and a list tab. Used by company-detail and branch-detail.
+:host {
+  display: block;
+  // Compact controls for this screen: 32px buttons with tighter padding.
+  --mat-button-filled-container-height: 32px;
+  --mat-button-outlined-container-height: 32px;
+  --mat-button-text-container-height: 32px;
+  --mat-button-filled-horizontal-padding: 12px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-filled-label-text-size: 12.5px;
+  --mat-button-outlined-label-text-size: 12.5px;
+  --mat-button-text-label-text-size: 12.5px;
+}
+
+.small {
+  font: var(--mat-sys-body-small);
+}
+
+.unset {
+  color: var(--mat-sys-on-surface-variant) !important;
+  opacity: 0.7;
+}
+
+.code-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 6px;
+  background: var(--mat-sys-surface);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+// ---- Header -----------------------------------------------------------------
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.head__back {
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+
+  mat-icon {
+    margin: 0;
+  }
+}
+
+.head__tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-title-medium);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+// The name, with the code and status on the line below it.
+.head__main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font: var(--mat-sys-title-large);
+    font-size: 18px;
+    line-height: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--app-color-primary);
+    overflow-wrap: anywhere;
+  }
+}
+
+.head__tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.head__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.head__more {
+  min-width: 32px;
+  width: 32px;
+  padding: 0;
+
+  mat-icon {
+    margin: 0;
+  }
+}
+
+.danger {
+  color: var(--mat-sys-error);
+
+  mat-icon {
+    color: inherit;
+  }
+}
+
+// ---- Tabs -------------------------------------------------------------------
+
+.tabs {
+  --mat-tab-label-text-size: 13px;
+  --mat-tab-label-text-weight: 600;
+  --mat-tab-container-height: 38px;
+
+  ::ng-deep .mdc-tab {
+    min-width: 0;
+    padding: 0 12px;
+    flex-grow: 0;
+  }
+}
+
+.tabs--single ::ng-deep .mat-mdc-tab-header {
+  // Only an Overview tab (no child list): no tab bar.
+  display: none;
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-high);
+  font: var(--mat-sys-label-small);
+  font-weight: 700;
+}
+
+// ---- Overview ---------------------------------------------------------------
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 12px;
+  align-items: start;
+  padding-top: 12px;
+}
+
+.overview__main,
+.overview__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.info {
+  padding: 0;
+}
+
+.info__title {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.info > .info__title {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 20px;
+  margin: 0;
+  padding: 0 16px 8px;
+
+  > div {
+    padding: 8px 0 7px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    min-width: 0;
+  }
+
+  .span-all {
+    grid-column: 1 / -1;
+  }
+
+  dt {
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 1px 0 0;
+    font: var(--mat-sys-body-medium);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+
+    a {
+      color: inherit;
+    }
+  }
+}
+
+.side-card {
+  padding: 0;
+
+  > .info__title {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  > p {
+    margin: 0;
+    padding: 0 16px;
+  }
+
+  > p:last-child {
+    padding-bottom: 12px;
+  }
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px !important;
+  margin-bottom: 4px !important;
+  font: var(--mat-sys-title-small);
+  font-weight: 700;
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #16a34a;
+  }
+
+  &.is-off .dot {
+    background: var(--mat-sys-outline);
+  }
+}
+
+.glance {
+  margin: 0;
+  padding: 4px 16px 8px;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+  }
+
+  dt {
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    font: var(--mat-sys-body-medium);
+    font-weight: 700;
+    text-align: right;
+  }
+}
+
+.link-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-low);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.link-card__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--app-color-primary);
+}
+
+.link-card__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.missing {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid light-dark(#f5d8a8, #6b4a10);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+
+  p {
+    margin: 0;
+    font: var(--mat-sys-body-small);
+  }
+
+  a {
+    color: inherit;
+    font-weight: 700;
+  }
+}
+
+// "Complete now" when it opens a dialog instead of a page: looks like the link version.
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.missing__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+// ---- Branches tab -----------------------------------------------------------
+
+.list-card {
+  margin-top: 12px;
+  padding: 0;
+  overflow: hidden;
+}
+
+// The table sits flush inside this card: no second border, shadow or rounded header corners
+// (the card's own corners round the bottom).
+.list-card app-data-table ::ng-deep .table-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.list-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  p {
+    margin: 1px 0 0;
+  }
+}
+
+.list-card__tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+// ---- Responsive -------------------------------------------------------------
+
+@media (max-width: 1099.98px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 699.98px) {
+  .head {
+    flex-wrap: wrap;
+  }
+  .head__actions {
+    width: 100%;
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list-card__tools {
+    width: 100%;
+
+    app-search-field {
+      flex: 1;
+    }
+  }
+}

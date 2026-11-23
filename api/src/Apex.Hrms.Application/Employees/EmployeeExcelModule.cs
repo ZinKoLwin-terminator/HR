@@ -198,9 +198,11 @@ internal sealed class EmployeeExcelModule(EmployeeExcelDependencies deps) : IExc
 
                 filter = key.ToLowerInvariant() switch
                 {
+                    "companyid" => filter with { CompanyId = Int(value) },
                     "departmentid" => filter with { DepartmentId = Int(value) },
                     "branchid" => filter with { BranchId = Int(value) },
                     "shiftid" => filter with { ShiftId = Int(value) },
+                    "withoutshift" => filter with { WithoutShift = Bool(value) },
                     "employmentstatus" => filter with { EmploymentStatus = value.GetString() },
                     "employmenttype" => filter with { EmploymentType = value.GetString() },
                     "joiningfrom" => filter with { JoiningFrom = Date(value) },
@@ -219,6 +221,13 @@ internal sealed class EmployeeExcelModule(EmployeeExcelDependencies deps) : IExc
 
     private static int? Int(JsonElement value) =>
         value.ValueKind == JsonValueKind.Number ? value.GetInt32() : int.Parse(value.GetString()!, CultureInfo.InvariantCulture);
+
+    private static bool? Bool(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => bool.Parse(value.GetString()!),
+    };
 
     private static DateOnly? Date(JsonElement value) =>
         string.IsNullOrWhiteSpace(value.GetString()) ? null : DateOnly.ParseExact(value.GetString()![..10], "yyyy-MM-dd", CultureInfo.InvariantCulture);

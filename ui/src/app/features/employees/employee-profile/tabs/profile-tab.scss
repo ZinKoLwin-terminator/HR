@@ -1,0 +1,231 @@
+// Shared look of the employee profile tabs: cards with a header bar, label/value grids, compact
+// tables and status chips. Each tab component adds this with `styleUrl: './profile-tab.scss'`.
+
+:host {
+  display: block;
+}
+
+// ---- Layout --------------------------------------------------------------------
+
+.p-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.p-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.p-wide {
+  grid-column: 1 / -1;
+}
+
+// ---- Card ----------------------------------------------------------------------
+
+.p-card {
+  min-width: 0;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+  overflow: hidden;
+}
+
+.p-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  h2 {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 20px;
+    color: var(--mat-sys-on-surface);
+  }
+
+  p {
+    margin: 1px 0 0;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.p-card__body {
+  padding: 14px 16px 16px;
+}
+
+// "All balances →" style link in a card header.
+.p-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-color-primary);
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ---- Label / value grid ----------------------------------------------------------
+
+.kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin: 0;
+
+  > div {
+    min-width: 0;
+  }
+
+  dt {
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+    color: var(--mat-sys-on-surface);
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--app-color-primary);
+      text-decoration: underline;
+    }
+  }
+}
+
+// Muted addition after a value ("53 yrs") and an empty value ("Not set").
+.kv-sub {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.kv-empty {
+  font-weight: 500;
+  color: var(--mat-sys-outline);
+}
+
+// ---- Table -----------------------------------------------------------------------
+
+.p-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+
+  th {
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  td {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    vertical-align: middle;
+    color: var(--mat-sys-on-surface);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody tr:hover td {
+    background: var(--mat-sys-surface-container-lowest);
+  }
+
+  .end {
+    text-align: right;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .muted {
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+// ---- Chips -------------------------------------------------------------------------
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+
+  // Leading dot (add `chip--dot`).
+  &--dot::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &--success {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
+
+  &--warning {
+    background: var(--app-warning-container);
+    color: var(--app-on-warning-container);
+  }
+
+  &--danger {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &--info {
+    background: light-dark(#e6e9fd, #23284d);
+    color: light-dark(#4338ca, #c7cdfb);
+  }
+}
+
+@media (max-width: 899.98px) {
+  .p-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

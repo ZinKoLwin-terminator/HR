@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Apex.Hrms.Api.Auth;
 using Apex.Hrms.Api.Authorization;
+using Apex.Hrms.Api.Hosting;
 using Apex.Hrms.Api.Http;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -37,6 +38,13 @@ internal static class ApiServiceCollectionExtensions
         services.AddCors(options => options.AddPolicy(
             CorsPolicyName,
             policy => policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+
+        // Applies scheduled shift moves when they fall due. The web host only: the command line host never starts it.
+        if (configuration.GetValue(ShiftAssignmentActivator.EnabledKey, true))
+        {
+            services.AddHostedService<ShiftAssignmentActivator>();
+        }
+
         return services;
     }
 }

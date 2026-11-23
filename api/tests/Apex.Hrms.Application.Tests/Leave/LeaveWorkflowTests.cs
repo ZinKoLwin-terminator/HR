@@ -160,7 +160,7 @@ public sealed class LeaveWorkflowTests : IDisposable
         Assert.Null(approved.ApproverId);
         Assert.Equal("Fictional Administrator", approved.ActionedByName);
         Assert.Equal(D(11, 9), approved.ActionedOn);
-        Assert.Equal("Approved.", approved.ApproverRemarks);
+        Assert.Null(approved.ApproverRemarks);
     }
 
     [Fact]
@@ -279,7 +279,7 @@ public sealed class LeaveWorkflowTests : IDisposable
     // ---- Cancel ----
 
     [Fact]
-    public async Task Submitted_leave_can_be_cancelled_with_default_remarks()
+    public async Task Submitted_leave_can_be_cancelled_without_remarks()
     {
         var (_, employee, type) = await SeedAsync();
         var submitted = await host.SubmittedAsync(LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 16)));
@@ -288,7 +288,7 @@ public sealed class LeaveWorkflowTests : IDisposable
         var cancelled = ResultAssert.Succeeded(await host.Cancel(submitted));
 
         Assert.Equal("Cancelled", cancelled.Status);
-        Assert.Equal("Cancelled.", cancelled.ApproverRemarks);
+        Assert.Null(cancelled.ApproverRemarks);
         Assert.Equal(D(11, 9), cancelled.ActionedOn);
         Assert.Equal("Fictional Person", cancelled.ActionedByName);
         Assert.Null(cancelled.ApproverId);

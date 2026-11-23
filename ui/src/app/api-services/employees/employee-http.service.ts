@@ -79,6 +79,7 @@ const SORT_KEYS: Record<string, string> = {
 };
 
 const FILTER_KEYS = [
+  'companyId',
   'departmentId',
   'branchId',
   'shiftId',
@@ -86,6 +87,7 @@ const FILTER_KEYS = [
   'employmentType',
   'joiningFrom',
   'joiningTo',
+  'withoutShift',
 ] as const;
 
 interface PersonalState {

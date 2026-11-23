@@ -1,0 +1,183 @@
+<app-page-header
+  title="Overtime"
+  description="Time worked after the scheduled shift. Pending entries need approval before payroll."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="exportCsv()">
+    <mat-icon>download</mat-icon>Export
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add overtime
+    </button>
+  }
+</app-page-header>
+
+@let s = stats();
+<section class="stats" aria-label="Overtime summary">
+  <div class="stat" data-tone="orange">
+    <span class="stat__value">{{ s.pending }}</span>
+    <span class="stat__label">Waiting for approval</span>
+  </div>
+  <div class="stat" data-tone="amber">
+    <span class="stat__value">{{ s.pendingHours }}</span>
+    <span class="stat__label">Pending hours</span>
+  </div>
+  <div class="stat" data-tone="teal">
+    <span class="stat__value">{{ s.approvedHours }}</span>
+    <span class="stat__label">Approved this month</span>
+  </div>
+  <div class="stat" data-tone="navy">
+    <span class="stat__value">{{ s.people }}</span>
+    <span class="stat__label">People with overtime this month</span>
+  </div>
+</section>
+
+<div class="bar no-print">
+  <div class="tabs" role="group" aria-label="Status">
+    @for (t of tabs; track t) {
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="tab() === t"
+        [attr.aria-pressed]="tab() === t"
+        (click)="setTab(t)"
+      >
+        {{ t }}
+        <span class="tab__count" [attr.data-tab]="t">{{ counts()[t] }}</span>
+      </button>
+    }
+  </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search employee or reason"
+      aria-label="Search employee or reason"
+      [value]="search()"
+      (input)="setSearch($any($event.target).value)"
+    />
+  </label>
+</div>
+
+@if (records.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading overtime" />
+} @else if (loadError()) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Overtime could not be loaded" [message]="loadError()">
+      <button mat-flat-button type="button" (click)="records.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (!filtered().length) {
+  <section class="panel">
+    @if (search()) {
+      <app-empty-state
+        icon="search_off"
+        title="No matches"
+        message="No overtime entries match the search."
+      />
+    } @else if (tab() === 'Pending') {
+      <app-empty-state
+        icon="task_alt"
+        title="All caught up"
+        message="No overtime is waiting for a decision."
+      />
+    } @else {
+      <app-empty-state
+        icon="more_time"
+        [title]="'No ' + (tab() === 'All' ? '' : tab().toLowerCase() + ' ') + 'overtime entries'"
+      />
+    }
+  </section>
+} @else {
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="approval-table" aria-label="Overtime entries">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="hide-sm">Time</th>
+            <th scope="col" class="num">Hours</th>
+            <th scope="col" class="hide-md">Reason</th>
+            <th scope="col" class="status-col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of visible(); track row.record.id) {
+            @let r = row.record;
+            <tr
+              class="approval-row ot-row"
+              tabindex="0"
+              [attr.aria-label]="row.name + ', ' + r.date + ', open details'"
+              (click)="openDetails(row)"
+              (keydown.enter)="openDetails(row)"
+            >
+              <td>
+                <div class="who">
+                  <app-avatar [name]="row.name" [size]="34" />
+                  <div class="who__text">
+                    <span class="who__name">{{ row.name }}</span>
+                    <span class="who__sub">
+                      @if (row.code) {
+                        <strong>{{ row.code }}</strong> ·
+                      }
+                      {{ row.date | date: 'EEE, d MMM' }}
+                    </span>
+                  </div>
+                </div>
+              </td>
+              <td class="hide-sm">
+                <span class="time">{{ r.startTime }} – {{ r.endTime }}</span>
+                <span class="mini-bar" aria-hidden="true">
+                  <span [style.width.%]="row.barWidth"></span>
+                </span>
+              </td>
+              <td class="num strong">{{ hours(r.minutes) }}</td>
+              <td class="hide-md reason">{{ r.reason }}</td>
+              <td class="status-col">
+                @if (row.decidable) {
+                  <div class="decide">
+                    <button
+                      type="button"
+                      class="decide__reject"
+                      [attr.aria-label]="'Reject overtime for ' + row.name"
+                      title="Reject"
+                      (click)="$event.stopPropagation(); openDetails(row, true)"
+                      (keydown.enter)="$event.stopPropagation()"
+                    >
+                      <mat-icon>close</mat-icon>
+                    </button>
+                    <button
+                      type="button"
+                      class="decide__approve"
+                      [attr.aria-label]="'Approve overtime for ' + row.name"
+                      (click)="$event.stopPropagation(); approve(row)"
+                      (keydown.enter)="$event.stopPropagation()"
+                    >
+                      <mat-icon>check</mat-icon>Approve
+                    </button>
+                  </div>
+                } @else {
+                  <div class="state">
+                    <app-status-badge [status]="r.status" />
+                    @if (r.status !== 'Pending' && r.decidedBy) {
+                      <span class="state__by">by {{ r.decidedBy }}</span>
+                    }
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (filtered().length > visible().length) {
+      <div class="more no-print">
+        <span>Showing {{ visible().length }} of {{ filtered().length }}</span>
+        <button mat-stroked-button type="button" (click)="showMore()">Show more</button>
+      </div>
+    }
+  </section>
+}

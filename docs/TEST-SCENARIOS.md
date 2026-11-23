@@ -215,7 +215,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | LV-30 | G | Cancel the approved leave from LV-28 (if allowed) | Attendance stays On Leave (not reverted) |
 | LV-31 | G | Create leave for an employee who has Resigned/passed exit date | Allowed (only joining date validated) |
 | LV-32 | G | Leave dated next year, submitted this year | Balance check uses the **current** year and today's date |
-| LV-33 | + | Leave calendar for a month, with and without "include pending" | Approved always shown; Submitted only when included; weekends/holidays flagged |
+| LV-33 | + | Leave calendar for a month with All leave, Approved and Waiting | One bar per leave per week ("‹" when it carries on from the week before); Approved solid, Waiting dashed; Approved shows only approved, Waiting only submitted; weekends/holidays flagged; "+N more" beyond four lanes |
 | LV-34 | − | Delete Annual Leave (used by applications and policies) | Conflict |
 | LV-35 | − | Leave type carry-forward max > yearly days; max consecutive < 1; duplicate code | Rejected |
 | LV-36 | − | Create a second active Annual Leave policy with no grade or employment type (the standard policy already exists) | "An active policy already exists ..." |
@@ -730,7 +730,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | LV-30 | G | LV-28 ရဲ့ approved ခွင့်ကို cancel (ခွင့်ပြုလျှင်) | Attendance က On Leave အတိုင်းကျန် (ပြန်မပြင်) |
 | LV-31 | G | နုတ်ထွက်ပြီး/exit date ကျော်သော employee အတွက် ခွင့်ဖန်တီး | ရသည် (joining date သာ စစ်) |
 | LV-32 | G | နောက်နှစ်ရက်စွဲခွင့်ကို ဒီနှစ်မှာ submit | Balance စစ်ရာတွင် **လက်ရှိနှစ်** နှင့် ယနေ့ရက်ကိုသာ သုံး |
-| LV-33 | + | လတစ်လ၏ leave calendar ကို pending ပါ/မပါ | Approved အမြဲပြ၊ Submitted က include လုပ်မှသာ၊ weekend/holiday အမှတ်အသားပါ |
+| LV-33 | + | လတစ်လ၏ leave calendar ကို All leave / Approved / Waiting ဖြင့် | Leave တစ်ခုကို အပတ်တစ်ပတ်လျှင် bar တစ်ခု ("‹" = အရင်အပတ်မှ ဆက်လာ)၊ Approved solid၊ Waiting dashed၊ Approved ကို ရွေးလျှင် approved သာ၊ Waiting ကို ရွေးလျှင် submitted သာ၊ weekend/holiday အမှတ်အသားပါ၊ lane ၄ ခုထက်ပိုလျှင် "+N more" |
 | LV-34 | − | Annual Leave (application နှင့် policy သုံးနေ) ကို delete | Conflict |
 | LV-35 | − | Carry-forward max > yearly days; max consecutive < 1; code ထပ် | ငြင်း |
 | LV-36 | − | Grade/employment type မပါသော ဒုတိယ active Annual Leave policy ဖန်တီး (standard policy ရှိပြီးသား) | "An active policy already exists ..." |

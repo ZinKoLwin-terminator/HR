@@ -10,17 +10,18 @@ import {
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { Router, RouterLink } from '@angular/router';
-import { filter, forkJoin } from 'rxjs';
+import { catchError, filter, forkJoin, map, of } from 'rxjs';
 import { fullName } from '../../../core/models/employee.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
+import { EmployeeDocumentDataService } from '../../../core/services/data/employee-extras-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import { PrintService } from '../../../core/services/print.service';
 import { UiNotificationService } from '../../../core/services/ui-notification.service';
-import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { formatTenure, todayIso } from '../../../shared/utilities/date.util';
@@ -46,9 +47,9 @@ const TABS = ['overview', 'employment', 'documents', 'history', 'attendance', 'l
     RouterLink,
     MatButtonModule,
     MatIconModule,
+    MatMenuModule,
     MatProgressBarModule,
     MatTabsModule,
-    AvatarComponent,
     StatusBadgeComponent,
     EmptyStateComponent,
     ProfileOverviewTabComponent,
@@ -73,6 +74,7 @@ export class EmployeeProfileComponent {
   protected readonly permissions = inject(PermissionService);
   private readonly printer = inject(PrintService);
   private readonly injector = inject(Injector);
+  private readonly documentsApi = inject(EmployeeDocumentDataService);
 
   /** True while the print layout of the profile is on the page. */
   protected readonly printing = signal(false);
@@ -103,16 +105,40 @@ export class EmployeeProfileComponent {
     const position = nameMap(org.positions, (p) => p.title)(employee.positionId);
     const department = nameMap(org.departments, (x) => x.name)(employee.departmentId);
     const branch = nameMap(org.branches, (b) => b.name)(employee.branchId);
+    const company = org.companies.find((c) => c.id === employee.companyId)?.name ?? '';
+    const name = fullName(employee);
     return {
       employee,
       org,
-      name: fullName(employee),
+      name,
+      initials: name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join(''),
+      active: employee.employmentStatus === 'Active',
+      company,
       position,
       department,
       branch,
       tenure: formatTenure(employee.joiningDate, employee.exitDate ?? todayIso()),
     };
   });
+
+  /** Number of documents, shown on the Documents tab (only for roles that may see them). */
+  protected readonly documents = rxResource({
+    params: () =>
+      this.permissions.can('employees:ViewSensitive') ? { id: this.employeeId() } : undefined,
+    stream: ({ params }) =>
+      this.documentsApi
+        .query({ pageIndex: 0, pageSize: 1, filters: { employeeId: params.id } })
+        .pipe(
+          map((page) => page.total),
+          catchError(() => of(0)),
+        ),
+  });
+  protected readonly documentCount = computed(() => safeValue(this.documents) ?? 0);
 
   constructor() {
     this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printing.set(false));

@@ -100,7 +100,7 @@ internal sealed class PunchHandler(
         var punchShift = record?.ShiftId is { } recordShiftId && recordShiftId != shift.Id
             ? await lookup.ShiftForAsync(recordShiftId, cancellationToken) ?? shift
             : shift;
-        var calendarDay = await CalendarDayAsync(punchShift, record?.Date ?? today, cancellationToken);
+        var calendarDay = await CalendarDayAsync(employee.CompanyId, punchShift, record?.Date ?? today, cancellationToken);
         var isNew = record is null;
         if (record is null)
         {
@@ -149,10 +149,13 @@ internal sealed class PunchHandler(
                 $"Kind must be {PunchKindText.Map.OneOf}.");
     }
 
-    /// <summary>Holiday when att.Holiday has the date, Weekend when the shift does not work that weekday, otherwise null.</summary>
-    private async Task<AttendanceStatus?> CalendarDayAsync(Shift shift, DateOnly date, CancellationToken cancellationToken)
+    /// <summary>
+    /// Holiday when att.Holiday has a holiday on the date that applies to the employee's company (one for every company or
+    /// for that company), Weekend when the shift does not work that weekday, otherwise null.
+    /// </summary>
+    private async Task<AttendanceStatus?> CalendarDayAsync(int companyId, Shift shift, DateOnly date, CancellationToken cancellationToken)
     {
-        if (await holidays.AnyAsync(holiday => holiday.Date == date, cancellationToken))
+        if (await holidays.AnyAsync(Holiday.AppliesTo(companyId).And(holiday => holiday.Date == date), cancellationToken))
         {
             return AttendanceStatus.Holiday;
         }

@@ -13,11 +13,12 @@ public sealed record LeaveApplicationDto(
     string ApplicationNo,
     int EmployeeId,
     int LeaveTypeId,
-    DateOnly StartDate,
-    DateOnly EndDate,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
     decimal Days,
     bool HalfDay,
-    string Reason,
+    string? HalfDayPeriod,
+    string? Reason,
     string? DocumentName,
     string Status,
     DateOnly AppliedOn,
@@ -29,17 +30,19 @@ public sealed record LeaveApplicationDto(
 
 /// <summary>
 /// POST body. The application starts as a Draft with a server-made number; the days are worked out by the server
-/// (weekends and holidays are left out; a half day is 0.5). <c>documentName</c> is the name of the supporting document
-/// (no file is stored yet).
+/// (weekends and holidays are left out; a half day is 0.5). A draft may leave out the dates (both together) and the
+/// reason; they are required to submit. <c>halfDayPeriod</c> is <c>Morning</c> or <c>Afternoon</c> for a half day
+/// (optional). <c>documentName</c> is the name of the supporting document (no file is stored yet).
 /// </summary>
 public sealed record LeaveApplicationCreateRequest(
     int EmployeeId,
     int LeaveTypeId,
-    DateOnly StartDate,
-    DateOnly EndDate,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
     bool HalfDay,
-    string Reason,
-    string? DocumentName) : ILeaveApplicationFields
+    string? Reason,
+    string? DocumentName,
+    string? HalfDayPeriod = null) : ILeaveApplicationFields
 {
     public LeaveApplicationDetails ToDetails() => LeaveApplicationDetailsFactory.From(this);
 }
@@ -48,12 +51,13 @@ public sealed record LeaveApplicationCreateRequest(
 public sealed record LeaveApplicationUpdateRequest(
     int EmployeeId,
     int LeaveTypeId,
-    DateOnly StartDate,
-    DateOnly EndDate,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
     bool HalfDay,
-    string Reason,
+    string? Reason,
     string? DocumentName,
-    string? RowVersion) : ILeaveApplicationFields, IVersionedRequest
+    string? RowVersion,
+    string? HalfDayPeriod = null) : ILeaveApplicationFields, IVersionedRequest
 {
     public LeaveApplicationDetails ToDetails() => LeaveApplicationDetailsFactory.From(this);
 }
@@ -64,15 +68,17 @@ internal interface ILeaveApplicationFields
 
     int LeaveTypeId { get; }
 
-    DateOnly StartDate { get; }
+    DateOnly? StartDate { get; }
 
-    DateOnly EndDate { get; }
+    DateOnly? EndDate { get; }
 
     bool HalfDay { get; }
 
-    string Reason { get; }
+    string? Reason { get; }
 
     string? DocumentName { get; }
+
+    string? HalfDayPeriod { get; }
 }
 
 internal static class LeaveApplicationDetailsFactory
@@ -84,7 +90,8 @@ internal static class LeaveApplicationDetailsFactory
         fields.EndDate,
         fields.HalfDay,
         fields.Reason,
-        fields.DocumentName).Normalized();
+        fields.DocumentName,
+        HalfDayPeriodText.TryParse(fields.HalfDayPeriod, out var period) ? period : null).Normalized();
 }
 
 /// <summary>Filters of the list: equality fields plus <c>dateFrom</c> / <c>dateTo</c>, matched as an overlap with the leave dates.</summary>

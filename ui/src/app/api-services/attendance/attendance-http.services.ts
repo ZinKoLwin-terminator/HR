@@ -29,9 +29,14 @@ export class ShiftHttpService extends HttpCrudService<Shift> implements ShiftDat
 /** A holiday has no status on the API; the shared base only needs the field to exist in its type. */
 type HolidayApi = Holiday & ApiEntity & { status?: RecordStatus };
 
+/**
+ * Holidays. Create and update bodies carry `companyId` (null = every company, always null for a
+ * Public holiday). The `companyId` filter returns the holidays that apply to that company: its own
+ * plus those for every company.
+ */
 @Injectable({ providedIn: 'root' })
 export class HolidayHttpService extends HttpCrudService<HolidayApi> implements HolidayDataService {
   protected readonly resource = 'holidays';
-  protected readonly filterKeys = ['dateFrom', 'dateTo', 'type'] as const;
+  protected readonly filterKeys = ['dateFrom', 'dateTo', 'type', 'companyId'] as const;
   protected override readonly sortKeys = ['id', 'date', 'name', 'type'] as const;
 }

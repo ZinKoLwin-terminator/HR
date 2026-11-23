@@ -6,15 +6,18 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
-import { Employee, fullName } from '../../../core/models/employee.models';
+import { fullName } from '../../../core/models/employee.models';
 import { Shift } from '../../../core/models/attendance.models';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
 import { ShiftDataService } from '../../../core/services/data/attendance-data.services';
 import { UiNotificationService } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
-import { EmployeeFormComponent, EmployeeFormData } from './employee-form.component';
+import {
+  EmployeeFormComponent,
+  EmployeeFormData,
+  EmployeeSaveResult,
+} from './employee-form.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
 /** Routed wrapper: loads lookups (and the employee when editing), then shows the form. */
@@ -25,16 +28,24 @@ import { safeValue } from '../../../shared/utilities/resource-value';
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
-    PageHeaderComponent,
     EmptyStateComponent,
     EmployeeFormComponent,
   ],
   template: `
-    <app-page-header [title]="title()" [description]="description()">
-      <a pageActions mat-stroked-button [routerLink]="backLink()">
-        <mat-icon>arrow_back</mat-icon>Back
+    <header class="form-header">
+      <a mat-icon-button class="form-header__back" [routerLink]="backLink()" aria-label="Back">
+        <mat-icon>arrow_back</mat-icon>
       </a>
-    </app-page-header>
+      <div class="form-header__text">
+        <h1>{{ title() }}</h1>
+        <p>{{ description() }}</p>
+      </div>
+      @if (!employeeId()) {
+        <span class="form-header__chip"
+          ><span class="dot" aria-hidden="true"></span>Draft · not saved yet</span
+        >
+      }
+    </header>
 
     @if (resource.error()) {
       <app-empty-state
@@ -48,6 +59,55 @@ import { safeValue } from '../../../shared/utilities/resource-value';
       <app-employee-form [data]="data" (saved)="onSaved($event)" (cancelled)="cancel()" />
     } @else {
       <mat-progress-bar mode="indeterminate" aria-label="Loading form" />
+    }
+  `,
+  styles: `
+    .form-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: var(--app-spacing-lg, 20px);
+    }
+    .form-header__back {
+      flex: none;
+      border: 1px solid var(--mat-sys-outline-variant);
+      background: var(--app-card-bg, var(--mat-sys-surface));
+    }
+    .form-header__text {
+      flex: 1;
+      min-width: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--app-color-primary);
+    }
+    p {
+      margin: 2px 0 0;
+      font: var(--mat-sys-body-small);
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .form-header__chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--app-warning-container);
+      color: var(--app-on-warning-container);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
     }
   `,
 })
@@ -92,7 +152,7 @@ export class EmployeeFormPageComponent implements HasUnsavedChanges {
     const employee = safeValue(this.resource)?.employee;
     return employee
       ? `${fullName(employee)} · ${employee.employeeCode}`
-      : 'Register a new employee. Fields marked * are required.';
+      : 'Create a new employee record. Fields marked * are required.';
   });
   protected readonly backLink = computed(() =>
     this.employeeId() ? ['/employees', this.employeeId()] : ['/employees/list'],
@@ -104,10 +164,18 @@ export class EmployeeFormPageComponent implements HasUnsavedChanges {
     return this.form()?.hasUnsavedChanges() ?? false;
   }
 
-  protected onSaved(employee: Employee): void {
-    this.toast.success(
-      `Employee "${fullName(employee)}" ${this.employeeId() ? 'updated' : 'created'} successfully.`,
-    );
+  protected onSaved({ employee, account, accountError }: EmployeeSaveResult): void {
+    const saved = `Employee "${fullName(employee)}" ${this.employeeId() ? 'updated' : 'created'}`;
+    if (account === 'failed') {
+      // The employee is stored; only the account was refused. One toast, so it is not replaced.
+      this.toast.error(
+        `${saved}, but the user account was not created${accountError ? `: ${accountError}` : '.'} Add it from Settings > Users.`,
+      );
+    } else if (account === 'created') {
+      this.toast.success(`${saved} with a user account.`);
+    } else {
+      this.toast.success(`${saved} successfully.`);
+    }
     this.router.navigate(['/employees', employee.id]);
   }
 

@@ -55,20 +55,83 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           <p class="toggle__hint">{{ field().hint }}</p>
         }
       </div>
+    } @else if (field().type === 'select' && field().display === 'segmented') {
+      <div class="segmented-field">
+        <span class="above" [id]="inputId + '-label'">
+          {{ field().label }}
+          @if (field().required) {
+            <span class="above__req" aria-hidden="true">*</span>
+          } @else {
+            <span class="above__opt">(optional)</span>
+          }
+        </span>
+        <div
+          class="segmented"
+          role="radiogroup"
+          [attr.aria-labelledby]="inputId + '-label'"
+          [attr.aria-required]="field().required ? 'true' : null"
+          [attr.aria-invalid]="showError() ? 'true' : null"
+          [attr.aria-describedby]="showError() ? inputId + '-error' : null"
+          [class.segmented--invalid]="showError()"
+        >
+          @for (option of options(); track option.value) {
+            <button
+              type="button"
+              role="radio"
+              class="segmented__option"
+              [class.is-selected]="ctl().value === option.value"
+              [attr.aria-checked]="ctl().value === option.value"
+              [disabled]="ctl().disabled"
+              (click)="choose(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          }
+        </div>
+        @if (showError()) {
+          <p class="segmented__error" [id]="inputId + '-error'">
+            <app-field-error [control]="ctl()" [label]="field().label" />
+          </p>
+        } @else if (field().hint) {
+          <p class="segmented__hint">{{ field().hint }}</p>
+        }
+      </div>
     } @else {
-      <mat-form-field>
-        <mat-label>{{ field().label }}</mat-label>
+      @if (labelAbove()) {
+        <label class="above" [for]="inputId">
+          {{ field().label }}
+          @if (field().required) {
+            <span class="above__req" aria-hidden="true">*</span>
+          } @else {
+            <span class="above__opt">(optional)</span>
+          }
+        </label>
+      }
+      <mat-form-field [class.no-label]="labelAbove()">
+        @if (!labelAbove()) {
+          <mat-label>{{ field().label }}</mat-label>
+        }
 
         @switch (field().type) {
           @case ('multiselect') {
-            <mat-select multiple [formControl]="ctl()" [attr.aria-label]="field().label">
+            <mat-select
+              multiple
+              [id]="inputId"
+              [formControl]="ctl()"
+              [aria-label]="labelAbove() ? field().label : ''"
+            >
               @for (option of options(); track option.value) {
                 <mat-option [value]="option.value">{{ option.label }}</mat-option>
               }
             </mat-select>
           }
           @case ('select') {
-            <mat-select [formControl]="ctl()" [attr.aria-label]="field().label">
+            <mat-select
+              [id]="inputId"
+              [formControl]="ctl()"
+              [aria-label]="labelAbove() ? field().label : ''"
+              [placeholder]="selectPlaceholder()"
+            >
               @if (field().nullable || !field().required) {
                 <mat-option [value]="null">— None —</mat-option>
               }
@@ -80,6 +143,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           @case ('textarea') {
             <textarea
               matInput
+              [id]="inputId"
               rows="3"
               [formControl]="ctl()"
               [placeholder]="field().placeholder ?? ''"
@@ -89,6 +153,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
             <!-- Static type="number" so Angular's NumberValueAccessor returns real numbers. -->
             <input
               matInput
+              [id]="inputId"
               type="number"
               [formControl]="ctl()"
               [placeholder]="field().placeholder ?? ''"
@@ -101,6 +166,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
             <!-- Type the date, or pick it: the calendar opens on click or via the icon. -->
             <input
               matInput
+              [id]="inputId"
               [formControl]="ctl()"
               [matDatepicker]="datePicker"
               [placeholder]="field().placeholder ?? 'dd/mm/yyyy'"
@@ -112,6 +178,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
             <input
               matInput
               readonly
+              [id]="inputId"
               [formControl]="ctl()"
               placeholder="No file chosen"
               (click)="openPicker()"
@@ -129,6 +196,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           @default {
             <input
               matInput
+              [id]="inputId"
               [type]="field().type"
               [formControl]="ctl()"
               [placeholder]="field().placeholder ?? ''"
@@ -146,7 +214,21 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           [startAt]="ctl().value || startAt()"
           [startView]="field().minAge ? 'multi-year' : 'month'"
         />
-        @if (field().type === 'file') {
+        @if (field().type === 'file' && labelAbove()) {
+          <mat-icon matIconPrefix class="file-prefix" aria-hidden="true">attach_file</mat-icon>
+        }
+        @if (field().type === 'file' && labelAbove()) {
+          <button
+            matSuffix
+            type="button"
+            class="file-browse"
+            aria-label="Choose file"
+            (click)="openPicker()"
+          >
+            Browse
+          </button>
+        }
+        @if (field().type === 'file' && !labelAbove()) {
           <button
             matSuffix
             mat-icon-button
@@ -172,6 +254,106 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
     mat-form-field {
       width: 100%;
     }
+    /* Label above the box (opt-in): easier to read than the small floating label. */
+    .above {
+      display: block;
+      margin: 0 0 5px;
+      font: var(--mat-sys-label-large);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--mat-sys-on-surface);
+    }
+    .above__req {
+      color: var(--mat-sys-error);
+    }
+    .above__opt {
+      font-weight: 400;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    /* File chooser (label-above look): paperclip, file name, "Browse". */
+    .file-prefix {
+      margin: 0 4px 0 10px;
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .file-browse {
+      height: 28px;
+      margin-right: 6px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--mat-sys-surface-container-high);
+      color: var(--mat-sys-on-surface);
+      font: var(--mat-sys-label-medium);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .file-browse:hover {
+      background: var(--mat-sys-surface-container-highest);
+    }
+    .file-browse:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 1px;
+    }
+    /* Segmented choice (a select with a few options shown as buttons). */
+    .segmented-field {
+      padding-bottom: 22px;
+    }
+    .segmented {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .segmented__option {
+      min-width: 72px;
+      height: 40px;
+      padding: 0 16px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 10px;
+      background: var(--mat-sys-surface);
+      color: var(--mat-sys-on-surface);
+      font: var(--mat-sys-label-large);
+      font-size: 13px;
+      cursor: pointer;
+      transition:
+        background-color 0.15s,
+        border-color 0.15s,
+        color 0.15s;
+    }
+    .segmented__option:hover:not(:disabled):not(.is-selected) {
+      border-color: var(--mat-sys-outline);
+      background: var(--mat-sys-surface-container-low);
+    }
+    .segmented__option:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+    .segmented__option.is-selected {
+      border-color: var(--app-color-primary);
+      background: var(--app-color-primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    .segmented__option:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+    .segmented--invalid .segmented__option:not(.is-selected) {
+      border-color: var(--mat-sys-error);
+    }
+    .segmented__error,
+    .segmented__hint {
+      margin: 4px 0 0;
+      padding: 0 2px;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .segmented__error {
+      color: var(--mat-sys-error);
+    }
     .toggle {
       display: flex;
       flex-direction: column;
@@ -189,8 +371,29 @@ export class FormFieldComponent {
   readonly field = input.required<FieldConfig>();
   readonly control = input.required<AbstractControl>();
   readonly options = input<FieldOption[]>([]);
+  /**
+   * Shows the label above the box (with a red * when required, "(optional)" otherwise) instead of
+   * as a floating label inside it.
+   */
+  readonly labelAbove = input(false);
+
+  private static nextId = 0;
+  /** Id of the control, so the label above can point at it. */
+  protected readonly inputId = `app-form-field-${FormFieldComponent.nextId++}`;
 
   protected readonly ctl = computed(() => this.control() as FormControl);
+
+  /** Dropdown placeholder (label-above mode only; a floating label stands in otherwise). */
+  protected readonly selectPlaceholder = computed(() => {
+    const field = this.field();
+    if (!this.labelAbove()) {
+      return '';
+    }
+    if (field.emptyPlaceholder && this.options().length === 0) {
+      return field.emptyPlaceholder;
+    }
+    return field.placeholder ?? 'Select…';
+  });
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
 
   /** Where the calendar opens when empty: the youngest allowed birth date, else today. */
@@ -198,6 +401,19 @@ export class FormFieldComponent {
     const { minAge } = this.field();
     return minAge ? addMonths(todayIso(), -12 * minAge) : todayIso();
   });
+
+  /** Segmented field: show the error once the control was touched (or the form submitted). */
+  protected showError(): boolean {
+    const control = this.ctl();
+    return control.invalid && control.touched;
+  }
+
+  protected choose(value: FieldOption['value']): void {
+    const control = this.ctl();
+    control.setValue(value);
+    control.markAsDirty();
+    control.markAsTouched();
+  }
 
   protected openPicker(): void {
     this.picker()?.nativeElement.click();

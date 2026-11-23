@@ -1,0 +1,569 @@
+:host {
+  display: block;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// ---- Card shell -----------------------------------------------------------------
+
+.panel {
+  overflow: hidden;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.group + .group {
+  margin-top: 16px;
+}
+
+// ---- Which policy applies? ---------------------------------------------------------
+
+.finder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px 20px;
+  align-items: start;
+  margin-bottom: 16px;
+  padding: 18px;
+  border-radius: var(--app-radius-lg);
+  background: var(--app-sidebar-bg);
+  color: #fff;
+  box-shadow: var(--app-shadow-md);
+}
+
+.finder__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+.finder__hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: rgb(255 255 255 / 78%);
+}
+
+.finder__picks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pick {
+  min-width: 0;
+  max-width: 220px;
+  height: 42px;
+  padding: 0 34px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #475569 50%),
+    linear-gradient(135deg, #475569 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 18px,
+    calc(100% - 12px) 18px;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--app-color-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+.finder__result {
+  grid-column: 1 / -1;
+}
+
+.answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+}
+
+.answer--link {
+  cursor: pointer;
+  transition: background-color 0.12s;
+
+  &:hover {
+    background: rgb(255 255 255 / 16%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.answer__days {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: #5eead4;
+}
+
+.answer--muted .answer__days {
+  color: #fcd34d;
+}
+
+.answer__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.answer__unit {
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 78%);
+}
+
+.answer__name {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+// ---- Tabs and search ----------------------------------------------------------------
+
+.policy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-high);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(.is-on) {
+    background: color-mix(in srgb, var(--mat-sys-surface) 60%, transparent);
+  }
+
+  &.is-on {
+    background: var(--mat-sys-surface);
+    box-shadow: var(--app-shadow-sm);
+    font-weight: 700;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+}
+
+.tab__count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 300px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--app-card-bg);
+  color: var(--mat-sys-on-surface-variant);
+
+  &:focus-within {
+    border-color: var(--app-color-primary);
+  }
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+    font-size: 13px;
+  }
+}
+
+// ---- Group header -------------------------------------------------------------------
+
+.group__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  box-sizing: border-box;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.group__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.group__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.group__sub {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Mini chart: a bar per policy, the dashed line is the leave type default.
+.spark {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 3px;
+  height: 28px;
+}
+
+.spark__bar {
+  width: 7px;
+  border-radius: 2px;
+  background: var(--mat-sys-outline-variant);
+}
+
+.spark__line {
+  position: absolute;
+  right: -3px;
+  left: -3px;
+  border-top: 1px dashed var(--mat-sys-on-surface-variant);
+  opacity: 0.55;
+}
+
+// ---- Table -----------------------------------------------------------------------
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+// Fixed layout with set column widths, so the columns line up across the leave type cards.
+.policy-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12.5px;
+
+  .col-policy {
+    width: 27%;
+  }
+  .col-applies {
+    width: 25%;
+  }
+  .col-days {
+    width: 10%;
+  }
+  .col-accrual {
+    width: 12%;
+  }
+  .col-service {
+    width: 11%;
+  }
+  .col-status {
+    width: 10%;
+  }
+
+  td:first-child {
+    white-space: normal;
+  }
+
+  td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  th {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  td {
+    padding: 11px 20px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    vertical-align: middle;
+    white-space: nowrap;
+    color: var(--mat-sys-on-surface);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .go {
+    width: 36px;
+    padding-left: 0;
+    color: var(--mat-sys-on-surface-variant);
+    text-align: right;
+
+    mat-icon {
+      vertical-align: middle;
+    }
+  }
+}
+
+.policy-row {
+  cursor: pointer;
+  transition: background-color 0.12s;
+
+  &:hover td,
+  &:focus-visible td {
+    background: var(--mat-sys-surface-container-lowest);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+
+  &.is-inactive td:not(:nth-last-child(-n + 2)) {
+    opacity: 0.6;
+  }
+}
+
+.name {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.cell-main {
+  display: block;
+  font-size: 13.5px;
+}
+
+.sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.muted {
+  font-size: 13.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+
+  &--grade {
+    background: light-dark(#dbeafe, #172554);
+    color: light-dark(#1e3a8a, #bfdbfe);
+  }
+
+  &--type {
+    background: light-dark(#ccfbf1, #0d3b36);
+    color: light-dark(#115e59, #99f6e4);
+  }
+}
+
+.days {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--mat-sys-on-surface);
+}
+
+.delta {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 700;
+
+  &--same {
+    font-weight: 600;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &--up {
+    color: light-dark(#047857, #6ee7b7);
+  }
+
+  &--down {
+    color: light-dark(#c2410c, #fdba74);
+  }
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &--on {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
+}
+
+// ---- Responsive --------------------------------------------------------------------
+
+@media (max-width: 1099.98px) {
+  .hide-md {
+    display: none;
+  }
+  .finder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finder__picks {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .hide-sm {
+    display: none;
+  }
+  .pick {
+    flex: 1 1 calc(50% - 4px);
+    max-width: none;
+  }
+  .search {
+    flex: 1 1 100%;
+  }
+  .spark {
+    display: none;
+  }
+  .policy-table {
+    min-width: 0;
+    table-layout: auto;
+
+    // Beats the .col-* widths above.
+    th[class] {
+      width: auto;
+    }
+
+    td {
+      overflow: visible;
+    }
+  }
+  .policy-table th,
+  .policy-table td {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+}
+
+@media print {
+  .group {
+    break-inside: avoid;
+  }
+}

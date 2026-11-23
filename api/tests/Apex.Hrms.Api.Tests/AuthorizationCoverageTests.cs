@@ -404,11 +404,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Employees_map_seventeen_endpoints_and_no_unpaged_list()
+    public void Employees_map_eighteen_endpoints_and_no_unpaged_list()
     {
         var endpoints = ApiEndpoints().Where(IsEmployeeRoute).ToList();
 
-        Assert.Equal(17, endpoints.Count);
+        Assert.Equal(18, endpoints.Count);
         Assert.DoesNotContain(
             endpoints,
             endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Contains(HttpMethods.Get)
@@ -437,6 +437,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/exit"]);
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/reinstate"]);
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/status"]);
+        Assert.Equal("employees:Edit", policies["POST /api/employees/shift-assignments"]);
         Assert.Equal("payroll:View", policies["GET /api/employees/{id:int}/salary-summary"]);
     }
 
@@ -585,17 +586,18 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_thirty_three_endpoints_and_no_unpaged_salary_or_payslip_list()
+    public void Payroll_maps_thirty_five_endpoints_and_no_unpaged_salary_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(33, policies.Count);
+        Assert.Equal(35, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
         Assert.Contains("GET /api/salary-assignments/query", policies.Keys);
         Assert.Contains("GET /api/payslips/query", policies.Keys);
         Assert.Contains("GET /api/salary-components/", policies.Keys);
         Assert.Contains("GET /api/salary-structures/", policies.Keys);
+        Assert.Equal("payroll:View", policies["GET /api/salary-structures/summary"]);
     }
 
     [Fact]
@@ -636,6 +638,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("payroll:Create", policies["POST /api/salary-assignments/"]);
         Assert.Equal("payroll:Edit", policies["PUT /api/salary-assignments/{id:int}"]);
         Assert.Equal("payroll:Edit", policies["DELETE /api/salary-assignments/{id:int}"]);
+        Assert.Equal("payroll:View", policies["POST /api/salary-assignments/preview"]);
         Assert.Equal("payroll:Create", policies["POST /api/salary-components/"]);
         Assert.Equal("payroll:Edit", policies["DELETE /api/salary-components/{id:int}"]);
         Assert.Equal("payroll:Edit", policies["POST /api/salary-components/{id:int}/activate"]);
@@ -644,11 +647,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Leave_maps_twenty_seven_endpoints_and_no_unpaged_application_list()
+    public void Leave_maps_twenty_eight_endpoints_and_no_unpaged_application_list()
     {
         var policies = LeavePolicies();
 
-        Assert.Equal(27, policies.Count);
+        Assert.Equal(28, policies.Count);
         Assert.DoesNotContain("GET /api/leave-applications/", policies.Keys);
         Assert.Contains("GET /api/leave-types/", policies.Keys);
         Assert.Contains("GET /api/leave-policies/", policies.Keys);
@@ -669,6 +672,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("leave:Approve", policies["POST /api/leave-applications/{id:int}/approve"]);
         Assert.Equal("leave:Approve", policies["POST /api/leave-applications/{id:int}/reject"]);
         Assert.Equal("leave:View", policies["GET /api/leave/balances"]);
+        Assert.Equal("leave:Edit", policies["GET /api/leave-policies/usage"]);
         Assert.Equal("leave:View", policies["GET /api/leave/calendar"]);
         Assert.Equal("leave:Edit", policies["POST /api/leave-types/{id:int}/activate"]);
         Assert.Equal("leave:Edit", policies["POST /api/leave-policies/{id:int}/deactivate"]);
@@ -681,11 +685,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Attendance_maps_thirty_two_endpoints_and_no_way_to_write_a_record_directly()
+    public void Attendance_maps_thirty_three_endpoints_and_no_way_to_write_a_record_directly()
     {
         var policies = AttendancePolicies();
 
-        Assert.Equal(32, policies.Count);
+        Assert.Equal(33, policies.Count);
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/attendance-records", StringComparison.Ordinal)
             && !key.StartsWith("GET ", StringComparison.Ordinal));
         Assert.DoesNotContain("GET /api/attendance-adjustments/", policies.Keys);
@@ -700,6 +704,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
 
         Assert.Equal("attendance:Create", policies["POST /api/attendance/punches"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance-records/query"]);
+        Assert.Equal("attendance:View", policies["GET /api/attendance-records/summary"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance-records/{id:int}"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance/overview"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance/schedule"]);

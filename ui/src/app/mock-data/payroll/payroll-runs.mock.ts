@@ -6,6 +6,7 @@ import {
   periodWorkingDays,
   round2,
 } from '../../core/utilities/payroll-calc';
+import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
 import { addMonths, endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
 import { MOCK_HOLIDAYS } from '../attendance/holidays.mock';
 import { MOCK_OVERTIME_RECORDS } from '../attendance/overtime.mock';
@@ -22,7 +23,8 @@ import {
   MOCK_SALARY_STRUCTURES,
 } from './salary-setup.mock';
 
-const HOLIDAYS = new Set(MOCK_HOLIDAYS.map((h) => h.date));
+/** Holiday dates for each company's employees. */
+const HOLIDAYS = holidayDatesByCompany(MOCK_HOLIDAYS);
 
 /** Snapshot pieces of an employee that appear on a payslip. */
 export function payslipIdentity(employeeId: number) {
@@ -55,16 +57,17 @@ function buildRun(
   const endDate = endOfMonth(monthStart);
   const date = new Date(`${monthStart}T00:00:00`);
   const periodName = date.toLocaleString('en-US', { month: 'long', year: 'numeric' });
-  const workingDays = periodWorkingDays(
-    startDate,
-    endDate,
-    HOLIDAYS,
-    DEFAULT_APP_CONFIG.weekendDays,
-  );
   const payslips: Payslip[] = [];
 
   if (status !== 'Draft') {
     for (const e of MOCK_EMPLOYEES) {
+      const holidays = HOLIDAYS(e.companyId);
+      const workingDays = periodWorkingDays(
+        startDate,
+        endDate,
+        holidays,
+        DEFAULT_APP_CONFIG.weekendDays,
+      );
       const assignment = MOCK_SALARY_ASSIGNMENTS.filter(
         (a) => a.employeeId === e.id && a.effectiveFrom <= endDate,
       ).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
@@ -80,7 +83,7 @@ function buildRun(
         MOCK_LEAVE_APPLICATIONS,
         MOCK_LEAVE_TYPES,
         MOCK_OVERTIME_RECORDS,
-        HOLIDAYS,
+        holidays,
         DEFAULT_APP_CONFIG.weekendDays,
       );
       const pay = calculatePay({

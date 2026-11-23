@@ -13,7 +13,9 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  ShiftAssignmentDataService,
   ShiftDataService,
+  ShiftLookupDataService,
   WorkScheduleDataService,
 } from '../../core/services/data/attendance-data.services';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
@@ -21,7 +23,7 @@ import { provideMockDataServices } from '../../mock-services/provide-mock-data-s
 import { addDays, todayIso } from '../../shared/utilities/date.util';
 import { HrmsValidators } from '../../shared/validators/hrms-validators';
 import { FormControl, FormGroup } from '@angular/forms';
-import { mondayOf } from './work-schedules/work-schedules.component';
+import { groupScheduleRows, mondayOf } from './work-schedules/work-schedules.component';
 
 async function expectError(promise: Promise<unknown>, code: AppError['code']): Promise<AppError> {
   try {
@@ -103,6 +105,64 @@ describe('attendance data', () => {
       expect(byName.length).toBeGreaterThan(0);
       expect(byName.every((r) => r.employeeCode === 'EMP005')).toBe(true);
       expect((await query({}, 100, 'emp005')).every((r) => r.employeeCode === 'EMP005')).toBe(true);
+    });
+
+    it("fills the shift's start, end and grace on each row", async () => {
+      const all = await firstValueFrom(shifts.getAll());
+      const rows = await query({ employeeId: 3 }, 20);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        const shift = all.find((s) => s.id === row.shiftId);
+        expect(row.shiftStart).toBe(shift?.startTime ?? null);
+        expect(row.shiftEnd).toBe(shift?.endTime ?? null);
+        expect(row.graceMinutes).toBe(shift?.graceMinutes ?? 0);
+      }
+    });
+
+    it('filters by minimum late / early minutes and leaves out days off', async () => {
+      const late30 = await query({ lateOnly: true, minLateMinutes: 30 });
+      expect(late30.length).toBeGreaterThan(0);
+      expect(late30.every((r) => r.lateMinutes >= 30)).toBe(true);
+      expect(late30.length).toBeLessThan((await query({ lateOnly: true })).length);
+      const early15 = await query({ earlyOnly: true, minEarlyMinutes: 15 });
+      expect(early15.every((r) => r.earlyLeaveMinutes >= 15)).toBe(true);
+
+      const all = await query({}, 100_000);
+      expect(all.some((r) => r.status === 'Weekend')).toBe(true);
+      const working = await query({ workingDaysOnly: true }, 100_000);
+      expect(working.some((r) => r.status === 'Weekend' || r.status === 'Holiday')).toBe(false);
+      expect(working.length).toBe(
+        all.filter((r) => r.status !== 'Weekend' && r.status !== 'Holiday').length,
+      );
+    });
+
+    it('summarises counts with the search and scope filters, ignoring status and exceptions', async () => {
+      const dateFrom = addDays(todayIso(), -13);
+      const dateTo = todayIso();
+      const scope = { dateFrom, dateTo, departmentId: 4, workingDaysOnly: true };
+      const rows = await query(scope, 5000);
+      const summary = await firstValueFrom(
+        records.summarize({
+          search: '',
+          filters: { ...scope, status: 'Absent', lateOnly: true, minLateMinutes: 60 },
+        }),
+      );
+      expect(summary.total).toBe(rows.length);
+      expect(summary.statusCounts.reduce((sum, c) => sum + c.count, 0)).toBe(rows.length);
+      expect(summary.statusCounts.every((c) => c.count > 0)).toBe(true);
+      expect(summary.statusCounts.some((c) => c.status === 'Weekend')).toBe(false);
+      const late = rows.filter((r) => r.lateMinutes > 0);
+      expect(summary.late).toBe(late.length);
+      expect(summary.latePeople).toBe(new Set(late.map((r) => r.employeeId)).size);
+      const early = rows.filter((r) => r.earlyLeaveMinutes > 0);
+      expect(summary.early).toBe(early.length);
+      expect(summary.earlyPeople).toBe(new Set(early.map((r) => r.employeeId)).size);
+
+      const searched = await firstValueFrom(
+        records.summarize({ search: 'emp003', filters: { dateFrom, dateTo } }),
+      );
+      expect(searched.total).toBe((await query({ dateFrom, dateTo }, 5000, 'emp003')).length);
+      expect(searched.latePeople).toBeLessThanOrEqual(1);
     });
   });
 
@@ -188,6 +248,7 @@ describe('attendance data', () => {
           date: '2026-01-06',
           name: 'Test Holiday',
           type: 'Company',
+          companyId: null,
         }),
       );
       const holiday = await firstValueFrom(
@@ -462,9 +523,25 @@ describe('attendance data', () => {
       const s = overview.summary;
       expect(s.present + s.late + s.halfDay + s.absent + s.onLeave).toBe(s.scheduled);
       expect(overview.byDepartment.reduce((sum, d) => sum + d.total, 0)).toBe(s.scheduled);
-      expect(overview.trend.length).toBeGreaterThan(5);
-      expect(overview.trend.length).toBeLessThanOrEqual(14);
-      expect(overview.trend.at(-1)?.date).toBe(day);
+      // Trend: exactly the 14 calendar days ending on the date, zeros on days off.
+      expect(overview.trend.map((t) => t.date)).toEqual(
+        Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)),
+      );
+      for (const t of overview.trend) {
+        expect(t.present + t.late + t.halfDay + t.absent + t.onLeave).toBe(t.scheduled);
+      }
+      expect(overview.trend.some((t) => t.scheduled === 0)).toBe(true);
+      // Half days are counted on their own, not in present.
+      const last = overview.trend.at(-1)!;
+      expect(last).toEqual({
+        date: day,
+        scheduled: s.scheduled,
+        present: s.present,
+        late: s.late,
+        halfDay: s.halfDay,
+        absent: s.absent,
+        onLeave: s.onLeave,
+      });
       expect(s.attendanceRate).toBeGreaterThan(70);
 
       const branch = await firstValueFrom(
@@ -472,13 +549,110 @@ describe('attendance data', () => {
       );
       expect(branch.summary.scheduled).toBeLessThan(s.scheduled);
 
+      // A past Sunday: no sample shift works Sundays (six-day shifts work Saturdays, so the newest
+      // weekend record is not enough when today is a Sunday).
+      const isSunday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 0;
       const weekend = await firstValueFrom(
         TestBed.inject(AttendanceOverviewDataService).getOverview(
-          (await query({ status: 'Weekend' })).find((r) => r.date < todayIso())!.date,
+          (await query({ status: 'Weekend' })).find((r) => r.date < todayIso() && isSunday(r.date))!
+            .date,
           null,
         ),
       );
       expect(weekend.summary.scheduled).toBe(0);
+    });
+
+    it('lists late, absent and on-leave people with shift times, leave types and half days', async () => {
+      const service = TestBed.inject(AttendanceOverviewDataService);
+      // The newest past day with both someone on leave and a half day.
+      const leaveDays = new Set(
+        (await query({ status: 'On Leave' })).filter((r) => r.date < todayIso()).map((r) => r.date),
+      );
+      const day = (await query({ status: 'Half Day' })).find((r) => leaveDays.has(r.date))!.date;
+      const overview = await firstValueFrom(service.getOverview(day, null));
+
+      const kinds = overview.onLeave.map((p) => p.kind);
+      expect(kinds).toContain('Leave');
+      expect(kinds).toContain('HalfDay');
+      // Leave first, then half days, each by name; at most 8.
+      expect(kinds.indexOf('HalfDay')).toBeGreaterThan(kinds.lastIndexOf('Leave'));
+      expect(overview.onLeave.length).toBeLessThanOrEqual(8);
+      const leaveNames = overview.onLeave.filter((p) => p.kind === 'Leave').map((p) => p.name);
+      expect(leaveNames).toEqual([...leaveNames].sort((a, b) => a.localeCompare(b)));
+      for (const p of overview.onLeave) {
+        expect(p.detail.trim()).not.toBe('');
+        expect(p.department).not.toBe('');
+      }
+
+      for (const p of overview.late) {
+        expect(p.lateMinutes).toBeGreaterThan(0);
+        expect(p.checkIn).toMatch(/^\d\d:\d\d$/);
+        expect(p.shiftStart).toMatch(/^\d\d:\d\d$/);
+      }
+      const delays = overview.late.map((p) => p.lateMinutes);
+      expect(delays).toEqual([...delays].sort((a, b) => b - a));
+      for (const p of overview.absent) {
+        expect(p.checkIn).toBeNull();
+        expect(p.lateMinutes).toBe(0);
+        expect(p.shiftStart).toMatch(/^\d\d:\d\d$/);
+        expect(p.shiftEnd).toMatch(/^\d\d:\d\d$/);
+      }
+    });
+
+    it("shows a company's holiday only on rows of that company's employees", async () => {
+      const schedule = TestBed.inject(WorkScheduleDataService);
+      const employees = await firstValueFrom(TestBed.inject(EmployeeDataService).getAll());
+      const companyOf = new Map(employees.map((e) => [e.id, e.companyId]));
+      // Thursday 24 Dec 2026: a holiday for company 2 and another for company 1, both on one date.
+      const week = await firstValueFrom(
+        schedule.getWeek({ weekStart: '2026-12-21', departmentId: null, branchId: null }),
+      );
+      expect(week.holidays.filter((h) => h.date === '2026-12-24').map((h) => h.name)).toEqual([
+        'Logistics Family Day',
+        'Technologies Team Day',
+      ]);
+      const thursday = (companyId: number) =>
+        week.rows.filter((r) => companyOf.get(r.employeeId) === companyId).map((r) => r.cells[3]);
+      expect(thursday(2).length).toBeGreaterThan(0);
+      expect(thursday(1).length).toBeGreaterThan(0);
+      expect(
+        thursday(2).every((c) => c.kind === 'Holiday' && c.label === 'Logistics Family Day'),
+      ).toBe(true);
+      expect(
+        thursday(1).every((c) => c.kind === 'Holiday' && c.label === 'Technologies Team Day'),
+      ).toBe(true);
+      // Christmas (every company) is on every row.
+      expect(week.rows.every((r) => r.cells[4].label === 'Christmas Day')).toBe(true);
+    });
+
+    it("ignores another company's holiday in the roster", async () => {
+      const holidays = TestBed.inject(HolidayDataService);
+      // Tuesday 2 Mar 2027 is a holiday for company 2 only.
+      await firstValueFrom(
+        holidays.create({
+          date: '2027-03-02',
+          name: 'Fictional Day',
+          type: 'Company',
+          companyId: 2,
+        }),
+      );
+      const employees = await firstValueFrom(TestBed.inject(EmployeeDataService).getAll());
+      const companyOf = new Map(employees.map((e) => [e.id, e.companyId]));
+      const week = await firstValueFrom(
+        TestBed.inject(WorkScheduleDataService).getWeek({
+          weekStart: '2027-03-01',
+          departmentId: null,
+          branchId: null,
+        }),
+      );
+      const others = week.rows.filter((r) => companyOf.get(r.employeeId) !== 2);
+      expect(others.length).toBeGreaterThan(0);
+      expect(others.every((r) => r.cells[1].kind !== 'Holiday')).toBe(true);
+      expect(
+        week.rows
+          .filter((r) => companyOf.get(r.employeeId) === 2)
+          .every((r) => r.cells[1].kind === 'Holiday'),
+      ).toBe(true);
     });
 
     it('builds a weekly roster with holidays, days off and leave', async () => {
@@ -494,15 +668,22 @@ describe('attendance data', () => {
           (r) => r.cells[4].kind === 'Holiday' && r.cells[4].label === 'Company Foundation Day',
         ),
       ).toBe(true);
+      const shiftNamed = (name: string) => week.shifts.find((s) => s.name === name)!.id;
+      const general = week.rows.find((r) => r.shiftIds[0] === shiftNamed('General Shift'));
+      expect(general?.cells.slice(5).map((c) => c.kind)).toEqual(['Off', 'Off']);
+      expect(general?.cells[5].shiftId).toBe(shiftNamed('General Shift'));
       expect(
-        week.rows
-          .find((r) => r.shiftName === 'General Shift')
-          ?.cells.slice(5)
-          .map((c) => c.kind),
-      ).toEqual(['Off', 'Off']);
-      expect(week.rows.find((r) => r.shiftName === 'Warehouse Morning')?.cells[5].kind).toBe(
-        'Shift',
-      );
+        week.rows.find((r) => r.shiftIds[0] === shiftNamed('Warehouse Morning'))?.cells[5].kind,
+      ).toBe('Shift');
+      expect(week.holidays).toEqual([
+        { date: '2026-11-20', name: 'Company Foundation Day', type: expect.any(String) },
+      ]);
+      expect(week.rows.every((r) => r.branch !== '—' && r.branchId > 0)).toBe(true);
+      // Every shift a cell names is in the legend.
+      const legend = new Set(week.shifts.map((s) => s.id));
+      expect(
+        week.rows.every((r) => r.cells.every((c) => c.shiftId === null || legend.has(c.shiftId))),
+      ).toBe(true);
 
       const thisWeek = await firstValueFrom(
         schedule.getWeek({ weekStart: mondayOf(todayIso()), departmentId: null, branchId: null }),
@@ -513,6 +694,89 @@ describe('attendance data', () => {
         schedule.getWeek({ weekStart: '2026-11-16', departmentId: 2, branchId: null }),
       );
       expect(hr.rows.every((r) => r.department === 'Human Resources')).toBe(true);
+
+      const firstCompany = (await firstValueFrom(TestBed.inject(EmployeeDataService).getById(1)))
+        .companyId;
+      const company = await firstValueFrom(
+        schedule.getWeek({
+          weekStart: '2026-11-16',
+          companyId: firstCompany,
+          departmentId: null,
+          branchId: null,
+        }),
+      );
+      expect(company.rows.length).toBeGreaterThan(0);
+      expect(company.rows.length).toBeLessThanOrEqual(week.rows.length);
+      const none = await firstValueFrom(
+        schedule.getWeek({
+          weekStart: '2026-11-16',
+          companyId: 9999,
+          departmentId: null,
+          branchId: null,
+        }),
+      );
+      expect(none.rows).toEqual([]);
+    });
+
+    it('looks the shift up day by day, so a move during the week shows both shifts', async () => {
+      const schedule = TestBed.inject(WorkScheduleDataService);
+      const nextMonday = addDays(mondayOf(todayIso()), 7);
+      const before = await firstValueFrom(
+        schedule.getWeek({ weekStart: nextMonday, departmentId: null, branchId: null }),
+      );
+      // Holiday and leave cells still carry the shift in force, so every cell names one.
+      const row = before.rows.find(
+        (r) => r.shiftIds.length === 1 && r.cells.every((c) => c.shiftId === r.shiftIds[0]),
+      )!;
+      const from = row.shiftIds[0];
+      const other = (await firstValueFrom(TestBed.inject(ShiftLookupDataService).getLookup())).find(
+        (s) => s.id !== from && s.status === 'Active',
+      )!;
+
+      await firstValueFrom(
+        TestBed.inject(ShiftAssignmentDataService).assign({
+          employeeIds: [row.employeeId],
+          shiftId: other.id,
+          effectiveFrom: addDays(nextMonday, 2),
+        }),
+      );
+      const after = await firstValueFrom(
+        schedule.getWeek({ weekStart: nextMonday, departmentId: null, branchId: null }),
+      );
+      const moved = after.rows.find((r) => r.employeeId === row.employeeId)!;
+      expect(moved.cells.map((c) => c.shiftId)).toEqual([
+        from,
+        from,
+        other.id,
+        other.id,
+        other.id,
+        other.id,
+        other.id,
+      ]);
+      expect(after.shifts.some((s) => s.id === other.id)).toBe(true);
+    });
+
+    it('groups roster rows by department or branch', () => {
+      const row = (id: number, departmentId: number, branchId: number) => ({
+        employeeId: id,
+        employeeCode: `E${id}`,
+        employeeName: `Person ${id}`,
+        departmentId,
+        department: `Dept ${departmentId}`,
+        branchId,
+        branch: `Branch ${branchId}`,
+        shiftIds: [],
+        cells: [],
+      });
+      const rows = [row(1, 2, 1), row(2, 1, 1), row(3, 2, 2)];
+      expect(groupScheduleRows(rows, 'department').map((g) => [g.title, g.rows.length])).toEqual([
+        ['Dept 1', 1],
+        ['Dept 2', 2],
+      ]);
+      expect(groupScheduleRows(rows, 'branch').map((g) => g.rows.map((r) => r.employeeId))).toEqual(
+        [[1, 2], [3]],
+      );
+      expect(groupScheduleRows(rows, 'none')).toEqual([{ key: 'all', title: null, rows }]);
     });
   });
 });

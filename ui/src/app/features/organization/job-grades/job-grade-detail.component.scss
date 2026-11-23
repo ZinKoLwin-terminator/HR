@@ -1,0 +1,425 @@
+// Job grade page: on top of record-detail.scss (header, tabs, overview grid, side cards).
+
+.label {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.head__tile--solid {
+  background: var(--app-color-primary);
+  color: #fff;
+}
+
+// ---- Previous / next grade --------------------------------------------------
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: var(--app-card-bg);
+}
+
+.stepper__btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--mat-sys-on-surface);
+  border-radius: 8px;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  &:hover:not(.is-off) {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &.is-off {
+    opacity: 0.35;
+  }
+}
+
+.stepper__pos {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---- Salary band ------------------------------------------------------------
+
+.band {
+  padding: 0 0 14px;
+}
+
+.band__head,
+.ladder__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+  background: var(--mat-sys-surface-container-high);
+}
+
+.band__figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 16px 12px;
+}
+
+.band__range {
+  margin: 2px 0 0;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.band__cur {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.band__stats {
+  display: flex;
+  gap: 28px;
+  margin: 0;
+
+  dd {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.band__pct {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.compare {
+  margin: 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mat-sys-surface-container-high) 60%, transparent);
+}
+
+.compare__title {
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.compare__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare__row {
+  display: grid;
+  grid-template-columns: auto 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+
+  &.is-current {
+    color: var(--mat-sys-on-surface);
+    font-weight: 700;
+  }
+}
+
+.compare__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.compare__track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mat-sys-outline-variant) 35%, transparent);
+}
+
+.compare__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--mat-sys-on-surface-variant) 30%, transparent);
+
+  .is-current & {
+    background: linear-gradient(90deg, light-dark(#14b8a6, #2dd4bf), var(--app-color-primary));
+  }
+}
+
+.compare__amt {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.compare__note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.mini-tile {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--app-color-primary);
+  background: color-mix(in srgb, var(--app-color-primary) 9%, var(--app-card-bg));
+
+  .is-current & {
+    color: #fff;
+    background: var(--app-color-primary);
+  }
+}
+
+// ---- Key figures ------------------------------------------------------------
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+
+  strong {
+    font-size: 17px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tile__of {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.about {
+  margin: 0;
+  padding: 12px 16px 14px;
+  font: var(--mat-sys-body-medium);
+}
+
+// ---- Grade ladder -----------------------------------------------------------
+
+.ladder {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+
+.ladder__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-color-primary);
+    outline-offset: -2px;
+  }
+
+  &.is-current {
+    font-weight: 700;
+    background: color-mix(in srgb, var(--app-color-primary) 10%, var(--app-card-bg));
+  }
+}
+
+.ladder__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ladder__amt {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// ---- Positions tab ----------------------------------------------------------
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.pos-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+
+  th,
+  td {
+    padding: 9px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  thead th {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--mat-sys-on-surface-variant);
+    background: color-mix(in srgb, var(--app-color-primary) 4%, var(--app-card-bg));
+  }
+
+  tbody tr {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--mat-sys-surface-container-low);
+    }
+
+    &:last-child > * {
+      border-bottom: 0;
+    }
+  }
+
+  tbody th {
+    font-weight: 700;
+
+    a {
+      color: inherit;
+      text-decoration: none;
+      margin-right: 6px;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chev {
+    width: 24px;
+    color: var(--mat-sys-on-surface-variant);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      vertical-align: middle;
+    }
+  }
+}
+
+.share {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 160px;
+}
+
+.share__track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mat-sys-outline-variant) 45%, transparent);
+}
+
+.share__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: light-dark(#14b8a6, #2dd4bf);
+}
+
+.share__pct {
+  min-width: 34px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .compare__row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .compare__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .stepper {
+    display: none;
+  }
+
+  .hide-sm {
+    display: none;
+  }
+}

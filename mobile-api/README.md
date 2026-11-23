@@ -2,7 +2,7 @@
 
 The API of the employee mobile app (`hr_employee_app`). A host of its own, next to the web API in `api/`, sharing its
 database and its HRMS Domain, Application and Infrastructure layers. The contract is
-`hr_employee_app/docs/api_contracts.md` §1 and §2.
+`hr_employee_app/docs/api_contracts.md` (§1 to §8 and §10).
 
 ## Structure (Clean Architecture)
 
@@ -11,12 +11,14 @@ Dependencies point inwards only; `tests/Apex.Hrms.Mobile.UnitTests/Architecture`
 | Project | Layer | Holds |
 | --- | --- | --- |
 | `src/Apex.Hrms.Mobile.Domain` | Domain | `MobileSession`: refresh windows, rotation, reuse detection, security stamp. Plain C#. |
-| `src/Apex.Hrms.Mobile.Application` | Application | Use cases (`LoginHandler`, `RefreshSessionHandler`, `LogoutHandler`, `GetMeHandler`, `ChangePasswordHandler`, `MobileAccessValidator`) returning `Result<T>` / `AppError`, and the ports they need (`IMobileSessionStore`, `IMobileEmployeeDirectory`, `IIdentityGateway`, `ITokenIssuer`). |
-| `src/Apex.Hrms.Mobile.Infrastructure` | Infrastructure | `MobileDbContext` (only the columns used), `EfMobileSessionStore`, `EfMobileEmployeeDirectory`, `IdentityGateway` (ASP.NET Core Identity), `JwtTokenIssuer`, `MobileTokenSettings`. |
-| `src/Apex.Hrms.MobileApi` | Presentation / host | `/api/v1/auth/*` endpoints, the `{ success, message, data, errors, traceId }` envelope, bearer authentication, rate limit, health probes. |
-| `../api/src/*` | Shared | `Result`, `AppError`, `IAccountDirectory`, `SecurityPolicy`, Identity's `UserManager` (`AddPersistenceAndIdentity`). |
+| `src/Apex.Hrms.Mobile.Application` | Application | Auth use cases (`Auth/`: login, refresh, logout, me, change password, `MobileAccessValidator`) and self-service use cases (`SelfService/`: dashboard, attendance, leave, payslips, profile, notifications) returning `Result<T>` / `AppError`, and the ports they need (`IMobileSessionStore`, `IMobileEmployeeDirectory`, `IIdentityGateway`, `ITokenIssuer`, `IPayslipDocumentRenderer`). The self-service use cases call the shared HRMS use cases (punch, leave create/submit/cancel, balances, my payslips, notifications) and read through the shared `IReadModel`, always for the caller's own employee. |
+| `src/Apex.Hrms.Mobile.Infrastructure` | Infrastructure | `MobileDbContext` (only the columns used), `EfMobileSessionStore`, `EfMobileEmployeeDirectory`, `IdentityGateway` (ASP.NET Core Identity), `JwtTokenIssuer`, `MobileTokenSettings`, `SimplePdfPayslipRenderer`; registers the shared HRMS infrastructure (`AddInfrastructure`). |
+| `src/Apex.Hrms.MobileApi` | Presentation / host | `/api/v1/*` endpoints, the `{ success, message, data, errors, traceId }` envelope, bearer authentication, the per-endpoint grant check (`RequireMobilePermission`), rate limit, health probes. |
+| `../api/src/*` | Shared | `Result`, `AppError`, `IAccountDirectory`, `SecurityPolicy`, Identity, and every HRMS use case and adapter (`AddApplication`, `AddInfrastructure`, the file stores and grievance pseudonyms). |
 
 ## Endpoints
+
+### Auth (§2)
 
 | Method and path | Auth | Answer |
 | --- | --- | --- |
@@ -26,6 +28,51 @@ Dependencies point inwards only; `tests/Apex.Hrms.Mobile.UnitTests/Architecture`
 | `GET /api/v1/auth/me` | bearer | user, role and permissions |
 | `POST /api/v1/auth/change-password` `{ currentPassword, newPassword }` | bearer, rate limited | 204; every other device and web session ends |
 | `GET /health/live`, `GET /health/ready` | anonymous | `Healthy` / `Unhealthy` |
+
+### Employee self-service (§3 to §8)
+
+Every endpoint needs a valid access token and acts for **the caller's own employee only**: no request carries an employee
+id. The host never fills the shared `CallerPermissions`, so the shared row scopes (`SelfService`) also put every caller in the
+"own records" tier, whatever the role may see on the web. Writes need the grant the web API asks for, read live from the role.
+
+| Method and path | Grant | Answer |
+| --- | --- | --- |
+| `GET /api/v1/dashboard/summary` | | profile headline, today's attendance, this year's balances, the 5 newest notifications, unread count |
+| `GET /api/v1/attendance/today` | | today's record (or yesterday's open night shift), or `data: null` |
+| `POST /api/v1/attendance/check-in`, `/check-out` | attendance:Create | the record, by the HRMS punch rules (server time, once a day, 409 on a repeat, none on approved leave) |
+| `GET /api/v1/attendance/history?pageNumber&pageSize&fromDate&toDate` | | a page of records, newest first |
+| `GET /api/v1/attendance/summary?year&month` | | the month in figures |
+| `GET /api/v1/attendance/{id}` | | one record |
+| `GET /api/v1/leave/types` | | active types (a gender-limited type only for that gender) |
+| `GET /api/v1/leave/balances?year` | | the HRMS balances |
+| `POST /api/v1/leave/requests` (multipart or JSON) | leave:Create | 201 with the request, created **and submitted** in one step; a refused submit removes the draft again |
+| `GET /api/v1/leave/requests?pageNumber&pageSize&status` | | a page of requests (drafts left out) |
+| `GET /api/v1/leave/requests/{id}` | | one request |
+| `POST /api/v1/leave/requests/{id}/cancel` | leave:Create | the request, by the HRMS cancel rule |
+| `GET /api/v1/payslips?pageNumber&pageSize&year` | | a page of payslips of Approved or Paid runs |
+| `GET /api/v1/payslips/{id}` | | one payslip with its lines (basic salary as the first earning) |
+| `GET /api/v1/payslips/{id}/pdf` | | `application/pdf`, rendered on request and never stored |
+| `GET /api/v1/employees/me` | | the caller's employee record |
+| `PUT /api/v1/employees/me/contact` | | the record; changes mobile number and address |
+| `PUT /api/v1/employees/me/emergency-contact` | | the record; changes name, relationship and phone |
+| `POST /api/v1/employees/me/photo` | | always 422: the photo is managed by HR |
+| `GET /api/v1/notifications?pageNumber&pageSize&onlyUnread` | | a page of the caller's notifications and the broadcasts |
+| `GET /api/v1/notifications/unread-count` | | `{ count }` |
+| `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | | 204 |
+
+### Grievances (§10)
+
+`/api/v1/grievances/options`, `/my` (GET, POST), `/my/{id}` (GET, PUT, DELETE), `/my/{id}/submit`, `/my/{id}/messages` and
+`/my/{id}/seen` run the web API's self-service grievance use cases (`IMyGrievanceService`) with the same bodies and answers,
+inside the envelope. Reads need grievance:View, writes grievance:Create. Attachments are not on mobile yet.
+
+### What the HRMS does not keep
+
+The contract asks for a few things the database has no column for. They are accepted and dropped, never faked: the punch
+location, remark and `Idempotency-Key` (a retried check-in answers 409 "Already checked in at ..."); `contactDuringLeave`;
+leave attachment files (only their names are kept, in `DocumentName`, as on the web); which half of a half day (read back as
+`HalfDay`); the emergency contact's alternate number and address; the blood group; the time a notification was read. The app
+edits the address as one text and the HRMS keeps it in parts: a changed text becomes line 1, and the city and country stay.
 
 Sessions are rows of the existing `auth.UserToken` table (`LoginProvider = 'hrms-mobile'`, `Name` = device id). Only
 SHA-256 hashes of refresh tokens are stored. No schema change was needed.
@@ -40,7 +87,7 @@ dotnet run --project src/Apex.Hrms.MobileApi   # http://localhost:5000, Developm
 ```
 
 Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1 --dart-define=USE_MOCK_DATA=false`
-(Android emulator).
+(Android emulator). The employee signs in with an account linked to their employee record (`sec.AppUser.EmployeeId`).
 
 ## Configuration
 
@@ -50,11 +97,17 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 | `MobileAuth:SigningKey` | **Required.** At least 32 random bytes in Base64. Development has a labelled development-only key; anywhere else set it with user-secrets or `MobileAuth__SigningKey`. The host does not start without it. |
 | `MobileAuth:AccessTokenMinutes` / `RefreshTokenDays` / `SessionMaxDays` | 15 / 30 / 90 by default. |
 | `MobileAuth:RateLimit:PermitsPerMinute` | Per client IP for login, refresh and change-password; 20 by default. |
+| `Business:TimeZone`, `Business:WeekendDays` | As in the web API (punch times, today, working days); the two hosts must agree. |
+| `Grievance:PseudonymKey` | **Required.** The web API's key, the very same one, or anonymous grievances lose their submitter. Development has the labelled development value, accepted only with a local database; anywhere else set it with user-secrets or `Grievance__PseudonymKey`. |
+| `Grievance:FileFolder`, `Kpi:EvidenceFolder` | The web API's folders. |
 | `Hosting:ForwardedHeaders` | As in the web API; enable behind a load balancer or every caller shares one rate-limit bucket. |
 | `AllowedHosts` | Exact host names outside Development; wildcards refuse to start. |
 
 ## Not done yet
 
 - No CI job builds or tests this solution, and no deployment exists for it.
-- Attendance, leave, payslip, profile, notification and grievance endpoints for the app.
+- Forgot/reset password, device (push) registration, grievance attachments and profile photo upload.
+- The database-backed self-service paths were checked by a manual read-only run against a local database, not by automated
+  integration tests (the test projects need no database). Punch, apply, cancel and the profile updates write through the
+  shared HRMS use cases and have not been run against a database from this host yet.
 - A Flutter web build would need CORS.

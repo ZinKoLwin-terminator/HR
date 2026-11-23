@@ -209,7 +209,7 @@ public sealed class LeaveTests : DatabaseTest
         Assert.Null(approved.ApproverId);
         Assert.Equal($"{Tag} Test User", approved.ActionedByName);
         Assert.Equal(D(11, 9), approved.ActionedOn);
-        Assert.Equal("Approved.", approved.ApproverRemarks);
+        Assert.Null(approved.ApproverRemarks);
         Assert.NotEqual(submitted.RowVersion, approved.RowVersion);
         Assert.Equal(TestAdministrator.AccountId, await Sql.ScalarAsync<int>("SELECT ActionedByUserId FROM lve.LeaveApplication WHERE Id = @id", ("@id", approved.Id)));
         Assert.Equal(DBNull.Value, await Sql.ScalarAsync<object>("SELECT ApproverEmployeeId FROM lve.LeaveApplication WHERE Id = @id", ("@id", approved.Id)));
@@ -293,7 +293,7 @@ public sealed class LeaveTests : DatabaseTest
 
         Assert.Equal("Cancelled", cancelled.Status);
         Assert.Equal("Plans changed", cancelled.ApproverRemarks);
-        Assert.Equal("Cancelled.", cancelledApproved.ApproverRemarks);
+        Assert.Null(cancelledApproved.ApproverRemarks);
         Assert.Equal("Leave that has already started cannot be cancelled.", Failed(await Cancel(started), ErrorType.Conflict).Message);
     }
 

@@ -31,7 +31,7 @@ export const LEAVE_ROUTES: Routes = [
     title: 'Leave Applications',
     data: { breadcrumb: 'Leave Applications' },
     loadComponent: () =>
-      import('./leave-applications/leave-pages.component').then(
+      import('./leave-applications/leave-applications-page.component').then(
         (m) => m.LeaveApplicationsPageComponent,
       ),
   },
@@ -41,7 +41,7 @@ export const LEAVE_ROUTES: Routes = [
     data: { breadcrumb: 'Leave Approvals', permission: 'leave:Approve' },
     canActivate: [permissionGuard],
     loadComponent: () =>
-      import('./leave-applications/leave-pages.component').then(
+      import('./leave-approvals/leave-approvals-page.component').then(
         (m) => m.LeaveApprovalsPageComponent,
       ),
   },

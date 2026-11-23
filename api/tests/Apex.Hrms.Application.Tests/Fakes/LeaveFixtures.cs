@@ -160,12 +160,13 @@ internal static class LeaveFixtures
         host.Get<ILeaveCalendarHandler>().HandleAsync(request, default);
 
     /// <summary>Adds a holiday. The domain class has no public constructor (it is read-only here), so reflection builds it.</summary>
-    public static void AddHoliday(this TestHost host, DateOnly date, string name)
+    public static void AddHoliday(this TestHost host, DateOnly date, string name, int? companyId = null)
     {
         var holiday = (Holiday)Activator.CreateInstance(typeof(Holiday), nonPublic: true)!;
         typeof(Holiday).GetProperty(nameof(Holiday.Date))!.SetValue(holiday, date);
         typeof(Holiday).GetProperty(nameof(Holiday.Name))!.SetValue(holiday, name);
-        typeof(Holiday).GetProperty(nameof(Holiday.Type), BindingFlags.Public | BindingFlags.Instance)!.SetValue(holiday, "Public");
+        typeof(Holiday).GetProperty(nameof(Holiday.Type), BindingFlags.Public | BindingFlags.Instance)!.SetValue(holiday, companyId is null ? "Public" : "Company");
+        typeof(Holiday).GetProperty(nameof(Holiday.CompanyId))!.SetValue(holiday, companyId);
         host.Repository<Holiday>().Add(holiday);
     }
 }

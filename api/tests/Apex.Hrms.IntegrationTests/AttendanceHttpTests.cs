@@ -230,9 +230,25 @@ public sealed class AttendanceHttpTests : DatabaseTest, IDisposable
             Assert.True(summary.TryGetProperty(field, out _), field);
         }
 
-        foreach (var list in new[] { "byDepartment", "late", "absent", "trend" })
+        foreach (var list in new[] { "byDepartment", "late", "absent", "onLeave", "trend" })
         {
             Assert.Equal(JsonValueKind.Array, overview.GetProperty(list).ValueKind);
+        }
+
+        var trend = overview.GetProperty("trend").EnumerateArray().ToList();
+        Assert.Equal(14, trend.Count);
+        Assert.Equal(today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), trend[^1].GetProperty("date").GetString());
+        foreach (var field in new[] { "scheduled", "present", "late", "halfDay", "absent", "onLeave" })
+        {
+            Assert.True(trend[^1].TryGetProperty(field, out _), field);
+        }
+
+        foreach (var exception in overview.GetProperty("late").EnumerateArray().Concat(overview.GetProperty("absent").EnumerateArray()))
+        {
+            Assert.Equal("09:00", exception.GetProperty("shiftStart").GetString());
+            Assert.Equal("18:00", exception.GetProperty("shiftEnd").GetString());
+            Assert.True(exception.TryGetProperty("checkIn", out _));
+            Assert.True(exception.TryGetProperty("lateMinutes", out _));
         }
 
         var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
@@ -242,7 +258,7 @@ public sealed class AttendanceHttpTests : DatabaseTest, IDisposable
         Assert.Equal(7, schedule.GetProperty("days").GetArrayLength());
         var row = Assert.Single(schedule.GetProperty("rows").EnumerateArray());
         Assert.Equal(employeeId, row.GetProperty("employeeId").GetInt32());
-        foreach (var field in new[] { "employeeCode", "employeeName", "department", "shiftName", "shiftColor" })
+        foreach (var field in new[] { "employeeCode", "employeeName", "department", "branch", "shiftIds" })
         {
             Assert.True(row.TryGetProperty(field, out _), field);
         }
@@ -252,6 +268,34 @@ public sealed class AttendanceHttpTests : DatabaseTest, IDisposable
         Assert.All(cells, cell => Assert.Contains(cell.GetProperty("kind").GetString(), CellKinds));
         Assert.Equal("Shift", cells[0].GetProperty("kind").GetString());
         Assert.Equal("09:00–18:00", cells[0].GetProperty("label").GetString());
+    }
+
+    [IntegrationFact]
+    public async Task The_record_summary_and_list_items_have_the_shapes_of_the_frontend_models()
+    {
+        var shift = await CreateShiftAsync();
+        var (employeeId, branchId, _) = await SeedWorkerAsync(shift.GetProperty("id").GetInt32());
+        await client.PostAsJsonAsync("/api/attendance/punches", new { employeeId, kind = "CheckIn" });
+
+        var summary = await ReadAsync(await client.GetAsync(
+            $"/api/attendance-records/summary?employeeId={employeeId}&branchId={branchId}&status=Absent&lateOnly=true&minLateMinutes=500&workingDaysOnly=false"));
+        var page = await ReadAsync(await client.GetAsync($"/api/attendance-records/query?employeeId={employeeId}"));
+        var negative = await client.GetAsync("/api/attendance-records/query?minLateMinutes=-1");
+
+        Assert.Equal(1, summary.GetProperty("total").GetInt32());
+        var count = Assert.Single(summary.GetProperty("statusCounts").EnumerateArray());
+        Assert.Equal(1, count.GetProperty("count").GetInt32());
+        foreach (var field in new[] { "late", "latePeople", "early", "earlyPeople" })
+        {
+            Assert.Equal(JsonValueKind.Number, summary.GetProperty(field).ValueKind);
+        }
+
+        var item = Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal("09:00", item.GetProperty("shiftStart").GetString());
+        Assert.Equal("18:00", item.GetProperty("shiftEnd").GetString());
+        Assert.Equal(15, item.GetProperty("graceMinutes").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, negative.StatusCode);
+        Assert.True((await ReadAsync(negative)).GetProperty("errors").TryGetProperty("minLateMinutes", out _));
     }
 
     [IntegrationFact]

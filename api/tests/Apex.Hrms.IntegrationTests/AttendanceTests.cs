@@ -414,7 +414,25 @@ public sealed class AttendanceTests : DatabaseTest
         Assert.Equal(record.Id, item.Id);
         Assert.Equal(org.Department.Name, item.DepartmentName);
         Assert.Equal(shift.Name, item.ShiftName);
+        Assert.Equal(shift.StartTime, item.ShiftStart);
+        Assert.Equal(shift.EndTime, item.ShiftEnd);
+        Assert.Equal(shift.GraceMinutes, item.GraceMinutes);
         Assert.Empty(Succeeded(await Query<AttendanceListItemDto, AttendanceFilter>(
             new PageRequest<AttendanceFilter>(0, 10, null, null, new AttendanceFilter(EmployeeId: employee.Id, OvertimeOnly: true)))).Items);
+
+        // The minimum and working-day filters translate to SQL.
+        Assert.Single(Succeeded(await Query<AttendanceListItemDto, AttendanceFilter>(
+            new PageRequest<AttendanceFilter>(0, 10, null, null, new AttendanceFilter(EmployeeId: employee.Id, MinLateMinutes: record.LateMinutes, MinEarlyMinutes: 0, WorkingDaysOnly: true)))).Items);
+        Assert.Empty(Succeeded(await Query<AttendanceListItemDto, AttendanceFilter>(
+            new PageRequest<AttendanceFilter>(0, 10, null, null, new AttendanceFilter(EmployeeId: employee.Id, MinLateMinutes: record.LateMinutes + 1)))).Items);
+        Assert.Empty(Succeeded(await Query<AttendanceListItemDto, AttendanceFilter>(
+            new PageRequest<AttendanceFilter>(0, 10, null, null, new AttendanceFilter(EmployeeId: employee.Id, MinEarlyMinutes: 1)))).Items);
+
+        // The summary ignores the status filter and counts the late record and its employee.
+        var summary = Succeeded(await InScopeAsync(sp => sp.GetRequiredService<IAttendanceRecordSummaryHandler>().HandleAsync(
+            employee.EmployeeCode, new AttendanceFilter(BranchId: org.Branch.Id, Status: "Absent", WorkingDaysOnly: true), default)));
+        Assert.Equal(1, summary.Total);
+        Assert.Equal(new AttendanceStatusCountDto("Late", 1), Assert.Single(summary.StatusCounts));
+        Assert.Equal((1, 1, 0, 0), (summary.Late, summary.LatePeople, summary.Early, summary.EarlyPeople));
     }
 }

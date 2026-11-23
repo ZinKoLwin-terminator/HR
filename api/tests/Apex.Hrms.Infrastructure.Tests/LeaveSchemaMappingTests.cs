@@ -1,6 +1,7 @@
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Leave;
+using Apex.Hrms.Domain.Organization;
 using Apex.Hrms.Infrastructure.Persistence;
 using Apex.Hrms.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
@@ -101,6 +102,21 @@ public sealed class LeaveSchemaMappingTests : IDisposable
     }
 
     [Fact]
+    public void A_holiday_names_its_company_through_an_optional_key()
+    {
+        var holiday = Entity<Holiday>();
+        var companyId = holiday.FindProperty("CompanyId")!;
+
+        Assert.True(companyId.IsNullable);
+        Assert.Equal("CompanyId", companyId.GetColumnName());
+        var key = Assert.Single(holiday.GetForeignKeys());
+        Assert.Equal("FK_Holiday_Company", key.GetConstraintName());
+        Assert.Equal(typeof(Company), key.PrincipalEntityType.ClrType);
+        Assert.False(key.IsRequired);
+        Assert.Equal(DeleteBehavior.NoAction, key.DeleteBehavior);
+    }
+
+    [Fact]
     public void The_history_table_and_period_columns_of_the_temporal_application_table_are_not_mapped()
     {
         var names = Entity<LeaveApplication>().GetProperties().Select(property => property.Name).ToList();
@@ -166,6 +182,9 @@ public sealed class LeaveInfrastructureRuleTests
     [InlineData("CK_LeaveApplication_NotOwnApprover", 547, ErrorType.Conflict, null)]
     [InlineData("CK_LeaveApplication_DateOrder", 547, ErrorType.Validation, "endDate")]
     [InlineData("CK_LeaveApplication_HalfDay", 547, ErrorType.Validation, "endDate")]
+    [InlineData("CK_LeaveApplication_DatesTogether", 547, ErrorType.Validation, "endDate")]
+    [InlineData("CK_LeaveApplication_Complete", 547, ErrorType.Validation, "startDate")]
+    [InlineData("CK_LeaveApplication_HalfDayPeriod", 547, ErrorType.Validation, "halfDayPeriod")]
     [InlineData("CK_LeaveApplication_RejectionReason", 547, ErrorType.Validation, "remarks")]
     [InlineData("CK_LeaveType_Color", 547, ErrorType.Validation, "color")]
     [InlineData("CK_LeaveType_MaxCarryForwardDays", 547, ErrorType.Validation, "maxCarryForwardDays")]

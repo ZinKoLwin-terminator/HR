@@ -64,9 +64,11 @@ internal sealed class TestHost : IDisposable
         AddCounter<LeavePolicy>(services);
         AddCounter<LeaveApplication>(services);
         AddCounter<Shift>(services);
+        AddCounter<EmployeeShiftAssignment>(services);
         AddCounter<AttendanceRecord>(services);
         AddCounter<AttendanceAdjustment>(services);
         AddCounter<OvertimeRecord>(services);
+        AddCounter<Holiday>(services);
         AddCounter<JobOpening>(services);
         AddCounter<Candidate>(services);
         AddCounter<JobApplication>(services);
@@ -84,6 +86,7 @@ internal sealed class TestHost : IDisposable
             sp.GetRequiredService<IUnitOfWork>(),
             (InMemoryRepository<Payslip>)sp.GetRequiredService<IRepository<Payslip>>(),
             (InMemoryRepository<PayrollRun>)sp.GetRequiredService<IRepository<PayrollRun>>()));
+        services.AddSingleton<Apex.Hrms.Application.Payroll.Payslips.IPayslipDocumentRenderer>(PayslipRenderer);
         services.AddSingleton<IEmployeeCodeSequence>(CodeSequence);
         services.AddSingleton<ILeaveApplicationNumberSequence>(LeaveNumbers);
         services.AddSingleton<IJobOpeningCodeSequence>(JobCodes);
@@ -135,6 +138,7 @@ internal sealed class TestHost : IDisposable
 
     /// <summary>What the caller's role grants. Holds every permission (an approver) unless a test narrows it.</summary>
     public FakeCallerPermissions Permissions { get; } = new();
+    public FakePayslipRenderer PayslipRenderer { get; } = new();
 
     /// <summary>Who reports directly to the caller. Nobody until a test calls <c>Team.Set</c>.</summary>
     public Apex.Hrms.Application.Security.CallerTeam Team { get; } = new();

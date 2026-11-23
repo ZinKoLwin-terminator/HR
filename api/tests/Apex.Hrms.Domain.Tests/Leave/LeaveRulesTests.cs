@@ -440,7 +440,7 @@ public sealed class LeaveApplicationTransitionTests
     }
 
     [Fact]
-    public void Approving_records_the_approver_the_name_the_day_and_default_remarks()
+    public void Approving_without_remarks_records_the_approver_the_name_and_the_day_but_no_remarks()
     {
         var application = LeaveBuilders.Application(LeaveStatus.Submitted);
 
@@ -452,7 +452,7 @@ public sealed class LeaveApplicationTransitionTests
         Assert.Equal(2, application.ActionedByUserId);
         Assert.Equal("Manager", application.ActionedByName);
         Assert.Equal(Today, application.ActionedOn);
-        Assert.Equal("Approved.", application.ApproverRemarks);
+        Assert.Null(application.ApproverRemarks);
     }
 
     [Fact]
@@ -579,13 +579,13 @@ public sealed class LeaveApplicationTransitionTests
     }
 
     [Fact]
-    public void Cancelling_records_who_and_when_with_default_remarks_and_no_approver_employee()
+    public void Cancelling_records_who_and_when_without_filler_remarks_and_no_approver_employee()
     {
         var application = LeaveBuilders.Application(LeaveStatus.Submitted);
 
         application.Cancel(Manager, null, Today);
 
-        Assert.Equal("Cancelled.", application.ApproverRemarks);
+        Assert.Null(application.ApproverRemarks);
         Assert.Equal(Today, application.ActionedOn);
         Assert.Equal("Manager", application.ActionedByName);
         Assert.Null(application.ApproverEmployeeId);

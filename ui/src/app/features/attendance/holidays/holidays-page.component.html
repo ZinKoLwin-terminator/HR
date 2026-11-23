@@ -1,0 +1,237 @@
+<app-page-header title="Holiday calendar" [description]="description">
+  <div pageActions class="year no-print" role="group" aria-label="Year">
+    <button type="button" aria-label="Previous year" (click)="changeYear(-1)">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <span class="year__value" aria-live="polite">{{ year() }}</span>
+    <button type="button" aria-label="Next year" (click)="changeYear(1)">
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canEdit()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add holiday
+    </button>
+  }
+</app-page-header>
+
+<!-- Summary -->
+@let sum = summary();
+<div class="stats">
+  @if (sum.next; as next) {
+    <button type="button" class="stat stat--next" (click)="openDetails([next])">
+      <app-holiday-date-tile
+        class="stat__tile"
+        [date]="next.start"
+        [type]="next.type"
+        show="month"
+      />
+      <span class="stat__text">
+        <span class="stat__hint">Next holiday · {{ sum.nextIn }}</span>
+        <span class="stat__name">{{ next.name }}</span>
+        @if (next.type === 'Company') {
+          <span class="stat__hint">{{ companyOf(next) }}</span>
+        }
+        <span class="stat__hint">{{ rangeLabel(next.start, next.end) }}</span>
+      </span>
+    </button>
+  } @else {
+    <div class="stat stat--next">
+      <span class="stat__text">
+        <span class="stat__hint">Next holiday</span>
+        <span class="stat__name">None planned</span>
+      </span>
+    </div>
+  }
+  <div class="stat">
+    <span class="stat__value">{{ sum.holidays }}</span>
+    <span class="stat__label">Holidays in {{ year() }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat__value">{{ sum.daysOff }}</span>
+    <span class="stat__label stat__label--accent">Days off in total</span>
+  </div>
+  <div class="stat">
+    <span class="stat__value">{{ sum.workingDays }}</span>
+    <span class="stat__label">Fall on working days</span>
+  </div>
+</div>
+
+<!-- Search, type and view -->
+<div class="bar no-print">
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search by name"
+      aria-label="Search by name"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+  <div class="chips" role="group" aria-label="Type">
+    @for (tab of typeTabs; track tab.value) {
+      <button
+        type="button"
+        class="chip-btn"
+        [attr.data-type]="tab.value"
+        [class.is-on]="type() === tab.value"
+        [attr.aria-pressed]="type() === tab.value"
+        (click)="type.set(tab.value)"
+      >
+        {{ tab.label }}
+      </button>
+    }
+  </div>
+  @if (companyOptions().length) {
+    <label class="company">
+      <mat-icon aria-hidden="true">apartment</mat-icon>
+      <select aria-label="Company" (change)="setCompany($any($event.target).value)">
+        <option value="all" [selected]="company() === 'all'">All companies</option>
+        @for (c of companyOptions(); track c.id) {
+          <option [value]="c.id" [selected]="company() === c.id">{{ c.name }}</option>
+        }
+      </select>
+    </label>
+  }
+  <div class="views" role="group" aria-label="View">
+    <button
+      type="button"
+      [class.is-on]="view() === 'list'"
+      [attr.aria-pressed]="view() === 'list'"
+      (click)="view.set('list')"
+    >
+      List
+    </button>
+    <button
+      type="button"
+      [class.is-on]="view() === 'calendar'"
+      [attr.aria-pressed]="view() === 'calendar'"
+      (click)="view.set('calendar')"
+    >
+      Calendar
+    </button>
+  </div>
+</div>
+
+@if (holidays.isLoading() && !yearGroups().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading holidays" />
+} @else if (holidays.error()) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Holidays could not be loaded" [message]="errorText()">
+      <button mat-flat-button type="button" (click)="holidays.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (view() === 'list') {
+  <!-- List, by month -->
+  @for (m of months(); track m.month) {
+    <section class="panel month" [attr.aria-labelledby]="'m-' + m.month">
+      <h2 class="month__head" [id]="'m-' + m.month">
+        {{ m.name }}
+        <span class="month__count"
+          >{{ m.groups.length }} holiday{{ m.groups.length === 1 ? '' : 's' }}</span
+        >
+      </h2>
+      <ul class="rows">
+        @for (g of m.groups; track g.id) {
+          <li>
+            <button
+              type="button"
+              class="row"
+              [class.is-past]="isPast(g)"
+              (click)="openDetails([g])"
+            >
+              <app-holiday-date-tile [date]="g.start" [type]="g.type" />
+              <span class="row__text">
+                <span class="row__name">{{ g.name }}</span>
+                <span class="row__date">
+                  {{ rangeLabel(g.start, g.end) }}
+                  @if (g.days.length > 1) {
+                    · {{ daysLabel(g.days.length) }}
+                  }
+                  @if (g.type === 'Company') {
+                    · {{ companyOf(g) }}
+                  }
+                </span>
+              </span>
+              <span class="type" [attr.data-type]="g.type">{{ g.type }}</span>
+              <span class="row__when" [class.row__when--soon]="!isPast(g)">{{ when(g) }}</span>
+              <mat-icon class="row__go" aria-hidden="true">chevron_right</mat-icon>
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  } @empty {
+    <section class="panel">
+      <app-empty-state
+        icon="event_busy"
+        title="No holidays"
+        [message]="
+          search() || type() !== 'all' || company() !== 'all'
+            ? 'No holidays match the search.'
+            : 'No holidays are set for ' + year() + ' yet.'
+        "
+      />
+    </section>
+  }
+} @else {
+  <!-- Year calendar -->
+  <section class="panel year-cal" [attr.aria-label]="'Holidays in ' + year()">
+    @for (month of calendar(); track month.name) {
+      <div class="cal" [class.cal--current]="month.current">
+        <div class="cal__head">
+          <span class="cal__name">{{ month.name }}</span>
+          @if (month.holidayDays) {
+            <span class="cal__count">{{ daysLabel(month.holidayDays) }}</span>
+          }
+        </div>
+        <div class="cal__grid" aria-hidden="true">
+          @for (letter of weekLetters; track $index) {
+            <span class="cal__dow">{{ letter }}</span>
+          }
+        </div>
+        <div class="cal__grid">
+          @for (cell of month.cells; track $index) {
+            @if (cell === null) {
+              <span class="cal__blank" aria-hidden="true"></span>
+            } @else if (cell.holidays.length) {
+              <button
+                type="button"
+                class="cal__day cal__day--holiday"
+                [attr.data-type]="cell.holidays[0].type"
+                [class.cal__day--today]="cell.today"
+                [title]="dayTitle(cell)"
+                [attr.aria-label]="cell.day + ' ' + month.name + ': ' + dayTitle(cell)"
+                (click)="openDetails(cell.holidays, cell.date)"
+              >
+                {{ cell.day }}
+                @if (cell.holidays.length > 1) {
+                  <span class="cal__more" aria-hidden="true">{{ cell.holidays.length }}</span>
+                }
+              </button>
+            } @else {
+              <span
+                class="cal__day"
+                [class.cal__day--weekend]="cell.weekend"
+                [class.cal__day--today]="cell.today"
+                >{{ cell.day }}</span
+              >
+            }
+          }
+        </div>
+      </div>
+    }
+    <p class="legend">
+      <span class="legend__item"><span class="legend__dot" data-type="Public"></span>Public</span>
+      <span class="legend__item"><span class="legend__dot" data-type="Company"></span>Company</span>
+      <span class="legend__item"
+        ><span class="legend__dot legend__dot--weekend"></span>Weekend</span
+      >
+      <span class="legend__item"><span class="legend__dot legend__dot--today"></span>Today</span>
+    </p>
+  </section>
+}
