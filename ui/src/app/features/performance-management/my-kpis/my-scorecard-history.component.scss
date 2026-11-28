@@ -1,0 +1,223 @@
+@use '../assignments/assignment-tones' as *;
+
+// The second half of the scorecard's styles (the comment, history and narrow layouts), loaded after
+// my-scorecard.component.scss so its narrow-screen overrides still come last. Split only to keep
+// each stylesheet under the component style budget.
+
+$line: color-mix(in srgb, var(--mat-sys-outline-variant) 70%, transparent);
+
+// ---- Overall comment and history ------------------------------------------------------------
+
+.overall,
+.history {
+  margin-bottom: 16px;
+  padding: 16px 20px 20px;
+
+  h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+  }
+}
+
+.overall__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+
+  .muted {
+    font-size: 13px;
+  }
+}
+
+.overall__view {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container-low);
+  font-size: 14px;
+}
+
+.overall textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: var(--app-card-bg, var(--mat-sys-surface));
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+
+  &:focus {
+    border-color: var(--app-color-primary);
+    outline: 0;
+  }
+}
+
+.history h2 {
+  margin-bottom: 12px;
+}
+
+.history > .muted {
+  margin: 0;
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    padding: 0 0 14px 26px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 14px;
+      bottom: -2px;
+      left: 6px;
+      width: 2px;
+      background: var(--mat-sys-outline-variant);
+    }
+
+    &:last-child {
+      padding-bottom: 0;
+
+      &::before {
+        display: none;
+      }
+    }
+  }
+}
+
+.timeline__dot {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: $tone-info;
+}
+
+li[data-tone='submit'] .timeline__dot {
+  background: light-dark(#d97706, #fbbf24);
+}
+
+li[data-tone='review'] .timeline__dot {
+  background: light-dark(#3b82f6, #93c5fd);
+}
+
+li[data-tone='danger'] .timeline__dot {
+  background: light-dark(#dc2626, #f87171);
+}
+
+li[data-tone='final'] .timeline__dot {
+  background: light-dark(#16a34a, #4ade80);
+}
+
+.timeline__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.timeline__meta {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.timeline__quote {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container-low);
+  white-space: pre-line;
+}
+
+// ---- Narrower -------------------------------------------------------------------------------
+// About 1100px of page: the score column drops under the result, beside it the KPI text stays.
+
+@container scorecard (max-width: 1099px) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+    grid-template-areas:
+      'about entry'
+      'about score';
+  }
+
+  .kpi__about {
+    grid-area: about;
+  }
+
+  .kpi__entry {
+    grid-area: entry;
+  }
+
+  .kpi__score {
+    grid-area: score;
+    border-top: 1px solid $line;
+  }
+}
+
+@container scorecard (max-width: 699px) {
+  .head__text h1 {
+    font-size: 22px;
+  }
+
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > div:nth-child(3) {
+      border-left: 0;
+    }
+
+    > div:nth-child(n + 3) {
+      border-top: 1px solid $line;
+    }
+  }
+
+  .kpi__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'about'
+      'entry'
+      'score';
+  }
+
+  .kpi__entry,
+  .kpi__score {
+    border-left: 0;
+    border-top: 1px solid $line;
+  }
+
+  .kpi__about,
+  .kpi__entry,
+  .kpi__score,
+  .kpi__foot {
+    padding-inline: 14px;
+  }
+
+  .evidence {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .evidence__error {
+    text-align: start;
+  }
+}
