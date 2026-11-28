@@ -101,10 +101,23 @@ async function choose(page: Page, select: Locator, option: string | RegExp) {
 }
 
 const periodPicker = (page: Page) => page.getByRole('combobox', { name: 'Evaluation period' });
-const reportPicker = (page: Page) => page.getByRole('combobox', { name: 'Report' });
+/** Opens a report through the report tabs. */
+async function pickReport(page: Page, name: string) {
+  await page
+    .getByRole('group', { name: 'Report', exact: true })
+    .getByRole('button', { name })
+    .click();
+}
 
-/** Sets one filter of the report's filter popup. */
+/** Sets one filter: in the report's filter bar when it is there, else in the More filters popup. */
 async function filter(page: Page, name: string, option: string) {
+  const inBar = page
+    .getByRole('group', { name: 'Report filters' })
+    .getByRole('combobox', { name, exact: true });
+  if (await inBar.count()) {
+    await choose(page, inBar, option);
+    return;
+  }
   await openFilters(page);
   await choose(
     page,
@@ -256,7 +269,7 @@ test.describe('KPI reports', () => {
     await expect(page.getByRole('heading', { name: 'KPI reports', level: 1 })).toBeVisible();
 
     // Department performance: the department's scorecards of one period (the default: 2026 Q4).
-    await choose(page, reportPicker(page), 'Department performance');
+    await pickReport(page, 'Department');
     await expect(page.getByText('Choose a department')).toBeVisible();
     await choose(page, page.getByRole('combobox', { name: 'Department' }), 'Engineering');
     await expect(page.locator('dl.facts')).toContainText('2026 Q4');
@@ -267,7 +280,7 @@ test.describe('KPI reports', () => {
     await expect(rows(page).first()).toContainText('EMP014'); // by employee code
 
     // Ranking: Finalized only, standard competition ranks, no status filter.
-    await choose(page, reportPicker(page), 'Ranking');
+    await pickReport(page, 'Ranking');
     await expect(rows(page)).toHaveCount(4);
     await expect(rows(page).first().locator('td').first()).toHaveText('1');
     await expect(page.getByRole('table', { name: 'Ranking' })).not.toContainText('EMP056');
@@ -278,7 +291,7 @@ test.describe('KPI reports', () => {
     await closeFilters(page);
 
     // Target vs actual: every status; the Rejected filter leaves EMP056's four KPIs.
-    await choose(page, reportPicker(page), 'Target vs actual');
+    await pickReport(page, 'Target vs actual');
     await filter(page, 'Status', 'Rejected');
     await expect(rows(page)).toHaveCount(4);
     for (const row of await rows(page).all()) await expect(row).toContainText('EMP056');
@@ -296,7 +309,7 @@ test.describe('KPI reports', () => {
     });
     await start(page);
     await page.goto('/performance/reports');
-    await choose(page, reportPicker(page), 'Ranking');
+    await pickReport(page, 'Ranking');
     await filter(page, 'Period', '2026 Q3 (Closed)');
     await expect(rows(page)).toHaveCount(4);
 
@@ -322,7 +335,7 @@ test.describe('KPI reports', () => {
     expect(sheet.getRow(2).getCell(1).value).toBe(1);
 
     // Employee performance history of EMP046, printed (the browser's Save as PDF).
-    await choose(page, reportPicker(page), 'Employee performance history');
+    await pickReport(page, 'Employee history');
     await pickEmployeeOption(page, page.getByLabel('Employee', { exact: true }), 'EMP046');
     await expect(rows(page)).toHaveCount(2);
     await page.getByRole('button', { name: 'Print Employee performance history' }).click();
@@ -355,7 +368,7 @@ test.describe('KPI reports', () => {
 
     // The 2026 Q3 Engineering report still lists him, beside EMP014 and EMP017.
     await openPerformance(page, 'Reports');
-    await choose(page, reportPicker(page), 'Department performance');
+    await pickReport(page, 'Department');
     const department = page.getByRole('combobox', { name: 'Department' });
     await choose(page, department, 'Engineering');
     await filter(page, 'Period', '2026 Q3 (Closed)');
@@ -388,14 +401,12 @@ test.describe('KPI activity', () => {
     // KPI-19: complete EMP019's 2026 Q4 plan (60%) with one KPI, then finalize it.
     await page.goto('/performance/assignments/3');
     await expect(page.getByTestId('plan-total')).toContainText('60%');
-    await page.getByRole('button', { name: 'Add KPIs' }).click();
-    await expect(dialog.getByRole('heading', { name: 'Add KPIs to the plan' })).toBeVisible();
-    await dialogFocused(page);
-    await choose(page, dialog.getByRole('combobox', { name: 'Add a KPI' }), /^DEFECT-RATE ·/);
-    await dialog.getByLabel('Weight for DEFECT-RATE').fill('40');
-    await expect(dialog.getByTestId('weight-total')).toContainText('Total weight: 100%');
-    await dialog.getByRole('button', { name: 'Add KPIs' }).click();
-    await expect(toast('KPIs added to the scorecard of EMP019 (2026 Q4).')).toBeVisible();
+    // The DEFECT-RATE chip adds it at its default 20%; the weight cell raises it to 40%.
+    await page.getByRole('button', { name: 'Add DEFECT-RATE at 20%' }).click();
+    await expect(toast('Defect rate added at 20%.')).toBeVisible();
+    await page.getByLabel('Weight for DEFECT-RATE').fill('40');
+    await page.getByLabel('Weight for DEFECT-RATE').press('Enter');
+    await expect(page.getByTestId('plan-total')).toContainText('100%');
     await page.getByRole('button', { name: 'Finalize plan' }).click();
     await dialog.getByRole('button', { name: 'Finalize plan' }).click();
     await expect(toast('Plan finalized for EMP019.')).toBeVisible();
@@ -432,6 +443,7 @@ test.describe('KPI activity', () => {
       'Review notes saved on the scorecard of EMP046 for "2026 Q4"',
       'Scorecard of EMP006 for "2026 Q4" was reviewed',
       'KPI plan of EMP019 for "2026 Q4" finalized',
+      'KPI "DEFECT-RATE" of EMP019 for "2026 Q4" updated',
       '1 KPI(s) assigned to EMP019 for "2026 Q4"',
     ];
     for (const [i, message] of expected.entries()) {
@@ -453,7 +465,7 @@ signedOutTest.describe('KPI reports by role', () => {
   signedOutTest('KPI-41: a manager’s ranking holds his team only', async ({ page }) => {
     await start(page, MANAGER_SESSION);
     await page.goto('/performance/reports');
-    await choose(page, reportPicker(page), 'Ranking');
+    await pickReport(page, 'Ranking');
     await expect(rows(page)).toHaveCount(3); // EMP046, EMP017, EMP014 (2026 Q3)
     const table = page.getByRole('table', { name: 'Ranking' });
     await expect(table).not.toContainText('EMP006');

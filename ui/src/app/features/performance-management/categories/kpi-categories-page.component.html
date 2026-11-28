@@ -1,0 +1,160 @@
+<app-page-header
+  title="KPI categories"
+  description="Groups of KPIs, such as Productivity or Quality. Each KPI template belongs to one category."
+>
+  <button
+    pageActions
+    mat-stroked-button
+    type="button"
+    [disabled]="visible().length === 0"
+    (click)="print()"
+  >
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate) {
+    <button pageActions mat-flat-button type="button" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add category
+    </button>
+  }
+</app-page-header>
+
+<div class="print-only">
+  <app-print-header title="KPI categories" [subtitle]="printSubtitle()" />
+</div>
+
+<div class="toolbar" role="search" aria-label="Filter KPI categories">
+  <div class="status-tabs" role="group" aria-label="Status">
+    @for (tab of tabs; track tab.label) {
+      <button
+        type="button"
+        class="status-tab"
+        [class.status-tab--on]="status() === tab.value"
+        [attr.aria-pressed]="status() === tab.value"
+        (click)="status.set(tab.value)"
+      >
+        {{ tab.label }}
+        @if (loaded()) {
+          <span class="status-tab__count">{{ countFor(tab.value) }}</span>
+        }
+      </button>
+    }
+  </div>
+  @if (summary()) {
+    <span class="summary">{{ summary() }}</span>
+  }
+  <app-search-field
+    class="search"
+    label="Search by code or name"
+    placeholder="Search code or name"
+    [value]="search()"
+    (searchChange)="search.set($event)"
+  />
+</div>
+
+@if (data.error() && !loaded()) {
+  <app-empty-state icon="error" title="KPI categories could not be loaded" [message]="errorText()">
+    <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  <section class="card" aria-label="KPI categories">
+    @if (data.isLoading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading KPI categories" />
+    }
+    @if (loaded() && !kpisKnown()) {
+      <p class="notice" role="status">
+        <mat-icon aria-hidden="true">info</mat-icon>
+        The KPI templates could not be loaded, so the KPI counts are not shown.
+      </p>
+    }
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="cdk-visually-hidden">
+          KPI categories
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Category</th>
+            <th scope="col" class="col-description">Description</th>
+            <th scope="col" class="col-num">KPIs</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-action"><span class="cdk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of visible(); track row.category.id) {
+            @let c = row.category;
+            <tr
+              class="row"
+              [class.row--inactive]="c.status !== 'Active'"
+              tabindex="0"
+              [attr.aria-label]="c.name + ', view details'"
+              (click)="openDetails(row)"
+              (keydown.enter)="openDetails(row)"
+              (keydown.space)="$event.preventDefault(); openDetails(row)"
+            >
+              <td>
+                <div class="category">
+                  <app-kpi-category-icon class="category__icon" [name]="c.name" [code]="c.code" />
+                  <div class="category__text">
+                    <span class="category__name">{{ c.name }}</span>
+                    <span class="category__code">{{ c.code }}</span>
+                  </div>
+                </div>
+              </td>
+              <td class="col-description">
+                <span class="description">{{ c.description || '—' }}</span>
+              </td>
+              <td class="col-num">
+                @if (kpisKnown()) {
+                  <span class="kpi-count">{{ row.kpis.length }}</span>
+                  @if (row.kpis.length > row.activeKpis) {
+                    <span class="kpi-count__note">{{ row.activeKpis }} active</span>
+                  }
+                } @else {
+                  <span class="kpi-count__note">–</span>
+                }
+              </td>
+              <td><app-status-badge [status]="c.status" /></td>
+              <td class="col-action">
+                @if (canEdit) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Edit"
+                    [attr.aria-label]="'Edit ' + c.name"
+                    (click)="$event.stopPropagation(); openForm(row)"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            @if (loaded()) {
+              <tr>
+                <td colspan="5" class="empty">
+                  @if (rows().length === 0) {
+                    No KPI categories yet.
+                  } @else {
+                    No categories match the search or status.
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (loaded()) {
+      <p class="footer" aria-live="polite">
+        @if (visible().length === rows().length) {
+          {{ rows().length }} categor{{ rows().length === 1 ? 'y' : 'ies' }}
+        } @else {
+          {{ visible().length }} of {{ rows().length }} categories
+        }
+      </p>
+    }
+  </section>
+}

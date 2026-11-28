@@ -1,47 +1,241 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { catchError, forkJoin, map, of } from 'rxjs';
-import { KpiCategory, KpiTemplate } from '../../../core/models/kpi.models';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { catchError, filter, forkJoin, map, of } from 'rxjs';
+import { KpiCategory, KpiScoringMethod, KpiTemplate } from '../../../core/models/kpi.models';
+import { DepartmentRef } from '../../../core/models/organization.models';
 import {
   KpiCategoryDataService,
   KpiTemplateDataService,
 } from '../../../core/services/data/kpi-data.services';
-import { CrudPageComponent } from '../../../shared/components/crud/crud-page.component';
-import { CrudPageConfig } from '../../../shared/components/crud/crud.models';
-import { OrganizationLookupService } from '../../organization/organization-lookups';
-import { buildKpiTemplatesConfig } from './kpi-templates.config';
+import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
+import {
+  UiNotificationService,
+  errorMessage,
+} from '../../../core/services/ui-notification.service';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
+import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { OrganizationLookupService } from '../../organization/organization-lookups';
+import { categoryTone } from '../categories/kpi-category-view';
+import {
+  KpiTemplateDetailsData,
+  KpiTemplateDetailsDialogComponent,
+  KpiTemplateDetailsResult,
+} from './kpi-template-details-dialog.component';
+import {
+  KpiTemplateFormData,
+  KpiTemplateFormDialogComponent,
+  KpiTemplateFormResult,
+} from './kpi-template-form-dialog.component';
+import {
+  METHOD_CHOICES,
+  matchesTemplateSearch,
+  num,
+  scoringSummary,
+  targetText,
+} from './kpi-template-view';
 
+/** A template with what the list shows of it. */
+interface TemplateRow {
+  template: KpiTemplate;
+  categoryName: string;
+  categoryTone: string;
+  departmentName: string;
+  scoring: ReturnType<typeof scoringSummary>;
+  target: string;
+}
+
+/**
+ * KPI templates (`kpi-setup`): reusable KPI definitions. A scorecard copies one when it is
+ * assigned, so later edits never change a running plan. Templates are few, so the page reads
+ * them all and filters in the browser.
+ */
 @Component({
   selector: 'app-kpi-templates-page',
-  imports: [CrudPageComponent, MatProgressBarModule],
-  template: `
-    @if (config(); as cfg) {
-      <app-crud-page [config]="cfg" (changed)="lookups.reload()" />
-    } @else {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading KPI templates" />
-    }
-  `,
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
+    EmptyStateComponent,
+    PageHeaderComponent,
+    PrintHeaderComponent,
+    SearchFieldComponent,
+    StatusBadgeComponent,
+  ],
+  templateUrl: './kpi-templates-page.component.html',
+  styleUrl: './kpi-templates-page.component.scss',
 })
 export class KpiTemplatesPageComponent {
-  private readonly templates = inject(KpiTemplateDataService);
+  private readonly templatesApi = inject(KpiTemplateDataService);
   private readonly categoriesApi = inject(KpiCategoryDataService);
-  private readonly lookupService = inject(OrganizationLookupService);
-  /**
-   * Names for the dropdowns: departments from the organization lookup (no organization:View
-   * needed). Each part falls back to an empty list, so the list below always renders.
-   */
-  protected readonly lookups = rxResource({
+  private readonly lookups = inject(OrganizationLookupService);
+  private readonly permissions = inject(PermissionService);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(UiNotificationService);
+  private readonly printer = inject(PrintService);
+
+  protected readonly canCreate = this.permissions.can('kpi-setup:Create');
+  protected readonly canEdit = this.permissions.can('kpi-setup:Edit');
+  protected readonly canDelete = this.permissions.can('kpi-setup:Delete');
+
+  protected readonly data = rxResource({
     stream: () =>
       forkJoin({
+        templates: this.templatesApi.getAll(),
+        // Without the names the list still works: they show as "#id".
         categories: this.categoriesApi.getAll().pipe(catchError(() => of([] as KpiCategory[]))),
-        departments: this.lookupService.organization().pipe(map((o) => o.departments)),
+        departments: this.lookups.organization().pipe(
+          map((o) => o.departments),
+          catchError(() => of([] as DepartmentRef[])),
+        ),
       }),
   });
 
-  protected readonly config = computed<CrudPageConfig<KpiTemplate> | null>(() => {
-    const l = safeValue(this.lookups);
-    return l ? buildKpiTemplatesConfig({ service: this.templates, ...l }) : null;
+  protected readonly loaded = computed(() => safeValue(this.data) ?? null);
+  protected readonly errorText = computed(() =>
+    this.data.error() ? errorMessage(this.data.error()) : '',
+  );
+
+  protected readonly rows = computed<TemplateRow[]>(() => {
+    const l = this.loaded();
+    if (!l) return [];
+    const categories = new Map(l.categories.map((c) => [c.id, c]));
+    const departments = new Map(l.departments.map((d) => [d.id, d.name]));
+    return [...l.templates]
+      .sort(
+        (a, b) =>
+          Number(b.status === 'Active') - Number(a.status === 'Active') ||
+          a.name.localeCompare(b.name),
+      )
+      .map((template) => {
+        const category = categories.get(template.categoryId);
+        return {
+          template,
+          categoryName: category?.name ?? `#${template.categoryId}`,
+          categoryTone: categoryTone(category?.code ?? String(template.categoryId)),
+          departmentName:
+            template.departmentId === null
+              ? 'All departments'
+              : (departments.get(template.departmentId) ?? `#${template.departmentId}`),
+          scoring: scoringSummary(template),
+          target: targetText(template),
+        };
+      });
   });
+
+  protected readonly methods = METHOD_CHOICES;
+  protected readonly method = signal<KpiScoringMethod | null>(null);
+  protected readonly categoryId = signal<number | null>(null);
+  protected readonly search = signal('');
+  protected readonly num = num;
+
+  /** Categories that have templates, by name, for the filter. */
+  protected readonly categoryOptions = computed(() => {
+    const used = new Set(this.rows().map((r) => r.template.categoryId));
+    return (this.loaded()?.categories ?? [])
+      .filter((c) => used.has(c.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  /** Rows matching the search and category, before the method chip (for the chip counts). */
+  private readonly narrowed = computed(() => {
+    const category = this.categoryId();
+    return this.rows().filter(
+      (r) =>
+        matchesTemplateSearch(r.template, this.search()) &&
+        (category === null || r.template.categoryId === category),
+    );
+  });
+  protected readonly visible = computed(() => {
+    const method = this.method();
+    return method
+      ? this.narrowed().filter((r) => r.template.scoringMethod === method)
+      : this.narrowed();
+  });
+
+  protected countFor(method: KpiScoringMethod | null): number {
+    const rows = this.narrowed();
+    return method ? rows.filter((r) => r.template.scoringMethod === method).length : rows.length;
+  }
+
+  protected print(): void {
+    this.printer.print();
+  }
+
+  protected printSubtitle(): string {
+    const parts: string[] = [];
+    const method = this.methods.find((m) => m.value === this.method());
+    if (method) parts.push(`Scoring: ${method.label}`);
+    const category = this.categoryOptions().find((c) => c.id === this.categoryId());
+    if (category) parts.push(`Category: ${category.name}`);
+    if (this.search().trim()) parts.push(`Search: "${this.search().trim()}"`);
+    return parts.join(' · ');
+  }
+
+  protected openDetails(row: TemplateRow): void {
+    const data: KpiTemplateDetailsData = {
+      template: row.template,
+      categoryName: row.categoryName,
+      departmentName: row.departmentName,
+      canEdit: this.canEdit,
+    };
+    this.dialog
+      .open<KpiTemplateDetailsDialogComponent, KpiTemplateDetailsData, KpiTemplateDetailsResult>(
+        KpiTemplateDetailsDialogComponent,
+        { data, width: '980px', maxWidth: '96vw', autoFocus: 'dialog' },
+      )
+      .afterClosed()
+      .subscribe((result) => {
+        if (result === 'edit') this.openForm(row.template);
+      });
+  }
+
+  protected openForm(template?: KpiTemplate): void {
+    const l = this.loaded();
+    const data: KpiTemplateFormData = {
+      template: template ?? null,
+      others: (l?.templates ?? []).filter((t) => t.id !== template?.id),
+      categories: l?.categories ?? [],
+      departments: l?.departments ?? [],
+      canDelete: this.canDelete,
+    };
+    this.dialog
+      .open<KpiTemplateFormDialogComponent, KpiTemplateFormData, KpiTemplateFormResult>(
+        KpiTemplateFormDialogComponent,
+        {
+          data,
+          width: '1160px',
+          maxWidth: '96vw',
+          disableClose: true,
+          autoFocus: 'first-tabbable',
+        },
+      )
+      .afterClosed()
+      .pipe(filter((result): result is KpiTemplateFormResult => !!result))
+      .subscribe((result) => {
+        if (result.action === 'deleted') {
+          this.toast.success(`Template "${result.name}" deleted.`);
+        } else {
+          const t = result.template;
+          this.toast.success(
+            `Template "${t.code} ${t.name}" ${template ? 'updated' : 'created'} successfully.`,
+          );
+        }
+        this.data.reload();
+      });
+  }
 }

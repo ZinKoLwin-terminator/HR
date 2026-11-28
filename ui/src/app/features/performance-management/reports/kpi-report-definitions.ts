@@ -159,9 +159,11 @@ const EMPLOYEE_COLUMNS = sortable(
 
 const DEPARTMENT_COLUMNS = sortable(
   [
-    { key: 'employeeCode', header: 'Code', nowrap: true },
-    { key: 'employeeName', header: 'Employee' },
-    { key: 'periodName', header: 'Period', nowrap: true, hideBelow: 'md' },
+    {
+      key: 'employeeName',
+      header: 'Employee',
+      subtitle: (r) => `${str(r, 'employeeCode')} · ${str(r, 'periodName')}`,
+    },
     { key: 'status', header: 'Status', type: 'status' },
     {
       key: 'overallScore',
@@ -176,10 +178,12 @@ const DEPARTMENT_COLUMNS = sortable(
 
 const RANKING_COLUMNS: TableColumn<KpiReportRow>[] = [
   { key: 'rank', header: 'Rank', type: 'number', align: 'end', width: '64px' },
-  { key: 'employeeCode', header: 'Code', nowrap: true },
-  { key: 'employeeName', header: 'Employee' },
+  {
+    key: 'employeeName',
+    header: 'Employee',
+    subtitle: (r) => `${str(r, 'employeeCode')} · ${str(r, 'periodName')}`,
+  },
   { key: 'departmentName', header: 'Department', hideBelow: 'sm' },
-  { key: 'periodName', header: 'Period', nowrap: true, hideBelow: 'md' },
   {
     key: 'overallScore',
     header: 'Score',
@@ -191,7 +195,7 @@ const RANKING_COLUMNS: TableColumn<KpiReportRow>[] = [
 
 const ACHIEVEMENT_COLUMNS = sortable(
   [
-    { key: 'kpiCode', header: 'KPI code', nowrap: true },
+    { key: 'kpiCode', header: 'KPI code', type: 'code', nowrap: true },
     { key: 'kpiName', header: 'KPI', hideBelow: 'sm' },
     { key: 'categoryName', header: 'Category', hideBelow: 'md' },
     { key: 'assigned', header: 'Assigned', type: 'number', align: 'end' },
@@ -203,18 +207,12 @@ const ACHIEVEMENT_COLUMNS = sortable(
       value: (r) => fixed2(num(r, 'averageAchievementPct')),
     },
     {
-      key: 'minAchievementPct',
-      header: 'Min %',
-      align: 'end',
-      hideBelow: 'lg',
-      value: (r) => fixed2(num(r, 'minAchievementPct')),
-    },
-    {
-      key: 'maxAchievementPct',
-      header: 'Max %',
-      align: 'end',
-      hideBelow: 'lg',
-      value: (r) => fixed2(num(r, 'maxAchievementPct')),
+      key: 'range',
+      header: 'Min – avg – max',
+      hideBelow: 'md',
+      width: '220px',
+      value: (r) =>
+        `${fixed2(num(r, 'minAchievementPct'))} – ${fixed2(num(r, 'averageAchievementPct'))} – ${fixed2(num(r, 'maxAchievementPct'))}`,
     },
   ],
   KPI_REPORT_SORT_KEYS.kpiAchievement,
@@ -222,10 +220,12 @@ const ACHIEVEMENT_COLUMNS = sortable(
 
 const TARGET_COLUMNS = sortable(
   [
-    { key: 'employeeCode', header: 'Code', nowrap: true },
-    { key: 'employeeName', header: 'Employee', hideBelow: 'md' },
-    { key: 'periodName', header: 'Period', nowrap: true, hideBelow: 'md' },
-    { key: 'kpiCode', header: 'KPI', nowrap: true },
+    {
+      key: 'employeeName',
+      header: 'Employee',
+      subtitle: (r) => `${str(r, 'employeeCode')} · ${str(r, 'periodName')}`,
+    },
+    { key: 'kpiCode', header: 'KPI', type: 'code', nowrap: true },
     { key: 'status', header: 'Status', type: 'status', hideBelow: 'sm' },
     {
       key: 'target',
@@ -241,13 +241,13 @@ const TARGET_COLUMNS = sortable(
     },
     {
       key: 'achievementPct',
-      header: 'Achievement %',
-      align: 'end',
+      header: 'Achievement',
+      width: '200px',
       value: (r) => fixed2(num(r, 'achievementPct')),
     },
     {
       key: 'weight',
-      header: 'Weight %',
+      header: 'Weight',
       align: 'end',
       hideBelow: 'lg',
       value: (r) => fixed2(num(r, 'weight')),

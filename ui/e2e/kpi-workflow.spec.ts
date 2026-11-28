@@ -99,9 +99,15 @@ async function openReview(page: Page, code: string, period: string) {
   await expect(page).toHaveURL(/\/performance\/reviews\/\d+$/);
 }
 
-async function setToggle(page: Page, code: string, label: 'Yes' | 'No') {
-  await kpi(page, code).locator('mat-button-toggle', { hasText: label }).locator('button').click();
+/** Picks a result button of a KPI: Done / Not done, or a point of a rating. */
+async function setToggle(page: Page, code: string, label: string) {
+  await kpi(page, code)
+    .locator('mat-button-toggle', { hasText: new RegExp(`^\\s*${label}\\s*$`) })
+    .locator('button')
+    .click();
 }
+
+const submitButton = (page: Page) => page.getByRole('button', { name: 'Submit for review' });
 
 signedOutTest.describe('KPI employee results and evidence', () => {
   signedOutTest.skip(({ isMobile }) => isMobile, 'Write flows run on desktop');
@@ -140,26 +146,28 @@ signedOutTest.describe('KPI employee results and evidence', () => {
       await expect(page.getByRole('heading', { name: 'My scorecard · 2026 Q4' })).toBeVisible();
       await expect(status(page)).toContainText('Draft');
 
-      // KPI-24: each input fits its KPI. A rating above the scale is refused on its KPI; a
-      // yes-or-no KPI only offers Yes and No.
+      // KPI-24: each input fits its KPI. A rating offers one button per point of its scale (so
+      // nothing above it can be entered); a yes-or-no KPI only offers Done and Not done.
       await expect(kpi(page, 'TRAINING-DONE').getByRole('spinbutton')).toHaveCount(0);
       await expect(kpi(page, 'TRAINING-DONE').locator('mat-button-toggle')).toHaveText([
-        'Yes',
-        'No',
+        'Done',
+        'Not done',
       ]);
-      await page.getByLabel('Actual for CUSTOMER-RATING').fill('6');
-      await page.getByRole('button', { name: 'Save draft' }).click();
-      await expect(kpi(page, 'CUSTOMER-RATING')).toContainText('Must be at most 5.');
-      await expect(page.getByTestId('form-error')).toContainText(
-        'Please correct the highlighted fields.',
-      );
-      await page.getByLabel('Actual for CUSTOMER-RATING').fill('');
+      await expect(kpi(page, 'CUSTOMER-RATING').getByRole('spinbutton')).toHaveCount(0);
+      await expect(kpi(page, 'CUSTOMER-RATING').locator('mat-button-toggle')).toHaveText([
+        '0',
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+      ]);
 
-      // KPI-21: a draft; the achievement shown is the server's.
+      // KPI-21: a draft. While typing the achievement is a labelled preview; once saved it is
+      // the server's.
       await page.getByLabel('Actual for OUTPUT-TASKS').fill('85');
-      await expect(kpi(page, 'OUTPUT-TASKS').getByTestId('preview')).toContainText(
-        'Preview: about 85.00%',
-      );
+      await expect(kpi(page, 'OUTPUT-TASKS').getByTestId('preview')).toContainText('85.00%');
+      await expect(page.getByTestId('overall-score')).toContainText('34.00');
       await page.getByLabel('Comment on OUTPUT-TASKS').fill('Fictional comment');
       await page.getByRole('button', { name: 'Save draft' }).click();
       await expect(toast(page, 'Draft saved. Nothing is submitted yet.')).toBeVisible();
@@ -167,15 +175,12 @@ signedOutTest.describe('KPI employee results and evidence', () => {
       await expect(kpi(page, 'OUTPUT-TASKS').getByTestId('item-weighted')).toHaveText('34.00');
       await expect(status(page)).toContainText('Draft');
 
-      // KPI-22: submit with missing results is refused on the missing KPIs; still Draft.
-      await page.getByRole('button', { name: 'Submit', exact: true }).click();
-      await expect(dialog(page)).toContainText('You cannot change results after submitting');
-      await dialog(page).getByRole('button', { name: 'Submit' }).click();
-      await expect(page.getByTestId('form-error')).toContainText(
-        'Check: CUSTOMER-RATING, RESPONSE-HOURS, TRAINING-DONE.',
-      );
-      await expect(kpi(page, 'RESPONSE-HOURS')).toContainText('The actual result is missing.');
-      await expect(kpi(page, 'OUTPUT-TASKS')).not.toContainText('The actual result is missing.');
+      // KPI-22: with results missing, Submit for review waits and the missing KPIs say so (the
+      // server refuses such a submit too: see the unit tests); still Draft.
+      await expect(submitButton(page)).toBeDisabled();
+      await expect(page.locator('#scorecard-banner')).toContainText('3 left.');
+      await expect(kpi(page, 'RESPONSE-HOURS')).toContainText('Required before you submit');
+      await expect(kpi(page, 'OUTPUT-TASKS')).not.toContainText('Required before you submit');
       await expect(status(page)).toContainText('Draft');
 
       // KPI-25: a fictional 200 KB PDF on OUTPUT-TASKS, listed and downloadable.
@@ -188,7 +193,7 @@ signedOutTest.describe('KPI employee results and evidence', () => {
       });
       await expect(evidence).toContainText('fictional-sales.pdf');
       await expect(evidence).toContainText('200 KB');
-      await expect(evidence).toContainText('(1 of 5)');
+      await expect(evidence).toContainText('Evidence 1/5');
       const download = page.waitForEvent('download');
       await evidence.getByRole('button', { name: 'Download fictional-sales.pdf' }).click();
       expect((await download).suggestedFilename()).toBe('fictional-sales.pdf');
@@ -205,19 +210,22 @@ signedOutTest.describe('KPI employee results and evidence', () => {
       );
       await input.setInputFiles(pdf('too-big.pdf', 10 * 1024 * 1024 + 1));
       await expect(evidence.getByRole('alert')).toContainText('The file is larger than 10 MB.');
-      await expect(evidence).toContainText('(1 of 5)');
+      await expect(evidence).toContainText('Evidence 1/5');
 
       // Remove asks first; the file goes away.
       await evidence.getByRole('button', { name: 'Remove fictional-sales.pdf' }).click();
       await alertDialog(page).getByRole('button', { name: 'Remove' }).click();
       await expect(toast(page, 'fictional-sales.pdf removed.')).toBeVisible();
-      await expect(evidence).toContainText('No evidence attached.');
+      await expect(evidence).toContainText('Evidence 0/5');
 
       // KPI-23: complete the results and submit (unsaved changes are saved first).
-      await page.getByLabel('Actual for CUSTOMER-RATING').fill('4');
+      await setToggle(page, 'CUSTOMER-RATING', '4');
       await page.getByLabel('Actual for RESPONSE-HOURS').fill('3');
-      await setToggle(page, 'TRAINING-DONE', 'Yes');
-      await page.getByRole('button', { name: 'Submit', exact: true }).click();
+      await setToggle(page, 'TRAINING-DONE', 'Done');
+      await expect(page.locator('#scorecard-banner')).toContainText('Ready to submit.');
+      await submitButton(page).click();
+      await expect(dialog(page)).toContainText('4 of 4 results and 0 evidence files');
+      await expect(dialog(page)).toContainText('You cannot change results after submitting');
       await expect(dialog(page)).toContainText('Your unsaved changes are saved first.');
       await dialog(page).getByRole('button', { name: 'Submit' }).click();
       // 34.00 + 20.00 (rating 4 of 5, weight 25) + 20.00 (in range, weight 20) + 15.00 = 89.00.
@@ -229,7 +237,9 @@ signedOutTest.describe('KPI employee results and evidence', () => {
       await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
       await expect(page.getByLabel('Actual for OUTPUT-TASKS')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Add evidence/ })).toHaveCount(0);
-      await expect(page.getByRole('list', { name: 'Review history' })).toContainText('Submit');
+      await expect(page.getByRole('list', { name: 'Review history' })).toContainText(
+        'Results submitted',
+      );
 
       // An Employee-role user has no Reviews: the route says so.
       await page.goto('/performance/reviews');
@@ -303,7 +313,7 @@ test.describe('KPI review and approval', () => {
       page.getByRole('heading', { name: /Returned for revision by Thura Aung/ }),
     ).toBeVisible();
     await page.getByLabel('Actual for ATTENDANCE-RATE').fill('99');
-    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+    await submitButton(page).click();
     await dialog(page).getByRole('button', { name: 'Submit' }).click();
     await expect(toast(page, /Scorecard resubmitted\. Overall score/)).toBeVisible();
     await expect(status(page)).toContainText('Resubmitted');
@@ -348,7 +358,7 @@ test.describe('KPI review and approval', () => {
     // A period of our own that asks for an HR final review, with a plan for Su Myat Noe. Nobody
     // plans their own scorecard, so Ye Yint Naing (HR Officer) plans hers.
     await page.goto('/performance/periods');
-    await page.getByRole('button', { name: 'Add evaluation period' }).click();
+    await page.getByRole('button', { name: 'Add period' }).click();
     await dialogFocused(page);
     const form = dialog(page);
     await chooseIn(form, page, 'Company', 'APEX Technologies');
@@ -359,24 +369,35 @@ test.describe('KPI review and approval', () => {
     await expect(form.getByLabel('Requires HR final review')).toBeChecked();
     await form.getByRole('button', { name: 'Create evaluation period' }).click();
     await expect(toast(page, 'Evaluation period "2027 Q1" created successfully.')).toBeVisible();
-    await rows(page)
-      .filter({ hasText: '2027 Q1' })
-      .getByRole('button', { name: /^Actions for/ })
+    // Activate it from its details (the row opens them), then confirm.
+    await page.locator('tr.row').filter({ hasText: '2027 Q1' }).click();
+    await dialogFocused(page);
+    await dialog(page).getByRole('button', { name: 'Activate period' }).click();
+    await page
+      .getByRole('dialog')
+      .filter({ hasText: 'becomes Active' })
+      .getByRole('button', { name: 'Activate' })
       .click();
-    await page.getByRole('menuitem', { name: 'Activate', exact: true }).click();
-    await dialog(page).getByRole('button', { name: 'Activate' }).click();
     await expect(toast(page, 'Period "2027 Q1" activated.')).toBeVisible();
 
     await signInAs(page, YE_YINT);
     await openPerformance(page, 'Assignments');
     await page.getByRole('button', { name: 'Assign KPIs' }).click();
     await dialogFocused(page);
-    await chooseIn(dialog(page), page, 'Evaluation period', '2027 Q1 (Active)');
+    await dialog(page)
+      .getByRole('button', { name: /^2027 Q1/ })
+      .click();
     await pickEmployeeOption(page, dialog(page).getByLabel('Employee', { exact: true }), 'EMP002');
     for (const code of ['ATTENDANCE-RATE', 'TRAINING-DONE']) {
-      await chooseIn(dialog(page), page, 'Add a KPI', new RegExp(`^${code} ·`));
+      await dialog(page)
+        .getByRole('button', { name: new RegExp(`^Add ${code} ·`) })
+        .click();
       await dialog(page).getByLabel(`Weight for ${code}`).fill('50');
     }
+    // The plan is finalized on its own page, where the reviewer is named.
+    await dialog(page)
+      .getByRole('checkbox', { name: /Finalize the plans now/ })
+      .uncheck();
     await dialog(page).getByRole('button', { name: 'Assign KPIs' }).click();
     await expect(toast(page, 'Scorecard created for EMP002 (2027 Q1) with 2 KPIs.')).toBeVisible();
     await page.getByRole('searchbox', { name: /Search by employee code or name/ }).fill('EMP002');
@@ -393,8 +414,8 @@ test.describe('KPI review and approval', () => {
     await openPerformance(page, 'My KPIs');
     await page.getByRole('link', { name: 'Open my scorecard for 2027 Q1' }).click();
     await page.getByLabel('Actual for ATTENDANCE-RATE').fill('96');
-    await setToggle(page, 'TRAINING-DONE', 'Yes');
-    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+    await setToggle(page, 'TRAINING-DONE', 'Done');
+    await submitButton(page).click();
     await dialog(page).getByRole('button', { name: 'Submit' }).click();
     await expect(toast(page, /Scorecard submitted\./)).toBeVisible();
 

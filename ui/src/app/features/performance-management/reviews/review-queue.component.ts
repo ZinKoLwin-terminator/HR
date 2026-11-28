@@ -1,22 +1,25 @@
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatPaginatorModule } from '@angular/material/paginator';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { PagedResult, PageRequest } from '../../../core/models/common.models';
-import { Scorecard, ScorecardFilter } from '../../../core/models/kpi.models';
+import { RatingBand, Scorecard, ScorecardFilter } from '../../../core/models/kpi.models';
 import {
   EvaluationPeriodDataService,
+  RatingBandDataService,
   ScorecardDataService,
 } from '../../../core/services/data/kpi-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { FilterConfig } from '../../../shared/components/crud/crud.models';
-import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
-import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
-import { TableColumn } from '../../../shared/components/data-table/data-table.models';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import {
@@ -25,38 +28,42 @@ import {
 } from '../../../shared/components/filter-popup/filter-popup.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
+import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService, options } from '../../organization/organization-lookups';
+import { labelTone, longDate, statusMeta } from '../assignments/assignment-view';
+import { todayIso } from '../my-kpis/my-kpis-view';
+import { toneColor, toneInk } from '../rating-bands/rating-band-view';
 import { textOptions } from '../shared/kpi-options';
 import { LateChipComponent } from '../shared/late-chip.component';
 import { rowIsLate } from '../shared/period-due-dates';
-import { REVIEW_QUEUE_STATUSES, overallText, stageLabel } from '../shared/scorecard-rules';
-import { safeValue } from '../../../shared/utilities/resource-value';
+import { ScoreScaleComponent } from '../shared/score-scale.component';
+import { REVIEW_QUEUE_STATUSES } from '../shared/scorecard-rules';
+import { queueSummary, waitText } from './review-view';
 
-/** The queue's columns. The server's order (oldest submission first) is kept: nothing sorts here. */
-export const REVIEW_QUEUE_COLUMNS: TableColumn<Scorecard>[] = [
-  { key: 'employeeCode', header: 'Code', nowrap: true },
-  { key: 'employeeName', header: 'Employee' },
-  { key: 'periodName', header: 'Period', nowrap: true, hideBelow: 'sm' },
-  { key: 'status', header: 'Status', type: 'status' },
-  { key: 'submittedOn', header: 'Submitted', nowrap: true, hideBelow: 'sm' },
-  { key: 'overallScore', header: 'Score', value: overallText, hideBelow: 'md' },
-  { key: 'stage', header: 'Stage', value: (s) => stageLabel(s.status), hideBelow: 'md' },
-];
+export type ReviewTab = 'waiting' | 'reviewed';
+
+/** The table's column headers, in order (the action column has no visible header). */
+export const REVIEW_QUEUE_HEADERS = ['Employee', 'Period', 'Status', 'Submitted', 'Score so far'];
+
+/** The row button: Continue a review already started, Review one that waits, View a decided one. */
+export function reviewRowAction(tab: ReviewTab, row: Pick<Scorecard, 'status'>): string {
+  if (tab === 'reviewed') return 'View';
+  return row.status === 'Under Review' ? 'Continue' : 'Review';
+}
 
 /**
- * Scorecards waiting for the signed-in reviewer: the manager stage for the scorecards that name
- * them reviewer (HR sees every one), and, for HR, the Approved ones waiting for the final review
- * (except those they approved themselves). Never the viewer's own. Oldest submission first, as
- * the server returns them; filter by period, department and status, search by employee.
+ * The reviewer's list, in two tabs. "Waiting for me": the scorecards waiting for the signed-in
+ * reviewer (the manager stage of those naming them reviewer, HR sees every one; for HR also the
+ * Approved ones waiting for the final review, except those they approved), oldest submission
+ * first as the server answers. "Reviewed": the ones they decided on, latest decision first. Never
+ * the viewer's own. Search by employee; filter by period and department (and status while waiting).
  */
 @Component({
   selector: 'app-review-queue',
   imports: [
-    AppDatePipe,
-    CellTemplateDirective,
-    DataTableComponent,
+    AvatarComponent,
+    DecimalPipe,
     EmptyStateComponent,
     ErrorBannerComponent,
     FilterFieldComponent,
@@ -64,147 +71,99 @@ export const REVIEW_QUEUE_COLUMNS: TableColumn<Scorecard>[] = [
     LateChipComponent,
     MatButtonModule,
     MatFormFieldModule,
+    MatPaginatorModule,
+    MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
     RouterLink,
+    ScoreScaleComponent,
     SearchFieldComponent,
   ],
-  template: `
-    <app-page-header
-      title="KPI reviews"
-      description="Scorecards waiting for your review, oldest submission first. Open one to rate it and approve, return or reject it."
-    >
-      <ng-container pageSearch>
-        <app-search-field
-          label="Search by employee code or name"
-          [value]="query.search()"
-          (searchChange)="query.setSearch($event)"
-        />
-        <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
-          @for (f of filters(); track f.key) {
-            <app-filter-field [label]="f.label">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-select
-                  placeholder="All"
-                  [attr.aria-label]="f.label"
-                  [value]="filterValue(f.key)"
-                  (selectionChange)="setFilter(f.key, $event.value)"
-                >
-                  <mat-option [value]="null">All</mat-option>
-                  @for (option of f.options; track option.value) {
-                    <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            </app-filter-field>
-          }
-        </app-filter-popup>
-      </ng-container>
-    </app-page-header>
-
-    @if (page.error() && !result()) {
-      <app-empty-state
-        icon="error"
-        title="The review queue could not be loaded"
-        [message]="errorText()"
-      >
-        <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-      </app-empty-state>
-    } @else {
-      @if (page.error()) {
-        <app-error-banner [message]="errorText()" (retry)="page.reload()" />
-      }
-      <app-data-table
-        caption="Scorecards waiting for review"
-        [columns]="columns"
-        [rows]="result()?.items ?? []"
-        [total]="result()?.total ?? 0"
-        [pageIndex]="query.pageIndex()"
-        [pageSize]="query.pageSize()"
-        [pageSizeOptions]="pageSizeOptions"
-        [loading]="page.isLoading()"
-        [rowLabel]="rowLabel"
-        [clickableRows]="true"
-        emptyIcon="task_alt"
-        emptyTitle="Nothing to review"
-        emptyMessage="No scorecard is waiting for you. Adjust the filters to look again."
-        (pageChange)="query.onPage($event)"
-        (rowClick)="open($event)"
-      >
-        <ng-template appCellTemplate="employeeCode" let-row>
-          <a
-            class="row-link"
-            [routerLink]="['/performance/reviews', row.id]"
-            [attr.aria-label]="
-              'Review the scorecard of ' + row.employeeCode + ' for ' + row.periodName
-            "
-            >{{ row.employeeCode }}</a
-          >
-        </ng-template>
-        <ng-template appCellTemplate="submittedOn" let-row>
-          <span class="submitted">
-            {{ row.submittedOn ? (row.submittedOn | appDate) : '—' }}
-            @if (isLate(row)) {
-              <app-late-chip />
-            }
-          </span>
-        </ng-template>
-      </app-data-table>
-    }
-  `,
-  styles: `
-    .row-link {
-      font-weight: 600;
-      color: var(--mat-sys-primary);
-      text-decoration: none;
-    }
-    .row-link:hover,
-    .row-link:focus-visible {
-      text-decoration: underline;
-    }
-    .submitted {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-  `,
+  templateUrl: './review-queue.component.html',
+  styleUrl: './review-queue.component.scss',
 })
 export class ReviewQueueComponent {
   private readonly scorecards = inject(ScorecardDataService);
   private readonly periodsApi = inject(EvaluationPeriodDataService);
+  private readonly bandsApi = inject(RatingBandDataService);
+  private readonly permissions = inject(PermissionService);
   private readonly lookupService = inject(OrganizationLookupService);
-  private readonly router = inject(Router);
   private readonly appConfig = inject(APP_CONFIG);
 
-  protected readonly columns = REVIEW_QUEUE_COLUMNS;
+  protected readonly headers = REVIEW_QUEUE_HEADERS;
   protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
-  protected readonly rowLabel = (row: Scorecard) => `${row.employeeCode} ${row.periodName}`;
+  protected readonly today = todayIso();
+  protected readonly tab = signal<ReviewTab>('waiting');
 
   protected readonly query = new ListQuery<ScorecardFilter>({
     pageSize: this.appConfig.defaultPageSize,
   });
 
-  protected readonly page = rxResource({
-    params: () => this.query.request(),
-    stream: ({ params }) => this.scorecards.pendingReviews(params as PageRequest<ScorecardFilter>),
+  /** Both tabs load, so each shows its count; only the open tab pages. */
+  private readonly waitingRequest = computed<PageRequest<ScorecardFilter>>(() =>
+    this.tab() === 'waiting' ? this.query.request() : this.firstPage(true),
+  );
+  private readonly reviewedRequest = computed<PageRequest<ScorecardFilter>>(() =>
+    this.tab() === 'reviewed' ? this.withoutStatus(this.query.request()) : this.firstPage(false),
+  );
+
+  protected readonly waiting = rxResource({
+    params: () => this.waitingRequest(),
+    stream: ({ params }) => this.scorecards.pendingReviews(params),
   });
-  /** Keeps the last page while the next one loads, so the table does not blank. */
-  protected readonly result = linkedSignal<
+  protected readonly reviewed = rxResource({
+    params: () => this.reviewedRequest(),
+    stream: ({ params }) => this.scorecards.reviewedScorecards(params),
+  });
+
+  /** Keeps the last page of each tab while the next one loads, so the table does not blank. */
+  private readonly waitingResult = linkedSignal<
     PagedResult<Scorecard> | undefined,
     PagedResult<Scorecard> | undefined
   >({
-    source: () => safeValue(this.page),
+    source: () => safeValue(this.waiting),
     computation: (value, previous) => value ?? previous?.value,
   });
-  protected readonly errorText = computed(() =>
-    this.page.error() ? errorMessage(this.page.error()) : '',
+  private readonly reviewedResult = linkedSignal<
+    PagedResult<Scorecard> | undefined,
+    PagedResult<Scorecard> | undefined
+  >({
+    source: () => safeValue(this.reviewed),
+    computation: (value, previous) => value ?? previous?.value,
+  });
+
+  protected readonly page = computed(() =>
+    this.tab() === 'waiting' ? this.waiting : this.reviewed,
   );
+  protected readonly result = computed(() =>
+    this.tab() === 'waiting' ? this.waitingResult() : this.reviewedResult(),
+  );
+  protected readonly rows = computed(() => this.result()?.items ?? []);
+  protected readonly waitingCount = computed(() => this.waitingResult()?.total ?? null);
+  protected readonly reviewedCount = computed(() => this.reviewedResult()?.total ?? null);
+  protected readonly loading = computed(() => this.page().isLoading());
+  protected readonly errorText = computed(() => {
+    const error = this.page().error();
+    return error ? errorMessage(error) : '';
+  });
+  protected readonly summary = computed(() =>
+    this.tab() === 'waiting' ? queueSummary(this.waitingResult()?.items ?? [], this.today) : '',
+  );
+  protected readonly searching = computed(
+    () => this.query.search().trim() !== '' || this.query.activeFilterCount() > 0,
+  );
+
+  /** The rating bands, when this role can read them (for the band colours and the scale). */
+  private readonly bandsResource = rxResource({
+    params: () => (this.permissions.can('kpi-setup:View') ? true : undefined),
+    stream: () => this.bandsApi.getAll().pipe(catchError(() => of([] as RatingBand[]))),
+  });
+  protected readonly bands = computed(() => safeValue(this.bandsResource) ?? []);
 
   /**
    * The period picker needs no setup permission; departments come from the organization lookup
-   * (any signed-in user). A reviewer whose period list fails still
-   * gets the queue, without that filter's options.
+   * (any signed-in user). A reviewer whose period list fails still gets the list, without that
+   * filter's options.
    */
   private readonly lookups = rxResource({
     stream: () =>
@@ -216,16 +175,48 @@ export class ReviewQueueComponent {
 
   protected readonly filters = computed<FilterConfig[]>(() => {
     const l = safeValue(this.lookups);
-    return [
+    const list: FilterConfig[] = [
       { key: 'periodId', label: 'Period', options: options(l?.periods ?? [], (p) => p.name) },
       {
         key: 'departmentId',
         label: 'Department',
         options: options(l?.departments ?? [], (d) => d.name),
       },
-      { key: 'status', label: 'Status', options: textOptions(REVIEW_QUEUE_STATUSES) },
     ];
+    if (this.tab() === 'waiting') {
+      list.push({ key: 'status', label: 'Status', options: textOptions(REVIEW_QUEUE_STATUSES) });
+    }
+    return list;
   });
+
+  protected readonly meta = statusMeta;
+  protected readonly wait = waitText;
+  protected readonly date = longDate;
+  protected readonly action = reviewRowAction;
+
+  /** Page 0 of the tab that is not open: only its total is shown. */
+  private firstPage(withStatus: boolean): PageRequest<ScorecardFilter> {
+    const request = { ...this.query.request(), pageIndex: 0 };
+    return withStatus ? request : this.withoutStatus(request);
+  }
+
+  /** The status filter only applies to the waiting tab. */
+  private withoutStatus(request: PageRequest<ScorecardFilter>): PageRequest<ScorecardFilter> {
+    if (!request.filters || !('status' in request.filters)) return request;
+    const rest = { ...request.filters };
+    delete rest.status;
+    return { ...request, filters: rest };
+  }
+
+  protected chooseTab(tab: ReviewTab): void {
+    if (this.tab() === tab) return;
+    this.tab.set(tab);
+    this.query.pageIndex.set(0);
+  }
+
+  protected reload(): void {
+    this.page().reload();
+  }
 
   protected filterValue(key: string): unknown {
     return (this.query.filters() as Record<string, unknown>)[key] ?? null;
@@ -239,7 +230,12 @@ export class ReviewQueueComponent {
     return rowIsLate(row);
   }
 
-  protected open(row: Scorecard): void {
-    void this.router.navigate(['/performance/reviews', row.id]);
+  protected bandStyle(label: string | null): Record<string, string> | null {
+    const tone = labelTone(label, this.bands());
+    return tone ? { 'background-color': toneColor(tone), color: toneInk(tone) } : null;
+  }
+
+  protected openLabel(row: Scorecard): string {
+    return `${this.action(this.tab(), row)} the scorecard of ${row.employeeName} (${row.employeeCode}) for ${row.periodName}`;
   }
 }

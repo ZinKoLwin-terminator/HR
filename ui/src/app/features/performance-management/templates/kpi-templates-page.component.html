@@ -1,0 +1,188 @@
+<app-page-header
+  title="KPI templates"
+  description="Reusable KPI definitions. Assigning one copies it to the scorecard, so later edits never change a plan that's already running."
+>
+  <button
+    pageActions
+    mat-stroked-button
+    type="button"
+    [disabled]="visible().length === 0"
+    (click)="print()"
+  >
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate) {
+    <button pageActions mat-flat-button type="button" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add template
+    </button>
+  }
+</app-page-header>
+
+<div class="print-only">
+  <app-print-header title="KPI templates" [subtitle]="printSubtitle()" />
+</div>
+
+<div class="toolbar" role="search" aria-label="Filter KPI templates">
+  <div class="chips" role="group" aria-label="Scoring method">
+    <button
+      type="button"
+      class="chip"
+      [class.chip--on]="method() === null"
+      [attr.aria-pressed]="method() === null"
+      (click)="method.set(null)"
+    >
+      All
+      @if (loaded()) {
+        <span class="chip__count">{{ countFor(null) }}</span>
+      }
+    </button>
+    @for (m of methods; track m.value) {
+      <button
+        type="button"
+        class="chip"
+        [class.chip--on]="method() === m.value"
+        [attr.aria-pressed]="method() === m.value"
+        (click)="method.set(method() === m.value ? null : m.value)"
+      >
+        {{ m.chip }}
+        @if (loaded()) {
+          <span class="chip__count">{{ countFor(m.value) }}</span>
+        }
+      </button>
+    }
+  </div>
+  <span class="spacer"></span>
+  <mat-form-field class="category-filter" subscriptSizing="dynamic">
+    <mat-select
+      aria-label="Category"
+      placeholder="All categories"
+      [value]="categoryId()"
+      (selectionChange)="categoryId.set($event.value)"
+    >
+      <mat-option [value]="null">All categories</mat-option>
+      @for (c of categoryOptions(); track c.id) {
+        <mat-option [value]="c.id">{{ c.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <app-search-field
+    class="search"
+    label="Search by code or name"
+    placeholder="Search code or name"
+    [value]="search()"
+    (searchChange)="search.set($event)"
+  />
+</div>
+
+@if (data.error() && !loaded()) {
+  <app-empty-state icon="error" title="KPI templates could not be loaded" [message]="errorText()">
+    <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  <section class="card" aria-label="KPI templates">
+    @if (data.isLoading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading KPI templates" />
+    }
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="cdk-visually-hidden">
+          KPI templates
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">KPI</th>
+            <th scope="col" class="col-category">Category · for</th>
+            <th scope="col">How it's scored</th>
+            <th scope="col" class="col-num">Target</th>
+            <th scope="col" class="col-num col-weight">Weight</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-action"><span class="cdk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of visible(); track row.template.id) {
+            @let t = row.template;
+            <tr
+              class="row"
+              [class.row--inactive]="t.status !== 'Active'"
+              tabindex="0"
+              [attr.aria-label]="t.name + ', view details'"
+              (click)="openDetails(row)"
+              (keydown.enter)="openDetails(row)"
+              (keydown.space)="$event.preventDefault(); openDetails(row)"
+            >
+              <td>
+                <div class="kpi dim">
+                  <span class="kpi__name">{{ t.name }}</span>
+                  <span class="kpi__code">{{ t.code }}</span>
+                </div>
+              </td>
+              <td class="col-category">
+                <div class="dim">
+                  <span class="pill" [attr.data-tone]="row.categoryTone">{{
+                    row.categoryName
+                  }}</span>
+                  <span class="for">{{ row.departmentName }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="scoring dim">
+                  <span class="scoring__icon" aria-hidden="true"
+                    ><mat-icon>{{ row.scoring.icon }}</mat-icon></span
+                  >
+                  <span class="scoring__text">
+                    <span class="scoring__title">{{ row.scoring.title }}</span>
+                    <span class="scoring__detail">{{ row.scoring.detail }}</span>
+                  </span>
+                </div>
+              </td>
+              <td class="col-num">
+                <span class="target dim">{{ row.target }}</span>
+              </td>
+              <td class="col-num col-weight">
+                <span class="weight dim">{{ num(t.defaultWeight) }}%</span>
+              </td>
+              <td><app-status-badge [status]="t.status" /></td>
+              <td class="col-action">
+                @if (canEdit) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Edit"
+                    [attr.aria-label]="'Edit ' + t.name"
+                    (click)="$event.stopPropagation(); openForm(t)"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            @if (loaded()) {
+              <tr>
+                <td colspan="7" class="empty">
+                  @if (rows().length === 0) {
+                    No KPI templates yet.
+                  } @else {
+                    No templates match the filters.
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (loaded()) {
+      <p class="footer" aria-live="polite">
+        @if (visible().length === rows().length) {
+          {{ rows().length }} template{{ rows().length === 1 ? '' : 's' }}
+        } @else {
+          {{ visible().length }} of {{ rows().length }} templates
+        }
+      </p>
+    }
+  </section>
+}

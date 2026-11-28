@@ -1,0 +1,189 @@
+<app-page-header
+  title="My KPIs"
+  description="Your scorecards, newest first. Open the current one to enter results, attach evidence and submit it for review."
+/>
+
+@if (!linked()) {
+  <app-empty-state
+    icon="person_off"
+    title="No employee record is linked to your account"
+    message="Scorecards belong to employees. Ask HR to link your user account to your employee record."
+  />
+} @else if (page.error() && !result()) {
+  <app-empty-state icon="error" title="Your KPIs could not be loaded" [message]="errorText()">
+    <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  @if (loaded()) {
+    <div class="top card">
+      <!-- Now -->
+      @if (current(); as row) {
+        @let m = meta(row.status);
+        <section class="now" aria-labelledby="now-title" data-testid="now-card">
+          <p class="now__eyebrow">
+            <span>Now · {{ row.periodName }}</span>
+            <span class="pill" [attr.data-tone]="m.tone"
+              ><span class="dot" aria-hidden="true"></span>{{ m.label }}</span
+            >
+          </p>
+          <h2 id="now-title">{{ titleOf(row) }}</h2>
+
+          <div class="now__progress">
+            <span>
+              @if (continues(row)) {
+                @if (entered(); as flags) {
+                  <strong>{{ enteredCount() }}</strong> of {{ flags.length }} results entered
+                } @else {
+                  {{ row.itemCount }} KPIs to enter results for
+                }
+              } @else if (row.status === 'Approved') {
+                Approved · waiting for the HR final review
+              } @else {
+                Submitted{{ row.submittedOn ? ' ' + long(row.submittedOn) : '' }} ·
+                {{ row.reviewerName ?? 'HR' }} is reviewing
+              }
+            </span>
+            @if (continues(row)) {
+              <span class="muted"
+                >Due {{ daysLeftText(row.submissionDueDate) ?? 'date not set' }}</span
+              >
+            }
+          </div>
+          @if (continues(row) && entered(); as flags) {
+            <span class="segments" aria-hidden="true">
+              @for (on of flags; track $index) {
+                <span class="segments__one" [class.segments__one--on]="on"></span>
+              }
+            </span>
+          }
+
+          <div class="now__actions">
+            <a
+              mat-flat-button
+              [routerLink]="['/performance/my-kpis', row.id]"
+              [attr.aria-label]="
+                (continues(row) ? 'Continue entering results for ' : 'View my scorecard for ') +
+                row.periodName
+              "
+            >
+              <mat-icon>{{ continues(row) ? 'edit' : 'visibility' }}</mat-icon>
+              {{
+                continues(row)
+                  ? row.status === 'Returned'
+                    ? 'Fix and resubmit'
+                    : 'Continue entering results'
+                  : 'View scorecard'
+              }}
+            </a>
+            <span class="muted">Reviewer: {{ row.reviewerName ?? 'HR' }}</span>
+          </div>
+        </section>
+      } @else {
+        <section class="now" aria-labelledby="now-title">
+          <p class="now__eyebrow"><span>Now</span></p>
+          <h2 id="now-title">Nothing to do right now</h2>
+          <p class="muted now__idle">
+            Your next scorecard appears here once HR finalizes your KPI plan for a period.
+          </p>
+        </section>
+      }
+
+      <!-- Score history -->
+      <section class="chart" aria-labelledby="chart-title">
+        <header class="chart__head">
+          <h2 id="chart-title">My overall score</h2>
+          <span class="muted">Finalized periods</span>
+        </header>
+        @if (history().length === 0) {
+          <p class="chart__empty muted">Scores appear here once a period is finalized.</p>
+        } @else {
+          <ol class="chart__bars" aria-label="Overall score by period">
+            @for (row of history(); track row.id) {
+              <li class="bar">
+                <span class="bar__col">
+                  <span class="bar__value">{{ row.overallScore | number: '1.2-2' }}</span>
+                  <span
+                    class="bar__fill"
+                    [style.height.%]="((row.overallScore ?? 0) / chartTop()) * 100"
+                    [style.background]="barColor(row.ratingLabel)"
+                  ></span>
+                </span>
+                <span class="bar__label"
+                  ><span class="cdk-visually-hidden">{{ row.periodName }}</span
+                  ><span aria-hidden="true">{{ shortPeriod(row.periodName) }}</span></span
+                >
+                @if (row.ratingLabel) {
+                  <span class="cdk-visually-hidden">: {{ row.ratingLabel }}</span>
+                }
+              </li>
+            }
+          </ol>
+        }
+      </section>
+    </div>
+  }
+
+  @if (page.error()) {
+    <app-error-banner [message]="errorText()" (retry)="page.reload()" />
+  }
+  <app-data-table
+    caption="My KPI scorecards"
+    [columns]="columns"
+    [rows]="result()?.items ?? []"
+    [total]="result()?.total ?? 0"
+    [pageIndex]="query.pageIndex()"
+    [pageSize]="query.pageSize()"
+    [pageSizeOptions]="pageSizeOptions"
+    [loading]="page.isLoading()"
+    [rowLabel]="rowLabel"
+    [clickableRows]="true"
+    emptyIcon="trending_up"
+    emptyTitle="No scorecards yet"
+    emptyMessage="Your KPIs appear here once HR has finalized your plan for an evaluation period."
+    (pageChange)="query.onPage($event)"
+    (rowClick)="open($event)"
+  >
+    <ng-template appCellTemplate="periodName" let-row>
+      <span class="period">
+        <a
+          class="row-link"
+          [routerLink]="['/performance/my-kpis', row.id]"
+          [attr.aria-label]="'Open my scorecard for ' + row.periodName"
+          >{{ row.periodName }}</a
+        >
+        @if (rangeOf(row); as range) {
+          <span class="period__range">{{ range }}</span>
+        }
+      </span>
+    </ng-template>
+    <ng-template appCellTemplate="overallScore" let-row>
+      @if (row.overallScore === null) {
+        <span class="muted">{{ continues(row) ? 'Not submitted yet' : '—' }}</span>
+      } @else {
+        <span class="score">
+          <strong>{{ row.overallScore | number: '1.2-2' }}</strong>
+          @if (row.ratingLabel) {
+            <span class="band" [style]="bandStyle(row.ratingLabel)">{{ row.ratingLabel }}</span>
+          }
+        </span>
+      }
+    </ng-template>
+    <ng-template appCellTemplate="submittedOn" let-row>
+      <span class="submitted">
+        {{ row.submittedOn ? long(row.submittedOn) : '—' }}
+        @if (isLate(row)) {
+          <app-late-chip />
+        }
+      </span>
+    </ng-template>
+    <ng-template appCellTemplate="open" let-row>
+      <a
+        mat-stroked-button
+        class="row-go"
+        [routerLink]="['/performance/my-kpis', row.id]"
+        [attr.aria-label]="(continues(row) ? 'Continue ' : 'View ') + row.periodName"
+        >{{ continues(row) ? 'Continue' : 'View' }}</a
+      >
+    </ng-template>
+  </app-data-table>
+}

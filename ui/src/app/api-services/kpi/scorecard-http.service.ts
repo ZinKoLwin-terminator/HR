@@ -94,6 +94,14 @@ export class ScorecardHttpService implements ScorecardDataService {
       .pipe(catchError((e) => this.fail(e)));
   }
 
+  reviewedScorecards(request: PageRequest<ScorecardFilter>): Observable<PagedResult<Scorecard>> {
+    return this.http
+      .get<PagedResult<Scorecard>>(`${this.url}/reviews/reviewed`, {
+        params: buildPageParams(request, SORT_KEYS, REVIEW_QUEUE_FILTER_KEYS),
+      })
+      .pipe(catchError((e) => this.fail(e)));
+  }
+
   // ---- Assignment and plan --------------------------------------------------------------------
 
   assign(request: AssignKpiRequest): Observable<AssignKpiResult> {

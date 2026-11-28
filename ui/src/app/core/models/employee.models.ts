@@ -122,6 +122,9 @@ export interface EmployeeLookupItem extends Entity {
   displayName: string;
   jobTitle: string;
   departmentName: string;
+  branchId: number;
+  departmentId: number;
+  positionId: number;
 }
 
 export interface EmployeeFilter {

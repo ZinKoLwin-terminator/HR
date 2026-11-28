@@ -1,0 +1,416 @@
+@if (notFound()) {
+  <app-empty-state
+    icon="event_busy"
+    title="Scorecard not found"
+    message="It may have been deleted, or it is not one you can see."
+  >
+    <a mat-flat-button routerLink="/performance/assignments">Back to assignments</a>
+  </app-empty-state>
+} @else if (detail.error() && !card()) {
+  <app-empty-state icon="error" title="The plan could not be loaded" [message]="loadError()">
+    <button mat-flat-button type="button" (click)="reload()">Try again</button>
+  </app-empty-state>
+} @else if (card(); as c) {
+  @let m = meta(c.status);
+
+  <div class="print-only">
+    <app-print-header
+      [title]="c.employeeName + ' · KPI plan'"
+      [subtitle]="c.employeeCode + ' · ' + c.departmentName + ' · ' + c.periodName"
+    />
+  </div>
+
+  <a class="back no-print" routerLink="/performance/assignments">
+    <mat-icon aria-hidden="true">chevron_left</mat-icon>KPI assignments
+  </a>
+
+  <header class="head">
+    <app-avatar [name]="c.employeeName" [size]="52" />
+    <div class="head__text">
+      <h1>
+        {{ c.employeeName }}
+        <span class="pill" [attr.data-tone]="m.tone" data-testid="plan-status"
+          ><span class="dot" [attr.data-tone]="m.tone"></span>{{ m.label }}</span
+        >
+      </h1>
+      <p>{{ c.employeeCode }} · {{ c.departmentName }} · {{ c.periodName }} KPI plan</p>
+    </div>
+    <div class="head__actions no-print">
+      @if (editable()) {
+        @if (canDelete()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="danger-outline"
+            [disabled]="busy()"
+            (click)="deleteCard(c)"
+          >
+            <mat-icon>delete_outline</mat-icon>Delete scorecard
+          </button>
+        }
+        @if (canEdit() && planOpen()) {
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="busy() || !finalizable()"
+            [attr.aria-describedby]="finalizable() ? null : 'plan-banner'"
+            (click)="finalize(c)"
+          >
+            <mat-icon>check</mat-icon>Finalize plan
+          </button>
+        }
+      } @else {
+        <button mat-stroked-button type="button" (click)="print()">
+          <mat-icon>print</mat-icon>Print
+        </button>
+      }
+    </div>
+  </header>
+
+  <!-- Workflow -->
+  <ol class="steps card" aria-label="Workflow">
+    @for (s of steps(); track $index; let i = $index; let last = $last) {
+      <li
+        class="step"
+        [attr.data-state]="s.state"
+        [attr.aria-current]="s.state === 'current' || s.state === 'problem' ? 'step' : null"
+      >
+        <span class="step__mark" aria-hidden="true">
+          @if (s.state === 'done') {
+            <mat-icon>check</mat-icon>
+          } @else {
+            {{ i + 1 }}
+          }
+        </span>
+        <span class="step__text">
+          <strong>{{ s.title }}</strong>
+          <span>{{ s.detail }}</span>
+          @if (s.state === 'done') {
+            <span class="cdk-visually-hidden">(done)</span>
+          }
+        </span>
+        @if (!last) {
+          <span
+            class="step__line"
+            [class.step__line--done]="s.state === 'done'"
+            aria-hidden="true"
+          ></span>
+        }
+      </li>
+    }
+  </ol>
+
+  @if (detail.isLoading() || busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Updating the plan" />
+  }
+
+  @if (conflict()) {
+    <div class="banner" data-tone="danger" role="alert">
+      <mat-icon aria-hidden="true">sync_problem</mat-icon>
+      <span class="banner__text">{{ conflict() }}</span>
+      <button mat-stroked-button type="button" (click)="reload()">Reload</button>
+    </div>
+  }
+
+  @if (banner(); as b) {
+    <p class="banner" id="plan-banner" [attr.data-tone]="b.tone" role="status">
+      <strong>{{ b.lead }}</strong>
+      <span class="banner__text">{{ b.text }}</span>
+    </p>
+  }
+
+  <div class="layout">
+    <div class="main">
+      <!-- KPIs -->
+      <section class="card" aria-labelledby="kpis-title">
+        <header class="card__head">
+          <h2 id="kpis-title">KPIs</h2>
+          <span>
+            @if (changeable()) {
+              Edit weights here · the pencil changes the target and dates
+            } @else {
+              Points = achievement × weight ÷ 100
+            }
+          </span>
+        </header>
+        <div class="table-wrap">
+          <table class="table">
+            <caption class="cdk-visually-hidden">
+              KPIs on the plan
+            </caption>
+            <colgroup>
+              <col />
+              <col class="w-target" />
+              <col [class]="changeable() ? 'w-weight-edit' : 'w-weight'" />
+              <col class="w-actual" />
+              <col class="w-ach" />
+              <col class="w-points" />
+              @if (changeable()) {
+                <col class="w-actions" />
+              }
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">KPI</th>
+                <th scope="col" class="num">Target</th>
+                <th scope="col" class="num">Weight</th>
+                <th scope="col" class="num">Actual</th>
+                <th scope="col">Achievement</th>
+                <th scope="col" class="num">Points</th>
+                @if (changeable()) {
+                  <th scope="col" class="no-print">
+                    <span class="cdk-visually-hidden">Actions</span>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of c.items; track item.id) {
+                @let h = how(item);
+                @let a = actual(item);
+                <tr>
+                  <td>
+                    <div class="kpi">
+                      <span class="how__icon" aria-hidden="true"
+                        ><mat-icon>{{ h.icon }}</mat-icon></span
+                      >
+                      <span class="kpi__text">
+                        <span class="kpi__name">{{ item.kpiName }}</span>
+                        <span class="kpi__how">{{ h.text }}</span>
+                        <span class="kpi__code"
+                          ><span class="mono">{{ item.kpiCode }}</span> ·
+                          {{ item.categoryName }}</span
+                        >
+                      </span>
+                    </div>
+                  </td>
+                  <td class="num strong">{{ target(item) }}</td>
+                  <td class="num">
+                    @if (changeable()) {
+                      <span class="weight-input">
+                        <input
+                          #w
+                          type="number"
+                          min="0.01"
+                          max="100"
+                          step="any"
+                          [attr.aria-label]="'Weight for ' + item.kpiCode"
+                          [value]="item.weight"
+                          [disabled]="busy()"
+                          (change)="saveWeight(c, item, w)"
+                          (keydown.enter)="w.blur()"
+                        />
+                        <span aria-hidden="true">%</span>
+                      </span>
+                    } @else {
+                      {{ item.weight | number: '1.0-2' }}%
+                    }
+                  </td>
+                  <td class="num">{{ a ?? '—' }}</td>
+                  <td>
+                    @if (item.achievementPct === null) {
+                      <span class="muted">—</span>
+                    } @else {
+                      <span class="ach" [attr.data-tone]="tone(item.achievementPct)">
+                        <span class="ach__text">
+                          {{ item.achievementPct | number: '1.2-2' }}%
+                          @if (capped(item)) {
+                            <span class="ach__cap">capped</span>
+                          }
+                        </span>
+                        <span class="ach__bar" aria-hidden="true">
+                          <span
+                            class="ach__fill"
+                            [style.width.%]="item.achievementPct > 100 ? 100 : item.achievementPct"
+                          ></span>
+                        </span>
+                      </span>
+                    }
+                  </td>
+                  <td class="num strong">
+                    {{ item.weightedScore === null ? '—' : (item.weightedScore | number: '1.2-2') }}
+                  </td>
+                  @if (changeable()) {
+                    <td class="actions no-print">
+                      <button
+                        mat-icon-button
+                        type="button"
+                        [attr.aria-label]="'Edit ' + item.kpiCode"
+                        matTooltip="Target and dates"
+                        [disabled]="busy()"
+                        (click)="editItem(c, item)"
+                      >
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        class="danger"
+                        [attr.aria-label]="'Remove ' + item.kpiCode"
+                        [disabled]="busy()"
+                        (click)="removeItem(item)"
+                      >
+                        <mat-icon>delete_outline</mat-icon>
+                      </button>
+                    </td>
+                  }
+                </tr>
+              } @empty {
+                <tr>
+                  <td class="empty" [attr.colspan]="changeable() ? 7 : 6">
+                    No KPIs on this plan yet.
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              @if (changeable() && canCreate() && addable().length > 0) {
+                <tr class="adders no-print">
+                  <td [attr.colspan]="changeable() ? 7 : 6">
+                    <div class="adders__row">
+                      <span class="adders__label">Add a KPI</span>
+                      @for (t of addable(); track t.id) {
+                        <button
+                          type="button"
+                          class="add-chip"
+                          [disabled]="busy() || room() <= 0"
+                          [attr.aria-label]="'Add ' + t.code + ' at ' + addedWeightOf(t) + '%'"
+                          (click)="addKpi(c, t)"
+                        >
+                          + {{ t.name }} · {{ room() > 0 ? addedWeightOf(t) : t.defaultWeight }}%
+                        </button>
+                      }
+                    </div>
+                    @if (room() <= 0) {
+                      <p class="adders__note">
+                        The weights already add up to 100%. Lower one to make room for another KPI.
+                      </p>
+                    }
+                  </td>
+                </tr>
+              }
+              <tr class="total">
+                <th scope="row">Total</th>
+                <td></td>
+                <td
+                  class="num total__weight"
+                  [class.total__weight--off]="!finalizable()"
+                  data-testid="plan-total"
+                >
+                  {{ total() | number: '1.0-2' }}%
+                </td>
+                <td></td>
+                <td></td>
+                <td class="num total__points">
+                  {{ points() === null ? '—' : (points() | number: '1.2-2') }}
+                </td>
+                @if (changeable()) {
+                  <td class="no-print"></td>
+                }
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="card history" aria-labelledby="history-title">
+        <h2 id="history-title">History</h2>
+        @if (history().length === 0) {
+          <p class="muted">Nothing yet. Steps appear here once the plan is finalized.</p>
+        } @else {
+          <ol class="timeline" aria-label="Review history">
+            @for (e of history(); track $index) {
+              <li [attr.data-tone]="e.tone">
+                <span class="timeline__dot" aria-hidden="true"></span>
+                <div class="timeline__line">
+                  <strong>{{ e.title }}</strong>
+                  <span class="timeline__meta">{{ e.meta }} · {{ stamp(e.when) }}</span>
+                </div>
+                @if (e.comment) {
+                  <blockquote class="timeline__quote">“{{ e.comment }}”</blockquote>
+                }
+              </li>
+            }
+          </ol>
+        }
+      </section>
+    </div>
+
+    <aside class="side">
+      <!-- Overall score -->
+      <section class="score" aria-labelledby="score-title" data-testid="plan-score">
+        <h2 id="score-title">
+          Overall score · {{ c.status === 'Finalized' ? 'final' : 'so far' }}
+        </h2>
+        <div class="score__line">
+          @if (c.overallScore === null) {
+            <span class="score__none" aria-label="No score yet"></span>
+          } @else {
+            <strong class="score__value">{{ c.overallScore | number: '1.2-2' }}</strong>
+            @if (c.ratingLabel) {
+              <span class="score__band" [style]="bandStyle(c.ratingLabel)">{{
+                c.ratingLabel
+              }}</span>
+            }
+          }
+        </div>
+        <p class="score__note">{{ note() }}</p>
+        @if (scale().length > 0) {
+          <app-rating-band-scale
+            class="score__scale"
+            [scale]="scale()"
+            [marker]="c.overallScore"
+            [compact]="true"
+          />
+        }
+      </section>
+
+      <!-- Facts -->
+      <dl class="card facts">
+        <div>
+          <dt>Period</dt>
+          <dd>{{ c.periodName }} · {{ c.periodStatus }}</dd>
+        </div>
+        <div>
+          <dt>Reviewer</dt>
+          <dd data-testid="plan-reviewer">
+            @if (c.reviewerName) {
+              {{ c.reviewerName }}
+            } @else if (!editable()) {
+              <span class="muted">None: only HR reviews</span>
+            } @else if (managerName(); as manager) {
+              {{ manager }} <span class="muted">(current manager)</span>
+            } @else {
+              <span class="muted">Set when the plan is finalized</span>
+            }
+          </dd>
+        </div>
+        <div class="fact--extra">
+          <dt>HR final review</dt>
+          <dd>{{ c.requiresHrReview ? 'Required' : 'Not required' }}</dd>
+        </div>
+        <div class="fact--extra">
+          <dt>Plan finalized</dt>
+          <dd [class.muted]="!c.planFinalizedOn">
+            {{ c.planFinalizedOn ? long(c.planFinalizedOn) : 'Not yet' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Results due</dt>
+          <dd [class.muted]="!c.submissionDueDate">
+            {{ c.submissionDueDate ? long(c.submissionDueDate) : 'No due date' }}
+          </dd>
+        </div>
+        <div class="fact--extra">
+          <dt>Total weight</dt>
+          <dd class="facts__weight" [class.facts__weight--off]="!finalizable()">
+            {{ total() | number: '1.0-2' }}%
+          </dd>
+        </div>
+      </dl>
+    </aside>
+  </div>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading the plan" />
+}

@@ -1,0 +1,216 @@
+<app-page-header
+  title="KPI reviews"
+  description="Scorecards waiting for you, oldest first. Open one to rate it, then approve, return or reject."
+>
+  <ng-container pageSearch>
+    <app-search-field
+      label="Search by employee code or name"
+      placeholder="Employee name or code"
+      [value]="query.search()"
+      (searchChange)="query.setSearch($event)"
+    />
+    <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
+      @for (f of filters(); track f.key) {
+        <app-filter-field [label]="f.label">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [attr.aria-label]="f.label"
+              [value]="filterValue(f.key)"
+              (selectionChange)="setFilter(f.key, $event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (option of f.options; track option.value) {
+                <mat-option [value]="option.value">{{ option.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      }
+    </app-filter-popup>
+  </ng-container>
+</app-page-header>
+
+<div class="bar">
+  <div class="tabs" role="group" aria-label="Which scorecards">
+    <button
+      type="button"
+      class="tab"
+      [class.tab--on]="tab() === 'waiting'"
+      [attr.aria-pressed]="tab() === 'waiting'"
+      data-testid="tab-waiting"
+      (click)="chooseTab('waiting')"
+    >
+      Waiting for me
+      @if (waitingCount() !== null) {
+        <span class="tab__count" [class.tab__count--strong]="(waitingCount() ?? 0) > 0">{{
+          waitingCount()
+        }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      class="tab"
+      [class.tab--on]="tab() === 'reviewed'"
+      [attr.aria-pressed]="tab() === 'reviewed'"
+      data-testid="tab-reviewed"
+      (click)="chooseTab('reviewed')"
+    >
+      Reviewed
+      @if (reviewedCount() !== null) {
+        <span class="tab__count">{{ reviewedCount() }}</span>
+      }
+    </button>
+  </div>
+  @if (summary()) {
+    <p class="bar__summary" data-testid="queue-summary">{{ summary() }}</p>
+  }
+</div>
+
+@if (page().error() && !result()) {
+  <app-empty-state
+    icon="error"
+    [title]="
+      tab() === 'waiting'
+        ? 'The review queue could not be loaded'
+        : 'Your reviewed scorecards could not be loaded'
+    "
+    [message]="errorText()"
+  >
+    <button mat-flat-button type="button" (click)="reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  @if (page().error()) {
+    <app-error-banner [message]="errorText()" (retry)="reload()" />
+  }
+  <section class="card" [attr.aria-label]="tab() === 'waiting' ? 'Waiting for me' : 'Reviewed'">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading scorecards" />
+    }
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="cdk-visually-hidden">
+          {{
+            tab() === 'waiting' ? 'Scorecards waiting for your review' : 'Scorecards you reviewed'
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="col-period">Period</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-submitted">Submitted</th>
+            <th scope="col" class="col-score">
+              {{ tab() === 'waiting' ? 'Score so far' : 'Score' }}
+            </th>
+            <th scope="col" class="col-action"><span class="cdk-visually-hidden">Open</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            @let m = meta(row.status);
+            @let w = wait(row.submittedOn, today);
+            <tr class="row" [attr.data-row]="row.employeeCode">
+              <td>
+                <div class="person">
+                  <app-avatar [name]="row.employeeName" [size]="38" />
+                  <span class="person__text">
+                    <span class="person__name">{{ row.employeeName }}</span>
+                    <span class="person__sub"
+                      >{{ row.employeeCode }} · {{ row.departmentName }}</span
+                    >
+                  </span>
+                </div>
+              </td>
+              <td class="col-period nowrap">{{ row.periodName }}</td>
+              <td>
+                <span class="pill" [attr.data-tone]="m.tone"
+                  ><span class="dot" [attr.data-tone]="m.tone"></span>{{ m.label }}</span
+                >
+              </td>
+              <td class="col-submitted">
+                @if (row.submittedOn) {
+                  <span class="when">
+                    <span class="nowrap">{{ date(row.submittedOn) }}</span>
+                    @if (isLate(row)) {
+                      <app-late-chip />
+                    }
+                  </span>
+                  @if (tab() === 'waiting' && w) {
+                    <span class="wait" [class.wait--long]="w.long" data-testid="wait">{{
+                      w.text
+                    }}</span>
+                  }
+                } @else {
+                  <span class="muted">—</span>
+                }
+              </td>
+              <td class="col-score">
+                @if (row.overallScore === null) {
+                  <span class="muted">Not scored</span>
+                } @else {
+                  <div class="score">
+                    <span class="score__line">
+                      <strong class="score__value">{{ row.overallScore | number: '1.2-2' }}</strong>
+                      @if (row.ratingLabel) {
+                        <span class="band" [style]="bandStyle(row.ratingLabel)">{{
+                          row.ratingLabel
+                        }}</span>
+                      }
+                    </span>
+                    <app-score-scale
+                      class="score__scale"
+                      [bands]="bands()"
+                      [score]="row.overallScore"
+                    />
+                  </div>
+                }
+              </td>
+              <td class="col-action">
+                <a
+                  class="open"
+                  [class.open--quiet]="tab() === 'reviewed'"
+                  [routerLink]="['/performance/reviews', row.id]"
+                  [attr.aria-label]="openLabel(row)"
+                  >{{ action(tab(), row) }}</a
+                >
+              </td>
+            </tr>
+          } @empty {
+            @if (result()) {
+              <tr>
+                <td colspan="6" class="empty">
+                  @if (searching()) {
+                    <strong>No scorecards found</strong>
+                    <span>Nothing matches the search and filters.</span>
+                  } @else if (tab() === 'waiting') {
+                    <strong>Nothing to review</strong>
+                    <span>No scorecard is waiting for you.</span>
+                  } @else {
+                    <strong>Nothing reviewed yet</strong>
+                    <span>Scorecards you approve, return or reject are listed here.</span>
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (result(); as r) {
+      <div class="foot">
+        <span>{{ r.total }} scorecard{{ r.total === 1 ? '' : 's' }}</span>
+        @if (r.total > query.pageSize()) {
+          <mat-paginator
+            [length]="r.total"
+            [pageIndex]="query.pageIndex()"
+            [pageSize]="query.pageSize()"
+            [pageSizeOptions]="pageSizeOptions"
+            aria-label="Pages of scorecards"
+            (page)="query.onPage($event)"
+          />
+        }
+      </div>
+    }
+  </section>
+}

@@ -437,15 +437,15 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/performance/reviews': [
     b(
-      'Scorecards waiting for you, oldest submission first: as a manager the ones that name you reviewer; as HR every manager-stage scorecard and the Approved ones waiting for the final review (not those you approved). Never your own. Filter by period, department and status, and search by employee.',
-      'သင့်ကို စောင့်နေသော Scorecard များ (အစောဆုံး Submit အရင်) — Manager အဖြစ် သင့်ကို Reviewer အဖြစ် သတ်မှတ်ထားသည်များ၊ HR အဖြစ် Manager အဆင့်ရှိ Scorecard အားလုံးနှင့် Final review စောင့်နေသော Approved များ (ကိုယ်တိုင် Approve လုပ်ထားသည်များ မပါ)။ ကိုယ့် Scorecard ကို ဘယ်တော့မှ မပြ။ Period၊ ဌာန၊ Status ဖြင့် စစ်ထုတ်ပြီး ဝန်ထမ်းဖြင့် ရှာနိုင်သည်။',
+      'Two tabs. Waiting for me: scorecards waiting for you, oldest submission first (how long each has waited, in orange after a week); as a manager the ones that name you reviewer, as HR every manager-stage scorecard and the Approved ones waiting for the final review (not those you approved). Reviewed: the ones you approved, returned, rejected or finalized, latest first. Never your own. Filter by period and department (and status while waiting), and search by employee.',
+      'Tab ၂ ခု။ Waiting for me — သင့်ကို စောင့်နေသော Scorecard များ (အစောဆုံး Submit အရင်၊ စောင့်ရသည့်ရက်ကို ပြပြီး ၇ ရက်ကျော်လျှင် လိမ္မော်ရောင်)၊ Manager အဖြစ် သင့်ကို Reviewer အဖြစ် သတ်မှတ်ထားသည်များ၊ HR အဖြစ် Manager အဆင့်ရှိ Scorecard အားလုံးနှင့် Final review စောင့်နေသော Approved များ (ကိုယ်တိုင် Approve လုပ်ထားသည်များ မပါ)။ Reviewed — သင် Approve၊ Return၊ Reject သို့ Finalize လုပ်ခဲ့သည်များ (နောက်ဆုံးအရင်)။ ကိုယ့် Scorecard ကို ဘယ်တော့မှ မပြ။ Period၊ ဌာန (စောင့်နေစဉ် Status ပါ) ဖြင့် စစ်ထုတ်ပြီး ဝန်ထမ်းဖြင့် ရှာနိုင်သည်။',
     ),
     b(
-      'Open one to review it: the employee’s results, comments and evidence are read-only. Start review, rate each KPI and the whole scorecard from 1 to 5 with feedback, and Save review notes (no status change).',
-      'ဖွင့်ပြီး Review လုပ်ပါ — ဝန်ထမ်း၏ ရလဒ်၊ Comment နှင့် Evidence များ ဖတ်ရန်သာ။ Start review လုပ်၊ KPI တစ်ခုချင်းနှင့် Scorecard တစ်ခုလုံးကို 1 မှ 5 အထိ Rating နှင့် Feedback ပေးပြီး Save review notes လုပ်ပါ (Status မပြောင်း)။',
+      'Open one to review it: each KPI shows its rule, target and weight, the employee’s result, comment and evidence (read-only), and the achievement and points. Start review, rate each KPI and the whole scorecard with the 1 to 5 buttons (hover for Well below … Far above expectations) with feedback, and Save review notes (no status change). Ratings are feedback: they don’t change the calculated score.',
+      'ဖွင့်ပြီး Review လုပ်ပါ — KPI တစ်ခုချင်းစီတွင် Rule၊ Target၊ Weight၊ ဝန်ထမ်း၏ ရလဒ်၊ Comment နှင့် Evidence (ဖတ်ရန်သာ)၊ Achievement နှင့် Points ကို ပြသည်။ Start review လုပ်၊ KPI တစ်ခုချင်းနှင့် Scorecard တစ်ခုလုံးကို 1–5 ခလုတ်ဖြင့် Rating နှင့် Feedback ပေးပြီး Save review notes လုပ်ပါ (Status မပြောင်း)။ Rating များသည် Feedback သာဖြစ်ပြီး တွက်ထားသော Score ကို မပြောင်းပါ။',
     ),
     b(
-      'Approve (the confirmation says whether it finalizes at once or goes to HR), Return for revision or Reject; return and reject need a reason. In the HR final review HR can Finalize, Return or Reject, but not the person who approved it. Nobody reviews their own scorecard.',
+      'Approve (the confirmation says whether it finalizes at once or goes to HR), Return for revision (quick reasons can be added with a click) or Reject; each confirmation says what the decision does, and return and reject need a reason. In the HR final review HR can Finalize, Return or Reject, but not the person who approved it. Nobody reviews their own scorecard.',
       'Approve (အတည်ပြုချက်တွင် ချက်ချင်း Finalize ဖြစ်မလား HR ထံ သွားမလား ပြောပြသည်)၊ Return for revision သို့ Reject — Return နှင့် Reject တွင် အကြောင်းပြချက် လိုသည်။ HR Final review တွင် HR က Finalize၊ Return သို့ Reject လုပ်နိုင်သော်လည်း Approve လုပ်ခဲ့သူ မလုပ်ရ။ ကိုယ့် Scorecard ကို ကိုယ်တိုင် Review မလုပ်ရ။',
     ),
     b(
@@ -455,58 +455,58 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/performance/assignments': [
     b(
-      'Every scorecard with its period, department, status, number of KPIs, total weight, overall score and reviewer. Filter by period, department or status and search by employee code or name. A total weight that is not 100% is highlighted.',
-      'Period၊ ဌာန၊ Status၊ KPI အရေအတွက်၊ Weight စုစုပေါင်း၊ စုစုပေါင်းရမှတ်နှင့် Reviewer ပါသော Scorecard စာရင်း။ Period၊ ဌာန သို့ Status ဖြင့် စစ်ထုတ်ပြီး ဝန်ထမ်း Code သို့ အမည်ဖြင့် ရှာနိုင်သည်။ Weight စုစုပေါင်း ၁၀၀% မဟုတ်လျှင် အရောင်ဖြင့် ပြထားသည်။',
+      'One period at a time (the Active one first; switch at the top). Cards count the scorecards per status and say whose turn it is; a card filters the table. Each row shows the KPIs and their total weight (orange below 100%), the reviewer, the score in its rating band’s colour (faded until finalized) and the next step. Filter by department and search by employee code or name.',
+      'Period တစ်ခုချင်း ပြသည် (Active Period ကို ဦးစွာ ပြပြီး အပေါ်တွင် ပြောင်းနိုင်သည်)။ Status ကတ်များသည် Status တစ်ခုစီရှိ Scorecard အရေအတွက်နှင့် မည်သူ့အလှည့်ဖြစ်ကြောင်း ပြပြီး ကတ်ကိုနှိပ်လျှင် ဇယားကို စစ်ထုတ်သည်။ အတန်းတစ်ခုစီတွင် KPI နှင့် Weight စုစုပေါင်း (၁၀၀% မပြည့်လျှင် လိမ္မော်ရောင်)၊ Reviewer၊ Rating band အရောင်ဖြင့် ရမှတ် (Finalize မဖြစ်သေးလျှင် မှိန်ပြ) နှင့် နောက်တစ်ဆင့်ကို ပြသည်။ ဌာနဖြင့် စစ်ထုတ်ပြီး ဝန်ထမ်း Code သို့ အမည်ဖြင့် ရှာနိုင်သည်။',
     ),
     b(
-      'Assign KPIs: choose a Draft or Active period and an employee, add KPIs from the active templates (department-specific ones only for that department) and adjust each target and weight. The running total cannot exceed 100%. The message says whether a scorecard was created or KPIs were added to the one in Planning.',
-      'Assign KPIs — Draft သို့ Active Period နှင့် ဝန်ထမ်းကိုရွေးပြီး Active Template များမှ KPI ထည့်ကာ Target နှင့် Weight ကို တစ်ခုချင်းပြင်နိုင်သည် (ဌာနအလိုက် Template များသည် ထိုဌာနအတွက်သာ)။ Weight စုစုပေါင်း ၁၀၀% မကျော်ရ။ Scorecard အသစ် ဖန်တီးသလား၊ Planning ရှိ Scorecard ထဲ KPI ထပ်ထည့်သလား စာက ပြောပြသည်။',
+      'Assign KPIs: choose a Draft or Active period, then one employee or everyone in a department. In a department, people who already have a scorecard for the period are struck through and skipped; the others each get their own scorecard. Add KPIs from the active templates (department-specific ones only for that department) and set each weight; the total cannot exceed 100%. At exactly 100% the plans can be finalized straight away.',
+      'Assign KPIs — Draft သို့ Active Period ကိုရွေးပြီး ဝန်ထမ်းတစ်ယောက် သို့ ဌာနတစ်ခုလုံးကို ရွေးပါ။ ဌာနရွေးလျှင် ဤ Period အတွက် Scorecard ရှိပြီးသူများကို ပယ်ဖျက်မျဉ်းဖြင့် ပြပြီး ကျော်သွားမည်၊ ကျန်သူများ တစ်ယောက်ချင်း Scorecard ရမည်။ Active Template များမှ KPI ထည့်ပြီး Weight တစ်ခုချင်း သတ်မှတ်ပါ (ဌာနအလိုက် Template များသည် ထိုဌာနအတွက်သာ)။ စုစုပေါင်း ၁၀၀% မကျော်ရ။ ၁၀၀% အတိအကျဖြစ်လျှင် Plan များကို ချက်ချင်း Finalize လုပ်နိုင်သည်။',
     ),
     b(
-      'Bulk assign: the same KPIs for a whole department, branch, position or job grade, or for hand-picked employees. The result lists who was assigned (with the number of KPIs) and who was skipped, with the reason.',
-      'Bulk assign — ဌာန၊ Branch၊ Position၊ Job Grade တစ်ခုလုံး သို့ ရွေးထားသော ဝန်ထမ်းများကို KPI တူများ ပေးသည်။ ရလဒ်တွင် Assign ပြီးသူများ (KPI အရေအတွက်နှင့်) နှင့် ကျော်သွားသူများကို အကြောင်းပြချက်နှင့်တကွ ပြသည်။',
-    ),
-    b(
-      'Open a row to see the plan: edit or remove a KPI, add more, delete the scorecard or Finalize plan (enabled only at exactly 100%; the confirmation names the reviewer, the current manager). Past Planning the plan is read-only. If someone else changed it meanwhile, you see the server’s message and a Reload button.',
-      'အတန်းတစ်ခုကိုဖွင့်ပြီး Plan ကိုကြည့်ပါ — KPI ပြင်/ဖယ်ရှား၊ ထပ်ထည့်၊ Scorecard ဖျက် သို့ Finalize plan (၁၀၀% အတိအကျတွင်သာ နှိပ်နိုင်ပြီး အတည်ပြုချက်တွင် Reviewer ဖြစ်မည့် လက်ရှိ Manager အမည်ပါသည်)။ Planning ကျော်လျှင် Plan သည် ဖတ်ရန်သာ။ အခြားသူက ကြားထဲတွင် ပြောင်းထားလျှင် Server ၏ စာနှင့် Reload ခလုတ်ကို ပြသည်။',
+      'Open a row to see the plan: the workflow steps, a banner that explains the status, the KPIs (how each is scored, and once results are in the achievement and points), the overall score on the rating scale and the history. In Planning change weights in the table, add KPIs from the chips, edit a target or dates with the pencil, remove a KPI, delete the scorecard or Finalize plan (only at exactly 100%; the confirmation names the reviewer, the current manager). Past Planning the plan is read-only. If someone else changed it meanwhile, you see the server’s message and a Reload button.',
+      'အတန်းတစ်ခုကိုဖွင့်ပြီး Plan ကိုကြည့်ပါ — Workflow အဆင့်များ၊ Status ကို ရှင်းပြသော Banner၊ KPI များ (အမှတ်ပေးပုံ၊ ရလဒ်ရောက်လျှင် Achievement နှင့် Points)၊ Rating scale ပေါ်ရှိ စုစုပေါင်းရမှတ်နှင့် History ကို ပြသည်။ Planning တွင် ဇယားထဲ Weight ပြင်၊ Chip ဖြင့် KPI ထည့်၊ ခဲတံဖြင့် Target သို့ ရက်စွဲ ပြင်၊ KPI ဖယ်ရှား၊ Scorecard ဖျက် သို့ Finalize plan (၁၀၀% အတိအကျတွင်သာ၊ အတည်ပြုချက်တွင် Reviewer ဖြစ်မည့် လက်ရှိ Manager အမည်ပါသည်) လုပ်နိုင်သည်။ Planning ကျော်လျှင် Plan သည် ဖတ်ရန်သာ။ အခြားသူက ကြားထဲတွင် ပြောင်းထားလျှင် Server ၏ စာနှင့် Reload ခလုတ်ကို ပြသည်။',
     ),
   ],
   '/performance/templates': [
     b(
-      'Define a reusable KPI: code, name, category, an optional department, scoring method, measurement type, direction, unit, frequency, default target and weight.',
-      'ပြန်သုံးနိုင်သော KPI ကို သတ်မှတ်သည် — Code၊ အမည်၊ Category၊ ရွေးချယ်နိုင်သော ဌာန၊ Scoring Method၊ Measurement type၊ Direction၊ ယူနစ်၊ Frequency၊ ပုံသေ Target နှင့် Weight။',
+      'Each row shows the KPI and its code, its category and who it is for, how it is scored (e.g. "Higher is better · Capped at 105%") and the target with its unit. Filter by scoring method with the chips, by category, or search the code or name. Click a row for the rule in one sentence and a table of results turned into points; the pencil opens the form.',
+      'အတန်းတိုင်းတွင် KPI နှင့် Code၊ Category နှင့် မည်သူ့အတွက်လဲ၊ အမှတ်ပေးပုံ (ဥပမာ "Higher is better · Capped at 105%") နှင့် ယူနစ်ပါ Target ကို ပြသည်။ Chip များဖြင့် Scoring method အလိုက်၊ Category အလိုက် စစ်ထုတ်နိုင်ပြီး Code သို့ အမည်ဖြင့် ရှာနိုင်သည်။ အတန်းကိုနှိပ်လျှင် စည်းမျဉ်းကို စာကြောင်းတစ်ကြောင်းဖြင့်နှင့် ရလဒ်မှ အမှတ်သို့ ပြောင်းပုံဇယားကို ပြပြီး ခဲတံက Form ကို ဖွင့်သည်။',
     ),
     b(
-      'The form adapts: Rating Based asks for the maximum rating and fixes the type to Rating; Boolean fixes the type to Boolean and the target to 1; Range Based asks for the range and fixes the direction; Capped Percentage asks for the maximum achievement; Lower Is Better needs one too, because a result of 0 scores the cap.',
-      'Form သည် ရွေးချယ်မှုအလိုက် ပြောင်းသည် — Rating Based တွင် Maximum rating တောင်းပြီး Type ကို Rating သတ်မှတ်၊ Boolean တွင် Type ကို Boolean နှင့် Target ကို 1 သတ်မှတ်၊ Range Based တွင် Range တောင်းပြီး Direction ကို သတ်မှတ်၊ Capped Percentage တွင် Maximum achievement တောင်းသည်။ Lower Is Better တွင်လည်း လိုသည် — ရလဒ် 0 သည် Cap ရမှတ်ကို ရသောကြောင့်။',
+      'The form has three steps. Pick the scoring method first: it decides the rest. Rating and yes / no fix the result type and do not use a direction; a range fixes the direction and asks for its from and to; percent of target has no cap, so choosing lower is better switches it to percent, capped (a result of 0 scores the cap). Try a result on the right to see its achievement and points with the working.',
+      'Form တွင် အဆင့် ၃ ဆင့်ရှိသည်။ Scoring method ကို အရင်ရွေးပါ — ကျန်သည်များကို ၎င်းက ဆုံးဖြတ်သည်။ Rating နှင့် Yes / no တွင် ရလဒ်အမျိုးအစား သတ်မှတ်ပြီးဖြစ်ကာ Direction မသုံးပါ။ Range တွင် Direction သတ်မှတ်ပြီး From နှင့် To တောင်းသည်။ Percent of target တွင် Cap မရှိသဖြင့် Lower is better ရွေးလျှင် Percent, capped သို့ ပြောင်းပေးသည် (ရလဒ် 0 သည် Cap ရမှတ်ရသည်)။ ညာဘက် Try a result တွင် Achievement နှင့် Points ကို တွက်နည်းနှင့်တကွ ကြည့်နိုင်သည်။',
     ),
     b(
-      'The rules are checked as you type; the server has the final say. A template with assigned KPIs cannot be deleted: deactivate it instead. Editing a template never changes KPIs already assigned.',
-      'ရိုက်နေစဉ် စည်းကမ်းများကို စစ်ပေးပြီး နောက်ဆုံးဆုံးဖြတ်သူမှာ Server ဖြစ်သည်။ Assign ပြီးသော KPI ရှိသည့် Template ကို ဖျက်၍မရ — Deactivate လုပ်ပါ။ Template ကိုပြင်လည်း Assign ပြီးသော KPI များ မပြောင်းပါ။',
+      'Errors show after Save, beside each field and in a "Fix before saving" list; the server has the final say. The code cannot change once saved. A template with assigned KPIs cannot be deleted: deactivate it instead. Editing a template never changes KPIs already assigned.',
+      'Save နှိပ်ပြီးမှ အမှားများကို Field တစ်ခုစီဘေးနှင့် "Fix before saving" စာရင်းတွင် ပြပြီး နောက်ဆုံးဆုံးဖြတ်သူမှာ Server ဖြစ်သည်။ သိမ်းပြီးနောက် Code ပြောင်း၍မရ။ Assign ပြီးသော KPI ရှိသည့် Template ကို ဖျက်၍မရ — Deactivate လုပ်ပါ။ Template ကိုပြင်လည်း Assign ပြီးသော KPI များ မပြောင်းပါ။',
     ),
   ],
   '/performance/categories': [
     b(
-      'Add, edit, activate and deactivate KPI categories. The code and the name must be unique.',
-      'KPI Category များကို ထည့်/ပြင်/Activate/Deactivate လုပ်သည်။ Code နှင့် အမည် မထပ်ရ။',
+      'Each row shows how many KPI templates belong to the category. Click a row for its description and KPIs; the pencil opens the form.',
+      'Row တစ်ခုစီတွင် Category ထဲရှိ KPI Template အရေအတွက်ကို ပြသည်။ Row ကိုနှိပ်လျှင် ဖော်ပြချက်နှင့် KPI များကို ပြပြီး ✏️ ခလုတ်က Form ကို ဖွင့်သည်။',
     ),
     b(
-      'A category that templates use cannot be deleted; the message says how many use it. Deactivate it instead.',
-      'Template များ သုံးနေသော Category ကို ဖျက်၍မရ — ဘယ်နှခု သုံးနေသည်ကို စာက ပြောပြသည်။ Deactivate လုပ်ပါ။',
+      'The code is made from the name until you type one, and cannot be changed after creation. The code and the name must be unique; errors show after Save.',
+      'Code ကို အမည်မှ အလိုအလျောက် ထုတ်ပေးပြီး (ကိုယ်တိုင်ရိုက်နိုင်) ဖန်တီးပြီးနောက် ပြင်၍မရ။ Code နှင့် အမည် မထပ်ရ — Error ကို Save နှိပ်ပြီးမှ ပြသည်။',
+    ),
+    b(
+      'Use the Active switch to deactivate a category; its KPIs keep working but new ones cannot be added. A category that templates use cannot be deleted.',
+      'Active switch ဖြင့် Deactivate လုပ်ပါ — ရှိပြီးသား KPI များ ဆက်အလုပ်လုပ်သော်လည်း အသစ်ထည့်၍မရ။ Template များ သုံးနေသော Category ကို ဖျက်၍မရ။',
     ),
   ],
   '/performance/periods': [
     b(
-      'Create an evaluation period for a company: name, type, start and end date, an optional submission due date, and whether HR gives a final review.',
-      'ကုမ္ပဏီတစ်ခုအတွက် Evaluation Period ဖန်တီးသည် — အမည်၊ အမျိုးအစား၊ စတင်/ပြီးဆုံးရက်၊ ရွေးချယ်နိုင်သော Submission due date နှင့် HR final review လို/မလို။',
+      'Running now shows the Active period: the day it is on, the days left and how many scorecards are assigned, submitted, manager approved and finalized. The timeline shows each period type on its own row, with today as a red line and Draft periods dashed.',
+      'Running now တွင် Active Period ကို ပြသည် — ယနေ့ ဘယ်နှရက်မြောက်၊ ကျန်ရက်နှင့် Assigned၊ Submitted၊ Manager approved၊ Finalized Scorecard အရေအတွက်။ Timeline တွင် Period အမျိုးအစားတစ်ခုစီကို တန်းခွဲပြပြီး ယနေ့ကို အနီမျဉ်း၊ Draft ကို မျဉ်းပြတ်ဖြင့် ပြသည်။',
     ),
     b(
-      'A period moves Draft → Active → Completed → Closed, one confirmed step at a time. Closing makes it final. Draft: every field can change and it can be deleted. Active: only the name and due date. Completed and Closed: read-only.',
-      'Period သည် Draft → Active → Completed → Closed အဆင့်ဆင့် ပြောင်းပြီး တစ်ဆင့်ချင်း အတည်ပြုရသည်။ Close လုပ်လျှင် အပြီးသတ်ဖြစ်သည်။ Draft — အကွက်အားလုံးပြင်နိုင်ပြီး ဖျက်နိုင်သည်။ Active — အမည်နှင့် Due date သာ။ Completed နှင့် Closed — ဖတ်ရန်သာ။',
+      'Click a row (or a timeline bar) for its details. A period moves Draft → Active → Completed → Closed: the details offer the next step, each confirmed; closing makes it final. Draft: every field can change and it can be deleted from its form. Active: only the name and due date. Completed and Closed: read-only.',
+      'Row (သို့ Timeline bar) ကိုနှိပ်လျှင် အသေးစိတ်ကို ပြသည်။ Period သည် Draft → Active → Completed → Closed ပြောင်းပြီး အသေးစိတ်တွင် နောက်အဆင့်ခလုတ်ကို ပြကာ တစ်ဆင့်ချင်း အတည်ပြုရသည်။ Close လုပ်လျှင် အပြီးသတ်ဖြစ်သည်။ Draft — အကွက်အားလုံးပြင်နိုင်ပြီး Form မှ ဖျက်နိုင်သည်။ Active — အမည်နှင့် Due date သာ။ Completed နှင့် Closed — ဖတ်ရန်သာ။',
     ),
     b(
-      'Periods of the same type cannot overlap in a company; the message names the clashing period. Different types (a Monthly period inside a Quarterly one) are allowed.',
-      'ကုမ္ပဏီတစ်ခုတွင် အမျိုးအစားတူ Period များ ရက်မထပ်ရ — ထပ်နေသော Period ကို စာတွင် ဖော်ပြသည်။ အမျိုးအစားမတူလျှင် (Quarterly အတွင်း Monthly) ရသည်။',
+      'In the form, Quick fill sets the name, dates and a due date 14 days after the end; periods that already exist are off. The Check panel shows, as you type, an overlap with a period of the same type, a name already used and a due date before the start. Different types (a Monthly period inside a Quarterly one) are allowed.',
+      'Form တွင် Quick fill က အမည်၊ ရက်စွဲနှင့် ပြီးဆုံးရက်နောက် ၁၄ ရက်ကို Due date အဖြစ် ဖြည့်ပေးပြီး ရှိပြီးသား Period များကို ပိတ်ထားသည်။ Check panel က အမျိုးအစားတူ Period နှင့် ရက်ထပ်ခြင်း၊ အမည်ထပ်ခြင်းနှင့် Due date စတင်ရက်ထက်စောခြင်းကို ရိုက်နေစဉ် ပြသည်။ အမျိုးအစားမတူလျှင် (Quarterly အတွင်း Monthly) ရသည်။',
     ),
   ],
   '/performance/rating-bands': [
@@ -515,8 +515,12 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Band များသည် စုစုပေါင်းရမှတ်ကို Label အဖြစ် ပြောင်းပေးသည် — ရမှတ်သည် ၎င်းရောက်သော အနည်းဆုံးရမှတ် အမြင့်ဆုံး Band ကို ရသည်။ Label နှင့် အနည်းဆုံးရမှတ် မထပ်ရ။',
     ),
     b(
-      'The list is sorted by minimum score, highest first. Deactivate a band to stop using it.',
-      'စာရင်းကို အနည်းဆုံးရမှတ် မြင့်ရာမှ နိမ့်ရာသို့ စီထားသည်။ မသုံးလိုတော့သော Band ကို Deactivate လုပ်ပါ။',
+      'The scale shows the active bands as one bar from 0 up; a score above 100 is possible. Type a score under Try a score (or pick an example) to see the label it earns and why. How people landed counts the last scored period’s scorecards per band, using the bands as they are now.',
+      'Scale တွင် Active Band များကို 0 မှစသော Bar တစ်ခုအဖြစ် ပြသည် — 100 ကျော်ရမှတ်လည်း ရနိုင်သည်။ Try a score တွင် ရမှတ်ရိုက်ထည့်လျှင် (သို့ ဥပမာကိုနှိပ်လျှင်) ရမည့် Label နှင့် အကြောင်းရင်းကို ပြသည်။ How people landed က နောက်ဆုံးရမှတ်ရှိသော Period ၏ Scorecard များကို ယခု Band များအတိုင်း Band အလိုက် ရေတွက်ပြသည်။',
+    ),
+    b(
+      'The list is sorted by minimum score, highest first, with each band’s range and its count last period. Click a row for its details. In the form, the scale after saving shows the new ranges, scores left without a label and how many of last period’s scorecards would earn another label; labels already given don’t change. A band’s colour follows its place on the scale. Deactivate a band to stop using it: its scores get the band below.',
+      'စာရင်းကို အနည်းဆုံးရမှတ် မြင့်ရာမှ နိမ့်ရာသို့ စီထားပြီး Band တစ်ခုစီ၏ ရမှတ်အပိုင်းအခြားနှင့် ယခင် Period အရေအတွက်ကို ပြသည်။ Row ကိုနှိပ်လျှင် အသေးစိတ်ကို ပြသည်။ Form တွင် Save ပြီးနောက် Scale က အပိုင်းအခြားအသစ်၊ Label မရတော့သော ရမှတ်နှင့် ယခင် Period ၏ Scorecard ဘယ်နှခု Label ပြောင်းမည်ကို ပြသည် — ပေးပြီးသား Label များ မပြောင်းပါ။ Band ၏ အရောင်သည် Scale ပေါ်ရှိ နေရာအလိုက် ဖြစ်သည်။ မသုံးလိုတော့သော Band ကို Deactivate လုပ်ပါ — ၎င်း၏ ရမှတ်များသည် အောက် Band ကို ရမည်။',
     ),
   ],
 

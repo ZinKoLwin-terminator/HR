@@ -1,11 +1,19 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { PagedResult, PageRequest } from '../../../core/models/common.models';
-import { Scorecard, ScorecardFilter } from '../../../core/models/kpi.models';
-import { ScorecardDataService } from '../../../core/services/data/kpi-data.services';
+import { RatingBand, Scorecard, ScorecardFilter } from '../../../core/models/kpi.models';
+import {
+  EvaluationPeriodDataService,
+  RatingBandDataService,
+  ScorecardDataService,
+} from '../../../core/services/data/kpi-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
@@ -13,13 +21,22 @@ import { TableColumn } from '../../../shared/components/data-table/data-table.mo
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
+import { safeValue } from '../../../shared/utilities/resource-value';
+import { labelTone, longDate, periodRange, statusMeta } from '../assignments/assignment-view';
+import { toneColor, toneInk } from '../rating-bands/rating-band-view';
 import { LateChipComponent } from '../shared/late-chip.component';
 import { rowIsLate } from '../shared/period-due-dates';
 import { overallText } from '../shared/scorecard-rules';
 import { injectScorecardViewer } from '../shared/scorecard-viewer';
-import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  canContinue,
+  currentScorecard,
+  dueText,
+  numberOrNull,
+  scoreHistory,
+  todayIso,
+} from './my-kpis-view';
 
 /** The columns of My KPIs. The server's order (newest period first) is kept: nothing sorts here. */
 export const MY_KPI_COLUMNS: TableColumn<Scorecard>[] = [
@@ -28,103 +45,41 @@ export const MY_KPI_COLUMNS: TableColumn<Scorecard>[] = [
   { key: 'itemCount', header: 'KPIs', type: 'number', align: 'end', hideBelow: 'sm' },
   { key: 'overallScore', header: 'Overall score', value: overallText },
   { key: 'submittedOn', header: 'Submitted', nowrap: true, hideBelow: 'sm' },
+  { key: 'open', header: '', align: 'end', width: '1%', hideBelow: 'sm' },
 ];
 
+/** The most scorecards the "Now" card and the score chart read (a few periods a year). */
+const HISTORY_SIZE = 100;
+
 /**
- * The signed-in employee's scorecards (every status after Planning), newest period first: status,
- * number of KPIs, the server's overall score and rating, and when it was submitted, with a Late
- * chip after the period's due date. A row opens the scorecard. An account without a linked
- * employee has no scorecards and is told so.
+ * The signed-in employee's KPIs. A "Now" card for the scorecard still in progress (results
+ * entered so far, due date, reviewer, and the way back in), a chart of the overall scores of the
+ * finalized periods in their rating band's colour, and every scorecard after Planning, newest
+ * period first, each with Continue (while results can be entered) or View. An account without a
+ * linked employee has no scorecards and is told so.
  */
 @Component({
   selector: 'app-my-kpis',
   imports: [
-    AppDatePipe,
     CellTemplateDirective,
     DataTableComponent,
+    DecimalPipe,
     EmptyStateComponent,
     ErrorBannerComponent,
     LateChipComponent,
     MatButtonModule,
+    MatIconModule,
     PageHeaderComponent,
     RouterLink,
   ],
-  template: `
-    <app-page-header
-      title="My KPIs"
-      description="Your KPI scorecards, newest period first. Open one to enter results, attach evidence and submit it for review."
-    />
-
-    @if (!linked()) {
-      <app-empty-state
-        icon="person_off"
-        title="No employee record is linked to your account"
-        message="Scorecards belong to employees. Ask HR to link your user account to your employee record."
-      />
-    } @else if (page.error() && !result()) {
-      <app-empty-state icon="error" title="Your KPIs could not be loaded" [message]="errorText()">
-        <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-      </app-empty-state>
-    } @else {
-      @if (page.error()) {
-        <app-error-banner [message]="errorText()" (retry)="page.reload()" />
-      }
-      <app-data-table
-        caption="My KPI scorecards"
-        [columns]="columns"
-        [rows]="result()?.items ?? []"
-        [total]="result()?.total ?? 0"
-        [pageIndex]="query.pageIndex()"
-        [pageSize]="query.pageSize()"
-        [pageSizeOptions]="pageSizeOptions"
-        [loading]="page.isLoading()"
-        [rowLabel]="rowLabel"
-        [clickableRows]="true"
-        emptyIcon="trending_up"
-        emptyTitle="No scorecards yet"
-        emptyMessage="Your KPIs appear here once HR has finalized your plan for an evaluation period."
-        (pageChange)="query.onPage($event)"
-        (rowClick)="open($event)"
-      >
-        <ng-template appCellTemplate="periodName" let-row>
-          <a
-            class="row-link"
-            [routerLink]="['/performance/my-kpis', row.id]"
-            [attr.aria-label]="'Open my scorecard for ' + row.periodName"
-            >{{ row.periodName }}</a
-          >
-        </ng-template>
-        <ng-template appCellTemplate="submittedOn" let-row>
-          <span class="submitted">
-            {{ row.submittedOn ? (row.submittedOn | appDate) : '—' }}
-            @if (isLate(row)) {
-              <app-late-chip />
-            }
-          </span>
-        </ng-template>
-      </app-data-table>
-    }
-  `,
-  styles: `
-    .row-link {
-      font-weight: 600;
-      color: var(--mat-sys-primary);
-      text-decoration: none;
-    }
-    .row-link:hover,
-    .row-link:focus-visible {
-      text-decoration: underline;
-    }
-    .submitted {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-  `,
+  templateUrl: './my-kpis.component.html',
+  styleUrl: './my-kpis.component.scss',
 })
 export class MyKpisComponent {
   private readonly scorecards = inject(ScorecardDataService);
+  private readonly bandsApi = inject(RatingBandDataService);
+  private readonly periodsApi = inject(EvaluationPeriodDataService);
+  private readonly permissions = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly appConfig = inject(APP_CONFIG);
   private readonly viewer = injectScorecardViewer();
@@ -154,6 +109,95 @@ export class MyKpisComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** Every scorecard (first page of a large size), for the "Now" card and the score chart. */
+  private readonly all = rxResource({
+    params: () => (this.linked() ? true : undefined),
+    stream: () =>
+      this.scorecards
+        .myScorecards({ pageIndex: 0, pageSize: HISTORY_SIZE })
+        .pipe(catchError(() => of(null))),
+  });
+  private readonly rows = computed(() => safeValue(this.all)?.items ?? []);
+  protected readonly loaded = computed(() => safeValue(this.all) !== undefined);
+
+  /** The scorecard in progress, and (while results can be entered) its detail for the count. */
+  protected readonly current = computed(() => currentScorecard(this.rows()));
+  private readonly currentDetail = rxResource({
+    params: () => {
+      const row = this.current();
+      return row && canContinue(row) ? row.id : undefined;
+    },
+    stream: ({ params }) => this.scorecards.getById(params).pipe(catchError(() => of(null))),
+  });
+  /** Results entered of the current scorecard, one flag per KPI; null while unknown. */
+  protected readonly entered = computed(() => {
+    const detail = safeValue(this.currentDetail);
+    if (!detail || detail.id !== this.current()?.id) return null;
+    return detail.items.map((i) => numberOrNull(i.actualValue) !== null);
+  });
+  protected readonly enteredCount = computed(() => this.entered()?.filter(Boolean).length ?? 0);
+
+  /** The finalized scores, oldest first, and the height of the chart's scale. */
+  protected readonly history = computed(() => scoreHistory(this.rows()));
+  protected readonly chartTop = computed(() => {
+    const top = Math.max(100, ...this.history().map((r) => r.overallScore ?? 0));
+    return Math.ceil(top / 20) * 20;
+  });
+
+  /** The rating bands, when this role can read them (for the colours). */
+  private readonly bands = rxResource({
+    params: () => (this.linked() && this.permissions.can('kpi-setup:View') ? true : undefined),
+    stream: () => this.bandsApi.getAll().pipe(catchError(() => of([] as RatingBand[]))),
+  });
+
+  /** Period dates by id, for the line under each period (none when they cannot be read). */
+  private readonly periods = rxResource({
+    params: () => (this.linked() ? true : undefined),
+    stream: () => this.periodsApi.options().pipe(catchError(() => of([]))),
+  });
+  private readonly ranges = computed(
+    () => new Map((safeValue(this.periods) ?? []).map((p) => [p.id, periodRange(p)])),
+  );
+
+  protected readonly today = todayIso();
+  protected readonly long = longDate;
+  protected readonly meta = statusMeta;
+  protected readonly due = dueText;
+  protected readonly continues = canContinue;
+
+  protected bandStyle(label: string | null): Record<string, string> | null {
+    const tone = labelTone(label, safeValue(this.bands) ?? []);
+    return tone ? { 'background-color': toneColor(tone), color: toneInk(tone) } : null;
+  }
+
+  protected barColor(label: string | null): string | null {
+    const tone = labelTone(label, safeValue(this.bands) ?? []);
+    return tone ? toneColor(tone) : null;
+  }
+
+  /** "Kyu Kyu’s 2026 Q4 scorecard": the whole name (a Myanmar name has no first name). */
+  protected titleOf(row: Scorecard): string {
+    const name = row.employeeName ? `${row.employeeName}’s` : 'Your';
+    return `${name} ${row.periodName} scorecard`;
+  }
+
+  protected rangeOf(row: Scorecard): string | null {
+    return this.ranges().get(row.periodId) ?? null;
+  }
+
+  /** "Q3" from "2026 Q3": the chart's short label. */
+  protected shortPeriod(name: string): string {
+    const parts = name.trim().split(/\s+/);
+    return parts.length > 1 && /^\d{4}$/.test(parts[0]) ? parts.slice(1).join(' ') : name;
+  }
+
+  /** Days until the due date, as "51 days left", or null. */
+  protected daysLeftText(due: string | null): string | null {
+    if (!due) return null;
+    const text = dueText(due, this.today);
+    return text.replace(/ · (\d+) days?$/, (_m, n) => ` · ${n} day${n === '1' ? '' : 's'} left`);
+  }
 
   protected isLate(row: Scorecard): boolean {
     return rowIsLate(row);

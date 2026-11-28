@@ -37,6 +37,9 @@ const PICKER: EmployeeLookupItem[] = [
     displayName: 'Fictional Picker',
     jobTitle: 'Analyst',
     departmentName: 'Engineering',
+    branchId: 2,
+    departmentId: 3,
+    positionId: 1,
   },
 ];
 
