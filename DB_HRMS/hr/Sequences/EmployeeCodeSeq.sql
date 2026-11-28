@@ -1,0 +1,7 @@
+﻿CREATE SEQUENCE [hr].[EmployeeCodeSeq]
+    AS INT
+    START WITH 61
+    INCREMENT BY 1
+    MINVALUE 1
+    CACHE 10;
+

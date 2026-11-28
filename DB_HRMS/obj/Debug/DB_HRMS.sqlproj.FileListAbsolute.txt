@@ -1,0 +1,10 @@
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\bin\Debug\DB_HRMS.dacpac
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\bin\Debug\DB_HRMS.dll
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\bin\Debug\DB_HRMS.pdb
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\DB_HRMS.sqlproj.AssemblyReference.cache
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\DB_HRMS.dll
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\DB_HRMS.pdb
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\Model.xml
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\refactor.xml
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\postdeploy.sql
+C:\ApexCore\Apex_HRMS\HR\DB_HRMS\obj\Debug\predeploy.sql

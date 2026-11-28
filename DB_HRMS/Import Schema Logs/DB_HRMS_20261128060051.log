@@ -1,0 +1,87 @@
+29-Nov-26 12:30:51 AM	This log contains information about the import schema operation into project 'DB_HRMS' on computer 'DESKTOP-07P34J8' by user 'This PC'.
+29-Nov-26 12:30:52 AM	Import of database schema has started.
+29-Nov-26 12:31:00 AM	Gathering database credentials
+29-Nov-26 12:31:00 AM	Gathering database options
+29-Nov-26 12:31:00 AM	Gathering generic database scoped configuration option
+29-Nov-26 12:31:00 AM	Gathering users
+29-Nov-26 12:31:00 AM	Gathering roles
+29-Nov-26 12:31:00 AM	Gathering application roles
+29-Nov-26 12:31:00 AM	Gathering role memberships
+29-Nov-26 12:31:00 AM	Gathering filegroups
+29-Nov-26 12:31:00 AM	Gathering full-text catalogs
+29-Nov-26 12:31:00 AM	Gathering assemblies
+29-Nov-26 12:31:00 AM	Gathering certificates
+29-Nov-26 12:31:00 AM	Gathering asymmetric keys
+29-Nov-26 12:31:00 AM	Gathering symmetric keys
+29-Nov-26 12:31:00 AM	Gathering encrypted symmetric keys
+29-Nov-26 12:31:00 AM	Gathering schemas
+29-Nov-26 12:31:00 AM	Gathering XML schema collections
+29-Nov-26 12:31:00 AM	Gathering user-defined data types
+29-Nov-26 12:31:00 AM	Gathering user-defined types
+29-Nov-26 12:31:00 AM	Gathering table types
+29-Nov-26 12:31:00 AM	Gathering unique keys for table types
+29-Nov-26 12:31:00 AM	Gathering primary keys for table types
+29-Nov-26 12:31:00 AM	Gathering indexes for table types
+29-Nov-26 12:31:01 AM	Gathering check constraints for table types
+29-Nov-26 12:31:01 AM	Gathering default constraints for table types
+29-Nov-26 12:31:01 AM	Gathering partition functions
+29-Nov-26 12:31:01 AM	Gathering partition schemes
+29-Nov-26 12:31:01 AM	Gathering functions
+29-Nov-26 12:31:01 AM	Gathering encrypted functions
+29-Nov-26 12:31:01 AM	Gathering aggregates
+29-Nov-26 12:31:01 AM	Gathering procedures
+29-Nov-26 12:31:01 AM	Gathering encrypted procedures
+29-Nov-26 12:31:01 AM	Gathering tables
+29-Nov-26 12:31:01 AM	Gathering primary keys
+29-Nov-26 12:31:01 AM	Gathering unique constraints
+29-Nov-26 12:31:01 AM	Gathering foreign keys
+29-Nov-26 12:31:01 AM	Gathering default constraints
+29-Nov-26 12:31:01 AM	Gathering check constraints
+29-Nov-26 12:31:01 AM	Gathering views
+29-Nov-26 12:31:01 AM	Gathering encrypted views
+29-Nov-26 12:31:01 AM	Gathering indexes
+29-Nov-26 12:31:02 AM	Gathering statistics
+29-Nov-26 12:31:02 AM	Gathering full-text index stoplists
+29-Nov-26 12:31:02 AM	Gathering search property lists
+29-Nov-26 12:31:02 AM	Gathering search properties
+29-Nov-26 12:31:02 AM	Gathering full-text indexes
+29-Nov-26 12:31:02 AM	Gathering column store indexes
+29-Nov-26 12:31:02 AM	Gathering spatial indexes
+29-Nov-26 12:31:02 AM	Gathering XML indexes
+29-Nov-26 12:31:02 AM	Gathering Selective XML indexes
+29-Nov-26 12:31:02 AM	Gathering encrypted triggers
+29-Nov-26 12:31:02 AM	Gathering triggers
+29-Nov-26 12:31:02 AM	Gathering encrypted and clr ddl triggers
+29-Nov-26 12:31:02 AM	Gathering ddl triggers
+29-Nov-26 12:31:02 AM	Creating edge constraints
+29-Nov-26 12:31:02 AM	Gathering synonyms
+29-Nov-26 12:31:02 AM	Gathering defaults
+29-Nov-26 12:31:02 AM	Gathering data constraint uddt bindings
+29-Nov-26 12:31:02 AM	Gathering rules
+29-Nov-26 12:31:02 AM	Gathering data constraint uddt bindings
+29-Nov-26 12:31:02 AM	Gathering message types
+29-Nov-26 12:31:02 AM	Gathering queues
+29-Nov-26 12:31:02 AM	Gathering contracts
+29-Nov-26 12:31:02 AM	Gathering services
+29-Nov-26 12:31:02 AM	Gathering event notifications
+29-Nov-26 12:31:02 AM	Gathering remote service bindings
+29-Nov-26 12:31:02 AM	Gathering broker priorities
+29-Nov-26 12:31:02 AM	Gathering signatures
+29-Nov-26 12:31:02 AM	Gathering compression options
+29-Nov-26 12:31:02 AM	Gathering sequence types
+29-Nov-26 12:31:02 AM	Gathering security policies
+29-Nov-26 12:31:02 AM	Gather column encryption keys
+29-Nov-26 12:31:02 AM	Gathering column master keys
+29-Nov-26 12:31:02 AM	Gathering external data sources
+29-Nov-26 12:31:02 AM	Gathering external file formats
+29-Nov-26 12:31:02 AM	Gathering external tables
+29-Nov-26 12:31:02 AM	Gathering extended properties
+29-Nov-26 12:31:02 AM	Gathering assemblies
+29-Nov-26 12:31:02 AM	Gathering credentials
+29-Nov-26 12:31:02 AM	Gathering logins
+29-Nov-26 12:31:02 AM	Gathering server audits
+29-Nov-26 12:31:03 AM	Scanning project for duplicate elements
+29-Nov-26 12:31:03 AM	Finished duplicate element processing
+29-Nov-26 12:31:07 AM	Finished importing database.
+29-Nov-26 12:31:07 AM	A summary of the import was saved to the following location: C:\ApexCore\Apex_HRMS\HR\DB_HRMS\Import Schema Logs\DB_HRMS_20261128060051.log
+29-Nov-26 12:31:07 AM	Click Finish to continue...

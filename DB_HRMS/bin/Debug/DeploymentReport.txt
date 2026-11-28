@@ -1,0 +1,90 @@
+﻿** Highlights
+     Tables that will be recreated with data migrated
+       [att].[Holiday]
+       [lve].[LeaveApplicationHistory]
+       [pay].[Payslip]
+       [lve].[LeaveApplication]
+     Clustered indexes that will be dropped
+       None
+     Clustered indexes that will be created
+       None
+     Possible data issues
+       None
+
+** User actions
+     Drop
+       [lve].[CK_LeaveApplication_Days] (Check Constraint)
+       [lve].[CK_LeaveApplication_HalfDay] (Check Constraint)
+     Drop system-versioning
+       [lve].[LeaveApplication] (Table)
+     Recreate table
+       [att].[Holiday] (Table)
+       [lve].[LeaveApplicationHistory] (Table)
+       [pay].[Payslip] (Table)
+       [lve].[LeaveApplication] (Table)
+     Create
+       [att].[Holiday].[IX_Holiday_Date] (Index)
+       [att].[EmployeeShiftAssignmentHistory] (Table)
+       [att].[EmployeeShiftAssignmentHistory].[ix_EmployeeShiftAssignmentHistory] (Index)
+       [pay].[PayslipView] (Table)
+       [att].[EmployeeShiftAssignment] (Table)
+       [att].[EmployeeShiftAssignment].[UQ_EmployeeShiftAssignment_OnePending] (Index)
+       [att].[EmployeeShiftAssignment].[IX_EmployeeShiftAssignment_Due] (Index)
+       [att].[EmployeeShiftAssignment].[IX_EmployeeShiftAssignment_ShiftId] (Index)
+       [att].[DF_EmployeeShiftAssignment_CreatedAtUtc] (Default Constraint)
+       [att].[DF_EmployeeShiftAssignment_ModifiedAtUtc] (Default Constraint)
+       [pay].[DF_PayslipView_FirstViewedAtUtc] (Default Constraint)
+       [att].[FK_Holiday_Company] (Foreign Key)
+       [att].[FK_EmployeeShiftAssignment_Employee] (Foreign Key)
+       [att].[FK_EmployeeShiftAssignment_Shift] (Foreign Key)
+       [pay].[FK_PayslipView_Payslip] (Foreign Key)
+       [att].[CK_Holiday_CompanyScope] (Check Constraint)
+       [lve].[CK_LeaveApplication_Complete] (Check Constraint)
+       [lve].[CK_LeaveApplication_DatesTogether] (Check Constraint)
+       [lve].[CK_LeaveApplication_Days] (Check Constraint)
+       [lve].[CK_LeaveApplication_HalfDay] (Check Constraint)
+       [lve].[CK_LeaveApplication_HalfDayPeriod] (Check Constraint)
+       [att].[CK_EmployeeShiftAssignment_AppliedOn] (Check Constraint)
+
+** Supporting actions
+     Drop
+       [att].[DF_Holiday_CreatedAtUtc] (Default Constraint)
+       [att].[DF_Holiday_ModifiedAtUtc] (Default Constraint)
+       [lve].[DF_LeaveApplication_CreatedAtUtc] (Default Constraint)
+       [lve].[DF_LeaveApplication_Status] (Default Constraint)
+       [lve].[DF_LeaveApplication_HalfDay] (Default Constraint)
+       [lve].[DF_LeaveApplication_ModifiedAtUtc] (Default Constraint)
+       [pay].[DF_Payslip_CreatedAtUtc] (Default Constraint)
+       [lve].[FK_LeaveApplication_Employee_ApproverEmployeeId] (Foreign Key)
+       [lve].[FK_LeaveApplication_LeaveType] (Foreign Key)
+       [lve].[FK_LeaveApplication_Employee] (Foreign Key)
+       [pay].[FK_Payslip_Employee] (Foreign Key)
+       [pay].[FK_Payslip_PayrollRun] (Foreign Key)
+       [pay].[FK_PayslipLine_Payslip] (Foreign Key)
+     Create
+       [pay].[Payslip].[IX_Payslip_DepartmentId] (Index)
+       [pay].[Payslip].[IX_Payslip_EmployeeId] (Index)
+       [lve].[LeaveApplication].[IX_LeaveApplication_ApproverEmployeeId] (Index)
+       [lve].[LeaveApplication].[IX_LeaveApplication_EmployeeId_StartDate] (Index)
+       [lve].[LeaveApplication].[IX_LeaveApplication_LeaveTypeId] (Index)
+       [lve].[LeaveApplication].[IX_LeaveApplication_Status_StartDate] (Index)
+       [lve].[FK_LeaveApplication_Employee_ApproverEmployeeId] (Foreign Key)
+       [lve].[FK_LeaveApplication_LeaveType] (Foreign Key)
+       [lve].[FK_LeaveApplication_Employee] (Foreign Key)
+       [pay].[FK_Payslip_Employee] (Foreign Key)
+       [pay].[FK_Payslip_PayrollRun] (Foreign Key)
+       [pay].[FK_PayslipLine_Payslip] (Foreign Key)
+       [att].[CK_Holiday_Type] (Check Constraint)
+       [lve].[CK_LeaveApplication_Actioned] (Check Constraint)
+       [lve].[CK_LeaveApplication_ApplicationNo] (Check Constraint)
+       [lve].[CK_LeaveApplication_DateOrder] (Check Constraint)
+       [lve].[CK_LeaveApplication_NotOwnApprover] (Check Constraint)
+       [lve].[CK_LeaveApplication_RejectionReason] (Check Constraint)
+       [lve].[CK_LeaveApplication_Status] (Check Constraint)
+       [pay].[CK_Payslip_AccountMasked] (Check Constraint)
+       [pay].[CK_Payslip_Amounts] (Check Constraint)
+       [pay].[CK_Payslip_Days] (Check Constraint)
+       [pay].[TR_Payslip_PaidRunIsFinal] (Trigger)
+
+The project and target databases have different collation settings. Deployment errors might occur.
+

@@ -1,0 +1,3 @@
+﻿CREATE SCHEMA [lve]
+    AUTHORIZATION [dbo];
+

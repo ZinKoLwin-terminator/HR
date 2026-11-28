@@ -1,0 +1,25 @@
+﻿CREATE TABLE [cfg].[GeneralSettings] (
+    [Id]                   INT            CONSTRAINT [DF_GeneralSettings_Id] DEFAULT ((1)) NOT NULL,
+    [OrganizationName]     NVARCHAR (80)  NOT NULL,
+    [ContactEmail]         NVARCHAR (120) NOT NULL,
+    [Timezone]             VARCHAR (40)   NOT NULL,
+    [DateFormat]           VARCHAR (20)   NOT NULL,
+    [CurrencyCode]         CHAR (3)       NOT NULL,
+    [FiscalYearStartMonth] TINYINT        NOT NULL,
+    [EmailNotifications]   BIT            NOT NULL,
+    [WeeklyDigest]         BIT            NOT NULL,
+    [CreatedAtUtc]         DATETIME2 (3)  CONSTRAINT [DF_GeneralSettings_CreatedAtUtc] DEFAULT (sysutcdatetime()) NOT NULL,
+    [CreatedByUserId]      INT            NULL,
+    [ModifiedAtUtc]        DATETIME2 (3)  CONSTRAINT [DF_GeneralSettings_ModifiedAtUtc] DEFAULT (sysutcdatetime()) NOT NULL,
+    [ModifiedByUserId]     INT            NULL,
+    [RowVersion]           ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_GeneralSettings] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [CK_GeneralSettings_ContactEmail] CHECK ([ContactEmail] like N'_%@_%._%' AND NOT [ContactEmail] like N'%@%@%' AND NOT [ContactEmail] like N'% %'),
+    CONSTRAINT [CK_GeneralSettings_CurrencyCode] CHECK ([CurrencyCode] like ('[A-Z][A-Z][A-Z]') collate Latin1_General_BIN2),
+    CONSTRAINT [CK_GeneralSettings_DateFormat] CHECK ([DateFormat]='dd MMM yyyy' OR [DateFormat]='MM/dd/yyyy' OR [DateFormat]='dd/MM/yyyy' OR [DateFormat]='yyyy-MM-dd'),
+    CONSTRAINT [CK_GeneralSettings_FiscalYearStartMonth] CHECK ([FiscalYearStartMonth]>=(1) AND [FiscalYearStartMonth]<=(12)),
+    CONSTRAINT [CK_GeneralSettings_OrganizationName] CHECK (len(ltrim([OrganizationName]))>(0)),
+    CONSTRAINT [CK_GeneralSettings_Singleton] CHECK ([Id]=(1)),
+    CONSTRAINT [CK_GeneralSettings_Timezone] CHECK ([Timezone]='UTC' OR [Timezone]='America/New_York' OR [Timezone]='Europe/London' OR [Timezone]='Asia/Kolkata' OR [Timezone]='Asia/Singapore' OR [Timezone]='Asia/Bangkok' OR [Timezone]='Asia/Yangon')
+);
+

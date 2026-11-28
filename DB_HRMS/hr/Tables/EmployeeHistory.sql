@@ -1,0 +1,51 @@
+﻿CREATE TABLE [hr].[EmployeeHistory] (
+    [Id]                           INT            NOT NULL,
+    [EmployeeCode]                 NVARCHAR (12)  NOT NULL,
+    [FirstName]                    NVARCHAR (60)  NOT NULL,
+    [LastName]                     NVARCHAR (60)  NOT NULL,
+    [Gender]                       VARCHAR (30)   NOT NULL,
+    [DateOfBirth]                  DATE           NOT NULL,
+    [MaritalStatus]                VARCHAR (30)   NOT NULL,
+    [Nationality]                  NVARCHAR (60)  NOT NULL,
+    [NationalId]                   NVARCHAR (40)  NOT NULL,
+    [WorkEmail]                    NVARCHAR (120) NOT NULL,
+    [PersonalEmail]                NVARCHAR (120) NULL,
+    [Phone]                        NVARCHAR (25)  NOT NULL,
+    [AlternatePhone]               NVARCHAR (25)  NULL,
+    [AddressLine1]                 NVARCHAR (120) NOT NULL,
+    [AddressLine2]                 NVARCHAR (120) NULL,
+    [AddressCity]                  NVARCHAR (60)  NOT NULL,
+    [AddressState]                 NVARCHAR (60)  NULL,
+    [AddressPostalCode]            NVARCHAR (12)  NULL,
+    [AddressCountry]               NVARCHAR (60)  NOT NULL,
+    [EmergencyContactName]         NVARCHAR (80)  NOT NULL,
+    [EmergencyContactRelationship] VARCHAR (30)   NOT NULL,
+    [EmergencyContactPhone]        NVARCHAR (25)  NOT NULL,
+    [CompanyId]                    INT            NOT NULL,
+    [BranchId]                     INT            NOT NULL,
+    [DepartmentId]                 INT            NOT NULL,
+    [SectionId]                    INT            NULL,
+    [PositionId]                   INT            NOT NULL,
+    [JobGradeId]                   INT            NOT NULL,
+    [ManagerEmployeeId]            INT            NULL,
+    [ShiftId]                      INT            NULL,
+    [EmploymentType]               VARCHAR (30)   NOT NULL,
+    [EmploymentStatus]             VARCHAR (30)   NOT NULL,
+    [JoiningDate]                  DATE           NOT NULL,
+    [ProbationEndDate]             DATE           NULL,
+    [ExitDate]                     DATE           NULL,
+    [PhotoUrl]                     NVARCHAR (400) NULL,
+    [CreatedAtUtc]                 DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]              INT            NULL,
+    [ModifiedAtUtc]                DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId]             INT            NULL,
+    [RowVersion]                   ROWVERSION     NOT NULL,
+    [ValidFromUtc]                 DATETIME2 (7)  NOT NULL,
+    [ValidToUtc]                   DATETIME2 (7)  NOT NULL
+);
+
+
+GO
+CREATE CLUSTERED INDEX [ix_EmployeeHistory]
+    ON [hr].[EmployeeHistory]([ValidToUtc] ASC, [ValidFromUtc] ASC);
+

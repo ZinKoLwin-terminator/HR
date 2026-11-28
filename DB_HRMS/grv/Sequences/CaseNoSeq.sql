@@ -1,0 +1,7 @@
+﻿CREATE SEQUENCE [grv].[CaseNoSeq]
+    AS INT
+    START WITH 17
+    INCREMENT BY 1
+    MINVALUE 1
+    CACHE 10;
+
