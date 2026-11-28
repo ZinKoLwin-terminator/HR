@@ -241,6 +241,7 @@ async function closeOpening(page: Page, opening: Opening) {
 test(
   'REC-RS-01: vacancy → candidate → screening → interview → selected fills the vacancy',
   flow(
+    'REC-RS-01',
     'A department needs one new person. The recruiter drafts a vacancy and publishes it, records ' +
       'a candidate and his application, screens him and books an interview with the interviewer ' +
       '(Thura Aung). The business expects that nobody is selected without a completed interview ' +
@@ -348,6 +349,7 @@ test(
 test(
   'REC-RS-02: rejecting needs a reason and cancels the booked interview',
   flow(
+    'REC-RS-02',
     'After screening, the recruiter books an interview for next week, then decides the ' +
       'candidate does not fit. A rejection must give a reason, so the hiring record explains the ' +
       'decision. Rejecting is final for that application, and the interview that was still booked ' +
@@ -406,6 +408,7 @@ test(
 test(
   'REC-RS-03: house rules — no double applications, protected records, clean removal',
   flow(
+    'REC-RS-03',
     'The recruiter keeps the hiring records clean. A candidate is known by one email address, so ' +
       'the same address cannot be recorded twice. A candidate applies to a vacancy only once. A ' +
       'vacancy on hold takes no new applications. Records that others depend on are protected: ' +

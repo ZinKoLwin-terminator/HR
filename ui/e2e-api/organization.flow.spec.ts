@@ -236,6 +236,7 @@ test.afterAll(async ({ playwright }, testInfo) => {
 test(
   'ORG-RS-01: a company is validated, created, edited, deactivated and deleted',
   flow(
+    'ORG-RS-01',
     'HR registers a new legal entity of the group. The form insists on a proper code (upper-case ' +
       'letters, numbers and dashes) and the server refuses a code or a name that another company ' +
       'already uses. After saving, HR may correct the details but never the code, because other ' +
@@ -345,6 +346,7 @@ test(
 test(
   'ORG-RS-02: HR builds a structure, records in use cannot be deleted, then it is taken down',
   flow(
+    'ORG-RS-02',
     'HR sets up a new part of the organization from the top down: a company, a branch in it, a ' +
       'department in the branch, a section in the department, a job grade and two positions, the ' +
       'second reporting to the first. The department form offers only the branches of the chosen ' +
@@ -512,6 +514,7 @@ test(
 test(
   'ORG-RS-03: the department form offers only the branches of the chosen company',
   flow(
+    'ORG-RS-03',
     'A department always belongs to a branch of its own company. When HR adds a department, the ' +
       'Branch list follows the Company choice: APEX Logistics shows only its two warehouses, and ' +
       'switching to APEX Technologies clears the branch and shows only that company’s offices. ' +
@@ -571,6 +574,7 @@ test(
 test(
   'ORG-RS-04: a job grade’s maximum salary may equal, but not be below, its minimum',
   flow(
+    'ORG-RS-04',
     'Each job grade has a sample monthly salary band that payroll later checks salaries against. ' +
       'The band must make sense: the maximum can be equal to the minimum (a fixed-pay grade) but ' +
       'never below it. HR sees the mistake before saving, fixes it, and later deletes the unused ' +
@@ -623,6 +627,7 @@ test(
 test(
   'ORG-RS-05: the org chart shows who reports to whom and finds a person',
   flow(
+    'ORG-RS-05',
     'The reporting structure is drawn from each employee’s manager. HR opens the chart and ' +
       'searches for the CEO by name. Thura Aung is at the top and the directors, such as Su Myat ' +
       'Noe, report to him, so folding the chart leaves only the top of the tree on screen and ' +

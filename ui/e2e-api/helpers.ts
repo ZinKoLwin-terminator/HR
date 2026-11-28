@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test';
+import { dbAnnotations, dbUse, FLOW_DB, ScenarioId } from './db-tables';
 
 /** Shared helpers for the real-system tests (the mock-mode ones live in `e2e/`). */
 
@@ -18,11 +19,12 @@ export const RUN_ID = `RS-${Date.now().toString(36).toUpperCase()}`;
 
 /**
  * The business flow a test checks, in plain words: who does what and what the business expects.
- * Pass it as the test's details (`test(title, flow('...'), body)`): the HTML report shows it at the
- * top of the test, even when the test is skipped.
+ * Pass it as the test's details (`test(title, flow('LV-RS-01', '...'), body)`): the HTML report shows
+ * it at the top of the test, even when the test is skipped, followed by the database tables and
+ * views the scenario writes and reads (listed in db-tables.ts under its id).
  */
-export const flow = (description: string) => ({
-  annotation: { type: 'Business flow', description },
+export const flow = (id: ScenarioId, description: string) => ({
+  annotation: [{ type: 'Business flow', description }, ...dbAnnotations(dbUse(FLOW_DB, id))],
 });
 
 /**
