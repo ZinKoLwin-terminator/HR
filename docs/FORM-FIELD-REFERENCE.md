@@ -1,86 +1,184 @@
 # Form field reference (ဖောင်တိုင်းရဲ့ field တစ်ခုချင်း ရှင်းလင်းချက်)
 
-App ထဲက ဖောင်တွေကို code (`*-page.component.ts`၊ `employee-form.config.ts`၊ mock services) ကနေ ဖတ်ပြီး ရေးထားတာပါ။
-ဥပမာတန်ဖိုးတွေက [EXAMPLE-DATA-GOLDEN-LOTUS.md](EXAMPLE-DATA-GOLDEN-LOTUS.md) ထဲက Golden Lotus data ပါ။
+App ထဲက ဖောင်တွေနဲ့ ဖောင်လို dialog တွေကို field တစ်ခုချင်း ရှင်းထားပါတယ်။
 
-**ဖတ်နည်း**: `*` = မဖြည့်မနေရ (required)၊ 🔒 = ဖန်တီးပြီးရင် ပြန်ပြင်မရ။ "ပုံစံ" ကော်လံက input ပုံစံ (text၊ number၊ date၊ select ...)။
+- **အခြေခံ:** UI config (`*-page.component.ts`၊ `*.config.ts`၊ `employee-form.config.ts`၊ dialog component တွေ)၊
+  API validator (`api/src/Apex.Hrms.Application/**/*Validator*.cs`) နဲ့ domain rule (`api/src/Apex.Hrms.Domain/**`) ကို တိုက်စစ်ပြီး ရေးထားပါတယ်။
+- **စစ်ခဲ့တဲ့ရက်:** 2026-11-22၊ branch `integrate/all-features`
+- **ဥပမာတန်ဖိုး:** ဖောင်ဟောင်းတွေမှာ [EXAMPLE-DATA-GOLDEN-LOTUS.md](EXAMPLE-DATA-GOLDEN-LOTUS.md) ထဲက Golden Lotus data၊
+  ဖောင်အသစ်တွေမှာ လက်ရှိ seed (APEX Horizon: `AHT`၊ `AHL`၊ `AHV`၊ EMP002 Su Myat Noe၊ EMP006 Hnin Ei Phyu) ကို သုံးထားပါတယ်။ အားလုံး စိတ်ကူးယဉ် data ပါ။
+- **Logic အသေးစိတ် (Save နှိပ်ရင် ဘာဖြစ်လဲ):** [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md)။ Entity တွေ ဘယ်လို ဆက်စပ်လဲ: [FORM-CONCEPTS-AND-RELATIONSHIPS.md](FORM-CONCEPTS-AND-RELATIONSHIPS.md)။
+  ဒီဖိုင်က **field** (label၊ required၊ အရှည်၊ format၊ message) ကို အဓိက ရှင်းပါတယ်။
 
-**အားလုံးနဲ့ သက်ဆိုင်တဲ့ စည်းမျဉ်း**
-- **Code** field တွေ: အကြီးစာလုံး (A–Z)၊ ဂဏန်း၊ ဒက်ရှ် (`-`) ပဲ ရတယ်။ ဥပမာ `YGN-HQ`၊ `EMP-001`။
-- **Status** (Active/Inactive): သုံးနေတဲ့ record (တခြား record က ကိုးကားထားတာ) ကို ဖျက်လို့မရ၊ Inactive လုပ်ရတယ်။ Inactive Company/Branch/Department/Position ကို ဝန်ထမ်းအသစ် assign မရ၊ Inactive shift/structure/leave type ကိုလည်း ရွေးလို့မရ။
-- **Date**: "not in future" ဆိုတာ ယနေ့ ဒါမှမဟုတ် အတိတ်ပဲ ရမယ်။
-- **Phone**: ဂဏန်း၊ space၊ `-` နဲ့ အစမှာ `+` ပါလို့ရ (ဥပမာ `+95 9 555 0111`)၊ အနည်းဆုံး ဂဏန်း ၈ လုံး။
-- ဖောင်ထဲက ပြဿနာကို field အောက်မှာ အနီရောင်နဲ့ ပြတယ်။ Server (mock) ကနေ ပြန်လာတဲ့ message ကိုလည်း တူညီစွာ ပြတယ်။
-- **Holiday ဖောင် မရှိပါ**: app ထဲမှာ Holiday ထည့်တဲ့ screen မရှိပါဘူး။
+**ဖတ်နည်း:** `*` = မဖြည့်မနေရ (required)၊ 🔒 = ဖန်တီးပြီးရင် UI မှာ ပြန်ပြင်မရ။ Quote ထဲက English စာသား (`"..."`) တွေက screen ပေါ် တကယ်ပေါ်တဲ့ message တွေပါ။
+
+---
+
+## Mode နှစ်မျိုး: Mock နဲ့ API
+
+| | **Mock (demo build၊ GitHub Pages၊ `npm start`)** | **API (`npm run start:api`၊ UAT)** |
+|---|---|---|
+| Data | Browser storage ထဲမှာ သိမ်း | SQL Server (.NET API) |
+| စစ်တာ | UI validator + mock service rule အချို့ | UI validator + API validator + domain rule + database constraint |
+| Permission | Simulation သာ။ **ဘာမှ မတားဆီးပါ** (security မဟုတ်) | Request **တိုင်း**မှာ `module:Action` (ဥပမာ `leave:Approve`) စစ်ပြီး မရှိရင် 403 |
+| Row scoping | မရှိ | Attendance၊ Leave၊ KPI မှာ **Own / Team / All** tier။ Payroll မှာ `payroll:Approve` ရှိမှ တခြားသူ့ data မြင်။ Scope အပြင်က record ကို 404 ပြန် |
+| ကိုယ့်ကိစ္စ ကိုယ်မဆုံးဖြတ်ရ | Leave နဲ့ KPI scorecard မှာ mock က message ပြ။ Attendance request၊ salary၊ payroll approve မှာ mock မစစ်ဘဲ UI က ခလုတ်ဖျောက်ရုံ | Server က အမြဲစစ် (leave၊ attendance request၊ salary၊ exit၊ KPI၊ payroll approve) |
+
+- **UI limit နဲ့ API limit မတူနိုင်ပါ။** UI က ပိုတင်းကျပ်တာ များပါတယ် (ဥပမာ shift code UI ≤ 10၊ API ≤ 20)။ ဇယားတွေမှာ ကွာရင် "API ≤ 20" လို့ ထည့်ရေးထားပါတယ်။ Postman နဲ့ API ကို တိုက်ရိုက်စမ်းရင် API limit သက်ရောက်ပါတယ်။
+- Rule တချို့က **UI မှာပဲ** ရှိပါတယ် (ဥပမာ Edit မှာ code ပိတ်ထားတာ၊ file type စစ်တာ)။ ဒါတွေကို "UI သာ" လို့ မှတ်ထားပါတယ်။
+- ဒီဖိုင်က "mock ကစစ်တယ်" လို့ ရေးထားတာဟာ demo မှာ message ပြတယ်ဆိုတာပဲ ဖြစ်ပါတယ်။ Security အဖြစ် မယူရပါ။
+
+---
+
+## အားလုံးနဲ့ သက်ဆိုင်တဲ့ စည်းမျဉ်း
+
+- **Code field:** အကြီးစာလုံး (A–Z)၊ ဂဏန်း၊ `-` ပဲ ရပြီး စာလုံး ဒါမှမဟုတ် ဂဏန်းနဲ့ စရမယ်။ ဥပမာ `YGN-HQ`၊ `EMP-001`။
+  Message: `"Use upper-case letters, numbers and dashes only."` (UI နဲ့ API တူ)။ Entity တစ်ခုအတွင်း မထပ်ရ: `Company code "AHT" already exists.`
+- **🔒 Code:** Edit မှာ code ကို ပိတ်ထားတာ **UI သာ** ဖြစ်ပါတယ်။ API က update request ထဲက code ကို လက်ခံပါတယ်။
+- **Status (Active / Inactive):** သုံးနေတဲ့ record ကို ဖျက်မရ (`"X" cannot be deleted because it is used by … Deactivate it instead.`)၊ Inactive လုပ်ရ။
+  Inactive Company/Branch/Department/Position ကို ဝန်ထမ်းအသစ်မှာ ရွေးရင် save လုပ်ချိန် ငြင်း (`"This department is inactive."`)။ Inactive record တွေ dropdown ထဲမှာ ဆက်ပေါ်နိုင်ပါတယ်။
+- **Date "not in future":** ယနေ့ ဒါမှမဟုတ် အတိတ်ပဲ ရ။ UI message: `"<Label> cannot be in the future."`။ "ယနေ့" ကို General settings ရဲ့ Time zone နဲ့ တွက်ပါတယ်။
+- **Phone:** ရှေ့မှာ `+` ပါလို့ရ၊ ပြီးရင် ဂဏန်း၊ space၊ `-` စုစုပေါင်း **၈–၂၀ လုံး**၊ ဂဏန်းနဲ့ စ/ဆုံး ရမယ် (ဥပမာ `+95 9 555 0111`)။
+  UI: `"Enter a valid phone number (digits, spaces or dashes, optional +)."`၊ API: `"Enter a valid phone number."` (API က ≤ 25 လုံးလည်း စစ်)။
+- **Email:** UI: `"Enter a valid email address."`။ API က `@` တစ်လုံးတည်း ရှေ့နောက်မှာ စာပါရင် လက်ခံပါတယ်။
+- **Length message:** UI: `"<Label> cannot exceed N characters."`၊ API: `"<Label> must be at most N characters."` (ရှေ့နောက် space ဖြတ်ပြီးမှ ရေတွက်)။
+- **File field (CRUD ဖောင်တွေ၊ ဥပမာ document၊ leave document၊ resume):** PDF၊ DOC/DOCX၊ PNG၊ JPG/JPEG၊ ≤ 5 MB (**UI သာ** စစ်)။
+  `"Allowed file types: PDF, Word, PNG or JPG."` / `"The file is larger than 5 MB."`။ **ဖိုင်နာမည်ပဲ သိမ်းပါတယ်**၊ ဖိုင်ကို mock ရော API ရော မသိမ်းပါ။
+  (KPI evidence နဲ့ grievance file ကတော့ API မှာ ဖိုင်တကယ် သိမ်းပါတယ်။ သက်ဆိုင်ရာ အပိုင်းမှာ ကြည့်ပါ။)
+- **Error ပြပုံ:** Field ပြဿနာကို field အောက်မှာ အနီရောင်နဲ့ ပြပါတယ်။ Server (mock ဒါမှမဟုတ် API) က ပြန်လာတဲ့ field error ကိုလည်း အဲဒီ field အောက်မှာ ပြပြီး၊ အနှစ်ချုပ် message ကို ဖောင်ထိပ်မှာ ပြပါတယ်။
+- **RowVersion (API သာ):** လူ ၂ ယောက် တစ်ပြိုင်တည်း ပြင်ရင် နောက်မှ save လုပ်သူကို 409 Conflict နဲ့ ငြင်းပါတယ်။ Reload လုပ်ပြီး ပြန်ပြင်ရပါတယ်။
+
+---
+
+## ၀။ Sign-in
+
+| ဖောင် | Field | * | စည်းမျဉ်း / message |
+|---|---|---|---|
+| Login | Email | * | email ပုံစံ။ UI: `"Enter a valid email address."` |
+| | Password | * | UI: `"Enter your password."` |
+| | Remember me (API) / Keep me signed in (mock) | | checkbox |
+| Forgot password | Email | * | email ပုံစံ။ API မှာ email ပို့စနစ် မရှိရင် 503 |
+| Reset password | New password | * | **≥ 12 လုံး**: `"Password must be at least 12 characters."` (API: `"Use at least 12 characters."`) |
+| | Confirm new password | * | `"Passwords do not match."` / `"Confirm your new password."` |
+
+- **Mock:** "Use demo" ခလုတ်က `sumyat.noe@apexhorizon.example` နဲ့ demo password ကို ဖြည့်ပေးပါတယ်။ Sign-in ဟာ simulation ပါ။
+- **API:** Password ၅ ကြိမ်မှားရင် ၁၅ မိနစ် lock။ ဘယ်အကြောင်းနဲ့ ကျကျ `"Sign-in failed. Check your details or contact your administrator."` တစ်မျိုးတည်း ပြပါတယ်။ အသေးစိတ်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 1။
 
 ---
 
 ## ၁။ Settings
 
+User၊ Role၊ Permission စီမံဖို့ API မှာ `settings:*` permission ရော **HR Administrator** role ရော လိုပါတယ်။
+
 ### General Settings (`/settings/general`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Organization name | ကုမ္ပဏီအမည် (UI မှာ ပြဖို့) | * | ≤ 80 လုံး။ `Golden Lotus Trading` |
+| Organization name | ကုမ္ပဏီအမည် (UI မှာ ပြဖို့) | * | ≤ 80။ `Golden Lotus Trading` |
 | Contact email | HR ဆက်သွယ်ရမယ့် email | * | email ပုံစံ။ `hr@goldenlotus.example` |
-| Time zone | အချိန်ဇုန် | * | စာရင်းထဲက ရွေးရ။ `Asia/Yangon` |
-| Date format | ရက်စွဲပြပုံ | * | စာရင်းထဲက ရွေးရ။ `yyyy-MM-dd` |
-| Currency code | ငွေကြေးကုဒ် | * | အကြီးစာလုံး ၃ လုံး။ `MMK` |
+| Time zone | အချိန်ဇုန် | * | စာရင်းထဲက ရွေး (API: `"Choose a listed time zone."`)။ `Asia/Yangon` |
+| Date format | ရက်စွဲပြပုံ | * | `yyyy-MM-dd`၊ `dd/MM/yyyy`၊ `MM/dd/yyyy`၊ `dd MMM yyyy` |
+| Currency code | ငွေကြေးကုဒ် | * | အကြီးစာလုံး ၃ လုံး: `"Use three capital letters, e.g. MMK."`။ `MMK` |
 | Fiscal year starts in | ဘဏ္ဍာနှစ်စတဲ့လ | * | January–December |
-| Send email notifications | email သတိပေးချက်ပို့မလား | | toggle |
-| Send a weekly digest | အပတ်စဉ်အနှစ်ချုပ်ပို့မလား | | toggle |
+| Send email notifications / Send a weekly digest | | | toggle |
 
-⚠️ ဒီတန်ဖိုးတွေ သိမ်းထားပေမဲ့ တခြား screen တွေက မဖတ်ပါဘူး။
+- **ဘယ်မှာ သုံးလဲ (UI သာ):** Organization name ကို sidebar၊ footer၊ print header နဲ့ letter တွေမှာ၊ Date format နဲ့ Currency code ကို ရက်စွဲ/ငွေ ပြပုံမှာ၊ Time zone ကို "ယနေ့" တွက်ရာမှာ သုံးပါတယ်။
+  Fiscal year နဲ့ toggle ၂ ခုကို သုံးတဲ့ screen code ထဲမှာ မတွေ့ပါ။ **Server က ဒီတန်ဖိုးတွေ ဘယ်တွက်ချက်မှုမှာမှ မသုံးပါ။**
+- Save ဖို့ `settings:Edit` လို။ `settings:View` မရှိတဲ့သူက default (`yyyy-MM-dd`၊ `MMK`) ကိုပဲ မြင်ပါတယ်။
+- Mock မှာ **Reset data** ခလုတ် (Demo data) ပါပြီး browser ထဲက data အကုန်ဖျက်၊ starting data ပြန်ထည့်၊ sign out လုပ်ပါတယ်။
 
 ### Role (`/settings/roles`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Role name | Role အမည် | * | ≤ 40။ Built-in role (HR Administrator၊ Employee) ကို rename မရ |
-| Status | Active / Inactive | * | Active user ရှိတဲ့ role ကို Inactive မလုပ်ရ၊ built-in ကို Inactive/ဖျက်မရ |
-| Description | ဘာအတွက်လဲ ရှင်းချက် | | ≤ 200 |
+| Role name | Role အမည် | * | UI ≤ 40 (API ≤ 60)၊ unique (စာလုံးကြီး/သေး မခွဲ): `Role name "X" already exists.`။ Built-in role (HR Administrator၊ Employee) ကို rename မရ |
+| Status | Active / Inactive | * | Active user ရှိတဲ့ role ကို Inactive မလုပ်ရ: `"{n} active user(s) still have this role. Move them to another role first."`။ Built-in ကို Inactive/ဖျက် မရ |
+| Description | ဘာအတွက်လဲ | | UI ≤ 200 (API ≤ 300) |
+
+Row menu ရဲ့ **Edit permissions** က Permissions screen ကို အဲဒီ role ရွေးပြီး ဖွင့်ပါတယ်။
+
+### Permissions (`/settings/permissions`)
+
+| Control | ဆိုလိုတာ | စည်းမျဉ်း |
+|---|---|---|
+| Role | ဘယ် role ရဲ့ permission လဲ | မသိမ်းရသေးတဲ့ အပြောင်းအလဲရှိရင် `Discard unsaved changes?` မေး |
+| Module × View / Create / Edit / Delete / Approve | checkbox matrix | Module မှာ မရှိတဲ့ action က `—`။ တစ်ခုခု tick ရင် **View ကို အလိုအလျောက် tick**၊ View ဖြုတ်ရင် အဲဒီ module အကုန်ဖြုတ် |
+| Reset / Save permissions | | Save ဖို့ `settings:Edit` လို |
+
+- Matrix ရဲ့ module တွေ: Dashboard၊ Organization၊ Employees၊ Attendance၊ Leave၊ Payroll၊ Recruitment၊ Settings၊ KPI Setup (`kpi-setup`)၊ Performance (`kpi`)၊ Grievances နဲ့ grievance case-team module ၃ ခု။
+  `employees:ViewSensitive`/`EditSensitive`/`ViewBank`/`EditBank`/`ViewBlacklist`/`EditBlacklist`၊ `excel:*`၊ `activity:View` ကို ဒီ screen မှာ မပြပါ။
+- **API:** View မပါဘဲ တခြား action ပေးရင် `"{Module}: View is required to grant other permissions."`။ HR Administrator ကို ပြင်ရင် `"HR Administrator always has full access and cannot be changed."` (UI ကလည်း matrix ကို lock လုပ်ထား)။ Save ပြီးတာနဲ့ server မှာ နောက် request ကစ သက်ရောက်ပါတယ်။
+- **Mock:** `"Simulation only — these permissions are stored in memory and are not enforced anywhere in this demo."` ဆိုတဲ့ notice ပြပါတယ်။
 
 ### User (`/settings/users`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Employee 🔒 | ဘယ်ဝန်ထမ်းရဲ့ account လဲ | * | လက်ရှိ ဝန်ထမ်း (exit date မရှိ) သာ၊ user မရှိသေးသူသာ။ Name နဲ့ email ကို employee ဆီက ကူးယူ |
-| Role | ဘယ် role | * | Active role သာ |
-| Status | Active / Inactive / Locked | * | ကိုယ့် account ကို ဖျက်/role ပြောင်း/Inactive မလုပ်ရ။ Active HR Administrator ၁ ယောက် အမြဲရှိရမယ်။ Locked ကို "Unlock account" နဲ့ ဖွင့် |
-| Email / Last sign-in | ကြည့်ရုံ (details) | | |
+| Employee 🔒 | ဘယ်ဝန်ထမ်းရဲ့ account လဲ | * | လက်ရှိ ဝန်ထမ်း (exit date မရှိ)၊ account မရှိသေးသူသာ ပေါ်။ API: `"Choose a current employee."`၊ `"This employee already has a user account."` |
+| Role | ဘယ် role | * | Active role သာ: `"Choose an active role."` |
+| Status | Active / Inactive / Locked | * | Create မှာ API က **Active / Inactive** ပဲ လက်ခံ (`"Status must be Active or Inactive."`) |
+| Initial password (API သာ) | ပထမဆုံး password | * | **≥ 12 လုံး** (`"Use at least 12 characters."`)။ Create မှာပဲ ပေါ်။ နောက်ထပ် ဘယ်တော့မှ မပြ |
+| Email / Last sign-in | ကြည့်ရုံ | | Email နဲ့ Name ကို ဝန်ထမ်းရဲ့ work email (lowercase) နဲ့ first + last name ကနေ ကူး။ ကိုယ်တိုင် ရိုက်မရ |
+
+- **Edit:** API မှာ Role တစ်ခုပဲ ပြင်လို့ရပါတယ်။ Status ပြောင်းတာကို UI က Activate / Deactivate / Unlock command အဖြစ် ပို့ပါတယ် ([MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 11)။
+- **ကိုယ့် account:** role ပြောင်း၊ Inactive၊ ဖျက် မရ: `"You cannot change your own role or deactivate your own account."` / `"You cannot delete your own account."`
+- **Active HR Administrator ၁ ယောက် အမြဲရှိရမယ်:** `"There must always be one active HR Administrator."`
+- **Activate:** ထွက်ပြီးသား ဝန်ထမ်းရဲ့ account ကို မဖွင့်ရ: `"This user's employee has left the company, so the account cannot be activated."`
+
+**Row action များ**
+
+| Action | ဘယ်အချိန်ပေါ်လဲ | စည်းမျဉ်း |
+|---|---|---|
+| Unlock account | Status = Locked | Lock ပြုတ်ပြီး Active ပြန်ဖြစ် |
+| Send password reset | ကိုယ့် row မဟုတ်ရင် | Confirm: `Send password reset?`။ API: email ပို့စနစ် မရှိရင် 503၊ Locked/Inactive/role inactive/ထွက်ပြီးသားလူ ဆို ငြင်း။ Admin က token မမြင်ရ |
+| **Link to employee** | **Employee မချိတ်ရသေးတဲ့ account** သာ ("Employee" column မှာ `Not linked`) | အောက်မှာ ကြည့် |
+
+**Link to employee (`POST /api/users/{id}/link-employee`)**
+
+- ဝန်ထမ်းကို ကိုယ်တိုင် မရွေးရပါ။ Server က **account email နဲ့ work email တူတဲ့ (ရှေ့နောက် space ဖြတ်၊ စာလုံးကြီး/သေး မခွဲ) လက်ရှိ ဝန်ထမ်း (exit date မရှိ)** ကို ရှာပြီး ချိတ်ပါတယ်။
+- Confirm dialog `Link to employee?` က ဝန်ထမ်းကို ကြိုပြပါတယ် (`employees:View` ရှိရင်): `Link <account> to <name> (<code>)? They must sign in again.`
+- ငြင်းတဲ့ message များ (409):
+  - `"This account is already linked to an employee."`
+  - `"This account has no email address to match an employee by."`
+  - `"No current employee has the work email <email>."`
+  - `"<Name> already has a user account."`
+- ချိတ်ပြီးရင် account name က ဝန်ထမ်းနာမည် ဖြစ်ပြီး (email မပြောင်း) **အဲဒီ user ရဲ့ session အားလုံး ကုန်ပါတယ်**။ ကိုယ့် account ကို ချိတ်ရင် `"Your account is now linked. You will be signed out to apply the link."` ပြပြီး sign out ဖြစ်ပါတယ်။
+- App ထဲကနေ link ကို ပြန်ဖြုတ်လို့ မရပါ ("Wrong link recovery": [api/README.md](../api/README.md))။
+- Mock မှာလည်း rule နဲ့ message တူအောင် simulate လုပ်ပါတယ် (session ကုန်တာ မပါ)။
 
 ---
 
 ## ၂။ Organization
 
+Permission: `organization:Create` / `Edit` / `Delete`။ Row scoping မရှိ။ Code အားလုံး API ≤ 20 (UI ပိုတိုတယ်)။
+
 ### Company
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Company code 🔒 | ကုမ္ပဏီကုဒ် | * | ≤ 10၊ unique။ `GLT` |
-| Company name | ခေါ်တဲ့အမည် | * | ≤ 100။ `Golden Lotus Trading` |
+| Company code 🔒 | ကုမ္ပဏီကုဒ် | * | UI ≤ 10၊ unique။ `GLT` |
+| Company name | ခေါ်တဲ့အမည် | * | ≤ 100၊ unique။ `Golden Lotus Trading` |
 | Legal name | ဥပဒေအရ အမည်အပြည့်အစုံ | * | ≤ 150။ `Golden Lotus Trading Co., Ltd.` |
-| Registration number | ကုမ္ပဏီမှတ်ပုံတင်အမှတ် | | ≤ 40 |
-| Tax ID | အခွန်မှတ်ပုံတင်အမှတ် | | ≤ 40 |
+| Registration number / Tax ID | မှတ်ပုံတင်/အခွန်အမှတ် | | ≤ 40 စီ |
 | Industry | လုပ်ငန်းအမျိုးအစား | * | ≤ 80 |
-| Founded date | တည်ထောင်သည့်ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ် |
-| Email / Phone | ဆက်သွယ်ရန် | * / * | email ပုံစံ / phone ပုံစံ |
-| Website | ဝက်ဘ်ဆိုက် | | URL၊ ≤ 150 |
-| Address / City / Country | လိပ်စာ | – / * / * | Address ≤ 200၊ City/Country ≤ 60 |
+| Founded date | တည်ထောင်သည့်ရက် | * | not in future |
+| Email / Phone | ဆက်သွယ်ရန် | * / * | Email ≤ 120၊ phone ပုံစံ |
+| Website | ဝက်ဘ်ဆိုက် | | ≤ 150 |
+| Address / City / Country | လိပ်စာ | – / * / * | Address ≤ 200၊ City/Country ≤ 60။ Country default `Myanmar` |
 | Status | Active / Inactive | * | |
 
 ### Branch
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Company | ဘယ်ကုမ္ပဏီရဲ့ ဌာနခွဲ | * | |
-| Branch code 🔒 | ဌာနခွဲကုဒ် | * | ≤ 12။ `YGN-HQ` |
+| Company | ဘယ်ကုမ္ပဏီရဲ့ ဌာနခွဲ | * | Active company ဖြစ်ရ: `Company "X" is inactive and cannot receive new branches.` |
+| Branch code 🔒 | ဌာနခွဲကုဒ် | * | UI ≤ 12။ `YGN-HQ` |
 | Branch name | အမည် | * | ≤ 100 |
 | Branch type | Head Office / Branch / Regional Office / Warehouse | * | |
-| Email / Phone | ဆက်သွယ်ရန် | – | |
-| Address / City / Country | လိပ်စာ | – / * / * | |
-| Branch manager | ဌာနခွဲမန်နေဂျာ | | ဝန်ထမ်းထဲက ရွေး (အလွတ်ထားလို့ရ) |
-| Opened date | ဖွင့်သည့်ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ် |
+| Email / Phone | ဆက်သွယ်ရန် | – / – | Email ≤ 120၊ phone ပုံစံ |
+| Address / City / Country | လိပ်စာ | – / * / * | Address ≤ 200 |
+| Branch manager | ဌာနခွဲမန်နေဂျာ | | ဝန်ထမ်းထဲက (အလွတ်ထားလို့ရ) |
+| Opened date | ဖွင့်သည့်ရက် | * | not in future |
 | Status | Active / Inactive | * | |
 
 ### Department
@@ -88,11 +186,11 @@ App ထဲက ဖောင်တွေကို code (`*-page.component.ts`၊ `
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
 | Company | ကုမ္ပဏီ | * | |
-| Branch | ဘယ်ဌာနခွဲမှာ ရှိလဲ | * | ရွေးထားတဲ့ Company ရဲ့ Branch သာ ပေါ်မယ်။ မကိုက်ရင် "branch does not belong to company" |
-| Department code 🔒 | ကုဒ် | * | ≤ 10။ `HR-ADM` |
+| Branch | ဘယ်ဌာနခွဲမှာ ရှိလဲ | * | ရွေးထားတဲ့ Company ရဲ့ Branch သာ ပေါ်။ မကိုက်ရင် `"The selected branch does not belong to the selected company."` |
+| Department code 🔒 | ကုဒ် | * | UI ≤ 10။ `HR-ADM` |
 | Department name | အမည် | * | ≤ 100 |
 | Department head | ဌာနအကြီးအကဲ | | ဝန်ထမ်းထဲက |
-| Cost center | ကုန်ကျစရိတ်ခွဲတမ်းကုဒ် (စာရင်းကိုင်) | | ≤ 20။ `CC-100` |
+| Cost center | ကုန်ကျစရိတ်ကုဒ် (စာရင်းကိုင်) | | ≤ 20။ `CC-100` |
 | Description | ဖော်ပြချက် | | ≤ 300 |
 | Status | | * | |
 
@@ -100,8 +198,8 @@ App ထဲက ဖောင်တွေကို code (`*-page.component.ts`၊ `
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Department | ဘယ်ဌာနအောက်မှာလဲ | * | |
-| Section code 🔒 | ကုဒ် | * | ≤ 12။ `HR-OPS` |
+| Department | ဘယ်ဌာနအောက်မှာလဲ | * | Active department |
+| Section code 🔒 | ကုဒ် | * | UI ≤ 12။ `HR-OPS` |
 | Section name | အမည် | * | ≤ 100 |
 | Supervisor | အုပ်ချုပ်သူ | | ဝန်ထမ်းထဲက |
 | Description / Status | | – / * | ≤ 300 |
@@ -110,250 +208,384 @@ App ထဲက ဖောင်တွေကို code (`*-page.component.ts`၊ `
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Grade code 🔒 | ကုဒ် | * | ≤ 6။ `STF` |
+| Grade code 🔒 | ကုဒ် | * | UI ≤ 6။ `STF` |
 | Grade name | အမည် | * | ≤ 60 |
-| Level | အဆင့် (1 = အငယ်ဆုံး) | * | 1–20 |
-| Minimum / Maximum monthly salary | လစာ band အနည်းဆုံး/အများဆုံး | * / * | 0–1,000,000,000။ Max ≥ Min ဖြစ်ရမယ်။ Employee ရဲ့ basic salary ဒီ band ထဲ ရှိရမယ် |
-| Description / Status | | – / * | |
+| Level | အဆင့် (1 = အငယ်ဆုံး) | * | UI 1–20 (API ≥ 1)။ Position ပြောင်းရင် Promotion/Transfer ခွဲဖို့ သုံး |
+| Minimum / Maximum monthly salary (sample) | လစာ band | * / * | UI 0–1,000,000,000၊ ဒဿမ ≤ 2။ Max ≥ Min: UI `"Maximum must be greater than or equal to minimum."`၊ API `"Maximum salary must be greater than or equal to minimum salary."` |
+| Description / Status | | – / * | ≤ 300 |
 
 ### Position
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
 | Department | ဘယ်ဌာန | * | |
-| Section | ဘယ်ကဏ္ဍ | | ရွေးထားတဲ့ Department ရဲ့ Section သာ |
-| Position code 🔒 | ကုဒ် | * | ≤ 12။ `HR-MGR` |
+| Section | ဘယ်ကဏ္ဍ | | ရွေးထားတဲ့ Department ရဲ့ Section သာ (`"The selected section does not belong to the selected department."`) |
+| Position code 🔒 | ကုဒ် | * | UI ≤ 12။ `HR-MGR` |
 | Position title | ရာထူးအမည် | * | ≤ 100 |
-| Job grade | လစာအဆင့် | * | |
-| Approved headcount | ခွင့်ပြုထားသူအရေအတွက် | * | 1–500 |
-| Reports to | ဘယ်ရာထူးကို report တင်လဲ | | ကိုယ့်ကိုယ်ကိုယ် မရ |
+| Job grade | လစာအဆင့် | * | Active grade |
+| Approved headcount | ခွင့်ပြုထားသူ အရေအတွက် | * | UI 1–500 (API ≥ 1) |
+| Reports to | ဘယ်ရာထူးကို report တင်လဲ | | ကိုယ့်ကိုယ်ကိုယ် မရ (`"A position cannot report to itself."`)၊ loop မရ |
 | Description / Status | | – / * | ≤ 300 |
 
 ---
 
 ## ၃။ Employees
 
-### Employee form (အပိုင်း ၆ ခု)
+### Employee form (`/employees/new`၊ `/employees/:id/edit`)
 
-**Personal**
+အပိုင်း ၇ ခု (Personal၊ Contact၊ Address၊ Emergency contact၊ Employment၊ Organization assignment၊ Bank) နဲ့ **Profile photo**၊ **Documents** ပါပါတယ်။
+Permission: `employees:Create` / `Edit`၊ ကိုယ်ရေး data `ViewSensitive` / `EditSensitive`၊ bank `ViewBank` / `EditBank`။
+Edit မှာ permission မရှိတဲ့ field ကို ဖျောက် ဒါမှမဟုတ် read-only လုပ်ပါတယ် (UX သာ၊ API ကစစ်)။ Create မှာ `employees:Create` တစ်ခုတည်းနဲ့ အကုန်ဖြည့်လို့ရပါတယ်။
+
+**Personal information**
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
 | First name / Last name | အမည် | * / * | ≤ 60 |
-| Gender | Male / Female / Other | * | |
-| Date of birth | မွေးသက္ကရာဇ် | * | အနာဂတ်မရ၊ **အသက် ၁၈ နှစ်အထက်** |
+| Gender | Male / Female / Other | * | Leave type eligibility မှာ သုံး |
+| Date of birth | မွေးသက္ကရာဇ် | * | not in future၊ **အသက် ၁၈ နှစ်ပြည့်ရမယ်**။ UI: `"Employee must be at least 18 years old."`၊ mock/API: `"Employees must be at least 18 years old."` |
 | Marital status | Single / Married / Divorced / Widowed | * | |
 | Nationality | နိုင်ငံသား | * | ≤ 60။ `Myanmar` |
-| National ID / passport no. | မှတ်ပုံတင်/ပတ်စပို့အမှတ် | * | ≤ 40 (ပုံစံစစ်ခြင်းမရှိ) |
+| National ID / passport no. | မှတ်ပုံတင်/ပတ်စပို့ | * | ≤ 40။ ပုံစံ မစစ်၊ unique မစစ် |
 
-**Contact**
+**Contact information**
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Work email | ကုမ္ပဏီ email | * | **unique**၊ ≤ 120 |
+| Work email | ကုမ္ပဏီ email | * | ≤ 120၊ **unique** (lowercase နဲ့ သိမ်း): `Work email "…" already exists.`။ User account နဲ့ ချိတ်ရာမှာလည်း သုံး |
 | Personal email | ကိုယ်ပိုင် email | | ≤ 120 |
 | Mobile phone | လက်ကိုင်ဖုန်း | * | phone ပုံစံ (`+95 9 123 456 789`) |
-| Alternate phone | အခြားဖုန်း | | |
-| Address line 1 / 2 | လိပ်စာ | * / – | line 1 required |
-| City / State-region / Postal code / Country | | * / – / – / * | postal ≤ 12 |
+| Alternate phone | အခြားဖုန်း | | phone ပုံစံ |
 
-**Emergency contact**: Contact name (*)၊ Relationship (*)၊ Contact phone (*)။
+**Address information**
 
-**Employment**
+| Field | * | စည်းမျဉ်း |
+|---|---|---|
+| Address line 1 / Address line 2 | * / – | ≤ 120 စီ |
+| City / State / region / Postal code / Country | * / – / – / * | City/State/Country ≤ 60၊ Postal ≤ 12 |
+
+**Emergency contact:** Contact name (*, ≤ 80)၊ Relationship (*, Spouse / Father / Mother / Sibling / Child / Friend / Other)၊ Contact phone (*, phone ပုံစံ)။
+
+**Employment information**
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Employee code 🔒 | ဝန်ထမ်းကုဒ် | * | ≤ 12၊ **unique**။ App က နောက်ထပ်ကုဒ်ကို အကြံပြုတယ် (`EMP061` ပုံစံ) |
-| Employment type | Full-time / Part-time / Contract / Intern | * | Leave policy ရွေးချယ်ရာမှာ သုံး |
-| Employment status | Active / Probation / On Leave / Suspended / Resigned / Terminated | * | Resigned/Terminated ဆို Exit date လို |
-| Joining date | စတင်အလုပ်ဝင်ရက် | * | Leave နဲ့ လစာ ဒီရက်မတိုင်ခင် မရ၊ Payroll က ဒီကနေ prorate |
-| Probation end date | စမ်းသပ်ကာလပြီးရက် | | Joining ထက် စောမရ |
-| Exit date | ထွက်ခွာသည့်ရက် | | Joining ထက် စောမရ |
+| Employee code 🔒 | ဝန်ထမ်းကုဒ် | * | ≤ 12၊ **unique**၊ code ပုံစံ။ ဖောင်ဖွင့်တာနဲ့ ကြိုဖြည့် ("Suggested automatically"): mock က နောက်ဂဏန်း (`EMP061`)၊ API က `hr.EmployeeCodeSeq` ကနေ။ API က lowercase ကို uppercase ပြောင်းလက်ခံ |
+| Employment type | Full-time / Part-time / Contract / Intern | * | Leave policy ရွေးရာမှာ သုံး |
+| Employment status | Active / Probation / On Leave / Suspended / Resigned / Terminated | * | Resigned/Terminated ဆို Exit date လို (UI)။ **API က Create မှာ Resigned/Terminated ကို ငြင်း** (`"…Use the exit command when an employee leaves."`)၊ mock က လက်ခံ |
+| Joining date | စတင်အလုပ်ဝင်ရက် | * | Leave နဲ့ salary ဒီရက်မတိုင်ခင် မရ၊ Payroll က ဒီကနေ prorate |
+| Probation end date | စမ်းသပ်ကာလပြီးရက် | | Joining ထက် စောမရ (`"End date must be on or after the start date."`) |
+| Exit date | ထွက်ခွာသည့်ရက် | | Joining ထက် စောမရ။ "Required for resigned or terminated employees" |
 
 **Organization assignment**
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Company → Branch → Department | ကုမ္ပဏီ၊ ဌာနခွဲ၊ ဌာန | * | ဆက်စပ်မှုမှန်ရမယ် (Branch က Company ရဲ့၊ Department က Branch ရဲ့) |
+| Company → Branch → Department | ကုမ္ပဏီ၊ ဌာနခွဲ၊ ဌာန | * | **ဆင့်ကဲ dropdown**: Company ရွေးမှ သူ့ Branch ပေါ်၊ Branch ရွေးမှ သူ့ Department ပေါ်။ Server: `"This branch does not belong to the chosen company."`၊ `"This department does not belong to the chosen branch."` |
 | Section | ကဏ္ဍ | | Department ရဲ့ Section သာ |
-| Position | ရာထူး | * | Department နဲ့ ကိုက်ရမယ် |
-| Job grade | လစာအဆင့် | * | |
-| Reporting manager | ကိုယ့်အထက်လူ | | ကိုယ့်ကိုယ်ကိုယ် မရ |
-| Work shift | အလုပ်ချိန် | | Active shift သာ |
+| Position | ရာထူး | * | Department ရဲ့ position သာ (`"This position belongs to a different department."`) |
+| Job grade | လစာအဆင့် | * | **Position ရွေးတာနဲ့ အဲဒီ position ရဲ့ grade ကို အလိုအလျောက်ဖြည့်** (ပြန်ပြောင်းလို့ရ၊ server က grade ဘာမဆို လက်ခံ) |
+| Reporting manager | ကိုယ့်အထက်လူ | | လက်ရှိ ဝန်ထမ်းသာ၊ ကိုယ့်ကိုယ်ကိုယ် မရ (`"An employee cannot be their own manager."`)၊ loop မရ (`"Choose a manager who does not report to this employee, directly or indirectly."`) |
+| Work shift | အလုပ်ချိန် | | Active shift သာ ပေါ် |
 
-Inactive ဖြစ်နေတဲ့ Company/Branch/Department/Position ကို ဝန်ထမ်းအသစ်ထည့်လို့ မရ။
-
-**Bank**
+**Bank information** (sample data only)
 
 | Field | * | စည်းမျဉ်း |
 |---|---|---|
 | Bank name | * | ≤ 60 |
 | Bank branch | – | ≤ 60 |
 | Account holder name | * | ≤ 80 |
-| Account number | * | ဂဏန်းသာ၊ **၈–၂၀ လုံး** |
+| Account number | * | ဂဏန်းသာ **၈–၂၀ လုံး** (API: `"Account number must be 8 to 20 digits."`)။ List/profile မှာ နောက်ဆုံး ၄ လုံးပဲ ပြ |
 
-### Employee document
+**Profile photo:** PNG/JPG၊ ≤ 1 MB (`"Choose a PNG or JPG image."`၊ `"The image is larger than 1 MB."`)။
+
+**Documents (ဖောင်ထဲ):** Document type (*)၊ Title (optional, ≤ 80၊ အလွတ်ဆို type နာမည်)၊ File (*, PDF/Word/PNG/JPG ≤ 5 MB)။ Employee save ပြီးမှ document တွေကို ယနေ့ရက်နဲ့ ထည့်ပါတယ်။
+
+- Save မအောင်ရင် `"Please correct N fields before saving."` ပြပြီး ပထမ အမှားဆီ scroll လုပ်ပါတယ်။
+- Create အောင်ရင် history မှာ `Joined as <position>` ရေးပါတယ်။ ကျန် history type: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 3။
+
+### Exit နဲ့ Reinstate (Employee form ရဲ့ Status ကနေ)
+
+သီးသန့် exit ဖောင် မရှိပါ။ Edit မှာ **Employment status = Resigned / Terminated** နဲ့ **Exit date** ဖြည့်ပြီး save ရင် API mode မှာ UI က exit command (`POST /api/employees/{id}/exit`) ကို ခေါ်ပါတယ်။
+
+| Field | * | စည်းမျဉ်း |
+|---|---|---|
+| Employment status | * | Resigned / Terminated (exit)၊ ထွက်ပြီးသားကနေ လက်ရှိ status ပြန်ရွေးရင် reinstate |
+| Exit date | * | Joining ထက် စောမရ (`"The exit date cannot be before the joining date."`)။ အနာဂတ်ရက်လည်း ရ |
+
+- API: `"You cannot record your own exit."`၊ `"Only an HR Administrator can record the exit of an HR Administrator."`
+- Exit ဖြစ်တာနဲ့ user account Inactive ဖြစ်ပြီး session ကုန်ပါတယ်။ Reinstate က account ကို **အလိုအလျောက် ပြန်မဖွင့်ပါ**။
+
+### Employee document (`/employees/documents`၊ profile ရဲ့ Documents tab)
+
+Permission: ကြည့်ဖို့ `employees:ViewSensitive`၊ ထည့်/ပြင်/ဖျက်ဖို့ `employees:EditSensitive`။
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Employee | ဘယ်သူ့ document | * | (ဝန်ထမ်း profile ထဲကဆို ကြိုရွေးထား) |
-| Document type | အမျိုးအစား (စာချုပ်၊ ID ...) | * | |
+| Employee | ဘယ်သူ့ document | * | Profile tab ကဆို ကြိုရွေးထားပြီး မပြ |
+| Document type | National ID / Passport / Resume / Offer Letter / Employment Contract / Certificate / Work Permit / Medical Report / Other | * | default `Other` |
 | Title | ခေါင်းစဉ် | * | ≤ 80 |
-| File | ဖိုင် | * | PDF/Word/PNG/JPG ≤ 5 MB။ **ဖိုင်နာမည်ပဲ သိမ်းတယ်** |
-| Uploaded on | တင်သည့်ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ် |
-| Expiry date | သက်တမ်းကုန်ရက် | | မကုန်ရင် အလွတ်ထား |
+| File | ဖိုင် | * | PDF/Word/PNG/JPG ≤ 5 MB (UI သာ)။ **ဖိုင်နာမည်ပဲ သိမ်း** (API ≤ 260) |
+| Uploaded on | တင်သည့်ရက် | * | not in future၊ default ယနေ့ |
+| Expiry date | သက်တမ်းကုန်ရက် | | မကုန်ရင် အလွတ်ထား။ List မှာ "in N days / today / expired" ပြ |
+
+### Letters (`/employees/:id/letters`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Letter | Employment certificate / Experience letter / Leave approval letter | * | Leave letter က `leave:View` ရှိမှ ပေါ် |
+| Approved leave application | ဘယ်ခွင့်အတွက် | Leave letter ဆို * | ဒီဝန်ထမ်းရဲ့ Approved application သာ |
+| Reference number | စာအမှတ် | * | ≤ 40 |
+| Letter date | ရက်စွဲ | | default ယနေ့ |
+| Signatory name | လက်မှတ်ထိုးသူ | * | ≤ 80 |
+| Signatory title | ရာထူး | | ≤ 80 |
+
+- Reference number နဲ့ Signatory name မဖြည့်ရင် Print ခလုတ် ပိတ်ထားပြီး `"Enter a reference number and a signatory name to print."` ပြ။
+- Experience letter က exit date မရှိရင် `"An experience letter can only be issued to an employee who has left: this employee has no exit date."`
+- Browser print သာ။ Server က letter မထုတ်ပါ၊ မသိမ်းပါ။
+
+### Do-not-rehire (ထွက်ပြီးသား ဝန်ထမ်းရဲ့ profile section နဲ့ `/employees/do-not-rehire`)
+
+Permission: `employees:ViewBlacklist` (ကြည့်) / `EditBlacklist` (ထည့်/ဖြုတ်)။ Seed မှာ HR Administrator ပဲ ရှိ။
+
+| Dialog | Field | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Add to do-not-rehire list? | Reason | * | ≤ 500။ Exit date ရှိတဲ့ ဝန်ထမ်းသာ: `"Only a former employee can be put on the do-not-rehire list."`။ In force entry တစ်ခုပဲ: `"This employee is already on the do-not-rehire list."` |
+| Lift do-not-rehire entry? | Reason for lifting | * | ≤ 500။ Entry က history အဖြစ် ကျန်။ ၂ ခါ lift: `"This do-not-rehire entry has already been lifted."` |
+
+Reason ကို ဒီ section နဲ့ list screen မှာပဲ ပြပြီး print မှာ မပါပါ။ Candidate တိုက်စစ်ပုံ: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 8။
 
 ---
 
 ## ၄။ Attendance
 
-### Shift
+Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create အတွက်လည်း)၊ Check in/out၊ adjustment၊ overtime တင်ဖို့ `attendance:Create`၊ ဆုံးဖြတ်ဖို့ `attendance:Approve`၊ ဖျက်ဖို့ `attendance:Delete`။ API မှာ Own / Team / All scope ချ။
+
+### Shift (`/attendance/shifts`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Shift code 🔒 | ကုဒ် | * | ≤ 10။ `GEN` |
+| Shift code 🔒 | ကုဒ် | * | UI ≤ 10 (API ≤ 20)။ `GEN` |
 | Shift name | အမည် | * | ≤ 60 |
-| Start time / End time | စ/ဆုံး အချိန် | * / * | နေ့တာဝန်ဆို End > Start ဖြစ်ရမယ်။ Night shift ဆို နောက်နေ့ ဆင်းလို့ရ |
-| Unpaid break (minutes) | လစာမပေးတဲ့ အနားယူချိန် | * | 0–240။ Worked = (out − in) − break |
-| Late grace period (minutes) | နောက်ကျခွင့် | * | 0–120။ ဒီမိနစ်အတွင်း ရောက်ရင် Late မဟုတ်၊ ကျော်ရင် Late မိနစ်ကို shift start ကနေ ရေတွက် |
-| Working days | အလုပ်လုပ်ရက်များ | * | အနည်းဆုံး ၁ ရက် |
-| Night shift | ညဆိုင်း (နောက်နေ့ဆင်း) | | toggle |
-| Calendar colour | schedule grid အရောင် | | |
-| Status | | * | Inactive shift ကို assign မရ |
+| Start time / End time | စ/ဆုံး အချိန် | * / * | Day shift ဆို End > Start: UI `"End time must be after the start time, or mark the shift as a night shift."`၊ server `"Must be after the start time (or mark the shift as a night shift)."` |
+| Unpaid break (minutes) | လစာမပေးတဲ့ အနားယူချိန် | * | UI 0–240 (API 0–1440)။ default 60 |
+| Late grace period (minutes) | နောက်ကျခွင့် | * | UI 0–120 (API 0–1440)။ Start + grace ကျော်မှ Late၊ Late မိနစ်ကို **shift start ကနေ** ရေတွက် |
+| Working days | အလုပ်လုပ်ရက်များ | * | အနည်းဆုံး ၁ ရက်: `"Choose at least one day."` |
+| Night shift (ends the next day) | ညဆိုင်း | | toggle |
+| Calendar colour | schedule grid အရောင် | | `#rrggbb` (`"Use a colour like #3f6fd8."`) |
+| Status | | * | Inactive shift ကို dropdown ကဖျောက်ရုံ (server က status မစစ်) |
 
-### Overtime
+### Shift assignment (`/attendance/shift-assignment`)
+
+ဖောင်မဟုတ်ဘဲ list + assign bar ပါ။
+
+| Control | ဆိုလိုတာ | စည်းမျဉ်း |
+|---|---|---|
+| Search / Department / Branch / Current shift | ဝန်ထမ်း filter | |
+| Row checkbox | ဝန်ထမ်းရွေး | အများကြီး ရွေးလို့ရ |
+| Assign shift | ဘယ် shift ပေးမလဲ | Active shift သာ |
+| Assign to selected | သိမ်း | ဝန်ထမ်း ≥ 1 နဲ့ shift ရွေးမှ ဖွင့်။ **`employees:Edit` လို** (ဝန်ထမ်းတစ်ယောက်ချင်းရဲ့ `shiftId` ကို update လုပ်တာမို့) |
+
+- Effective date နဲ့ history မရှိပါ။ အသစ်က အဟောင်းကို အစားထိုးပြီး ရက်ဟောင်း attendance ကို ပြန်မတွက်ပါ။
+- Excel import (`shift-assignments`) ကတော့ `attendance:Approve` + `employees:Edit` လိုပါတယ်။
+
+### Holiday Calendar (`/attendance/holidays`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Date | ရုံးပိတ်ရက် | * | **ရက်တစ်ရက် holiday တစ်ခုပဲ**။ API: `"A holiday already exists on 2026-11-20."`၊ mock: `"There is already a holiday on 2026-11-20."` |
+| Holiday name | အမည် | * | ≤ 100။ `Company Foundation Day` |
+| Type | Public / Company | * | default Public။ Label သက်သက် (logic မပြောင်း)။ API: `"Type must be Public or Company."` |
+
+- Status မရှိ၊ company/branch scope မရှိ၊ **လူတိုင်းကို သက်ရောက်**။
+- Holiday ထည့်ရင်: Leave ရက်တွက်ရာမှာ ဖယ်၊ Payroll working days ထဲက နုတ်၊ အဲဒီနေ့ check in ရင် Present (late မရှိ)။ Holiday ပြောင်းလည်း **ရှိပြီးသား leave application ရဲ့ ရက်ကို ပြန်မတွက်ပါ**။
+
+### Check in / check out (`/attendance/check-in`၊ ဖောင်မဟုတ်၊ ခလုတ်)
+
+| Control | Mock | API |
+|---|---|---|
+| Acting as (demo) | ဝန်ထမ်း ဘယ်သူမဆို ရွေးပြီး punch | Server က **ကိုယ့် record ပဲ** လက်ခံ: `"You can only record your own attendance."` |
+| Check in / Check out | **browser နာရီ** + ယနေ့ | **server နာရီ** |
+
+- Holiday ဒါမှမဟုတ် shift ရဲ့ working day မဟုတ်တဲ့နေ့ဆို screen က `"Today is a holiday: <name>. Working today is recorded as Present, with no late minutes."` (ဒါမှမဟုတ် `"Today is not a working day of the <shift>. …"`) ပြပြီး Present၊ late မရှိ။
+- API ငြင်းချက်: `"This employee has left and cannot record attendance."`၊ `"No shift exists yet. Create a shift before recording attendance."`၊ `"You are on approved leave on this day."` (half-day leave ဆို ရ)၊ `"Already checked in at 08:05."`
+
+### Overtime (`/attendance/overtime`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Employee | ဘယ်သူ | * | |
-| Date | OT လုပ်ခဲ့တဲ့ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ်။ လူတစ်ယောက်ကို တစ်ရက်ကို entry တစ်ခုပဲ (status မရွေး) |
+| Employee | ဘယ်သူ | * | API မှာ scope ထဲက ဝန်ထမ်းသာ |
+| Date | OT လုပ်ခဲ့တဲ့ရက် | * | not in future: `"The date cannot be in the future."` (field: `"Choose today or an earlier date."`)။ **ဝန်ထမ်းတစ်ယောက် တစ်ရက် entry တစ်ခုပဲ (status မရွေး၊ Rejected ရှိလည်း)**: `"Overtime is already recorded for this employee on that date."` |
 | Reason | အကြောင်းရင်း | * | ≤ 120 |
-| Overtime start | စချိန် | * | ပုံမှန်အားဖြင့် shift ဆုံးချိန် |
-| Overtime end | ဆုံးချိန် | * | ကာလ **၁၅ မိနစ် – ၁၂ နာရီ** |
-| Status / Decided by / Remarks | ကြည့်ရုံ | | Pending ဖြစ်မှ ပြင်/ဖျက်လို့ရ။ Approve ဖြစ်မှ payroll ထဲ ပါ |
+| Overtime start | စချိန် | * | "Usually the shift end time"။ default 18:00 |
+| Overtime end | ဆုံးချိန် | * | ကာလ **၁၅ မိနစ် – ၁၂ နာရီ**: `"Overtime must be between 15 minutes and 12 hours."` (field: `"Duration must be between 15 minutes and 12 hours."`)။ **သန်းခေါင်ကျော်လို့ရ** |
+| Status / Decided by / Approver remarks | ကြည့်ရုံ | | Create ရင် Pending။ မိနစ်ကို စနစ်က တွက် |
 
-### Attendance adjustment
+- **Pending ဖြစ်မှ ဖျက်လို့ရ။ ပြင်တာ:** mock မှာ Pending ကို Edit လုပ်လို့ရပေမဲ့ **API မှာ update မရှိပါ** (ဖျက်ပြီး ပြန်တင်ရ)။
+- Approve ရင် attendance record **မပြောင်းပါ**။ Approved OT ပဲ payroll ထဲ ဝင်ပါတယ်။ Shift နဲ့ attendance record ကို မစစ်ပါ။
+
+### Attendance adjustment (`/attendance/adjustments`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Employee | ဘယ်သူ | * | |
-| Date to correct | ပြင်ချင်တဲ့ရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ်၊ **အဲဒီရက်မှာ attendance record ရှိရမယ်** |
-| Set status (optional) | Status အတင်းသတ်မှတ် (Present/Late/Half Day/Absent) | | |
-| Correct check-in / check-out | မှန်ကန်တဲ့ In/Out | – | မဖြည့်ရင် မူလအတိုင်း။ **အနည်းဆုံး time တစ်ခု ဒါမှမဟုတ် status တစ်ခု** ပြောင်းရမယ်။ Out > In (night shift မဟုတ်ရင်) |
+| Employee | ဘယ်သူ | * | API မှာ scope ထဲက ဝန်ထမ်းသာ |
+| Date to correct | ပြင်ချင်တဲ့ရက် | * | not in future၊ **အဲဒီရက်မှာ attendance record ရှိရမယ်**: `"There is no attendance record for this employee on that date."` |
+| Set status (optional) | Present / Late / Half Day / Absent | | |
+| Correct check-in / Correct check-out | မှန်ကန်တဲ့ In/Out | – | မဖြည့်ရင် မူလအတိုင်း။ **အနည်းဆုံး time တစ်ခု ဒါမှမဟုတ် status တစ်ခု**: `"Request at least one change: a time or a status."` (field: `"Enter a time or choose a status."`)။ Night shift မဟုတ်ရင် Out > In: `"The check-out time must be after the check-in time."` |
 | Reason | အကြောင်းရင်း | * | ≤ 250 |
 
-တူညီတဲ့ employee + date ကို Pending request နှစ်ခု မရ။ Approve မှ record ပြန်တွက်။
+- ဝန်ထမ်း + ရက် တစ်ခုမှာ Pending တစ်ခုပဲ: `"A pending request already exists for this employee and date."`
+- Requested on = ယနေ့။ **Approve and apply** နှိပ်မှ time ကို record မှာ အစားထိုးပြီး status/မိနစ် ပြန်တွက်ပါတယ်။
+- Edit နဲ့ ဖျက်ပုံက Overtime နဲ့ အတူတူ (mock Pending ပြင်ရ၊ API update မရှိ)။
 
-### Check In / Out (ဖောင်မဟုတ်၊ ခလုတ်)
+### Approve / Reject (Overtime နဲ့ Adjustment)
 
-"Acting as" ကနေ ဝန်ထမ်းရွေးပြီး Check in/out နှိပ်ရင် **ယနေ့ရက် + browser နာရီ** နဲ့ record ဖြစ်တယ်။
+| Dialog | Field | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Approve overtime? / Approve adjustment? | (confirm သာ) | | Remarks က `"Approved."` ဖြစ် |
+| Reject … ? | Reason for rejection | * | API ≤ 250။ မပါရင် `"Give a reason for rejecting the request."` |
+
+- **ကိုယ့် request ကို ကိုယ်မဆုံးဖြတ်ရ:** UI က ခလုတ်ဖျောက်ပြီး API က `"You cannot decide your own request."` နဲ့ ငြင်း။ Mock က မစစ်ပါ။
+- ဆုံးဖြတ်ပြီးသားကို ထပ်ဆုံးဖြတ်ရင် `"This request was already approved."`
 
 ---
 
 ## ၅။ Leave
 
-### Leave type
+Permission: application တင်/ပြင်/submit/cancel `leave:Create`၊ approve/reject `leave:Approve`၊ ဖျက် `leave:Delete`။ API မှာ Own / Team / All scope ချလို့ **တခြားသူ့ကိုယ်စား** တင်ဖို့ Team ဒါမှမဟုတ် All tier လို။
+
+### Leave type (`/leave/types`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Code 🔒 | ကုဒ် | * | ≤ 6။ `AL` |
+| Code 🔒 | ကုဒ် | * | UI ≤ 6 (API ≤ 20)။ `AL` |
 | Leave type name | အမည် | * | ≤ 60 |
-| Description | ဖော်ပြချက် | | ≤ 250 |
-| Default days per year | တစ်နှစ်ကို ရက်အရေအတွက် (policy မရှိရင် ဒါကိုသုံး) | * | 0–365 |
-| Maximum consecutive days | တစ်ကြိမ်ယူလို့ရတဲ့ အများဆုံးရက် | * | 1–365 |
-| Eligibility | ဘယ်ကျားမ ယူလို့ရလဲ | | အလွတ် = လူတိုင်း |
-| Calendar colour | calendar အရောင် | | |
-| Paid leave | လစာရလား | | **ပိတ်ထားရင် Payroll မှာ နှုတ်** |
-| Supporting document required | စာရွက်စာတမ်းလိုလား | | Submit မလုပ်ခင် လိုတယ် |
-| Unused days carry forward | မသုံးရက်ကို နောက်နှစ်ရွှေ့မလား | | |
-| Maximum carry-forward days | ရွှေ့လို့ရတဲ့ အများဆုံး | * | 0–365၊ **တစ်နှစ်ရက်ထက် မကျော်ရ** |
-| Status | | * | |
+| Description | ဖော်ပြချက် | | UI ≤ 250 (API ≤ 300) |
+| Default days per year | တစ်နှစ်ရက် (policy မရှိရင် ဒါသုံး) | * | 0–365၊ ဒဿမ ≤ 1 |
+| Maximum consecutive days | တစ်ကြိမ်ယူလို့ရတဲ့ အများဆုံး | * | 1–365 |
+| Eligibility | Women only / Men only | | အလွတ် = everyone |
+| Calendar colour | calendar အရောင် | | `#rrggbb` |
+| Paid leave | လစာရလား | | **ပိတ်ထားရင် Payroll မှာ UL အဖြစ် နှုတ်** |
+| Supporting document required | စာရွက်လိုလား | | Submit မလုပ်ခင် လို |
+| Unused days carry forward | နောက်နှစ်ရွှေ့မလား | | သိမ်းထားပေမဲ့ တွက်ချက်မှုမှာ မသုံးသေး |
+| Maximum carry-forward days | ရွှေ့လို့ရတဲ့ အများဆုံး | * | 0–365၊ **တစ်နှစ်ရက်ထက် မကျော်ရ**: `"Carry-forward days cannot exceed the yearly entitlement."` |
+| Status | | * | Inactive type ကို application မှာ ရွေးမရ |
 
-### Leave policy
+"Half day allowed" flag မရှိပါ။ Type တိုင်း half day ယူလို့ရပါတယ်။
+
+### Leave policy (`/leave/policies`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Policy name | အမည် | * | ≤ 80 |
+| Policy name | အမည် | * | UI ≤ 80 (API ≤ 100) |
 | Leave type | ဘယ်ခွင့်အတွက် | * | |
-| Days per year | တစ်နှစ်ရက် | * | 0–365 |
-| Job grade | ဘယ်အဆင့်အတွက် | | အလွတ် = All grades |
-| Employment type | ဘယ်အမျိုးအစားအတွက် | | အလွတ် = All types |
-| Accrual | Upfront (တစ်ခါတည်းပေး) / Monthly (လစဉ်စုလာ) | * | Monthly = ရက် × လ ÷ 12 (ယနေ့ရဲ့ လ အရ၊ half-day အဆင့်) |
-| Min. service (months) | အနည်းဆုံး အလုပ်လုပ်ထားရမယ့်လ | * | မပြည့်ရင် policy ကျော်၊ policy ရှိပေမဲ့ မပြည့်ရင် **0 ရက်** |
-| Status | | * | |
+| Days per year | တစ်နှစ်ရက် | * | 0–365၊ ဒဿမ ≤ 1 |
+| Job grade | ဘယ်အဆင့်အတွက် | | အလွတ် = all grades |
+| Employment type | ဘယ်အမျိုးအစားအတွက် | | အလွတ် = all types |
+| Accrual | Full amount at the start of the year / Accrues monthly | * | Monthly = ရက် × လ ÷ 12 (ရက်ဝက်အနီးဆုံး) |
+| Minimum service (months) | အနည်းဆုံး လုပ်သက် | * | UI 0–120။ မပြည့်ရင် policy ကျော်၊ ကိုက်တဲ့ policy အကုန်ကျော်ရင် **0 ရက်** |
+| Status | | * | Type + grade + employment type တူတဲ့ active policy တစ်ခုပဲ: `"An active policy already exists for this leave type, grade and employment type."` |
 
-Policy ရွေးပုံ: ကိုက်တဲ့ policy တွေထဲ grade ကိုက်ရင် ၂ မှတ်၊ employment type ကိုက်ရင် ၁ မှတ်။ အမှတ်များတာ အနိုင်ရ။
+Policy ရွေးပုံ: grade ကိုက် ၂ မှတ်၊ employment type ကိုက် ၁ မှတ်၊ အမှတ်များတာ အနိုင်။ အသေးစိတ်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 5။
 
-### Leave application
+### Leave application (`/leave/applications`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Employee | ဘယ်သူ | * | |
-| Leave type | ဘယ်ခွင့် | * | လူနဲ့ ကိုက်တဲ့ type သာ (gender) |
-| Half day | တစ်ဝက်နေ့ | | Start = End ဖြစ်ရမယ် |
-| Start date / End date | စ/ဆုံးရက် | * / * | End ≥ Start၊ **Joining date မတိုင်ခင် မရ** |
-| Number of days | ရက်ပေါင်း | auto | weekend နဲ့ holiday ဖယ်ပြီး အလိုအလျောက်။ 0 ဆို မရ၊ type ရဲ့ max consecutive ကျော်ရင် မရ |
-| Reason | အကြောင်းရင်း | * | ≤ 250 |
-| Supporting document | စာရွက် | | Medical ကဲ့သို့ type တွေက Submit မလုပ်ခင် လို (ဖိုင်နာမည်ပဲ) |
+| Employee | ဘယ်သူ | * | API မှာ scope ထဲက ဝန်ထမ်းသာ |
+| Leave type | ဘယ်ခွင့် | * | Active type ပြီး gender ကိုက်တာသာ ("Only types available to the employee")။ Server: `"Maternity Leave is not available to this employee."` |
+| Half day | တစ်ဝက်နေ့ | | "Single date only"။ Start = End ဖြစ်ရ: `"A half day must start and end on the same date."` |
+| Start date / End date | စ/ဆုံးရက် | * / * | End ≥ Start (`"End date must be on or after the start date."`)၊ **Joining date မတိုင်ခင် မရ** (`"Leave cannot start before the joining date."`)၊ ≤ 366 ရက် (API)။ အတိတ်ရက် ရ |
+| Number of days | ရက်ပေါင်း | auto | **Working days**: weekend (company-wide setting၊ default စနေ/တနင်္ဂနွေ၊ shift မဟုတ်) နဲ့ holiday ဖယ်။ Half day = 0.5။ 0 ဆို `"The selected dates contain no working days."`။ Type ရဲ့ max consecutive ကျော်ရင် `"Annual Leave is limited to N consecutive days."` |
+| Reason | အကြောင်းရင်း | * | UI ≤ 250 (API ≤ 500) |
+| Supporting document | စာရွက် | | File field (PDF/Word/PNG/JPG ≤ 5 MB)၊ **ဖိုင်နာမည်ပဲ သိမ်း**။ "Supporting document required" type ဆို Submit မှာ လို: `"<Type> needs a supporting document before it can be submitted."` |
+| Application no. / Status / Applied on / Decided by / Decided on / Approver remarks | ကြည့်ရုံ | | Number `LV-<applied year>-<nnnn>` (ခွင့်ရက်ရဲ့ နှစ် မဟုတ်) |
 
-လုပ်ငန်းစဉ်: Draft ဖြစ်မှ ပြင်/ဖျက်လို့ရ → **Submit** (balance မလောက်ရင် ပယ်၊ ရက်ထပ်နေရင် ပယ်) → Approver က Approve/Reject။
-- Approve: Remarks (optional)
-- Reject: Reason (**မဖြစ်မနေ**)
-- Cancel: Reason (optional)၊ Approve ပြီးပြီး စတင်ပြီးသားဆို Cancel မရ
-- **ကိုယ့်ခွင့်ကိုယ် Approve မရ**
+- **ဥပမာ:** EMP006 Hnin Ei Phyu၊ Annual Leave၊ 2027-03-01 (တနင်္လာ) – 2027-03-05 (သောကြာ) = **5 ရက်**။ 03-03 က holiday ဆို 4 ရက်။
+- **ရက်ကို save လုပ်ချိန်မှာ တွက်ပြီး သိမ်းပါတယ်။** Submit/Approve လုပ်ချိန်၊ holiday ပြောင်းချိန် ပြန်မတွက်ပါ။ UI ပြတဲ့ ရက်က preview သာ (mock/UI က weekend ကို `APP_CONFIG.weekendDays`၊ API က `Business:WeekendDays` setting က ယူ)။
+- **ရက်ထပ်:** Submitted/Approved ခွင့်နဲ့ ထပ်ရင် `"These dates overlap LV-2027-0012 (2027-03-01 – 2027-03-05)."` (Draft တွေကို မစစ်)။ Save ရော Submit ရော စစ်။
+- **Balance:** Submit မှာပဲ စစ်၊ **Start date ရဲ့ နှစ်** balance ကနေ: `"Insufficient Annual Leave balance: 5 day(s) requested, 3 available."`
+
+**လုပ်ဆောင်ချက်များ**
+
+| Action | ဘယ်အချိန် | Field | စည်းမျဉ်း |
+|---|---|---|---|
+| Edit / Delete | Draft သာ | | `"Only draft applications can be changed. Cancel a submitted one instead."` |
+| Submit for approval | Draft | (confirm) | ပြီးရင် ပြင်မရ |
+| Approve | Submitted | Remarks (optional) | ≤ 250။ အလွတ်ဆို `"Approved."` |
+| Reject | Submitted | Reason for rejection (*) | ≤ 250 |
+| Cancel leave | Submitted၊ ဒါမှမဟုတ် Approved ပြီး မစသေး | Reason (optional) | စပြီးသားဆို `"Leave that has already started cannot be cancelled."` |
+
+- **ကိုယ့်ခွင့်ကိုယ် Approve/Reject မရ:** `"You cannot decide your own leave request."` (mock ရော API ရော database ရော စစ်)။
+- Approve လုပ်တာက attendance record မရေးပါ။ Approver သတ်မှတ်ထားတာ မရှိ၊ scope ထဲမှာ ပါပြီး `leave:Approve` ရှိသူ ဆုံးဖြတ်လို့ရ။
 
 ---
 
 ## ၆။ Payroll
 
-### Salary component
+Payroll တွက်ချက်မှုတွေဟာ **demonstration** သာ ဖြစ်ပြီး တရားဝင် အခွန်/လူမှုဖူလုံရေး တွက်ချက်မှု မဟုတ်ပါ။
+Permission: create `payroll:Create`၊ edit/delete `payroll:Edit`၊ approve `payroll:Approve`။ API မှာ `payroll:Approve` ရှိမှ တခြားသူ့ salary/payslip မြင်။
+
+### Salary component (`/payroll/salary-components`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Code 🔒 | ကုဒ် | * | ≤ 14၊ unique။ `HOUSING` |
+| Code 🔒 | ကုဒ် | * | UI ≤ 14 (API ≤ 20)၊ unique။ `HOUSING` |
 | Component name | အမည် | * | ≤ 60 |
-| Type | Earning (ရ) / Deduction (နှုတ်) | * | |
-| Calculation | **Fixed** (ပမာဏသေ) / **PercentOfBasic** (basic ရဲ့ %) / **PercentOfGross** (gross ရဲ့ %) | * | PercentOfGross က **Deduction** အတွက်ပဲ အဓိပ္ပာယ်ရှိတယ်။ Earning မှာ ရွေးရင်လည်း code က basic ပေါ်မှာ တွက်တယ် |
-| Amount or percentage | တန်ဖိုး | * | 0 ထက်ကြီး။ % ဆို ≤ 100 |
+| Type | Earning (allowance) / Deduction | * | |
+| Calculation | Fixed amount / % of basic salary / % of gross salary | * | % of gross က Deduction အတွက်သာ အဓိပ္ပာယ်ရှိ။ Earning မှာ ရွေးရင် basic ပေါ်မှာ တွက် |
+| Amount or percentage | တန်ဖိုး | * | 0 ထက်ကြီး (`"Must be greater than 0."`)၊ % ဆို ≤ 100 (`"Enter a percentage up to 100."`)၊ ဒဿမ ≤ 2 |
+| Description / Status | | – / * | ≤ 250။ Inactive component ကို payslip မှာ ကျော် |
+
+### Salary structure (`/payroll/salary-structures`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Code 🔒 | ကုဒ် | * | UI ≤ 10 (API ≤ 20)။ `STAFF` |
+| Structure name | အမည် | * | ≤ 60 |
+| Components | ပါဝင်မယ့် component များ | * | UI က Active component သာ ပြ။ ၁–၅၀ ခု၊ တစ်ခုကို တစ်ကြိမ် (`"Choose each component once."`)၊ **Earning အနည်းဆုံး ၁ ခု**: `"A structure needs at least one earning (an allowance)."` |
 | Description / Status | | – / * | ≤ 250 |
 
-### Salary structure
+### Employee salary (`/payroll/employee-salaries`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Code 🔒 | ကုဒ် | * | ≤ 10။ `STAFF` |
-| Structure name | အမည် | * | ≤ 60 |
-| Components | ပါဝင်မယ့် component များ | * | Active component သာ၊ **Earning အနည်းဆုံး ၁ ခု** |
-| Description / Status | | – / * | |
-
-### Employee salary
-
-| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
-|---|---|---|---|
-| Employee 🔒 | ဘယ်သူ | * | |
-| Salary structure | ဘယ် structure သုံးမလဲ | * | Active သာ |
-| Monthly basic salary | လစာအခြေခံ (တစ်လစာ) | * | ≥ 1၊ **Job grade band အတွင်း** |
-| Effective from | စတင်သက်ရောက်ရက် | * | Joining date မတိုင်ခင် မရ။ တူညီတဲ့ရက် assignment နှစ်ခု မရ |
+| Employee 🔒 | ဘယ်သူ | * | **ကိုယ့် salary ကို ကိုယ်မထည့်/မပြင်ရ** (API): `"You cannot change your own salary."` |
+| Salary structure | ဘယ် structure | * | Active သာ: `"Choose an active salary structure."` |
+| Monthly basic salary (sample) | လစာအခြေခံ | * | 1–1,000,000,000၊ ဒဿမ ≤ 2။ **Job grade band အတွင်း**: `"Basic salary must be within the G2 band (600,000 – 1,000,000)."` |
+| Effective from | စတင်သက်ရောက်ရက် | * | Joining မတိုင်ခင် မရ (`"The salary cannot start before the joining date."`)။ ဝန်ထမ်း + ရက်တူ မရ (`"This employee already has a salary starting on that date."`) |
 | Remarks | မှတ်ချက် | | ≤ 120 |
 
-လစာတိုးရင် Effective from အသစ်နဲ့ **row အသစ်** ထပ်ထည့်တယ် (ရှိပြီးသားကို မပြင်)။ Employee တစ်ယောက်မှာ assignment အနည်းဆုံး ၁ ခု ရှိရမယ်။
+လစာတိုးရင် Effective from အသစ်နဲ့ **row အသစ်** ထည့်ပါတယ်။ နောက်ဆုံး row ကို ဖျက်မရ: `"An employee needs at least one salary assignment. Add a new one instead."`။ လကြားမှာ ပြောင်းရင် ခွဲမတွက်ပါ။
 
-### Payroll period
+### Payroll period (`/payroll/processing`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Year | နှစ် | * | ယခုနှစ် ဒါမှမဟုတ် ယခင်နှစ် |
-| Month | လ | * | **အနာဂတ်လ မရ**။ တူညီတဲ့ year+month နှစ်ခု မရ |
-| Pay date | လစာပေးမယ့်ရက် | | မဖြည့်ရင် လကုန်ရက်။ Period စတဲ့ရက်ထက် စောမရ |
+| Year | နှစ် | * | UI က ယခုနှစ် ဒါမှမဟုတ် ယခင်နှစ်ပဲ ပြ (API က 1900–9999 ဘာမဆို) |
+| Month | လ | * | **လတစ်လ period တစ်ခုပဲ**: `"A payroll period for November 2026 already exists."`။ **အနာဂတ်လ မရ**: `"A payroll period cannot be in the future."` (field: `"Choose the current or an earlier month."`) |
+| Pay date | လစာပေးမယ့်ရက် | | မဖြည့်ရင် လကုန်ရက်။ Period စတဲ့ရက်ထက် စောမရ: `"The pay date cannot be before the period starts."` |
+| Employees paid / Total gross (sample) / Total net (sample) / Processed by / Approved by / Approved on / Paid on | ကြည့်ရုံ | | Process လုပ်မှ ပေါ် |
 
-ကျန် field တွေ (Employees paid၊ Total gross/net ...) က Process လုပ်မှ ပေါ်တဲ့ ကြည့်ရုံတန်ဖိုးတွေ။
-လုပ်ဆောင်ချက်: Process → Approve → Mark as paid၊ Pending/Approved ကို Return to draft လုပ်လို့ရ (reason ပါ)။
+Draft မှပဲ ပြင်/ဖျက်လို့ရ (`"Only a draft period can be changed. Return it to draft first."`)။
+
+**လုပ်ဆောင်ချက်များ**
+
+| Action | Permission | Field | စည်းမျဉ်း |
+|---|---|---|---|
+| Process payroll | `payroll:Edit` | (confirm) | **အစဉ်လိုက်**: `"Finish October 2026 (Pending Approval) before processing November 2026."`။ Salary/bank မရှိသူကို warning နဲ့ ကျော် |
+| Approve | `payroll:Approve` | (confirm) | **Process လုပ်သူ Approve မရ** (API နဲ့ database): `"You processed this payroll period, so you cannot approve it. Another approver must do it."`။ Mock က မစစ်ပါ |
+| Mark as paid (sample) | `payroll:Approve` | (confirm) | ငွေ တကယ်မလွှဲ |
+| Return to draft | `payroll:Approve` | Reason (optional) | ≤ 200။ Payslip အကုန်ဖျက်ပြီး Draft ပြန်ဖြစ် |
+
+Payslip တွက်ပုံ (`api/src/Apex.Hrms.Domain/Payroll/PayCalculator.cs`):
+OT = full basic × approved OT မိနစ် × 1.5 ÷ (working days × 8 × 60)၊ Unpaid leave = ရက် × full basic ÷ working days၊ line တိုင်း ဒဿမ ၂ နေရာ။ အသေးစိတ်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 6။
 
 ---
 
 ## ၇။ Recruitment
 
-### Job opening
+### Job opening (`/recruitment/job-openings`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
@@ -362,58 +594,212 @@ Policy ရွေးပုံ: ကိုက်တဲ့ policy တွေထဲ gr
 | Hiring manager | ခန့်မယ့်တာဝန်ခံ | * | **လက်ရှိ ဝန်ထမ်း** (exit date မရှိ) |
 | Employment type | Full-time / Part-time / Contract / Internship | * | |
 | Vacancies | လိုအပ်တဲ့လူ | * | 1–50၊ Selected ဖြစ်ပြီးသူထက် နည်းလို့မရ |
-| Posted on | ကြော်ငြာရက် | * | ယနေ့ ဒါမှမဟုတ် အတိတ် |
-| Closing date | လက်ခံပိတ်ရက် | * | Posted ထက် စောမရ။ **Publish/Reopen လုပ်ဖို့ ယနေ့ ဒါမှမဟုတ် နောက်ဖြစ်ရ** |
+| Posted on | ကြော်ငြာရက် | * | not in future |
+| Closing date | လက်ခံပိတ်ရက် | * | Posted ထက် စောမရ။ **Open/Reopen လုပ်ဖို့ ယနေ့ ဒါမှမဟုတ် နောက်ဖြစ်ရ**: `"The closing date has passed. Edit the opening before reopening it."` |
 | Description | ဖော်ပြချက် | | ≤ 500 |
-| Code / Status | ကြည့်ရုံ | | Code = `JOB-<နှစ်>-<နံပါတ်>` အလိုအလျောက်၊ Draft အဖြစ်စ |
+| Code / Status | ကြည့်ရုံ | | Code = `JOB-<posted year>-<nnn>`၊ Draft အဖြစ်စ |
 
-Status အပြောင်း: Draft → Open/Closed၊ Open ↔ On Hold၊ Open/On Hold → Closed၊ Closed → Open။ Closed/Filled ကို ပြင်မရ။
+Status အပြောင်း: Draft → Open/Closed၊ Open ↔ On Hold၊ Open/On Hold → Closed၊ Closed → Open၊ Selected = vacancies ဆို Filled (auto)။ Closed/Filled ကို ပြင်မရ။
 
-### Candidate
+### Candidate (`/recruitment/candidates`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
 | First name / Last name | အမည် | * / * | ≤ 40 |
-| Email | email | * | ≤ 100၊ **unique** |
-| Phone | ဖုန်း | * | phone ပုံစံ |
+| Email | email | * | ≤ 100၊ **unique** (trim + lowercase နဲ့ သိမ်း): `Email "x" already exists.` |
+| Phone | ဖုန်း | * | UI phone ပုံစံ (API က ≤ 25 ပဲ စစ်) |
 | Current employer | လက်ရှိအလုပ်ရှင် | | ≤ 80 |
-| Years of experience | အတွေ့အကြုံနှစ် | * | 0–50 |
+| Years of experience | အတွေ့အကြုံနှစ် | * | 0–50၊ ဒဿမ ≤ 1 |
 | Source | Career site / Referral / Job board / LinkedIn / Agency | * | |
-| Resume | CV | | ဖိုင်နာမည်ပဲ |
+| National ID (optional) | do-not-rehire တိုက်စစ်ဖို့ | | ≤ 40။ **write-only** (ပြန်မပြ)၊ Edit မှာ အလွတ်ထားရင် သိမ်းထားတာ ဆက်ရှိ |
+| Resume (demo: file name only) | CV | | File field၊ ဖိုင်နာမည်ပဲ (API ≤ 260) |
 | Notes | မှတ်ချက် | | ≤ 300 |
 
-### Application (Pipeline → New application)
+Do-not-rehire နဲ့ ကိုက်ရင် badge `"Matches do-not-rehire list — contact HR"` ပြ။ Application ရှိရင် ဖျက်မရ။
+
+### Application (Pipeline → Add application)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Job opening | ဘယ်ရာထူးကို လျှောက်လဲ | * | **Open** ဖြစ်တဲ့ opening သာ |
-| Candidate | ဘယ်သူ | * | တစ်ယောက်ကို opening တစ်ခုကို တစ်ခါပဲ |
+| Job opening | ဘယ်ရာထူးကို လျှောက်လဲ | * | **Open** opening သာ |
+| Candidate | ဘယ်သူ | * | တစ်ယောက် opening တစ်ခု တစ်ကြိမ်: `"This candidate has already applied for this job."` |
 | Notes | မှတ်ချက် | | ≤ 300 |
-| Stage / Applied on | auto | | Stage = Applied၊ Applied on = ယနေ့ |
+| Stage / Applied on | auto | | Applied၊ ယနေ့ |
 
-Stage ရွှေ့ပုံ: Applied → Screening → Interview → Selected၊ ဘယ်အဆင့်ကမဆို → Rejected (reason မဖြစ်မနေ)။ **Selected** ဖို့ Hire/Strong hire ပါတဲ့ Completed interview နဲ့ vacancy လွတ်ရမယ်။
+**Stage ရွှေ့ပုံ:** Applied → Screening → Interview → Selected၊ ဘယ်အဆင့်ကမဆို → Rejected။
 
-### Interview
+| Dialog | Field | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Reject application? | Reason | * | ≤ 200။ Scheduled interview တွေ auto cancel |
+| Approve hire of a do-not-rehire match? | Approval reason | * | ≤ 300။ HR Administrator သာ (API)။ မဟုတ်ရင် `"This candidate matches the do-not-rehire list. An HR Administrator must approve the hire with a reason."` |
+
+Selected ဖို့ Hire/Strong hire ပါတဲ့ Completed interview နဲ့ vacancy လွတ်ရမယ်: `"Selecting a candidate needs a completed interview with a "Hire" recommendation."`။ Selected က employee မဖန်တီးပါ။
+
+### Interview (`/recruitment/interviews`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Application 🔒 | ဘယ်သူ/ဘယ်ရာထူး | * | Screening ဒါမှမဟုတ် Interview stage ဖြစ်နေသူသာ |
+| Application 🔒 | ဘယ်သူ/ဘယ်ရာထူး | * | Screening ဒါမှမဟုတ် Interview stage သာ။ Screening ကနေ schedule ရင် Interview stage ကို auto ရွှေ့ |
 | Round | Phone screen / Technical / HR / Final | * | |
-| Date / Start time | ရက်/အချိန် | * / * | **Scheduled** ဆို ယနေ့ ဒါမှမဟုတ် နောက်ရက်၊ **Completed** ဆို ယနေ့ ဒါမှမဟုတ် အတိတ် |
+| Interviewer | မေးမြန်းသူ | * | လက်ရှိ ဝန်ထမ်း။ Scheduled အချိန်ထပ်ရင် ပယ် |
+| Date / Start time | ရက်/အချိန် | * / * | **Scheduled** ဆို ယနေ့ ဒါမှမဟုတ် နောက်ရက် (`"A scheduled interview cannot be in the past."`)၊ **Completed** ဆို ယနေ့ ဒါမှမဟုတ် အတိတ် (`"A future interview cannot be marked completed."`)။ ရက်ကိုပဲ စစ် |
 | Duration (minutes) | ကြာချိန် | * | 15–240 |
 | Mode | Onsite / Video / Phone | * | |
-| Interviewer | မေးမြန်းသူ | * | လက်ရှိဝန်ထမ်း။ အချိန်ထပ်ရင် ပယ် (Scheduled တွေ) |
 | Room or link | အခန်း/လင့် | | ≤ 120 |
-| Status | Scheduled / Completed / Cancelled | * | Cancelled ပြီးရင် ပြင်မရ၊ Completed ကို ဖျက်မရ |
-| Score (1–5) | ရမှတ် | Completed ဆို * | 1–5၊ Completed မဟုတ်ရင် ထည့်မရ |
+| Status | Scheduled / Completed / Cancelled | * | Create မှာ API က Scheduled/Completed ပဲ လက်ခံ (Cancel က row action **Cancel interview**)။ Cancelled ကို ပြင်မရ၊ Completed ကို cancel/ဖျက် မရ |
+| Score (1–5) | ရမှတ် | Completed ဆို * | 1–5 |
 | Recommendation | Strong hire / Hire / No hire | Completed ဆို * | |
 | Feedback | မှတ်ချက် | | ≤ 500 |
 
 ---
 
-## ၈။ Grievances
+## ၈။ Performance / KPI
 
-Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှာပဲ ရှိပါတယ်။ စည်းမျဉ်းအပြည့်က [FEATURES.md](FEATURES.md) ရဲ့ "Grievances"၊ Customer guide က [modules/grievance.md](modules/grievance.md)။ Demo build မှာ permission နဲ့ anonymity က simulation ပဲ (ဘာမှ မတားဆီး)။
+Permission ၂ မျိုး: `kpi-setup:*` (category၊ template၊ period၊ rating band၊ assignment၊ finalize plan) နဲ့ `kpi:*` (ကိုယ့် result ထည့်ဖို့ `Create`၊ review ဖို့ `Approve`)။
+API tier: `kpi:Approve` မရှိ = Own၊ ရှိ = Team၊ + `employees:Edit` = All (HR)။ Flow တစ်ခုလုံး: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 9။
+
+### KPI category (`/performance/categories`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Code 🔒 | ကုဒ် | * | ≤ 20၊ unique၊ code ပုံစံ။ `QUALITY` |
+| Category name | အမည် | * | ≤ 100၊ unique |
+| Description | ဖော်ပြချက် | | ≤ 300 |
+| Status | | * | |
+
+### KPI template (`/performance/templates`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Code 🔒 | ကုဒ် | * | ≤ 20။ `SALES-TARGET` |
+| KPI name | အမည် | * | ≤ 150 |
+| Description | ဖော်ပြချက် | | ≤ 500 |
+| Category | ဘယ်အုပ်စု | * | Active category (edit မှာ လက်ရှိ inactive ကို ထားလို့ရ) |
+| Department-specific (optional) | ဘယ်ဌာနအတွက်လဲ | | အလွတ် = ဌာနတိုင်း။ ရွေးရင် အဲဒီဌာန ဝန်ထမ်းကိုပဲ assign လို့ရ |
+| Scoring method | Direct Percentage / Capped Percentage / Rating Based / Boolean / Range Based | * | |
+| Measurement type | Number / Percentage / Currency / Hours / Rating / Boolean | * | Rating Based ဆို **Rating** ပဲ၊ Boolean ဆို **Boolean** ပဲ (UI က auto သတ်မှတ်) |
+| Direction | Higher Is Better / Lower Is Better / Exact Target / Range Based | * | Range Based scoring ⇔ Range Based direction |
+| Unit | ယူနစ် | | ≤ 20။ `tasks`၊ `%` |
+| Frequency | Monthly / Quarterly / Half-Yearly / Yearly / Custom | * | |
+| Default target | ပစ်မှတ် | * | ≥ 0၊ ဒဿမ ≤ 4။ Higher Is Better/Exact Target ဆို > 0 (`"The target must be greater than 0 for this direction."`)။ Boolean ဆို 1 auto |
+| Default weight (%) | အလေးချိန် | * | 0.01–100၊ ဒဿမ ≤ 2 |
+| Maximum rating | rating scale ရဲ့ အမြင့်ဆုံး | Rating Based ဆို * | > 0 |
+| Range minimum / Range maximum | ပြည့်မှီတဲ့ အပိုင်းအခြား | Range Based ဆို * | Min > 0၊ Max > Min |
+| Maximum achievement (%) | cap | အခြေအနေအရ | 1–500။ **Capped Percentage ဆို လို** (`"Capped Percentage needs a maximum achievement."`)၊ **Lower Is Better ဆို လို** (`"Lower is better needs a maximum achievement (use Capped Percentage): a result of 0 scores it."`)၊ **Direct Percentage ဆို မထည့်ရ** (`"Direct Percentage has no maximum achievement."`) |
+| Status | | * | |
+
+UI က API နဲ့ တူတဲ့ rule function (`validateKpiRule`) နဲ့ ကြိုစစ်ပါတယ်။ Assign ပြီးသား scorecard က template ကို copy ကူးထားလို့ template ပြင်လည်း မပြောင်းပါ။
+
+### Evaluation period (`/performance/periods`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Company | ဘယ်ကုမ္ပဏီ | * | Active company။ Active ဖြစ်ပြီးရင် ပြင်မရ |
+| Period name | အမည် | * | ≤ 100၊ company တစ်ခုအတွင်း unique: `Period name "2027 Q1" already exists in this company.` |
+| Period type | Monthly / Quarterly / Half-Yearly / Yearly / Custom | * | Company + type တူ period ရက်မထပ်ရ: `The dates overlap period "…" …` |
+| Start date / End date | ကာလ | * / * | End > Start: `"The end date must be after the start date."` |
+| Submission due date | တင်ရမယ့်နောက်ဆုံးရက် | | Start ထက် စောမရ: `"The due date cannot be before the period starts."`။ နောက်ကျလည်း လက်ခံ |
+| Requires HR final review | Manager approve ပြီး HR final လိုလား | | toggle |
+| Status | ကြည့်ရုံ | | Draft အဖြစ်စ |
+
+- **ပြင်လို့ရတာ:** Draft = အကုန်၊ Active = Period name နဲ့ Submission due date ပဲ၊ Completed/Closed = မရ။ ဖျက်တာ Draft သာ။
+- **Command:** Activate (Draft→Active)၊ Complete (Active→Completed)၊ Close (Completed→Closed၊ final၊ review ဆဲ/returned scorecard ရှိရင် မရ)။
+
+### Rating band (`/performance/rating-bands`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Label | အဆင့်အမည် | * | ≤ 60။ `Outstanding` |
+| Minimum score | အနည်းဆုံးရမှတ် | * | 0–500၊ ဒဿမ ≤ 2၊ band ၂ ခု မထပ်ရ (`"A rating band with that minimum score already exists."`)။ `90` |
+| Description | ဖော်ပြချက် | | ≤ 300 |
+| Status | | * | |
+
+### Assign KPIs dialog (`/performance/assignments`၊ `kpi-setup:Create`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Evaluation period | ဘယ်ကာလ | * | **Draft / Active** period သာ |
+| Employee | ဘယ်သူ | * | ရိုက်ရှာ၊ လက်ရှိ ဝန်ထမ်းသာ။ Period ရဲ့ company ဖြစ်ရ။ **ကိုယ့် scorecard ကို ကိုယ် plan မချရ**: `"You cannot plan your own scorecard."` |
+| Add a KPI | template ရွေး | * (≥ 1) | ဝန်ထမ်းရဲ့ ဌာနနဲ့ ကိုက်တဲ့ template သာ |
+| Target (row တစ်ခုချင်း) | ပစ်မှတ် | * | template default နဲ့ ကြိုဖြည့်၊ ≥ 0၊ ဒဿမ ≤ 4 |
+| Weight % (row တစ်ခုချင်း) | အလေးချိန် | * | > 0 နဲ့ ≤ 100၊ ဒဿမ ≤ 2 |
+
+- **Weight စုစုပေါင်း ≤ 100** (ဒီအဆင့်မှာ 100 အတိအကျ မလိုသေး): `"The weights cannot add up to more than 100%."`
+- Planning scorecard ရှိပြီးသားဆို KPI ထပ်ထည့် (`Add KPIs to the plan`)၊ planning ကျော်ပြီးဆို ငြင်း။
+
+### Bulk assign KPIs dialog
+
+| Field | * | စည်းမျဉ်း |
+|---|---|---|
+| Evaluation period | * | Draft / Active သာ |
+| Choose employees by | * | Everyone in a department / branch / position / job grade၊ ဒါမှမဟုတ် Hand-picked employees (≤ 500) |
+| Department / Branch / Position / Job grade (ဒါမှမဟုတ် Add an employee) | * | Period ရဲ့ company ရဲ့ လက်ရှိ ဝန်ထမ်းသာ |
+| KPI rows (Target / Weight %) | * | Assign KPIs နဲ့ အတူတူ |
+
+မအောင်မြင်တဲ့ ဝန်ထမ်းကို အကြောင်းပြချက်နဲ့ ကျော်ပြီး result ပြပါတယ် (ကိုယ့်ကိုယ်ကိုယ်လည်း ကျော်)။
+
+### Plan detail (KPI item edit နဲ့ Finalize plan)
+
+| Field | * | စည်းမျဉ်း |
+|---|---|---|
+| Target | * | ≥ 0 |
+| Weight (%) | * | 0.01–100၊ ကျန် KPI တွေနဲ့ ပေါင်း ≤ 100 (`"The KPI weights would add up to N%; they cannot exceed 100%."`) |
+| Start date / End date | * | Period အတွင်း (`"Must be within the period (… to …)."`)၊ End ≥ Start |
+| Sort order | | 0–32767 |
+
+**Finalize plan:** weight စုစုပေါင်း **100 အတိအကျ** ဖြစ်မှ ခလုတ်ဖွင့်: `"The KPI weights must add up to 100%. They add up to X%."`။ Reviewer = အဲဒီအချိန် ဝန်ထမ်းရဲ့ manager (freeze)။ ပြီးရင် plan lock။
+
+### My scorecard (`/performance/my-kpis/:id`၊ ကိုယ့် scorecard သာ)
+
+Draft ဒါမှမဟုတ် Returned ဖြစ်ပြီး period Active (Returned ဆို Completed လည်း) ဖြစ်မှ ပြင်လို့ရ။ မဟုတ်ရင် read-only နဲ့ အကြောင်းပြ။
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Actual for `<code>` / Achieved? (Yes/No) | ရလဒ် | Submit ဆို * | Measurement type အလိုက် input (Boolean = Yes/No၊ Rating = 0–max rating၊ ကျန် = ဒဿမ ≤ 4)။ Lower Is Better ဆို အနုတ် မရ |
+| Comment on `<code>` | KPI မှတ်ချက် | | ≤ 1000 |
+| Evidence (Add evidence) | သက်သေဖိုင် | | PDF/PNG/JPEG/DOCX/XLSX၊ ≤ 10 MB၊ KPI တစ်ခု ≤ 5 ဖိုင်။ API က ဖိုင်ကို တကယ်သိမ်းပြီး content ကို စစ် (`"Allowed evidence files are PDF, PNG, JPEG, Word (.docx) and Excel (.xlsx), up to 10 MB."`) |
+| Your overall comment | အနှစ်ချုပ် | | ≤ 1000 |
+
+- **Save draft** နဲ့ **Submit** ခလုတ်။ Submit မှာ KPI တိုင်း actual လို: `"Every KPI needs an actual result before it can be scored."`
+- ရိုက်နေစဉ် achievement ကို "Preview … Not official" အဖြစ်ပဲ ပြ။ တကယ့် score ကို server က တွက်။
+- တခြားသူ့ scorecard: `"You can only enter results on your own scorecard."`
+
+### Review (`/performance/reviews/:id`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Rating for `<code>` | KPI rating | | 1–5၊ ဒဿမ ≤ 2 |
+| Feedback on `<code>` | KPI မှတ်ချက် | | ≤ 1000 |
+| Overall rating | စုစုပေါင်း rating | | 1–5 |
+| Overall feedback | စုစုပေါင်း မှတ်ချက် | | ≤ 1000။ "Notes do not change the status. A decision saves them first." |
+
+**Decision dialog များ** (text ≤ 1000)
+
+| Dialog | Field | * | ရလဒ် |
+|---|---|---|---|
+| Approve this scorecard? | Comment (optional) | | HR flag On = Approved (`Approve and send to HR`)၊ Off = Finalized (`Approve and finalize`) |
+| Finalize this scorecard? (HR) | HR comment (optional) | | Finalized။ Manager approve သူ HR final မလုပ်ရ: `"The person who approved this scorecard cannot also give the HR final review."` |
+| Return for revision? | Reason | * | Returned (`"A reason is required."`) |
+| Reject this scorecard? | Reason | * | Rejected (final) |
+
+ကိုယ့် scorecard: `"You cannot review your own scorecard."`၊ reviewer/HR မဟုတ်ရင် `"Only the employee's reviewer or HR can review this scorecard."`
+
+### KPI reports filters (`/performance/reports`၊ `kpi:View`)
+
+| Control | ဆိုလိုတာ |
+|---|---|
+| Report | Summary by period / Monthly / Quarterly / Annual summary / Employee performance history / Department performance / Ranking / KPI achievement / Target vs actual |
+| Filters | Company၊ Branch၊ Department၊ Position၊ Category၊ Period၊ Period type (Monthly / Quarterly / Half-Yearly / Annual / Custom)၊ Year၊ Status (report အလိုက် ကွဲ) |
+| Employee / Department | Employee history နဲ့ Department report မှာ သီးသန့်ရွေး |
+
+Data က caller ရဲ့ scope (Own / Team / All) အတိုင်းပဲ ထွက်ပါတယ်။
+
+---
+
+## ၉။ Grievances
+
+UI (`ui/src/app/features/grievances`) နဲ့ API (`api/src/Apex.Hrms.Application/Grievances`) နှစ်ခုလုံး `integrate/all-features` မှာ ရှိပါတယ်။ စည်းမျဉ်းအပြည့်က [FEATURES.md](FEATURES.md) ရဲ့ "Grievances"၊ Customer guide က [modules/grievance.md](modules/grievance.md)။
+Mock မှာ permission နဲ့ anonymity က simulation ပဲ (ဘာမှ မတားဆီး)။ API မှာ permission key ၄ ခု (`grievance`၊ `grievance-management`၊ `grievance-investigation`၊ `grievance-review`) ကို စစ်ပြီး anonymous တိုင်ကြားသူကို pseudonym နဲ့ပဲ သိမ်းပါတယ်။
 
 ### Grievance form (`/grievances/my/new`၊ `/grievances/my/:id/edit`)
 
@@ -429,9 +815,9 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 | Location | နေရာ | | ≤ 200 |
 | Person involved | ပါဝင်သူ (အမည် ဒါမှမဟုတ် ရာထူး) | | ≤ 200၊ free text (employee နဲ့ မချိတ်) |
 | Department involved | ပါဝင်တဲ့ ဌာန | | None ဒါမှမဟုတ် active department |
-| Report anonymously 🔒 | အမည်မဖော်ဘဲ တင်ပြမလား | | **Draft အသစ်မှာပဲ** toggle ပြ။ Category က ခွင့်မပြုရင် ပိတ်ပြီး off။ ပထမဆုံး save ပြီးရင် ပြောင်းမရ ("Start a new draft to change how you report.")။ "HR will see / will not see" နဲ့ "What can still identify you" စာရင်း ပြ |
+| Report anonymously 🔒 | အမည်မဖော်ဘဲ တင်ပြမလား | | **Draft အသစ်မှာပဲ** toggle ပြ။ Category က ခွင့်မပြုရင် ပိတ်ပြီး off (`"This category cannot be raised anonymously."`)။ ပထမဆုံး save ပြီးရင် ပြောင်းမရ ("Start a new draft to change how you report.")။ "HR will see / will not see" နဲ့ "What can still identify you" စာရင်း ပြ |
 | Files | ဖိုင်တွဲ | | PDF၊ PNG၊ JPEG၊ .docx၊ .xlsx၊ ≤ 10 MB၊ case တစ်ခု ≤ 10 ဖိုင်၊ တစ်ရက် ≤ 100 MB (server)။ Draft မရှိသေးရင် save ပြီးမှ upload။ Anonymous ဆို PDF metadata မဖယ်ရှားကြောင်း၊ ဖိုင်အမည် HR မြင်ကြောင်း သတိပေး |
-| Declaration | မှန်ကန်ကြောင်း အတည်ပြု | Submit ဆို * | checkbox |
+| Declaration | မှန်ကန်ကြောင်း အတည်ပြု | Submit ဆို * | checkbox (`"Confirm the declaration to submit the grievance."`) |
 
 - Employee တစ်ယောက်မှာ ဖွင့်ထားတဲ့ draft **၅ ခု** အထိ။ Submit ပြီးရင် ပြင်/ဖျက် မရ (Draft ကိုပဲ ဖျက်လို့ရ)။ Submit လုပ်ရင် Case နံပါတ် `GRV-yyyy-nnnnn` ရ။
 - **My grievance detail** (`/grievances/my/:id`): Message box (≤ 4000)။ HR က အချက်အလက်တောင်းထားရင် "Respond to HR's request" ဖြစ်ပြီး ပို့ရင် case က မူလ status ပြန်ရောက်။ Draft၊ Closed၊ Archived case မှာ message box မရှိ။
@@ -443,7 +829,7 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
 | Employee | ဘယ်ဝန်ထမ်းက တင်ပြတာလဲ | * | Code/အမည် ၂ လုံးနဲ့အထက် ရိုက်ရှာ (လက်ရှိ ဝန်ထမ်း ≤ 20)၊ စာရင်းထဲက ရွေးရ ("Choose an employee from the list.")။ ကိုယ့်ကိုယ်ကို မရ ("Use My Grievances to raise your own grievance.") |
-| How it was received | ဘယ်လို ရောက်လာလဲ | * | In person / Phone / Email / Letter / Other |
+| How it was received | ဘယ်လို ရောက်လာလဲ | * | In person / Phone / Email / Letter / Other (`"Choose how the grievance was received."`) |
 | Category | အမျိုးအစား | * | Active category သာ၊ description ကို hint အဖြစ် ပြ |
 | Subject | ခေါင်းစဉ် | * | 5–200 |
 | Description | ဝန်ထမ်းပြောပြတဲ့ ဖြစ်ရပ် | * | 20–4000 (counter ပါ) |
@@ -451,7 +837,7 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 | Location | နေရာ | | ≤ 200 |
 | Person involved | ပါဝင်သူ | | ≤ 200 |
 | Department involved | ပါဝင်တဲ့ ဌာန | | None ဒါမှမဟုတ် active department |
-| Declaration | ဝန်ထမ်းကိုယ်တိုင် ပြောပြပြီး HR မှတ်တမ်းတင်တာကို သဘောတူကြောင်း | * | checkbox |
+| Declaration | ဝန်ထမ်းကိုယ်တိုင် ပြောပြပြီး HR မှတ်တမ်းတင်တာကို သဘောတူကြောင်း | * | checkbox (`"Confirm that the employee gave this account and agreed that HR records it."`) |
 
 ### Case command dialogs (Case detail ရဲ့ action bar)
 
@@ -463,10 +849,10 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 | | Target resolution date | | ယနေ့ထက် စောမရ။ Default = ယနေ့ + category ရဲ့ default target days၊ ဗလာထားရင် category default |
 | | Comment | | ≤ 1000 |
 | Start review / Start investigation / Close / Archive | Comment | | ≤ 1000။ Close က final (Reopen ဖို့ management + review နှစ်ခုလုံး လို)။ Archive ပြီးရင် ဖတ်ရုံသာ |
-| Reject / Reopen | Reason (shown to the employee) | * | ≤ 1000 |
+| Reject / Reopen | Reason (shown to the employee) | * | ≤ 1000 (`"A reason is required."`) |
 | Request information | Question for the employee | * | ≤ 1000 (history reason အဖြစ်လည်း သိမ်း) |
 | Propose resolution | Resolution summary | * | ≤ 4000 |
-| Approve resolution | Share the resolution summary with the employee | | toggle၊ default on |
+| Approve resolution | Share the resolution summary with the employee | | toggle၊ UI default on (API default off) |
 | | Comment | | ≤ 1000 |
 | Send proposal back | What needs to change | * | ≤ 1000။ Lead ရှိရင် Under Investigation၊ မရှိရင် Under Review |
 | Escalate | Reason | * | ≤ 1000။ Case တစ်ခု တစ်ကြိမ်ပဲ |
@@ -477,7 +863,7 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Investigator | ဘယ်သူ စုံစမ်းမလဲ | * | `grievance-investigation:Edit` ရှိသူ အားလုံး (ဖွင့်ထားတဲ့ case အရေအတွက်နဲ့)။ Case အလိုက် မစစ်ထုတ်။ Subject ဒါမှမဟုတ် named case ရဲ့ တိုင်ကြားသူဆို save လုပ်ချိန် "conflict of interest" ဆိုတဲ့ message တစ်ခုတည်းနဲ့ ပယ် |
+| Investigator | ဘယ်သူ စုံစမ်းမလဲ | * | `grievance-investigation:Edit` ရှိသူ အားလုံး (ဖွင့်ထားတဲ့ case အရေအတွက်နဲ့)။ Case အလိုက် မစစ်ထုတ်။ Subject ဒါမှမဟုတ် named case ရဲ့ တိုင်ကြားသူဆို save လုပ်ချိန် `"This person has a conflict of interest with this case. Choose another investigator."` နဲ့ ပယ် |
 | Role | Lead investigator / Member | * | Lead မရှိသေးရင် default Lead |
 | Reason | အကြောင်းပြချက် | Lead အစားထိုးရင် * | ≤ 1000။ Assigned / Under Investigation / Awaiting Employee Response မှာ Lead အသစ်ရွေးရင် လို |
 
@@ -505,17 +891,54 @@ Branch `feature/grievance` (UI) နဲ့ `feature/api-grievance` (API) မှ�
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Code 🔒 | ကုဒ် | * | ≤ 20၊ unique၊ အကြီးစာလုံး/ဂဏန်း/`-`။ `HARASSMENT` |
+| Code 🔒 | ကုဒ် | * | ≤ 20၊ unique၊ code ပုံစံ။ `HARASSMENT` |
 | Category name | အမည် | * | ≤ 100၊ unique |
 | Description | ရှင်းချက် | | ≤ 300 |
 | Anonymous reports allowed | Anonymous တင်ပြခွင့် | | toggle (default on)။ လစာလို ကိုယ်ရေးအချက်လိုတဲ့ category မှာ off |
 | Default target days | Acknowledge ကနေ target date အထိ ရက် | * | 1–365 (default 30) |
-| Sort order | ဖောင်မှာ စီပုံ | * | 0–9999 |
+| Sort order | ဖောင်မှာ စီပုံ | * | UI 0–9999 (API 0–32767) |
 | Status | Active / Inactive | * | Case သုံးပြီးသား category ကို ဖျက်မရ၊ Inactive လုပ် |
 
 ---
 
-## Holiday ဖောင် မရှိပါ
+## ၁၀။ Excel import / export (Data Exchange)
 
-Holiday (`date`၊ `name`၊ `type` = Public/Company) ဆိုတဲ့ data model ရှိပေမဲ့ ထည့်/ပြင်တဲ့ screen၊ route မရှိပါဘူး။
-ဒါကြောင့် ရုံးပိတ်ရက်ကို Leave ရက်တွက်တာ၊ Work Schedules နဲ့ Payroll working days မှာ မထည့်နိုင်ပါဘူး။
+Permission: `excel:View` / `Import` / `Export` နဲ့ module ရဲ့ permission (ဥပမာ Employees import ဆို `employees:Create`၊ `Edit`၊ `EditSensitive`၊ `EditBank`)။
+Mock မှာ browser ထဲမှာ ဖတ်/ရေးပြီး ဘာမှ မတားဆီးပါ။ API မှာ server က limit၊ content စစ်တာ၊ permission နဲ့ audit ကို လုပ်ပါတယ်။ အပြည့်: [EXCEL-IMPORT-EXPORT.md](EXCEL-IMPORT-EXPORT.md)။
+
+### Import data (`/data-exchange/import`)
+
+| Step | Field | * | စည်းမျဉ်း |
+|---|---|---|---|
+| 1. Template | Module | * | Import ရတဲ့ module သာ (employees၊ organization ၆ မျိုး၊ salary assignments၊ shift assignments …) |
+| | Import strategy | * | **Insert only** (ရှိပြီးသား key ကို ငြင်း) / **Update only** (မရှိတာ ငြင်း) / **Insert or update**။ Match key ကို screen က ပြ (ဥပမာ Employee Code) |
+| | Download template | | `{module}-import-template.xlsx` |
+| 2. Upload | File | * | `.xlsx` သာ၊ default ≤ 5 MB၊ ≤ 5,000 rows၊ ≤ 5 worksheets (`APP_CONFIG.excel`)။ ကြီးရင် `"The file is too large. The maximum size is 5 MB."` |
+| 3. Columns | Column mapping | | Header ကို case/space/punctuation မခွဲဘဲ ကိုက်။ Required မပါတာ၊ မသိတဲ့ column ကို ပြ |
+| 4. Review | Preview filter | | All / Valid / Warning / Invalid / Duplicate |
+| 5. Confirm | How should problems be handled? | * | **All or nothing** (row ပြဿနာရှိရင် ရွေးမရ) / **Import valid rows only** |
+
+- Validate လုပ်တာ data **မပြောင်းပါ**။ Batch တစ်ခု import တစ်ကြိမ်ပဲ။ Update မှာ cell အလွတ်က လက်ရှိတန်ဖိုးကို ထိန်းပါတယ်။ Formula ကို မတွက်ဘဲ error ပြ။
+- Row တွေကို module ရဲ့ save rule အတိုင်း စစ်လို့ import က screen ထက် မလျော့ပါ။
+
+### Export dialog (list ရဲ့ Export ခလုတ်)
+
+| Field | ဆိုလိုတာ | စည်းမျဉ်း |
+|---|---|---|
+| What to export | Records matching the current filters / All records / Selected records (N) | Selected က row ရွေးထားမှ ပေါ် |
+| Date range (From / To) | ရက်အပိုင်းအခြား | Module မှာ date column ရှိမှ ပေါ် |
+| Columns | Select all + column တစ်ခုချင်း | Personal/financial column တွေကို default off၊ permission ရှိမှ ရွေးလို့ရ |
+
+Row အများဆုံး 50,000။ Export တိုင်း activity feed မှာ မှတ်ပါတယ်။
+
+---
+
+## ၁၁။ Self-service
+
+| Screen | Input | မှတ်ချက် |
+|---|---|---|
+| My Payslips (`/my/payslips`) | မရှိ (View payslip ပဲ) | ကိုယ့် Approved/Paid payslip သာ။ Permission မလို |
+| Check in / check out | Acting as (demo)၊ ခလုတ် ၂ ခု | Section ၄ ကြည့် |
+| My KPIs | Actual၊ comment၊ evidence | Section ၈ "My scorecard" ကြည့် |
+| My Grievances | Grievance form၊ message | Section ၉ ကြည့် |
+| Leave applications (Own tier) | Leave application form | Section ၅ ကြည့်။ API က ကိုယ့်ဟာ (Own) ပဲ ခွင့်ပြု |

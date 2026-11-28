@@ -274,6 +274,28 @@ describe('KPI HTTP adapters', () => {
       await promise;
     });
 
+    it('sends an empty submission due date from the form as null', async () => {
+      const http = setup();
+      const periods = TestBed.inject(EvaluationPeriodDataService);
+      const create = firstValueFrom(
+        periods.create({
+          companyId: 1,
+          name: '2027 Q1',
+          periodType: 'Quarterly',
+          startDate: '2027-01-01',
+          endDate: '2027-03-31',
+          // An untouched date control holds '' (the form's empty value), not null.
+          submissionDueDate: '' as unknown as null,
+          requiresHrReview: true,
+          status: 'Draft',
+        }),
+      );
+      const post = http.expectOne(`${KPI}/periods`);
+      expect(post.request.body.submissionDueDate).toBeNull();
+      post.flush(period);
+      await create;
+    });
+
     it('creates without a status and updates with the whole editable set', async () => {
       const http = setup();
       const periods = TestBed.inject(EvaluationPeriodDataService);

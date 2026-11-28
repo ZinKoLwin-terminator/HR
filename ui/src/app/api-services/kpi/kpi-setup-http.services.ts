@@ -117,7 +117,8 @@ function editable(source: object, partial = false): Partial<EditableFields> {
     if (partial && !(key in from)) {
       continue;
     }
-    result[key] = key === 'submissionDueDate' ? ((from[key] as string | null) ?? null) : from[key];
+    // The form leaves an empty date as '', which the API cannot read as a date: send null.
+    result[key] = key === 'submissionDueDate' ? (from[key] as string | null) || null : from[key];
   }
   return result as Partial<EditableFields>;
 }

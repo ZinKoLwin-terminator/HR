@@ -41,6 +41,7 @@ __screenshots__/
 /ui/playwright-report
 /ui/test-results
 /ui/blob-report
+/ui/playwright/.auth
 
 # Claude Code personal settings
 .claude/settings.local.json
