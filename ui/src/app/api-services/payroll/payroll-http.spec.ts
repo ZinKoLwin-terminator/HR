@@ -9,6 +9,7 @@ import {
   SalaryAssignmentDataService,
   SalaryComponentDataService,
   SalaryStructureDataService,
+  SalaryStructureSummaryDataService,
 } from '../../core/services/data/payroll-data.services';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import { provideApiDataServices } from '../provide-api-data-services';
@@ -16,6 +17,7 @@ import { PayrollRunHttpService } from './payroll-run-http.service';
 import {
   SalaryComponentHttpService,
   SalaryStructureHttpService,
+  SalaryStructureSummaryHttpService,
 } from './payroll-setup-http.services';
 import { PayslipHttpService } from './payslip-http.service';
 import { SalaryAssignmentHttpService } from './salary-assignment-http.service';
@@ -121,6 +123,7 @@ function setup() {
     assignments: TestBed.inject(SalaryAssignmentDataService),
     runs: TestBed.inject(PayrollRunDataService),
     payslips: TestBed.inject(PayslipDataService),
+    summary: TestBed.inject(SalaryStructureSummaryDataService),
   };
 }
 
@@ -145,6 +148,47 @@ describe('Payroll HTTP adapters', () => {
     expect(TestBed.inject(SalaryAssignmentDataService)).toBeInstanceOf(SalaryAssignmentHttpService);
     expect(TestBed.inject(PayrollRunDataService)).toBeInstanceOf(PayrollRunHttpService);
     expect(TestBed.inject(PayslipDataService)).toBeInstanceOf(PayslipHttpService);
+    expect(TestBed.inject(SalaryStructureSummaryDataService)).toBeInstanceOf(
+      SalaryStructureSummaryHttpService,
+    );
+  });
+
+  describe('payslip views and downloads', () => {
+    it('reads the views of a run and downloads a PDF or a ZIP with the server file name', async () => {
+      const { http, payslips } = setup();
+      expect(payslips.canDownload).toBe(true);
+
+      const views = firstValueFrom(payslips.views(4));
+      http
+        .expectOne((r) => r.url === '/api/payslips/views' && r.params.get('runId') === '4')
+        .flush([{ payslipId: 7, firstViewedAtUtc: '2026-11-20T08:00:00Z' }]);
+      expect((await views)[0].payslipId).toBe(7);
+
+      const pdf = firstValueFrom(payslips.downloadPdf(7));
+      const pdfRequest = http.expectOne('/api/payslips/7/pdf');
+      expect(pdfRequest.request.responseType).toBe('blob');
+      pdfRequest.flush(new Blob(['%PDF']), {
+        headers: { 'Content-Disposition': 'attachment; filename=payslip-2026-11-EMP001.pdf' },
+      });
+      expect((await pdf).fileName).toBe('payslip-2026-11-EMP001.pdf');
+
+      const some = firstValueFrom(payslips.downloadZip(4, [7, 9]));
+      http
+        .expectOne(
+          (r) =>
+            r.url === '/api/payslips/zip' &&
+            r.params.get('runId') === '4' &&
+            r.params.get('ids') === '7,9',
+        )
+        .flush(new Blob(['PK']));
+      expect((await some).fileName).toBe('payslips-4.zip');
+
+      const all = firstValueFrom(payslips.downloadZip(4));
+      const allRequest = http.expectOne((r) => r.url === '/api/payslips/zip');
+      expect(allRequest.request.params.has('ids')).toBe(false);
+      allRequest.flush(new Blob(['PK']));
+      await all;
+    });
   });
 
   describe('salary components and structures', () => {
@@ -261,6 +305,33 @@ describe('Payroll HTTP adapters', () => {
       req.flush({ items: [component], total: 1, pageIndex: 0, pageSize: 10 });
       await promise;
     });
+
+    it('keeps the modifiedAt the API sends on a structure', async () => {
+      const { http, structures } = setup();
+      const promise = firstValueFrom(structures.getById(2));
+      http
+        .expectOne('/api/salary-structures/2')
+        .flush({ ...structure, modifiedAt: '2026-09-12T03:30:00Z' });
+      expect((await promise).modifiedAt).toBe('2026-09-12T03:30:00Z');
+    });
+
+    it('reads the structure summary and maps errors', async () => {
+      const { http, summary } = setup();
+      const rows = [
+        { structureId: 2, employeeCount: 48, employeeIds: [1, 2, 3, 4, 5], modifiedBy: null },
+      ];
+      const ok = firstValueFrom(summary.getSummary());
+      const req = http.expectOne('/api/salary-structures/summary');
+      expect(req.request.method).toBe('GET');
+      req.flush(rows);
+      expect(await ok).toEqual(rows);
+
+      const denied = rejection(firstValueFrom(summary.getSummary()));
+      http
+        .expectOne('/api/salary-structures/summary')
+        .flush(null, { status: 403, statusText: 'Forbidden' });
+      expect((await denied).code).toBe('Forbidden');
+    });
   });
 
   describe('salary assignments', () => {
@@ -342,6 +413,68 @@ describe('Payroll HTTP adapters', () => {
       expect(del.request.body).toEqual({ rowVersion: 'ASGV1' });
       del.flush(null, noContent);
       await removed;
+    });
+
+    it('posts the preview with the edited row id and passes the response through', async () => {
+      const { http, assignments } = setup();
+      const preview = {
+        employeeId: 5,
+        gradeCode: 'G1',
+        gradeName: 'Grade 1',
+        bandMin: 500,
+        bandMax: 5000,
+        bandPosition: 13,
+        inBand: true,
+        previous: { id: 1, structureId: 2, basicSalary: 1000, effectiveFrom: '2026-01-01' },
+        previousEndsOn: '2026-11-30',
+        changePercent: 10,
+        nextEffectiveFrom: null,
+        basic: 1100,
+        earnings: [],
+        deductions: [],
+        gross: 1100,
+        totalDeductions: 0,
+        net: 1100,
+        issues: [],
+      };
+      const promise = firstValueFrom(
+        assignments.preview({
+          employeeId: 5,
+          structureId: 2,
+          basicSalary: 1100,
+          effectiveFrom: '2026-12-01',
+        }),
+      );
+      const req = http.expectOne('/api/salary-assignments/preview');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({
+        employeeId: 5,
+        structureId: 2,
+        basicSalary: 1100,
+        effectiveFrom: '2026-12-01',
+        assignmentId: null,
+      });
+      req.flush(preview);
+      expect(await promise).toEqual(preview);
+
+      const failed = rejection(
+        firstValueFrom(
+          assignments.preview({
+            employeeId: 6,
+            structureId: 2,
+            basicSalary: 1100,
+            effectiveFrom: '2026-12-01',
+            assignmentId: 4,
+          }),
+        ),
+      );
+      const second = http.expectOne('/api/salary-assignments/preview');
+      expect(second.request.body.assignmentId).toBe(4);
+      second.flush(
+        { detail: 'Employee #6 was not found.' },
+        { status: 404, statusText: 'Not Found' },
+      );
+      expect((await failed).code).toBe('NotFound');
     });
 
     it('surfaces the server message of the last-assignment 409 unchanged', async () => {

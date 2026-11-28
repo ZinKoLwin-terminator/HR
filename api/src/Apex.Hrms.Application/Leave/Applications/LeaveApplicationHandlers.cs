@@ -47,7 +47,10 @@ internal sealed class LeaveApplicationCreateHandler(
             return Result.Failure<LeaveApplicationDto>(consistent.Error);
         }
 
-        var days = LeaveApplication.DaysFor(details, await workingDays.CountAsync(details.StartDate, details.EndDate, cancellationToken));
+        var working = details.HasDates
+            ? await workingDays.CountForEmployeeAsync(details.EmployeeId, details.StartDate!.Value, details.EndDate!.Value, cancellationToken)
+            : 0;
+        var days = LeaveApplication.DaysFor(details, working);
         var allowed = await rules.CheckDetailsAsync(details, days, excludedId: 0, cancellationToken);
         if (allowed.IsFailure)
         {
@@ -122,7 +125,10 @@ internal sealed class LeaveApplicationUpdateHandler(
             return Result.Failure<LeaveApplicationDto>(consistent.Error);
         }
 
-        var days = LeaveApplication.DaysFor(details, await workingDays.CountAsync(details.StartDate, details.EndDate, cancellationToken));
+        var working = details.HasDates
+            ? await workingDays.CountForEmployeeAsync(details.EmployeeId, details.StartDate!.Value, details.EndDate!.Value, cancellationToken)
+            : 0;
+        var days = LeaveApplication.DaysFor(details, working);
         var allowed = await rules.CheckDetailsAsync(details, days, application.Id, cancellationToken);
         if (allowed.IsFailure)
         {

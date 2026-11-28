@@ -132,12 +132,54 @@ public sealed class LeaveApplicationRuleTests : IDisposable
         ResultAssert.FailedOnField(result, "endDate");
     }
 
+    // ---- Drafts without dates or reason ----
+
     [Fact]
-    public async Task A_reason_is_required()
+    public async Task A_draft_may_leave_out_the_dates_and_the_reason()
     {
         var (_, employee, type) = await SeedAsync();
 
-        var result = await host.CreateApplication(LeaveFixtures.NewApplication(employee.Id, type.Id) with { Reason = "  " });
+        var created = await host.CreateApplicationAsync(
+            LeaveFixtures.NewApplication(employee.Id, type.Id) with { StartDate = null, EndDate = null, Reason = "  " });
+
+        Assert.Equal("Draft", created.Status);
+        Assert.Null(created.StartDate);
+        Assert.Null(created.EndDate);
+        Assert.Null(created.Reason);
+        Assert.Equal(0m, created.Days);
+    }
+
+    [Fact]
+    public async Task A_draft_has_both_dates_or_neither()
+    {
+        var (_, employee, type) = await SeedAsync();
+
+        var result = await host.CreateApplication(
+            LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 16)) with { EndDate = null });
+
+        ResultAssert.FailedOnField(result, "endDate", "Choose both the first and the last day, or neither.");
+    }
+
+    [Fact]
+    public async Task Submitting_needs_the_dates()
+    {
+        var (_, employee, type) = await SeedAsync();
+        var draft = await host.CreateApplicationAsync(
+            LeaveFixtures.NewApplication(employee.Id, type.Id) with { StartDate = null, EndDate = null });
+
+        var result = await host.Submit(draft);
+
+        ResultAssert.FailedOnField(result, "startDate", "Choose the dates before submitting.");
+    }
+
+    [Fact]
+    public async Task Submitting_needs_a_reason()
+    {
+        var (_, employee, type) = await SeedAsync();
+        var draft = await host.CreateApplicationAsync(
+            LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 16)) with { Reason = null });
+
+        var result = await host.Submit(draft);
 
         ResultAssert.FailedOnField(result, "reason");
     }
@@ -153,6 +195,32 @@ public sealed class LeaveApplicationRuleTests : IDisposable
 
         Assert.True(created.HalfDay);
         Assert.Equal(0.5m, created.Days);
+        Assert.Null(created.HalfDayPeriod);
+    }
+
+    [Fact]
+    public async Task A_half_day_keeps_its_morning_or_afternoon_and_a_full_day_drops_it()
+    {
+        var (_, employee, type) = await SeedAsync();
+
+        var afternoon = await host.CreateApplicationAsync(
+            LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 16), halfDay: true) with { HalfDayPeriod = "Afternoon" });
+        var fullDay = await host.CreateApplicationAsync(
+            LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 17)) with { HalfDayPeriod = "Morning" });
+
+        Assert.Equal("Afternoon", afternoon.HalfDayPeriod);
+        Assert.Null(fullDay.HalfDayPeriod);
+    }
+
+    [Fact]
+    public async Task An_unknown_half_day_period_is_refused()
+    {
+        var (_, employee, type) = await SeedAsync();
+
+        var result = await host.CreateApplication(
+            LeaveFixtures.NewApplication(employee.Id, type.Id, D(11, 16), halfDay: true) with { HalfDayPeriod = "Evening" });
+
+        ResultAssert.FailedOnField(result, "halfDayPeriod");
     }
 
     [Fact]

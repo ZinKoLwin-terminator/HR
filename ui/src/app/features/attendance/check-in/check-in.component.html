@@ -1,73 +1,165 @@
 <app-page-header
-  title="Check in / check out"
-  description="Record your arrival and departure. Late arrivals are marked automatically using the shift's grace period."
-/>
+  title="Check in / out"
+  description="Record arrival and departure. Late arrivals are marked using the shift's grace period."
+>
+  <div pageActions class="demo" title="Demo only: the real app punches as the signed-in employee">
+    <span class="demo__label" id="demo-label">Demo · acting as</span>
+    <mat-select
+      class="demo__select"
+      aria-labelledby="demo-label"
+      [value]="employeeId()"
+      (selectionChange)="selectEmployee($event.value)"
+    >
+      @for (option of employeeOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </div>
+</app-page-header>
 
 <div class="layout">
-  <section class="card punch" aria-labelledby="punch-heading">
-    <div class="punch__top">
-      <p class="date">{{ now() | date: 'fullDate' }}</p>
-      <p class="clock" aria-live="off">{{ clock() }}</p>
+  <div class="main">
+    <section class="hero" aria-labelledby="punch-heading">
+      <div class="hero__body">
+        <div class="hero__text">
+          <p class="date" id="punch-heading">{{ todayDate() | date: 'EEEE, d MMMM y' }}</p>
+          <p class="clock" aria-live="off">
+            <span class="clock__hm">{{ clockHm() }}</span
+            ><span class="clock__sec">{{ clockSec() }}</span>
+          </p>
+
+          <ul class="pills" aria-label="Today's shift">
+            @if (shift(); as s) {
+              <li class="pill">
+                <span
+                  class="pill__dot"
+                  [style.background]="s.color || null"
+                  aria-hidden="true"
+                ></span>
+                {{ s.name }} · {{ s.startTime }} – {{ s.endTime }}
+              </li>
+              <li class="pill">
+                <mat-icon aria-hidden="true">schedule</mat-icon>
+                Grace <strong>{{ s.graceMinutes }} min</strong> · late after
+                <strong>{{ graceEnd() }}</strong>
+              </li>
+            } @else {
+              <li class="pill">
+                <mat-icon aria-hidden="true">schedule</mat-icon>
+                No shift assigned
+              </li>
+            }
+            @if (branchName()) {
+              <li class="pill">
+                <mat-icon aria-hidden="true">location_on</mat-icon>
+                {{ branchName() }}
+              </li>
+            }
+          </ul>
+
+          @if (dayOffLine(); as line) {
+            <p class="day-off" role="note">
+              <mat-icon aria-hidden="true">event_available</mat-icon>
+              <span
+                ><strong>{{ line[0] }}</strong> {{ line[1] }}</span
+              >
+            </p>
+          }
+        </div>
+
+        <div
+          class="ring"
+          role="img"
+          [attr.aria-label]="ring().label + ' ' + ring().value + '. ' + ring().sub"
+        >
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring__track" cx="60" cy="60" r="52" />
+            <circle
+              class="ring__bar"
+              cx="60"
+              cy="60"
+              r="52"
+              [attr.stroke-dasharray]="ringCircumference"
+              [attr.stroke-dashoffset]="ringOffset()"
+            />
+          </svg>
+          <div class="ring__text" aria-hidden="true">
+            <span class="ring__label">{{ ring().label }}</span>
+            <span class="ring__value">{{ ring().value }}</span>
+            <span class="ring__sub">{{ ring().sub }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero__action">
+        <button
+          type="button"
+          class="big"
+          [attr.data-variant]="action().variant"
+          [disabled]="!action().kind"
+          (click)="punch()"
+        >
+          <mat-icon aria-hidden="true">{{ action().icon }}</mat-icon
+          >{{ action().label }}
+        </button>
+        <p class="hint" aria-live="polite">{{ hint() }}</p>
+      </div>
+    </section>
+
+    <div class="cards">
+      <section class="card today" aria-labelledby="today-heading">
+        <div class="mini-header">
+          <h2 id="today-heading">Today</h2>
+          <app-status-badge [status]="todayBadge().label" [tone]="todayBadge().tone" />
+        </div>
+        <ol class="timeline">
+          @for (step of steps(); track step.label) {
+            <li [class.done]="step.done" [class.current]="step.current">
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <div class="timeline__text">
+                <span class="timeline__label">{{ step.label }}</span>
+                <span class="timeline__sub" [class.late]="step.late">{{ step.sub }}</span>
+              </div>
+              <span class="timeline__time" [class.late]="step.late">{{ step.time }}</span>
+            </li>
+          }
+        </ol>
+      </section>
+
+      <section class="card month" aria-labelledby="month-heading">
+        <div class="mini-header">
+          <h2 id="month-heading">This month</h2>
+          <span class="mini-header__meta">{{ todayDate() | date: 'MMMM y' }}</span>
+        </div>
+        <dl class="stats">
+          <div>
+            <dt>Present</dt>
+            <dd class="present">{{ monthStats().present }}</dd>
+          </div>
+          <div>
+            <dt>Late</dt>
+            <dd class="late">{{ monthStats().late }}</dd>
+          </div>
+          <div>
+            <dt>Absent</dt>
+            <dd>{{ monthStats().absent }}</dd>
+          </div>
+          <div>
+            <dt>Avg. hours worked</dt>
+            <dd>{{ monthStats().avgHours }}</dd>
+          </div>
+        </dl>
+      </section>
     </div>
+  </div>
 
-    <mat-form-field subscriptSizing="dynamic" class="who">
-      <mat-label>Acting as (demo)</mat-label>
-      <mat-select [value]="employeeId()" (selectionChange)="selectEmployee($event.value)">
-        @for (option of employeeOptions(); track option.value) {
-          <mat-option [value]="option.value">{{ option.label }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    @if (shift(); as s) {
-      <p class="shift">
-        <mat-icon aria-hidden="true">schedule</mat-icon>
-        {{ s.name }} · {{ s.startTime }} – {{ s.endTime }} · grace {{ s.graceMinutes }} min
-      </p>
-    }
-    @if (dayOffNotice(); as notice) {
-      <p class="day-off" role="note">
-        <mat-icon aria-hidden="true">event_available</mat-icon>
-        <span>{{ notice }}</span>
-      </p>
-    }
-
-    <h2 id="punch-heading" class="state" [attr.data-state]="state()">{{ heading() }}</h2>
-    @if (todayRecord(); as record) {
-      <p class="state-status"><app-status-badge [status]="record.status" /></p>
-    }
-
-    <div class="actions">
-      <button
-        mat-flat-button
-        type="button"
-        class="big"
-        [disabled]="busy() || state() !== 'idle'"
-        (click)="punch('in')"
-      >
-        <mat-icon>login</mat-icon>Check in
-      </button>
-      <button
-        mat-stroked-button
-        type="button"
-        class="big"
-        [disabled]="busy() || state() !== 'working'"
-        (click)="punch('out')"
-      >
-        <mat-icon>logout</mat-icon>Check out
-      </button>
-    </div>
-    @if (busy()) {
-      <mat-progress-bar mode="indeterminate" aria-label="Saving" />
-    }
-  </section>
-
-  <section class="card" aria-labelledby="recent-heading">
+  <section class="card recent" aria-labelledby="recent-heading">
     <div class="card__header">
       <div>
         <h2 id="recent-heading">Recent attendance</h2>
-        <p>Last 8 records</p>
+        <p>Last 8 records · worked time excludes the unpaid break</p>
       </div>
+      <a class="all-link" routerLink="/attendance/records">All records →</a>
     </div>
     @if (recentError(); as message) {
       <app-error-banner [message]="message" (retry)="recent.reload()" />
@@ -88,10 +180,10 @@
           </thead>
           <tbody>
             @for (r of history(); track r.id) {
-              <tr>
-                <th scope="row">{{ r.date | date: 'EEE, dd MMM' }}</th>
+              <tr [class.dim]="r.status === 'Weekend' || r.status === 'Holiday'">
+                <th scope="row" class="nowrap">{{ r.date | date: 'EEE, d MMM' }}</th>
                 <td><app-status-badge [status]="r.status" /></td>
-                <td>{{ r.checkIn ?? '—' }}</td>
+                <td [class.late]="r.lateMinutes > 0">{{ r.checkIn ?? '—' }}</td>
                 <td>{{ r.checkOut ?? '—' }}</td>
                 <td class="num">{{ duration(r.workedMinutes) }}</td>
               </tr>

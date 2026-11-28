@@ -263,18 +263,20 @@ On a profile, the employee field is hidden because the document belongs to that 
 
 **Clash:** a second active policy for the same leave type, grade and employment type → `An active policy already exists for this leave type, grade and employment type.` (LV-E05: Annual, grade empty, type empty.)
 
-### 3.3 Leave application
+### 3.3 Leave application ("Apply for leave" / "Edit draft")
 
 | Field | Req | Rules | Valid | Invalid → message |
 |---|---|---|---|---|
-| Employee | Yes | All employees | `Hnin Ei Phyu (EMP006)` | empty → required |
-| Leave type | Yes | Active types; women see Maternity, men see Paternity | `Medical Leave` for EMP006 | Paternity shown for a woman → not offered (the list is filtered) |
-| Half day | No | Toggle; single date only | On with start = end | On with different dates → `A half day must start and end on the same date.` |
-| Start date | Yes | Not before the employee's joining date | `01/03/2027` | Before joining (for example EMP050 Rahul Sharma: start 20 days before his joining date) → `Leave cannot start before the joining date.` |
-| End date | Yes | On or after start; within the type's max consecutive days | `02/03/2027` | Before start (`20/02/2027` with start `01/03/2027`) → `End date must be on or after the start date.`; longer than max consecutive → `At most <n> days at a time.` |
-| Number of days | Read-only | Working days only; half day = 0.5 | `2` for Mon–Tue | Weekend-only range → `The selected dates contain no working days.` |
-| Reason | Yes | Max 250 | `Doctor visit` | blank → required; 251 chars → `Reason cannot exceed 250 characters.` |
-| Supporting document | Required before submit for types that need one | PDF / Word / PNG / JPG (demo: name only, not stored) | `medical-cert.pdf` | Submit without it → `A supporting document is required.` |
+| Employee | Yes | The employees the role may see; the signed-in person is chosen by default | `Hnin Ei Phyu (EMP006)` | empty → required |
+| Leave type | Yes | Cards for the active types, each with the days left this year (and "document" when one is needed). Types the employee can't take show **Not available** and can't be chosen | `Medical leave` for EMP006 | Paternity leave for a woman → card disabled |
+| First day | To submit | Optional in a draft, but both days or neither (`Choose the last day too, or clear the first day.`). Not before the employee's joining date; choosing it fills an empty or earlier Last day | `01/03/2027` | Before joining (for example EMP050 Rahul Sharma: start 20 days before his joining date) → `Leave cannot start before the joining date.` |
+| Last day | To submit | On or after the first day; within the type's max consecutive days | `02/03/2027` | Before the first day (`20/02/2027` with `01/03/2027`) → `The last day can't be before the first day.`; longer than max consecutive → `<type> is limited to <n> days at a time.` |
+| Full day / Morning / Afternoon | — | Morning and Afternoon only when first day = last day; widening the range switches back to Full day. The half is saved (`halfDayPeriod`) and shown as `0.5 days · morning` / `afternoon only` | Afternoon on `01/03/2027` → `0.5` | — |
+| Days (shown) | Calculated | One cell per day: leave days in the type's colour, weekends and holidays dashed; summary `<n> days of leave · <left> of <available> left after this · weekends and holidays excluded` | `2` for Mon–Tue | Weekend-only range → `Every chosen day is a weekend or holiday. Choose at least one working day.` |
+| Reason | To submit | Optional in a draft; max 500 | `Doctor visit` | Submit without it → `Give a reason before submitting.` |
+| Supporting document | Required to submit for types that need one | PDF / Word / PNG / JPG, up to 5 MB (only the file name is kept) | `medical-cert.pdf` | Submit without it → `<type> needs a supporting document before it can be submitted.` |
+
+**Buttons:** **Save as draft** needs only the employee and the leave type; dates, if given, must be valid (a list row then shows `Dates not chosen yet`). **Submit request** also needs the dates and a reason (`Choose the dates before submitting.`, `Give a reason before submitting.`; the API says the same if a dateless draft is submitted from elsewhere) and checks the balance (`Only <n> days of <type> left. …`) and the document, then saves and submits in one go. If the save works but the submit is refused, the dialog stays open, says the request was kept as a draft, and later saves update that draft.
 
 **Working-day rules:** weekends and holidays are excluded. Holidays in the seed run until `2027-01-04`, so March 2027 is clean.
 
@@ -289,9 +291,12 @@ On a profile, the employee field is hidden because the document belongs to that 
 
 **Decision dialogs**
 
+On the applications screen these actions are in the details dialog (click a row): a draft has **Delete draft / Edit / Submit**, a waiting request has **Withdraw request**, approved leave that hasn't started has **Cancel leave**. Approve and Reject are on the approvals screen.
+
 | Action | Prompt | Required | Valid | Invalid → message |
 |---|---|---|---|---|
-| Submit for approval | Confirm only | — | Confirm | — |
+| Submit (draft details) | Confirm only | — | Confirm | — |
+| Withdraw request (waiting) | Reason | No | `Plans changed.` (default `Cancelled.`) | — |
 | Approve | Remarks | No | `Approved for the family trip.` (default `Approved.` if empty) | — |
 | Reject | Reason for rejection | **Yes** | `Overlaps the project deadline.` | Empty → `A reason is required.` |
 | Decide own request | — | — | — | Approve as the requester → `You cannot decide your own leave request.` |
@@ -323,10 +328,10 @@ Combined example: Department `Engineering` + Status `Probation` → Engineering 
 
 | Filter | Control | Values | Example |
 |---|---|---|---|
-| Employee | Select | All employees, shown as `Name (EMP code)` | `Hnin Ei Phyu (EMP006)` |
-| Leave type | Select | All + 7 types | `Medical Leave` |
-| Status | Select | All · Draft · Submitted · Approved · Rejected · Cancelled | `Submitted` |
-| Leave from / Leave to | Date inputs | `dd/mm/yyyy`; matches applications that overlap the range | `01/03/2027` – `31/03/2027` |
+| Status | Tabs with counts | All · Draft · Waiting (= Submitted, count highlighted) · Approved · Rejected · Cancelled | `Waiting` → 7 seeded requests |
+| Search | Search box | Employee name or code, application number, reason or leave type | `Ngapali` → 1 row |
+
+The list is newest first (by application number). Each row shows the number and employee code under the name, the dates with the days they use, and an **In N days** badge for waiting or approved leave that starts within a week. Cancelled rows are dimmed. Export sends the chosen status tab and the search to the Excel export.
 
 **Pending approvals** screen: the status is locked to Submitted. Filters are Employee and Leave type only.
 **Decision history** screen: the status is limited to Approved, Rejected and Cancelled. Filters are Employee, Leave type and Status.
@@ -347,10 +352,11 @@ The employee profile's **Leave** tab has the same choice in **Balance year** (ne
 
 | Control | Values | Default | Example |
 |---|---|---|---|
-| Previous month / Next month | Buttons | — | Move to `March 2027` |
-| Include pending | Toggle | **On** | Off → only Approved leave shows; On → Submitted leave also shows |
-| Department | Select | All | `Engineering` |
-| Leave type | Select | All | `Annual Leave` |
+| Previous month / Next month, Today | Buttons | Current month, today selected | Move to `March 2027` |
+| Status | Pills: All leave / Approved / Waiting | **All leave** | Approved → only approved leave; Waiting → only leave waiting for a decision (drawn dashed) |
+| Department | Select | All departments | `Engineering` |
+| Leave type | Legend buttons (press again to clear) | None pressed | `Casual` |
+| Day | Click a day (arrow keys move between days) | Today | The side panel lists who is away: type, half-day part, whole date range, department, Approved / Waiting |
 
 ### 4.5 Organization lists
 

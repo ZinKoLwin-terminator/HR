@@ -212,6 +212,19 @@ export function personField(
   };
 }
 
+/**
+ * The name of the person with this id for a record page: null when unset, the name when the role
+ * can see it, otherwise {@link UNNAMED_PERSON} (never a bare `#id`).
+ */
+export function personLabel(
+  people: readonly (EmployeeRef | Employee)[],
+  id: number | null | undefined,
+): string | null {
+  if (id === null || id === undefined) return null;
+  const person = people.find((e) => e.id === id);
+  return person ? personName(person) : UNNAMED_PERSON;
+}
+
 /** id → display text, for table cells. */
 export function nameMap<T extends { id: number }>(
   items: readonly T[],

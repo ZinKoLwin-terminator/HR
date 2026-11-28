@@ -1,9 +1,9 @@
 <app-page-header
   title="Leave calendar"
-  description="Who is away and when. Approved leave is solid; pending requests are outlined."
+  description="Who is away and when. Approved leave is solid; leave waiting for approval is outlined."
 >
-  <ng-container pageSearch>
-    <div class="month-nav" role="group" aria-label="Month">
+  <div pageActions class="month-nav">
+    <div class="month-nav__group" role="group" aria-label="Month">
       <button mat-icon-button type="button" aria-label="Previous month" (click)="shiftMonth(-1)">
         <mat-icon>chevron_left</mat-icon>
       </button>
@@ -11,48 +11,69 @@
       <button mat-icon-button type="button" aria-label="Next month" (click)="shiftMonth(1)">
         <mat-icon>chevron_right</mat-icon>
       </button>
-      <button mat-stroked-button type="button" [disabled]="isCurrentMonth()" (click)="goToToday()">
-        Today
-      </button>
     </div>
-
-    <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
-      <mat-slide-toggle [checked]="includePending()" (change)="includePending.set($event.checked)">
-        Show pending requests
-      </mat-slide-toggle>
-      <app-filter-field label="Department">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Department"
-            [value]="departmentId()"
-            (selectionChange)="departmentId.set($event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of departmentOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Leave type">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Leave type"
-            [value]="leaveTypeId()"
-            (selectionChange)="leaveTypeId.set($event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of typeOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="isCurrentMonth() && selected() === today"
+      (click)="goToToday()"
+    >
+      Today
+    </button>
+  </div>
 </app-page-header>
+
+<div class="card toolbar">
+  <mat-form-field class="toolbar__dept" subscriptSizing="dynamic">
+    <mat-select
+      placeholder="All departments"
+      aria-label="Department"
+      [value]="departmentId()"
+      (selectionChange)="departmentId.set($event.value)"
+    >
+      <mat-option [value]="null">All departments</mat-option>
+      @for (option of departmentOptions(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <div class="pills" role="group" aria-label="Status">
+    @for (option of statusOptions; track option.value) {
+      <button
+        type="button"
+        class="pill"
+        [class.pill--on]="status() === option.value"
+        [attr.aria-pressed]="status() === option.value"
+        (click)="status.set(option.value)"
+      >
+        {{ option.label }}
+      </button>
+    }
+  </div>
+
+  <div class="legend" role="group" aria-label="Leave types">
+    @for (type of legend(); track type.id) {
+      <button
+        type="button"
+        class="legend__item"
+        [class.legend__item--dim]="leaveTypeId() !== null && leaveTypeId() !== type.id"
+        [attr.aria-pressed]="leaveTypeId() === type.id"
+        [attr.title]="
+          leaveTypeId() === type.id ? 'Show every leave type' : 'Show only ' + type.name
+        "
+        (click)="toggleType(type.id)"
+      >
+        <span class="swatch" [style.background]="type.color" aria-hidden="true"></span>
+        {{ shortTypeName(type.name) }}
+      </button>
+    }
+    <span class="legend__item legend__item--static">
+      <span class="swatch swatch--waiting" aria-hidden="true"></span>
+      Waiting
+    </span>
+  </div>
+</div>
 
 @if (resource.error() && !data()) {
   <app-empty-state icon="error" title="Calendar could not be loaded" [message]="errorText()">
@@ -62,62 +83,155 @@
   @if (resource.error()) {
     <app-error-banner [message]="errorText()" (retry)="resource.reload()" />
   }
-  <p class="summary" aria-live="polite">
-    {{ totalLeaveDays() }} day{{ totalLeaveDays() === 1 ? '' : 's' }} with leave this month. Select
-    a day for details.
-  </p>
 
-  <div class="card cal" [class.refreshing]="resource.isLoading()">
-    <table class="grid" aria-label="Leave calendar">
-      <thead>
-        <tr>
-          @for (d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; track d) {
-            <th scope="col">{{ d }}</th>
+  <div class="layout">
+    <div class="card cal" [class.refreshing]="resource.isLoading()">
+      <div
+        class="cal__grid"
+        role="grid"
+        aria-label="Leave calendar"
+        [attr.aria-busy]="resource.isLoading()"
+      >
+        <div class="cal__head" role="row">
+          @for (d of weekdays; track d.short) {
+            <div class="cal__dow" role="columnheader">
+              <abbr [title]="d.long">{{ d.short }}</abbr>
+            </div>
           }
-        </tr>
-      </thead>
-      <tbody>
-        @for (week of weeks(); track week[0].date) {
-          <tr>
-            @for (day of week; track day.date) {
-              <td
-                [class.out]="!day.inMonth"
-                [class.weekend]="day.isWeekend"
-                [class.holiday]="day.holiday"
-                [class.today]="day.date === today"
+        </div>
+
+        @for (week of weeks(); track week.days[0].date) {
+          <div
+            class="week"
+            role="row"
+            [style.grid-template-rows]="
+              '36px repeat(' +
+              week.lanes +
+              ', 27px)' +
+              (week.more.length ? ' 18px' : '') +
+              ' minmax(10px, 1fr)'
+            "
+          >
+            @for (day of week.days; track day.date; let col = $index) {
+              <div
+                class="cell"
+                role="gridcell"
+                [style.grid-column]="col + 1"
+                [class.cell--out]="!day.inMonth"
+                [class.cell--weekend]="day.isWeekend"
+                [class.cell--holiday]="day.holiday"
+                [class.cell--today]="day.date === today"
+                [class.cell--selected]="day.date === selected()"
+                [attr.aria-selected]="day.date === selected()"
               >
                 <button
                   type="button"
                   class="day"
+                  [attr.data-date]="day.date"
+                  [attr.tabindex]="day.date === selected() ? 0 : -1"
                   [attr.aria-label]="dayLabel(day)"
-                  [disabled]="!day.entries.length && !day.holiday"
-                  (click)="openDay(day)"
+                  (click)="select(day.date)"
+                  (keydown)="onDayKeydown($event, day, col)"
                 >
                   <span class="day__num">{{ +day.date.slice(8) }}</span>
                   @if (day.holiday) {
-                    <span class="holiday-tag">{{ day.holiday }}</span>
-                  }
-                  @for (e of day.entries.slice(0, maxChips); track e.applicationId) {
-                    <span
-                      class="chip"
-                      [class.pending]="e.status === 'Submitted'"
-                      [style.--chip]="e.color"
-                    >
-                      <span class="chip__text"
-                        >{{ e.employeeName }}{{ e.halfDay ? ' ½' : '' }}</span
-                      >
-                    </span>
-                  }
-                  @if (day.entries.length > maxChips) {
-                    <span class="more">+{{ day.entries.length - maxChips }} more</span>
+                    <span class="day__holiday" [title]="day.holiday">{{ day.holiday }}</span>
                   }
                 </button>
-              </td>
+              </div>
             }
-          </tr>
+
+            @for (bar of week.bars; track bar.entry.applicationId) {
+              <div
+                class="bar"
+                aria-hidden="true"
+                [class.bar--waiting]="bar.entry.status === 'Submitted'"
+                [class.bar--from-before]="bar.continuesBefore"
+                [class.bar--goes-on]="bar.continuesAfter"
+                [style.--bar]="bar.entry.color"
+                [style.grid-column]="bar.col + 1 + ' / span ' + bar.span"
+                [style.grid-row]="bar.lane + 2"
+              >
+                @if (bar.continuesBefore) {
+                  <span class="bar__cont">‹</span>
+                }
+                <span class="bar__name">{{ bar.entry.employeeName }}</span>
+                @if (bar.entry.halfDay) {
+                  <span class="bar__meta">½ day</span>
+                } @else if (bar.span >= 3) {
+                  <span class="bar__meta">{{ shortTypeName(bar.entry.leaveTypeName) }}</span>
+                }
+              </div>
+            }
+
+            @for (more of week.more; track more.col) {
+              <div
+                class="more"
+                aria-hidden="true"
+                [style.grid-column]="more.col + 1"
+                [style.grid-row]="week.lanes + 2"
+              >
+                +{{ more.count }} more
+              </div>
+            }
+          </div>
         }
-      </tbody>
-    </table>
+      </div>
+    </div>
+
+    <aside class="card panel" aria-label="Selected day" aria-live="polite">
+      @if (selectedDay(); as day) {
+        <header class="panel__head">
+          <p class="panel__kind">{{ dayKind() }}</p>
+          <h2 class="panel__date">{{ day.date | date: 'EEEE, d MMMM y' }}</h2>
+          <div class="panel__tags">
+            <span class="tag tag--away"
+              >{{ awayCount() }} {{ awayCount() === 1 ? 'person' : 'people' }} away</span
+            >
+            @if (waitingCount()) {
+              <span class="tag tag--waiting">{{ waitingCount() }} waiting</span>
+            }
+            @if (day.holiday) {
+              <span class="tag tag--holiday">{{ day.holiday }}</span>
+            } @else if (day.isWeekend) {
+              <span class="tag">Weekend</span>
+            }
+          </div>
+        </header>
+        <ul class="people">
+          @for (e of selectedEntries(); track e.applicationId) {
+            <li class="person">
+              <app-avatar [name]="e.employeeName" [size]="36" shape="rounded" />
+              <div class="person__main">
+                <span class="person__name">{{ e.employeeName }}</span>
+                <span class="person__meta">
+                  <span class="dot" [style.background]="e.color" aria-hidden="true"></span>
+                  <span
+                    >{{ e.leaveTypeName }}{{ periodText(e) }} ·
+                    @if (e.startDate === e.endDate) {
+                      {{ e.startDate | date: 'd MMM' }}
+                    } @else {
+                      {{ e.startDate | date: 'd MMM' }} – {{ e.endDate | date: 'd MMM' }}
+                    }
+                  </span>
+                </span>
+                @if (e.departmentName) {
+                  <span class="person__dept">{{ e.departmentName }}</span>
+                }
+              </div>
+              <app-status-badge
+                [status]="statusText(e)"
+                [tone]="e.status === 'Submitted' ? 'warning' : 'success'"
+              />
+            </li>
+          } @empty {
+            <li class="people__empty">Nobody is away on this day.</li>
+          }
+        </ul>
+      } @else {
+        <p class="people__empty">Select a day to see who is away.</p>
+      }
+    </aside>
   </div>
 
   <!-- Compact list for small screens -->
@@ -126,16 +240,18 @@
       <div class="agenda__day">
         <h2>{{ day.date | date: 'EEE, dd MMM' }}</h2>
         @if (day.holiday) {
-          <p class="holiday-tag">{{ day.holiday }}</p>
+          <p class="agenda__holiday">{{ day.holiday }}</p>
         }
         <ul>
           @for (e of day.entries; track e.applicationId) {
             <li>
               <span class="dot" [style.background]="e.color" aria-hidden="true"></span>
-              {{ e.employeeName }} · {{ e.leaveTypeName }}{{ e.halfDay ? ' (half day)' : '' }}
-              @if (e.status === 'Submitted') {
-                <span class="muted">(pending)</span>
-              }
+              <span
+                >{{ e.employeeName }} · {{ e.leaveTypeName }}{{ periodText(e) }}
+                @if (e.status === 'Submitted') {
+                  <span class="muted">(waiting)</span>
+                }
+              </span>
             </li>
           }
         </ul>

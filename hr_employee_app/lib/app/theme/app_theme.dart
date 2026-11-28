@@ -50,9 +50,9 @@ abstract final class AppTheme {
     // and that merge is what supplies the platform font family — Roboto on
     // Android, the system face on iOS. But a component theme (an AppBar
     // title, a button label, a dialog) takes a `TextStyle` verbatim, with no
-    // such merge. Styling those slots straight from `AppTextStyles`, whose
-    // `fontFamily` is deliberately null, would leave exactly those strings
-    // with no font family while every other string in the app had one.
+    // such merge. Styling those slots straight from `AppTextStyles` would
+    // skip Typography's platform fallbacks (used for glyphs the brand face
+    // lacks) for exactly those strings.
     //
     // Doing the merge up front means every slot below is styled from a
     // text theme that already carries the family.

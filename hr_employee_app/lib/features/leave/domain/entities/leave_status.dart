@@ -24,7 +24,19 @@ enum LeaveStatus {
 enum LeaveDayPortion {
   fullDay,
   firstHalf,
-  secondHalf;
+  secondHalf,
+
+  /// A half day whose half is not known: the HRMS records that a request is
+  /// for half a day, not which half, so a request read back from the API is
+  /// this. Never offered when applying (see [selectable]).
+  halfDay;
+
+  /// The portions an employee chooses from when applying.
+  static const List<LeaveDayPortion> selectable = <LeaveDayPortion>[
+    fullDay,
+    firstHalf,
+    secondHalf,
+  ];
 
   /// Days consumed per calendar day covered.
   double get dayFraction => this == LeaveDayPortion.fullDay ? 1.0 : 0.5;

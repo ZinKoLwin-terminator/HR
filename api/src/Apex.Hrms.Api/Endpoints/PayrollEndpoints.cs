@@ -31,10 +31,15 @@ internal static class PayrollEndpoints
             app.MapCrud<SalaryComponentDto, SalaryComponentCreateRequest, SalaryComponentUpdateRequest, SalaryComponentFilter>(
                 "/api/salary-components", Tag, Module, ReadCreateUpdate)
             .MapStatusCommands<SalaryComponentDto>(Module));
-        MapDeleteWithEdit<SalaryStructureDto>(
-            app.MapCrud<SalaryStructureDto, SalaryStructureCreateRequest, SalaryStructureUpdateRequest, SalaryStructureFilter>(
+        var structures = app.MapCrud<SalaryStructureDto, SalaryStructureCreateRequest, SalaryStructureUpdateRequest, SalaryStructureFilter>(
                 "/api/salary-structures", Tag, Module, ReadCreateUpdate)
-            .MapStatusCommands<SalaryStructureDto>(Module));
+            .MapStatusCommands<SalaryStructureDto>(Module);
+        MapDeleteWithEdit<SalaryStructureDto>(structures);
+
+        // Who is on each structure today (counts and a few employee ids, no salary figures) and who last changed it.
+        structures.MapGet("/summary", async (ISalaryStructureSummaryHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
 
         MapAssignments(app);
         MapRuns(app);
@@ -67,6 +72,13 @@ internal static class PayrollEndpoints
             .RequireAuthorization(view);
         group.MapGet("/{id:int}", async (int id, IGetByIdHandler<SalaryAssignmentDto> handler, CancellationToken cancellationToken) =>
             (await handler.HandleAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+
+        // What the assign, revise and edit forms would save: band, previous salary, change and a sample month of pay. Saves nothing.
+        group.MapPost(
+                "/preview",
+                async ([FromBody] SalaryPreviewRequest? request, ISalaryPreviewHandler handler, CancellationToken cancellationToken) =>
+                    (await handler.HandleAsync(request ?? new SalaryPreviewRequest(0, 0, 0, default), cancellationToken)).ToOk())
             .RequireAuthorization(view);
     }
 
@@ -115,6 +127,31 @@ internal static class PayrollEndpoints
         group.MapGet("/{id:int}", async (int id, IGetByIdHandler<PayslipDto> handler, CancellationToken cancellationToken) =>
             (await handler.HandleAsync(id, cancellationToken)).ToOk())
             .RequireAuthorization(view);
+
+        // Which payslips of a run their employees have opened in self-service.
+        group.MapGet("/views", async (int runId, IPayslipViewsHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ForRunAsync(runId, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+
+        // Generated on request, never stored. ?ids=1,2,3 limits the ZIP to those payslips of the run.
+        group.MapGet("/{id:int}/pdf", async (int id, IPayslipDocumentsHandler handler, CancellationToken cancellationToken) =>
+            (await handler.PdfAsync(id, cancellationToken)).ToFile())
+            .RequireAuthorization(view);
+        group.MapGet("/zip", async (int runId, string? ids, IPayslipDocumentsHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ZipAsync(runId, ParseIds(ids), cancellationToken)).ToFile())
+            .RequireAuthorization(view);
+    }
+
+    /// <summary>"1,2,3" → [1, 2, 3]; anything that is not a positive number is skipped. Null when there are none.</summary>
+    private static int[]? ParseIds(string? ids)
+    {
+        var parsed = (ids ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(part => int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+        return parsed.Length == 0 ? null : parsed;
     }
 
     /// <summary>

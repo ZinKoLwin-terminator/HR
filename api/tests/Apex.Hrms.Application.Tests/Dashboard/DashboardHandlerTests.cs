@@ -220,4 +220,34 @@ public sealed class DashboardHandlerTests : IDisposable
 
         Assert.Equal(["Entry 8", "Entry 7", "Entry 6", "Entry 5", "Entry 4", "Entry 3"], summary.RecentActivities.Select(a => a.Message));
     }
+
+    [Fact]
+    public async Task Attention_counts_need_the_approver_permissions()
+    {
+        await SeedCompanyFiguresAsync();
+
+        var hr = ResultAssert.Succeeded(await SummaryAsync()).Attention!;
+        Assert.Equal(0, hr.PendingOvertime);
+        Assert.Equal(0, hr.PendingAdjustments);
+        Assert.Equal(2, hr.EmployeesWithoutSalary);
+
+        host.Permissions.Only(EmployeeGrants);
+        var employee = ResultAssert.Succeeded(await SummaryAsync()).Attention!;
+        Assert.Null(employee.PendingOvertime);
+        Assert.Null(employee.PendingAdjustments);
+        Assert.Null(employee.EmployeesWithoutSalary);
+    }
+
+    [Fact]
+    public async Task Payroll_carries_who_processed_the_run()
+    {
+        await SeedWorkerAsync();
+        host.DashboardSource.PayrollRuns.Add(new PayrollRunRow(
+            "November 2026", "Pending Approval", new DateOnly(2026, 11, 30), 1, 2000m, 200m, 1800m, new DateOnly(2026, 11, 6), "Hnin Wai"));
+
+        var payroll = ResultAssert.Succeeded(await SummaryAsync()).Payroll!;
+
+        Assert.Equal(new DateOnly(2026, 11, 6), payroll.ProcessedOn);
+        Assert.Equal("Hnin Wai", payroll.ProcessedBy);
+    }
 }

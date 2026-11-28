@@ -1,0 +1,231 @@
+@if (record.error()) {
+  <app-empty-state
+    [icon]="meta.icon"
+    [title]="meta.label + ' not found'"
+    message="This record may have been deleted, or the link is incorrect."
+  >
+    <a mat-flat-button [routerLink]="meta.listRoute">Back to the list</a>
+  </app-empty-state>
+} @else if (details(); as d) {
+  @let rec = current()!;
+  <header class="head">
+    <a
+      mat-stroked-button
+      class="head__back no-print"
+      [routerLink]="meta.listRoute"
+      aria-label="Back to the list"
+    >
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    <div class="head__main">
+      <h1>{{ d.name }}</h1>
+      <div class="head__tags">
+        <span class="code-tag">{{ d.code }}</span>
+        <app-status-badge [status]="rec.status" />
+        @if (d.tagline) {
+          <span class="small muted">{{ d.tagline }}</span>
+        }
+      </div>
+    </div>
+    <div class="head__actions no-print">
+      @if (canEdit() || canDelete()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="head__more"
+          [matMenuTriggerFor]="more"
+          aria-label="More actions"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+        <mat-menu #more="matMenu" xPosition="before">
+          @if (canEdit()) {
+            @if (rec.status === 'Active') {
+              <button mat-menu-item type="button" (click)="setStatus('Inactive')">
+                <mat-icon>toggle_off</mat-icon><span>Deactivate</span>
+              </button>
+            } @else {
+              <button mat-menu-item type="button" (click)="setStatus('Active')">
+                <mat-icon>toggle_on</mat-icon><span>Activate</span>
+              </button>
+            }
+          }
+          @if (canDelete()) {
+            <button mat-menu-item type="button" class="danger" (click)="deleteRecord()">
+              <mat-icon>delete</mat-icon><span>Delete</span>
+            </button>
+          }
+        </mat-menu>
+      }
+      @if (canEdit()) {
+        <a mat-flat-button [routerLink]="editLink()">
+          <mat-icon>edit</mat-icon>Edit {{ meta.label.toLowerCase() }}
+        </a>
+      }
+    </div>
+  </header>
+
+  <mat-tab-group
+    class="tabs"
+    [class.tabs--single]="!d.related"
+    [selectedIndex]="tabIndex()"
+    (selectedIndexChange)="onTab($event)"
+    animationDuration="0ms"
+    mat-align-tabs="start"
+    mat-stretch-tabs="false"
+    [attr.aria-label]="meta.label + ' information'"
+  >
+    <!-- ================= Overview ================= -->
+    <mat-tab label="Overview">
+      <ng-template matTabContent>
+        <div class="overview">
+          <div class="overview__main">
+            @for (card of d.cards; track card.title; let i = $index) {
+              <section class="card info" [attr.aria-labelledby]="'h-card-' + i">
+                <h2 [id]="'h-card-' + i" class="info__title">{{ card.title }}</h2>
+                <dl class="facts">
+                  @for (fact of card.facts; track fact.label) {
+                    <div [class.span-all]="fact.span">
+                      <dt>{{ fact.label }}</dt>
+                      @if (fact.value === null) {
+                        <dd class="unset">Not set</dd>
+                      } @else if (fact.link) {
+                        <dd>
+                          <a [routerLink]="fact.link">{{ fact.value }}</a>
+                        </dd>
+                      } @else {
+                        <dd>{{ fact.value }}</dd>
+                      }
+                    </div>
+                  }
+                </dl>
+              </section>
+            }
+          </div>
+
+          <aside class="overview__side" aria-label="Summary">
+            <section class="card side-card" aria-labelledby="h-status">
+              <h2 id="h-status" class="info__title">Status</h2>
+              <p class="status-line" [class.is-off]="rec.status !== 'Active'">
+                <span class="dot" aria-hidden="true"></span>{{ rec.status }}
+              </p>
+              <p class="muted small">
+                {{ rec.status === 'Active' ? d.statusText.active : d.statusText.inactive }}
+              </p>
+            </section>
+
+            <section class="card side-card" aria-labelledby="h-glance">
+              <h2 id="h-glance" class="info__title">At a glance</h2>
+              <dl class="glance">
+                @for (item of d.glance; track item.label) {
+                  <div>
+                    <dt>{{ item.label }}</dt>
+                    <dd>{{ item.value }}</dd>
+                  </div>
+                }
+              </dl>
+            </section>
+
+            @if (d.related; as list) {
+              <button type="button" class="card link-card no-print" (click)="showRelated()">
+                <span class="link-card__icon" aria-hidden="true"
+                  ><mat-icon>{{ list.icon }}</mat-icon></span
+                >
+                <span class="link-card__text">
+                  <strong>{{ countOf(related().length, list.singular) }}</strong>
+                  <span class="muted small">{{ activeRelated() }} active · view all</span>
+                </span>
+                <mat-icon aria-hidden="true">chevron_right</mat-icon>
+              </button>
+            }
+
+            @if (d.missing.length > 0 && canEdit()) {
+              <div class="missing no-print" role="note">
+                <span class="missing__dot" aria-hidden="true"></span>
+                <p>
+                  <strong
+                    >{{ d.missing.length }} detail{{
+                      d.missing.length === 1 ? '' : 's'
+                    }}
+                    missing.</strong
+                  >
+                  Add {{ missingText() }} to complete this record.
+                  <a [routerLink]="editLink()" [queryParams]="{ complete: 1 }">Complete now</a>
+                </p>
+              </div>
+            }
+          </aside>
+        </div>
+      </ng-template>
+    </mat-tab>
+
+    <!-- ================= Children ================= -->
+    @if (d.related; as list) {
+      <mat-tab>
+        <ng-template mat-tab-label>
+          {{ list.title }}
+          <span class="count" [attr.aria-label]="list.title">{{ related().length }}</span>
+        </ng-template>
+        <ng-template matTabContent>
+          <section class="card list-card" aria-labelledby="h-related">
+            <header class="list-card__head">
+              <div>
+                <h2 id="h-related" class="info__title">{{ list.title }} of {{ d.name }}</h2>
+                <p class="muted small">
+                  {{ countOf(related().length, list.singular) }} · {{ activeRelated() }} active
+                </p>
+              </div>
+              <div class="list-card__tools">
+                <app-search-field
+                  [label]="'Search ' + list.title.toLowerCase()"
+                  [placeholder]="'Search ' + list.title.toLowerCase()"
+                  [value]="search()"
+                  [debounceMs]="150"
+                  (searchChange)="search.set($event)"
+                />
+                <a mat-stroked-button [routerLink]="list.manage.route">
+                  <mat-icon>open_in_new</mat-icon>{{ list.manage.label }}
+                </a>
+              </div>
+            </header>
+
+            @if (relatedFailed()) {
+              <app-empty-state
+                icon="error"
+                [title]="list.title + ' could not be loaded'"
+                message="Check your connection and try again."
+              >
+                <button mat-flat-button type="button" (click)="relatedData.reload()">
+                  Try again
+                </button>
+              </app-empty-state>
+            } @else {
+              <app-data-table
+                [caption]="list.title + ' of ' + d.name"
+                [columns]="list.columns"
+                [rows]="visibleRelated()"
+                [total]="visibleRelated().length"
+                [pageSize]="visibleRelated().length || 10"
+                [showPaginator]="false"
+                [loading]="relatedData.isLoading()"
+                [rowLabel]="list.rowLabel"
+                [clickableRows]="!!list.rowLink"
+                [emptyTitle]="
+                  search()
+                    ? 'No ' + list.title.toLowerCase() + ' match “' + search() + '”'
+                    : 'No ' + list.title.toLowerCase() + ' yet'
+                "
+                [emptyMessage]="search() ? 'Try a different search.' : ''"
+                [emptyIcon]="search() ? 'search_off' : list.icon"
+                (rowClick)="openRelated($event)"
+              />
+            }
+          </section>
+        </ng-template>
+      </mat-tab>
+    }
+  </mat-tab-group>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+}

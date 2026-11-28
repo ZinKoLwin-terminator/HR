@@ -70,7 +70,7 @@ export function badgeTone(status: string): BadgeTone {
 /** Colored pill for workflow / record statuses. Color is never the only cue: the label is always shown. */
 @Component({
   selector: 'app-status-badge',
-  template: `<span class="badge" [attr.data-tone]="tone()"
+  template: `<span class="badge" [attr.data-tone]="resolvedTone()"
     ><span class="dot" aria-hidden="true"></span>{{ status() }}</span
   >`,
   styles: `
@@ -150,5 +150,7 @@ export function badgeTone(status: string): BadgeTone {
 })
 export class StatusBadgeComponent {
   readonly status = input.required<string>();
-  protected readonly tone = computed(() => badgeTone(this.status()));
+  /** Overrides the tone looked up from the status text (for labels outside the status list). */
+  readonly tone = input<BadgeTone | null>(null);
+  protected readonly resolvedTone = computed(() => this.tone() ?? badgeTone(this.status()));
 }

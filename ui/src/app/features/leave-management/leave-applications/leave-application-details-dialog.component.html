@@ -1,0 +1,121 @@
+<header class="head">
+  <app-avatar [name]="data.person.name" [size]="46" shape="rounded" />
+  <div class="head__text">
+    <h2 mat-dialog-title>{{ data.person.name }}</h2>
+    <p class="head__meta">
+      <span [class]="'status status--' + a.status">{{ statusText }}</span>
+      <span
+        >{{ a.applicationNo }}
+        @if (data.person.code) {
+          · {{ data.person.code }}
+        }
+      </span>
+    </p>
+  </div>
+  <button mat-icon-button type="button" aria-label="Close" (click)="close()">
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<mat-dialog-content class="body">
+  <!-- Progress: draft, submitted, decision -->
+  <ol class="steps" aria-label="Progress">
+    @for (s of steps; track s.title) {
+      <li [class]="'step step--' + s.state">
+        <span class="step__title">{{ s.title }}</span>
+        <span class="step__hint">{{ s.hint }}</span>
+      </li>
+    }
+  </ol>
+
+  <!-- The leave and the days it uses -->
+  <section class="leave" aria-label="Leave">
+    <div class="leave__top">
+      <span class="leave__type">
+        <span class="leave__dot" [style.background]="color" aria-hidden="true"></span>
+        {{ data.type?.name ?? 'Leave type #' + a.leaveTypeId }}
+      </span>
+      <span class="leave__days"
+        ><strong>{{ a.days }}</strong> day{{ a.days === 1 ? '' : 's' }}</span
+      >
+    </div>
+    <p class="leave__when">
+      {{ when }}
+      @if (dayPart) {
+        · {{ dayPart }}
+      }
+    </p>
+    <app-leave-day-cells [days]="data.days" [color]="color" />
+    @if (balance(); as b) {
+      <p class="leave__balance">{{ b }}</p>
+    }
+  </section>
+
+  <section aria-labelledby="la-reason">
+    <p class="label" id="la-reason">Reason</p>
+    @if (a.reason) {
+      <p class="reason">{{ a.reason }}</p>
+    } @else {
+      <p class="reason reason--none">Not written yet</p>
+    }
+  </section>
+
+  @if (a.documentName) {
+    <p class="doc">
+      <mat-icon aria-hidden="true">attach_file</mat-icon>
+      <span class="doc__name">{{ a.documentName }}</span>
+    </p>
+  } @else {
+    <p class="doc doc--none">
+      <mat-icon aria-hidden="true">draft</mat-icon>
+      No document attached
+    </p>
+  }
+
+  @if (remarks(); as r) {
+    <div [class]="'remarks remarks--' + r.tone">
+      <span class="remarks__title">{{ r.title }}</span>
+      <span>{{ r.text }}</span>
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions class="foot">
+  @switch (a.status) {
+    @case ('Draft') {
+      @if (data.canDelete) {
+        <button mat-button type="button" class="danger" (click)="close('delete')">
+          <mat-icon>delete</mat-icon>Delete draft
+        </button>
+      }
+    }
+    @case ('Submitted') {
+      @if (data.canWithdraw) {
+        <button mat-button type="button" class="danger" (click)="close('withdraw')">
+          Withdraw request
+        </button>
+      }
+    }
+    @case ('Approved') {
+      @if (data.canCancel) {
+        <button mat-button type="button" class="danger" (click)="close('cancel')">
+          Cancel leave
+        </button>
+      }
+    }
+  }
+  <span class="spacer"></span>
+  <button mat-stroked-button type="button" (click)="close()">Close</button>
+  @if (a.status === 'Draft') {
+    @if (data.canEdit) {
+      <button mat-stroked-button type="button" (click)="close('edit')">
+        <mat-icon>edit</mat-icon>Edit
+      </button>
+    }
+    @if (data.canSubmit) {
+      <button mat-flat-button type="button" (click)="close('submit')">
+        <mat-icon>send</mat-icon>Submit
+      </button>
+    }
+  }
+</mat-dialog-actions>

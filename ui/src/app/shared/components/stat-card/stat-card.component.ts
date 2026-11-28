@@ -23,11 +23,19 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
       >
     </ng-template>
     @if (link(); as href) {
-      <a class="stat" [attr.data-tone]="tone()" [routerLink]="href"
+      <a
+        class="stat"
+        [class.stat--leading]="iconPosition() === 'leading'"
+        [attr.data-tone]="tone()"
+        [routerLink]="href"
         ><ng-container [ngTemplateOutlet]="content"
       /></a>
     } @else {
-      <div class="stat" [attr.data-tone]="tone()">
+      <div
+        class="stat"
+        [class.stat--leading]="iconPosition() === 'leading'"
+        [attr.data-tone]="tone()"
+      >
         <ng-container [ngTemplateOutlet]="content" />
       </div>
     }
@@ -134,8 +142,52 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
       --icon-bg: var(--mat-sys-surface-container-highest);
       --icon-fg: var(--mat-sys-on-surface-variant);
     }
+    /* Leading variant: a rounded-square icon tile before the text, on a plain card. */
+    .stat--leading {
+      flex-direction: row-reverse;
+      justify-content: flex-end;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--app-card-bg);
+      border: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 60%, transparent);
+    }
+    .stat--leading .stat__body {
+      gap: 0;
+    }
+    .stat--leading .stat__label {
+      font-size: 11.5px;
+    }
+    .stat--leading .stat__icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      box-shadow: none;
+    }
+    .stat--leading .stat__icon mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+    .stat--leading .stat__value {
+      font-size: clamp(16px, 6cqi, 20px);
+    }
+    .stat--leading .stat__hint {
+      font-size: 11px;
+    }
+    .stat--leading .stat__hint {
+      color: var(--mat-sys-on-surface-variant);
+    }
     @media (max-width: 479.98px) {
       .stat__icon {
+        display: none;
+      }
+      .stat--leading {
+        padding: 10px 12px;
+      }
+      .stat--leading .stat__label {
+        font-size: 11px;
+      }
+      .stat--leading .stat__hint {
         display: none;
       }
     }
@@ -148,4 +200,6 @@ export class StatCardComponent {
   readonly hint = input('');
   readonly tone = input<StatTone>('primary');
   readonly link = input<string | null>(null);
+  /** `trailing`: round icon on the right (default). `leading`: square icon tile before the text. */
+  readonly iconPosition = input<'trailing' | 'leading'>('trailing');
 }

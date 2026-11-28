@@ -20,7 +20,11 @@ public sealed record AttendanceRecordDto(
     string Remarks,
     byte[] RowVersion) : IIdentified;
 
-/// <summary>Mirrors AttendanceListItem in attendance.models.ts: the record with employee, organization and shift names.</summary>
+/// <summary>
+/// Mirrors AttendanceListItem in attendance.models.ts: the record with employee, organization and shift names.
+/// <c>ShiftStart</c> and <c>ShiftEnd</c> ("HH:mm") and <c>GraceMinutes</c> are those of the record's shift (null, null and 0
+/// when the record has no shift): late means a check-in after the start plus the grace minutes.
+/// </summary>
 public sealed record AttendanceListItemDto(
     int Id,
     int EmployeeId,
@@ -42,11 +46,16 @@ public sealed record AttendanceListItemDto(
     string DepartmentName,
     int BranchId,
     string BranchName,
-    string ShiftName) : IIdentified;
+    string ShiftName,
+    TimeOnly? ShiftStart,
+    TimeOnly? ShiftEnd,
+    int GraceMinutes) : IIdentified;
 
 /// <summary>
-/// Filters of the list: equality fields, an inclusive date range, and "only records with late minutes / early-leave
-/// minutes / overtime" (<c>lateOnly</c>, <c>earlyOnly</c>, <c>overtimeOnly</c>). <c>search</c> matches the employee name or code.
+/// Filters of the list: equality fields, an inclusive date range, "only records with late minutes / early-leave minutes /
+/// overtime" (<c>lateOnly</c>, <c>earlyOnly</c>, <c>overtimeOnly</c>), "at least this many minutes late / early"
+/// (<c>minLateMinutes</c>, <c>minEarlyMinutes</c>; 0 or null means no minimum, a negative value is refused) and
+/// <c>workingDaysOnly</c> (leave out Weekend and Holiday records). <c>search</c> matches the employee name or code.
 /// </summary>
 public sealed record AttendanceFilter(
     int? EmployeeId = null,
@@ -57,7 +66,35 @@ public sealed record AttendanceFilter(
     DateOnly? DateTo = null,
     bool? LateOnly = null,
     bool? EarlyOnly = null,
-    bool? OvertimeOnly = null);
+    bool? OvertimeOnly = null,
+    int? MinLateMinutes = null,
+    int? MinEarlyMinutes = null,
+    bool? WorkingDaysOnly = null,
+    int? CompanyId = null);
+
+/// <summary>One status chip of the attendance list: the status text (e.g. "Half Day") and how many records have it.</summary>
+public sealed record AttendanceStatusCountDto(string Status, int Count);
+
+/// <summary>
+/// Mirrors AttendanceRecordSummary in attendance.models.ts (<c>GET /api/attendance-records/summary</c>): the counts of the
+/// list's cards and status chips. Uses the search and the employee, company, department, branch, date-range and
+/// <c>workingDaysOnly</c> filters and ignores the others (status, late / early / overtime only, the minimum minutes), so
+/// each chip shows its own total whichever one is selected.
+/// </summary>
+/// <param name="Total">Records matching the filters.</param>
+/// <param name="StatusCounts">One entry per status with at least one record, in the order of the status enum (Present,
+/// Absent, Late, Half Day, On Leave, Holiday, Weekend).</param>
+/// <param name="Late">Records with late minutes.</param>
+/// <param name="LatePeople">Distinct employees among the late records.</param>
+/// <param name="Early">Records with early-leave minutes.</param>
+/// <param name="EarlyPeople">Distinct employees among the early records.</param>
+public sealed record AttendanceRecordSummaryDto(
+    int Total,
+    IReadOnlyList<AttendanceStatusCountDto> StatusCounts,
+    int Late,
+    int LatePeople,
+    int Early,
+    int EarlyPeople);
 
 /// <summary>
 /// POST /api/attendance/punches body. There is no date and no time: the server stamps the punch with today's date and

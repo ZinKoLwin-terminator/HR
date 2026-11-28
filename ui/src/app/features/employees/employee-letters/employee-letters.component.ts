@@ -9,6 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { forkJoin, map } from 'rxjs';
 import { fullName } from '../../../core/models/employee.models';
+import { hasDates } from '../../../core/models/leave.models';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
 import {
   LeaveApplicationDataService,
@@ -98,6 +99,7 @@ export class EmployeeLettersComponent {
         map(({ types, applications }) => {
           const typeName = nameMap(types, (t) => t.name);
           return applications.items
+            .filter(hasDates)
             .filter((a) => a.employeeId === params.id && a.status === 'Approved')
             .map((a) => ({
               application: a,

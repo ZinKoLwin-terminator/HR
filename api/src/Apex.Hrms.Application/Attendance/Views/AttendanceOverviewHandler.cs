@@ -10,7 +10,14 @@ namespace Apex.Hrms.Application.Attendance.Views;
 
 public interface IAttendanceOverviewHandler
 {
+    /// <summary>The overview of <c>GET /api/attendance/overview</c>, with a trend of <see cref="AttendanceOverviewHandler.TrendDays"/> days.</summary>
     Task<Result<AttendanceOverviewDto>> HandleAsync(DateOnly overviewDay, int? branchId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same overview with a trend of <paramref name="trendDays"/> calendar days ending on the date (1 to
+    /// <see cref="AttendanceOverviewHandler.MaxTrendDays"/>). The main dashboard looks further back than the attendance screen.
+    /// </summary>
+    Task<Result<AttendanceOverviewDto>> HandleAsync(DateOnly overviewDay, int? branchId, int trendDays, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -18,11 +25,16 @@ public interface IAttendanceOverviewHandler
 /// employees expected to work, not from the records alone:
 /// <list type="bullet">
 /// <item>Expected: employed on the date (joined, not yet exited), in the branch when one is given, on a working weekday of
-/// their shift, and the date is not a holiday.</item>
+/// their shift, and the date is not a holiday that applies to them (one for every company or for their company).</item>
 /// <item>The status of an employee with a record is the record's status (a Weekend or Holiday record that nobody worked is not counted).</item>
 /// <item>Without a record: On Leave when approved whole-day leave covers the date, otherwise Absent. A future date has no absences:
 /// nothing is counted for it. For today, "absent" means "has not checked in yet".</item>
-/// <item>The trend looks at the last 28 days up to the date and keeps the last 14 days with anyone scheduled.</item>
+/// <item>The late and absent lists carry the check-in, the late minutes and the start and end of the shift used for the day
+/// (the record's shift, else the employee's). The on-leave list holds those on leave (the leave type of the approved leave
+/// covering the date, or "On leave" when only the record says so), then those on a half day (the record's remarks, or its
+/// times).</item>
+/// <item>The trend is exactly the <see cref="TrendDays"/> calendar days ending on the date, oldest first, including days nobody
+/// was scheduled (all zeros). Its Present excludes half days, which are counted apart.</item>
 /// </list>
 /// </summary>
 internal sealed class AttendanceOverviewHandler(
@@ -35,11 +47,15 @@ internal sealed class AttendanceOverviewHandler(
     IRepository<AttendanceRecord> records,
     IRepository<Holiday> holidays,
     IRepository<LeaveApplication> leave,
+    IRepository<LeaveType> leaveTypes,
     IClock clock) : IAttendanceOverviewHandler
 {
     public const int TrendDays = 14;
-    public const int LookbackDays = 28;
+    public const int MaxTrendDays = 62;
     public const int ExceptionLimit = 8;
+
+    public const string LeaveKind = "Leave";
+    public const string HalfDayKind = "HalfDay";
 
     private enum Outcome
     {
@@ -51,10 +67,17 @@ internal sealed class AttendanceOverviewHandler(
         OnLeave,
     }
 
-    public async Task<Result<AttendanceOverviewDto>> HandleAsync(DateOnly overviewDay, int? branchId, CancellationToken cancellationToken)
+    public Task<Result<AttendanceOverviewDto>> HandleAsync(DateOnly overviewDay, int? branchId, CancellationToken cancellationToken) =>
+        HandleAsync(overviewDay, branchId, TrendDays, cancellationToken);
+
+    public async Task<Result<AttendanceOverviewDto>> HandleAsync(
+        DateOnly overviewDay,
+        int? branchId,
+        int trendDays,
+        CancellationToken cancellationToken)
     {
         var date = overviewDay;
-        var from = date.AddDays(-(LookbackDays - 1));
+        var from = date.AddDays(-(Math.Clamp(trendDays, 1, MaxTrendDays) - 1));
         var predicate = scope.PredicateFor(user)
             .And(self.Rows<Employee>("attendance", ids => employee => ids.Contains(employee.Id)))
             .And(employee => employee.JoiningDate <= date && (employee.ExitDate == null || employee.ExitDate >= date));
@@ -75,14 +98,16 @@ internal sealed class AttendanceOverviewHandler(
             ? []
             : await records.ListAsync(r => r.Date >= from && r.Date <= date && ids.Contains(r.EmployeeId), cancellationToken);
         var recordByDay = recordList.ToDictionary(record => (record.EmployeeId, record.Date));
-        var holidayDates = (await holidays.ListAsync(h => h.Date >= from && h.Date <= date, cancellationToken))
-            .Select(holiday => holiday.Date)
-            .ToHashSet();
+        var holidaysByDate = (await holidays.ListAsync(h => h.Date >= from && h.Date <= date, cancellationToken))
+            .ToLookup(holiday => holiday.Date);
         var leaves = ids.Count == 0
             ? []
             : await leave.ListAsync(
                 a => a.Status == LeaveStatus.Approved && !a.HalfDay && a.StartDate <= date && a.EndDate >= from && ids.Contains(a.EmployeeId),
                 cancellationToken);
+
+        LeaveApplication? LeaveOn(int employeeId, DateOnly day) =>
+            leaves.FirstOrDefault(a => a.EmployeeId == employeeId && a.StartDate <= day && a.EndDate >= day);
 
         var today = clock.Today;
         Outcome OutcomeOn(Employee employee, Shift shift, DateOnly day)
@@ -101,12 +126,12 @@ internal sealed class AttendanceOverviewHandler(
             }
 
             if (employee.JoiningDate > day || (employee.ExitDate is { } exit && exit < day)
-                || holidayDates.Contains(day) || !shift.WorksOn(day))
+                || holidaysByDate[day].Any(holiday => holiday.AppliesToCompany(employee.CompanyId)) || !shift.WorksOn(day))
             {
                 return Outcome.None;
             }
 
-            if (leaves.Any(a => a.EmployeeId == employee.Id && a.StartDate <= day && a.EndDate >= day))
+            if (LeaveOn(employee.Id, day) is not null)
             {
                 return Outcome.OnLeave;
             }
@@ -125,7 +150,7 @@ internal sealed class AttendanceOverviewHandler(
         }
 
         var day = scheduled
-            .Select(entry => (entry.Employee, Outcome: OutcomeOn(entry.Employee, entry.Shift, date)))
+            .Select(entry => (entry.Employee, entry.Shift, Outcome: OutcomeOn(entry.Employee, entry.Shift, date)))
             .Where(entry => entry.Outcome != Outcome.None)
             .ToList();
         int Count(Outcome outcome) => day.Count(entry => entry.Outcome == outcome);
@@ -162,43 +187,63 @@ internal sealed class AttendanceOverviewHandler(
             .ThenBy(row => row.Department, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        AttendanceExceptionDto Exception(Employee employee, string detail) => new(
+        string EmployeeDepartment(Employee employee) => departmentNames.GetValueOrDefault(employee.DepartmentId) ?? "-";
+
+        // The shift the day was measured against: the record's own shift when it has one, else the employee's.
+        Shift ShiftOfDay(Shift scheduledShift, AttendanceRecord? record) =>
+            record?.ShiftId is { } shiftId && shiftById.TryGetValue(shiftId, out var used) ? used : scheduledShift;
+
+        AttendanceExceptionDto Exception(Employee employee, Shift shift, AttendanceRecord? record, string detail) => new(
             employee.Id,
             employee.EmployeeCode,
             AttendanceActors.FullName(employee),
-            departmentNames.GetValueOrDefault(employee.DepartmentId) ?? "-",
-            detail);
+            EmployeeDepartment(employee),
+            detail,
+            record?.CheckIn,
+            record?.LateMinutes ?? 0,
+            shift.StartTime,
+            shift.EndTime);
 
         var lateList = day
             .Where(entry => entry.Outcome == Outcome.Late)
-            .Select(entry => (entry.Employee, Record: recordByDay[(entry.Employee.Id, date)]))
+            .Select(entry => (entry.Employee, entry.Shift, Record: recordByDay[(entry.Employee.Id, date)]))
             .OrderByDescending(entry => entry.Record.LateMinutes)
             .ThenBy(entry => AttendanceActors.FullName(entry.Employee), StringComparer.OrdinalIgnoreCase)
             .Take(ExceptionLimit)
             .Select(entry => Exception(
                 entry.Employee,
+                ShiftOfDay(entry.Shift, entry.Record),
+                entry.Record,
                 $"Checked in {(entry.Record.CheckIn is { } checkIn ? AttendanceRecord.Format(checkIn) : "-")} · {entry.Record.LateMinutes.ToString(CultureInfo.InvariantCulture)} min late"))
             .ToList();
         var absentList = day
             .Where(entry => entry.Outcome == Outcome.Absent)
             .OrderBy(entry => AttendanceActors.FullName(entry.Employee), StringComparer.OrdinalIgnoreCase)
             .Take(ExceptionLimit)
-            .Select(entry => Exception(entry.Employee, "No check-in recorded"))
+            .Select(entry => Exception(
+                entry.Employee,
+                ShiftOfDay(entry.Shift, recordByDay.GetValueOrDefault((entry.Employee.Id, date))),
+                null,
+                "No check-in recorded"))
             .ToList();
+
+        var onLeaveList = await OnLeaveListAsync(
+            day.Where(entry => entry.Outcome == Outcome.OnLeave).Select(entry => entry.Employee).ToList(),
+            day.Where(entry => entry.Outcome == Outcome.HalfDay).Select(entry => (entry.Employee, recordByDay[(entry.Employee.Id, date)])).ToList(),
+            employee => LeaveOn(employee.Id, date),
+            EmployeeDepartment,
+            cancellationToken);
 
         var trend = new List<AttendanceTrendDayDto>();
         for (var d = from; d <= date; d = d.AddDays(1))
         {
             var outcomes = scheduled.Select(entry => OutcomeOn(entry.Employee, entry.Shift, d)).Where(o => o != Outcome.None).ToList();
-            if (outcomes.Count == 0)
-            {
-                continue;
-            }
-
             trend.Add(new AttendanceTrendDayDto(
                 d,
-                outcomes.Count(o => o is Outcome.Present or Outcome.HalfDay),
+                outcomes.Count,
+                outcomes.Count(o => o == Outcome.Present),
                 outcomes.Count(o => o == Outcome.Late),
+                outcomes.Count(o => o == Outcome.HalfDay),
                 outcomes.Count(o => o == Outcome.Absent),
                 outcomes.Count(o => o == Outcome.OnLeave)));
         }
@@ -208,6 +253,61 @@ internal sealed class AttendanceOverviewHandler(
             byDepartment,
             lateList,
             absentList,
-            [.. trend.TakeLast(TrendDays)]));
+            onLeaveList,
+            trend));
+    }
+
+    /// <summary>Those on leave (leave type name), then those on a half day (remarks or times); by name within each kind, at most <see cref="ExceptionLimit"/>.</summary>
+    private async Task<IReadOnlyList<AttendanceLeaveEntryDto>> OnLeaveListAsync(
+        List<Employee> onLeave,
+        List<(Employee Employee, AttendanceRecord Record)> halfDay,
+        Func<Employee, LeaveApplication?> leaveOf,
+        Func<Employee, string> departmentOf,
+        CancellationToken cancellationToken)
+    {
+        if (onLeave.Count == 0 && halfDay.Count == 0)
+        {
+            return [];
+        }
+
+        var typeNames = onLeave.Count == 0
+            ? new Dictionary<int, string>()
+            : (await leaveTypes.ListAsync(Predicates.Always<LeaveType>(), cancellationToken)).ToDictionary(type => type.Id, type => type.Name);
+
+        AttendanceLeaveEntryDto Entry(Employee employee, string kind, string detail) => new(
+            employee.Id,
+            employee.EmployeeCode,
+            AttendanceActors.FullName(employee),
+            departmentOf(employee),
+            kind,
+            detail);
+
+        var leaveEntries = onLeave
+            .Select(employee => Entry(
+                employee,
+                LeaveKind,
+                leaveOf(employee) is { } application && typeNames.TryGetValue(application.LeaveTypeId, out var typeName) ? typeName : "On leave"))
+            .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase);
+        var halfDayEntries = halfDay
+            .Select(entry => Entry(entry.Employee, HalfDayKind, HalfDayDetail(entry.Record)))
+            .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase);
+        return [.. leaveEntries.Concat(halfDayEntries).Take(ExceptionLimit)];
+    }
+
+    /// <summary>The record's remarks, else its times: "In 09:01 · out 13:21", "In 09:01", "Out 13:21" or "Half day".</summary>
+    private static string HalfDayDetail(AttendanceRecord record)
+    {
+        if (!string.IsNullOrWhiteSpace(record.Remarks))
+        {
+            return record.Remarks.Trim();
+        }
+
+        return (record.CheckIn, record.CheckOut) switch
+        {
+            ({ } checkIn, { } checkOut) => $"In {AttendanceRecord.Format(checkIn)} · out {AttendanceRecord.Format(checkOut)}",
+            ({ } checkIn, null) => $"In {AttendanceRecord.Format(checkIn)}",
+            (null, { } checkOut) => $"Out {AttendanceRecord.Format(checkOut)}",
+            _ => "Half day",
+        };
     }
 }

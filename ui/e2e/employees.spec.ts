@@ -5,6 +5,9 @@ import { closeFilters, openFilters } from './filters';
 test.skip(({ isMobile }) => isMobile, 'Employee workflows are exercised on desktop');
 
 const rows = (page: Page) => page.locator('tr.mat-mdc-row');
+/** Rows of the employee list (its own table, not the shared data table). */
+const empRows = (page: Page) => page.locator('tr.emp-row');
+const profileDocuments = (page: Page) => page.locator('app-profile-documents-tab tbody tr');
 const dialog = (page: Page) => page.getByRole('dialog');
 const confirmDialog = (page: Page) => page.getByRole('alertdialog');
 
@@ -26,33 +29,38 @@ async function rowMenu(page: Page, name: string, action: string) {
 test.describe('employee list', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/employees/list');
-    await expect(rows(page)).toHaveCount(10);
+    await expect(empRows(page)).toHaveCount(10);
   });
 
   test('pages, searches, filters, sorts and clears', async ({ page }) => {
-    await expect(page.getByText('1 – 10 of 60')).toBeVisible();
+    await expect(page.getByText('Showing 1–10 of 60 employees')).toBeVisible();
 
     await page.getByRole('searchbox', { name: /Search by employee code/ }).fill('emp005');
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText('Daniel Carter');
+    await expect(empRows(page)).toHaveCount(1);
+    await expect(empRows(page).first()).toContainText('Daniel Carter');
 
     await page.getByRole('button', { name: 'Clear filters' }).click();
-    await expect(rows(page)).toHaveCount(10);
+    await expect(empRows(page)).toHaveCount(10);
 
     await choose(page, 'Department', 'Engineering');
-    await expect(rows(page).first()).toContainText('Engineering');
+    await expect(empRows(page).first()).toContainText('Engineering');
     await expect(page.getByText('of 60')).toBeHidden();
-    await choose(page, 'Status', 'Probation');
-    await expect(rows(page).first()).toContainText('Probation');
+    await openFilters(page);
+    await page
+      .getByRole('dialog', { name: 'Filters' })
+      .getByRole('button', { name: 'On probation' })
+      .click();
+    await closeFilters(page);
+    await expect(empRows(page).first()).toContainText('Probation');
 
     await page.getByRole('button', { name: 'Clear filters' }).click();
-    await page.getByRole('columnheader', { name: 'Employee' }).click();
-    await expect(rows(page).first()).toContainText('Andrew Lim');
-    await page.getByRole('columnheader', { name: 'Employee' }).click();
-    await expect(rows(page).first()).toContainText('Zin Mar Oo');
+    await page.getByRole('columnheader', { name: 'Employee', exact: true }).click();
+    await expect(empRows(page).first()).toContainText('Andrew Lim');
+    await page.getByRole('columnheader', { name: 'Employee', exact: true }).click();
+    await expect(empRows(page).first()).toContainText('Zin Mar Oo');
 
     await page.getByRole('button', { name: 'Next page' }).click();
-    await expect(page.getByText('11 – 20 of 60')).toBeVisible();
+    await expect(page.getByText('Showing 11–20 of 60 employees')).toBeVisible();
   });
 
   test('filters by joining date range', async ({ page }) => {
@@ -60,28 +68,33 @@ test.describe('employee list', () => {
     await page.getByLabel('Joined from').fill('2014-01-01');
     await page.getByLabel('Joined to').fill('2015-12-31');
     await closeFilters(page);
-    await expect(rows(page)).toHaveCount(3);
+    await expect(empRows(page)).toHaveCount(3);
   });
 
   test('searches the list after navigating from another page', async ({ page }) => {
     await page.getByRole('link', { name: 'Dashboard' }).first().click();
     await searchEmployeesInApp(page, 'carter');
-    await expect(rows(page)).toHaveCount(1);
+    await expect(empRows(page)).toHaveCount(1);
   });
 
   test('opens a profile from the row and deletes only after confirmation', async ({ page }) => {
-    await rows(page)
+    await empRows(page)
       .filter({ hasText: 'Thura Aung' })
       .getByRole('link', { name: /Thura Aung/ })
       .click();
     await expect(page).toHaveURL(/\/employees\/1$/);
     await page.goBack();
 
-    // The CEO manages people, so deletion is refused with an explanation.
-    await rowMenu(page, 'Thura Aung', 'Delete');
+    // The CEO manages people, so deletion (from the profile) is refused with an explanation.
+    await empRows(page)
+      .filter({ hasText: 'Thura Aung' })
+      .getByRole('link', { name: /Thura Aung/ })
+      .click();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete employee' }).click();
     await confirmDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText(/manages \d+ employee\(s\)/)).toBeVisible();
-    await expect(page.getByText('1 – 10 of 60')).toBeVisible();
+    await expect(page).toHaveURL(/\/employees\/1$/);
   });
 });
 
@@ -99,12 +112,14 @@ test.describe('employee profile', () => {
 
     await page.getByRole('tab', { name: 'Employment' }).click();
     await expect(page).toHaveURL(/tab=employment/);
-    await expect(page.getByText('Reporting manager')).toBeVisible();
+    await expect(page.getByText('Reports to')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Kyaw Zin Htet' })).toBeVisible();
 
     await page.getByRole('tab', { name: 'Documents' }).click();
-    await expect(rows(page).filter({ hasText: 'Work permit' })).toHaveCount(1);
-    await expect(rows(page).filter({ hasText: 'Work permit' })).toContainText('in 20 days');
+    await expect(profileDocuments(page).filter({ hasText: 'Work permit' })).toHaveCount(1);
+    await expect(profileDocuments(page).filter({ hasText: 'Work permit' })).toContainText(
+      'in 20 days',
+    );
 
     await page.getByRole('tab', { name: 'History' }).click();
     await expect(page.getByText('Joined as Engineering Manager')).toBeVisible();
@@ -117,7 +132,9 @@ test.describe('employee profile', () => {
 
     await page.getByRole('tab', { name: 'Leave' }).click();
     await expect(page.getByRole('heading', { name: /Leave balances/ })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Annual Leave/ })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Leave balances' }).getByText('Annual leave'),
+    ).toBeVisible();
 
     await page.getByRole('tab', { name: 'Salary' }).click();
     await expect(page.getByText('sample data').first()).toBeVisible();
@@ -141,7 +158,7 @@ test.describe('add, edit and delete an employee', () => {
 
     // Required-field validation
     await page.getByRole('button', { name: 'Create employee' }).click();
-    await expect(page.getByText(/Please correct \d+ fields? before saving/)).toBeVisible();
+    await expect(page.getByText(/\d+ fields? needs? your attention/)).toBeVisible();
     await expect(page.getByText('First name is required.')).toBeVisible();
 
     // Format / cross-field validation
@@ -158,7 +175,7 @@ test.describe('add, edit and delete an employee', () => {
     // Fill the form
     await page.getByLabel('First name').fill('Nilar');
     await page.getByLabel('Last name').fill('Htay');
-    await choose(page, 'Gender', 'Female');
+    await page.getByRole('radio', { name: 'Female' }).click();
     await page.getByLabel('Date of birth').fill('1996-04-12');
     await choose(page, 'Marital status', 'Single');
     await page.getByLabel('National ID').fill('12/KaMaYa(N)123456');
@@ -166,9 +183,9 @@ test.describe('add, edit and delete an employee', () => {
     await page.getByLabel('Mobile phone').fill('+95 9 123 456 789');
     await page.getByLabel('Address line 1').fill('No. 5, Parami Road');
     await page.getByLabel('City').fill('Yangon');
-    await page.getByLabel('Contact name').fill('Htay Win');
+    await page.getByLabel('Full name').fill('Htay Win');
     await choose(page, 'Relationship', 'Father');
-    await page.getByLabel('Contact phone').fill('+95 9 987 654 321');
+    await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 987 654 321');
 
     // Dependent organization dropdowns
     await choose(page, 'Company', 'APEX Technologies');
@@ -190,6 +207,7 @@ test.describe('add, edit and delete an employee', () => {
 
     // Attach a document (invalid type first, then a valid one)
     const picker = page.locator('#sec-documents input[type=file]');
+    await choose(page, 'Document type', 'Resume');
     await picker.setInputFiles({
       name: 'virus.exe',
       mimeType: 'application/octet-stream',
@@ -215,7 +233,7 @@ test.describe('add, edit and delete an employee', () => {
 
     // The attached document and the automatic history entry exist
     await page.getByRole('tab', { name: 'Documents' }).click();
-    await expect(rows(page).filter({ hasText: 'nilar-cv.pdf' })).toHaveCount(1);
+    await expect(profileDocuments(page).filter({ hasText: 'nilar-cv.pdf' })).toHaveCount(1);
     await page.getByRole('tab', { name: 'History' }).click();
     await expect(page.getByText('Joined as HR Executive')).toBeVisible();
 
@@ -232,20 +250,21 @@ test.describe('add, edit and delete an employee', () => {
 
     // Appears in the list. Navigate inside the app: a full page load would reset the sample data.
     await searchEmployeesInApp(page, 'nilar htay');
-    await expect(rows(page)).toHaveCount(1);
-    await rows(page)
+    await expect(empRows(page)).toHaveCount(1);
+    await empRows(page)
       .first()
       .getByRole('link', { name: /Nilar Htay/ })
       .click();
     await expect(page).toHaveURL(/\/employees\/61$/);
 
     // Delete from the profile
-    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete employee' }).click();
     await expect(confirmDialog(page)).toContainText('Nilar Htay (EMP061)');
     await confirmDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Employee "Nilar Htay" deleted.')).toBeVisible();
     await expect(page).toHaveURL(/\/employees\/list$/);
-    await expect(page.getByText('1 – 10 of 60')).toBeVisible();
+    await expect(page.getByText('Showing 1–10 of 60 employees')).toBeVisible();
   });
 
   test('warns before discarding unsaved changes', async ({ page }) => {

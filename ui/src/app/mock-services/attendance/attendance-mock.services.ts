@@ -1,10 +1,14 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  ATTENDANCE_STATUSES,
   AttendanceFilter,
   AttendanceListItem,
   AttendanceRecord,
+  AttendanceRecordSummary,
+  AttendanceSummaryRequest,
   Holiday,
+  NON_WORKING_STATUSES,
   PunchRequest,
   Shift,
 } from '../../core/models/attendance.models';
@@ -15,6 +19,7 @@ import {
   ShiftDataService,
 } from '../../core/services/data/attendance-data.services';
 import { dayOffOn, deriveAttendance } from '../../core/utilities/attendance-calc';
+import { holidayAppliesTo, holidayClash } from '../../core/utilities/holiday-scope';
 import { MOCK_ATTENDANCE_RECORDS } from '../../mock-data/attendance/attendance-records.mock';
 import { MOCK_HOLIDAYS } from '../../mock-data/attendance/holidays.mock';
 import { MOCK_SHIFTS } from '../../mock-data/attendance/shifts.mock';
@@ -22,9 +27,11 @@ import { isDateInRange } from '../../shared/utilities/date.util';
 import { matchesEqualityFilters } from '../../shared/utilities/query.util';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
+import { ShiftAssignmentMockService } from './shift-assignment-mock.service';
 import { mockError } from '../mock-response';
 import {
   BranchMockService,
+  CompanyMockService,
   DepartmentMockService,
 } from '../organization/organization-mock.services';
 
@@ -62,12 +69,18 @@ export class ShiftMockService extends InMemoryCrudService<Shift> implements Shif
       .get(EmployeeMockService)
       .records()
       .filter((e) => e.shiftId === entity.id).length;
-    this.ensureNotReferenced(entity.name, [['assigned employee(s)', assigned]]);
+    // Like the API's foreign key: past and scheduled assignments keep the shift too.
+    const history = this.injector.get(ShiftAssignmentMockService).countForShift(entity.id);
+    this.ensureNotReferenced(entity.name, [
+      ['assigned employee(s)', assigned],
+      ['shift assignment(s)', history],
+    ]);
   }
 }
 
 @Injectable({ providedIn: 'root' })
 export class HolidayMockService extends InMemoryCrudService<Holiday> implements HolidayDataService {
+  private readonly injector = inject(Injector);
   protected readonly entityLabel = 'Holiday';
   protected readonly activityCategory = 'attendance';
   protected override readonly searchFields = ['name'] as const;
@@ -76,15 +89,56 @@ export class HolidayMockService extends InMemoryCrudService<Holiday> implements 
     super(MOCK_HOLIDAYS, 'holidays');
   }
 
-  /** Same rule as the API: one holiday per date. */
-  protected override validate(candidate: Holiday): void {
-    const taken = this.store().some(
-      (item) => item.id !== candidate.id && item.date === candidate.date,
+  /**
+   * Filters like the API: `dateFrom` / `dateTo` bound the date, and `companyId` returns the
+   * holidays that apply to that company (its own plus those for every company).
+   */
+  protected override matchesFilters(item: Holiday, filters: Partial<Record<string, unknown>>) {
+    const { dateFrom, dateTo, companyId, ...equality } = filters;
+    const company = companyId === null || companyId === undefined ? null : Number(companyId);
+    return (
+      matchesEqualityFilters(item, equality) &&
+      isDateInRange(item.date, dateFrom as string | undefined, dateTo as string | undefined) &&
+      (company === null || holidayAppliesTo(item, company))
     );
-    if (taken) {
-      this.validationError(`There is already a holiday on ${candidate.date}.`, {
-        date: 'Another holiday uses this date.',
+  }
+
+  protected override prepare(candidate: Holiday): void {
+    // A record saved before holidays had a company is for every company.
+    candidate.companyId ??= null;
+  }
+
+  /**
+   * Same rules as the API: a Public holiday is for every company; a Company holiday is for every
+   * company or one existing company. A date holds either one holiday for every company, or any
+   * number of company holidays, each for a different company (see {@link holidayClash}).
+   */
+  protected override validate(candidate: Holiday): void {
+    if (candidate.type === 'Public' && candidate.companyId !== null) {
+      this.validationError('A public holiday applies to every company.', {
+        companyId: 'A public holiday cannot be limited to one company.',
       });
+    }
+    if (
+      candidate.companyId !== null &&
+      !this.injector.get(CompanyMockService).findById(candidate.companyId)
+    ) {
+      this.validationError(`Company #${candidate.companyId} was not found.`, {
+        companyId: 'Choose an existing company.',
+      });
+    }
+    const clash = this.store().find(
+      (item) =>
+        item.id !== candidate.id &&
+        item.date === candidate.date &&
+        holidayClash(item.companyId ?? null, candidate.companyId),
+    );
+    if (clash) {
+      const message =
+        (clash.companyId ?? null) === null
+          ? `${clash.name} on ${candidate.date} already applies to every company.`
+          : `A holiday for this company already exists on ${candidate.date}.`;
+      this.validationError(message, { date: message });
     }
   }
 
@@ -121,6 +175,7 @@ export class AttendanceRecordMockService
     const employee = this.employees.findById(r.employeeId);
     const department = employee ? this.departments.findById(employee.departmentId) : undefined;
     const branch = employee ? this.branches.findById(employee.branchId) : undefined;
+    const shift = r.shiftId ? this.shifts.findById(r.shiftId) : undefined;
     return {
       ...r,
       employeeCode: employee?.employeeCode ?? '—',
@@ -129,7 +184,10 @@ export class AttendanceRecordMockService
       departmentName: department?.name ?? '—',
       branchId: employee?.branchId ?? 0,
       branchName: branch?.name ?? '—',
-      shiftName: (r.shiftId ? this.shifts.findById(r.shiftId)?.name : undefined) ?? '—',
+      shiftName: shift?.name ?? '—',
+      shiftStart: shift?.startTime ?? null,
+      shiftEnd: shift?.endTime ?? null,
+      graceMinutes: shift?.graceMinutes ?? 0,
     };
   }
 
@@ -137,14 +195,63 @@ export class AttendanceRecordMockService
     item: AttendanceListItem,
     filters: Partial<AttendanceFilter>,
   ): boolean {
-    const { dateFrom, dateTo, lateOnly, earlyOnly, overtimeOnly, ...equality } = filters;
+    const {
+      dateFrom,
+      dateTo,
+      lateOnly,
+      earlyOnly,
+      overtimeOnly,
+      minLateMinutes,
+      minEarlyMinutes,
+      workingDaysOnly,
+      companyId,
+      ...equality
+    } = filters;
     return (
       matchesEqualityFilters(item, equality) &&
+      (companyId == null || this.employees.findById(item.employeeId)?.companyId === companyId) &&
       isDateInRange(item.date, dateFrom, dateTo) &&
       (!lateOnly || item.lateMinutes > 0) &&
       (!earlyOnly || item.earlyLeaveMinutes > 0) &&
-      (!overtimeOnly || item.overtimeMinutes > 0)
+      (!overtimeOnly || item.overtimeMinutes > 0) &&
+      (minLateMinutes == null || item.lateMinutes >= minLateMinutes) &&
+      (minEarlyMinutes == null || item.earlyLeaveMinutes >= minEarlyMinutes) &&
+      (!workingDaysOnly || !NON_WORKING_STATUSES.includes(item.status))
     );
+  }
+
+  /**
+   * Counts for the list screens. Like the API, it applies the search and the employee, company,
+   * department, branch, date-range and workingDaysOnly filters, and ignores the status and
+   * exception filters.
+   */
+  summarize(request: AttendanceSummaryRequest): Observable<AttendanceRecordSummary> {
+    return this.respond(() => {
+      const f = request.filters ?? {};
+      const rows = this.filterNow(request.search, {
+        employeeId: f.employeeId ?? null,
+        companyId: f.companyId ?? null,
+        departmentId: f.departmentId ?? null,
+        branchId: f.branchId ?? null,
+        dateFrom: f.dateFrom ?? null,
+        dateTo: f.dateTo ?? null,
+        workingDaysOnly: f.workingDaysOnly ?? null,
+      });
+      const late = rows.filter((r) => r.lateMinutes > 0);
+      const early = rows.filter((r) => r.earlyLeaveMinutes > 0);
+      const people = (list: AttendanceListItem[]) => new Set(list.map((r) => r.employeeId)).size;
+      return {
+        total: rows.length,
+        statusCounts: ATTENDANCE_STATUSES.map((status) => ({
+          status,
+          count: rows.filter((r) => r.status === status).length,
+        })).filter((c) => c.count > 0),
+        late: late.length,
+        latePeople: people(late),
+        early: early.length,
+        earlyPeople: people(early),
+      };
+    });
   }
 
   /** Synchronous in-place change used by other mock services (e.g. applying an adjustment). */
@@ -159,7 +266,8 @@ export class AttendanceRecordMockService
         throw mockError('NotFound', `Employee #${request.employeeId} was not found.`);
       }
       const shift = this.shifts.findById(employee.shiftId ?? -1) ?? this.shifts.records()[0];
-      const calendarDay = dayOffOn(request.date, shift, this.holidays.records())?.status ?? null;
+      const calendarDay =
+        dayOffOn(request.date, shift, this.holidays.records(), employee.companyId)?.status ?? null;
       let record = this.store().find(
         (r) => r.employeeId === request.employeeId && r.date === request.date,
       );

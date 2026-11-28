@@ -12,6 +12,7 @@ import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { isDateInRange, todayIso, yearsBetween } from '../../shared/utilities/date.util';
 import { matchesEqualityFilters } from '../../shared/utilities/query.util';
 import { ShiftMockService } from '../attendance/attendance-mock.services';
+import { ShiftAssignmentMockService } from '../attendance/shift-assignment-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { BlacklistMockService } from './blacklist-mock.service';
 // Import cycle with the extras file is safe: classes are only used inside methods / injection.
@@ -27,6 +28,11 @@ import {
   PositionMockService,
   SectionMockService,
 } from '../organization/organization-mock.services';
+
+/** Resigned or Terminated: the employee has left. */
+function hasLeft(employee: Employee): boolean {
+  return employee.employmentStatus === 'Resigned' || employee.employmentStatus === 'Terminated';
+}
 
 @Injectable({ providedIn: 'root' })
 export class EmployeeMockService
@@ -51,6 +57,7 @@ export class EmployeeMockService
   private readonly injector = inject(Injector);
   /** Resolved lazily: the attendance services depend on this one. */
   private readonly shifts = () => this.injector.get(ShiftMockService);
+  private readonly assignments = () => this.injector.get(ShiftAssignmentMockService);
   private readonly history = inject(EmploymentHistoryMockService);
   private readonly documents = inject(EmployeeDocumentMockService);
 
@@ -84,6 +91,7 @@ export class EmployeeMockService
       joiningDate: e.joiningDate,
       shiftId: e.shiftId,
       shiftName: e.shiftId ? (this.shifts().findById(e.shiftId)?.name ?? '—') : '—',
+      ...this.assignments().timelineOf(e),
     };
   }
 
@@ -91,10 +99,11 @@ export class EmployeeMockService
     item: EmployeeListItem,
     filters: Partial<EmployeeFilter>,
   ): boolean {
-    const { joiningFrom, joiningTo, ...equality } = filters;
+    const { joiningFrom, joiningTo, withoutShift, ...equality } = filters;
     return (
       matchesEqualityFilters(item, equality) &&
-      isDateInRange(item.joiningDate, joiningFrom, joiningTo)
+      isDateInRange(item.joiningDate, joiningFrom, joiningTo) &&
+      (!withoutShift || item.shiftId === null)
     );
   }
 
@@ -169,6 +178,10 @@ export class EmployeeMockService
       if (!this.findById(candidate.managerId))
         fail('managerId', 'The chosen manager does not exist.');
     }
+    // Same as the API: once an employee has left, their shift stays as it was.
+    if (stored && hasLeft(stored) && (candidate.shiftId ?? null) !== stored.shiftId) {
+      fail('shiftId', 'The shift of an employee who has left cannot be changed.');
+    }
     if (candidate.shiftId !== null && candidate.shiftId !== undefined) {
       const shift = this.shifts().findById(candidate.shiftId);
       if (!shift) fail('shiftId', 'Choose an existing shift.');
@@ -224,11 +237,57 @@ export class EmployeeMockService
     });
   }
 
+  // ---- Scheduled shift moves -------------------------------------------------------------
+
+  /**
+   * Imitates the API's background job: scheduled shift moves whose date has come become the
+   * current shift. Runs before every call to this service (and before a shift assignment).
+   */
+  applyDueShifts(): void {
+    const due = this.assignments().takeDue(todayIso());
+    if (due.length === 0) return;
+    const moves = new Map(due.map((d) => [d.employeeId, d.shiftId] as const));
+    this.store.update((items) =>
+      items.map((e) => (moves.has(e.id) ? { ...e, shiftId: moves.get(e.id) ?? null } : e)),
+    );
+  }
+
+  /** Sets the current shift without the form's rules (used by the shift assignment service). */
+  setShift(id: number, shiftId: number | null): void {
+    this.store.update((items) => items.map((e) => (e.id === id ? { ...e, shiftId } : e)));
+  }
+
+  protected override respond<R>(work: () => R): Observable<R> {
+    return super.respond(() => {
+      this.applyDueShifts();
+      return work();
+    });
+  }
+
+  override filterNow(
+    search: string | undefined,
+    filters: Partial<EmployeeFilter> | undefined,
+  ): EmployeeListItem[] {
+    this.applyDueShifts();
+    return super.filterNow(search, filters);
+  }
+
+  /** Employee rows and their shift timeline are restored together (all-or-nothing imports). */
+  override snapshot(): () => void {
+    const restoreEmployees = super.snapshot();
+    const restoreAssignments = this.assignments().snapshot();
+    return () => {
+      restoreEmployees();
+      restoreAssignments();
+    };
+  }
+
   // ---- Side effects: history entries and cascade delete -----------------------
 
   /** History entries are recorded here so every way of saving (form, import) leaves the same trail. */
   override createNow(model: CreateModel<Employee>, log = true): Employee {
     const created = super.createNow(model, log);
+    this.assignments().recordCreate(created, todayIso());
     this.history.record(
       created.id,
       'Joined',
@@ -242,6 +301,15 @@ export class EmployeeMockService
     const before = this.findById(id);
     const after = super.updateNow(id, changes, log);
     if (before) this.recordChanges(before, after);
+    // Same as the API: a shift changed on the form (or by an import) starts today and cancels a
+    // scheduled move.
+    if (before && before.shiftId !== after.shiftId) {
+      this.assignments().recordChange(before, after.shiftId, todayIso());
+    }
+    // Same as the API: an employee who leaves keeps their shift; a scheduled move is deleted.
+    if (before && !hasLeft(before) && hasLeft(after)) {
+      this.assignments().cancelPending(id);
+    }
     return after;
   }
   override delete(id: number): Observable<void> {
@@ -249,6 +317,7 @@ export class EmployeeMockService
       tap(() => {
         this.documents.removeForEmployee(id);
         this.history.removeForEmployee(id);
+        this.assignments().removeForEmployee(id);
       }),
     );
   }

@@ -1,11 +1,15 @@
+import { HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, catchError, throwError } from 'rxjs';
+import { Observable, catchError, map, throwError } from 'rxjs';
 import {
   AttendanceListItem,
   AttendanceRecord,
+  AttendanceRecordSummary,
+  AttendanceSummaryRequest,
   PunchRequest,
 } from '../../core/models/attendance.models';
 import { AttendanceRecordDataService } from '../../core/services/data/attendance-data.services';
+import { MAX_SEARCH_LENGTH } from '../http-crud.service';
 import { AttendanceQueryHttpBase, notSupported } from './attendance-query-http.base';
 
 const READ_ONLY =
@@ -24,6 +28,7 @@ export class AttendanceRecordHttpService
   protected readonly resource = 'attendance-records';
   protected readonly filterKeys = [
     'employeeId',
+    'companyId',
     'departmentId',
     'branchId',
     'status',
@@ -32,7 +37,19 @@ export class AttendanceRecordHttpService
     'lateOnly',
     'earlyOnly',
     'overtimeOnly',
+    'minLateMinutes',
+    'minEarlyMinutes',
+    'workingDaysOnly',
   ] as const;
+  /** Filters the summary ignores (each chip and card counts its own total). */
+  private readonly summaryIgnored: readonly string[] = [
+    'status',
+    'lateOnly',
+    'earlyOnly',
+    'overtimeOnly',
+    'minLateMinutes',
+    'minEarlyMinutes',
+  ];
   /** The API cannot sort by employee, department, branch or shift name, or by source. */
   protected readonly sortKeys = [
     'id',
@@ -68,5 +85,36 @@ export class AttendanceRecordHttpService
     return this.http
       .post<AttendanceRecord>(`${this.baseUrl}/attendance/punches`, body)
       .pipe(catchError((e) => this.fail(e)));
+  }
+
+  /** `GET attendance-records/summary` with the search and the filters the summary uses. */
+  summarize(request: AttendanceSummaryRequest): Observable<AttendanceRecordSummary> {
+    let params = new HttpParams();
+    const search = request.search?.trim().slice(0, MAX_SEARCH_LENGTH);
+    if (search) {
+      params = params.set('search', search);
+    }
+    const filters = request.filters as Record<string, unknown>;
+    for (const key of this.filterKeys) {
+      const value = filters?.[key];
+      if (this.summaryIgnored.includes(key) || value == null || value === false) {
+        continue;
+      }
+      const text = String(value).trim();
+      if (text !== '' && text.toLowerCase() !== 'all') {
+        params = params.set(key, text);
+      }
+    }
+    return this.http.get<AttendanceRecordSummary>(`${this.url}/summary`, { params }).pipe(
+      map((s) => ({
+        total: s.total,
+        statusCounts: (s.statusCounts ?? []).map((c) => ({ status: c.status, count: c.count })),
+        late: s.late,
+        latePeople: s.latePeople,
+        early: s.early,
+        earlyPeople: s.earlyPeople,
+      })),
+      catchError((e) => this.fail(e)),
+    );
   }
 }

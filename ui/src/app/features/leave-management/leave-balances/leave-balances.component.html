@@ -1,95 +1,221 @@
 <app-page-header
   title="Leave balances"
-  description="Available days (available / entitled) for each employee. Entitlements follow the leave policies; leave counts in the year it starts."
+  description="Days left for each employee this year. Entitlements come from leave policies."
 >
-  <ng-container pageSearch>
-    <app-search-field
-      label="Search by employee name or code"
-      [value]="search()"
-      (searchChange)="setSearch($event)"
+  <select
+    pageActions
+    class="pick pick--year no-print"
+    aria-label="Year"
+    [value]="year()"
+    (change)="setYear($any($event.target).value)"
+  >
+    @for (y of yearOptions; track y) {
+      <option [value]="y" [selected]="y === year()">{{ y }}</option>
+    }
+  </select>
+  <span pageActions class="no-print excel">
+    <app-excel-actions
+      moduleCode="leave-balances"
+      [allowImport]="false"
+      [search]="search()"
+      [filters]="excelFilters()"
+      [filterSummary]="excelSummary()"
     />
-    <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
-      <app-filter-field label="Year">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Year"
-            [value]="year()"
-            (selectionChange)="setFilter('year', $event.value)"
-          >
-            @for (y of yearOptions; track y) {
-              <mat-option [value]="y">{{ y }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Department">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Department"
-            [value]="departmentId()"
-            (selectionChange)="setFilter('department', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of departmentOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-      <app-filter-field label="Branch">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select
-            placeholder="All"
-            aria-label="Branch"
-            [value]="branchId()"
-            (selectionChange)="setFilter('branch', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (option of branchOptions(); track option.value) {
-              <mat-option [value]="option.value">{{ option.label }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </app-filter-field>
-    </app-filter-popup>
-  </ng-container>
-  <app-excel-actions
-    pageTools
-    moduleCode="leave-balances"
-    [allowImport]="false"
-    [search]="search()"
-    [filters]="excelFilters()"
-    [filterSummary]="['Year: ' + year()]"
-  />
+  </span>
 </app-page-header>
 
-@if (page.error() && !result()) {
-  <app-empty-state icon="error" title="Balances could not be loaded" [message]="errorText()">
-    <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-  </app-empty-state>
+@if (balances.error() && !all().length) {
+  <section class="panel">
+    <app-empty-state icon="error" title="Balances could not be loaded" [message]="errorText()">
+      <button mat-flat-button type="button" (click)="balances.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (balances.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading leave balances" />
 } @else {
-  @if (page.error()) {
-    <app-error-banner [message]="errorText()" (retry)="page.reload()" />
+  @if (balances.error()) {
+    <app-error-banner [message]="errorText()" (retry)="balances.reload()" />
   }
-  <app-data-table
-    caption="Leave balances"
-    [columns]="columns()"
-    [rows]="result()?.items ?? []"
-    [total]="result()?.total ?? 0"
-    [pageIndex]="pageIndex()"
-    [pageSize]="pageSize()"
-    [pageSizeOptions]="pageSizeOptions"
-    [sort]="sort()"
-    [loading]="page.isLoading()"
-    [actions]="actions"
-    [rowLabel]="rowLabel"
-    [clickableRows]="true"
-    emptyTitle="No employees found"
-    (pageChange)="onPage($event)"
-    (sortChange)="onSort($event)"
-    (action)="onAction($event)"
-    (rowClick)="openDetails($event)"
-  />
+
+  <!-- Company-wide use -->
+  <section class="stats" [attr.aria-label]="'Leave used in ' + year()">
+    @for (u of usage(); track u.code) {
+      <div class="stat">
+        <span class="stat__label">
+          <span class="stat__dot" [style.background]="u.color" aria-hidden="true"></span>
+          {{ u.name }}
+        </span>
+        <span class="stat__value">{{ u.percent }}%<small>used</small></span>
+        <span class="stat__bar" aria-hidden="true">
+          <span [style.width.%]="u.percent" [style.background]="u.color"></span>
+        </span>
+        <span class="stat__hint"
+          >{{ days(u.taken) }} of {{ days(u.entitled) }} days taken company-wide</span
+        >
+      </div>
+    }
+    <div class="stat">
+      <span class="stat__label">
+        <span class="stat__dot stat__dot--low" aria-hidden="true"></span>
+        Low balance
+      </span>
+      <span class="stat__value"
+        >{{ lowCount() }}<small>employee{{ lowCount() === 1 ? '' : 's' }}</small></span
+      >
+      <span class="stat__bar" aria-hidden="true">
+        <span class="stat__fill--low" [style.width.%]="lowPercent()"></span>
+      </span>
+      <span class="stat__hint">{{ lowDays }} or fewer annual or casual days left</span>
+    </div>
+  </section>
+
+  <!-- Search, department and views -->
+  <div class="bar no-print">
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Search name or code"
+        aria-label="Search by employee name or code"
+        [value]="search()"
+        (input)="setSearch($any($event.target).value)"
+      />
+    </label>
+    <select
+      class="pick"
+      aria-label="Department"
+      (change)="setDepartment($any($event.target).value)"
+    >
+      <option value="" [selected]="departmentId() === null">All departments</option>
+      @for (d of departmentOptions(); track d.value) {
+        <option [value]="d.value" [selected]="d.value === departmentId()">{{ d.label }}</option>
+      }
+    </select>
+    <div class="chips" role="group" aria-label="Show">
+      @for (v of views; track v.value) {
+        <button
+          type="button"
+          class="chip"
+          [class.is-on]="view() === v.value"
+          [attr.aria-pressed]="view() === v.value"
+          (click)="setView(v.value)"
+        >
+          {{ v.label }}
+        </button>
+      }
+    </div>
+    <span class="hint">Cell = days left · bar = used this year</span>
+  </div>
+
+  <section class="panel">
+    @if (balances.isLoading()) {
+      <mat-progress-bar
+        class="reloading"
+        mode="indeterminate"
+        aria-label="Loading leave balances"
+      />
+    }
+    <div class="table-wrap">
+      <table class="bal-table" aria-label="Leave balances">
+        <thead>
+          <tr>
+            <th scope="col" class="col-who">Employee</th>
+            @for (c of columns(); track c.id) {
+              <th scope="col">
+                <span class="th-type">
+                  <span class="th-type__dot" [style.background]="c.color" aria-hidden="true"></span
+                  >{{ c.label }}
+                </span>
+              </th>
+            }
+            <th scope="col" class="go"><span class="sr-only">Details</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.data.employeeId) {
+            <tr
+              class="bal-row"
+              tabindex="0"
+              [attr.aria-label]="r.data.employeeName + ', open leave balances'"
+              (click)="openDetails(r)"
+              (keydown.enter)="openDetails(r)"
+            >
+              <td>
+                <div class="who">
+                  <app-avatar [name]="r.data.employeeName" [size]="38" shape="rounded" />
+                  <div class="who__text">
+                    <span class="who__name">{{ r.data.employeeName }}</span>
+                    <span class="who__meta"
+                      ><span class="mono">{{ r.data.employeeCode }}</span> ·
+                      {{ r.data.departmentName }}</span
+                    >
+                  </div>
+                </div>
+              </td>
+              @for (cell of r.cells; track $index) {
+                <td>
+                  @if (cell) {
+                    @let b = cell.balance;
+                    <div [class]="'cell cell--' + cell.tone">
+                      <span class="sr-only">{{ cellLabel(columns()[$index], b) }}</span>
+                      <span class="cell__line" aria-hidden="true">
+                        <span class="cell__left">{{ days(b.available) }}</span>
+                        <span class="cell__of">/ {{ days(b.entitled) }}</span>
+                        @if (b.pending > 0) {
+                          <span class="pend">−{{ days(b.pending) }}</span>
+                        }
+                      </span>
+                      <span class="cell__bar" aria-hidden="true">
+                        <span [style.width.%]="cell.bar.taken" [style.background]="b.color"></span
+                        ><span
+                          class="cell__pending"
+                          [style.width.%]="cell.bar.pending"
+                          [style.background]="b.color"
+                        ></span>
+                      </span>
+                    </div>
+                  } @else {
+                    <span class="none-cell" aria-hidden="true">—</span
+                    ><span class="sr-only">No balance</span>
+                  }
+                </td>
+              }
+              <td class="go"><mat-icon aria-hidden="true">chevron_right</mat-icon></td>
+            </tr>
+          } @empty {
+            <tr>
+              <td [attr.colspan]="columns().length + 2" class="none">
+                @if (all().length) {
+                  No employees match.
+                } @else {
+                  No employees found.
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="foot">
+      <span class="foot__count"
+        >{{ rows().length }} of {{ filtered().length }} employee{{
+          filtered().length === 1 ? '' : 's'
+        }}</span
+      >
+      @if (rows().length < filtered().length) {
+        <button mat-stroked-button type="button" class="no-print" (click)="showMore()">
+          Show more
+        </button>
+      }
+      <span class="legend">
+        <span class="legend__item"
+          ><span class="pend" aria-hidden="true">−2</span> held for leave waiting for approval</span
+        >
+        <span class="legend__item"
+          ><span class="legend__low" aria-hidden="true">{{ lowDays }}</span> {{ lowDays }} days or
+          fewer left</span
+        >
+      </span>
+    </div>
+  </section>
 }

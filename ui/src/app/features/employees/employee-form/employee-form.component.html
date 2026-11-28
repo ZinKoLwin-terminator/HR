@@ -1,20 +1,55 @@
+@let summary = validationSummary();
+@let done = progress();
+
 <div class="layout">
+  <!-- Section navigation with progress -->
   <nav class="section-nav" aria-label="Form sections">
-    <p class="section-nav__title">Sections</p>
+    <div class="section-nav__head">
+      <p class="section-nav__title">Sections</p>
+      <p class="section-nav__count">{{ done.done }} of {{ done.total }} done</p>
+    </div>
+    <div
+      class="section-nav__progress"
+      role="progressbar"
+      aria-label="Sections complete"
+      [attr.aria-valuenow]="done.done"
+      aria-valuemin="0"
+      [attr.aria-valuemax]="done.total"
+    >
+      <span [style.width.%]="done.percent"></span>
+    </div>
+
     <ol>
       @for (item of navItems; track item.id) {
+        @let st = status(item);
         <li>
           <button
             type="button"
             (click)="goTo(item.id)"
-            [class.has-error]="sectionHasErrors(item)"
+            [class.is-error]="st.state === 'error'"
+            [class.is-complete]="st.state === 'complete'"
             [class.is-active]="activeId() === item.id"
             [attr.aria-current]="activeId() === item.id ? 'step' : null"
           >
-            <mat-icon aria-hidden="true">{{ item.icon }}</mat-icon>
-            <span>{{ item.title }}</span>
-            @if (sectionHasErrors(item)) {
-              <mat-icon class="nav-error" aria-label="Contains errors">error</mat-icon>
+            <span class="nav-icon" aria-hidden="true"
+              ><mat-icon>{{ item.icon }}</mat-icon></span
+            >
+            <span class="nav-text">
+              <span class="nav-text__title">{{ item.title }}</span>
+              <span class="nav-text__status">{{ st.label }}</span>
+            </span>
+            @switch (st.state) {
+              @case ('error') {
+                <span class="nav-badge nav-badge--error" aria-hidden="true">{{ st.errors }}</span>
+              }
+              @case ('complete') {
+                <span class="nav-badge nav-badge--done" aria-hidden="true"
+                  ><mat-icon>check</mat-icon></span
+                >
+              }
+              @default {
+                <span class="nav-badge nav-badge--todo" aria-hidden="true"></span>
+              }
             }
           </button>
         </li>
@@ -23,16 +58,37 @@
   </nav>
 
   <form class="emp-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (summary) {
+      <div class="form-banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <div>
+          <p class="form-banner__title">
+            {{ plural(summary.fields, 'field') }} {{ summary.fields === 1 ? 'needs' : 'need' }}
+            your attention
+          </p>
+          <p class="form-banner__text">
+            Check the
+            {{ summary.sections === 1 ? 'section' : plural(summary.sections, 'section') }} marked in
+            red, then select {{ isEdit() ? 'Save changes' : 'Create employee' }} again.
+          </p>
+        </div>
+      </div>
+    }
     @if (formError()) {
       <div class="form-banner" role="alert">
         <mat-icon aria-hidden="true">error</mat-icon>
-        <span>{{ formError() }}</span>
+        <div>
+          <p class="form-banner__title">The employee could not be saved</p>
+          <p class="form-banner__text">{{ formError() }}</p>
+        </div>
       </div>
     }
 
     @for (section of sections; track section.id) {
+      @let st = status(navItems[$index]);
       <section
         class="card form-section"
+        [class.form-section--error]="st.state === 'error'"
         [id]="'sec-' + section.id"
         tabindex="-1"
         [attr.aria-labelledby]="'h-' + section.id"
@@ -41,10 +97,17 @@
           <span class="section-icon" aria-hidden="true"
             ><mat-icon>{{ section.icon }}</mat-icon></span
           >
-          <div>
+          <div class="section-head__text">
             <h2 [id]="'h-' + section.id">{{ section.title }}</h2>
             <p>{{ section.description }}</p>
           </div>
+          @if (st.state === 'error') {
+            <span class="section-pill section-pill--error">{{ st.label }}</span>
+          } @else if (st.state === 'complete') {
+            <span class="section-pill section-pill--done"
+              ><mat-icon aria-hidden="true">check</mat-icon>Complete</span
+            >
+          }
         </header>
         <div class="form-grid form-grid--two">
           @for (field of section.fields; track field.key) {
@@ -53,6 +116,7 @@
               [field]="field"
               [control]="control(field)"
               [options]="optionsFor(field)"
+              [labelAbove]="true"
             />
           }
         </div>
@@ -63,40 +127,70 @@
     <section class="card form-section" id="sec-photo" tabindex="-1" aria-labelledby="h-photo">
       <header class="section-head">
         <span class="section-icon" aria-hidden="true"><mat-icon>photo_camera</mat-icon></span>
-        <div>
+        <div class="section-head__text">
           <h2 id="h-photo">Profile photo</h2>
           <p>Optional. PNG or JPG up to 1 MB. Without a photo, initials are shown.</p>
         </div>
       </header>
+      <input
+        #photoInput
+        type="file"
+        accept="image/png,image/jpeg"
+        hidden
+        (change)="onPhoto($event)"
+      />
       <div class="photo">
-        <app-avatar
-          [name]="
-            (form.controls['firstName'].value ?? '') + ' ' + (form.controls['lastName'].value ?? '')
-          "
-          [photoUrl]="photoUrl()"
-          [size]="96"
-        />
-        <div class="photo__actions">
-          <input
-            #photoInput
-            type="file"
-            accept="image/png,image/jpeg"
-            hidden
-            (change)="onPhoto($event)"
-          />
-          <button mat-stroked-button type="button" (click)="photoInput.click()">
-            <mat-icon>upload</mat-icon>{{ photoUrl() ? 'Change photo' : 'Upload photo' }}
+        @if (photoUrl()) {
+          <div class="photo__preview">
+            <app-avatar
+              [name]="
+                (form.controls['firstName'].value ?? '') +
+                ' ' +
+                (form.controls['lastName'].value ?? '')
+              "
+              [photoUrl]="photoUrl()"
+              [size]="96"
+            />
+            <div class="photo__actions">
+              <button mat-stroked-button type="button" (click)="photoInput.click()">
+                <mat-icon>sync</mat-icon>Change
+              </button>
+              <button mat-button type="button" (click)="removePhoto()">
+                <mat-icon>delete</mat-icon>Remove
+              </button>
+            </div>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="photo__circle"
+            aria-label="Choose a profile photo"
+            (click)="photoInput.click()"
+          >
+            <mat-icon>add</mat-icon>
           </button>
-          @if (photoUrl()) {
-            <button mat-button type="button" (click)="removePhoto()">
-              <mat-icon>delete</mat-icon>Remove
-            </button>
-          }
-          @if (photoError()) {
-            <p class="photo__error" role="alert">{{ photoError() }}</p>
-          }
-        </div>
+        }
+        <button
+          type="button"
+          class="photo__drop"
+          [class.is-dragging]="photoDragging()"
+          (click)="photoInput.click()"
+          (dragover)="onPhotoDragOver($event)"
+          (dragleave)="photoDragging.set(false)"
+          (drop)="onPhotoDrop($event)"
+        >
+          <span class="photo__drop-icon" aria-hidden="true"><mat-icon>upload</mat-icon></span>
+          <span class="photo__drop-text">
+            <span class="photo__drop-title">{{
+              photoUrl() ? 'Upload a different photo' : 'Upload a photo'
+            }}</span>
+            <span class="photo__drop-hint">PNG or JPG, square works best, up to 1 MB</span>
+          </span>
+        </button>
       </div>
+      @if (photoError()) {
+        <p class="photo__error" role="alert">{{ photoError() }}</p>
+      }
     </section>
 
     <!-- Documents -->
@@ -108,10 +202,10 @@
     >
       <header class="section-head">
         <span class="section-icon" aria-hidden="true"><mat-icon>folder_shared</mat-icon></span>
-        <div>
+        <div class="section-head__text">
           <h2 id="h-documents">Documents</h2>
           <p>
-            Attach documents to be saved with the record.
+            Attach files to keep with the record. PDF, Word, PNG or JPG, up to 5 MB each.
             @if (isEdit()) {
               Existing documents are managed on the employee's profile.
             }
@@ -125,14 +219,17 @@
           [field]="documentTypeField"
           [control]="documentControl(documentTypeField)"
           [options]="documentTypeOptions"
+          [labelAbove]="true"
         />
         <app-form-field
           [field]="documentTitleField"
           [control]="documentControl(documentTitleField)"
+          [labelAbove]="true"
         />
         <app-form-field
           [field]="documentFileField"
           [control]="documentControl(documentFileField)"
+          [labelAbove]="true"
         />
         <button mat-stroked-button type="button" class="doc-add" (click)="addDocument()">
           <mat-icon>add</mat-icon>Add document
@@ -143,7 +240,9 @@
         <ul class="doc-list" aria-label="Documents to attach">
           @for (doc of pendingDocuments(); track doc.key) {
             <li>
-              <mat-icon aria-hidden="true">description</mat-icon>
+              <span class="doc-list__icon" aria-hidden="true"
+                ><mat-icon>description</mat-icon></span
+              >
               <span class="doc-list__text">
                 <span class="doc-list__title">{{ doc.title }}</span>
                 <span class="muted">{{ doc.type }} · {{ doc.fileName }}</span>
@@ -162,18 +261,79 @@
       }
     </section>
 
-    <div class="action-bar">
-      <button mat-button type="button" (click)="cancelled.emit()" [disabled]="saving()">
-        Cancel
-      </button>
-      <button mat-flat-button type="submit" [disabled]="saving()">
-        @if (saving()) {
-          <mat-spinner diameter="18" aria-hidden="true" />
-          <span>Saving…</span>
-        } @else {
-          {{ isEdit() ? 'Save changes' : 'Create employee' }}
+    <!-- User account (adding only, HR Administrators only) -->
+    @if (canCreateAccount) {
+      @let accountStatus = status(navItems[navItems.length - 1]);
+      <section
+        class="card form-section"
+        [class.form-section--error]="accountStatus.state === 'error'"
+        id="sec-account"
+        tabindex="-1"
+        aria-labelledby="h-account"
+      >
+        <header class="section-head">
+          <span class="section-icon" aria-hidden="true"><mat-icon>manage_accounts</mat-icon></span>
+          <div class="section-head__text">
+            <h2 id="h-account">User account</h2>
+            <p>
+              Optional. Lets the employee sign in. The account uses the work email above and is
+              created right after the employee is saved. It is switched off automatically when the
+              employee resigns or is terminated.
+            </p>
+          </div>
+          @if (accountStatus.state === 'error') {
+            <span class="section-pill section-pill--error">{{ accountStatus.label }}</span>
+          }
+        </header>
+
+        <mat-slide-toggle
+          [checked]="createAccount()"
+          [disabled]="!!rolesError()"
+          (change)="toggleAccount($event.checked)"
+        >
+          Create a user account for this employee
+        </mat-slide-toggle>
+
+        @if (rolesError()) {
+          <p class="photo__error" role="alert">{{ rolesError() }}</p>
+        } @else if (createAccount()) {
+          <div class="form-grid form-grid--two account-fields" [formGroup]="accountForm">
+            @for (field of accountFields; track field.key) {
+              <app-form-field
+                [field]="field"
+                [control]="accountControl(field)"
+                [options]="roleOptions()"
+                [labelAbove]="true"
+              />
+            }
+          </div>
         }
-      </button>
+      </section>
+    }
+
+    <!-- Sticky action bar -->
+    <div class="action-bar">
+      <p class="action-bar__status" [class.action-bar__status--error]="summary" aria-live="polite">
+        @if (summary) {
+          <mat-icon aria-hidden="true">error</mat-icon>
+          {{ plural(summary.fields, 'field') }} to fix before saving
+        } @else {
+          {{ done.done }} of {{ done.total }} sections complete
+        }
+      </p>
+      <div class="action-bar__buttons">
+        <button mat-stroked-button type="button" (click)="cancelled.emit()" [disabled]="saving()">
+          Cancel
+        </button>
+        <button mat-flat-button type="submit" [disabled]="saving()">
+          @if (saving()) {
+            <mat-spinner diameter="18" aria-hidden="true" />
+          } @else {
+            <mat-icon>check</mat-icon>
+          }
+          <span>{{ saving() ? 'Saving…' : isEdit() ? 'Save changes' : 'Create employee' }}</span>
+        </button>
+      </div>
     </div>
   </form>
 </div>

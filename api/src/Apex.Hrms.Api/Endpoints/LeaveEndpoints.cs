@@ -23,6 +23,15 @@ internal static class LeaveEndpoints
         app.MapCrud<LeavePolicyDto, LeavePolicyCreateRequest, LeavePolicyUpdateRequest, LeavePolicyFilter>("/api/leave-policies", Tag, Module)
             .MapStatusCommands<LeavePolicyDto>(Module);
 
+        // Head counts by grade and employment type are for the people who manage policies (leave:Edit), and only
+        // count the employees the caller may see.
+        app.MapGet(
+            "/api/leave-policies/usage",
+            async (ILeavePolicyUsageHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+
         MapApplications(app);
         MapBalancesAndCalendar(app);
         return app;

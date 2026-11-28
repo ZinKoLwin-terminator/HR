@@ -43,6 +43,7 @@ abstract final class LeaveDayPortionMapper {
         'fullday': LeaveDayPortion.fullDay,
         'firsthalf': LeaveDayPortion.firstHalf,
         'secondhalf': LeaveDayPortion.secondHalf,
+        'halfday': LeaveDayPortion.halfDay,
       };
 
   static const Map<LeaveDayPortion, String> _toWireName =
@@ -50,6 +51,7 @@ abstract final class LeaveDayPortionMapper {
         LeaveDayPortion.fullDay: 'FullDay',
         LeaveDayPortion.firstHalf: 'FirstHalf',
         LeaveDayPortion.secondHalf: 'SecondHalf',
+        LeaveDayPortion.halfDay: 'HalfDay',
       };
 
   /// Defaults to [LeaveDayPortion.fullDay], which is the common case and a
@@ -84,5 +86,6 @@ extension LeaveDayPortionLabel on LeaveDayPortion {
     LeaveDayPortion.fullDay => 'Full day',
     LeaveDayPortion.firstHalf => 'First half',
     LeaveDayPortion.secondHalf => 'Second half',
+    LeaveDayPortion.halfDay => 'Half day',
   };
 }

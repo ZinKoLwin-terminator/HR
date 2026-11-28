@@ -1,188 +1,452 @@
-import { Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { ActivatedRoute, Router } from '@angular/router';
+import { catchError, filter, of } from 'rxjs';
+import { AttendanceAdjustment, Shift } from '../../../core/models/attendance.models';
+import { AuthService } from '../../../core/services/auth.service';
+import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import { CurrentUserService } from '../../../core/services/current-user.service';
 import {
-  APPROVAL_STATUSES,
-  AttendanceAdjustment,
-  AttendanceStatus,
-} from '../../../core/models/attendance.models';
-import { AuthService, SERVER_SESSION } from '../../../core/services/auth.service';
-import { AttendanceAdjustmentDataService } from '../../../core/services/data/attendance-data.services';
-import { CrudPageComponent } from '../../../shared/components/crud/crud-page.component';
-import { CrudPageConfig } from '../../../shared/components/crud/crud.models';
-import { todayIso } from '../../../shared/utilities/date.util';
+  AttendanceAdjustmentDataService,
+  ShiftDataService,
+} from '../../../core/services/data/attendance-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
+import {
+  UiNotificationService,
+  errorMessage,
+} from '../../../core/services/ui-notification.service';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import { downloadCsv, toCsv } from '../../../shared/utilities/csv';
+import { parseIsoDate, todayIso } from '../../../shared/utilities/date.util';
+import { safeValue } from '../../../shared/utilities/resource-value';
 import {
   OrganizationLookupService,
-  employeeLabel,
   employeeOptions,
 } from '../../organization/organization-lookups';
-import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  AdjustmentDetailsData,
+  AdjustmentDetailsDialogComponent,
+  AdjustmentDetailsResult,
+} from './adjustment-details-dialog.component';
+import {
+  AdjustmentFormData,
+  AdjustmentFormDialogComponent,
+} from './adjustment-form-dialog.component';
+import {
+  AdjustmentChange,
+  AdjustmentEffect,
+  adjustmentChanges,
+  adjustmentEffects,
+  adjustmentRef,
+} from './adjustment-utils';
 
-const FORCEABLE: AttendanceStatus[] = ['Present', 'Late', 'Half Day', 'Absent'];
+type Tab = 'Pending' | 'Approved' | 'Rejected' | 'All';
 
+/** Rows shown at first, and added by "Show more". */
+const PAGE_SIZE = 25;
+/** How long an approval can be undone before it is sent. */
+const UNDO_MS = 6000;
+
+interface Row {
+  request: AttendanceAdjustment;
+  ref: string;
+  name: string;
+  code: string;
+  date: Date;
+  changes: AdjustmentChange[];
+  effects: AdjustmentEffect[];
+  decidable: boolean;
+}
+
+/**
+ * Attendance adjustment requests: Pending first with inline approve / reject, recorded against
+ * requested times with the effect of each request, an Undo window after approving, details with a
+ * comparison table and history, and a request dialog that shows the recorded day and the effect.
+ */
 @Component({
   selector: 'app-adjustments-page',
-  imports: [CrudPageComponent, MatProgressBarModule],
-  template: `
-    @if (config(); as cfg) {
-      <app-crud-page [config]="cfg" />
-    } @else {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading adjustments" />
-    }
-  `,
+  imports: [
+    DatePipe,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    AvatarComponent,
+    EmptyStateComponent,
+    PageHeaderComponent,
+    StatusBadgeComponent,
+  ],
+  templateUrl: './adjustments-page.component.html',
+  styleUrls: [
+    '../approvals/approval-page.scss',
+    './adjustment-effects.scss',
+    './adjustments-page.component.scss',
+  ],
 })
 export class AdjustmentsPageComponent {
   private readonly adjustments = inject(AttendanceAdjustmentDataService);
   private readonly lookupService = inject(OrganizationLookupService);
-  private readonly apiMode = inject(SERVER_SESSION);
+  private readonly shiftsApi = inject(ShiftDataService);
+  private readonly permissions = inject(PermissionService);
   private readonly auth = inject(AuthService);
-  /** The employees the role may see (everyone, or only the user's own); never fails. */
-  private readonly employees = rxResource({ stream: () => this.lookupService.employeeRefs() });
+  private readonly user = inject(CurrentUserService);
+  private readonly dialog = inject(MatDialog);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(UiNotificationService);
+  private readonly printer = inject(PrintService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
-  protected readonly config = computed<CrudPageConfig<AttendanceAdjustment> | null>(() => {
-    const people = safeValue(this.employees);
-    if (!people) {
-      return null;
-    }
-    const names = new Map(people.map((e) => [e.id, employeeLabel(e)]));
-    const pending = (a: AttendanceAdjustment) => a.status === 'Pending';
-    // Nobody decides their own adjustment (the server refuses it too).
-    const own = this.auth.session()?.employeeId ?? null;
-    const decidable = (a: AttendanceAdjustment) =>
-      pending(a) && (own == null || a.employeeId !== own);
-    const code = (a: AttendanceAdjustment) => `ADJ-${String(a.id).padStart(4, '0')}`;
-    const range = (a: string | null, b: string | null) => `${a ?? '—'} – ${b ?? '—'}`;
-    const statusOptions = APPROVAL_STATUSES.map((s) => ({ value: s, label: s }));
+  // UX only; the server enforces.
+  protected readonly canCreate = computed(() => this.permissions.can('attendance:Create'));
+  protected readonly canApprove = computed(() => this.permissions.can('attendance:Approve'));
+  protected readonly canDelete = computed(() => this.permissions.can('attendance:Delete'));
 
+  protected readonly tabs: Tab[] = ['Pending', 'Approved', 'Rejected', 'All'];
+  protected readonly tab = signal<Tab>('Pending');
+  protected readonly search = signal('');
+  protected readonly limit = signal(PAGE_SIZE);
+
+  protected readonly requests = rxResource({ stream: () => this.adjustments.getAll() });
+  /** The people the role may see; never fails (falls back to an empty list). */
+  private readonly people = rxResource({ stream: () => this.lookupService.people() });
+  /** Shift rules, for telling whether a correction removes a late mark; optional. */
+  private readonly shifts = rxResource({
+    stream: () => this.shiftsApi.getAll().pipe(catchError(() => of([] as Shift[]))),
+  });
+
+  /** Approvals shown as done while their Undo window is open; sent when it closes. */
+  private readonly held = signal<ReadonlySet<number>>(new Set());
+
+  private readonly names = computed(
+    () => new Map((safeValue(this.people)?.employees ?? []).map((e) => [e.id, e])),
+  );
+
+  /** Each employee's shift (from the full employee records, when the role can read them). */
+  private readonly shiftOf = computed(() => {
+    const shifts = new Map((safeValue(this.shifts) ?? []).map((s) => [s.id, s]));
+    return new Map(
+      (safeValue(this.people)?.employeeRecords ?? []).map((e) => [
+        e.id,
+        e.shiftId == null ? null : (shifts.get(e.shiftId) ?? null),
+      ]),
+    );
+  });
+
+  constructor() {
+    this.openRequestedForm();
+  }
+
+  /**
+   * `?employeeId=&date=` (from "Request an adjustment" on an attendance record): opens the request
+   * form for that employee and day once the people lookup has loaded, then drops the parameters.
+   */
+  private openRequestedForm(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const employeeId = Number(params.get('employeeId'));
+    const date = params.get('date') ?? '';
+    if (!params.has('employeeId') && !params.has('date')) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { employeeId: null, date: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    if (!(employeeId > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !this.canCreate()) return;
+    let opened = false;
+    const ready = effect(() => {
+      if (opened || this.people.isLoading()) return;
+      opened = true;
+      untracked(() => this.openForm({ employeeId, date }));
+      ready.destroy();
+    });
+  }
+
+  private effectsOf(a: AttendanceAdjustment): AdjustmentEffect[] {
+    return adjustmentEffects(a, this.shiftOf().get(a.employeeId) ?? null);
+  }
+
+  /** Every request, held approvals applied, newest first. */
+  protected readonly all = computed(() => {
+    const held = this.held();
+    const me = this.user.current().displayName;
+    return [...(safeValue(this.requests) ?? [])]
+      .map((a) =>
+        held.has(a.id)
+          ? { ...a, status: 'Approved' as const, decidedBy: me, decidedOn: todayIso() }
+          : a,
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  });
+
+  protected readonly counts = computed(() => {
+    const all = this.all();
+    const count = (status: string) => all.filter((a) => a.status === status).length;
     return {
-      title: 'Attendance adjustments',
-      description:
-        'Correct missed or wrong check-in / check-out times. Approval updates the attendance record.',
-      entityLabel: 'Adjustment request',
-      service: this.adjustments,
-      hasStatus: false,
-      searchLabel: 'Search by reason',
-      defaultSort: { active: 'date', direction: 'desc' },
-      nameOf: code,
-      // The API has no update for these: a pending request is deleted and made again.
-      canEdit: (r) => !this.apiMode && pending(r),
-      canDelete: pending,
-      filters: [
-        { key: 'employeeId', label: 'Employee', options: employeeOptions(people) },
-        { key: 'status', label: 'Status', options: statusOptions },
-      ],
-      extraActions: [
-        {
-          id: 'approve',
-          permission: 'Approve',
-          label: 'Approve and apply',
-          icon: 'check_circle',
-          visible: decidable,
-          confirm: {
-            title: 'Approve adjustment?',
-            message: (a) =>
-              `Apply the requested times to ${names.get(a.employeeId)}'s record for ${a.date}?`,
-            confirmText: 'Approve',
-          },
-          run: (a) => this.adjustments.decide(a.id, 'Approved', ''),
-          successMessage: (a) => `${code(a)} approved and applied to the attendance record.`,
-        },
-        {
-          id: 'reject',
-          permission: 'Approve',
-          label: 'Reject',
-          icon: 'cancel',
-          destructive: true,
-          visible: decidable,
-          prompt: {
-            title: 'Reject adjustment?',
-            message: (a) =>
-              `Reject the request for ${names.get(a.employeeId)} on ${a.date}? The record stays unchanged.`,
-            label: 'Reason for rejection',
-            required: true,
-            confirmText: 'Reject',
-          },
-          run: (a, remarks) => this.adjustments.decide(a.id, 'Rejected', remarks),
-          successMessage: (a) => `${code(a)} rejected.`,
-        },
-      ],
-      columns: [
-        { key: 'date', header: 'Date', type: 'date', sortable: true, nowrap: true },
-        {
-          key: 'employeeId',
-          header: 'Employee',
-          value: (a) => names.get(a.employeeId) ?? `#${a.employeeId}`,
-        },
-        {
-          key: 'currentCheckIn',
-          header: 'Recorded',
-          nowrap: true,
-          hideBelow: 'sm',
-          value: (a) => range(a.currentCheckIn, a.currentCheckOut),
-        },
-        {
-          key: 'requestedCheckIn',
-          header: 'Requested',
-          nowrap: true,
-          hideBelow: 'sm',
-          value: (a) =>
-            `${a.requestedCheckIn ?? a.currentCheckIn ?? '—'} – ${a.requestedCheckOut ?? a.currentCheckOut ?? '—'}${a.requestedStatus ? ` · ${a.requestedStatus}` : ''}`,
-        },
-        { key: 'reason', header: 'Reason', hideBelow: 'lg' },
-        { key: 'status', header: 'Status', type: 'status', sortable: true },
-      ],
-      newItem: () => ({ date: todayIso() }),
-      fixedValues: {
-        recordId: null,
-        currentCheckIn: null,
-        currentCheckOut: null,
-        status: 'Pending',
-        requestedOn: '',
-        decidedBy: null,
-        decidedOn: null,
-        remarks: '',
-      },
-      fields: [
-        {
-          key: 'employeeId',
-          label: 'Employee',
-          type: 'select',
-          required: true,
-          fullWidth: true,
-          options: () => employeeOptions(people),
-        },
-        {
-          key: 'date',
-          label: 'Date to correct',
-          type: 'date',
-          required: true,
-          notInFuture: true,
-          hint: 'Must have an attendance record',
-        },
-        {
-          key: 'requestedStatus',
-          label: 'Set status (optional)',
-          type: 'select',
-          nullable: true,
-          options: () => FORCEABLE.map((s) => ({ value: s, label: s })),
-        },
-        {
-          key: 'requestedCheckIn',
-          label: 'Correct check-in',
-          type: 'time',
-          hint: 'Leave empty to keep the recorded time',
-        },
-        {
-          key: 'requestedCheckOut',
-          label: 'Correct check-out',
-          type: 'time',
-          hint: 'Leave empty to keep the recorded time',
-        },
-        { key: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 250 },
-        { key: 'status', label: 'Status', type: 'text', detailsOnly: true },
-        { key: 'decidedBy', label: 'Decided by', type: 'text', detailsOnly: true },
-        { key: 'remarks', label: 'Approver remarks', type: 'text', detailsOnly: true },
-      ],
+      Pending: count('Pending'),
+      Approved: count('Approved'),
+      Rejected: count('Rejected'),
+      All: all.length,
+    } satisfies Record<Tab, number>;
+  });
+
+  protected readonly stats = computed(() => {
+    const all = this.all();
+    const month = todayIso().slice(0, 7);
+    const pending = all.filter((a) => a.status === 'Pending');
+    const effects = pending.map((a) => this.effectsOf(a));
+    const having = (...kinds: string[]) =>
+      effects.filter((list) => list.some((e) => kinds.includes(e.kind))).length;
+    return {
+      pending: pending.length,
+      missing: having('missing-in', 'missing-out'),
+      lateRemoved: having('late-removed'),
+      decided: all.filter((a) => a.status !== 'Pending' && (a.decidedOn ?? '').startsWith(month))
+        .length,
     };
   });
+
+  protected readonly filtered = computed<Row[]>(() => {
+    const tab = this.tab();
+    const term = this.search().trim().toLowerCase();
+    const names = this.names();
+    const own = this.auth.session()?.employeeId ?? null;
+    const held = this.held();
+    const canApprove = this.canApprove();
+    return this.all()
+      .filter((a) => tab === 'All' || a.status === tab)
+      .map((a) => {
+        const person = names.get(a.employeeId);
+        return {
+          request: a,
+          ref: adjustmentRef(a),
+          name: person?.displayName ?? `Employee #${a.employeeId}`,
+          code: person?.employeeCode ?? '',
+          date: parseIsoDate(a.date),
+          changes: adjustmentChanges(a),
+          effects: this.effectsOf(a),
+          // Nobody decides their own request (the server refuses it too).
+          decidable:
+            canApprove && a.status === 'Pending' && !held.has(a.id) && a.employeeId !== own,
+        };
+      })
+      .filter(
+        (row) =>
+          !term ||
+          row.name.toLowerCase().includes(term) ||
+          row.code.toLowerCase().includes(term) ||
+          row.ref.toLowerCase().includes(term) ||
+          row.request.reason.toLowerCase().includes(term),
+      );
+  });
+
+  protected readonly visible = computed(() => this.filtered().slice(0, this.limit()));
+
+  protected readonly loadError = computed(() =>
+    this.requests.error() ? errorMessage(this.requests.error()) : '',
+  );
+
+  // ---- Template helpers ---------------------------------------------------------
+
+  protected setTab(tab: Tab): void {
+    this.tab.set(tab);
+    this.limit.set(PAGE_SIZE);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.limit.set(PAGE_SIZE);
+  }
+
+  protected showMore(): void {
+    this.limit.update((n) => n + PAGE_SIZE);
+  }
+
+  // ---- Actions ------------------------------------------------------------------
+
+  protected openDetails(row: Row, rejecting = false): void {
+    const a = row.request;
+    const data: AdjustmentDetailsData = {
+      request: a,
+      name: row.name,
+      code: row.code,
+      changes: row.changes,
+      effects: row.effects,
+      canDecide: row.decidable,
+      canDelete: this.canDelete() && a.status === 'Pending' && !this.held().has(a.id),
+      rejecting,
+    };
+    this.dialog
+      .open<AdjustmentDetailsDialogComponent, AdjustmentDetailsData, AdjustmentDetailsResult>(
+        AdjustmentDetailsDialogComponent,
+        {
+          data,
+          width: '480px',
+          maxWidth: '96vw',
+          autoFocus: rejecting ? 'first-tabbable' : 'dialog',
+        },
+      )
+      .afterClosed()
+      .pipe(filter((result): result is AdjustmentDetailsResult => !!result))
+      .subscribe((result) => {
+        if (result.action === 'approve') this.approve(row, result.remarks);
+        if (result.action === 'reject') this.reject(row, result.remarks);
+        if (result.action === 'delete') this.remove(row);
+      });
+  }
+
+  /** Shows the approval at once and sends it (which applies it) when the Undo window closes. */
+  protected approve(row: Row, remarks = ''): void {
+    const id = row.request.id;
+    this.held.update((s) => new Set(s).add(id));
+    this.toast
+      .successWithAction(`${row.ref} for ${row.name} approved and applied.`, 'Undo', UNDO_MS)
+      .subscribe((undone) => {
+        if (undone) {
+          this.release(id);
+          this.toast.info(`Approval of ${row.ref} undone. It is pending again.`);
+          return;
+        }
+        this.adjustments.decide(id, 'Approved', remarks).subscribe({
+          next: (saved) => {
+            this.replace(saved);
+            this.release(id);
+          },
+          error: (error: unknown) => {
+            this.release(id);
+            this.toast.error(error);
+            this.requests.reload();
+          },
+        });
+      });
+  }
+
+  private reject(row: Row, remarks: string): void {
+    this.adjustments.decide(row.request.id, 'Rejected', remarks).subscribe({
+      next: (saved) => {
+        this.replace(saved);
+        this.toast.success(`${row.ref} for ${row.name} rejected. The record stays unchanged.`);
+      },
+      error: (error: unknown) => this.toast.error(error),
+    });
+  }
+
+  private remove(row: Row): void {
+    const a = row.request;
+    this.confirm
+      .confirmDelete('Adjustment request', `${row.ref} · ${row.name} · ${a.date}`)
+      .pipe(filter(Boolean))
+      .subscribe(() =>
+        this.adjustments.delete(a.id).subscribe({
+          next: () => {
+            if (this.requests.hasValue()) {
+              this.requests.value.update((list) => list.filter((x) => x.id !== a.id));
+            }
+            this.toast.success(`${row.ref} deleted.`);
+          },
+          error: (error: unknown) => this.toast.error(error),
+        }),
+      );
+  }
+
+  protected openForm(initial?: AdjustmentFormData['initial']): void {
+    const data: AdjustmentFormData = {
+      initial,
+      employees: employeeOptions(safeValue(this.people)?.employees ?? []),
+      shiftOf: (employeeId) => this.shiftOf().get(employeeId) ?? null,
+      hasPending: (employeeId, date) =>
+        this.all().some(
+          (a) => a.status === 'Pending' && a.employeeId === employeeId && a.date === date,
+        ),
+    };
+    this.dialog
+      .open<AdjustmentFormDialogComponent, AdjustmentFormData, AttendanceAdjustment>(
+        AdjustmentFormDialogComponent,
+        { data, width: '560px', maxWidth: '96vw', disableClose: true, autoFocus: 'first-tabbable' },
+      )
+      .afterClosed()
+      .pipe(filter((saved): saved is AttendanceAdjustment => !!saved))
+      .subscribe((saved) => {
+        if (this.requests.hasValue()) {
+          this.requests.value.update((list) => [saved, ...list]);
+        } else {
+          this.requests.reload();
+        }
+        this.setTab('Pending');
+        this.toast.success(`${adjustmentRef(saved)} submitted for approval.`);
+      });
+  }
+
+  protected print(): void {
+    this.printer.print();
+  }
+
+  /** Saves the rows of the current tab and search as CSV. */
+  protected exportCsv(): void {
+    const rows = this.filtered();
+    if (!rows.length) {
+      this.toast.info('There is nothing to export.');
+      return;
+    }
+    const csv = toCsv(
+      [
+        'Request',
+        'Employee code',
+        'Employee',
+        'Date',
+        'Recorded check-in',
+        'Recorded check-out',
+        'Requested check-in',
+        'Requested check-out',
+        'Requested status',
+        'Reason',
+        'Status',
+        'Requested on',
+        'Decided by',
+        'Decided on',
+        'Remarks',
+      ],
+      rows.map(({ request: a, ref, name, code }) => [
+        ref,
+        code,
+        name,
+        a.date,
+        a.currentCheckIn ?? '',
+        a.currentCheckOut ?? '',
+        a.requestedCheckIn ?? '',
+        a.requestedCheckOut ?? '',
+        a.requestedStatus ?? '',
+        a.reason,
+        a.status,
+        a.requestedOn,
+        a.decidedBy ?? '',
+        a.decidedOn ?? '',
+        a.remarks,
+      ]),
+    );
+    downloadCsv(`adjustments-${this.tab().toLowerCase()}-${todayIso()}.csv`, csv);
+    this.toast.success(`Exported ${rows.length} request${rows.length === 1 ? '' : 's'}.`);
+  }
+
+  private replace(saved: AttendanceAdjustment): void {
+    if (this.requests.hasValue()) {
+      this.requests.value.update((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+    }
+  }
+
+  private release(id: number): void {
+    this.held.update((s) => {
+      const next = new Set(s);
+      next.delete(id);
+      return next;
+    });
+  }
 }

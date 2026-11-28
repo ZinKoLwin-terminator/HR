@@ -42,6 +42,7 @@ internal static class LeaveServiceCollectionExtensions
     {
         services.AddResource<LeavePolicy, LeavePolicyDetails, LeavePolicyDto, LeavePolicyFilter, LeavePolicyMapping, LeavePolicyQuerySpecification>();
         services.AddScoped<LeavePolicyRules>();
+        services.AddScoped<ILeavePolicyUsageHandler, LeavePolicyUsageHandler>();
         services.AddScoped<ISaveRules<LeavePolicy, LeavePolicyDetails>>(provider => provider.GetRequiredService<LeavePolicyRules>());
         services.AddScoped<ICreateHandler<LeavePolicyCreateRequest, LeavePolicyDto>, LeavePolicyCreateHandler>();
         services.AddUpdate<LeavePolicy, LeavePolicyDetails, LeavePolicyUpdateRequest, LeavePolicyDto, LeavePolicyRules>();

@@ -44,8 +44,11 @@ async function render() {
   return { fixture, getForEmployee, query };
 }
 
-const annualRow = (el: HTMLElement) =>
-  [...el.querySelectorAll('tr')].find((r) => r.textContent?.includes('Annual Leave'))!;
+/** The balance card of a leave type, its text with whitespace collapsed. */
+const annualCard = (el: HTMLElement) =>
+  [...el.querySelectorAll('.bal')]
+    .find((c) => c.textContent?.includes('Annual Leave'))!
+    .textContent!.replace(/\s+/g, ' ');
 
 describe('ProfileLeaveTabComponent', () => {
   it("shows this year's balances first", async () => {
@@ -54,7 +57,7 @@ describe('ProfileLeaveTabComponent', () => {
 
     expect(getForEmployee).toHaveBeenCalledWith(6, THIS_YEAR);
     expect(el.querySelector('#lv-balance')?.textContent).toContain(String(THIS_YEAR));
-    expect(annualRow(el).textContent).toMatch(/15\s*0\s*0\s*15/);
+    expect(annualCard(el)).toMatch(/15 available ?of 15 days ?Taken 0 Pending 0/);
   });
 
   it('switches to next year, where leave that starts next year is counted', async () => {
@@ -72,7 +75,7 @@ describe('ProfileLeaveTabComponent', () => {
 
     expect(getForEmployee).toHaveBeenLastCalledWith(6, NEXT_YEAR);
     expect(el.querySelector('#lv-balance')?.textContent).toContain(String(NEXT_YEAR));
-    expect(annualRow(el).textContent).toMatch(/15\s*5\s*0\s*10/);
+    expect(annualCard(el)).toMatch(/10 available ?of 15 days ?Taken 5 Pending 0/);
     // Changing the year reloads the balances only, not the leave history.
     expect(query).toHaveBeenCalledTimes(1);
   });

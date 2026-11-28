@@ -8,7 +8,11 @@ namespace Apex.Hrms.Application.Employees;
 // emergency contact; EmployeePersonalDto (endpoint /personal) carries exactly those; BankAccountDto (endpoint
 // /bank-account) carries the account number in full, every other response only a masked value.
 
-/// <summary>One row of the employee list. Mirrors the list item of employee.models.ts; names of the organization records are resolved by the client from their own endpoints.</summary>
+/// <summary>
+/// One row of the employee list. Mirrors the list item of employee.models.ts; names of the organization records are resolved
+/// by the client from their own endpoints. <see cref="ShiftSince"/> is the start of the current shift (the latest applied row
+/// of the shift timeline); <see cref="NextShiftId"/> and <see cref="NextShiftFrom"/> describe a scheduled move (null when none).
+/// </summary>
 public sealed record EmployeeListItemDto(
     int Id,
     string EmployeeCode,
@@ -26,6 +30,9 @@ public sealed record EmployeeListItemDto(
     string EmploymentStatus,
     DateOnly JoiningDate,
     int? ShiftId,
+    DateOnly? ShiftSince,
+    int? NextShiftId,
+    DateOnly? NextShiftFrom,
     byte[] RowVersion) : IIdentified;
 
 /// <summary>One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>.</summary>
@@ -247,6 +254,7 @@ public sealed record BankAccountUpdateRequest(
     public BankDetails ToDetails() => new BankDetails(BankName, BranchName, AccountName, AccountNumber).Normalized();
 }
 
+/// <param name="WithoutShift">True: only employees without a current shift. False or null: no filter.</param>
 public sealed record EmployeeFilter(
     int? DepartmentId = null,
     int? BranchId = null,
@@ -254,7 +262,9 @@ public sealed record EmployeeFilter(
     string? EmploymentStatus = null,
     string? EmploymentType = null,
     DateOnly? JoiningFrom = null,
-    DateOnly? JoiningTo = null);
+    DateOnly? JoiningTo = null,
+    int? CompanyId = null,
+    bool? WithoutShift = null);
 
 // ---- Commands (status changes never go through PUT) ----
 

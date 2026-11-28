@@ -34,7 +34,7 @@
 | **Payroll Processing** | လစဉ် Period (ခုနှစ် + လ) ဖန်တီးပြီး Process → Approve → Paid အဆင့်ဆင့် လုပ်ရန် |
 | **Payroll Review** | Period တစ်ခုအတွင်း ဝန်ထမ်းအလိုက် Gross / Deduction / Net စစ်ဆေးရန် |
 | **Payslips** | Period အလိုက် Payslip စာရင်း၊ တစ်ဦးချင်းကြည့်၊ ပရင့်ထုတ် |
-| **Payroll History** | လအလိုက် Gross နှင့် Net နှိုင်းယှဉ် (Chart နှင့် Table) |
+| **Payroll History** | လအလိုက် Gross ကို Net + Deductions ခွဲပြ (Chart / Table)၊ bar နှိပ်ရင် Basic / Allowances / OT / Tax စသဖြင့် ခွဲပြ၊ Include pending / Paid only၊ Export CSV၊ Print |
 
 ## 4. တွက်ချက်ပုံ
 

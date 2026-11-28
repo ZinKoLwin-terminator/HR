@@ -1,0 +1,46 @@
+// Adjustment-only bits; the layout is in ../approvals/approval-page.scss and the effect chips in
+// ./adjustment-effects.scss.
+.times {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: baseline;
+  justify-content: start;
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  dt {
+    font-size: 10.5px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.times__old {
+  font-size: 11.5px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.times__new {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.changed {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: light-dark(#ccfbf1, rgb(20 184 166 / 18%));
+  color: var(--approval-teal);
+}
+
+.reason {
+  max-width: 280px;
+  font-size: 12.5px;
+  color: var(--mat-sys-on-surface);
+}

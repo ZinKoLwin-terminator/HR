@@ -1,16 +1,14 @@
-<app-page-header
-  [title]="greeting()"
-  [description]="'Welcome back! Here is your organization today · ' + (today | date: 'fullDate')"
->
-  <ng-container pageActions>
-    <button
-      mat-stroked-button
-      type="button"
-      (click)="summary.reload()"
-      [disabled]="summary.isLoading()"
-    >
-      <mat-icon>refresh</mat-icon>Refresh
-    </button>
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">{{ greeting() }}</h1>
+    <p class="head__date">
+      <span>{{ today | date: 'fullDate' }}</span>
+      @if (dayTag(); as tag) {
+        <span class="day-tag">{{ tag }}</span>
+      }
+    </p>
+  </div>
+  <div class="head__actions">
     <button
       mat-stroked-button
       type="button"
@@ -20,90 +18,94 @@
       <mat-icon>download</mat-icon>Download report
     </button>
     @if (permissions.can('employees:Create')) {
-      <a mat-flat-button routerLink="/employees/new"><mat-icon>person_add</mat-icon>Add employee</a>
+      <a mat-flat-button routerLink="/employees/new"><mat-icon>add</mat-icon>Add employee</a>
     }
-  </ng-container>
-</app-page-header>
+  </div>
+</header>
+
+<app-quick-access-card class="quick" />
 
 @if (summary.error()) {
   <app-empty-state icon="error" title="Dashboard could not be loaded" [message]="errorText()">
     <button mat-flat-button type="button" (click)="summary.reload()">Try again</button>
   </app-empty-state>
 } @else if (summary.hasValue() ? summary.value() : undefined; as s) {
+  @let a = s.attendanceToday;
+  @let dayLabel = isWorkingDay() ? 'today' : (a.date | date: 'EEE d MMM');
   <!-- Keep the previous render on refresh (no skeleton flash). -->
   <div
     class="dashboard"
     [class.refreshing]="summary.isLoading()"
     [attr.aria-busy]="summary.isLoading()"
   >
-    <section class="kpis" aria-label="Key figures">
-      <app-stat-card
-        label="Total employees"
-        [value]="s.headcount.total"
-        icon="groups"
-        [hint]="s.headcount.active + ' active · ' + s.headcount.probation + ' on probation'"
-        link="/employees/list"
-      />
-      <app-stat-card
-        label="Present today"
-        [value]="s.attendanceToday.present + s.attendanceToday.late + s.attendanceToday.halfDay"
-        icon="how_to_reg"
-        tone="success"
-        [hint]="s.attendanceToday.attendanceRate + '% · ' + s.attendanceToday.late + ' late'"
-        link="/attendance/overview"
-      />
-      <app-stat-card
-        label="On leave today"
-        [value]="s.attendanceToday.onLeave"
-        icon="beach_access"
-        tone="neutral"
-        hint="Approved leave"
-        link="/leave/calendar"
-      />
-      <app-stat-card
-        label="Absent today"
-        [value]="s.attendanceToday.absent"
-        icon="person_off"
-        tone="danger"
-        hint="No check-in recorded"
-        link="/attendance/records"
-      />
-      <app-stat-card
-        label="New joiners"
-        [value]="s.headcount.newThisMonth"
-        icon="person_add"
-        tone="warning"
-        [hint]="'Last 30 days · ' + s.headcount.exitsThisMonth + ' exits'"
-      />
+    <section class="card kpis" aria-label="Key figures">
+      <a class="kpi" routerLink="/employees/list">
+        <span class="kpi__label"><span class="dot dot--primary"></span>Employees</span>
+        <span class="kpi__value">{{ s.headcount.total }}</span>
+        <span class="kpi__hint"
+          >{{ s.headcount.active }} active · {{ s.headcount.probation }} probation</span
+        >
+      </a>
+      <a class="kpi" routerLink="/attendance/overview">
+        <span class="kpi__label"
+          ><span class="dot dot--success"></span>Present, {{ dayLabel }}</span
+        >
+        <span class="kpi__value"
+          >{{ a.present + a.late + a.halfDay }}<small> / {{ a.scheduled }} due</small></span
+        >
+        <span class="kpi__hint"
+          >{{ a.late }} of them late{{ isWorkingDay() ? '' : ' · last working day' }}</span
+        >
+      </a>
+      <a class="kpi" routerLink="/leave/calendar">
+        <span class="kpi__label"
+          ><span class="dot dot--violet"></span>On leave, {{ dayLabel }}</span
+        >
+        <span class="kpi__value">{{ a.onLeave }}</span>
+        <span class="kpi__hint">Approved leave</span>
+      </a>
+      <a class="kpi" routerLink="/attendance/records">
+        <span class="kpi__label"><span class="dot dot--danger"></span>Absent, {{ dayLabel }}</span>
+        <span class="kpi__value">{{ a.absent }}</span>
+        <span class="kpi__hint" [class.kpi__hint--danger]="a.absent > 0"
+          >No check-in and no leave</span
+        >
+      </a>
+      <div class="kpi">
+        <span class="kpi__label"><span class="dot dot--teal"></span>New joiners</span>
+        <span class="kpi__value">{{ s.headcount.newThisMonth }}</span>
+        <span class="kpi__hint"
+          >Last 30 days · {{ s.headcount.exitsThisMonth }} exit{{
+            s.headcount.exitsThisMonth === 1 ? '' : 's'
+          }}</span
+        >
+      </div>
     </section>
 
-    @if (s.attendanceToday.date !== (today | date: 'yyyy-MM-dd')) {
-      <p class="note" role="note">
-        <mat-icon aria-hidden="true">info</mat-icon>
-        Today is not a working day — attendance figures show
-        {{ s.attendanceToday.date | date: 'fullDate' }}.
-      </p>
-    }
-
-    <div class="grid grid--overview">
-      <app-attendance-today-donut [today]="s.attendanceToday" />
-      <app-headcount-growth-chart [points]="s.headcountGrowth" />
-      <app-upcoming-events-card [events]="s.upcomingEvents" />
+    <div class="grid">
+      <app-attention-card [items]="attention()" />
+      <app-attendance-card [day]="a" [trend]="s.attendanceTrend" [today]="today" />
+      @if (permissions.can('payroll:View')) {
+        <app-payroll-summary-card [payroll]="s.payroll" [today]="today" />
+      }
     </div>
 
-    <div class="grid grid--ops">
-      <app-pending-leaves-card [items]="s.pendingLeaves" [total]="s.pendingLeaveApprovals" />
-      @if (permissions.can('payroll:View')) {
-        <app-payroll-summary-card [payroll]="s.payroll" />
-      }
+    <div class="grid">
+      <app-pending-leaves-card
+        [items]="s.pendingLeaves"
+        [total]="s.pendingLeaveApprovals"
+        [today]="today"
+        (decided)="summary.reload()"
+      />
+      <app-headcount-growth-chart [points]="s.headcountGrowth" />
+      <app-upcoming-events-card [events]="s.upcomingEvents" [today]="today" />
+    </div>
+
+    <div class="grid">
+      <app-department-chart [departments]="s.departmentDistribution" />
       @if (s.recruitment; as recruitment) {
         <app-recruitment-summary-card [recruitment]="recruitment" />
       }
-      <app-quick-access-card />
-    </div>
-
-    <div class="grid grid--wide">
-      <app-department-chart [departments]="s.departmentDistribution" />
       @if (permissions.can('activity:View')) {
         <app-activity-feed-card [activities]="s.recentActivities" />
       }

@@ -1,0 +1,56 @@
+// Status colours of a leave application, shared by the list and the details dialog.
+
+@mixin status-dot-colors {
+  background: var(--mat-sys-outline);
+
+  &.dot--Submitted {
+    background: #d97706;
+  }
+  &.dot--Approved {
+    background: #16a34a;
+  }
+  &.dot--Rejected {
+    background: #dc2626;
+  }
+  &.dot--Cancelled {
+    background: var(--mat-sys-outline-variant);
+  }
+}
+
+@mixin status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &.status--Submitted {
+    background: light-dark(#fef3c7, #3f2d0a);
+    color: light-dark(#b45309, #fcd34d);
+  }
+  &.status--Approved {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
+  &.status--Rejected {
+    background: light-dark(#fee2e2, #450a0a);
+    color: light-dark(#b91c1c, #fca5a5);
+  }
+  &.status--Cancelled {
+    background: var(--mat-sys-surface-container);
+    color: var(--mat-sys-outline);
+  }
+}

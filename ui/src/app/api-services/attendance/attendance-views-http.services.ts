@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import {
   AttendanceException,
+  AttendanceLeaveEntry,
   AttendanceOverview,
   ScheduleQuery,
   WorkSchedule,
@@ -22,6 +23,19 @@ const exception = (e: AttendanceException): AttendanceException => ({
   employeeCode: e.employeeCode,
   name: e.name,
   department: e.department,
+  detail: e.detail,
+  checkIn: e.checkIn ?? null,
+  lateMinutes: e.lateMinutes ?? 0,
+  shiftStart: e.shiftStart ?? null,
+  shiftEnd: e.shiftEnd ?? null,
+});
+
+const leaveEntry = (e: AttendanceLeaveEntry): AttendanceLeaveEntry => ({
+  employeeId: e.employeeId,
+  employeeCode: e.employeeCode,
+  name: e.name,
+  department: e.department,
+  kind: e.kind,
   detail: e.detail,
 });
 
@@ -65,10 +79,13 @@ export class AttendanceOverviewHttpService implements AttendanceOverviewDataServ
           })),
           late: o.late.map(exception),
           absent: o.absent.map(exception),
+          onLeave: (o.onLeave ?? []).map(leaveEntry),
           trend: o.trend.map((t) => ({
             date: t.date,
+            scheduled: t.scheduled,
             present: t.present,
             late: t.late,
+            halfDay: t.halfDay,
             absent: t.absent,
             onLeave: t.onLeave,
           })),
@@ -92,6 +109,9 @@ export class WorkScheduleHttpService implements WorkScheduleDataService {
     if (query.branchId !== null) {
       params = params.set('branchId', query.branchId);
     }
+    if (query.companyId != null) {
+      params = params.set('companyId', query.companyId);
+    }
     return this.http.get<WorkSchedule>(`${this.baseUrl}/attendance/schedule`, { params }).pipe(
       map((w) => ({
         weekStart: w.weekStart,
@@ -100,11 +120,27 @@ export class WorkScheduleHttpService implements WorkScheduleDataService {
           employeeId: r.employeeId,
           employeeCode: r.employeeCode,
           employeeName: r.employeeName,
+          departmentId: r.departmentId,
           department: r.department,
-          shiftName: r.shiftName,
-          shiftColor: r.shiftColor,
-          cells: r.cells.map((c) => ({ date: c.date, kind: c.kind, label: c.label })),
+          branchId: r.branchId,
+          branch: r.branch,
+          shiftIds: [...(r.shiftIds ?? [])],
+          cells: r.cells.map((c) => ({
+            date: c.date,
+            kind: c.kind,
+            label: c.label,
+            shiftId: c.shiftId ?? null,
+          })),
         })),
+        shifts: (w.shifts ?? []).map((s) => ({
+          id: s.id,
+          code: s.code,
+          name: s.name,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          color: s.color,
+        })),
+        holidays: (w.holidays ?? []).map((h) => ({ date: h.date, name: h.name, type: h.type })),
       })),
       catchError(failWith),
     );

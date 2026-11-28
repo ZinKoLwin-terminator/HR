@@ -4,15 +4,32 @@ import {
   PayrollRun,
   Payslip,
   PayslipFilter,
+  PayslipView,
   SalaryAssignment,
   SalaryComponent,
+  SalaryPreview,
+  SalaryPreviewRequest,
   SalaryStructure,
+  SalaryStructureSummary,
 } from '../../models/payroll.models';
+import { ExcelFile } from '../../models/excel.models';
 import { CrudDataService } from './crud-data.service';
 
 export abstract class SalaryComponentDataService extends CrudDataService<SalaryComponent> {}
 export abstract class SalaryStructureDataService extends CrudDataService<SalaryStructure> {}
-export abstract class SalaryAssignmentDataService extends CrudDataService<SalaryAssignment> {}
+
+/**
+ * Per structure: how many employees are on it today, a few of their ids and who last changed it.
+ * One row per structure (active and inactive). Needs `payroll:View`; without `payroll:Approve`
+ * the API counts only the caller's own assignment.
+ */
+export abstract class SalaryStructureSummaryDataService {
+  abstract getSummary(): Observable<SalaryStructureSummary[]>;
+}
+export abstract class SalaryAssignmentDataService extends CrudDataService<SalaryAssignment> {
+  /** What the form would save: band, previous salary, change and a sample month of pay. Saves nothing. */
+  abstract preview(request: SalaryPreviewRequest): Observable<SalaryPreview>;
+}
 
 /** Payroll periods and their Draft → Pending Approval → Approved → Paid workflow. */
 export abstract class PayrollRunDataService extends CrudDataService<PayrollRun> {
@@ -29,6 +46,14 @@ export abstract class PayrollRunDataService extends CrudDataService<PayrollRun> 
 export abstract class PayslipDataService {
   abstract getById(id: number): Observable<Payslip>;
   abstract query(request: PageRequest<PayslipFilter>): Observable<PagedResult<Payslip>>;
+  /** Payslips of a run that their employees have opened in self-service. */
+  abstract views(runId: number): Observable<PayslipView[]>;
+  /** Whether PDFs can be generated (the API can; the browser-only demo cannot). Screens hide the downloads otherwise. */
+  abstract readonly canDownload: boolean;
+  /** One payslip as a PDF. */
+  abstract downloadPdf(id: number): Observable<ExcelFile>;
+  /** A ZIP of the run's payslips: the given ones, or all when `ids` is empty. */
+  abstract downloadZip(runId: number, ids?: readonly number[]): Observable<ExcelFile>;
 }
 
 /**

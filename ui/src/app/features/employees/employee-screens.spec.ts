@@ -1,10 +1,14 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../core/configuration/app-config';
+import { ADMIN_ROLE_NAME } from '../../core/models/settings.models';
+import { CurrentUser, CurrentUserService } from '../../core/services/current-user.service';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
+import { RoleDataService, UserDataService } from '../../core/services/data/settings-data.services';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import { EmployeeFormPageComponent } from './employee-form/employee-form-page.component';
 import { EmployeeFormComponent } from './employee-form/employee-form.component';
@@ -38,8 +42,8 @@ describe('employee list', () => {
     const fixture = TestBed.createComponent(EmployeeListComponent);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
-    expect(fixture.debugElement.queryAll(By.css('tr.mat-mdc-row'))).toHaveLength(10);
-    expect(el.querySelector('mat-paginator')?.textContent).toContain('1 – 10 of 60');
+    expect(fixture.debugElement.queryAll(By.css('tr.emp-row'))).toHaveLength(10);
+    expect(el.querySelector('.pager')?.textContent).toContain('Showing 1–10 of 60 employees');
     expect(el.textContent).toContain('Thura Aung');
     expect(el.querySelector('a[href="/employees/new"]')?.textContent).toContain('Add employee');
   });
@@ -48,7 +52,7 @@ describe('employee list', () => {
     const fixture = TestBed.createComponent(EmployeeListComponent);
     fixture.componentRef.setInput('search', 'carter');
     await settle(fixture);
-    const rows = fixture.debugElement.queryAll(By.css('tr.mat-mdc-row'));
+    const rows = fixture.debugElement.queryAll(By.css('tr.emp-row'));
     expect(rows).toHaveLength(1);
     expect(rows[0].nativeElement.textContent).toContain('Daniel Carter');
   });
@@ -76,7 +80,7 @@ describe('employee profile', () => {
   });
 
   it.each([
-    ['employment', 'Reporting manager'],
+    ['employment', 'Reports to'],
     ['documents', 'National ID'],
     ['history', 'Employment history'],
     ['attendance', 'Attendance rate'],
@@ -121,11 +125,11 @@ describe('employee form', () => {
     for (const title of [
       'Personal information',
       'Contact information',
-      'Address information',
+      'Address',
       'Emergency contact',
-      'Employment information',
+      'Employment',
       'Organization assignment',
-      'Bank information',
+      'Bank account',
       'Profile photo',
       'Documents',
     ]) {
@@ -189,33 +193,12 @@ describe('employee form', () => {
 
     internals(instance).submit();
     fixture.detectChanges();
-    expect(el.querySelector('.form-banner')?.textContent).toMatch(/Please correct \d+ fields?/);
+    expect(el.querySelector('.form-banner')?.textContent).toMatch(
+      /\d+ fields? needs? your attention/,
+    );
     expect((await firstValueFrom(api.getAll())).length).toBe(60);
 
-    form.patchValue({
-      firstName: 'Nilar',
-      lastName: 'Htay',
-      gender: 'Female',
-      dateOfBirth: '1996-04-12',
-      maritalStatus: 'Single',
-      nationalId: '12/KaMaYa(N)123456',
-      workEmail: 'nilar.htay@apexhorizon.example',
-      phone: '+95 9 123 456 789',
-      addressLine1: 'No. 5, Parami Road',
-      city: 'Yangon',
-      emergencyName: 'Htay Win',
-      emergencyRelationship: 'Father',
-      emergencyPhone: '+95 9 987 654 321',
-      companyId: 1,
-    });
-    form.patchValue({ branchId: 1 });
-    form.patchValue({ departmentId: 2 });
-    form.patchValue({ positionId: 6, managerId: 3 });
-    form.patchValue({
-      bankName: 'KBZ Bank',
-      bankAccountName: 'NILAR HTAY',
-      bankAccountNumber: '123456789012',
-    });
+    fillValid(form);
     expect(
       form.valid,
       JSON.stringify(form.errors) +
@@ -248,4 +231,126 @@ describe('employee form', () => {
     await settle(fixture);
     expect(form.controls['workEmail'].errors).toHaveProperty('server');
   });
+
+  it('offers no user account section to someone who is not an HR Administrator', async () => {
+    TestBed.overrideProvider(CurrentUserService, {
+      useValue: {
+        current: signal<CurrentUser>({
+          id: 9,
+          employeeId: 9,
+          displayName: 'HR Officer',
+          email: 'officer@example.test',
+          jobTitle: '',
+          roles: ['HR Manager'],
+        }),
+      },
+    });
+    const { el } = await openForm();
+    expect(el.querySelector('#sec-account')).toBeNull();
+  });
+
+  it('offers no user account section when editing', async () => {
+    const { el } = await openForm('2');
+    expect(el.querySelector('#sec-account')).toBeNull();
+  });
 });
+
+describe('employee form: user account', () => {
+  const ADMIN: CurrentUser = {
+    id: 1,
+    employeeId: 2,
+    displayName: 'Demo Admin',
+    email: 'admin@example.test',
+    jobTitle: '',
+    roles: [ADMIN_ROLE_NAME],
+  };
+
+  beforeEach(() => {
+    configure();
+    TestBed.overrideProvider(CurrentUserService, { useValue: { current: signal(ADMIN) } });
+  });
+
+  interface AccountInternals {
+    form: import('@angular/forms').FormGroup;
+    accountForm: import('@angular/forms').FormGroup;
+    submit(): void;
+    toggleAccount(on: boolean): void;
+  }
+
+  async function openNew() {
+    const fixture = TestBed.createComponent(EmployeeFormPageComponent);
+    await settle(fixture, 6);
+    const instance = fixture.debugElement.query(By.directive(EmployeeFormComponent))
+      .componentInstance as unknown as AccountInternals;
+    return { fixture, instance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('creates the employee and its user account in one save', async () => {
+    const { fixture, instance, el } = await openNew();
+    expect(el.querySelector('#sec-account')?.textContent).toContain('User account');
+    // Off by default: the account fields do not block the save.
+    expect(instance.accountForm.disabled).toBe(true);
+
+    fillValid(instance.form);
+    instance.toggleAccount(true);
+    fixture.detectChanges();
+    // Preset to the Employee role when it exists.
+    const roles = await firstValueFrom(TestBed.inject(RoleDataService).getAll());
+    const employeeRole = roles.find((r) => r.name === 'Employee');
+    if (employeeRole) {
+      expect(instance.accountForm.controls['roleId'].value).toBe(employeeRole.id);
+    } else {
+      instance.accountForm.patchValue({ roleId: roles.find((r) => r.status === 'Active')!.id });
+    }
+
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    instance.submit();
+    await settle(fixture, 6);
+
+    const created = (await firstValueFrom(TestBed.inject(EmployeeDataService).getAll())).find(
+      (e) => e.employeeCode === 'EMP061',
+    )!;
+    const users = await firstValueFrom(TestBed.inject(UserDataService).getAll());
+    const account = users.find((u) => u.employeeId === created.id);
+    expect(account?.email).toBe('nilar.htay@apexhorizon.example');
+    expect(account?.status).toBe('Active');
+  });
+
+  it('requires a role before saving when the account is switched on', async () => {
+    const { fixture, instance } = await openNew();
+    fillValid(instance.form);
+    instance.toggleAccount(true);
+    instance.accountForm.patchValue({ roleId: null });
+    instance.submit();
+    await settle(fixture);
+    expect((await firstValueFrom(TestBed.inject(EmployeeDataService).getAll())).length).toBe(60);
+  });
+});
+
+/** Fills every required field of the add form with fictional values. */
+function fillValid(form: import('@angular/forms').FormGroup): void {
+  form.patchValue({
+    firstName: 'Nilar',
+    lastName: 'Htay',
+    gender: 'Female',
+    dateOfBirth: '1996-04-12',
+    maritalStatus: 'Single',
+    nationalId: '12/KaMaYa(N)123456',
+    workEmail: 'nilar.htay@apexhorizon.example',
+    phone: '+95 9 123 456 789',
+    addressLine1: 'No. 5, Parami Road',
+    city: 'Yangon',
+    emergencyName: 'Htay Win',
+    emergencyRelationship: 'Father',
+    emergencyPhone: '+95 9 987 654 321',
+    companyId: 1,
+  });
+  form.patchValue({ branchId: 1 });
+  form.patchValue({ departmentId: 2 });
+  form.patchValue({ positionId: 6, managerId: 3 });
+  form.patchValue({
+    bankName: 'KBZ Bank',
+    bankAccountName: 'NILAR HTAY',
+    bankAccountNumber: '123456789012',
+  });
+}

@@ -1,0 +1,266 @@
+<header class="head">
+  <span class="tile" aria-hidden="true">
+    <mat-icon>{{ isEdit ? 'edit' : 'add' }}</mat-icon>
+  </span>
+  <div class="head__text">
+    <h2 mat-dialog-title>{{ isEdit ? 'Edit draft' : 'Apply for leave' }}</h2>
+    <p>
+      @if (isEdit) {
+        {{ data.application?.applicationNo }}
+      } @else {
+        Save as a draft or submit for approval
+      }
+    </p>
+  </div>
+  <button mat-icon-button type="button" aria-label="Close" (click)="cancel()">
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="save(true)" novalidate>
+  <mat-dialog-content class="body">
+    @if (formError()) {
+      <div class="banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ formError() }}</span>
+      </div>
+    }
+
+    <!-- Employee -->
+    <div class="field">
+      <label class="label" for="la-employee">
+        Employee <span class="req" aria-hidden="true">*</span>
+      </label>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-select
+          id="la-employee"
+          formControlName="employeeId"
+          placeholder="Choose an employee…"
+          aria-label="Employee"
+        >
+          @for (e of employees; track e.id) {
+            <mat-option [value]="e.id">{{ label(e) }}</mat-option>
+          }
+        </mat-select>
+        <mat-error
+          ><app-field-error [control]="form.controls.employeeId" label="Employee"
+        /></mat-error>
+      </mat-form-field>
+    </div>
+
+    <!-- Leave type cards -->
+    <div class="field">
+      <span class="label" id="la-type-label">
+        Leave type <span class="req" aria-hidden="true">*</span>
+        <span class="optional">· days available this year</span>
+      </span>
+      <div class="types" role="radiogroup" aria-labelledby="la-type-label">
+        @for (o of typeOptions(); track o.type.id) {
+          @let on = values().leaveTypeId === o.type.id;
+          <button
+            type="button"
+            role="radio"
+            class="type"
+            [class.type--on]="on"
+            [attr.aria-checked]="on"
+            [attr.aria-disabled]="!o.available"
+            [disabled]="!o.available"
+            (click)="chooseType(o)"
+          >
+            <span class="type__name">
+              <span class="type__dot" [style.background]="o.type.color" aria-hidden="true"></span>
+              {{ o.type.name }}
+            </span>
+            <span class="type__hint">{{ o.hint }}</span>
+          </button>
+        }
+      </div>
+      @if (form.controls.leaveTypeId.touched && form.controls.leaveTypeId.invalid) {
+        <span class="error" role="alert">Choose a leave type.</span>
+      }
+    </div>
+
+    <!-- Dates -->
+    <section class="dates" aria-label="Dates">
+      <div class="row">
+        <div class="field">
+          <label class="label" for="la-start">
+            First day <span class="req" aria-hidden="true">*</span>
+          </label>
+          <mat-form-field subscriptSizing="dynamic">
+            <input
+              matInput
+              id="la-start"
+              type="date"
+              formControlName="startDate"
+              (change)="onStartChange()"
+            />
+            <mat-error
+              ><app-field-error [control]="form.controls.startDate" label="First day"
+            /></mat-error>
+          </mat-form-field>
+        </div>
+        <div class="field">
+          <label class="label" for="la-end">
+            Last day <span class="req" aria-hidden="true">*</span>
+          </label>
+          <mat-form-field subscriptSizing="dynamic">
+            <input
+              matInput
+              id="la-end"
+              type="date"
+              formControlName="endDate"
+              [min]="values().startDate"
+            />
+            <mat-error
+              ><app-field-error [control]="form.controls.endDate" label="Last day"
+            /></mat-error>
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="parts">
+        <div class="segments" role="radiogroup" aria-label="Full day or which half">
+          @for (p of dayParts; track p.value) {
+            @let on = values().dayPart === p.value;
+            <button
+              type="button"
+              role="radio"
+              class="segment"
+              [class.segment--on]="on"
+              [attr.aria-checked]="on"
+              [disabled]="p.value !== 'Full' && !singleDate()"
+              (click)="setDayPart(p.value)"
+            >
+              {{ p.label }}
+            </button>
+          }
+        </div>
+        <span class="parts__hint">Half days are for single dates only</span>
+      </div>
+
+      @if (days().cells.length) {
+        <app-leave-day-cells [days]="days()" [color]="selectedType()?.type?.color ?? '#3f6fd8'" />
+      }
+      <p class="summary" [class.summary--empty]="!days().cells.length" aria-live="polite">
+        @if (days().cells.length && days().count) {
+          <strong>{{ summary().count }}</strong>
+          <span
+            >{{ summary().label }}
+            @if (summary().rest) {
+              · {{ summary().rest }}
+            }
+          </span>
+        } @else if (!days().cells.length && !dateError()) {
+          <span class="summary__line" aria-hidden="true"></span>
+          <span>Choose dates to see how many days this uses</span>
+        }
+      </p>
+      @if (dateError()) {
+        <span class="error" role="alert">{{ dateError() }}</span>
+      } @else if (triedSubmit() && missing().dates) {
+        <span class="error" role="alert">Choose the dates before submitting.</span>
+      } @else if (balanceError()) {
+        <span class="error" [class.error--soft]="!triedSubmit()" role="alert">{{
+          balanceError()
+        }}</span>
+      }
+    </section>
+
+    <!-- Reason -->
+    <div class="field">
+      <label class="label" for="la-reason">
+        Reason <span class="req" aria-hidden="true">*</span>
+      </label>
+      <mat-form-field subscriptSizing="dynamic">
+        <textarea
+          matInput
+          id="la-reason"
+          formControlName="reason"
+          rows="2"
+          maxlength="500"
+          placeholder="Shown to your approver"
+        ></textarea>
+        <mat-error><app-field-error [control]="form.controls.reason" label="Reason" /></mat-error>
+      </mat-form-field>
+      @if (triedSubmit() && missing().reason) {
+        <span class="error" role="alert">Give a reason before submitting.</span>
+      }
+    </div>
+
+    <!-- Supporting document -->
+    <div class="field">
+      <span class="label" id="la-doc-label">
+        Supporting document
+        @if (selectedType()?.type?.requiresDocument) {
+          <span class="req" aria-hidden="true">*</span>
+          <span class="optional">· needed for {{ selectedType()?.type?.name }}</span>
+        } @else {
+          <span class="optional">(optional)</span>
+        }
+      </span>
+      @if (values().documentName) {
+        <div class="file file--set">
+          <span class="file__icon" aria-hidden="true"><mat-icon>description</mat-icon></span>
+          <span class="file__text">
+            <span class="file__title">{{ values().documentName }}</span>
+            <span class="file__hint">Attached</span>
+          </span>
+          <button mat-button type="button" (click)="removeFile()">Remove</button>
+        </div>
+      } @else {
+        <button
+          type="button"
+          class="file"
+          [class.file--missing]="triedSubmit() && documentMissing()"
+          aria-labelledby="la-doc-label"
+          (click)="picker.click()"
+        >
+          <span class="file__icon" aria-hidden="true"><mat-icon>upload</mat-icon></span>
+          <span class="file__text">
+            <span class="file__title">Attach a file</span>
+            <span class="file__hint">PDF, Word, PNG or JPG · up to 5 MB</span>
+          </span>
+        </button>
+      }
+      <input
+        #picker
+        type="file"
+        hidden
+        [accept]="accept"
+        aria-label="Choose a supporting document"
+        (change)="onFile($event)"
+      />
+      @if (fileError()) {
+        <span class="error" role="alert">{{ fileError() }}</span>
+      } @else if (triedSubmit() && documentMissing()) {
+        <span class="error" role="alert"
+          >{{ selectedType()?.type?.name }} needs a supporting document before it can be
+          submitted.</span
+        >
+      }
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="foot">
+    <span class="foot__note" title="A draft needs only the employee and leave type"
+      >Drafts need only employee and type</span
+    >
+    <span class="spacer"></span>
+    <button mat-button type="button" [disabled]="!!saving()" (click)="cancel()">Cancel</button>
+    <button mat-stroked-button type="button" [disabled]="!!saving()" (click)="save(false)">
+      @if (saving() === 'draft') {
+        <mat-spinner diameter="18" aria-hidden="true" />
+      }
+      Save as draft
+    </button>
+    <button mat-flat-button type="submit" [disabled]="!!saving()">
+      @if (saving() === 'submit') {
+        <mat-spinner diameter="18" aria-hidden="true" />
+      } @else {
+        <mat-icon>send</mat-icon>
+      }
+      Submit request
+    </button>
+  </mat-dialog-actions>
+</form>

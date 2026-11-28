@@ -145,4 +145,18 @@ public sealed class SqlConflictsTests
     [InlineData(8152)]
     public void Other_sql_errors_are_not_translated(int number) =>
         Assert.Null(SqlConflicts.Translate(number, "UQ_Company_Code"));
+
+    [Theory]
+    [InlineData(2601, "Cannot insert duplicate key row in object 'att.EmployeeShiftAssignment' with unique index 'UQ_EmployeeShiftAssignment_OnePending'. The duplicate key value is (SECRET-VALUE).")]
+    [InlineData(2627, "Violation of UNIQUE KEY constraint 'UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom'. Cannot insert duplicate key in object 'att.EmployeeShiftAssignment'. The duplicate key value is (SECRET-VALUE).")]
+    [InlineData(547, "The UPDATE statement conflicted with the CHECK constraint \"CK_EmployeeShiftAssignment_AppliedOn\". The conflict occurred in database \"HR\", table \"att.EmployeeShiftAssignment\".")]
+    public void A_shift_timeline_clash_is_a_conflict_asking_to_reload(int number, string message)
+    {
+        var error = SqlConflicts.Translate(number, message)!;
+
+        Assert.Equal(ErrorType.Conflict, error.Type);
+        Assert.Equal("The shift of this employee was just changed. Reload and try again.", error.Message);
+        Assert.Null(error.FieldErrors);
+        Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
+    }
 }

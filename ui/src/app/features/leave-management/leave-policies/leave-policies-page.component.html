@@ -1,0 +1,279 @@
+<app-page-header
+  title="Leave policies"
+  description="Yearly days by job grade and employment type. When several policies match, the most specific one wins."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add leave policy
+    </button>
+  }
+</app-page-header>
+
+@if (policies.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading leave policies" />
+} @else if (policies.error()) {
+  <section class="panel">
+    <app-empty-state
+      icon="error"
+      title="Leave policies could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="policies.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else {
+  <!-- Which policy applies? -->
+  @if (finderType(); as ft) {
+    <section class="finder no-print" aria-labelledby="finder-title">
+      <div class="finder__intro">
+        <h2 class="finder__title" id="finder-title">Which policy applies?</h2>
+        <p class="finder__hint">Pick an employee profile to see the policy and days they get.</p>
+      </div>
+      <div class="finder__picks">
+        <select
+          class="pick"
+          aria-label="Leave type"
+          [value]="ft.id"
+          (change)="pickType($any($event.target).value)"
+        >
+          @for (t of finderTypes(); track t.id) {
+            <option [value]="t.id" [selected]="t.id === ft.id">{{ t.name }}</option>
+          }
+        </select>
+        <select
+          class="pick"
+          aria-label="Job grade"
+          [disabled]="!grades().length"
+          (change)="pickGrade($any($event.target).value)"
+        >
+          @for (g of grades(); track g.id) {
+            <option [value]="g.id" [selected]="g.id === finderGrade()?.id">
+              {{ g.code }} · {{ g.name }}
+            </option>
+          }
+        </select>
+        <select
+          class="pick"
+          aria-label="Employment type"
+          (change)="pickEmployment($any($event.target).value)"
+        >
+          @for (e of employmentTypes; track e) {
+            <option [value]="e" [selected]="e === pickedEmployment()">{{ e }}</option>
+          }
+        </select>
+        <select
+          class="pick"
+          aria-label="Length of service"
+          (change)="pickService($any($event.target).value)"
+        >
+          @for (s of serviceOptions(); track s.value) {
+            <option [value]="s.value" [selected]="s.value === pickedService()">
+              {{ s.label }}
+            </option>
+          }
+        </select>
+      </div>
+
+      <div class="finder__result" aria-live="polite">
+        @switch (finderResult()?.kind) {
+          @case ('policy') {
+            @let p = $any(finderResult()).policy;
+            <button
+              type="button"
+              class="answer answer--link"
+              [attr.aria-label]="p.daysPerYear + ' days a year, ' + p.name + '. Open details'"
+              (click)="openDetails(p)"
+            >
+              <span class="answer__days">{{ p.daysPerYear }}</span>
+              <span class="answer__text">
+                <span class="answer__unit"
+                  >days a year{{ p.accrual === 'Monthly' ? ' · earned monthly' : '' }}</span
+                >
+                <span class="answer__name">{{ p.name }}</span>
+              </span>
+            </button>
+          }
+          @case ('too-early') {
+            <div class="answer answer--muted">
+              <span class="answer__days">0</span>
+              <span class="answer__text">
+                <span class="answer__unit">days a year</span>
+                <span class="answer__name"
+                  >Not yet entitled (needs
+                  {{ serviceLabel($any(finderResult()).needsMonths) }})</span
+                >
+              </span>
+            </div>
+          }
+          @default {
+            <div class="answer">
+              <span class="answer__days">{{ ft.defaultDaysPerYear }}</span>
+              <span class="answer__text">
+                <span class="answer__unit">days a year</span>
+                <span class="answer__name">Leave type default — no policy matches</span>
+              </span>
+            </div>
+          }
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Leave type tabs and search -->
+  <div class="policy-bar no-print">
+    <div class="tabs" role="group" aria-label="Filter by leave type">
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="tab() === 'all'"
+        [attr.aria-pressed]="tab() === 'all'"
+        (click)="tab.set('all')"
+      >
+        All <span class="tab__count">{{ all().length }}</span>
+      </button>
+      @for (t of tabs(); track t.type.id) {
+        <button
+          type="button"
+          class="tab"
+          [class.is-on]="tab() === t.type.id"
+          [attr.aria-pressed]="tab() === t.type.id"
+          (click)="tab.set(t.type.id)"
+        >
+          <span class="dot" [style.background]="t.type.color" aria-hidden="true"></span>
+          {{ t.type.name }} <span class="tab__count">{{ t.count }}</span>
+        </button>
+      }
+    </div>
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Search policy name"
+        aria-label="Search by policy name"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </label>
+  </div>
+
+  <!-- One card per leave type -->
+  @for (g of groups(); track g.type.id) {
+    <section class="panel group" [attr.aria-labelledby]="'policy-group-' + g.type.id">
+      <header class="group__head">
+        <span
+          class="tile"
+          [style.background]="tileBg(g.type.color)"
+          [style.border-color]="tileBorder(g.type.color)"
+          [style.color]="g.type.color"
+          aria-hidden="true"
+          >{{ g.type.code }}</span
+        >
+        <div class="group__text">
+          <h2 class="group__title" [id]="'policy-group-' + g.type.id">{{ g.type.name }}</h2>
+          <span class="group__sub"
+            >Leave type default {{ g.type.defaultDaysPerYear }} days · {{ g.total }}
+            {{ g.total === 1 ? 'policy' : 'policies' }}</span
+          >
+        </div>
+        <span class="spark" aria-hidden="true">
+          <span class="spark__line" [style.bottom.%]="g.defaultLine"></span>
+          @for (b of g.bars; track $index) {
+            <span
+              class="spark__bar"
+              [title]="b.label"
+              [style.height.%]="b.height"
+              [style.background]="b.active ? g.type.color : null"
+            ></span>
+          }
+        </span>
+      </header>
+      <div class="table-wrap">
+        <table class="policy-table" [attr.aria-label]="g.type.name + ' policies'">
+          <thead>
+            <tr>
+              <th scope="col" class="col-policy">Policy</th>
+              <th scope="col" class="col-applies hide-sm">Applies to</th>
+              <th scope="col" class="col-days">Days / year</th>
+              <th scope="col" class="col-accrual hide-md">Accrual</th>
+              <th scope="col" class="col-service hide-md">Min. service</th>
+              <th scope="col" class="col-status">Status</th>
+              <th scope="col" class="go"><span class="sr-only">Details</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of g.rows; track r.policy.id) {
+              @let p = r.policy;
+              <tr
+                class="policy-row"
+                [class.is-inactive]="p.status !== 'Active'"
+                tabindex="0"
+                [attr.aria-label]="p.name + ', open details'"
+                (click)="openDetails(p)"
+                (keydown.enter)="openDetails(p)"
+              >
+                <td>
+                  <span class="name">{{ p.name }}</span>
+                  <span class="sub"
+                    >{{ r.base ? 'Base policy' : 'Specific' }}
+                    @if (r.employees !== null) {
+                      · {{ r.employees }} employee{{ r.employees === 1 ? '' : 's' }}
+                    }
+                  </span>
+                </td>
+                <td class="hide-sm">
+                  <span class="chips">
+                    <span class="chip" [class.chip--grade]="r.grade">{{
+                      r.grade ?? 'All grades'
+                    }}</span>
+                    <span class="chip" [class.chip--type]="p.employmentType">{{
+                      p.employmentType ?? 'All types'
+                    }}</span>
+                  </span>
+                </td>
+                <td>
+                  <span class="days">{{ p.daysPerYear }}</span>
+                  <span [class]="'delta delta--' + r.deltaTone">{{ r.delta }}</span>
+                </td>
+                <td class="hide-md">
+                  <span class="cell-main">{{ p.accrual }}</span>
+                  <span class="sub">{{ r.accrual }}</span>
+                </td>
+                <td class="hide-md">
+                  @if (p.minServiceMonths) {
+                    <span class="cell-main">{{ serviceLabel(p.minServiceMonths) }}</span>
+                  } @else {
+                    <span class="muted">None</span>
+                  }
+                </td>
+                <td>
+                  <span class="status" [class.status--on]="p.status === 'Active'">{{
+                    p.status
+                  }}</span>
+                </td>
+                <td class="go"><mat-icon aria-hidden="true">chevron_right</mat-icon></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @empty {
+    <section class="panel">
+      <app-empty-state
+        icon="rule"
+        [title]="all().length ? 'No policies match' : 'No leave policies yet'"
+        [message]="
+          all().length
+            ? 'Try another leave type or search.'
+            : 'Every employee gets the leave type default until a policy is added.'
+        "
+      />
+    </section>
+  }
+  @if (groups().length) {
+    <p class="sr-only" aria-live="polite">{{ shownCount() }} policies shown</p>
+  }
+}

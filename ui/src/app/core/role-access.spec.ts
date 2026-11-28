@@ -4,7 +4,7 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { CheckInComponent } from '../features/attendance/check-in/check-in.component';
-import { LeaveApplicationsPageComponent } from '../features/leave-management/leave-applications/leave-pages.component';
+import { LeaveApplicationsPageComponent } from '../features/leave-management/leave-applications/leave-applications-page.component';
 import { LeaveBalancesComponent } from '../features/leave-management/leave-balances/leave-balances.component';
 import { DepartmentsPageComponent } from '../features/organization/departments/departments-page.component';
 import { UNNAMED_PERSON } from '../features/organization/organization-lookups';
@@ -253,7 +253,7 @@ describe('role access sweep (403 for every contract the role cannot read)', () =
   it('Employee: Check In renders and offers only the user themselves', async () => {
     const sweep = await render(CheckInComponent, ROLES.employee);
     noValueErrors(sweep);
-    expect(text(sweep)).toContain('Check in / check out');
+    expect(text(sweep)).toContain('Check in / out');
     expect(sweep.forbiddenCalls.get(EmployeeDataService) ?? 0).toBe(0);
     const options = instance<{ employeeOptions(): { value: number; label: string }[] }>(
       sweep,
@@ -265,7 +265,7 @@ describe('role access sweep (403 for every contract the role cannot read)', () =
     const sweep = await render(LeaveApplicationsPageComponent, ROLES.employee);
     noValueErrors(sweep);
     expect(text(sweep)).toContain('Leave applications');
-    expect(sweep.fixture.nativeElement.querySelector('app-data-table')).not.toBeNull();
+    expect(sweep.fixture.nativeElement.querySelector('table.app-table')).not.toBeNull();
     expect(sweep.forbiddenCalls.get(EmployeeDataService) ?? 0).toBe(0);
     expect(sweep.forbiddenCalls.get(EmployeeLookupDataService) ?? 0).toBe(0);
   });
@@ -291,15 +291,14 @@ describe('role access sweep (403 for every contract the role cannot read)', () =
     expect(sweep.forbiddenCalls.get(DepartmentDataService) ?? 0).toBe(0);
   });
 
-  it('Payroll Officer: Payslips list still queries when the periods fail (no hang)', async () => {
+  it('Payroll Officer: Payslips list shows a retry, not a hang, when the periods fail', async () => {
+    // The list is organised by period, so without the periods it offers a retry instead of rows.
     const sweep = await render(PayslipsListComponent, ROLES.payrollOfficer, [
       PayrollRunDataService,
     ]);
     noValueErrors(sweep);
-    expect(instance<{ defaulted(): boolean }>(sweep).defaulted()).toBe(true);
-    expect(sweep.fixture.nativeElement.querySelectorAll('tr.mat-mdc-row').length).toBeGreaterThan(
-      0,
-    );
+    expect(text(sweep)).toContain('Payroll periods could not be loaded');
+    expect(sweep.fixture.nativeElement.querySelector('mat-progress-bar')).toBeNull();
   });
 
   it('Payroll Officer: Payslips list shows its error state when payslips fail', async () => {
@@ -382,9 +381,7 @@ describe('role access sweep (403 for every contract the role cannot read)', () =
     const sweep = await render(LeaveBalancesComponent, ROLES.hrOfficer);
     noValueErrors(sweep);
     expect(sweep.forbiddenCalls.get(ExcelModuleCatalogDataService) ?? 0).toBe(0);
-    expect(sweep.fixture.nativeElement.querySelectorAll('tr.mat-mdc-row').length).toBeGreaterThan(
-      0,
-    );
+    expect(sweep.fixture.nativeElement.querySelectorAll('tr.bal-row').length).toBeGreaterThan(0);
   });
 
   it('HR Officer: Leave Balances shows the error state when balances fail', async () => {

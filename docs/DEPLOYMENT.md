@@ -50,7 +50,8 @@ items) or the host's secret store. Configuration is read at startup; restart aft
 | `Auth__RememberMeMaxDays` | Hard end of a remember-me session, 1 to 365, default 30 (confirm the value, FUTURE-TODO 3). |
 | `Auth__RateLimit__PermitsPerMinute` | Login, forgot- and reset-password per client IP, default 10. |
 | `Logging__LogLevel__Default` etc. | `Warning` default, `Apex.Hrms` at `Information`. Never log at Debug/Trace in production (SQL text and parameters). |
-| `Business__TimeZone` | Default `Asia/Yangon`. |
+| `Business__TimeZone` | Default `Asia/Yangon`. Defines "today" and business midnight, when the shift-assignment activator applies scheduled moves. The shift timeline backfill in the post-deployment script hard-codes the matching Windows name `'Myanmar Standard Time'`: change both together (section 4). |
+| `ShiftAssignments__ActivatorEnabled` | Default `true`: the web host runs the shift-assignment activator, a background job that applies scheduled shift moves when they fall due (`api/README.md`, "Shift assignments (effective-dated)"). `false` switches it off; scheduled moves then stay unapplied until it runs again. |
 | `Kpi__EvidenceFolder` | Absolute directory for the KPI evidence files (uploads on scorecard items), kept **permanently**. Configured paths: `D:\HrmsData\kpi-evidence` in `appsettings.json` (production and any non-Development environment) and `D:\HrmsDev\kpi-evidence` in `appsettings.Development.json` (local development), so development files never mix with real ones. On a server whose data drive differs, override it with this variable. Without any setting the code falls back to `App_Data/kpi-evidence` under the content root, which is wrong for a published folder that gets replaced. The API creates the folder on the first upload, but on a server create it yourself first so you can set its permissions. See "KPI evidence folder" below. |
 | `Kpi__EvidenceUploadsPerMinute` | Evidence uploads one signed-in account may start per minute, default 10 (a positive whole number; anything else falls back to 10). Every attempt counts; the next one is `429` with `Retry-After`. In memory per instance (section 5). |
 | `Grievance__FileFolder` | Absolute directory for the grievance files (submitter and case-team uploads), kept **permanently**. Configured paths: `D:\HrmsData\grievance-files` in `appsettings.json` and `D:\HrmsDev\grievance-files` in `appsettings.Development.json`; without any setting the code falls back to `App_Data/grievance-files` under the content root. It must not be the KPI evidence folder (startup refuses). See "Grievance file folder" below. |
@@ -162,6 +163,26 @@ they are; the database holds only `HMACSHA256(key, ...)`.
   together. Keep the grievance pseudonym key in the secret store's own backup, not in the database backup set. Test a
   restore into a non-production server.
 
+**Shift assignment timeline** (`att.EmployeeShiftAssignment`, system-versioned, with the history table
+`att.EmployeeShiftAssignmentHistory`; no change to the Security files, because `hrms_api` and `hrms_report` already hold
+schema-level grants on `att`):
+
+* **Publish the database first, then deploy the API.** The new API reads the table on every employee list page and on the
+  work schedule, so it fails without it. The previous API keeps working against the new schema (the table is additive).
+  On UAT the API deploys itself on a push to `uat_deploy_ui` that changes `api/` (section 6), so a human publishes the
+  schema before that push.
+* **Backfill.** The post-deployment script gives every employee who has a shift but no timeline row one applied row: from
+  the business date of the last change of `hr.Employee.ShiftId` in its temporal history, else the joining date (never before
+  it; a future joiner starts today). It is idempotent: an employee with any row is skipped, so a later publish adds nothing
+  and never touches rows the API wrote. It runs inside the script's transaction.
+* **Time zone.** The backfill converts dates with `'Myanmar Standard Time'`, the Windows name of the API's
+  `Business:TimeZone` default `Asia/Yangon`. If that setting changes, change the script in the same release.
+* **Activator.** Scheduled moves are applied by a background job inside the **web host** (not the `bootstrap-admin`
+  command, not a separate service or SQL Agent job): 10 seconds after startup, a few seconds after each business midnight
+  and at least every 15 minutes. An API that is stopped applies nothing; the first run after a restart catches up. Its
+  warnings ("Applying the scheduled shift assignments failed ...") carry only exception types and the SQL error number.
+* The history table keeps the rows of deleted employees (ids and dates only), and `hrms_report` can read it.
+
 **KPI module schema** (the SSDT project in `HR DBPJ/`, formerly database branch `feature/schema-kpi`; it
 adds the `kpi` schema, its tables, the `hrms_api` grants with `DENY UPDATE, DELETE` on `kpi.ReviewAction`, and the
 `kpi-setup` and `kpi` permission modules):
@@ -211,6 +232,10 @@ Per-instance, in memory today (FUTURE-TODO 3.3):
   account gets N times the limit across N instances.
 * The grievance upload rate limiter (`Grievance__FileUploadsPerMinute`) and the grievance submitter's daily byte quota
   (`Grievance__SubmitterDailyUploadBytes`), likewise N times across N instances.
+* The shift-assignment activator: every instance runs its own. Each run is one transaction and a row is applied once, so a
+  second instance should find nothing to do, but only a single instance has been run. With several, set
+  `ShiftAssignments__ActivatorEnabled=false` on all but one. It also applies every due row in one transaction; split it
+  into chunks if many moves fall due on the same day.
 
 With more than one instance: share `DataProtection__KeysPath`, `Kpi__EvidenceFolder` and `Grievance__FileFolder`, use the same `Grievance__PseudonymKey` everywhere, use a proxy without session affinity needs (cookie
 sessions are stateless), and replace the in-memory stores with a shared store (for example a distributed cache or
@@ -280,6 +305,10 @@ throttling.
 * Database: schema changes are the hard part. Take a backup before every publish; prefer additive, backward
   compatible changes so the old API still works against the new schema. Restore from backup only as a last resort
   and accept data loss since the backup.
+* Rolling the API back to a release before the shift timeline leaves `att.EmployeeShiftAssignment` in place: nothing
+  applies scheduled moves meanwhile, and shift changes made by the old API do not cancel them. When the new API returns,
+  any move that fell due is applied, possibly over a later manual change. Check for scheduled rows
+  (`AppliedOn IS NULL`) before rolling back and after rolling forward.
 * Do not delete the key ring on rollback: sessions and reset tokens depend on it.
 * Do not delete or replace the KPI evidence folder or the grievance file folder on rollback. If the database is
   restored from a backup, restore both folders from the same point in time.
@@ -321,7 +350,10 @@ throttling.
       API as well as `/api/`. Alerts on `503` and on missing responses are still to be set up per host.
 - [ ] Log retention and access policy defined (logs must not contain PII; activity log retention, FUTURE-TODO 3).
 - [ ] Remember-me maximum confirmed (default 30 days).
-- [ ] Single instance, or the shared store work from section 5 is done.
+- [ ] Single instance, or the shared store work from section 5 is done (and the shift-assignment activator switched off
+      on all instances but one).
+- [ ] Shift timeline: schema published before the API; `Business__TimeZone` still matches the backfill's
+      `'Myanmar Standard Time'` (section 4).
 - [ ] Rollback rehearsed.
 
 ## 9. Suggested `appsettings.Production.json`

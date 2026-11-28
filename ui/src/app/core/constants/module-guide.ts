@@ -245,8 +245,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         label: 'Holiday Calendar',
         route: '/attendance/holidays',
         text: {
-          en: 'Public and company holidays that affect leave days and working days.',
-          my: 'ခွင့်ရက်နှင့် အလုပ်ရက်ရေကို သက်ရောက်သော အများပြည်သူနှင့် ကုမ္ပဏီအားလပ်ရက်များ။',
+          en: 'Public holidays and company holidays (for all companies or one company) that affect leave days and working days.',
+          my: 'ခွင့်ရက်နှင့် အလုပ်ရက်ရေကို သက်ရောက်သော အများပြည်သူအားလပ်ရက်နှင့် ကုမ္ပဏီအားလပ်ရက်များ (ကုမ္ပဏီအားလုံး သို့မဟုတ် ကုမ္ပဏီတစ်ခုအတွက်)။',
         },
       },
       {
@@ -339,8 +339,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         my: 'လက်ကျန် = Policy ရက် + စုဆောင်းမှု − ခွင့်ပြုပြီးခွင့်။',
       },
       {
-        en: 'Working days exclude weekends and public holidays.',
-        my: 'အလုပ်ရက်ရေတွင် စနေ၊ တနင်္ဂနွေနှင့် အားလပ်ရက်များ မပါ။',
+        en: "Working days exclude weekends and the holidays that apply to the employee's company.",
+        my: 'အလုပ်ရက်ရေတွင် စနေ၊ တနင်္ဂနွေနှင့် ဝန်ထမ်း၏ကုမ္ပဏီနှင့် သက်ဆိုင်သော အားလပ်ရက်များ မပါ။',
       },
     ],
     article: LEAVE_GUIDE,

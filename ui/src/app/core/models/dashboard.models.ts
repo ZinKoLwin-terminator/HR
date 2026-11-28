@@ -20,6 +20,8 @@ export interface TodayAttendanceSummary {
   halfDay: number;
   /** Percentage of scheduled employees who checked in (present + late + half day). */
   attendanceRate: number;
+  /** Who was absent without leave that day, by name (at most 8). */
+  absentNames?: string[] | null;
 }
 
 export interface PayrollSummary {
@@ -32,6 +34,9 @@ export interface PayrollSummary {
   totalNet: number;
   /** % change of net payroll versus the previous period. */
   netChangePercent: number;
+  processedOn?: string | null;
+  /** Who processed the run; that person cannot approve it. */
+  processedBy?: string | null;
 }
 
 export interface CountByLabel {
@@ -72,6 +77,9 @@ export interface PendingLeaveItem {
   endDate: string;
   days: number;
   appliedOn: string;
+  department?: string | null;
+  /** Other people of the same department on approved or submitted leave on any of these days. */
+  othersOffInDepartment?: number;
 }
 
 export interface RecruitmentSummary {
@@ -81,6 +89,48 @@ export interface RecruitmentSummary {
   upcomingInterviews: number;
   /** Applications per pipeline stage (Applied → Selected). */
   funnel: CountByLabel[];
+  /** Open openings with the most applicants in progress (at most 3). */
+  topOpenings?: OpenPosition[] | null;
+  /** Scheduled interviews from today to Sunday (at most 5). */
+  interviewsThisWeek?: InterviewSlot[] | null;
+}
+
+export interface OpenPosition {
+  id: number;
+  title: string;
+  department: string;
+  applicants: number;
+}
+
+export interface InterviewSlot {
+  id: number;
+  candidateName: string;
+  jobTitle: string;
+  date: string;
+  /** HH:mm */
+  startTime: string;
+}
+
+export interface PersonOnDate {
+  employeeId: number;
+  name: string;
+  date: string;
+}
+
+/**
+ * Work waiting for the caller. A count is null when the caller may not act on it
+ * (attendance:Approve for overtime and adjustments, payroll:Approve for missing salaries).
+ */
+export interface AttentionSummary {
+  pendingOvertime: number | null;
+  oldestOvertimeRequestedOn: string | null;
+  pendingAdjustments: number | null;
+  /** Attendance day of the longest-waiting adjustment request. */
+  oldestAdjustmentDate: string | null;
+  /** Current employees with no salary in force (left out of payroll). */
+  employeesWithoutSalary: number | null;
+  /** Probation ends within 30 days (or already passed), earliest first. */
+  probationReviews: PersonOnDate[];
 }
 
 export interface DashboardSummary {
@@ -97,4 +147,5 @@ export interface DashboardSummary {
   headcountGrowth: HeadcountGrowthPoint[];
   recentActivities: ActivityEntry[];
   upcomingEvents: UpcomingEvent[];
+  attention?: AttentionSummary | null;
 }

@@ -6,13 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import {
-  ArcElement,
-  DoughnutController,
-  Filler,
-  BarController,
-  BarElement,
   CategoryScale,
-  Legend,
+  Filler,
   LineController,
   LineElement,
   LinearScale,
@@ -21,24 +16,30 @@ import {
 } from 'chart.js';
 import { provideCharts } from 'ng2-charts';
 import { CurrentUserService } from '../../core/services/current-user.service';
-import { PermissionService } from '../../core/services/permission.service';
 import { DashboardDataService } from '../../core/services/data/dashboard-data.service';
+import { PermissionService } from '../../core/services/permission.service';
 import { errorMessage } from '../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
-import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
-import { StatCardComponent } from '../../shared/components/stat-card/stat-card.component';
+import { safeValue } from '../../shared/utilities/resource-value';
+import { todayIso } from '../../shared/utilities/date.util';
+import { downloadDashboardReport } from './dashboard-report';
+import { attentionItems, holidaysOn } from './dashboard-utils';
 import { ActivityFeedCardComponent } from './widgets/activity-feed-card.component';
-import { AttendanceTodayDonutComponent } from './widgets/attendance-today-donut.component';
+import { AttendanceCardComponent } from './widgets/attendance-card.component';
+import { AttentionCardComponent } from './widgets/attention-card.component';
 import { DepartmentChartComponent } from './widgets/department-chart.component';
 import { HeadcountGrowthChartComponent } from './widgets/headcount-growth-chart.component';
 import { PayrollSummaryCardComponent } from './widgets/payroll-summary-card.component';
 import { PendingLeavesCardComponent } from './widgets/pending-leaves-card.component';
-import { downloadDashboardReport } from './dashboard-report';
-import { RecruitmentSummaryCardComponent } from './widgets/recruitment-summary-card.component';
 import { QuickAccessCardComponent } from './widgets/quick-access-card.component';
+import { RecruitmentSummaryCardComponent } from './widgets/recruitment-summary-card.component';
 import { UpcomingEventsCardComponent } from './widgets/upcoming-events-card.component';
-import { safeValue } from '../../shared/utilities/resource-value';
 
+/**
+ * The home screen, ordered by what to do today: what needs the caller, then today's attendance and
+ * payroll, then the trends. On a day off the attendance figures are the latest working day's and
+ * every label says so.
+ */
 @Component({
   selector: 'app-dashboard',
   imports: [
@@ -47,35 +48,29 @@ import { safeValue } from '../../shared/utilities/resource-value';
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
-    PageHeaderComponent,
-    StatCardComponent,
     EmptyStateComponent,
-    AttendanceTodayDonutComponent,
+    ActivityFeedCardComponent,
+    AttendanceCardComponent,
+    AttentionCardComponent,
     DepartmentChartComponent,
     HeadcountGrowthChartComponent,
     PayrollSummaryCardComponent,
     PendingLeavesCardComponent,
     QuickAccessCardComponent,
     RecruitmentSummaryCardComponent,
-    ActivityFeedCardComponent,
     UpcomingEventsCardComponent,
   ],
   // Chart.js parts are registered here so they load with this lazy route only.
   providers: [
     provideCharts({
       registerables: [
-        ArcElement,
-        DoughnutController,
         Filler,
-        BarController,
-        BarElement,
         LineController,
         LineElement,
         PointElement,
         CategoryScale,
         LinearScale,
         Tooltip,
-        Legend,
       ],
     }),
   ],
@@ -88,12 +83,7 @@ export class DashboardComponent {
   protected readonly permissions = inject(PermissionService);
 
   protected readonly summary = rxResource({ stream: () => this.dashboardApi.getSummary() });
-  protected downloadReport(): void {
-    const s = safeValue(this.summary);
-    if (s) {
-      downloadDashboardReport(s);
-    }
-  }
+  protected readonly today = todayIso();
 
   protected readonly errorText = computed(() =>
     this.summary.error() ? errorMessage(this.summary.error()) : '',
@@ -105,9 +95,31 @@ export class DashboardComponent {
     return `Good ${part}, ${this.user.current().displayName.split(' ')[0]}`;
   });
 
-  protected readonly today = new Date();
+  private readonly value = computed(() => safeValue(this.summary));
 
-  protected percent(part: number, whole: number): string {
-    return whole ? `${Math.round((part / whole) * 100)}%` : '0%';
+  /** "Public holiday · Full Moon Festival" when today is a holiday. */
+  protected readonly dayTag = computed(() => {
+    const s = this.value();
+    if (!s) return null;
+    const holiday = holidaysOn(s.upcomingEvents, this.today)[0];
+    if (holiday) return `${holiday.subtitle} · ${holiday.title} · office closed`;
+    return s.attendanceToday.date !== this.today ? 'Day off' : null;
+  });
+
+  /** Today, or the latest working day the attendance figures are for. */
+  protected readonly isWorkingDay = computed(
+    () => this.value()?.attendanceToday.date === this.today,
+  );
+
+  protected readonly attention = computed(() => {
+    const s = this.value();
+    return s ? attentionItems(s, (p) => this.permissions.can(p), this.today) : [];
+  });
+
+  protected downloadReport(): void {
+    const s = this.value();
+    if (s) {
+      downloadDashboardReport(s);
+    }
   }
 }

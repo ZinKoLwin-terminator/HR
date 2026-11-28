@@ -13,9 +13,13 @@ CREATE TABLE [pay].[Payslip]
     [DepartmentName]  nvarchar(100)  NOT NULL,
     [PositionTitle]   nvarchar(100)  NOT NULL,
     [CompanyName]     nvarchar(100)  NOT NULL,
+    -- Address of the employing company (org.Company: address, city, country), copied at processing. NULL on payslips made before it was copied.
+    [CompanyAddress]  nvarchar(330)  NULL,
     [BankName]        nvarchar(60)   NOT NULL,
     -- Masked account only: four bullets, a space and the last 4 digits. The full number stays in hr.EmployeeBankAccount.
     [AccountMasked]   nvarchar(9)    NOT NULL,
+    -- Salary structure of the assignment used, copied at processing. NULL on payslips made before it was copied.
+    [SalaryStructureName] nvarchar(60) NULL,
     [BasicSalary]     decimal(18, 2) NOT NULL,
     [GrossSalary]     decimal(18, 2) NOT NULL,
     [TotalDeductions] decimal(18, 2) NOT NULL,

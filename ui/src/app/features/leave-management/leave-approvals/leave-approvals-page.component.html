@@ -1,0 +1,448 @@
+<app-page-header
+  title="Leave approvals"
+  description="Review submitted leave with balance and team cover in view, then approve or reject."
+>
+  <span pageActions class="no-print excel">
+    <app-excel-actions
+      moduleCode="leave-applications"
+      [allowImport]="false"
+      [search]="search()"
+      [filters]="excelFilters()"
+      [filterSummary]="excelSummary()"
+    />
+  </span>
+</app-page-header>
+
+<!-- Tabs and search -->
+<div class="toolbar">
+  <div class="toolbar__left">
+    <div class="tabs" role="group" aria-label="Approvals">
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="view() === 'waiting'"
+        [attr.aria-pressed]="view() === 'waiting'"
+        (click)="setView('waiting')"
+      >
+        Waiting for approval
+        <span class="count" [class.count--alert]="waitingCount() > 0">{{ waitingCount() }}</span>
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="view() === 'history'"
+        [attr.aria-pressed]="view() === 'history'"
+        (click)="setView('history')"
+      >
+        Decision history
+        <span class="count">{{ historyCounts().all }}</span>
+      </button>
+    </div>
+    @if (view() === 'history') {
+      <div class="chips" role="group" aria-label="Filter by decision">
+        <button
+          type="button"
+          class="chip"
+          [class.is-on]="historyFilter() === 'all'"
+          [attr.aria-pressed]="historyFilter() === 'all'"
+          (click)="setHistoryFilter('all')"
+        >
+          All <span class="chip__n">{{ historyCounts().all }}</span>
+        </button>
+        @for (s of decided; track s) {
+          <button
+            type="button"
+            class="chip"
+            [class.is-on]="historyFilter() === s"
+            [attr.aria-pressed]="historyFilter() === s"
+            (click)="setHistoryFilter(s)"
+          >
+            <span [class]="'dot dot--' + s" aria-hidden="true"></span>{{ s }}
+            <span class="chip__n">{{ historyCounts()[s] }}</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search name, number or reason"
+      aria-label="Search by name, application number or reason"
+      [value]="search()"
+      (input)="setSearch($any($event.target).value)"
+    />
+  </label>
+</div>
+
+@if (applications.isLoading() && !applications.hasValue()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading leave requests" />
+} @else if (applications.error()) {
+  <section class="card">
+    <app-empty-state
+      icon="error"
+      title="Leave requests could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="applications.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (view() === 'waiting') {
+  <!-- ==== Waiting: queue + review panel ==================================================== -->
+  @if (!waitingCount()) {
+    <section class="card caught-up">
+      <app-empty-state
+        icon="task_alt"
+        title="All caught up"
+        message="No leave is waiting for a decision."
+      >
+        <button mat-stroked-button type="button" (click)="setView('history')">
+          View decision history
+        </button>
+      </app-empty-state>
+    </section>
+  } @else {
+    <div class="review">
+      <!-- Queue -->
+      <ul class="queue" aria-label="Waiting requests, the soonest start first">
+        @for (r of queue(); track r.app.id) {
+          @let on = selected()?.app.id === r.app.id;
+          <li>
+            <button
+              type="button"
+              class="q"
+              [class.is-on]="on"
+              [attr.aria-current]="on ? 'true' : null"
+              [attr.data-id]="r.app.id"
+              [style.--type]="r.color"
+              (click)="select(r)"
+              (keydown)="onQueueKey($event)"
+            >
+              <app-avatar [name]="r.person.name" [size]="38" shape="rounded" />
+              <span class="q__body">
+                <span class="q__top">
+                  <span class="q__name">{{ r.person.name }}</span>
+                  <span [class]="'q__when q__when--' + r.countdown.tone">{{
+                    r.countdown.text
+                  }}</span>
+                </span>
+                <span class="q__type">{{ r.typeName }} · {{ r.daysLine }}</span>
+                <span class="q__dates">{{ r.when }}</span>
+                @if (r.cover?.off?.length || r.balance?.over || r.missingDocument) {
+                  <span class="q__flags">
+                    @if (r.cover?.off?.length; as n) {
+                      <span class="flag flag--warn"
+                        >{{ n }} teammate{{ n === 1 ? '' : 's' }} off then</span
+                      >
+                    }
+                    @if (r.balance?.over) {
+                      <span class="flag flag--bad">Over balance</span>
+                    }
+                    @if (r.missingDocument) {
+                      <span class="flag flag--bad">Document missing</span>
+                    }
+                  </span>
+                }
+              </span>
+            </button>
+          </li>
+        } @empty {
+          <li class="queue__none">No waiting requests match the search.</li>
+        }
+      </ul>
+
+      <!-- Review panel -->
+      @if (selected(); as r) {
+        <section #panel class="card panel" [attr.aria-label]="'Review ' + r.app.applicationNo">
+          <header class="p-head">
+            <app-avatar [name]="r.person.name" [size]="48" shape="rounded" />
+            <div class="p-head__who">
+              <h2 class="p-head__name">{{ r.person.name }}</h2>
+              <span class="p-head__meta">
+                {{ r.person.code }}
+                @if (selectedDepartment(); as dept) {
+                  @if (r.person.code) {
+                    ·
+                  }
+                  {{ dept }}
+                }
+              </span>
+            </div>
+            <div class="p-head__ref">
+              <span class="mono">{{ r.app.applicationNo }}</span>
+              <span>{{ appliedText(r.app) }}</span>
+            </div>
+          </header>
+
+          <div class="p-body">
+            <!-- Leave and its days -->
+            <div class="leave" [style.--type]="r.color">
+              <div class="leave__top">
+                <span class="leave__type"
+                  ><span class="leave__dot" aria-hidden="true"></span>{{ r.typeName }}</span
+                >
+                <span class="leave__days"
+                  >{{ num(r.app.days) }} <small>day{{ r.app.days === 1 ? '' : 's' }}</small></span
+                >
+              </div>
+              <div class="leave__range">
+                {{ yearRange(r.app) }}
+                @if (r.app.halfDay) {
+                  <span class="leave__half">{{
+                    r.app.halfDayPeriod ? r.app.halfDayPeriod.toLowerCase() : 'half day'
+                  }}</span>
+                }
+                <span [class]="'leave__soon leave__soon--' + r.countdown.tone">
+                  · {{ r.countdown.tone === 'late' ? '' : 'starts ' }}{{ r.countdown.text }}</span
+                >
+              </div>
+              @if (days(); as d) {
+                <app-leave-day-cells [days]="d" [color]="r.color" />
+              }
+            </div>
+
+            <div class="facts">
+              <!-- Balance -->
+              <div class="fact" [class.fact--bad]="r.balance?.over">
+                <span class="fact__label">Balance</span>
+                @if (r.balance; as b) {
+                  <span class="balance__figures">
+                    {{ num(b.before) }} → {{ num(b.after) }} days
+                  </span>
+                  <span
+                    class="bar"
+                    role="img"
+                    [attr.aria-label]="
+                      num(b.used) + ' used, ' + num(b.days) + ' requested of ' + num(b.entitled)
+                    "
+                  >
+                    <span class="bar__used" [style.width.%]="b.usedPct"></span>
+                    <span class="bar__waiting" [style.width.%]="b.waitingPct"></span>
+                    <span
+                      class="bar__request"
+                      [class.is-over]="b.over"
+                      [style.width.%]="b.requestPct"
+                      [style.background]="b.over ? null : r.color"
+                    ></span>
+                  </span>
+                  <span class="fact__note">
+                    @if (b.over) {
+                      <strong
+                        >{{ num(-b.after) }} day{{ -b.after === 1 ? '' : 's' }} over the
+                        balance.</strong
+                      >
+                    }
+                    {{ num(b.used) }} of {{ num(b.entitled) }} days already used this year
+                    @if (b.otherWaiting) {
+                      · {{ num(b.otherWaiting) }} more waiting
+                    }
+                  </span>
+                } @else {
+                  <span class="fact__note">Balance could not be read.</span>
+                }
+              </div>
+
+              <!-- Team cover -->
+              @if (r.cover; as c) {
+                <div class="fact" [class.fact--warn]="c.off.length">
+                  <span class="fact__label">
+                    <mat-icon aria-hidden="true">groups</mat-icon>
+                    {{ selectedDepartment() ?? 'Team' }} cover
+                  </span>
+                  <span class="cover__title">{{ coverTitle(c) }}</span>
+                  @if (c.off.length) {
+                    <ul class="cover">
+                      @for (o of c.off; track o.applicationId) {
+                        <li>
+                          <app-avatar [name]="o.name" [size]="22" shape="rounded" />
+                          <span class="cover__name">{{ o.name }}</span>
+                          <span class="cover__when"
+                            >{{ o.when }}
+                            @if (o.waiting) {
+                              · waiting
+                            }
+                          </span>
+                        </li>
+                      }
+                    </ul>
+                  } @else if (c.teammates) {
+                    <span class="fact__note">No one else in the department is off then.</span>
+                  }
+                </div>
+              } @else {
+                <div class="fact">
+                  <span class="fact__label">Team cover</span>
+                  <span class="fact__note">The department of this employee is not known.</span>
+                </div>
+              }
+            </div>
+
+            <!-- Reason and document -->
+            <div class="section">
+              <span class="section__label">Reason</span>
+              <p class="reason">{{ r.app.reason || '—' }}</p>
+            </div>
+            @if (r.app.documentName) {
+              <div class="doc">
+                <mat-icon aria-hidden="true">description</mat-icon>{{ r.app.documentName }}
+              </div>
+            } @else if (r.missingDocument) {
+              <div class="doc doc--bad">
+                <mat-icon aria-hidden="true">description</mat-icon>Document required but not
+                attached
+              </div>
+            } @else {
+              <div class="doc doc--none">
+                <mat-icon aria-hidden="true">description</mat-icon>No document attached
+              </div>
+            }
+
+            <!-- Remarks -->
+            @if (r.decidable) {
+              <label class="remarks" [class.has-error]="remarksError()">
+                <span class="remarks__label">Remarks <span>(required to reject)</span></span>
+                <textarea
+                  #remarksBox
+                  rows="3"
+                  placeholder="Shown to the employee"
+                  [maxLength]="remarksMax"
+                  [value]="remarks()"
+                  [attr.aria-invalid]="remarksError()"
+                  [attr.aria-describedby]="remarksError() ? 'remarks-error' : null"
+                  (input)="setRemarks($any($event.target).value)"
+                ></textarea>
+                @if (remarksError()) {
+                  <span id="remarks-error" class="remarks__error" role="alert"
+                    >Give a reason to reject the request.</span
+                  >
+                }
+              </label>
+            }
+          </div>
+
+          <footer class="p-foot">
+            <span class="p-foot__count">{{ position() }} of {{ waitingCount() }} waiting</span>
+            @if (r.decidable) {
+              <div class="p-foot__actions">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="reject"
+                  (click)="decide('Rejected')"
+                >
+                  <mat-icon>close</mat-icon>Reject
+                </button>
+                <button mat-flat-button type="button" class="approve" (click)="decide('Approved')">
+                  <mat-icon>check</mat-icon>Approve
+                </button>
+              </div>
+            } @else {
+              <span class="p-foot__own"
+                >This is your own request: another approver decides it.</span
+              >
+            }
+          </footer>
+        </section>
+      } @else {
+        <section class="card panel panel--empty">
+          <app-empty-state
+            icon="search_off"
+            title="No match"
+            message="Clear the search to see the queue."
+          />
+        </section>
+      }
+    </div>
+  }
+} @else {
+  <!-- ==== Decision history ================================================================== -->
+  <section class="card">
+    <div class="table-wrap">
+      <table class="h-table" aria-label="Decision history">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Leave</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="hide-sm">By</th>
+            <th scope="col" class="hide-md">Remarks</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (h of historyRows(); track h.app.id) {
+            <tr
+              class="h-row"
+              tabindex="0"
+              [attr.aria-label]="h.person.name + ', ' + h.app.applicationNo + ', open details'"
+              (click)="openDetails(h)"
+              (keydown.enter)="openDetails(h)"
+            >
+              <td>
+                <div class="who">
+                  <app-avatar [name]="h.person.name" [size]="34" shape="rounded" />
+                  <div class="who__text">
+                    <span class="who__name">{{ h.person.name }}</span>
+                    <span class="who__meta"
+                      ><span class="mono">{{ h.app.applicationNo }}</span>
+                      @if (h.person.code) {
+                        · {{ h.person.code }}
+                      }
+                    </span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="stack">
+                  <span class="type"
+                    ><span class="type__dot" [style.background]="h.color" aria-hidden="true"></span
+                    >{{ h.typeName }}</span
+                  >
+                  <span class="muted">{{ h.when }}</span>
+                </div>
+              </td>
+              <td>
+                <span [class]="'status status--' + h.app.status">{{
+                  statusText(h.app.status)
+                }}</span>
+              </td>
+              <td class="hide-sm">
+                <div class="stack">
+                  <span [class.by-employee]="h.by === 'Employee'">{{ h.by }}</span>
+                  <span class="muted">{{ h.on }}</span>
+                </div>
+              </td>
+              <td class="hide-md remarks-cell">
+                @if (h.remarks) {
+                  <span class="remarks-text" [title]="h.remarks">{{ h.remarks }}</span>
+                } @else {
+                  <span class="muted no-remarks">No remarks</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="none">
+                @if (search() || historyFilter() !== 'all') {
+                  No decisions match the search.
+                } @else {
+                  No decisions yet.
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="foot">
+      <span class="foot__count"
+        >{{ historyRows().length }} of {{ historyFiltered().length }} decision{{
+          historyFiltered().length === 1 ? '' : 's'
+        }}</span
+      >
+      @if (historyRows().length < historyFiltered().length) {
+        <button mat-stroked-button type="button" (click)="showMore()">Show more</button>
+      }
+    </div>
+  </section>
+}

@@ -31,6 +31,7 @@ For production settings, hosting notes and the go-live checklist see [`docs/DEPL
 | `ConnectionStrings:Hrms` | SQL Server connection string (required). |
 | `Business:TimeZone` | Time zone that defines "today" for rules such as "opened date cannot be in the future". Default `Asia/Yangon`. An unknown value stops the API at startup. |
 | `Business:WeekendDays` | Days of the week that are not working days, for leave day counts and the leave calendar: a list of day names, default `["Saturday", "Sunday"]`. An unknown name stops the API at startup. |
+| `ShiftAssignments:ActivatorEnabled` | Run the shift-assignment activator, the background job of the web host that applies scheduled shift moves when they fall due (default `true`). `false` does not register it; scheduled moves then wait until it runs again. See "Shift assignments (effective-dated)". |
 | `Cors:AllowedOrigins` | Origins the browser frontend may call from. |
 | `AllowedHosts` | `;`-separated exact host names. `*` is only accepted in Development; any other environment refuses to start with a missing or wildcard value. |
 | `Auth:DevelopmentCookieName` | Development only: session cookie name (default `hrms-dev`). Outside Development the name is always `__Host-hrms`. |
@@ -180,6 +181,7 @@ Database errors that slip past the rules are translated by constraint name, neve
 | `UQ_EvaluationPeriod_CompanyId_Name`, `UQ_RatingBand_MinScore` | `400` Validation on `name` / `minScore` |
 | `UQ_Scorecard_EmployeeId_PeriodId`, `UQ_ScorecardItem_ScorecardId_TemplateId`, `CK_Scorecard_NotOwnReviewer` | `409` Conflict |
 | `UQ_LeaveApplication_ApplicationNo`, `CK_LeaveApplication_NotOwnApprover` | `409` Conflict |
+| `UQ_EmployeeShiftAssignment_OnePending`, `UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom`, `CK_EmployeeShiftAssignment_AppliedOn` | `409` Conflict "The shift of this employee was just changed. Reload and try again." |
 | THROW 51001-51004 (an approved payroll run and its payslips are locked, a paid run is final) | `409` Conflict |
 
 `traceId` is `Activity.Current.Id` or the request trace identifier. The server log for an unexpected error has the
@@ -210,7 +212,7 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 
 | Route | Policy | Body | Returns |
 | --- | --- | --- | --- |
-| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200 |
+| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId` (see "Shift assignments (effective-dated)") |
 | `GET /api/employees/{id}` | `employees:View` | none | `EmployeeDto` |
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
@@ -224,6 +226,7 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `POST /api/employees/{id}/exit` | `employees:Edit` | `{ rowVersion, exitDate, status: "Resigned"\|"Terminated" }` | `EmployeeDto` |
 | `POST /api/employees/{id}/reinstate` | `employees:Edit` | `{ rowVersion, status? }` (default `Active`) | `EmployeeDto` |
 | `POST /api/employees/{id}/status` | `employees:Edit` | `{ rowVersion, status }` (Active, Probation, On Leave, Suspended) | `EmployeeDto` |
+| `POST /api/employees/shift-assignments` | `employees:Edit` | `{ employeeIds, shiftId, effectiveFrom }` (at most 16 KiB) | `ShiftAssignmentResultDto`; see "Shift assignments (effective-dated)" |
 
 * **No unpaged list.** There is deliberately no `GET /api/employees` (it answers `405`): employees are only read in
   pages of at most 200, so one call cannot dump the workforce.
@@ -284,6 +287,119 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 * Organization deletes and moves count employees through the view `hr.EmployeeOrgLink` (placement without personal data),
   not through `hr.Employee`; the view and the sequence must exist in the target database.
 
+### Shift assignments (effective-dated)
+
+An employee's shift has a timeline, `att.EmployeeShiftAssignment` (system-versioned): one row per employee and start date
+(`EffectiveFrom`), and `AppliedOn` NULL for a move that is scheduled but not applied yet (at most one per employee, filtered
+unique index `UQ_EmployeeShiftAssignment_OnePending`). `hr.Employee.ShiftId` stays the **current** shift, and punches, the
+attendance overview and the Excel modules keep reading it. Every way of changing the shift goes through one domain method,
+`Employee.ChangeShift`.
+
+`POST /api/employees/shift-assignments` (policy `employees:Edit`, the same permission as `PUT /api/employees/{id}`, which can
+already change the shift) moves 1 to 200 employees to an active shift from a start date, all or nothing:
+
+```json
+{ "employeeIds": [12, 13, 14], "shiftId": 4, "effectiveFrom": "2026-12-01" }
+```
+
+`200`, one line per employee, ordered by employee id:
+
+```json
+{
+  "shiftId": 4, "effectiveFrom": "2026-12-01",
+  "assigned": 0, "scheduled": 1, "skipped": 2,
+  "employees": [
+    { "employeeId": 12, "outcome": "Scheduled" },
+    { "employeeId": 13, "outcome": "Skipped" },
+    { "employeeId": 14, "outcome": "Skipped" }
+  ]
+}
+```
+
+| `outcome` | When |
+| --- | --- |
+| `Assigned` | `effectiveFrom` is today: the shift becomes the current shift at once and the timeline gets a row for today. Also when the employee is already on the shift and has a move to another shift scheduled: that move is cancelled. |
+| `Scheduled` | A later date: the move is stored as the employee's one scheduled row (an earlier scheduled move is replaced in place). The current shift does not change until the activator applies it. |
+| `Skipped` | Nothing would change: already on the shift with nothing scheduled, or already scheduled for the same shift and date. |
+
+* **Rules.** `effectiveFrom` from today up to today + 365 days (business time zone, `Business:TimeZone`). A repeated id counts
+  once. An id that matches no employee in the caller's scope is reported as not found (out of scope looks the same as
+  missing). An employee who has left (Resigned or Terminated) cannot be moved. The shift must exist and be Active.
+* **A new assignment always replaces the scheduled move.** The same holds for `PUT /api/employees/{id}` when it changes
+  `shiftId` (the employee form and both Excel imports go through it): the new shift applies today and a scheduled move is
+  deleted. A PUT that keeps the shift leaves the timeline and the scheduled move alone. A second change on the same day
+  rewrites today's row; changing the shift and changing it back on the same day removes today's row, so `shiftSince` keeps
+  the earlier date.
+* **Behaviour change:** a PUT that changes the shift of an employee who has left is now refused with `400` on `shiftId`
+  ("The shift of an employee who has left cannot be changed."). This also fails an Excel row (employees or
+  `shift-assignments`) that changes a former employee's shift.
+* **Create** (`POST /api/employees`) with a shift adds the first row, from the joining date (from today for a future joiner).
+  **Exit** (`POST /api/employees/{id}/exit`, also when an employee Excel row sets Resigned or Terminated) deletes the
+  employee's scheduled move in the same save, so a leaver's shift is never changed by the activator.
+* **Activity:** one entry per request (category `attendance`), employees by code, never by name, at most ten codes and then
+  "and N more": `Shift "Warehouse Morning" assigned to EMP012, EMP013 from 2026-12-01` (`from today` for today). A request
+  where every employee is Skipped saves nothing and writes no entry.
+* **Errors.** `400` Validation (also for a body that does not bind, such as a date not in `yyyy-MM-dd`), `413` over 16 KiB:
+
+  | Key | Messages |
+  | --- | --- |
+  | `employeeIds` | "Choose at least one employee." / "Choose at most 200 employees at a time." / "Every employee id must be a positive number." / "1 of the selected employees was not found." / "2 of the selected employees were not found." / "EMP012 has left." / "EMP012, EMP013 have left." |
+  | `shiftId` | "Choose an active shift." (missing, unknown or inactive) |
+  | `effectiveFrom` | "Enter the date the shift starts." / "The start date cannot be before today." / "The start date cannot be more than a year ahead." |
+
+  `403` without `employees:Edit`. `409` when another request or the activator changed the same employee's shift at the same
+  moment: "The shift of this employee was just changed. Reload and try again." (a timeline key or check, see "Errors"), or
+  the usual "The record was changed or deleted by someone else. Reload it and try again." (a row it changes was updated in
+  between). Nothing is saved; send the request again.
+* **Employee list.** `GET /api/employees/query` items carry, after `shiftId`: `shiftSince` (start date of the latest applied
+  timeline row, so the day the current shift began, or the day the shift was removed; null for an employee with no timeline
+  row), `nextShiftId` and `nextShiftFrom` (the scheduled move; both null when none). They are read for the ids of the page in
+  one query (`EmployeeListQueryHandler`, a decorator over the generic list handler) and cannot be sorted or filtered on.
+  `withoutShift=true` filters on `hr.Employee.ShiftId IS NULL`.
+* **Work schedule.** `GET /api/attendance/schedule` looks the shift up day by day: the latest timeline row starting on or
+  before the day decides (applied or still scheduled), so a scheduled move shows from its start date; before an employee's
+  first row it is the current shift.
+* **Shift delete.** A shift named by any timeline row (past, current or scheduled) cannot be deleted (`409`, "... used by N
+  shift assignment(s)"; the foreign key has no cascade). Deactivate it instead.
+
+**Activator.** `ShiftAssignmentActivator` (`Api/Hosting`, a `BackgroundService` of the web host only; the `bootstrap-admin`
+command never starts it) applies the scheduled moves that are due. It runs 10 seconds after startup, then a few seconds after
+each business midnight (`Business:TimeZone`) and at least every 15 minutes, so a missed midnight is caught up. Each run is one
+transaction (`Infrastructure/Persistence/EfDueShiftAssignments.cs`, one parameterised T-SQL batch with `XACT_ABORT`):
+
+1. A due move of an employee who has left is deleted, never applied.
+2. Every other row with `AppliedOn` NULL and `EffectiveFrom` on or before today gets `AppliedOn` = today.
+3. Its shift is copied to `hr.Employee.ShiftId`, with `ModifiedByUserId` = the user who last scheduled the move (an employee
+   already on that shift is left alone, so an open employee form does not go stale for nothing).
+4. When anything was applied, one activity entry (category `attendance`, actor "System", no user id):
+   `2 scheduled shift move(s) applied: EMP012, EMP013`.
+
+A row is applied once, so a run can be repeated at any time. A failure is logged as a warning with the exception types and the
+SQL error number only (never the message) and the next run tries again; the activator never stops the host. Set
+`ShiftAssignments:ActivatorEnabled` to `false` to switch it off. A due move applies even if its shift became Inactive after it
+was scheduled.
+
+**Known limitations and accepted risks:**
+
+* Punches and the attendance overview read the current shift only: a scheduled move counts for them from the moment the
+  activator applies it. The work schedule shows it from its start date (above).
+* Excel import has no "Starts on" column: a `shift-assignments` row (or an employee row) that changes the shift applies it
+  **today** and silently deletes a scheduled move; the preview does not warn. The `shift-assignments` export has no Since or
+  Next columns.
+* The Excel shift import needs `attendance:Edit`, `attendance:Approve` and `employees:Edit`; this endpoint needs only
+  `employees:Edit`, the same power as `PUT /api/employees/{id}`.
+* The activator applies every due row in one transaction. Fine for today's volumes; split it into chunks if many moves fall
+  due on one day.
+* A move applied late (the server was down at midnight) still shows its intended start date as `shiftSince`, not the day it
+  was applied (`AppliedOn`).
+* The activator normally runs a few seconds after business midnight; when that run is missed, a due move can wait up to 15
+  minutes (or until 10 seconds after a restart). Until then the old shift is the current one.
+* Deleting an employee removes their timeline rows (`ON DELETE CASCADE`), but the history table
+  `att.EmployeeShiftAssignmentHistory` keeps the earlier versions, and `hrms_report` can read it (schema grant on `att`):
+  employee ids, shift ids, dates and user ids, no names.
+* Every API instance runs its own activator. A row is applied once, so a second instance finds nothing to do, but it has only
+  been run with a single instance (see `docs/DEPLOYMENT.md` section 5).
+
 ## HTTP contract (leave module)
 
 Three resources, two reads and four workflow commands. Policies: `leave:View`, `leave:Create`, `leave:Edit`,
@@ -296,27 +412,31 @@ schema has no balance table): they are worked out from the leave applications on
 | `GET/POST /api/leave-policies`, `GET /query`, `GET/PUT/DELETE /{id}`, `POST /{id}/activate` and `/deactivate` | View / Create / View / View / Edit / Delete / Edit | as the organization resources | `LeavePolicyDto` |
 | `GET /api/leave-applications/query?pageIndex&pageSize&sort&search&employeeId&leaveTypeId&status&dateFrom&dateTo` | `leave:View` | none | `PagedResult<LeaveApplicationDto>`; `dateFrom`/`dateTo` match as an overlap with the leave dates; search is application number or reason |
 | `GET /api/leave-applications/{id}` | `leave:View` | none | `LeaveApplicationDto` |
-| `POST /api/leave-applications` | `leave:Create` | `{ employeeId, leaveTypeId, startDate, endDate, halfDay, reason, documentName? }` | `201` + `Location`, a **Draft** |
+| `POST /api/leave-applications` | `leave:Create` | `{ employeeId, leaveTypeId, startDate?, endDate?, halfDay, halfDayPeriod?, reason?, documentName? }` | `201` + `Location`, a **Draft**. A draft may leave out the dates (both or neither) and the reason; `halfDayPeriod` is `Morning` or `Afternoon` for a half day |
 | `PUT /api/leave-applications/{id}` | `leave:Edit` | the same fields + `rowVersion` | `LeaveApplicationDto`; drafts only (`409` otherwise) |
 | `DELETE /api/leave-applications/{id}` | `leave:Delete` | `{ rowVersion }` | `204`; drafts only (`409` otherwise) |
-| `POST /api/leave-applications/{id}/submit` | `leave:Create` | `{ rowVersion }` | Draft to Submitted |
+| `POST /api/leave-applications/{id}/submit` | `leave:Create` | `{ rowVersion }` | Draft to Submitted; needs the dates (`400` on `startDate`), a working day and a reason (`400` on `reason`) |
 | `POST /api/leave-applications/{id}/approve` | `leave:Approve` | `{ rowVersion, remarks? }` | Submitted to Approved; remarks optional (default `Approved.`) |
 | `POST /api/leave-applications/{id}/reject` | `leave:Approve` | `{ rowVersion, remarks }` | Submitted to Rejected; remarks required (`400` on `remarks`) |
 | `POST /api/leave-applications/{id}/cancel` | `leave:Create` | `{ rowVersion, remarks? }` | Submitted, or Approved leave that has not started, to Cancelled (default remarks `Cancelled.`) |
+| `GET /api/leave-policies/usage` | `leave:Edit` | employees outside the caller's tier are not counted | `LeavePolicyUsageDto[]` (`leavePolicyId, employees`), one line per policy: the current employees (not Resigned or Terminated) the policy decides leave for today (`LeaveEntitlement.DecidingPolicy`: most specific active policy whose minimum service is reached; a type for one gender counts only that gender). Inactive policies are `0`. Counts only, no names |
 | `GET /api/leave/balances?employeeId&year?` | `leave:View` | none | `LeaveBalanceDto[]` (`leaveTypeId, code, name, color, entitled, taken, pending, available`); `year` defaults to the current year; `404` unknown employee, `400` year outside 2000-2100 |
-| `GET /api/leave/calendar?from&to&departmentId?&leaveTypeId?&includePending?` | `leave:View` | none | `{ from, to, days: [{ date, isWeekend, holiday, entries: [{ applicationId, employeeId, employeeName, leaveTypeId, leaveTypeName, color, status, halfDay }] }] }`; at most 366 days; `includePending` defaults to true |
+| `GET /api/leave/calendar?from&to&departmentId?&leaveTypeId?&includePending?` | `leave:View` | none | `{ from, to, days: [{ date, isWeekend, holiday (names joined with ", "; with `departmentId` only those that apply to the department's company), entries: [{ applicationId, employeeId, employeeName, leaveTypeId, leaveTypeName, color, status, halfDay }] }] }`; at most 366 days; `includePending` defaults to true |
 
-`LeaveApplicationDto`: `id, applicationNo, employeeId, leaveTypeId, startDate, endDate, days, halfDay, reason,
+`LeaveApplicationDto`: `id, applicationNo, employeeId, leaveTypeId, startDate, endDate, days, halfDay, halfDayPeriod, reason,
 documentName, status, appliedOn, approverId, actionedByName, actionedOn, approverRemarks, rowVersion`. Dates are
 `yyyy-MM-dd`. `approverId` is the employee who approved or rejected and is null for the built-in administrator;
-`actionedByName` is the display name kept at the time of the approval, rejection or cancellation.
+`actionedByName` is the display name kept at the time of the approval, rejection or cancellation. `startDate`, `endDate`
+and `reason` are null only for a draft saved without them (then `days` is 0); `halfDayPeriod` is null for a full day and
+for a half day recorded without its half.
 
 * **No unpaged application list:** `GET /api/leave-applications` answers `405` (applications carry reasons, sometimes
   medical). Leave types and policies keep the plain list like the organization resources.
 * **Application number** `LV-yyyy-nnnn`: the year of the application date and the next number of
   `lve.LeaveApplicationNoSeq` (a running number that does not restart each year), skipping numbers already in use.
 * **Days:** half day = 0.5 (single date); otherwise the working days between the dates, leaving out the weekend days
-  (`Business:WeekendDays`, default Saturday and Sunday) and the dates in `att.Holiday`. At most 366 days per request;
+  (`Business:WeekendDays`, default Saturday and Sunday) and the holidays in `att.Holiday` that apply to the applicant's
+  company (those for every company and those for that company). At most 366 days per request;
   no working day is a `400` on `endDate`. The server ignores a `days` sent by the client.
 * **Transition table:** Draft to Submitted; Submitted to Approved or Rejected; Submitted or (Approved and start date after
   today) to Cancelled. Anything else is a `409` with the status named. Drafts cannot be cancelled (as in the mock): they
@@ -352,17 +472,18 @@ needs `rowVersion` as described for the organization module.
 
 | Route | Policy | Notes |
 | --- | --- | --- |
-| `/api/shifts` (get all, `/query`, `/{id}`, POST, PUT, DELETE, `/{id}/activate`, `/{id}/deactivate`) | View, Edit (create), Edit, Delete, Edit | Like an organization resource, but create needs Edit (every employee holds Create to punch). Fields: `code, name, startTime, endTime, breakMinutes, graceMinutes, workDays (0 = Sunday ... 6), isNightShift, color, status`. Delete is refused (`409`) while employees are assigned or attendance records used the shift. |
+| `/api/shifts` (get all, `/query`, `/{id}`, POST, PUT, DELETE, `/{id}/activate`, `/{id}/deactivate`) | View, Edit (create), Edit, Delete, Edit | Like an organization resource, but create needs Edit (every employee holds Create to punch). Fields: `code, name, startTime, endTime, breakMinutes, graceMinutes, workDays (0 = Sunday ... 6), isNightShift, color, status`. Delete is refused (`409`) while employees are assigned, a shift assignment row names it (past, current or scheduled; see "Shift assignments (effective-dated)") or attendance records used the shift. |
 | `GET /api/shifts/lookup` | signed in | Every shift (inactive too) by name: `id, code, name, startTime, endTime, workDays, isNightShift, status` only. See "Shift lookup (any signed-in user)". |
-| `/api/holidays` (get all, `/query?dateFrom&dateTo&type`, `/{id}`, POST, PUT, DELETE) | View, Edit (create), Edit, Delete | `{ date, name, type: Public\|Company }` (create needs Edit). One holiday per date (`400` on `date`; the table has no unique index, so this is checked by the API only). |
-| `GET /api/attendance-records/query`, `GET /api/attendance-records/{id}` | View | Read only, list shape with names. Filters: `employeeId, departmentId, branchId, status, dateFrom, dateTo, lateOnly, earlyOnly, overtimeOnly`; `search` matches employee name or code; sort by `date, employeeId, checkIn, checkOut, workedMinutes, lateMinutes, earlyLeaveMinutes, overtimeMinutes, status`. |
+| `/api/holidays` (get all, `/query?dateFrom&dateTo&type&companyId`, `/{id}`, POST, PUT, DELETE) | View, Edit (create), Edit, Delete | `{ date, name, type: Public\|Company, companyId }` (create needs Edit). `companyId` is the company a Company holiday is for; `null` means every company, and a Public holiday must leave it `null` (`400` on `companyId`), as must an unknown company. The `companyId` filter returns the holidays that apply to that company (its own and those for every company). A holiday applies to an employee when it is for every company or for the employee's company. Two holidays on one date clash (`400` on `date`) when either is for every company or both are for the same company, so a date holds one holiday for every company or any number of company holidays for different companies; the table has no unique index, so this is checked by the API only. Deleting a company that holidays are for is refused (`409`). |
+| `GET /api/attendance-records/query`, `GET /api/attendance-records/{id}` | View | Read only, list shape with names and the record's shift times (`shiftName, shiftStart, shiftEnd` as `HH:mm` or `null`, `graceMinutes`, 0 without a shift). Filters: `employeeId, departmentId, branchId, status, dateFrom, dateTo, lateOnly, earlyOnly, overtimeOnly, minLateMinutes, minEarlyMinutes, workingDaysOnly` (`minLateMinutes` / `minEarlyMinutes`: at least that many minutes late / early, a negative value is a `400` on that field; `workingDaysOnly=true` leaves out Weekend and Holiday records); `search` matches employee name or code; sort by `date, employeeId, checkIn, checkOut, workedMinutes, lateMinutes, earlyLeaveMinutes, overtimeMinutes, status`. The Excel export of attendance records takes the same filters. |
+| `GET /api/attendance-records/summary` | View | Counts for the list's cards and status chips: `{ total, statusCounts: [{ status, count }], late, latePeople, early, earlyPeople }`. Same scope, `search` and `employeeId, departmentId, branchId, dateFrom, dateTo, workingDaysOnly` as the list; `status, lateOnly, earlyOnly, overtimeOnly, minLateMinutes, minEarlyMinutes` are ignored. `statusCounts` holds only statuses with records, in the order Present, Absent, Late, Half Day, On Leave, Holiday, Weekend; `late` / `early` count records with late / early-leave minutes and `latePeople` / `earlyPeople` the distinct employees among them. |
 | `POST /api/attendance/punches` | Create | Body `{ employeeId, kind: "CheckIn"\|"CheckOut" }` and nothing else: the server sets the date and the time (business time zone). Returns the day record. A signed-in employee may punch only for themself (`403`); the built-in administrator may punch for anyone. |
 | `GET /api/attendance-adjustments/query`, `/{id}`; `POST`; `DELETE /{id}` (pending only) | View, Create, Delete | Body `{ employeeId, date, requestedCheckIn?, requestedCheckOut?, requestedStatus?, reason }`. |
 | `POST /api/attendance-adjustments/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`; reject needs remarks. Approve applies the request to the record in the same save. |
 | `GET /api/overtime-records/query`, `/{id}`; `POST`; `DELETE /{id}` (pending only) | View, Create, Delete | Body `{ employeeId, date, startTime, endTime, reason }`; `minutes` is derived. |
 | `POST /api/overtime-records/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`. |
-| `GET /api/attendance/overview?date&branchId` | View | `{ summary, byDepartment, late, absent, trend }`. |
-| `GET /api/attendance/schedule?weekStart&departmentId&branchId` | View | `{ weekStart, days, rows: [{ ..., cells: [{ date, kind: Shift\|Off\|Holiday\|Leave, label }] }] }`. |
+| `GET /api/attendance/overview?date&branchId` | View | `{ summary, byDepartment, late, absent, onLeave, trend }`. `late` and `absent` entries carry `checkIn`, `lateMinutes`, `shiftStart` and `shiftEnd` besides the `detail` text. `onLeave` lists those on leave (`kind: "Leave"`, `detail` = the leave type) then those on a half day (`kind: "HalfDay"`, `detail` = the record's remarks or its times), by name within each kind, at most 8. `trend` is exactly the 14 calendar days ending on the date, oldest first, `{ date, scheduled, present, late, halfDay, absent, onLeave }` (`present` excludes half days; all zeros on a day nobody was scheduled). |
+| `GET /api/attendance/schedule?weekStart&departmentId&branchId` | View | `{ weekStart, days, rows: [{ ..., shiftIds, cells: [{ date, kind: Shift\|Off\|Holiday\|Leave\|NoShift, label, shiftId }] }], shifts, holidays }`. A holiday cell appears only for employees the holiday applies to (for every company or for their company); `holidays` lists the holidays for every company plus those of the filtered company (or of a company of an employee in view), so it can hold several holidays on one date. The shift of each day comes from the employee's shift timeline (a scheduled move shows from its start date); a day with no shift in force is `NoShift`, with no fallback to another shift. |
 
 Rules (the attendance rules are demonstrations, not statutory calculations):
 
@@ -372,14 +493,16 @@ Rules (the attendance rules are demonstrations, not statutory calculations):
   the end, only when more than 30 (then all of them). Night shifts roll the end and an earlier check-out into the next day.
 * **Punches:** one record per employee and day (database unique key). Check-in once; check-out needs a check-in, once, and
   must be after it unless the shift is a night shift. A night shift's check-out after midnight closes the previous day's
-  open record. A day of approved whole-day leave refuses punches (`409`); working on a holiday or a day off makes the day
+  open record. A day of approved whole-day leave refuses punches (`409`); working on a holiday (one that applies to the
+  employee's company) or a day off makes the day
   Present with no late or early minutes and a "Worked on a ..." remark. The shift is the employee's own or the first one.
 * **Adjustments:** the employee needs a record on that date (the table links to it), the date may not be in the future,
   something must be requested, the check-out must follow the check-in unless night shift, and one pending request per
   employee and date. Nobody decides their own request (`409`); `decidedBy` is the approver's name at that time.
 * **Overtime:** 15 minutes to 12 hours (start to end, across midnight), one entry per employee and date, date not in the future.
 * **Not provided:** PUT of a pending adjustment or overtime request (delete it and file it again); `recordId` on adjustments.
-* **Overview:** built from the employees expected that day (employed, working weekday of their shift, not a holiday); without a
+* **Overview:** built from the employees expected that day (employed, working weekday of their shift, not a holiday that
+  applies to their company); without a
   record they are On Leave (approved whole-day leave) or Absent (for today: "not checked in yet"; a future day counts nothing).
 
 ## HTTP contract (payroll module)
@@ -397,27 +520,32 @@ database triggers lock an approved run (and its payslips, lines and warnings) an
 | Route | Policy | Body / notes |
 | --- | --- | --- |
 | `GET/POST /api/salary-components`, `GET /query`, `GET/PUT/DELETE /{id}`, `POST /{id}/activate\|deactivate` | View / Create / Edit | `code, name, type (Earning\|Deduction), calculation (Fixed\|PercentOfBasic\|PercentOfGross), value, description, status`; a percentage is above 0 and at most 100 |
-| `/api/salary-structures` (same shape) | View / Create / Edit | `code, name, description, componentIds` (display order; at least one, at least one earning) |
+| `/api/salary-structures` (same shape) | View / Create / Edit | `code, name, description, componentIds` (display order; at least one, at least one earning). Responses also carry `modifiedAt` (UTC, last save) |
+| `GET /api/salary-structures/summary` | View | One row per structure: `structureId, employeeCount, employeeIds` (first 5 by id), `modifiedBy` (display name of the last editor, or null). Counts employees whose latest assignment effective today is on the structure and who have not left; only assignments the caller may see (all with payroll:Approve, otherwise their own). No salary amounts |
 | `GET /api/salary-assignments/query?employeeId&structureId`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` | View / Create / Edit | `employeeId, structureId, basicSalary, effectiveFrom, remarks`; basic inside the employee's job-grade band, not before the joining date, one per employee and date, employee cannot change, the last one of an employee cannot be deleted. History = query by `employeeId`, `sort=effectiveFrom:desc` |
+| `POST /api/salary-assignments/preview` | View | Body `employeeId, structureId, basicSalary (0 allowed), effectiveFrom, assignmentId?` (the row being edited, left out of the neighbours and the date clash). Saves nothing. Returns the grade band (`bandMin, bandMax, bandPosition, inBand`), `previous` (the row in force the day before) with `previousEndsOn` and `changePercent` (one decimal, null for a first salary), `nextEffectiveFrom`, a sample full month of pay at that basic (`basic, earnings, deductions, gross, totalDeductions, net`) and `issues`: every rule a save would reject, as `{ field, message }` with the save's messages. Another employee's figures need `payroll:Approve`, like the salary summary (404 otherwise). Reasons (Starting salary, Annual revision, Promotion, Correction) are not a field: the screen writes them into `remarks` |
 | `GET /api/payroll-runs`, `/query?status&year`, `/{id}`, `POST` (`year, month, payDate?`), `PUT /{id}`, `DELETE /{id}` | View / Create / Edit | Period not in the future, one per month; change and delete only in Draft |
 | `POST /api/payroll-runs/{id}/process` | Edit | `{rowVersion}`; Draft to Pending Approval; earlier periods must be Approved or Paid first |
 | `POST /api/payroll-runs/{id}/approve` | Approve | `{rowVersion}`; the user who processed the run cannot approve it (409) |
 | `POST /api/payroll-runs/{id}/mark-paid` | Approve | `{rowVersion}`; Approved to Paid, records only (no money moves) |
 | `POST /api/payroll-runs/{id}/return-to-draft` | Approve | `{rowVersion, reason?}` (reason at most 200 characters); payslips and warnings are deleted after the run is saved as Draft, in one transaction |
-| `GET /api/payslips/query?runId&employeeId&departmentId`, `GET /api/payslips/{id}` | View | Read only |
+| `GET /api/payslips/query?runId&employeeId&departmentId`, `GET /api/payslips/{id}` | View | Read only. `PayslipDto` also carries `payslipNumber` (`PS-` and the id), `companyAddress` and `salaryStructureName` (copied at processing; null on payslips made before they were) |
+| `GET /api/payslips/views?runId` | View | `[{ payslipId, firstViewedAtUtc }]`: the run's payslips (inside the caller's scope) that their employee has opened in self-service |
+| `GET /api/payslips/{id}/pdf` | View | The payslip as a PDF (`payslip-2026-11-EMP001.pdf`), generated on request and never stored; masked account only |
+| `GET /api/payslips/zip?runId&ids=1,2,3` | View | A ZIP of the run's payslip PDFs: those in `ids`, or all of the run (inside the caller's scope). At most 1000 (`400` above that); `404` for an unknown run or when none match |
 
 **My payslips** (employee self-service, no payroll permission, only the "signed in" policy):
 
 | Route | Notes |
 | --- | --- |
 | `GET /api/me/payslips?pageIndex&pageSize` | `PagedResult<PayslipDto>` (same shape, masked account only) of the caller's **own** employee, newest run first (`pageSize` default 12, at most 200). Only payslips of **Approved or Paid** runs: never Draft or Pending Approval. A caller with no linked employee gets an empty page. |
-| `GET /api/me/payslips/{id}` | The same, one payslip; another employee's, an unreleased run's and any id for a caller without an employee are `404`. |
+| `GET /api/me/payslips/{id}` | The same, one payslip; another employee's, an unreleased run's and any id for a caller without an employee are `404`. Opening a payslip records its **first** view in `pay.PayslipView` (the mobile app's payslip and PDF routes read through the same handler). |
 
 Calculation per employee and period: part-month employment prorates basic and fixed components by calendar days; earnings are
 fixed amounts or a percentage of the prorated basic; approved overtime adds `basic / (working days x 8) x 1.5 x hours`; gross is
 basic plus earnings; deductions are fixed, a percentage of basic or of gross, plus unpaid leave `basic / working days` per day;
 net is gross minus deductions; every amount is rounded to 2 decimals (halves away from zero). Working days come from the
-configured weekend and the holidays. An employee without a salary assignment, or without a usable bank account (the payslip
+configured weekend and the holidays that apply to each employee's company. An employee without a salary assignment, or without a usable bank account (the payslip
 table requires a masked account), is skipped with a warning.
 
 ## HTTP contract (KPI master data)
@@ -1067,6 +1195,19 @@ written to `grv.AuditLog` (Export, the row count) and to no company-wide activit
 * The dashboard recruitment and payroll figures are read with plain SQL from `rec.*` and `pay.PayrollRun` (recruitment has its own
   API, see below; there is no payroll module yet); the payroll totals are demonstration figures.
 * The dashboard needs only `dashboard:View`, but its company-wide parts need their own grant, so an Employee-role caller gets none of them: `payroll` (the latest processed run and its totals) is `null` without `payroll:View`; `recruitment` (open jobs, candidates, interviews, funnel) is `null` without `recruitment:View`; `recentActivities` is `[]` without `activity:View`; birthday events are left out of `upcomingEvents` without `employees:ViewSensitive`. Headcount, attendance, pending leave and the department chart stay in the caller's row scope. The UI must tolerate a `null` payroll and recruitment, and an empty activity list.
+* Summary fields added for the dashboard redesign. All are optional and appended at the end of their record, so older clients
+  keep working; no schema change.
+  * `attention` ("Needs your attention"): `pendingOvertime` and `pendingAdjustments` (with `oldestOvertimeRequestedOn` and
+    `oldestAdjustmentDate`) count the submitted requests in the caller's scope, **not the caller's own**, and are `null`
+    without `attendance:Approve`. `employeesWithoutSalary` counts current employees with no salary assignment in force today
+    (they are left out of payroll), `null` without `payroll:Approve`. `probationReviews` lists employees on probation whose
+    probation ends within 30 days or has already ended, earliest first.
+  * `attendanceToday.absentNames`: who was absent without leave that day, by name, at most 8.
+  * `pendingLeaves[].department` and `othersOffInDepartment`: the employee's department, and how many other people of that
+    department are on approved or submitted leave on any of the requested days (read from `org.Department`).
+  * `payroll.processedOn` and `processedBy`: when and by whom the run was processed; that person cannot approve it.
+  * `recruitment.topOpenings` (open openings with the most applicants in progress, at most 3) and `interviewsThisWeek`
+    (Scheduled interviews from today to Sunday of this week, earliest first, at most 5; joined to `rec.Candidate`).
 ## HTTP contract (recruitment module)
 
 Policies (checked against the role's grants): `recruitment:View|Create|Edit|Delete` (the mock has no approval step, so there is
@@ -1232,7 +1373,7 @@ policies), and the module's own policies on top, checked by name (employees impo
 | `companies`, `branches`, `departments`, `sections`, `positions`, `job-grades` | yes | yes | `organization:Create` + `Edit` / `organization:View` | `code` (Company Code, Branch Code ...); parents by code (`companyCode`, `branchCode`, `departmentCode`, `jobGradeCode`, `reportsToCode`); optional `Status` Active or Inactive |
 | `leave-applications`, `leave-balances` | no | yes | none / `leave:View` | export only: balances are worked out (nothing stored to import) and an import would bypass the submit/approve workflow |
 | `attendance-records` | no | yes | none / `attendance:View` | export only: records come from punches and approved adjustments |
-| `shift-assignments` | yes | yes | `attendance:Edit` + `Approve` + `employees:Edit` / `attendance:View` | `employeeCode`; a row sets `shiftCode` through the employee update handler; an employee who has a shift counts as an existing assignment |
+| `shift-assignments` | yes | yes | `attendance:Edit` + `Approve` + `employees:Edit` / `attendance:View` | `employeeCode`; a row sets `shiftCode` through the employee update handler, so a new shift applies **today** and cancels a scheduled move (no "Starts on" column yet; a row with the employee's current shift changes nothing); an employee who has a shift counts as an existing assignment. The export has no Since or Next columns. See "Shift assignments (effective-dated)" |
 | `salary-assignments` | yes | yes | `payroll:View` + `Create` + `Edit` + `Approve` / `payroll:View` + `Approve` | `employeeCode` + `effectiveFrom`; `structureCode`, `basicSalary` (masked in previews and stored issues), `remarks` |
 | `kpi-scorecards`, `kpi-ranking`, `kpi-target-vs-actual` | no | yes | none / `kpi:View` | export only: scorecards change only through the planning and review workflow. Same scope, filters and search as the KPI reports (see "HTTP contract (KPI dashboards, reports and export)"); never a comment, a manager rating or an evidence file |
 

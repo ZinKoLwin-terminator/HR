@@ -1,0 +1,121 @@
+@if (data.error()) {
+  <app-empty-state
+    icon="store"
+    title="Branch could not be loaded"
+    message="The branch may have been deleted, or the data could not be read."
+  >
+    <a mat-flat-button routerLink="/organization/branches">Back to branches</a>
+  </app-empty-state>
+} @else if (state(); as s) {
+  <header class="head">
+    <a
+      mat-stroked-button
+      class="head__back"
+      [routerLink]="backLink()"
+      [attr.aria-label]="s.branch ? 'Back to ' + s.branch.name : 'Back to branches'"
+    >
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    <div class="head__main">
+      <h1>{{ heading().name }}</h1>
+      <div class="head__tags">
+        @if (heading().code) {
+          <span class="code-tag">{{ heading().code }}</span>
+        }
+        <app-status-badge [status]="s.active.value ? 'Active' : 'Inactive'" />
+        <span class="mode">{{ s.branch ? 'Editing' : 'New branch' }}</span>
+      </div>
+    </div>
+    @if (s.branch) {
+      <p class="head__state" [class.is-dirty]="dirty()" aria-live="polite">
+        {{ dirty() ? 'Unsaved changes' : 'No changes yet' }}
+      </p>
+    }
+  </header>
+
+  <form class="edit" [formGroup]="s.form" (ngSubmit)="submit()" novalidate>
+    @if (formError()) {
+      <div class="form-banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ formError() }}</span>
+      </div>
+    }
+
+    @for (section of s.sections; track section.id) {
+      <section class="card section" [attr.aria-labelledby]="'h-' + section.id">
+        <div class="section__intro">
+          <h2 [id]="'h-' + section.id">{{ section.title }}</h2>
+          <p>{{ section.description }}</p>
+        </div>
+        <div class="section__fields">
+          @for (field of section.fields; track field.key) {
+            <app-form-field
+              [attr.data-field]="field.key"
+              [class.span-all]="field.fullWidth"
+              [class.locked]="s.branch && field.lockedOnEdit"
+              [field]="field"
+              [control]="control(s, field)"
+              [options]="optionsFor(s, field)"
+            />
+          }
+          @if (section.withType) {
+            <div class="chips" role="radiogroup" aria-label="Branch type">
+              <span class="chips__label"
+                >Branch type <span class="req" aria-hidden="true">*</span></span
+              >
+              <div class="chips__row">
+                @for (t of types; track t) {
+                  <button
+                    type="button"
+                    class="chip"
+                    role="radio"
+                    [attr.aria-checked]="s.type.value === t"
+                    [class.is-on]="s.type.value === t"
+                    (click)="chooseType(s, t)"
+                  >
+                    {{ t }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <section class="card switch-card" aria-labelledby="h-active">
+      <div>
+        <h2 id="h-active">Active branch</h2>
+        <p>Inactive branches can't be picked for new employees.</p>
+      </div>
+      <mat-slide-toggle [formControl]="s.active" aria-labelledby="h-active" />
+    </section>
+
+    <div class="action-bar card" role="region" aria-label="Save">
+      <p class="action-bar__note" [class.is-error]="invalidCount() > 0">
+        @if (invalidCount() > 0) {
+          <mat-icon aria-hidden="true">error</mat-icon>
+          {{ invalidCount() }} field{{ invalidCount() === 1 ? ' needs' : 's need' }} your attention
+        } @else if (dirty()) {
+          <mat-icon aria-hidden="true">edit_note</mat-icon>Unsaved changes
+        }
+      </p>
+      <button mat-stroked-button type="button" (click)="cancel()" [disabled]="saving()">
+        Cancel
+      </button>
+      <button mat-flat-button type="submit" [disabled]="saving() || (!!s.branch && !dirty())">
+        @if (saving()) {
+          <mat-spinner diameter="18" aria-hidden="true" />
+          <span>Saving…</span>
+        } @else if (s.branch) {
+          Save changes
+        } @else {
+          Create branch
+        }
+      </button>
+    </div>
+  </form>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading form" />
+}

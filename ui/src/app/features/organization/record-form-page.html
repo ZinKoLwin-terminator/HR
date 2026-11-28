@@ -1,0 +1,95 @@
+@if (data.error()) {
+  <app-empty-state
+    [icon]="meta.icon"
+    [title]="meta.label + ' could not be loaded'"
+    message="The record may have been deleted, or the data could not be read."
+  >
+    <a mat-flat-button [routerLink]="meta.listRoute">Back to the list</a>
+  </app-empty-state>
+} @else if (state(); as s) {
+  <header class="head">
+    <a mat-stroked-button class="head__back" [routerLink]="backLink()" aria-label="Back">
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    <div class="head__main">
+      <h1>{{ heading().name }}</h1>
+      <div class="head__tags">
+        @if (heading().code) {
+          <span class="code-tag">{{ heading().code }}</span>
+        }
+        <app-status-badge [status]="s.active.value ? 'Active' : 'Inactive'" />
+        <span class="mode">{{ s.record ? 'Editing' : 'New ' + meta.label.toLowerCase() }}</span>
+      </div>
+    </div>
+    @if (s.record) {
+      <p class="head__state" [class.is-dirty]="dirty()" aria-live="polite">
+        {{ dirty() ? 'Unsaved changes' : 'No changes yet' }}
+      </p>
+    }
+  </header>
+
+  <form class="edit" [formGroup]="s.form" (ngSubmit)="submit()" novalidate>
+    @if (formError()) {
+      <div class="form-banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ formError() }}</span>
+      </div>
+    }
+
+    @for (section of s.sections; track section.id) {
+      <section class="card section" [attr.aria-labelledby]="'h-' + section.id">
+        <div class="section__intro">
+          <h2 [id]="'h-' + section.id">{{ section.title }}</h2>
+          <p>{{ section.description }}</p>
+        </div>
+        <div class="section__fields">
+          @for (field of section.fields; track field.key) {
+            <app-form-field
+              [attr.data-field]="field.key"
+              [class.span-all]="field.fullWidth || field.type === 'textarea'"
+              [class.locked]="s.record && field.lockedOnEdit"
+              [field]="field"
+              [control]="control(s, field)"
+              [options]="optionsFor(s, field)"
+            />
+          }
+        </div>
+      </section>
+    }
+
+    <section class="card switch-card" aria-labelledby="h-active">
+      <div>
+        <h2 id="h-active">Active {{ meta.label.toLowerCase() }}</h2>
+        <p>{{ s.view.inactiveText }}</p>
+      </div>
+      <mat-slide-toggle [formControl]="s.active" aria-labelledby="h-active" />
+    </section>
+
+    <div class="action-bar card" role="region" aria-label="Save">
+      <p class="action-bar__note" [class.is-error]="invalidCount() > 0">
+        @if (invalidCount() > 0) {
+          <mat-icon aria-hidden="true">error</mat-icon>
+          {{ invalidCount() }} field{{ invalidCount() === 1 ? ' needs' : 's need' }} your attention
+        } @else if (dirty()) {
+          <mat-icon aria-hidden="true">edit_note</mat-icon>Unsaved changes
+        }
+      </p>
+      <button mat-stroked-button type="button" (click)="cancel()" [disabled]="saving()">
+        Cancel
+      </button>
+      <button mat-flat-button type="submit" [disabled]="saving() || (!!s.record && !dirty())">
+        @if (saving()) {
+          <mat-spinner diameter="18" aria-hidden="true" />
+          <span>Saving…</span>
+        } @else if (s.record) {
+          Save changes
+        } @else {
+          Create {{ meta.label.toLowerCase() }}
+        }
+      </button>
+    </div>
+  </form>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading form" />
+}

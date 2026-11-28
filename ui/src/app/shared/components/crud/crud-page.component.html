@@ -6,8 +6,30 @@
     [value]="query.search()"
     (searchChange)="query.setSearch($event)"
   />
+  @if (workspace() && !workspace()?.compact && !cfg.embedded) {
+    <div class="status-tabs" role="group" aria-label="Status">
+      @for (tab of statusTabs; track tab.label) {
+        <button
+          type="button"
+          class="status-tab"
+          [class.status-tab--on]="statusFilter() === tab.value"
+          [attr.aria-pressed]="statusFilter() === tab.value"
+          (click)="setStatusTab(tab.value)"
+        >
+          {{ tab.label }}
+          @if (tabCounts(); as counts) {
+            <span class="status-tab__count">{{ counts[tab.key] }}</span>
+          }
+        </button>
+      }
+    </div>
+  }
   @if ((cfg.filters?.length ?? 0) > 0 || cfg.dateFilter) {
-    <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
+    <app-filter-popup
+      [activeCount]="query.activeFilterCount()"
+      [buttonLabel]="workspace() ? 'More filters' : 'Filter'"
+      (cleared)="query.reset()"
+    >
       @for (filterConfig of cfg.filters ?? []; track filterConfig.key) {
         <app-filter-field [label]="filterConfig.label">
           <mat-form-field subscriptSizing="dynamic">
@@ -55,6 +77,18 @@
   }
 </ng-template>
 
+<ng-template #excelTools>
+  @if (cfg.excel; as excel) {
+    <app-excel-actions
+      [moduleCode]="excel.moduleCode"
+      [allowImport]="excel.import !== false"
+      [search]="query.search()"
+      [filters]="excelFilters()"
+      [filterSummary]="excelSummary()"
+    />
+  }
+</ng-template>
+
 <ng-template #printMenu>
   @if (canPrint()) {
     <button
@@ -87,28 +121,60 @@
     [description]="cfg.description"
     [class.no-print]="printRows() !== null"
   >
-    <ng-container pageSearch>
-      <ng-container *ngTemplateOutlet="searchAndFilters" />
-    </ng-container>
-    <ng-container pageTools>
-      <ng-container *ngTemplateOutlet="printMenu" />
-    </ng-container>
-    @if (cfg.excel; as excel) {
-      <app-excel-actions
-        pageTools
-        [moduleCode]="excel.moduleCode"
-        [allowImport]="excel.import !== false"
-        [search]="query.search()"
-        [filters]="excelFilters()"
-        [filterSummary]="excelSummary()"
-      />
+    @if (!workspace()) {
+      <ng-container pageSearch>
+        <ng-container *ngTemplateOutlet="searchAndFilters" />
+      </ng-container>
     }
+    <ng-container pageTools>
+      @if (workspace() && !workspace()?.compact) {
+        <ng-container *ngTemplateOutlet="excelTools" />
+        <ng-container *ngTemplateOutlet="printMenu" />
+      } @else {
+        <ng-container *ngTemplateOutlet="printMenu" />
+        <ng-container *ngTemplateOutlet="excelTools" />
+      }
+    </ng-container>
     @if (cfg.canCreate !== false && canDo('Create')) {
       <button pageActions mat-flat-button type="button" (click)="openForm()">
         <mat-icon>add</mat-icon>Add {{ cfg.entityLabel.toLowerCase() }}
       </button>
     }
   </app-page-header>
+  @if (workspace(); as ws) {
+    @if (!ws.compact) {
+      <section
+        class="summary"
+        [attr.aria-label]="cfg.title + ' summary'"
+        [class.no-print]="printRows() !== null"
+      >
+        <app-stat-card
+          iconPosition="leading"
+          [label]="'Total ' + ws.plural"
+          [value]="summary()?.all ?? '–'"
+          icon="list_alt"
+          tone="primary"
+          [hint]="ws.hints?.total ?? ''"
+        />
+        <app-stat-card
+          iconPosition="leading"
+          label="Active"
+          [value]="summary()?.active ?? '–'"
+          icon="visibility"
+          tone="success"
+          [hint]="ws.hints?.active ?? ''"
+        />
+        <app-stat-card
+          iconPosition="leading"
+          label="Inactive"
+          [value]="summary()?.inactive ?? '–'"
+          icon="schedule"
+          tone="neutral"
+          [hint]="ws.hints?.inactive ?? ''"
+        />
+      </section>
+    }
+  }
 } @else {
   <div
     class="toolbar toolbar--plain"
@@ -162,11 +228,53 @@
     [clickableRows]="true"
     [class.no-print]="printRows() !== null"
     [emptyTitle]="'No ' + cfg.entityLabel.toLowerCase() + ' records found'"
+    [selectable]="!!workspace() && !workspace()?.compact"
+    [selectedIds]="selectedIds()"
+    [pager]="workspace() ? 'numbered' : 'compact'"
+    [itemsLabel]="workspace()?.plural ?? 'rows'"
+    (selectedIdsChange)="onSelection($event)"
     (pageChange)="query.onPage($event)"
     (sortChange)="onSort($event)"
     (action)="onAction($event)"
     (rowClick)="openDetails($event)"
-  />
+  >
+    @if (workspace()) {
+      <div tableToolbar class="ws-toolbar" role="search" [attr.aria-label]="'Filter ' + cfg.title">
+        <ng-container *ngTemplateOutlet="searchAndFilters" />
+        @if (workspace()?.compact && summary(); as counts) {
+          <span class="ws-count" aria-live="polite"
+            >{{ result()?.total ?? 0 }} of {{ counts.all }} {{ workspace()?.plural }}</span
+          >
+        }
+        @if (selected().size > 0) {
+          <div class="bulk-bar" role="toolbar" aria-label="Actions for the selected rows">
+            <span class="bulk-bar__count" aria-live="polite">{{ selected().size }} selected</span>
+            <button type="button" class="bulk-bar__btn" (click)="exportSelected()">Export</button>
+            @if (canDo('Edit')) {
+              @if (selectedHas().inactive) {
+                <button type="button" class="bulk-bar__btn" (click)="setSelectedStatus('Active')">
+                  Activate
+                </button>
+              }
+              @if (selectedHas().active) {
+                <button type="button" class="bulk-bar__btn" (click)="setSelectedStatus('Inactive')">
+                  Deactivate
+                </button>
+              }
+            }
+            <button
+              type="button"
+              class="bulk-bar__close"
+              aria-label="Clear selection"
+              (click)="clearSelection()"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </app-data-table>
 }
 
 @if (printRows(); as rows) {

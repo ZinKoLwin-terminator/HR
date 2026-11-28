@@ -91,6 +91,7 @@ internal sealed class LeaveApplicationConfiguration : IEntityTypeConfiguration<L
         builder.Property(application => application.StartDate).HasColumnType("date");
         builder.Property(application => application.EndDate).HasColumnType("date");
         builder.Property(application => application.Days).HasColumnType("decimal(4,1)");
+        builder.Property(application => application.HalfDayPeriod).HasTextConversion(HalfDayPeriodText.Map, maxLength: 10);
         builder.Property(application => application.Reason).HasMaxLength(500);
         builder.Property(application => application.DocumentName).HasMaxLength(260);
         builder.Property(application => application.Status).HasTextConversion(LeaveStatusText.Map);
@@ -118,7 +119,10 @@ internal sealed class LeaveApplicationConfiguration : IEntityTypeConfiguration<L
     }
 }
 
-/// <summary>Maps att.Holiday. Attendance writes it; the leave module reads it to count working days and show its calendar.</summary>
+/// <summary>
+/// Maps att.Holiday. Attendance writes it; the leave module reads it to count working days and show its calendar.
+/// CompanyId null means every company; CK_Holiday_CompanyScope (SSDT) keeps it null on public holidays.
+/// </summary>
 internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
 {
     public void Configure(EntityTypeBuilder<Holiday> builder)
@@ -132,5 +136,10 @@ internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
         builder.Property(holiday => holiday.Name).HasMaxLength(100);
         builder.Property(holiday => holiday.Type).HasMaxLength(30).IsUnicode(false);
         builder.HasIndex(holiday => holiday.Date).HasDatabaseName("IX_Holiday_Date");
+
+        builder.HasOne<Company>().WithMany()
+            .HasForeignKey(holiday => holiday.CompanyId)
+            .HasConstraintName("FK_Holiday_Company")
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }

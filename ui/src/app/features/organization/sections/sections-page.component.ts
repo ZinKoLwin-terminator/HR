@@ -4,8 +4,10 @@ import { CrudPageComponent } from '../../../shared/components/crud/crud-page.com
 import { Section } from '../../../core/models/organization.models';
 import { SectionDataService } from '../../../core/services/data/organization-data.services';
 import { CrudPageConfig } from '../../../shared/components/crud/crud.models';
-import { OrgLookups, STATUS_OPTIONS, nameMap, options, personField } from '../organization-lookups';
+import { companyInitials } from '../companies/company-fields';
+import { OrgLookups, STATUS_OPTIONS, nameMap, options } from '../organization-lookups';
 import { OrganizationPageBase } from '../organization-page.component';
+import { sectionFields } from './section-fields';
 
 @Component({
   selector: 'app-sections-page',
@@ -31,23 +33,28 @@ export class SectionsPageComponent extends OrganizationPageBase<Section> {
       title: 'Sections',
       excel: { moduleCode: 'sections' },
       description: 'Teams and units within departments.',
+      workspace: {
+        plural: 'sections',
+        hints: { total: 'Across all departments', active: 'In use', inactive: 'Closed or merged' },
+      },
       entityLabel: 'Section',
       service: this.service,
       searchLabel: 'Search by code or name',
       defaultSort: { active: 'name', direction: 'asc' },
-      filters: [
-        { key: 'departmentId', label: 'Department', options: departmentOptions },
-        { key: 'status', label: 'Status', options: STATUS_OPTIONS },
-      ],
+      // Status is filtered by the workspace's All / Active / Inactive tabs.
+      filters: [{ key: 'departmentId', label: 'Department', options: departmentOptions }],
       nameOf: (s) => s.name,
+      detailsRoute: (s) => ['/organization/sections', s.id],
+      editRoute: (s) => ['/organization/sections', s.id, 'edit'],
+      createRoute: ['/organization/sections', 'new'],
       columns: [
-        { key: 'code', header: 'Code', sortable: true, width: '110px' },
-        { key: 'name', header: 'Section', sortable: true },
+        { key: 'code', header: 'Code', type: 'code', sortable: true, width: '110px', nowrap: true },
         {
-          key: 'departmentId',
-          header: 'Department',
-          hideBelow: 'sm',
-          value: (s) => departmentName(s.departmentId),
+          key: 'name',
+          header: 'Section',
+          sortable: true,
+          badge: (s) => companyInitials(s.name),
+          subtitle: (s) => departmentName(s.departmentId),
         },
         ...(canPick
           ? [
@@ -63,32 +70,7 @@ export class SectionsPageComponent extends OrganizationPageBase<Section> {
       ],
       newItem: () => ({ status: 'Active' }),
       fields: [
-        {
-          key: 'departmentId',
-          label: 'Department',
-          type: 'select',
-          required: true,
-          options: () => departmentOptions,
-        },
-        {
-          key: 'code',
-          label: 'Section code',
-          type: 'text',
-          required: true,
-          pattern: 'code',
-          maxLength: 12,
-          lockedOnEdit: true,
-          hint: 'e.g. HR-TA',
-        },
-        { key: 'name', label: 'Section name', type: 'text', required: true, maxLength: 100 },
-        {
-          key: 'supervisorEmployeeId',
-          label: 'Supervisor',
-          type: 'select',
-          nullable: true,
-          ...personField('supervisorEmployeeId', l.employees, canPick),
-        },
-        { key: 'description', label: 'Description', type: 'textarea', maxLength: 300 },
+        ...sectionFields(l, canPick),
         {
           key: 'status',
           label: 'Status',

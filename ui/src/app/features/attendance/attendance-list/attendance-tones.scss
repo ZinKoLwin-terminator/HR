@@ -1,0 +1,79 @@
+// Colours shared by the attendance list screens and the record dialog (light / dark aware).
+// A `.tone-*` class sets --tone-bg / --tone-fg / --tone-dot for pills, chips and dots.
+
+:host {
+  --att-amber: light-dark(#b45309, #fbbf24);
+  --att-amber-bg: light-dark(#fdf0c8, color-mix(in srgb, #f59e0b 22%, transparent));
+  --att-amber-fill: #f59e0b;
+  --att-pink: light-dark(#be185d, #f472b6);
+  --att-pink-bg: light-dark(#fde4ec, color-mix(in srgb, #ec4899 22%, transparent));
+  --att-pink-fill: #e0457b;
+  --att-teal: light-dark(#0f766e, #5eead4);
+  --att-teal-bg: light-dark(#e3f6f3, color-mix(in srgb, #14b8a6 20%, transparent));
+  --att-teal-fill: #14b8a6;
+  --att-track: light-dark(#e9edf2, rgb(255 255 255 / 10%));
+  --att-muted: var(--mat-sys-on-surface-variant);
+  --att-strong: light-dark(#101828, var(--mat-sys-on-surface));
+  --att-brand: light-dark(var(--app-color-primary), var(--app-color-accent));
+  --att-on-brand: light-dark(#ffffff, #051219);
+  --att-soft-bg: light-dark(#f6f8fb, color-mix(in srgb, var(--mat-sys-on-surface) 5%, transparent));
+}
+
+.tone-present {
+  --tone-bg: light-dark(#e3f7ec, color-mix(in srgb, #22c55e 20%, transparent));
+  --tone-fg: light-dark(#15803d, #86efac);
+  --tone-dot: #22c55e;
+}
+
+.tone-late {
+  --tone-bg: var(--att-amber-bg);
+  --tone-fg: var(--att-amber);
+  --tone-dot: #f59e0b;
+}
+
+.tone-half {
+  --tone-bg: var(--att-pink-bg);
+  --tone-fg: var(--att-pink);
+  --tone-dot: #ec4899;
+}
+
+.tone-leave {
+  --tone-bg: light-dark(#e0f0fd, color-mix(in srgb, #0ea5e9 22%, transparent));
+  --tone-fg: light-dark(#0369a1, #7dd3fc);
+  --tone-dot: #0ea5e9;
+}
+
+.tone-absent {
+  --tone-bg: light-dark(#fde8e8, color-mix(in srgb, #ef4444 22%, transparent));
+  --tone-fg: light-dark(#b91c1c, #fca5a5);
+  --tone-dot: #ef4444;
+}
+
+.tone-off {
+  --tone-bg: light-dark(#eef0f3, color-mix(in srgb, var(--mat-sys-on-surface) 10%, transparent));
+  --tone-fg: light-dark(#475467, #c0c8d2);
+  --tone-dot: #98a2b3;
+}
+
+// Status pill: tinted background, dot and label (the label carries the meaning, not the colour).
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone-dot);
+}

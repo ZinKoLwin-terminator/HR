@@ -5,8 +5,10 @@
 /// as functions so the id cannot be concatenated incorrectly at the call site.
 ///
 /// The contract these paths implement is documented in
-/// `docs/api_contracts.md` and is a proposal until the backend team confirms
-/// it.
+/// `docs/api_contracts.md`. The mobile API (`mobile-api/` in this repository)
+/// serves all of them under `/api/v1`, grievances included, except
+/// [forgotPassword], [resetPassword] (use the web app) and [registerDevice]
+/// (no push provider yet).
 abstract final class ApiEndpoints {
   // --- Authentication -------------------------------------------------
   static const String login = '/auth/login';

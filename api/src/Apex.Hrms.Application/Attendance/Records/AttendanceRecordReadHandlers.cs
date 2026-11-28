@@ -32,12 +32,13 @@ internal sealed class AttendanceListItemBuilder(
             .ToDictionary(department => department.Id, department => department.Name);
         var branchNames = (await branches.ListAsync(Predicates.Always<Branch>(), cancellationToken))
             .ToDictionary(branch => branch.Id, branch => branch.Name);
-        var shiftNames = (await shifts.ListAsync(Predicates.Always<Shift>(), cancellationToken))
-            .ToDictionary(shift => shift.Id, shift => shift.Name);
+        var shiftById = (await shifts.ListAsync(Predicates.Always<Shift>(), cancellationToken))
+            .ToDictionary(shift => shift.Id);
 
         return [.. records.Select(record =>
         {
             people.TryGetValue(record.EmployeeId, out var employee);
+            var shift = record.ShiftId is { } shiftId ? shiftById.GetValueOrDefault(shiftId) : null;
             return new AttendanceListItemDto(
                 record.Id,
                 record.EmployeeId,
@@ -59,7 +60,10 @@ internal sealed class AttendanceListItemBuilder(
                 employee is not null && departmentNames.TryGetValue(employee.DepartmentId, out var department) ? department : "-",
                 employee?.BranchId ?? 0,
                 employee is not null && branchNames.TryGetValue(employee.BranchId, out var branch) ? branch : "-",
-                record.ShiftId is { } shiftId && shiftNames.TryGetValue(shiftId, out var shift) ? shift : "-");
+                shift?.Name ?? "-",
+                shift?.StartTime,
+                shift?.EndTime,
+                shift?.GraceMinutes ?? 0);
         })];
     }
 }
@@ -104,6 +108,21 @@ internal static class AttendanceRecordQuerySpecification
             predicate = predicate.And(r => r.OvertimeMinutes > 0);
         }
 
+        if (filter.MinLateMinutes is { } minLate && minLate > 0)
+        {
+            predicate = predicate.And(r => r.LateMinutes >= minLate);
+        }
+
+        if (filter.MinEarlyMinutes is { } minEarly && minEarly > 0)
+        {
+            predicate = predicate.And(r => r.EarlyLeaveMinutes >= minEarly);
+        }
+
+        if (filter.WorkingDaysOnly == true)
+        {
+            predicate = predicate.And(r => r.Status != AttendanceStatus.Weekend && r.Status != AttendanceStatus.Holiday);
+        }
+
         return predicate;
     }
 
@@ -121,14 +140,98 @@ internal static class AttendanceRecordQuerySpecification
 }
 
 /// <summary>
-/// The list of attendance records, a page at a time. The employee-level filters (department, branch, search by name or
-/// code) are turned into the ids of the matching employees first.
+/// Which attendance records a list request selects: the caller's access scope (<see cref="IAccessScope{TEntity}"/>), the
+/// filters on the record itself (<see cref="AttendanceRecordQuerySpecification.RecordFilter"/>) and the employee-level
+/// filters (department, branch, search by name or code), which are turned into the ids of the matching employees first.
+/// Shared by the list and its summary so both select the same records.
 /// </summary>
-internal sealed class AttendanceRecordQueryHandler(
-    IRepository<AttendanceRecord> records,
+internal sealed class AttendanceRecordSelection(
     IRepository<Employee> employees,
     IAccessScope<AttendanceRecord> scope,
-    ICurrentUser user,
+    ICurrentUser user)
+{
+    /// <summary>The predicate, or a validation failure when the search is too long or a minimum is negative.</summary>
+    public async Task<Result<Expression<Func<AttendanceRecord, bool>>>> PredicateAsync(
+        AttendanceFilter filter,
+        string? search,
+        CancellationToken cancellationToken)
+    {
+        var invalid = Validate(filter, search);
+        if (invalid is not null)
+        {
+            return Result.Failure<Expression<Func<AttendanceRecord, bool>>>(invalid);
+        }
+
+        var predicate = scope.PredicateFor(user).And(AttendanceRecordQuerySpecification.RecordFilter(filter));
+        var employeeCriteria = EmployeeCriteria(filter, search);
+        if (employeeCriteria is not null)
+        {
+            var matching = await employees.ListAsync(employeeCriteria, cancellationToken);
+            var ids = matching.Select(employee => employee.Id).ToList();
+            predicate = predicate.And(record => ids.Contains(record.EmployeeId));
+        }
+
+        return Result.Success(predicate);
+    }
+
+    private static AppError? Validate(AttendanceFilter filter, string? search)
+    {
+        if (search is { Length: > Paging.MaxSearchLength })
+        {
+            return AppError.Validation(
+                $"Search must be at most {Paging.MaxSearchLength} characters.",
+                "search",
+                $"Search must be at most {Paging.MaxSearchLength} characters.");
+        }
+
+        if (filter.MinLateMinutes is < 0)
+        {
+            return AppError.Validation("The minimum late minutes must not be negative.", "minLateMinutes", "Must not be negative.");
+        }
+
+        if (filter.MinEarlyMinutes is < 0)
+        {
+            return AppError.Validation("The minimum early-leave minutes must not be negative.", "minEarlyMinutes", "Must not be negative.");
+        }
+
+        return null;
+    }
+
+    private static Expression<Func<Employee, bool>>? EmployeeCriteria(AttendanceFilter filter, string? search)
+    {
+        Expression<Func<Employee, bool>>? criteria = null;
+        if (filter.CompanyId is { } companyId)
+        {
+            criteria = employee => employee.CompanyId == companyId;
+        }
+
+        if (filter.DepartmentId is { } departmentId)
+        {
+            Expression<Func<Employee, bool>> byDepartment = employee => employee.DepartmentId == departmentId;
+            criteria = criteria is null ? byDepartment : criteria.And(byDepartment);
+        }
+
+        if (filter.BranchId is { } branchId)
+        {
+            Expression<Func<Employee, bool>> byBranch = employee => employee.BranchId == branchId;
+            criteria = criteria is null ? byBranch : criteria.And(byBranch);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            var bySearch = Predicates.ContainsAny<Employee>(term, employee => employee.FirstName, employee => employee.LastName, employee => employee.EmployeeCode);
+            criteria = criteria is null ? bySearch : criteria.And(bySearch);
+        }
+
+        return criteria;
+    }
+}
+
+/// <summary>The list of attendance records, a page at a time. <see cref="AttendanceRecordSelection"/> selects the records.</summary>
+internal sealed class AttendanceRecordQueryHandler(
+    IRepository<AttendanceRecord> records,
+    AttendanceRecordSelection selection,
     AttendanceListItemBuilder builder) : IQueryHandler<AttendanceListItemDto, AttendanceFilter>
 {
     public async Task<Result<PagedResult<AttendanceListItemDto>>> HandleAsync(
@@ -147,28 +250,15 @@ internal sealed class AttendanceRecordQueryHandler(
             sort = new SortCriterion<AttendanceRecord>(key, string.Equals(direction, "desc", StringComparison.OrdinalIgnoreCase));
         }
 
-        if (request.Search is { Length: > Paging.MaxSearchLength })
+        var predicate = await selection.PredicateAsync(request.Filters, request.Search, cancellationToken);
+        if (predicate.IsFailure)
         {
-            return Result.Failure<PagedResult<AttendanceListItemDto>>(AppError.Validation(
-                $"Search must be at most {Paging.MaxSearchLength} characters.",
-                "search",
-                $"Search must be at most {Paging.MaxSearchLength} characters."));
-        }
-
-        var filter = request.Filters;
-        var predicate = scope.PredicateFor(user).And(AttendanceRecordQuerySpecification.RecordFilter(filter));
-
-        var employeeCriteria = EmployeeCriteria(filter, request.Search);
-        if (employeeCriteria is not null)
-        {
-            var matching = await employees.ListAsync(employeeCriteria, cancellationToken);
-            var ids = matching.Select(employee => employee.Id).ToList();
-            predicate = predicate.And(record => ids.Contains(record.EmployeeId));
+            return Result.Failure<PagedResult<AttendanceListItemDto>>(predicate.Error);
         }
 
         var page = await records.QueryAsync(
             new EntityQuery<AttendanceRecord>(
-                predicate,
+                predicate.Value,
                 sort,
                 Math.Max(0, request.PageIndex),
                 Paging.ClampPageSize(request.PageSize)),
@@ -176,29 +266,59 @@ internal sealed class AttendanceRecordQueryHandler(
         var items = await builder.BuildAsync(page.Items, cancellationToken);
         return Result.Success(new PagedResult<AttendanceListItemDto>(items, page.Total, page.PageIndex, page.PageSize));
     }
+}
 
-    private static Expression<Func<Employee, bool>>? EmployeeCriteria(AttendanceFilter filter, string? search)
+/// <summary><c>GET /api/attendance-records/summary</c>: the counts of the attendance list's cards and status chips.</summary>
+public interface IAttendanceRecordSummaryHandler
+{
+    Task<Result<AttendanceRecordSummaryDto>> HandleAsync(string? search, AttendanceFilter filter, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Counts the records the list would show for the search and the employee, department, branch, date-range and
+/// <c>workingDaysOnly</c> filters, in the caller's access scope. The status, late / early / overtime only and minimum-minutes
+/// filters are ignored: each chip and card counts its own records whichever one is selected. A filter window holds one
+/// record per employee and day at most, so the records are listed (all of them, no page limit) and counted here.
+/// </summary>
+internal sealed class AttendanceRecordSummaryHandler(
+    IRepository<AttendanceRecord> records,
+    AttendanceRecordSelection selection) : IAttendanceRecordSummaryHandler
+{
+    public async Task<Result<AttendanceRecordSummaryDto>> HandleAsync(
+        string? search,
+        AttendanceFilter filter,
+        CancellationToken cancellationToken)
     {
-        Expression<Func<Employee, bool>>? criteria = null;
-        if (filter.DepartmentId is { } departmentId)
+        var counted = (filter ?? new AttendanceFilter()) with
         {
-            criteria = employee => employee.DepartmentId == departmentId;
+            Status = null,
+            LateOnly = null,
+            EarlyOnly = null,
+            OvertimeOnly = null,
+            MinLateMinutes = null,
+            MinEarlyMinutes = null,
+        };
+        var predicate = await selection.PredicateAsync(counted, search, cancellationToken);
+        if (predicate.IsFailure)
+        {
+            return Result.Failure<AttendanceRecordSummaryDto>(predicate.Error);
         }
 
-        if (filter.BranchId is { } branchId)
-        {
-            Expression<Func<Employee, bool>> byBranch = employee => employee.BranchId == branchId;
-            criteria = criteria is null ? byBranch : criteria.And(byBranch);
-        }
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = search.Trim();
-            var bySearch = Predicates.ContainsAny<Employee>(term, employee => employee.FirstName, employee => employee.LastName, employee => employee.EmployeeCode);
-            criteria = criteria is null ? bySearch : criteria.And(bySearch);
-        }
-
-        return criteria;
+        var rows = await records.ListAsync(predicate.Value, cancellationToken);
+        var byStatus = rows.GroupBy(record => record.Status).ToDictionary(group => group.Key, group => group.Count());
+        var statusCounts = Enum.GetValues<AttendanceStatus>()
+            .Where(byStatus.ContainsKey)
+            .Select(status => new AttendanceStatusCountDto(AttendanceStatusText.ToText(status), byStatus[status]))
+            .ToList();
+        var late = rows.Where(record => record.LateMinutes > 0).ToList();
+        var early = rows.Where(record => record.EarlyLeaveMinutes > 0).ToList();
+        return Result.Success(new AttendanceRecordSummaryDto(
+            rows.Count,
+            statusCounts,
+            late.Count,
+            late.Select(record => record.EmployeeId).Distinct().Count(),
+            early.Count,
+            early.Select(record => record.EmployeeId).Distinct().Count()));
     }
 }
 

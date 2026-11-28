@@ -44,14 +44,15 @@ const EDITABLE_KEYS = [
   'startDate',
   'endDate',
   'halfDay',
+  'halfDayPeriod',
   'reason',
   'documentName',
 ] as const;
 
 type EditableFields = Pick<LeaveApplication, (typeof EDITABLE_KEYS)[number]>;
 
-/** What the API returns: the screen model plus the concurrency token and the approver's name. */
-type ApplicationApi = LeaveApplication & { rowVersion?: string; actionedByName?: string | null };
+/** What the API returns: the screen model plus the concurrency token. */
+type ApplicationApi = LeaveApplication & { rowVersion?: string };
 
 /**
  * HTTP implementation of the leave application contract.
@@ -269,7 +270,12 @@ function editableFields(source: object, partial = false): Partial<EditableFields
     if (partial && !(key in from)) {
       continue;
     }
-    result[key] = key === 'documentName' ? (from[key] as string | null) || null : from[key];
+    // Optional fields go as null when empty: a draft may lack its dates and reason, a full day has
+    // no half-day period.
+    result[key] =
+      key === 'documentName' || key === 'halfDayPeriod'
+        ? (from[key] as string | null | undefined) || null
+        : from[key];
   }
   return result as Partial<EditableFields>;
 }

@@ -1,7 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { dialogFocused, expect, test } from './fixtures';
 
-const rows = (page: Page) => page.locator('tr.mat-mdc-row');
 const dialog = (page: Page) => page.getByRole('dialog');
 const alertDialog = (page: Page) => page.getByRole('alertdialog');
 
@@ -17,14 +16,6 @@ async function chooseInDialog(page: Page, name: string, option: string | RegExp,
   await page.getByRole('option', { name: option, exact }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
-async function rowMenu(page: Page, rowText: string | RegExp, action: string) {
-  await rows(page)
-    .filter({ hasText: rowText })
-    .first()
-    .getByRole('button', { name: /^Actions for/ })
-    .click();
-  await page.getByRole('menuitem', { name: action }).click();
-}
 /** Navigates inside the app: `page.goto` would reload it and reset the in-memory data. */
 async function openMenuLink(page: Page, group: string, link: string) {
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
@@ -39,56 +30,155 @@ test.describe('payroll setup', () => {
   test('manages salary components and protects those used by a structure', async ({ page }) => {
     await page.goto('/payroll/salary-components');
     await expect(page.getByRole('heading', { name: 'Salary components' })).toBeVisible();
-    await expect(rows(page).filter({ hasText: 'Housing allowance' })).toContainText('10% of basic');
+    const row = (name: string) => page.getByRole('row', { name: `${name}, open details` });
+    await expect(row('Housing allowance')).toContainText('% of basic');
+    await expect(row('Housing allowance')).toContainText('+ 50,000');
 
-    await page.getByRole('button', { name: 'Add salary component' }).click();
+    // Amounts follow the sample basic salary.
+    await page.getByRole('radio', { name: '1,000,000' }).click();
+    await expect(row('Housing allowance')).toContainText('+ 100,000');
+
+    // Errors appear only once Save is pressed.
+    await page.getByRole('button', { name: 'Add component' }).click();
     await dialogFocused(page);
-    await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
+    await expect(dialog(page).getByText('Code is required.')).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: 'Create component' }).click();
     await expect(dialog(page).getByText('Code is required.')).toBeVisible();
-    await dialog(page).getByLabel('Code').fill('BONUS');
+    await dialog(page).getByLabel('Code').fill('HOUSING');
     await dialog(page).getByLabel('Component name').fill('Annual bonus');
-    await chooseInDialog(page, 'Type', 'Earning (allowance)');
-    await chooseInDialog(page, 'Calculation', '% of basic salary');
-    await dialog(page).getByLabel('Amount or percentage').fill('150');
-    await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
-    await expect(
-      dialog(page)
-        .getByText(/cannot exceed 100/)
-        .first(),
-    ).toBeVisible();
-    await dialog(page).getByLabel('Amount or percentage').fill('8');
-    await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
+    await dialog(page)
+      .getByRole('radio', { name: /^% of basic/ })
+      .check();
+    await dialog(page).getByLabel('Percentage').fill('150');
+    await dialog(page).getByRole('button', { name: 'Create component' }).click();
+    await expect(dialog(page).getByText('Another component already uses this code.')).toBeVisible();
+    await expect(dialog(page).getByText('A percentage can’t be more than 100.')).toBeVisible();
+    await dialog(page).getByLabel('Code').fill('BONUS');
+    await dialog(page).getByLabel('Percentage').fill('8');
+    await expect(dialog(page).getByText('+ MMK 80,000')).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Create component' }).click();
     await expect(
       page.getByText('Salary component "Annual bonus" created successfully.'),
     ).toBeVisible();
-    await expect(rows(page).filter({ hasText: 'Annual bonus' })).toContainText('8% of basic');
+    await expect(row('Annual bonus')).toContainText('8%');
 
-    await rowMenu(page, 'Housing allowance', 'Delete');
-    await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByText(/cannot be deleted because it is used by/)).toBeVisible();
+    // A component a structure uses cannot be deleted.
+    await row('Housing allowance').click();
+    await expect(dialog(page).getByText('Staff structure')).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: 'Delete' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
 
-    await rowMenu(page, 'Annual bonus', 'Delete');
+    await row('Annual bonus').click();
+    await dialog(page).getByRole('button', { name: 'Delete' }).click();
     await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Salary component "Annual bonus" deleted.')).toBeVisible();
   });
 
-  test('lists salary structures and employee salaries with the sample label', async ({ page }) => {
+  test('shows structures as cards and side by side, with a pay preview', async ({ page }) => {
     await page.goto('/payroll/salary-structures');
-    await expect(rows(page)).toHaveCount(3);
-    await expect(rows(page).filter({ hasText: 'Executive' })).toBeVisible();
+    const card = (name: string) => page.getByRole('article', { name });
+    await expect(page.getByRole('article')).toHaveCount(3);
+    await expect(card('Staff structure')).toContainText('Housing allowance');
+    await expect(card('Staff structure')).toContainText('10% of basic');
+    await expect(card('Staff structure')).toContainText(/\d+ employees?/);
+
+    // Amounts follow the chosen basic: on 1,000,000 Housing (10%) is 100,000.
+    await page.getByRole('radio', { name: '1,000,000' }).click();
+    await expect(card('Staff structure')).toContainText('1,000,000');
+
+    // Status filter and search.
+    await page.getByRole('button', { name: /^Inactive/ }).click();
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await page.getByRole('button', { name: /^All/ }).click();
+    await page.getByLabel('Search by code or name').fill('exec');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await page.getByLabel('Search by code or name').fill('');
+
+    // Compare: one column per structure, totals at the bottom.
+    await page.getByRole('button', { name: 'Compare' }).click();
+    const table = page.getByRole('table');
+    await expect(table.getByRole('columnheader', { name: /Management structure/ })).toBeVisible();
+    await expect(table.getByRole('row', { name: /Housing allowance/ })).toContainText('+ 100,000');
+    await expect(table.getByRole('row', { name: /^Net pay/ })).toContainText('MMK');
+    await page.getByRole('button', { name: 'Structures' }).click();
+
+    // Details: counts and the pay preview, which follows its own basic.
+    await card('Staff structure').getByRole('button', { name: 'View details' }).click();
+    await dialogFocused(page);
+    await expect(dialog(page).getByRole('heading', { name: 'Staff structure' })).toBeVisible();
+    await expect(dialog(page).getByText('Gross pay')).toBeVisible();
+    // People are on it, so it cannot be deleted from here.
+    await expect(dialog(page).getByRole('button', { name: 'Delete' })).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: 'Edit structure' }).click();
+    await expect(
+      dialog(page).getByRole('heading', { name: 'Edit salary structure' }),
+    ).toBeVisible();
+    await expect(dialog(page).getByText(/Saving updates pay for \d+ employees?/)).toBeVisible();
+    await expect(
+      dialog(page).getByRole('checkbox', { name: /Pension \(employee\)/ }),
+    ).toBeDisabled();
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test('adds a structure, with errors only after Save', async ({ page }) => {
+    await page.goto('/payroll/salary-structures');
+    await page.getByRole('button', { name: 'Add structure' }).click();
+    await dialogFocused(page);
+    const save = dialog(page).getByRole('button', { name: 'Create structure' });
+    await expect(dialog(page).getByText('Code is required.')).toHaveCount(0);
+    await save.click();
+    await expect(dialog(page).getByText('Code is required.')).toBeVisible();
+    await expect(dialog(page).getByText('Choose at least one component.')).toBeVisible();
+
+    await dialog(page).getByLabel('Code').fill('STAFF');
+    await dialog(page).getByLabel('Structure name').fill('Sales structure');
+    await dialog(page)
+      .getByRole('checkbox', { name: /Income tax/ })
+      .check();
+    await save.click();
+    await expect(dialog(page).getByText('Another structure already uses this code.')).toBeVisible();
+    await expect(dialog(page).getByText('Include at least one earning.')).toBeVisible();
+
+    // The preview follows the boxes: on 1,000,000, Housing adds 100,000.
+    await dialog(page).getByLabel('Code').fill('SALES');
+    await dialog(page)
+      .getByRole('checkbox', { name: /Housing allowance/ })
+      .check();
+    await dialog(page).getByRole('radio', { name: '1,000,000' }).click();
+    await expect(dialog(page).getByText('+ 100,000')).toBeVisible();
+    await save.click();
+    await expect(
+      page.getByText('Salary structure "Sales structure" created successfully.'),
+    ).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Sales structure' })).toContainText(
+      '0 employees',
+    );
+  });
+
+  test('lists employee salaries with the sample label', async ({ page }) => {
+    await page.goto('/payroll/salary-structures');
+    await expect(page.getByRole('article')).toHaveCount(3);
 
     await openMenuLink(page, 'Payroll', 'Employee Salaries');
     await expect(page.getByRole('heading', { name: 'Employee salaries' })).toBeVisible();
-    await expect(rows(page).first()).toContainText(/Current|Previous|Scheduled/);
+    const salaryRows = page.locator('tr.salary-row');
+    await expect(salaryRows.first()).toContainText('Current');
 
-    // A basic salary outside the employee's grade band is refused with the band in the message.
-    await page.getByRole('button', { name: 'Add salary assignment' }).click();
+    // A basic salary outside the employee's grade band is flagged at once and refused on save.
+    await page.getByRole('button', { name: 'Assign salary' }).click();
     await dialogFocused(page);
-    await chooseInDialog(page, 'Employee', /EMP015/);
-    await chooseInDialog(page, 'Salary structure', /^Staff/, false);
-    await dialog(page).getByLabel('Monthly basic salary (sample)').fill('99999');
+    await chooseInDialog(page, 'Employee', /EMP015/, false);
+    await dialog(page).getByRole('radio', { name: /Staff/ }).check();
+    await dialog(page).getByLabel('Monthly basic salary').fill('99999');
     await dialog(page).getByLabel('Effective from').fill('2026-11-02');
-    await dialog(page).getByRole('button', { name: 'Create salary assignment' }).click();
+    await expect(
+      dialog(page)
+        .getByText(/Below the .* band/)
+        .first(),
+    ).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Save salary' }).click();
     await expect(dialog(page).getByText(/band/).first()).toBeVisible();
   });
 });
@@ -100,69 +190,93 @@ test.describe('payroll processing workflow', () => {
     page,
   }) => {
     await page.goto('/payroll/processing');
-    const draft = rows(page).filter({ hasText: 'Draft' });
-    await expect(draft).toHaveCount(1);
-    await expect(rows(page).filter({ hasText: 'Paid' })).toHaveCount(6);
+    const periods = page.getByRole('table', { name: 'Payroll periods' }).locator('tbody tr');
+    await expect(periods.filter({ hasText: 'Draft' })).toHaveCount(1);
+    await expect(periods.filter({ hasText: 'Paid' })).toHaveCount(6);
+    await expect(page.getByRole('heading', { name: 'Net pay by month' })).toBeVisible();
 
-    await rowMenu(page, 'Draft', 'Process payroll');
-    await dialog(page).getByRole('button', { name: 'Process', exact: true }).click();
-    await expect(page.getByText(/processed\. Review the payslips/)).toBeVisible();
-    await expect(rows(page).filter({ hasText: 'Pending Approval' })).toHaveCount(1);
-
-    await rowMenu(page, 'Pending Approval', 'Review');
+    // Draft: the checks before processing, then process with a summary.
+    await page.getByRole('button', { name: 'Open and process' }).click();
     await expect(page).toHaveURL(/\/payroll\/processing\/\d+$/);
-    await expect(page.getByText(/Sample figures/).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible();
+    await page.getByRole('button', { name: 'Process payroll' }).first().click();
+    await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+    await expect(page.getByText(/processed\. Review the payslips/)).toBeVisible();
+
+    // Pending approval: totals, flags, departments and payslips.
     await expect(page.getByRole('region', { name: /Payroll totals/ })).toBeVisible();
-    await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs a look' })).toBeVisible();
+    const slips = page.locator('tr.slip-row');
+    await expect(slips.first()).toBeVisible();
+    await expect(page.getByText(/^Showing 10 of \d+ payslips$/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Approve' }).first().click();
-    await dialog(page).getByRole('button', { name: 'Approve' }).click();
+    // Payslip preview drawer, stepping to the next payslip.
+    await slips.first().click();
+    await expect(dialog(page).getByText(/^Net pay ·/)).toBeVisible();
+    await expect(dialog(page).getByText('1 of', { exact: false })).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Next payslip' }).click();
+    await expect(dialog(page).getByText(/^2 of \d+$/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Approve payroll' }).click();
+    await expect(dialog(page).getByText('Flagged for review')).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Approve payroll' }).click();
     await expect(page.getByText(/approved\./)).toBeVisible();
+    await expect(page.getByText(/Payslips are locked/)).toBeVisible();
 
-    await page
-      .getByRole('button', { name: /Mark as paid/ })
-      .first()
-      .click();
-    await dialog(page)
-      .getByRole('button', { name: /Mark as paid/ })
-      .click();
+    await page.getByRole('button', { name: 'Mark as paid' }).click();
+    await dialog(page).getByRole('button', { name: 'Mark as paid' }).click();
     await expect(page.getByText(/marked as paid\./)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print all payslips' })).toBeVisible();
 
     // Payslip of a person in the period just paid
     await openMenuLink(page, 'Payroll', 'Payslips');
     await expect(page.getByRole('heading', { name: 'Payslips' })).toBeVisible();
-    await page
-      .getByRole('button', { name: /^Actions for/ })
-      .first()
-      .click();
-    await page.getByRole('menuitem', { name: 'View payslip' }).click();
+    // The newest period is selected; it was just paid, so its payslips are released to employees.
+    await expect(page.getByRole('radio', { checked: true })).toContainText('Paid');
+    await expect(page.getByText('Released').first()).toBeVisible();
+    await page.locator('.person__name').first().click();
     await expect(page).toHaveURL(/\/payroll\/payslips\/\d+$/);
-    await expect(page.getByText(/SAMPLE PAYSLIP/)).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Payslip');
-    await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+    await expect(page.getByRole('article', { name: /^Payslip, / })).toBeVisible();
+    await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
+    await page.getByRole('button', { name: 'Next payslip' }).click();
+    await expect(page.getByText(/^2 of \d+$/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Print payslip for/ })).toBeVisible();
   });
 
-  test('returns a processed period to draft and enforces period order', async ({ page }) => {
+  test('returns a processed period to draft, deletes a draft with undo', async ({ page }) => {
     await page.goto('/payroll/processing');
-    await rowMenu(page, 'Draft', 'Process payroll');
-    await dialog(page).getByRole('button', { name: 'Process', exact: true }).click();
-    await expect(rows(page).filter({ hasText: 'Pending Approval' })).toHaveCount(1);
+    const periods = page.getByRole('table', { name: 'Payroll periods' }).locator('tbody tr');
+    await periods
+      .filter({ hasText: 'Draft' })
+      .getByRole('button', { name: /^Process / })
+      .click();
+    await page.getByRole('button', { name: 'Process payroll' }).first().click();
+    await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+    await expect(page.getByText(/processed\. Review the payslips/)).toBeVisible();
 
-    await rowMenu(page, 'Pending Approval', 'Return to draft');
+    await page.getByRole('button', { name: 'Return to draft' }).click();
     await dialogFocused(page);
     await alertDialog(page).getByLabel('Reason (optional)').fill('Allowance changed');
     await alertDialog(page).getByRole('button', { name: 'Return to draft' }).click();
     await expect(page.getByText(/returned to draft\./)).toBeVisible();
-    await expect(rows(page).filter({ hasText: 'Draft' })).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible();
 
-    // Paid periods are final
-    await rows(page)
-      .filter({ hasText: 'Paid' })
-      .first()
-      .getByRole('button', { name: /^Actions for/ })
+    // Paid periods are final: only View, no delete.
+    await page.getByRole('link', { name: 'All periods' }).click();
+    const paid = periods.filter({ hasText: 'Paid' }).first();
+    await expect(paid.getByRole('button', { name: /^View / })).toBeVisible();
+    await expect(paid.getByRole('button', { name: /^Delete / })).toHaveCount(0);
+
+    // A draft can be deleted, and the delete undone.
+    await periods
+      .filter({ hasText: 'Draft' })
+      .getByRole('button', { name: /^Delete / })
       .click();
-    await expect(page.getByRole('menuitem', { name: 'Return to draft' })).toHaveCount(0);
-    await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
+    await expect(periods.filter({ hasText: 'Draft' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(periods.filter({ hasText: 'Draft' })).toHaveCount(1);
   });
 
   test('shows payroll history with a table alternative to the chart', async ({ page }) => {
@@ -170,13 +284,31 @@ test.describe('payroll processing workflow', () => {
     await expect(page.getByRole('heading', { name: 'Payroll history' })).toBeVisible();
     await expect(page.getByRole('region', { name: /Summary/ })).toBeVisible();
     await expect(page.getByText(/Sample/).first()).toBeVisible();
+
+    // Selecting a bar shows that period's breakdown.
+    await page.getByRole('button', { name: /^August 2026/ }).click();
+    await expect(page.getByRole('heading', { name: 'August 2026' })).toBeVisible();
+    await expect(page.getByText('Where gross pay went')).toBeVisible();
+    await expect(page.getByText('Basic salary')).toBeVisible();
+
+    // The chart has a table alternative.
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    await expect(page.getByRole('table', { name: /per period/ })).toBeVisible();
+
+    // Every period links to its payslips.
+    await expect(page.getByRole('link', { name: /^Payslips, / }).first()).toBeVisible();
   });
 
   test('shows the salary summary on an employee profile', async ({ page }) => {
     await page.goto('/employees');
-    await rows(page).first().getByRole('link').first().click();
+    await page
+      .getByRole('link', { name: /Thura Aung/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/employees\/1$/);
     await page.getByRole('tab', { name: 'Salary' }).click();
-    await expect(page.getByText(/not real tax/i)).toBeVisible();
+    await expect(page.getByText('sample data').first()).toBeVisible();
+    await expect(page.getByRole('row', { name: /Net salary/ })).toBeVisible();
   });
 });
 

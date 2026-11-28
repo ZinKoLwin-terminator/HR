@@ -62,26 +62,18 @@ internal sealed class SalaryAssignmentRules(
         var structure = await structures.FindAsync(details.SalaryStructureId, cancellationToken);
         if (structure is null || !structure.IsActive)
         {
-            return Result.Failure<Employee>(AppError.Validation(
-                "Choose an active salary structure.", "structureId", "Choose an active structure."));
+            return Result.Failure<Employee>(InactiveStructureError);
         }
 
         var grade = await grades.FindAsync(employee.JobGradeId, cancellationToken);
-        if (grade is not null && (details.BasicSalary < grade.MinSalary || details.BasicSalary > grade.MaxSalary))
+        if (BandError(grade, details.BasicSalary) is { } outside)
         {
-            var band = $"{Plain(grade.MinSalary)} – {Plain(grade.MaxSalary)}";
-            return Result.Failure<Employee>(AppError.Validation(
-                $"Basic salary must be within the {grade.Code} band ({band}).",
-                "basicSalary",
-                $"Outside the {grade.Code} band ({band})."));
+            return Result.Failure<Employee>(outside);
         }
 
-        if (details.EffectiveFrom < employee.JoiningDate)
+        if (JoiningDateError(employee, details.EffectiveFrom) is { } early)
         {
-            return Result.Failure<Employee>(AppError.Validation(
-                "The salary cannot start before the joining date.",
-                "effectiveFrom",
-                $"Must be on or after {SalaryAssignmentMapping.Iso(employee.JoiningDate)}."));
+            return Result.Failure<Employee>(early);
         }
 
         var employeeId = details.EmployeeId;
@@ -90,14 +82,45 @@ internal sealed class SalaryAssignmentRules(
                 a => a.Id != excludedId && a.EmployeeId == employeeId && a.EffectiveFrom == effectiveFrom,
                 cancellationToken))
         {
-            return Result.Failure<Employee>(AppError.Validation(
-                "This employee already has a salary starting on that date.",
-                "effectiveFrom",
-                "Another assignment starts on this date."));
+            return Result.Failure<Employee>(DateTakenError);
         }
 
         return Result.Success(employee);
     }
+
+    /// <summary>A structure that is missing or inactive cannot be saved on an assignment.</summary>
+    public static readonly AppError InactiveStructureError = AppError.Validation(
+        "Choose an active salary structure.", "structureId", "Choose an active structure.");
+
+    /// <summary>Another assignment of the employee already starts on the date.</summary>
+    public static readonly AppError DateTakenError = AppError.Validation(
+        "This employee already has a salary starting on that date.",
+        "effectiveFrom",
+        "Another assignment starts on this date.");
+
+    /// <summary>The basic salary is outside the band of the job grade; null when it is inside or there is no grade.</summary>
+    public static AppError? BandError(JobGrade? grade, decimal basicSalary)
+    {
+        if (grade is null || (basicSalary >= grade.MinSalary && basicSalary <= grade.MaxSalary))
+        {
+            return null;
+        }
+
+        var band = $"{Plain(grade.MinSalary)} – {Plain(grade.MaxSalary)}";
+        return AppError.Validation(
+            $"Basic salary must be within the {grade.Code} band ({band}).",
+            "basicSalary",
+            $"Outside the {grade.Code} band ({band}).");
+    }
+
+    /// <summary>The date is before the joining date; null otherwise.</summary>
+    public static AppError? JoiningDateError(Employee employee, DateOnly effectiveFrom) =>
+        effectiveFrom < employee.JoiningDate
+            ? AppError.Validation(
+                "The salary cannot start before the joining date.",
+                "effectiveFrom",
+                $"Must be on or after {SalaryAssignmentMapping.Iso(employee.JoiningDate)}.")
+            : null;
 
     private static string Plain(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

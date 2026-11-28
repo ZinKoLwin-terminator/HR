@@ -62,6 +62,7 @@ describe('leave data', () => {
     endDate: addDays(MONDAY, 1),
     days: 0,
     halfDay: false,
+    halfDayPeriod: null,
     reason: 'Family trip',
     documentName: null,
     status: 'Draft',
@@ -137,6 +138,25 @@ describe('leave data', () => {
         policies.create({ ...model, name: 'Draft executives policy', status: 'Inactive' }),
       );
       expect(inactive.status).toBe('Inactive');
+    });
+
+    it('counts the employees each policy decides leave for, each employee once per type', async () => {
+      const all = await firstValueFrom(policies.getAll());
+      const usage = new Map(
+        (await firstValueFrom(policies.usage())).map((u) => [u.leavePolicyId, u.employees]),
+      );
+      const current = (await firstValueFrom(TestBed.inject(EmployeeDataService).getAll())).filter(
+        (e) => !['Resigned', 'Terminated'].includes(e.employmentStatus),
+      );
+      // Every policy is listed; grade policies have no minimum service, so they take their grade
+      const executives = all.find((p) => p.jobGradeId === 9)!;
+      expect(usage.size).toBe(all.length);
+      expect(usage.get(executives.id)).toBe(current.filter((e) => e.jobGradeId === 9).length);
+      // Annual leave: no employee is counted twice
+      const annual = all.filter((p) => p.leaveTypeId === 1);
+      const counted = annual.reduce((n, p) => n + (usage.get(p.id) ?? 0), 0);
+      expect(counted).toBeGreaterThan(0);
+      expect(counted).toBeLessThanOrEqual(current.length);
     });
   });
 
@@ -286,7 +306,7 @@ describe('leave data', () => {
         apps.create(draft({ employeeId: newcomer.id, startDate: day, endDate: day })),
       );
       const balance = await expectError(firstValueFrom(apps.submit(tooMuch.id)), 'Conflict');
-      expect(balance.message).toMatch(/Insufficient Annual Leave balance/);
+      expect(balance.message).toMatch(/Insufficient Annual leave balance/);
     });
 
     it('checks a leave against the balance of the year it starts in, as the API does', async () => {
@@ -345,6 +365,8 @@ describe('leave data', () => {
           !mine.some(
             (a) =>
               ['Submitted', 'Approved'].includes(a.status) &&
+              a.startDate !== null &&
+              a.endDate !== null &&
               a.startDate <= r.date &&
               a.endDate >= r.date,
           ),
@@ -399,7 +421,7 @@ describe('leave data', () => {
 
     it('blocks cancelling leave that has already started', async () => {
       const started = (await firstValueFrom(apps.getAll())).find(
-        (a) => a.status === 'Approved' && a.startDate <= todayIso(),
+        (a) => a.status === 'Approved' && a.startDate !== null && a.startDate <= todayIso(),
       )!;
       const error = await expectError(firstValueFrom(apps.cancel(started.id, '')), 'Conflict');
       expect(error.message).toMatch(/already started/);
@@ -560,7 +582,7 @@ describe('leave data', () => {
       const casual = await firstValueFrom(
         calendar.getMonth({ month, departmentId: null, leaveTypeId: 2, includePending: true }),
       );
-      expect(entries(casual).every((e) => e.leaveTypeName === 'Casual Leave')).toBe(true);
+      expect(entries(casual).every((e) => e.leaveTypeName === 'Casual leave')).toBe(true);
 
       const engineering = await firstValueFrom(
         calendar.getMonth({ month, departmentId: 4, leaveTypeId: null, includePending: true }),

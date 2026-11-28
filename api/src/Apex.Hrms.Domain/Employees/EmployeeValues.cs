@@ -128,3 +128,12 @@ public sealed record PlacementNotes(string? PreviousPositionTitle, string? NewPo
 {
     public static PlacementNotes None { get; } = new(null, null, false);
 }
+
+/// <summary>
+/// The result of <see cref="Employee.ChangeShift"/>: the outcome, the timeline rows the caller must delete and the one it must
+/// add (rows changed in place need nothing: they are already loaded for change).
+/// </summary>
+public sealed record ShiftChange(
+    ShiftAssignmentOutcome Outcome,
+    IReadOnlyList<EmployeeShiftAssignment> Remove,
+    EmployeeShiftAssignment? Add);

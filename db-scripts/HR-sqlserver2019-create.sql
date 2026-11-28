@@ -753,6 +753,7 @@ CREATE TABLE [att].[Holiday] (
     [Date]             DATE           NOT NULL,
     [Name]             NVARCHAR (100) NOT NULL,
     [Type]             VARCHAR (30)   NOT NULL,
+    [CompanyId]        INT            NULL,
     [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
     [CreatedByUserId]  INT            NULL,
     [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
@@ -769,7 +770,7 @@ PRINT N'Creating Index [att].[Holiday].[IX_Holiday_Date]...';
 GO
 CREATE NONCLUSTERED INDEX [IX_Holiday_Date]
     ON [att].[Holiday]([Date] ASC)
-    INCLUDE([Name], [Type]);
+    INCLUDE([Name], [Type], [CompanyId]);
 
 
 GO
@@ -4696,6 +4697,15 @@ ALTER TABLE [att].[ShiftWorkDay]
 
 
 GO
+PRINT N'Creating Foreign Key [att].[FK_Holiday_Company]...';
+
+
+GO
+ALTER TABLE [att].[Holiday]
+    ADD CONSTRAINT [FK_Holiday_Company] FOREIGN KEY ([CompanyId]) REFERENCES [org].[Company] ([Id]);
+
+
+GO
 PRINT N'Creating Foreign Key [sec].[FK_RolePermission_Role]...';
 
 
@@ -5773,6 +5783,15 @@ PRINT N'Creating Check Constraint [att].[CK_Holiday_Type]...';
 GO
 ALTER TABLE [att].[Holiday]
     ADD CONSTRAINT [CK_Holiday_Type] CHECK ([Type] IN ('Public', 'Company'));
+
+
+GO
+PRINT N'Creating Check Constraint [att].[CK_Holiday_CompanyScope]...';
+
+
+GO
+ALTER TABLE [att].[Holiday]
+    ADD CONSTRAINT [CK_Holiday_CompanyScope] CHECK ([Type] = 'Company' OR [CompanyId] IS NULL);
 
 
 GO

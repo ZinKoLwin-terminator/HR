@@ -22,6 +22,7 @@ import {
   round2,
 } from '../../core/utilities/payroll-calc';
 import { endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
+import { holidayDatesFor } from '../../core/utilities/holiday-scope';
 import { HolidayMockService } from '../attendance/attendance-mock.services';
 import {
   SalaryAssignmentMockService,
@@ -129,11 +130,9 @@ export class EmployeeSalaryMockService implements EmployeeSalaryDataService {
       const components = structure.componentIds
         .map((id) => this.injector.get(SalaryComponentMockService).findById(id))
         .filter((c): c is NonNullable<typeof c> => !!c);
-      const holidays = new Set(
-        this.injector
-          .get(HolidayMockService)
-          .records()
-          .map((h) => h.date),
+      const holidays = holidayDatesFor(
+        this.injector.get(HolidayMockService).records(),
+        employee.companyId,
       );
       const periodStart = startOfMonth(today);
       const periodEnd = endOfMonth(today);

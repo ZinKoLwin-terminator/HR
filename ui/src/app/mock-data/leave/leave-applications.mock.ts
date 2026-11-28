@@ -1,5 +1,6 @@
 import { DEFAULT_APP_CONFIG } from '../../core/configuration/app-config';
 import { LeaveApplication, LeaveStatus } from '../../core/models/leave.models';
+import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
 import { addDays, countWorkingDays, todayIso } from '../../shared/utilities/date.util';
 import { MOCK_HOLIDAYS } from '../attendance/holidays.mock';
 import { MOCK_EMPLOYEES } from '../employees/employees.mock';
@@ -50,9 +51,14 @@ const SEED: LeaveSeed[] = [
   [45, 1, -15, 2, 'Cancelled', 'No longer required.'],
   [49, 1, 20, 3, 'Draft', 'Planning a short trip.'],
   [13, 2, 12, 1, 'Draft', 'Family event.'],
+  // Teammates off at the same time, for the team cover on the approvals screen
+  [16, 1, 4, 2, 'Submitted', 'Wedding of a close friend in Bagan.'],
+  [39, 2, 4, 1, 'Approved', 'Family event.'],
+  [56, 1, 11, 4, 'Submitted', 'Family trip to Inle Lake.'],
 ];
 
-const holidaySet = new Set(MOCK_HOLIDAYS.map((h) => h.date));
+/** Holiday dates for each company's employees. */
+const holidayDates = holidayDatesByCompany(MOCK_HOLIDAYS);
 
 function buildApplication(seed: LeaveSeed, index: number): LeaveApplication {
   const [employeeId, leaveTypeId, startOffset, span, status, reason, halfDay = false] = seed;
@@ -62,11 +68,16 @@ function buildApplication(seed: LeaveSeed, index: number): LeaveApplication {
   const employee = MOCK_EMPLOYEES.find((e) => e.id === employeeId);
   const appliedOn = addDays(startDate, startOffset > 0 ? -Math.min(startOffset, 3) : -7);
   const actioned = status === 'Approved' || status === 'Rejected';
+  const cancelled = status === 'Cancelled';
+  const approverId = actioned ? (employee?.managerId ?? 2) : null;
+  const approver = MOCK_EMPLOYEES.find((e) => e.id === approverId);
+  // Decided the day after applying (never after today); a cancelled request by the employee.
+  const actionedOn = minDate(addDays(appliedOn, 1), today);
   const workingDays = countWorkingDays(
     startDate,
     endDate,
     DEFAULT_APP_CONFIG.weekendDays,
-    holidaySet,
+    holidayDates(employee?.companyId),
   );
 
   return {
@@ -78,20 +89,23 @@ function buildApplication(seed: LeaveSeed, index: number): LeaveApplication {
     endDate,
     days: halfDay ? 0.5 : Math.max(workingDays, 1),
     halfDay,
+    // Seeded half days alternate between the morning and the afternoon.
+    halfDayPeriod: halfDay ? (index % 2 ? 'Afternoon' : 'Morning') : null,
     reason,
     documentName: leaveTypeId === 3 || leaveTypeId === 4 ? 'medical-certificate.pdf' : null,
     status,
     appliedOn: appliedOn > today ? today : appliedOn,
-    approverId: actioned ? (employee?.managerId ?? 2) : null,
-    actionedOn: actioned ? addDays(appliedOn, 1) : null,
+    approverId,
+    actionedOn: actioned || cancelled ? actionedOn : null,
     approverRemarks:
-      status === 'Rejected'
-        ? 'Insufficient team coverage for the requested dates.'
-        : status === 'Approved'
-          ? 'Approved.'
-          : null,
+      status === 'Rejected' ? 'Insufficient team coverage for the requested dates.' : null,
+    actionedByName: actioned ? nameOf(approver) : cancelled ? nameOf(employee) : null,
   };
 }
+
+const minDate = (a: string, b: string) => (a < b ? a : b);
+const nameOf = (e: { firstName: string; lastName: string } | undefined) =>
+  e ? `${e.firstName} ${e.lastName}` : null;
 
 /** SAMPLE DATA — dates are relative to the current day. */
 export const MOCK_LEAVE_APPLICATIONS: LeaveApplication[] = SEED.map(buildApplication);

@@ -31,6 +31,10 @@ export interface EmployeeListItemApi {
   employmentStatus: EmploymentStatus;
   joiningDate: string;
   shiftId?: number | null;
+  /** Filled on list rows only (`GET /query`); yyyy-MM-dd. */
+  shiftSince?: string | null;
+  nextShiftId?: number | null;
+  nextShiftFrom?: string | null;
   rowVersion: string;
 }
 
@@ -188,6 +192,9 @@ export function toListItem(
     shiftId: dto.shiftId ?? null,
     // No HTTP shift adapter yet: show the id, never a mock name for a real id.
     shiftName: dto.shiftId ? `Shift #${dto.shiftId}` : '—',
+    shiftSince: dto.shiftSince ? dto.shiftSince.slice(0, 10) : null,
+    nextShiftId: dto.nextShiftId ?? null,
+    nextShiftFrom: dto.nextShiftFrom ? dto.nextShiftFrom.slice(0, 10) : null,
   };
 }
 

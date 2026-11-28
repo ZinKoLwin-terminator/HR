@@ -1,0 +1,42 @@
+// Effect chips ("Missing check-in", "Removes late mark", "+41 min worked", "Half day"), shared by
+// the adjustments list, the details dialog and the request dialog.
+.effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.effects--stacked {
+  flex-direction: column;
+}
+
+.effect {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: light-dark(#ccfbf1, rgb(20 184 166 / 18%));
+  color: light-dark(#0f766e, #5eead4);
+
+  &[data-kind='missing-in'],
+  &[data-kind='missing-out'] {
+    background: light-dark(#fee2e2, rgb(239 68 68 / 18%));
+    color: light-dark(#b91c1c, #fca5a5);
+  }
+
+  &[data-kind='late-removed'],
+  &[data-kind='late-added'] {
+    background: light-dark(#fef3c7, rgb(245 158 11 / 18%));
+    color: light-dark(#92400e, #fcd34d);
+  }
+
+  &[data-kind='status'] {
+    background: light-dark(#ede9fe, rgb(139 92 246 / 20%));
+    color: light-dark(#6d28d9, #ddd6fe);
+  }
+}

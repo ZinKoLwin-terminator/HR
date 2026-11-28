@@ -73,3 +73,17 @@ flutter:
           weight: 600
         - asset: assets/fonts/CormorantGaramond-700.ttf
           weight: 700
+
+    # App-wide UI face. SIL Open Font License; see assets/fonts/OFL-Inter.txt.
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-800.ttf
+          weight: 800

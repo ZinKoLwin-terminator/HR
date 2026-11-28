@@ -45,6 +45,8 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "GET", "/api/employees/1/bank-account", "employees:ViewBank" },
         { "PUT", "/api/employees/1/bank-account", "employees:EditBank" },
         { "POST", "/api/employees/1/exit", "employees:Edit" },
+        // Moving many employees to a shift is the same power as changing the shift through PUT.
+        { "POST", "/api/employees/shift-assignments", "employees:Edit" },
         { "POST", "/api/leave-applications/1/approve", "leave:Approve" },
         { "POST", "/api/attendance-adjustments/1/approve", "attendance:Approve" },
         // Every employee holds attendance:Create to punch, so creating shifts and holidays needs Edit.

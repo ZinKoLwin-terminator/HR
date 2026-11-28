@@ -9,6 +9,7 @@ using Apex.Hrms.Application.References;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -50,7 +51,9 @@ internal static class AttendanceServiceCollectionExtensions
         services.AddScoped<IDtoMapper<AttendanceRecord, AttendanceRecordDto>>(provider => provider.GetRequiredService<AttendanceRecordMapping>());
         services.TryAddScoped<EntityLoader<AttendanceRecord>>();
         services.AddScoped<AttendanceListItemBuilder>();
+        services.AddScoped<AttendanceRecordSelection>();
         services.AddScoped<IQueryHandler<AttendanceListItemDto, AttendanceFilter>, AttendanceRecordQueryHandler>();
+        services.AddScoped<IAttendanceRecordSummaryHandler, AttendanceRecordSummaryHandler>();
         services.AddScoped<IGetByIdHandler<AttendanceListItemDto>, AttendanceRecordGetHandler>();
         services.AddScoped<IPunchHandler, PunchHandler>();
         return services;
@@ -99,13 +102,16 @@ internal static class AttendanceServiceCollectionExtensions
     }
 
     /// <summary>
-    /// What attendance records block: deleting a shift (employees assigned to it, attendance records that used it) and
-    /// deleting an employee (their records, adjustment requests and overtime entries).
+    /// What attendance records block: deleting a shift (employees assigned to it, its rows in the shift timelines, attendance
+    /// records that used it), deleting an employee (their records, adjustment requests and overtime entries) and deleting a
+    /// company (holidays for that company).
     /// </summary>
     private static IServiceCollection AddAttendanceReferences(this IServiceCollection services) => services
         .AddReference<Shift, Employee>("assigned employee(s)", ReferenceUse.Delete, ownerId => employee => employee.ShiftId == ownerId)
         .AddReference<Shift, AttendanceRecord>("attendance record(s)", ReferenceUse.Delete, ownerId => record => record.ShiftId == ownerId)
+        .AddReference<Shift, EmployeeShiftAssignment>("shift assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.ShiftId == ownerId)
         .AddReference<Employee, AttendanceRecord>("attendance record(s)", ReferenceUse.Delete, ownerId => record => record.EmployeeId == ownerId)
         .AddReference<Employee, AttendanceAdjustment>("attendance adjustment(s)", ReferenceUse.Delete, ownerId => adjustment => adjustment.EmployeeId == ownerId)
-        .AddReference<Employee, OvertimeRecord>("overtime entry(ies)", ReferenceUse.Delete, ownerId => overtime => overtime.EmployeeId == ownerId);
+        .AddReference<Employee, OvertimeRecord>("overtime entry(ies)", ReferenceUse.Delete, ownerId => overtime => overtime.EmployeeId == ownerId)
+        .AddReference<Company, Holiday>("holiday(s)", ReferenceUse.Delete, ownerId => holiday => holiday.CompanyId == ownerId);
 }

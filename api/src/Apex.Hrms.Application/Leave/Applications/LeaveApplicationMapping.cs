@@ -22,6 +22,7 @@ internal sealed class LeaveApplicationMapping :
         entity.EndDate,
         entity.Days,
         entity.HalfDay,
+        entity.HalfDayPeriod is { } period ? HalfDayPeriodText.ToText(period) : null,
         entity.Reason,
         entity.DocumentName,
         LeaveStatusText.ToText(entity.Status),

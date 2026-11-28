@@ -34,6 +34,11 @@ internal sealed class EmployeeQuerySpecification : IQuerySpecification<Employee,
     public Expression<Func<Employee, bool>> Filter(EmployeeFilter filter)
     {
         var predicate = Predicates.Always<Employee>();
+        if (filter.CompanyId is { } companyId)
+        {
+            predicate = predicate.And(e => e.CompanyId == companyId);
+        }
+
         if (filter.DepartmentId is { } departmentId)
         {
             predicate = predicate.And(e => e.DepartmentId == departmentId);
@@ -47,6 +52,11 @@ internal sealed class EmployeeQuerySpecification : IQuerySpecification<Employee,
         if (filter.ShiftId is { } shiftId)
         {
             predicate = predicate.And(e => e.ShiftId == shiftId);
+        }
+
+        if (filter.WithoutShift is true)
+        {
+            predicate = predicate.And(e => e.ShiftId == null);
         }
 
         if (FilterPredicates.IsSet(filter.EmploymentStatus))

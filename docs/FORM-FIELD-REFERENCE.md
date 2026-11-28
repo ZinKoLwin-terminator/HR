@@ -429,9 +429,9 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
 | Employee | ဘယ်သူ | * | API မှာ scope ထဲက ဝန်ထမ်းသာ |
-| Date to correct | ပြင်ချင်တဲ့ရက် | * | not in future၊ **အဲဒီရက်မှာ attendance record ရှိရမယ်**: `"There is no attendance record for this employee on that date."` |
-| Set status (optional) | Present / Late / Half Day / Absent | | |
-| Correct check-in / Correct check-out | မှန်ကန်တဲ့ In/Out | – | မဖြည့်ရင် မူလအတိုင်း။ **အနည်းဆုံး time တစ်ခု ဒါမှမဟုတ် status တစ်ခု**: `"Request at least one change: a time or a status."` (field: `"Enter a time or choose a status."`)။ Night shift မဟုတ်ရင် Out > In: `"The check-out time must be after the check-in time."` |
+| Date | ပြင်ချင်တဲ့ရက် | * | not in future၊ **အဲဒီရက်မှာ attendance record ရှိရမယ်**: `"There is no attendance record for this employee on that date."`။ ဘေးက Recorded မှာ မှတ်ထားတဲ့ In/Out နဲ့ status ကို ပြ |
+| Correct check-in / check-out | မှန်ကန်တဲ့ In/Out | * | မှတ်ထားတဲ့ အချိန်နဲ့ စဖြည့်ထား။ **အနည်းဆုံး time တစ်ခု ပြောင်း (သို့) Half day ရွေး**ရမယ် (UI: `"Nothing changes yet: edit a time or choose Half day."`၊ API: `"Request at least one change: a time or a status."`)။ Night shift မဟုတ်ရင် Out > In: `"The check-out time must be after the check-in time."` |
+| Full day / Half day | တစ်နေ့လုံး / နေ့တစ်ဝက် | | Half day ရွေးရင် status ကို Half Day အဖြစ် တောင်း။ Full day ဆို status မပြောင်း |
 | Reason | အကြောင်းရင်း | * | ≤ 250 |
 
 - ဝန်ထမ်း + ရက် တစ်ခုမှာ Pending တစ်ခုပဲ: `"A pending request already exists for this employee and date."`
@@ -447,6 +447,18 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 
 - **ကိုယ့် request ကို ကိုယ်မဆုံးဖြတ်ရ:** UI က ခလုတ်ဖျောက်ပြီး API က `"You cannot decide your own request."` နဲ့ ငြင်း။ Mock က မစစ်ပါ။
 - ဆုံးဖြတ်ပြီးသားကို ထပ်ဆုံးဖြတ်ရင် `"This request was already approved."`
+
+### Holiday (`/attendance/holidays`၊ `attendance:Edit`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Holiday name | အားလပ်ရက်အမည် | * | ≤ 100၊ space သက်သက် မရ |
+| Type | Public holiday / Company holiday | * | Public = ကုမ္ပဏီအားလုံး (`companyId` = null အမြဲ) |
+| Company | ဘယ်ကုမ္ပဏီအတွက် | * (Company ဆိုမှ) | Type = Company ရွေးမှ ပေါ်တယ်။ **All companies** (default၊ `companyId` = null) ဒါမှမဟုတ် Active ကုမ္ပဏီတစ်ခု (ပြင်တဲ့အခါ သိမ်းထားတဲ့ Inactive ကုမ္ပဏီကိုလည်း ပြတယ်)။ မရှိတဲ့ ကုမ္ပဏီ၊ Public + ကုမ္ပဏီ ဆို server က `companyId` error ပြန်တယ် |
+| Date / Start date | ရက် | * | **တစ်ရက်မှာ ကုမ္ပဏီတစ်ခုလျှင် holiday တစ်ခု**: All companies (Public အပါ) holiday ရှိတဲ့ရက်မှာ တခြား holiday မထည့်ရ၊ ကုမ္ပဏီတူ holiday နှစ်ခုလည်း မရ၊ ကုမ္ပဏီကွဲရင် ရ |
+| Lasts more than one day / End date | ရက်ဆက် / ဆုံးရက် | – / * | End ≥ Start၊ အများဆုံး ၃၁ ရက်။ Record က ရက်တစ်ရက် တစ်ခုစီ |
+
+Holiday က ဝန်ထမ်းတစ်ယောက်ကို သက်ရောက်တာ: `companyId` = null ဒါမှမဟုတ် ဝန်ထမ်းရဲ့ ကုမ္ပဏီ ဖြစ်မှ။ Work Schedules၊ Check in၊ Leave ရက်တွက်၊ Payroll working days အားလုံး ဒီစည်းမျဉ်းကို သုံးတယ်။ Calendar မှာ တစ်ရက်တည်း holiday အများ (ကုမ္ပဏီကွဲ) ရှိရင် အရေအတွက် badge ပြပြီး နှိပ်ရင် အားလုံးကို ကုမ္ပဏီနဲ့တကွ ပြတယ်။
 
 ---
 
@@ -477,14 +489,16 @@ Permission: application တင်/ပြင်/submit/cancel `leave:Create`၊ a
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
-| Policy name | အမည် | * | UI ≤ 80 (API ≤ 100) |
-| Leave type | ဘယ်ခွင့်အတွက် | * | |
-| Days per year | တစ်နှစ်ရက် | * | 0–365၊ ဒဿမ ≤ 1 |
-| Job grade | ဘယ်အဆင့်အတွက် | | အလွတ် = all grades |
-| Employment type | ဘယ်အမျိုးအစားအတွက် | | အလွတ် = all types |
-| Accrual | Full amount at the start of the year / Accrues monthly | * | Monthly = ရက် × လ ÷ 12 (ရက်ဝက်အနီးဆုံး) |
-| Minimum service (months) | အနည်းဆုံး လုပ်သက် | * | UI 0–120။ မပြည့်ရင် policy ကျော်၊ ကိုက်တဲ့ policy အကုန်ကျော်ရင် **0 ရက်** |
-| Status | | * | Type + grade + employment type တူတဲ့ active policy တစ်ခုပဲ: `"An active policy already exists for this leave type, grade and employment type."` |
+| Policy name | အမည် (ရိုက်စရာမလို) | | Leave type + grade + employment type ကနေ အလိုလို ထုတ်ပေး ("Annual leave — managers")၊ edit မှာ group မပြောင်းရင် နာမည်ဟောင်း ဆက်သုံး (API ≤ 100) |
+| Leave type | ဘယ်ခွင့်အတွက် (အရောင်ပါ chip) | * | Active type သာ (ပြင်တဲ့အခါ သိမ်းထားတဲ့ Inactive type ကိုလည်း ပြ)။ မရွေးရင် `"Choose a leave type."` |
+| Days per year | တစ်နှစ်ရက် | * | 0–365 |
+| Job grade | ဘယ်အဆင့်အတွက် | | အလွတ် = All grades |
+| Employment type | ဘယ်အမျိုးအစားအတွက် | | အလွတ် = All types |
+| Accrual | Upfront (တစ်ခါတည်းပေး) / Monthly (လစဉ်စုလာ) ကတ် ၂ ခု | * | Monthly = ရက် × လ ÷ 12 (ယနေ့ရဲ့ လ အရ၊ half-day အဆင့်) |
+| Min. service (months) | အနည်းဆုံး အလုပ်လုပ်ထားရမယ့်လ | * | 0–120။ မပြည့်ရင် policy ကျော်၊ ကိုက်တဲ့ policy အကုန်ကျော်ရင် **0 ရက်** |
+| Active | switch | | Inactive policy ကို entitlement တွက်ရာမှာ ကျော် |
+
+- **Group တစ်ခုမှာ policy တစ်ခုပဲ:** Leave type + grade + employment type တူတဲ့ policy ရှိပြီးသားဆို UI က save မပေးဘဲ ဘယ် policy နဲ့ ထပ်နေလဲ ပြ (`"A policy for exactly this group already exists: …"`)။ API: `"An active policy already exists for this leave type, grade and employment type."`
 
 Policy ရွေးပုံ: grade ကိုက် ၂ မှတ်၊ employment type ကိုက် ၁ မှတ်၊ အမှတ်များတာ အနိုင်။ အသေးစိတ်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 5။
 

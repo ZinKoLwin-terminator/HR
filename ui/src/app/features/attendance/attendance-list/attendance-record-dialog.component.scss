@@ -1,0 +1,369 @@
+// The whole dialog fits the viewport: header and footer stay visible, only the body scrolls.
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100dvh - 32px);
+  color: var(--mat-sys-on-surface);
+}
+
+// ---- Header -------------------------------------------------------------------
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 20px 18px 24px;
+  border-bottom: 1px solid var(--app-card-border);
+}
+
+.head__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.head__name {
+  margin: 0;
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--att-strong);
+}
+
+.head__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--att-muted);
+
+  .pill {
+    padding: 1px 9px;
+  }
+}
+
+.head__close {
+  align-self: flex-start;
+  color: var(--att-muted);
+}
+
+// ---- Body ---------------------------------------------------------------------
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 22px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.day {
+  padding: 16px 18px 14px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 14px;
+  background: var(--att-soft-bg);
+}
+
+.day__times {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.day__arrow {
+  margin-bottom: 6px;
+  color: var(--att-muted);
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.time--end {
+  margin-left: auto;
+  align-items: flex-end;
+}
+
+.time__label {
+  font-size: 12px;
+  color: var(--att-muted);
+}
+
+.time__value {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--att-strong);
+}
+
+.time__value--late {
+  color: var(--att-amber);
+}
+
+.time__value--early {
+  color: var(--att-pink);
+}
+
+.time__value--worked {
+  color: var(--att-teal);
+}
+
+// Timeline: a thin shift bar over the activity bar, on one axis.
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 14% 0;
+}
+
+.timeline__row {
+  position: relative;
+}
+
+.timeline__row--shift {
+  height: 5px;
+}
+
+.timeline__row--activity {
+  height: 12px;
+}
+
+.seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  min-width: 2px;
+}
+
+.seg--shift {
+  background: light-dark(#98a2b3, #6b7686);
+}
+
+.seg--work {
+  background: var(--att-teal-fill);
+}
+
+.seg--late {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--att-amber-fill) 0 4px,
+    light-dark(#fde68a, #7a5a12) 4px 8px
+  );
+}
+
+.seg--early {
+  background: var(--att-pink-fill);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--att-muted);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.key {
+  width: 12px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.key--shift {
+  background: light-dark(#98a2b3, #6b7686);
+}
+
+.key--work {
+  background: var(--att-teal-fill);
+}
+
+.key--late {
+  background: var(--att-amber-fill);
+}
+
+.key--early {
+  background: var(--att-pink-fill);
+}
+
+// ---- Tiles ----------------------------------------------------------------------
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 12px;
+}
+
+.tile__label {
+  font-size: 12px;
+  color: var(--att-muted);
+}
+
+.tile__value {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--att-muted);
+}
+
+.tile--late {
+  border-color: light-dark(#f6d98c, color-mix(in srgb, #f59e0b 45%, transparent));
+  background: light-dark(#fffaeb, color-mix(in srgb, #f59e0b 12%, transparent));
+
+  .tile__value {
+    color: var(--att-amber);
+  }
+}
+
+.tile--early {
+  border-color: light-dark(#f6bfd3, color-mix(in srgb, #ec4899 45%, transparent));
+  background: light-dark(#fff3f7, color-mix(in srgb, #ec4899 12%, transparent));
+
+  .tile__value {
+    color: var(--att-pink);
+  }
+}
+
+.tile--overtime {
+  border-color: light-dark(#a7e3da, color-mix(in srgb, #14b8a6 45%, transparent));
+  background: light-dark(#f0fbf9, color-mix(in srgb, #14b8a6 12%, transparent));
+
+  .tile__value {
+    color: var(--att-teal);
+  }
+}
+
+// ---- Facts ------------------------------------------------------------------------
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  margin: 0;
+}
+
+.fact {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-card-border);
+
+  dt {
+    font-size: 12px;
+    color: var(--att-muted);
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--att-strong);
+    overflow-wrap: anywhere;
+  }
+}
+
+.fact--wide {
+  grid-column: 1 / -1;
+}
+
+// ---- Footer ---------------------------------------------------------------------------
+.foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--app-card-border);
+  background: var(--att-soft-bg);
+}
+
+.foot__spacer {
+  flex: 1;
+}
+
+.foot__link {
+  margin-left: -12px;
+  font-weight: 600;
+}
+
+.foot__history {
+  --mat-button-outlined-outline-color: var(--app-card-border);
+  --mat-button-outlined-label-text-color: var(--att-brand);
+  background: var(--app-card-bg);
+}
+
+// Short screens (laptops, browser zoom): tighter spacing so more fits before the body scrolls.
+@media (max-height: 760px) {
+  .head {
+    padding: 14px 16px 12px 20px;
+  }
+
+  .body {
+    gap: 12px;
+    padding: 14px 20px 16px;
+  }
+
+  .day {
+    padding: 12px 14px 10px;
+  }
+
+  .time__value {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .tile {
+    padding: 8px 12px;
+  }
+
+  .fact {
+    padding: 7px 0;
+  }
+
+  .foot {
+    padding: 10px 20px;
+  }
+}
+
+@media (max-width: 520px) {
+  .tiles,
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .time__value {
+    font-size: 22px;
+  }
+
+  .timeline {
+    margin-inline: 0;
+  }
+}

@@ -1,5 +1,6 @@
 import { dayOfWeek } from '../../shared/utilities/date.util';
 import { AttendanceStatus, Holiday, Shift } from '../models/attendance.models';
+import { holidayAppliesTo } from './holiday-scope';
 
 export interface DerivedAttendance {
   status: AttendanceStatus;
@@ -91,16 +92,18 @@ export interface DayOff {
 }
 
 /**
- * Same rule as the API's punch handler: a holiday on the date wins, then the shift's working days
- * decide (no shift: every day is a working day). Working on a day off is recorded as Present,
- * with no late or early-leave minutes. Returns null on a working day.
+ * Same rule as the API's punch handler: a holiday on the date that applies to the employee's
+ * company wins (see {@link holidayAppliesTo}), then the shift's working days decide (no shift:
+ * every day is a working day). Working on a day off is recorded as Present, with no late or
+ * early-leave minutes. Returns null on a working day.
  */
 export function dayOffOn(
   date: string,
   shift: Pick<Shift, 'workDays'> | null | undefined,
-  holidays: readonly Pick<Holiday, 'date' | 'name' | 'type'>[],
+  holidays: readonly Pick<Holiday, 'date' | 'name' | 'type' | 'companyId'>[],
+  companyId: number | null | undefined,
 ): DayOff | null {
-  const holiday = holidays.find((h) => h.date === date);
+  const holiday = holidays.find((h) => h.date === date && holidayAppliesTo(h, companyId));
   if (holiday) {
     return { status: 'Holiday', holiday: { name: holiday.name, type: holiday.type } };
   }

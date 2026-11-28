@@ -130,6 +130,16 @@ describe('Leave HTTP adapters', () => {
       await promise;
     });
 
+    it('reads the policy usage counts from GET /api/leave-policies/usage', async () => {
+      setup();
+      const http = TestBed.inject(HttpTestingController);
+      const promise = firstValueFrom(TestBed.inject(LeavePolicyDataService).usage());
+      const req = http.expectOne((r) => r.url === '/api/leave-policies/usage');
+      expect(req.request.method).toBe('GET');
+      req.flush([{ leavePolicyId: 1, employees: 39 }]);
+      expect(await promise).toEqual([{ leavePolicyId: 1, employees: 39 }]);
+    });
+
     it('changes type status with activate/deactivate and sends rowVersion on PUT and DELETE', async () => {
       setup();
       const http = TestBed.inject(HttpTestingController);
@@ -295,6 +305,7 @@ describe('Leave HTTP adapters', () => {
         startDate: '2026-12-01',
         endDate: '2026-12-02',
         halfDay: false,
+        halfDayPeriod: null,
         reason: 'Family event',
         documentName: null,
       });
@@ -323,6 +334,7 @@ describe('Leave HTTP adapters', () => {
         startDate: '2026-12-01',
         endDate: '2026-12-02',
         halfDay: false,
+        halfDayPeriod: null,
         reason: 'Changed',
         documentName: null,
         rowVersion: 'AAAAV1',
@@ -501,7 +513,11 @@ describe('Leave HTTP adapters', () => {
         leaveTypeName: 'Annual',
         color: '#123456',
         status: 'Approved',
-        halfDay: false,
+        halfDay: name === 'Amy',
+        startDate: '2026-11-20',
+        endDate: '2026-12-08',
+        halfDayPeriod: name === 'Amy' ? 'Afternoon' : null,
+        departmentName: 'Sales',
       });
       req.flush({
         from: '2026-11-30',
@@ -530,6 +546,14 @@ describe('Leave HTTP adapters', () => {
       expect(fifth.inMonth).toBe(true);
       expect(fifth.isWeekend).toBe(true);
       expect(fifth.entries.map((e) => e.employeeName)).toEqual(['Amy', 'Zed']);
+      expect(fifth.entries[0]).toMatchObject({
+        startDate: '2026-11-20',
+        endDate: '2026-12-08',
+        halfDay: true,
+        halfDayPeriod: 'Afternoon',
+        departmentName: 'Sales',
+      });
+      expect(fifth.entries[1].halfDayPeriod).toBeNull();
       expect(month.days.find((d) => d.date === '2026-12-25')!.holiday).toBe('Holiday');
       expect(month.days[34].date).toBe('2027-01-03');
     });

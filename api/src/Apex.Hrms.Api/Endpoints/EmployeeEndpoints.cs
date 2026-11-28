@@ -2,6 +2,7 @@ using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
 using Apex.Hrms.Application.Employees;
 using Apex.Hrms.Application.Employees.Salary;
+using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.UseCases;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,6 +12,8 @@ internal static class EmployeeEndpoints
 {
     private const string Route = "/api/employees";
     private const string Tag = "Employees";
+
+    private const int ShiftAssignmentBodyLimit = 16 * 1024;
 
     private static readonly PermissionModule Module = PermissionModule.Employees;
 
@@ -28,6 +31,7 @@ internal static class EmployeeEndpoints
         MapPersonal(group);
         MapBankAccount(group);
         MapCommands(group);
+        MapShiftAssignments(group);
         return app;
     }
 
@@ -107,6 +111,18 @@ internal static class EmployeeEndpoints
             "status",
             Module,
             (id, body) => new ChangeEmployeeStatusCommand(id, body?.RowVersion, body?.Status));
+
+    /// <summary>
+    /// Moves many employees to a shift from a date (today applies at once, a later date is scheduled). The same power as
+    /// changing the shift through PUT, so the same permission. The body is at most 200 ids, so it is capped at 16 KiB.
+    /// </summary>
+    private static void MapShiftAssignments(RouteGroupBuilder group) =>
+        group.MapPost(
+            "/shift-assignments",
+            async ([FromBody] ShiftAssignmentRequest? request, IShiftAssignmentHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(request ?? new ShiftAssignmentRequest(null, null, null), cancellationToken)).ToOk())
+            .WithMetadata(new RequestSizeLimitAttribute(ShiftAssignmentBodyLimit))
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
 
     /// <summary>Body of <c>POST /api/employees/{id}/exit</c>: <c>status</c> is Resigned or Terminated.</summary>
     private sealed record ExitBody(string? RowVersion, DateOnly? ExitDate, string? Status);

@@ -43,6 +43,10 @@ internal static partial class SqlConflicts
         ["CK_Employee_EmergencyContactRelationship"] = "emergencyContact.relationship",
         ["CK_LeaveApplication_DateOrder"] = "endDate",
         ["CK_LeaveApplication_HalfDay"] = "endDate",
+        ["CK_LeaveApplication_DatesTogether"] = "endDate",
+        ["CK_LeaveApplication_Complete"] = "startDate",
+        ["CK_LeaveApplication_Days"] = "endDate",
+        ["CK_LeaveApplication_HalfDayPeriod"] = "halfDayPeriod",
         ["CK_LeaveApplication_RejectionReason"] = "remarks",
         ["CK_Template_DefaultTarget"] = "defaultTarget",
         ["CK_Template_Capped"] = "maxAchievementPct",
@@ -53,6 +57,8 @@ internal static partial class SqlConflicts
         ["CK_Template_Range"] = "rangeMax",
         ["CK_EvaluationPeriod_DateOrder"] = "endDate",
     };
+
+    private static readonly AppError ShiftJustChanged = AppError.Conflict("The shift of this employee was just changed. Reload and try again.");
 
     // Unique indexes and checks whose name does not end in a field, or that are conflicts rather than bad input.
     private static readonly Dictionary<string, AppError> NamedConstraints = new Dictionary<string, AppError>(StringComparer.Ordinal)
@@ -116,6 +122,11 @@ internal static partial class SqlConflicts
         ["UQ_ResolutionProposal_CaseId_Pending"] = AppError.Conflict("A resolution is already waiting for a decision on this case."),
         ["CK_ResolutionProposal_NotOwnDecision"] = AppError.Conflict("You cannot decide a resolution you proposed."),
         ["UQ_Escalation_CaseId_Open"] = AppError.Conflict("This case is already escalated."),
+
+        // The shift timeline: a clash means another request or the activator changed the same employee's shift meanwhile.
+        ["UQ_EmployeeShiftAssignment_OnePending"] = ShiftJustChanged,
+        ["UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom"] = ShiftJustChanged,
+        ["CK_EmployeeShiftAssignment_AppliedOn"] = ShiftJustChanged,
     };
 
     private static readonly AppError ReferenceViolation = AppError.Conflict(

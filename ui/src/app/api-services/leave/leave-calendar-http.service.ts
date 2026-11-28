@@ -74,6 +74,10 @@ export class LeaveCalendarHttpService implements LeaveCalendarDataService {
                 color: e.color,
                 status: e.status,
                 halfDay: e.halfDay,
+                startDate: e.startDate,
+                endDate: e.endDate,
+                halfDayPeriod: e.halfDayPeriod ?? null,
+                departmentName: e.departmentName ?? null,
               }))
               .sort((x, y) => x.employeeName.localeCompare(y.employeeName)),
           });

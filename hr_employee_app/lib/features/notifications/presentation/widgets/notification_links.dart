@@ -53,6 +53,13 @@ NotificationDestination? notificationDestination(AppNotification notification) {
       params: <String, String>{RouteParams.payslipId: id},
       label: 'Open payslip',
     ),
+    // The employee's own grievance; the API links only those (never a
+    // case-team route).
+    'grievance' when int.tryParse(id) != null => (
+      name: RouteNames.grievanceDetail,
+      params: <String, String>{RouteParams.grievanceId: id},
+      label: 'Open grievance',
+    ),
     _ => null,
   };
 }

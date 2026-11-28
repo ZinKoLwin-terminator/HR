@@ -106,6 +106,22 @@ Resigned/Terminated), and a consistent organization assignment (company → bran
 existing and matching; inactive units refused when newly assigned; manager and shift must exist).
 History entries (Joined, Promotion, Transfer…) are recorded for every way of saving.
 
+## Shift assignments and the shift timeline (API and demo build)
+
+The `shift-assignments` module (columns Employee Code and Shift Code) sets an employee's shift through the employee
+update rules, in both builds. Since shifts became effective-dated (`api/README.md`, "Shift assignments (effective-dated)"):
+
+- A row that changes the shift applies it **today** and **silently cancels** a move scheduled on the Shift assignment
+  screen; the preview does not warn. A row with the employee's current shift changes nothing and keeps the scheduled move.
+  The same holds for the shift column of the Employees import.
+- There is no "Starts on" column yet, so a later start date can only be set on the screen. The export has no Since or Next
+  columns. Both are planned together for the API and demo modules.
+- API: a row that changes the shift of an employee who has left is refused on Shift Code ("The shift of an employee who has
+  left cannot be changed."). An Employees row that sets Resigned or Terminated runs the exit, which cancels the scheduled
+  move.
+- Permissions differ (API): the import needs `attendance:Edit`, `attendance:Approve` and `employees:Edit`; the screen's
+  `POST /api/employees/shift-assignments` needs only `employees:Edit`, the same as editing the employee.
+
 ## KPI export modules (API and demo build)
 
 The .NET API (`api/`, branch `feature/api-kpi`) adds three **export-only** modules for the KPI and performance data

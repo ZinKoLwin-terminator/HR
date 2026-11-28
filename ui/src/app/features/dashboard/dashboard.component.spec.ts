@@ -16,7 +16,7 @@ describe('DashboardComponent', () => {
     }).compileComponents();
   });
 
-  it('renders KPI cards, widgets and a greeting from mock data', async () => {
+  it('renders the greeting, the key figures and every card from mock data', async () => {
     const fixture = TestBed.createComponent(DashboardComponent);
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -25,9 +25,13 @@ describe('DashboardComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toMatch(/Good (morning|afternoon|evening), Su/);
-    expect(el.querySelectorAll('app-stat-card')).toHaveLength(5);
-    expect(el.textContent).toContain('Total employees');
-    expect(el.querySelector('app-payroll-summary-card')?.textContent).toContain('Sample data');
-    expect(el.querySelectorAll('app-pending-leaves-card li').length).toBe(5);
+    expect(el.querySelectorAll('.kpi')).toHaveLength(5);
+    expect(el.textContent).toContain('Employees');
+    expect(el.querySelector('app-attention-card')?.textContent).toContain('Needs your attention');
+    expect(el.querySelector('app-attendance-card')?.textContent).toContain('present');
+    expect(el.querySelector('app-payroll-summary-card')?.textContent).toContain('Net pay');
+    expect(el.querySelectorAll('app-pending-leaves-card .row').length).toBe(5);
+    expect(el.querySelector('app-upcoming-events-card')?.textContent).toContain('Coming up');
+    expect(el.querySelector('app-quick-access-card a')).not.toBeNull();
   });
 });

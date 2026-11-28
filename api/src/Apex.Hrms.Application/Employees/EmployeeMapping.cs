@@ -66,6 +66,9 @@ internal sealed class EmployeeMapping :
         EmploymentStatusText.ToText(entity.Status),
         entity.JoiningDate,
         entity.ShiftId,
+        ShiftSince: null,
+        NextShiftId: null,
+        NextShiftFrom: null,
         entity.RowVersion);
 
     EmployeePersonalDto IDtoMapper<Employee, EmployeePersonalDto>.ToDto(Employee entity) => new(

@@ -18,6 +18,7 @@ const PALETTE = [
     @if (photoUrl()) {
       <img
         [src]="photoUrl()"
+        [class.rounded]="shape() === 'rounded'"
         [alt]="decorative() ? '' : name()"
         [style.width.px]="size()"
         [style.height.px]="size()"
@@ -25,6 +26,7 @@ const PALETTE = [
     } @else {
       <span
         class="initials"
+        [class.rounded]="shape() === 'rounded'"
         [style.width.px]="size()"
         [style.height.px]="size()"
         [style.font-size.px]="size() * 0.4"
@@ -46,6 +48,9 @@ const PALETTE = [
       border-radius: 50%;
       object-fit: cover;
     }
+    .rounded {
+      border-radius: 25%;
+    }
     .initials {
       display: inline-grid;
       place-items: center;
@@ -60,6 +65,8 @@ export class AvatarComponent {
   readonly name = input.required<string>();
   readonly photoUrl = input<string | null>(null);
   readonly size = input(36);
+  /** Circle (default) or rounded square (dense grids such as the work schedule). */
+  readonly shape = input<'circle' | 'rounded'>('circle');
   /** Set when the name is already shown next to the avatar. */
   readonly decorative = input(true);
 

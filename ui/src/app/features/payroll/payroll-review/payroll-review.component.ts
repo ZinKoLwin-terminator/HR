@@ -3,76 +3,93 @@ import {
   Injector,
   afterNextRender,
   computed,
-  effect,
   inject,
   input,
-  linkedSignal,
   signal,
 } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
-import { EMPTY, Observable, expand, filter, map, reduce } from 'rxjs';
-import { APP_CONFIG } from '../../../core/configuration/app-config';
+import { RouterLink } from '@angular/router';
+import { EMPTY, Observable, catchError, expand, filter, map, of, reduce } from 'rxjs';
 import { PagedResult } from '../../../core/models/common.models';
-import {
-  PAYROLL_RUN_STATUSES,
-  PayrollRun,
-  Payslip,
-  PayslipFilter,
-} from '../../../core/models/payroll.models';
+import { PayrollRun, Payslip } from '../../../core/models/payroll.models';
+import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
-import { PermissionService } from '../../../core/services/permission.service';
-import { PrintService } from '../../../core/services/print.service';
 import {
   PayrollRunDataService,
   PayslipDataService,
 } from '../../../core/services/data/payroll-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
 import {
   UiNotificationService,
   errorMessage,
 } from '../../../core/services/ui-notification.service';
-import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
-import { TableColumn } from '../../../shared/components/data-table/data-table.models';
+import {
+  PAYSLIP_FLAGS,
+  PayslipFlag,
+  changePercent,
+  estimatePayroll,
+  payslipFlags,
+  previousProcessedRun,
+  readinessChecks,
+} from '../../../core/utilities/payroll-period';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { StatCardComponent } from '../../../shared/components/stat-card/stat-card.component';
-import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
-import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { formatDuration } from '../../../shared/utilities/date.util';
-import { ListQuery } from '../../../shared/utilities/list-query';
-import { OrganizationLookupService, options } from '../../organization/organization-lookups';
-import { PayslipSheetComponent } from '../payslips/payslip-sheet.component';
-import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { OrganizationLookupService } from '../../organization/organization-lookups';
+import {
+  amount,
+  compactAmount,
+  dayMonth,
+  percentText,
+} from '../employee-salaries/employee-salary-utils';
+import {
+  PayrollActionData,
+  PayrollActionDialogComponent,
+} from '../payroll-processing/payroll-action-dialog.component';
+import { PayrollReadinessLoader } from '../payroll-processing/payroll-readiness';
+import {
+  PayrollStatusComponent,
+  PayrollStepsComponent,
+} from '../payroll-processing/payroll-steps.component';
+import { PayslipSheetComponent } from '../payslips/payslip-sheet.component';
+import {
+  PayslipDrawerComponent,
+  PayslipDrawerData,
+  PayslipDrawerResult,
+} from './payslip-drawer.component';
 
-type Row = Payslip;
+/** Table chips; a "Needs a look" item filters by one flag. */
+type View = 'all' | 'flagged' | 'overtime' | PayslipFlag;
 
-/** Review a payroll period: totals, warnings, department summary and payslips, plus workflow actions. */
+interface Row {
+  payslip: Payslip;
+  flags: PayslipFlag[];
+  change: number | null;
+  /** Null when there is no earlier period; true when the employee was not in it. */
+  isNew: boolean | null;
+  tags: { text: string; tone: 'info' | 'neutral' | 'danger' }[];
+}
+
+const PAGE = 10;
+
+/** Review a payroll period: checks before processing, then totals, flags, departments and payslips. */
 @Component({
   selector: 'app-payroll-review',
   imports: [
-    AppDatePipe,
     RouterLink,
     MatButtonModule,
-    MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
-    MatSelectModule,
-    PageHeaderComponent,
-    StatCardComponent,
-    StatusBadgeComponent,
-    SearchFieldComponent,
-    DataTableComponent,
+    AvatarComponent,
     EmptyStateComponent,
-    ErrorBannerComponent,
-    MoneyPipe,
+    PayrollStatusComponent,
+    PayrollStepsComponent,
     PayslipSheetComponent,
   ],
   templateUrl: './payroll-review.component.html',
@@ -84,75 +101,248 @@ export class PayrollReviewComponent {
 
   private readonly runsApi = inject(PayrollRunDataService);
   private readonly payslipsApi = inject(PayslipDataService);
-  private readonly lookupService = inject(OrganizationLookupService);
+  private readonly readiness = inject(PayrollReadinessLoader);
+  private readonly lookups = inject(OrganizationLookupService);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly dialog = inject(MatDialog);
   private readonly toast = inject(UiNotificationService);
-  private readonly router = inject(Router);
-  private readonly appConfig = inject(APP_CONFIG);
+  private readonly settings = inject(AppSettingsService);
   private readonly permissions = inject(PermissionService);
   private readonly printer = inject(PrintService);
   private readonly injector = inject(Injector);
+
   /** UX only (the server enforces): process needs payroll:Edit, the other actions payroll:Approve. */
   protected readonly canProcess = computed(() => this.permissions.can('payroll:Edit'));
   protected readonly canApprove = computed(() => this.permissions.can('payroll:Approve'));
+  protected readonly currency = this.settings.currencyCode;
 
   protected readonly runId = computed(() => Number(this.id()));
-  protected readonly steps: readonly string[] = PAYROLL_RUN_STATUSES;
-  protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
-
   protected readonly runs = rxResource({ stream: () => this.runsApi.getAll() });
   protected readonly run = computed(
     () => safeValue(this.runs)?.find((r) => r.id === this.runId()) ?? null,
   );
   protected readonly notFound = computed(() => !!safeValue(this.runs) && !this.run());
+  protected readonly isDraft = computed(() => this.run()?.status === 'Draft');
+  protected readonly locked = computed(
+    () => this.run()?.status === 'Approved' || this.run()?.status === 'Paid',
+  );
   protected readonly previous = computed(() => {
     const run = this.run();
-    return run
-      ? (safeValue(this.runs) ?? [])
-          .filter((r) => r.startDate < run.startDate && r.status !== 'Draft')
-          .sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
-      : undefined;
+    return run ? previousProcessedRun(run, safeValue(this.runs) ?? []) : undefined;
+  });
+  protected readonly previousLabel = computed(() => {
+    const prev = this.previous();
+    return prev ? prev.periodName.slice(0, 3) : null;
+  });
+  /** "+2 vs Oct", "−1 vs Oct", "Same as Oct" or "First period". */
+  protected readonly countChange = computed(() => {
+    const run = this.run();
+    const prev = this.previous();
+    if (!run || !prev) return 'First period';
+    const diff = run.employeeCount - prev.employeeCount;
+    return diff === 0
+      ? `Same as ${this.previousLabel()}`
+      : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} vs ${this.previousLabel()}`;
   });
   protected readonly netChange = computed(() => {
     const run = this.run();
-    const prev = this.previous();
-    return run && prev?.totalNet
-      ? Math.round(((run.totalNet - prev.totalNet) / prev.totalNet) * 1000) / 10
-      : null;
+    return run ? changePercent(run.totalNet, this.previous()?.totalNet) : null;
   });
-  protected readonly stepIndex = computed(() => this.steps.indexOf(this.run()?.status ?? 'Draft'));
-  protected readonly hasPayslips = computed(() => (this.run()?.status ?? 'Draft') !== 'Draft');
 
-  private readonly lookups = rxResource({ stream: () => this.lookupService.organization() });
-  protected readonly departmentOptions = computed(() =>
-    options(safeValue(this.lookups)?.departments ?? [], (d) => d.name),
+  // ---- Draft: checks and estimate ------------------------------------------------------
+
+  private readonly sources = rxResource({
+    params: () => (this.isDraft() ? this.runId() : undefined),
+    stream: () => this.readiness.load(),
+  });
+  protected readonly checks = computed(() => {
+    const run = this.run();
+    const s = safeValue(this.sources);
+    return run && s ? readinessChecks(run, s) : [];
+  });
+  protected readonly estimate = computed(() => {
+    const run = this.run();
+    const s = safeValue(this.sources);
+    if (!run || !s?.employees?.length || !s.assignments) return null;
+    return estimatePayroll(run, s.employees, s.assignments, this.previous());
+  });
+
+  // ---- Processed: payslips -------------------------------------------------------------
+
+  private readonly allPayslips = rxResource({
+    params: () => (this.run() && !this.isDraft() ? this.runId() : undefined),
+    stream: ({ params }) => this.allPayslipsOf(params),
+  });
+  private readonly previousPayslips = rxResource({
+    params: () => (this.run() && !this.isDraft() ? this.previous()?.id : undefined),
+    stream: ({ params }) =>
+      this.allPayslipsOf(params).pipe(catchError(() => of(null as PagedResult<Payslip> | null))),
+  });
+  /** Joining dates, for the "Joined 18 Nov" notes; empty without employees:View. */
+  private readonly people = rxResource({
+    params: () => (this.run() && !this.isDraft() ? true : undefined),
+    stream: () => this.lookups.people(),
+  });
+
+  protected readonly loadingPayslips = computed(() => this.allPayslips.isLoading());
+  protected readonly payslipsError = computed(() =>
+    this.allPayslips.error() ? errorMessage(this.allPayslips.error()) : '',
   );
 
-  protected readonly query = new ListQuery<PayslipFilter>({
-    pageSize: this.appConfig.defaultPageSize,
-    sort: { active: 'employeeCode', direction: 'asc' },
+  /** Every payslip of the period, in employee-code order. */
+  protected readonly payslipList = computed(() =>
+    [...(safeValue(this.allPayslips)?.items ?? [])].sort((a, b) =>
+      a.employeeCode.localeCompare(b.employeeCode),
+    ),
+  );
+  private readonly previousNet = computed(
+    () =>
+      new Map(
+        (safeValue(this.previousPayslips)?.items ?? []).map((p) => [p.employeeId, p.netSalary]),
+      ),
+  );
+  private readonly joined = computed(
+    () =>
+      new Map((safeValue(this.people)?.employeeRecords ?? []).map((e) => [e.id, e.joiningDate])),
+  );
+
+  protected readonly rows = computed<Row[]>(() => {
+    const prevLoaded = !!safeValue(this.previousPayslips);
+    const prevNet = this.previousNet();
+    const prevIds = prevLoaded ? new Set(prevNet.keys()) : null;
+    const prevEnd = this.previous()?.endDate ?? null;
+    const run = this.run();
+    const joined = this.joined();
+    return this.payslipList().map((p) => {
+      const before = prevNet.get(p.employeeId);
+      const tags: Row['tags'] = [];
+      if (p.daysEmployed < p.periodDays) {
+        const j = joined.get(p.employeeId);
+        tags.push({
+          text:
+            j && run && j > run.startDate
+              ? `Joined ${dayMonth(j, false)}`
+              : `Part month ${p.daysEmployed}/${p.periodDays}`,
+          tone: 'info',
+        });
+      }
+      if (p.overtimeMinutes)
+        tags.push({ text: `Overtime ${formatDuration(p.overtimeMinutes)}`, tone: 'neutral' });
+      if (p.unpaidLeaveDays)
+        tags.push({ text: `Unpaid leave ${p.unpaidLeaveDays}d`, tone: 'danger' });
+      const flags = payslipFlags(p, prevIds, prevEnd);
+      if (flags.includes('noBank')) tags.push({ text: 'No bank account', tone: 'danger' });
+      return {
+        payslip: p,
+        flags,
+        change: before === undefined ? null : changePercent(p.netSalary, before),
+        isNew: prevIds ? before === undefined : null,
+        tags,
+      };
+    });
   });
 
-  protected readonly page = rxResource({
-    params: () => ({ run: this.runId(), request: this.query.request(), has: this.hasPayslips() }),
-    stream: ({ params }) =>
-      this.payslipsApi.query({
-        ...params.request,
-        filters: { ...params.request.filters, runId: params.run },
-      }),
+  protected readonly flagSummary = computed(() => {
+    const rows = this.rows();
+    return PAYSLIP_FLAGS.map((f) => ({
+      ...f,
+      count: rows.filter((r) => r.flags.includes(f.key)).length,
+    })).filter((f) => f.count > 0);
   });
-  protected readonly result = linkedSignal<
-    PagedResult<Payslip> | undefined,
-    PagedResult<Payslip> | undefined
-  >({
-    source: () => safeValue(this.page),
-    computation: (value, previous) => value ?? previous?.value,
+  protected readonly flaggedCount = computed(
+    () => this.rows().filter((r) => r.flags.length).length,
+  );
+
+  protected readonly departments = computed(() => {
+    const map = new Map<number, { id: number; name: string; count: number; net: number }>();
+    for (const p of this.payslipList()) {
+      const row = map.get(p.departmentId) ?? {
+        id: p.departmentId,
+        name: p.departmentName,
+        count: 0,
+        net: 0,
+      };
+      row.count++;
+      row.net += p.netSalary;
+      map.set(p.departmentId, row);
+    }
+    const list = [...map.values()].sort((a, b) => b.net - a.net);
+    const max = Math.max(...list.map((d) => d.net), 1);
+    return list.map((d) => ({ ...d, width: Math.max(2, Math.round((d.net / max) * 100)) }));
   });
-  /** All payslips of the period (for the department summary), independent of table filters. */
-  private readonly allPayslips = rxResource({
-    params: () => ({ run: this.runId(), has: this.hasPayslips() }),
-    stream: ({ params }) => this.allPayslipsOf(params.run),
+
+  // ---- Table filters ---------------------------------------------------------------------
+
+  protected readonly view = signal<View>('all');
+  protected readonly department = signal<number | null>(null);
+  protected readonly search = signal('');
+  protected readonly showAll = signal(false);
+
+  protected readonly chips = computed(() => {
+    const rows = this.rows();
+    return [
+      { value: 'all' as View, label: 'All', count: rows.length },
+      { value: 'flagged' as View, label: 'Flagged', count: this.flaggedCount() },
+      {
+        value: 'prorated' as View,
+        label: 'Prorated',
+        count: rows.filter((r) => r.flags.includes('prorated')).length,
+      },
+      {
+        value: 'overtime' as View,
+        label: 'Overtime',
+        count: rows.filter((r) => r.payslip.overtimeMinutes > 0).length,
+      },
+      {
+        value: 'unpaidLeave' as View,
+        label: 'Unpaid leave',
+        count: rows.filter((r) => r.flags.includes('unpaidLeave')).length,
+      },
+    ];
   });
+  /** A flag picked from "Needs a look" that has no chip of its own. */
+  protected readonly extraFilter = computed(() => {
+    const v = this.view();
+    return this.chips().some((c) => c.value === v)
+      ? null
+      : (PAYSLIP_FLAGS.find((f) => f.key === v) ?? null);
+  });
+
+  protected readonly filtered = computed(() => {
+    const view = this.view();
+    const dept = this.department();
+    const term = this.search().trim().toLowerCase();
+    return this.rows().filter((r) => {
+      const p = r.payslip;
+      if (view === 'flagged' && !r.flags.length) return false;
+      if (view === 'overtime' && !p.overtimeMinutes) return false;
+      if (view !== 'all' && view !== 'flagged' && view !== 'overtime' && !r.flags.includes(view))
+        return false;
+      if (dept !== null && p.departmentId !== dept) return false;
+      return (
+        !term ||
+        p.employeeName.toLowerCase().includes(term) ||
+        p.employeeCode.toLowerCase().includes(term)
+      );
+    });
+  });
+  protected readonly visible = computed(() =>
+    this.showAll() ? this.filtered() : this.filtered().slice(0, PAGE),
+  );
+
+  // ---- Printing --------------------------------------------------------------------------
+
+  /** Payslips laid out for printing (one per page); empty when not printing. */
+  protected readonly printing = signal<readonly Payslip[]>([]);
+
+  protected readonly errorText = computed(() =>
+    this.runs.error() ? errorMessage(this.runs.error()) : '',
+  );
+
+  constructor() {
+    this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printing.set([]));
+  }
+
   /** Every payslip of a run, read in pages (the API serves at most 200 per page). */
   private allPayslipsOf(runId: number): Observable<PagedResult<Payslip>> {
     const pageSize = 200;
@@ -171,111 +361,127 @@ export class PayrollReviewComponent {
       map((all) => ({ ...all, pageIndex: 0, pageSize: all.items.length })),
     );
   }
-  /** Every payslip of the period, in employee-code order, for printing. */
-  protected readonly allPayslipList = computed(() =>
-    [...(safeValue(this.allPayslips)?.items ?? [])].sort((a, b) =>
-      a.employeeCode.localeCompare(b.employeeCode),
-    ),
-  );
-  /** True while the whole run is laid out for printing (one payslip per page). */
-  protected readonly printingAll = signal(false);
-  protected readonly departments = computed(() => {
-    const map = new Map<string, { name: string; count: number; gross: number; net: number }>();
-    for (const p of safeValue(this.allPayslips)?.items ?? []) {
-      const row = map.get(p.departmentName) ?? {
-        name: p.departmentName,
-        count: 0,
-        gross: 0,
-        net: 0,
-      };
-      row.count++;
-      row.gross += p.grossSalary;
-      row.net += p.netSalary;
-      map.set(p.departmentName, row);
-    }
-    return [...map.values()].sort((a, b) => b.net - a.net);
-  });
-  protected readonly errorText = computed(() =>
-    this.page.error() ? errorMessage(this.page.error()) : '',
-  );
-  protected readonly runsErrorText = computed(() =>
-    this.runs.error() ? errorMessage(this.runs.error()) : '',
-  );
 
-  protected readonly columns: TableColumn<Row>[] = [
-    { key: 'employeeCode', header: 'Code', sortable: true, width: '100px' },
-    { key: 'employeeName', header: 'Employee', sortable: true },
-    { key: 'departmentName', header: 'Department', sortable: true, hideBelow: 'lg' },
-    {
-      key: 'basicSalary',
-      header: 'Basic',
-      type: 'currency',
-      align: 'end',
-      sortable: true,
-      hideBelow: 'sm',
-    },
-    {
-      key: 'earnings',
-      header: 'Allowances',
-      type: 'currency',
-      align: 'end',
-      hideBelow: 'md',
-      value: (p) => Math.round((p.grossSalary - p.basicSalary) * 100) / 100,
-    },
-    {
-      key: 'totalDeductions',
-      header: 'Deductions',
-      type: 'currency',
-      align: 'end',
-      sortable: true,
-      hideBelow: 'md',
-    },
-    { key: 'netSalary', header: 'Net', type: 'currency', align: 'end', sortable: true },
-    { key: 'notes', header: 'Notes', hideBelow: 'lg', value: (p) => this.notes(p) },
-  ];
-  protected readonly rowLabel = (p: Row) => p.employeeName;
+  // ---- Template helpers ------------------------------------------------------------------
 
-  constructor() {
-    this.printer.afterPrint$
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => this.printingAll.set(false));
-    effect(() => {
-      const value = safeValue(this.page);
-      if (value && value.pageIndex !== this.query.pageIndex()) {
-        this.query.pageIndex.set(value.pageIndex);
-      }
-    });
+  protected money(value: number): string {
+    return amount(Math.round(value));
   }
 
-  protected notes(p: Payslip): string {
-    const notes: string[] = [];
-    if (p.daysEmployed < p.periodDays)
-      notes.push(`Part month (${p.daysEmployed}/${p.periodDays} days)`);
-    if (p.overtimeMinutes) notes.push(`Overtime ${formatDuration(p.overtimeMinutes)}`);
-    if (p.unpaidLeaveDays) notes.push(`${p.unpaidLeaveDays} unpaid leave day(s)`);
-    return notes.join(' · ') || '—';
+  protected compact(value: number): string {
+    return compactAmount(value);
   }
 
-  /** Lays out every payslip of the period, one per page, then opens the print dialog. */
+  protected percent(value: number): string {
+    return value === 0 ? '+0.0%' : percentText(value);
+  }
+
+  protected day(iso: string | null, withYear = true): string {
+    return iso ? dayMonth(iso, withYear) : '';
+  }
+
+  protected setView(view: View): void {
+    this.view.set(view);
+    this.showAll.set(false);
+  }
+
+  protected setDepartment(value: string): void {
+    this.department.set(value ? Number(value) : null);
+    this.showAll.set(false);
+  }
+
+  /** Filters the table from "Needs a look" or the department chart and scrolls to it. */
+  protected focusTable(view: View, department: number | null = null): void {
+    this.view.set(view);
+    this.department.set(department);
+    this.showAll.set(false);
+    document.getElementById('payslips-heading')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ---- Actions ---------------------------------------------------------------------------
+
+  protected openPayslip(index: number): void {
+    const run = this.run();
+    if (!run) return;
+    const data: PayslipDrawerData = {
+      payslips: this.filtered().map((r) => r.payslip),
+      index,
+      previousNet: this.previousNet(),
+      previousLabel: this.previousLabel(),
+      joined: this.joined(),
+      periodStart: run.startDate,
+      currency: this.currency(),
+    };
+    this.dialog
+      .open<PayslipDrawerComponent, PayslipDrawerData, PayslipDrawerResult>(
+        PayslipDrawerComponent,
+        {
+          data,
+          width: '500px',
+          maxWidth: '100vw',
+          height: '100%',
+          maxHeight: '100vh',
+          position: { right: '0', top: '0' },
+          panelClass: 'app-side-sheet',
+          autoFocus: 'dialog',
+        },
+      )
+      .afterClosed()
+      .pipe(filter((r): r is { print: Payslip } => !!r))
+      .subscribe((r) => this.print([r.print]));
+  }
+
   protected printAll(): void {
-    this.printingAll.set(true);
+    this.print(this.payslipList());
+  }
+
+  private print(payslips: readonly Payslip[]): void {
+    this.printing.set(payslips);
     afterNextRender(() => this.printer.print(), { injector: this.injector });
   }
 
-  protected setDepartment(value: number | null): void {
-    this.query.setFilter('departmentId', value);
+  /**
+   * Sample bank file (CSV) for the payslips: masked accounts only, so it can never be sent to a
+   * bank. Payslips without an account are listed with an empty account.
+   */
+  protected downloadBankFile(run: PayrollRun): void {
+    const quote = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = [
+      ['Employee code', 'Employee', 'Bank', 'Account (masked)', 'Net pay', 'Pay date'],
+      ...this.payslipList().map((p) => [
+        p.employeeCode,
+        p.employeeName,
+        p.bankName,
+        p.accountMasked,
+        p.netSalary.toFixed(2),
+        run.payDate,
+      ]),
+    ].map((row) => row.map(quote).join(','));
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bank-transfer-sample-${run.startDate.slice(0, 7)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
-  protected openPayslip(p: Payslip): void {
-    this.router.navigate(['/payroll/payslips', p.id]);
+  private ask(data: PayrollActionData): Observable<boolean> {
+    return this.dialog
+      .open<PayrollActionDialogComponent, PayrollActionData, boolean>(
+        PayrollActionDialogComponent,
+        { data, width: '520px', maxWidth: '96vw' },
+      )
+      .afterClosed()
+      .pipe(filter((ok): ok is true => !!ok));
   }
 
   private act(request: Observable<PayrollRun>, message: string): void {
     request.subscribe({
       next: () => {
         this.toast.success(message);
+        this.showAll.set(false);
         this.runs.reload();
-        this.page.reload();
         this.allPayslips.reload();
       },
       error: (error: unknown) => this.toast.error(error),
@@ -283,47 +489,86 @@ export class PayrollReviewComponent {
   }
 
   protected process(run: PayrollRun): void {
-    this.confirm
-      .confirm({
-        title: 'Process payroll?',
-        message: `Generate sample payslips for everyone employed in ${run.periodName}?`,
-        confirmText: 'Process',
-      })
-      .pipe(filter(Boolean))
-      .subscribe(() => this.act(this.runsApi.process(run.id), `${run.periodName} processed.`));
+    const e = this.estimate();
+    const warnings = this.checks().filter((c) => c.tone === 'warn').length;
+    const rows: PayrollActionData['rows'] = [];
+    if (e) rows.push({ label: 'Payslips to create', value: String(e.payslips) });
+    rows.push({
+      label: 'Warnings',
+      value: String(warnings),
+      tone: warnings ? 'warn' : undefined,
+    });
+    if (e?.net)
+      rows.push({
+        label: 'Estimated net',
+        value: `${this.currency()} ${this.money(e.net)}`,
+        tone: 'good',
+      });
+    this.ask({
+      icon: 'payments',
+      title: `Process ${run.periodName} payroll?`,
+      message:
+        'Payslips are calculated from salaries, approved overtime and unpaid leave as they are now. You can review them before approving.',
+      rows,
+      confirmText: 'Process payroll',
+    }).subscribe(() =>
+      this.act(
+        this.runsApi.process(run.id),
+        `${run.periodName} processed. Review the payslips, then approve.`,
+      ),
+    );
   }
 
   protected approve(run: PayrollRun): void {
-    this.confirm
-      .confirm({
-        title: 'Approve payroll?',
-        message: `Approve ${run.periodName} for ${run.employeeCount} employees (sample figures)?`,
-        confirmText: 'Approve',
-      })
-      .pipe(filter(Boolean))
-      .subscribe(() => this.act(this.runsApi.approve(run.id), `${run.periodName} approved.`));
+    this.ask({
+      icon: 'payments',
+      title: `Approve ${run.periodName} payroll?`,
+      message: 'Approving locks every payslip. You can still reopen it until it’s marked as paid.',
+      rows: [
+        { label: 'Payslips', value: String(run.employeeCount) },
+        {
+          label: 'Flagged for review',
+          value: String(this.flaggedCount()),
+          tone: this.flaggedCount() ? 'warn' : undefined,
+        },
+        {
+          label: `Net to pay on ${this.day(run.payDate, false)}`,
+          value: `${this.currency()} ${this.money(run.totalNet)}`,
+          tone: 'good',
+        },
+      ],
+      confirmText: 'Approve payroll',
+    }).subscribe(() => this.act(this.runsApi.approve(run.id), `${run.periodName} approved.`));
   }
 
   protected markPaid(run: PayrollRun): void {
-    this.confirm
-      .confirm({
-        title: 'Mark as paid?',
-        message: `This only records ${run.periodName} as paid in the demo. No payment is made and no bank is contacted.`,
-        confirmText: 'Mark as paid',
-      })
-      .pipe(filter(Boolean))
-      .subscribe(() =>
-        this.act(this.runsApi.markPaid(run.id), `${run.periodName} marked as paid.`),
-      );
+    this.ask({
+      icon: 'account_balance',
+      title: `Mark ${run.periodName} as paid?`,
+      message:
+        'This only records the period as paid in the demo. No payment is made and no bank is contacted. Paid periods can’t be reopened.',
+      rows: [
+        { label: 'Payslips', value: String(run.employeeCount) },
+        {
+          label: `Net paid on ${this.day(run.payDate, false)}`,
+          value: `${this.currency()} ${this.money(run.totalNet)}`,
+          tone: 'good',
+        },
+      ],
+      confirmText: 'Mark as paid',
+    }).subscribe(() =>
+      this.act(this.runsApi.markPaid(run.id), `${run.periodName} marked as paid.`),
+    );
   }
 
   protected returnToDraft(run: PayrollRun): void {
+    const reopen = run.status === 'Approved';
     this.confirm
       .prompt({
-        title: 'Return to draft?',
-        message: `The payslips for ${run.periodName} will be removed and the period reopened.`,
+        title: reopen ? 'Reopen this period?' : 'Return to draft?',
+        message: `The payslips for ${run.periodName} will be removed and the period goes back to draft.`,
         label: 'Reason (optional)',
-        confirmText: 'Return to draft',
+        confirmText: reopen ? 'Reopen' : 'Return to draft',
         destructive: true,
       })
       .pipe(filter((text): text is string => text !== null))

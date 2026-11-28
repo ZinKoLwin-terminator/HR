@@ -1,116 +1,97 @@
-import { Component, computed, inject, input } from '@angular/core';
-import type { ChartData, ChartOptions } from 'chart.js';
-import { BaseChartDirective } from 'ng2-charts';
+import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CountByLabel } from '../../../core/models/dashboard.models';
-import { ThemeService } from '../../../core/services/theme.service';
-import { SERIES_COLORS, axisStyle, baseChartOptions } from '../../../shared/charts/chart-theme';
-import { ChartPanelComponent } from '../../../shared/components/chart-panel/chart-panel.component';
 
-/** Ranked horizontal bars: one series → one color (slot 1). */
+/** Current employees per department, largest first, as plain bars on one scale. */
 @Component({
   selector: 'app-department-chart',
-  imports: [BaseChartDirective, ChartPanelComponent],
+  imports: [RouterLink],
   template: `
-    <app-chart-panel
-      title="Headcount by department"
-      subtitle="Current employees, ranked"
-      [height]="chartHeight()"
-    >
-      <canvas
-        chart
-        baseChart
-        type="bar"
-        [data]="data()"
-        [options]="options()"
-        role="img"
-        [attr.aria-label]="summary()"
-      ></canvas>
-      <table table class="simple-table">
-        <caption class="cdk-visually-hidden">
-          Employees per department
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Department</th>
-            <th scope="col" class="num">Employees</th>
-            <th scope="col" class="num">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (d of departments(); track d.label) {
-            <tr>
-              <th scope="row">{{ d.label }}</th>
-              <td class="num">{{ d.count }}</td>
-              <td class="num">{{ share(d.count) }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </app-chart-panel>
+    <section class="card" aria-labelledby="departments-heading">
+      <div class="card__header">
+        <div>
+          <h2 id="departments-heading">Headcount by department</h2>
+          <p>
+            {{ total() }} employee{{ total() === 1 ? '' : 's' }},
+            {{ departments().length }} department{{ departments().length === 1 ? '' : 's' }}
+          </p>
+        </div>
+        <a routerLink="/employees/list" class="link-button">Employee list ›</a>
+      </div>
+      <ul class="bars">
+        @for (d of departments(); track d.label) {
+          <li class="bar">
+            <span class="bar__label" [title]="d.label">{{ d.label }}</span>
+            <span class="bar__track" aria-hidden="true">
+              <span class="bar__fill" [style.width.%]="width(d.count)"></span>
+            </span>
+            <span class="bar__count num">{{ d.count }}</span>
+          </li>
+        } @empty {
+          <li class="muted">No employees yet.</li>
+        }
+      </ul>
+    </section>
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .card {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    .bars {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .bar {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 28px;
+      align-items: center;
+      gap: 12px;
+      font: var(--mat-sys-body-medium);
+    }
+    .bar__label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .bar__track {
+      height: 10px;
+      border-radius: 3px;
+      background: var(--mat-sys-surface-container-high);
+    }
+    .bar__fill {
+      display: block;
+      height: 100%;
+      min-width: 4px;
+      border-radius: 3px;
+      background: light-dark(var(--app-color-primary), var(--app-color-primary-lighter));
+    }
+    .bar__count {
+      text-align: right;
+      font-weight: 600;
+    }
   `,
 })
 export class DepartmentChartComponent {
-  private readonly theme = inject(ThemeService);
   readonly departments = input.required<CountByLabel[]>();
 
-  private readonly total = computed(() => this.departments().reduce((s, d) => s + d.count, 0));
-  protected readonly chartHeight = computed(() =>
-    Math.max(220, this.departments().length * 30 + 40),
+  protected readonly total = computed(() =>
+    this.departments().reduce((sum, d) => sum + d.count, 0),
   );
+  private readonly max = computed(() => Math.max(1, ...this.departments().map((d) => d.count)));
 
-  protected readonly data = computed<ChartData<'bar'>>(() => {
-    const color = SERIES_COLORS[this.theme.scheme()][0];
-    return {
-      labels: this.departments().map((d) => d.label),
-      datasets: [
-        {
-          label: 'Employees',
-          data: this.departments().map((d) => d.count),
-          backgroundColor: color,
-          hoverBackgroundColor: color,
-          borderRadius: { topRight: 4, bottomRight: 4 },
-          borderSkipped: 'start',
-          barThickness: 16,
-        },
-      ],
-    };
-  });
-
-  protected readonly options = computed<ChartOptions<'bar'>>(() => {
-    const scheme = this.theme.scheme();
-    const base = baseChartOptions(scheme) as ChartOptions<'bar'>;
-    const axis = axisStyle(scheme, true);
-    return {
-      ...base,
-      indexAxis: 'y',
-      interaction: { mode: 'nearest', axis: 'y', intersect: false },
-      scales: {
-        x: { beginAtZero: true, ...axis, ticks: { ...axis.ticks, precision: 0 } },
-        y: { ...axisStyle(scheme, false) },
-      },
-      plugins: {
-        ...base.plugins,
-        // Single series: the title names it, no legend box.
-        legend: { display: false },
-        tooltip: {
-          ...base.plugins?.tooltip,
-          callbacks: {
-            label: (item) => ` ${item.raw} employees (${this.share(Number(item.raw))})`,
-          },
-        },
-      },
-    };
-  });
-
-  protected share(count: number): string {
-    const total = this.total();
-    return total ? `${Math.round((count / total) * 100)}%` : '0%';
+  protected width(count: number): number {
+    return (count / this.max()) * 100;
   }
-
-  protected readonly summary = computed(() => {
-    const top = this.departments()[0];
-    return top
-      ? `Bar chart of headcount by department. Largest: ${top.label} with ${top.count} of ${this.total()} employees. Switch to table view for all values.`
-      : 'No department data.';
-  });
 }

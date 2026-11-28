@@ -15,7 +15,9 @@ public sealed record PayslipSnapshot(
     string PositionTitle,
     string CompanyName,
     string BankName,
-    string AccountMasked);
+    string AccountMasked,
+    string? CompanyAddress = null,
+    string? SalaryStructureName = null);
 
 /// <summary>One earning or deduction line of a payslip (pay.PayslipLine), a snapshot of how an amount was worked out.</summary>
 public sealed class PayslipLine : Entity
@@ -83,6 +85,12 @@ public sealed class Payslip : Entity
     public string PositionTitle { get; private set; } = string.Empty;
 
     public string CompanyName { get; private set; } = string.Empty;
+
+    /// <summary>Address of the employing company at processing time; null on payslips made before it was copied.</summary>
+    public string? CompanyAddress { get; private set; }
+
+    /// <summary>Salary structure of the assignment used; null on payslips made before it was copied.</summary>
+    public string? SalaryStructureName { get; private set; }
 
     public string BankName { get; private set; } = string.Empty;
 
@@ -154,6 +162,8 @@ public sealed class Payslip : Entity
             DepartmentName = snapshot.DepartmentName,
             PositionTitle = snapshot.PositionTitle,
             CompanyName = snapshot.CompanyName,
+            CompanyAddress = snapshot.CompanyAddress,
+            SalaryStructureName = snapshot.SalaryStructureName,
             BankName = snapshot.BankName,
             AccountMasked = snapshot.AccountMasked,
             BasicSalary = pay.Basic,
@@ -181,6 +191,9 @@ public sealed class Payslip : Entity
 
         return payslip;
     }
+
+    /// <summary>"PS-000123": the payslip's reference, from its id (unique and never reused).</summary>
+    public static string NumberOf(int id) => $"PS-{id:D6}";
 
     private List<PayslipLine> LinesOf(PayLineType type) =>
         [.. lines.Where(line => line.LineType == type).OrderBy(line => line.SortOrder)];

@@ -129,8 +129,8 @@ export const MAP_NODES: readonly MapNode[] = [
     x: 760,
     y: 130,
     summary: {
-      en: 'Public and company holidays used when counting working days.',
-      my: 'အလုပ်ရက်ရေတွက်ရာတွင် သုံးသော အများပြည်သူနှင့် ကုမ္ပဏီအားလပ်ရက်များ။',
+      en: "Public and company holidays used when counting working days; a company holiday counts only for that company's staff.",
+      my: 'အလုပ်ရက်ရေတွက်ရာတွင် သုံးသော အများပြည်သူနှင့် ကုမ္ပဏီအားလပ်ရက်များ — ကုမ္ပဏီအားလပ်ရက်ကို ထိုကုမ္ပဏီဝန်ထမ်းများအတွက်သာ ရေတွက်သည်။',
     },
   },
   {
