@@ -234,7 +234,7 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
             var without = request.Filters?.WithoutShift is true;
             var item = new EmployeeListItemDto(
                 12, "TST-012", "TST- Mia Hartley", "TST- Mia", "Hartley", "tst-mia@example.test", null, "Female", 1, 1, 1, 1,
-                "Full-time", "Active", new DateOnly(2024, 3, 4),
+                "Full-time", "Active", new DateOnly(2024, 3, 4), null,
                 without ? null : 2,
                 without ? null : new DateOnly(2024, 3, 4),
                 without ? null : 4,

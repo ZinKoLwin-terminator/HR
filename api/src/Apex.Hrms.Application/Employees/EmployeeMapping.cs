@@ -65,6 +65,7 @@ internal sealed class EmployeeMapping :
         EmploymentTypeText.ToText(entity.EmploymentType),
         EmploymentStatusText.ToText(entity.Status),
         entity.JoiningDate,
+        entity.ExitDate,
         entity.ShiftId,
         ShiftSince: null,
         NextShiftId: null,

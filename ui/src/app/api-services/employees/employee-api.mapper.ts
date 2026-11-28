@@ -30,6 +30,8 @@ export interface EmployeeListItemApi {
   employmentType: EmploymentType;
   employmentStatus: EmploymentStatus;
   joiningDate: string;
+  /** Set once the employee has left (yyyy-MM-dd): pickers leave such employees out. */
+  exitDate?: string | null;
   shiftId?: number | null;
   /** Filled on list rows only (`GET /query`); yyyy-MM-dd. */
   shiftSince?: string | null;
@@ -44,7 +46,6 @@ export interface EmployeeApi extends EmployeeListItemApi {
   jobGradeId: number;
   managerId?: number | null;
   probationEndDate?: string | null;
-  exitDate?: string | null;
   bankAccountMasked?: string | null;
 }
 

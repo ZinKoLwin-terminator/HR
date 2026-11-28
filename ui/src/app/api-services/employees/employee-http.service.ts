@@ -553,12 +553,13 @@ export class EmployeeHttpService implements EmployeeDataService {
       employmentType: item.employmentType,
       employmentStatus: item.employmentStatus,
       joiningDate: item.joiningDate,
+      // In the list DTO so that pickers (such as Settings > Users) can leave out employees who left.
+      exitDate: item.exitDate ?? null,
       // Not in the list DTO (see the report): the screens that need them load the record by id.
       sectionId: null,
       jobGradeId: 0,
       managerId: null,
       probationEndDate: null,
-      exitDate: null,
       ...emptyPersonal(),
       bank: { bankName: '', branchName: '', accountName: '', accountNumber: '' },
     };
