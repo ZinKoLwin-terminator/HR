@@ -40,7 +40,11 @@ const EMPLOYEE_56_SESSION = {
   ],
 };
 
-const rows = (page: Page) => page.locator('tr.mat-mdc-row');
+/** The queue's link to a scorecard: "Review the scorecard of <name> (<code>) for <period>". */
+const scorecardLink = (code: string, period: string) =>
+  new RegExp(`the scorecard of .+ \\(${code}\\) for ${period}$`);
+// Material tables, and the KPI review queue's own table.
+const rows = (page: Page) => page.locator('tr.mat-mdc-row, tr.row[data-row]');
 const dialog = (page: Page) => page.getByRole('dialog');
 const alertDialog = (page: Page) => page.getByRole('alertdialog');
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' });
@@ -95,7 +99,7 @@ async function signInAs(page: Page, email: string) {
 async function openReview(page: Page, code: string, period: string) {
   await openPerformance(page, 'Reviews');
   await expect(page.getByRole('heading', { name: 'KPI reviews', level: 1 })).toBeVisible();
-  await page.getByRole('link', { name: `Review the scorecard of ${code} for ${period}` }).click();
+  await page.getByRole('link', { name: scorecardLink(code, period) }).click();
   await expect(page).toHaveURL(/\/performance\/reviews\/\d+$/);
 }
 
@@ -274,33 +278,33 @@ test.describe('KPI review and approval', () => {
     await openPerformance(page, 'Reviews');
     const mine = rows(page).filter({ hasText: 'EMP002' });
     await expect(mine).toHaveCount(1);
-    await expect(mine).toContainText('Manager review');
+    await expect(mine).toContainText('Submitted');
     await expect(rows(page).filter({ hasText: 'EMP056' })).toHaveCount(0);
-    await mine.getByRole('link', { name: 'Review the scorecard of EMP002 for 2026 Q4' }).click();
-    await expect(page.getByRole('heading', { name: /Review · EMP002/ })).toBeVisible();
+    await mine.getByRole('link', { name: scorecardLink('EMP002', '2026 Q4') }).click();
+    await expect(page.getByRole('heading', { name: /Review · Su Myat Noe/ })).toBeVisible();
 
     await page.getByRole('button', { name: 'Start review' }).click();
     await expect(toast(page, 'Review of EMP002 started.')).toBeVisible();
-    await expect(status(page)).toContainText('Under Review');
+    await expect(status(page)).toContainText('Under review');
 
     // KPI-30: return and reject need a reason.
     await page.getByRole('button', { name: 'Return for revision' }).click();
-    await dialog(page).getByRole('button', { name: 'Return', exact: true }).click();
-    await expect(dialog(page)).toContainText('A reason is required.');
+    await dialog(page).getByRole('button', { name: 'Return for revision', exact: true }).click();
+    await expect(dialog(page)).toContainText('Say what should change so Su can fix it.');
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Reject', exact: true }).click();
     await dialogFocused(page);
-    await alertDialog(page).getByLabel('Reason').fill('   ');
+    await alertDialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill('   ');
     await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
-    await expect(alertDialog(page)).toContainText('A reason is required.');
+    await expect(alertDialog(page)).toContainText('A reason is required — Su will see it.');
     await alertDialog(page).getByRole('button', { name: 'Cancel' }).click();
-    await expect(status(page)).toContainText('Under Review');
+    await expect(status(page)).toContainText('Under review');
 
     // KPI-31: return with a reason.
     await page.getByRole('button', { name: 'Return for revision' }).click();
     await dialogFocused(page);
-    await dialog(page).getByLabel('Reason').fill('Fictional reason');
-    await dialog(page).getByRole('button', { name: 'Return', exact: true }).click();
+    await dialog(page).getByLabel('What should change?').fill('Fictional reason');
+    await dialog(page).getByRole('button', { name: 'Return for revision', exact: true }).click();
     await expect(toast(page, 'Scorecard of EMP002 returned for revision.')).toBeVisible();
     await expect(status(page)).toContainText('Returned');
 
@@ -322,18 +326,26 @@ test.describe('KPI review and approval', () => {
     await signInAs(page, THURA);
     await openReview(page, 'EMP002', '2026 Q4');
     await expect(kpi(page, 'ATTENDANCE-RATE').getByTestId('item-actual')).toContainText('99');
-    await page.getByLabel('Rating for ATTENDANCE-RATE').fill('4');
-    await page.getByLabel('Overall rating').fill('4');
+    // Ratings are 1–5 buttons named "4 – <word> (<KPI code>)" and "4 – <word> (overall)".
+    await page.getByRole('button', { name: /^4 – .*ATTENDANCE-RATE/ }).click();
+    await page.getByRole('button', { name: /^4 – .*overall/ }).click();
     await page.getByLabel('Overall feedback').fill('Fictional feedback');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(dialog(page)).toContainText('approving finalizes the scorecard');
     await dialogFocused(page);
-    await dialog(page).getByLabel('Comment (optional)').fill('Fictional approval note');
+    await dialog(page)
+      .getByLabel(/^Comment for /)
+      .fill('Fictional approval note');
     await dialog(page).getByRole('button', { name: 'Approve and finalize' }).click();
     await expect(toast(page, 'Scorecard of EMP002 approved and finalized.')).toBeVisible();
     await expect(status(page)).toContainText('Finalized');
     const history = page.getByRole('list', { name: 'Review history' });
-    for (const step of ['Start Review', 'Return', 'Resubmit', 'Approve']) {
+    for (const step of [
+      'Review started',
+      'Returned to employee',
+      'Results resubmitted',
+      'Approved by manager',
+    ]) {
       await expect(history).toContainText(step);
     }
     await expect(history).toContainText('Fictional reason');
@@ -423,7 +435,7 @@ test.describe('KPI review and approval', () => {
     await signInAs(page, THURA);
     await openReview(page, 'EMP002', '2027 Q1');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(dialog(page)).toContainText('goes to HR for the final review');
+    await expect(dialog(page)).toContainText('has an HR final review: HR finalizes it next');
     await dialog(page).getByRole('button', { name: 'Approve and send to HR' }).click();
     await expect(
       toast(page, 'Scorecard of EMP002 approved. It now waits for the HR final review.'),
@@ -436,15 +448,15 @@ test.describe('KPI review and approval', () => {
     await signInAs(page, YE_YINT);
     await openPerformance(page, 'Reviews');
     const waiting = rows(page).filter({ hasText: '2027 Q1' }).filter({ hasText: 'EMP002' });
-    await expect(waiting).toContainText('HR final review');
-    await waiting.getByRole('link', { name: 'Review the scorecard of EMP002 for 2027 Q1' }).click();
+    await expect(waiting).toContainText('Approved');
+    await waiting.getByRole('link', { name: scorecardLink('EMP002', '2027 Q1') }).click();
     await page.getByRole('button', { name: 'Finalize', exact: true }).click();
     await dialogFocused(page);
     await dialog(page).getByLabel('HR comment (optional)').fill('Fictional HR comment');
     await dialog(page).getByRole('button', { name: 'Finalize', exact: true }).click();
     await expect(toast(page, 'Scorecard of EMP002 finalized.')).toBeVisible();
     await expect(status(page)).toContainText('Finalized');
-    await expect(page.getByText('HR comment: Fictional HR comment')).toBeVisible();
+    await expect(page.locator('dd', { hasText: 'Fictional HR comment' })).toBeVisible();
   });
 
   test('KPI-32/36: reject is final; a Draft or Finalized scorecard offers no review step', async ({
@@ -452,11 +464,13 @@ test.describe('KPI review and approval', () => {
   }) => {
     // Su Myat Noe reviews EMP006's scorecard (she is the reviewer): reject with a reason.
     await page.goto('/performance/reviews/4');
-    await expect(status(page)).toContainText('Under Review');
+    await expect(status(page)).toContainText('Under review');
     await page.getByRole('button', { name: 'Reject', exact: true }).click();
     await expect(alertDialog(page)).toContainText('Rejecting is final');
     await dialogFocused(page);
-    await alertDialog(page).getByLabel('Reason').fill('Fictional reason');
+    await alertDialog(page)
+      .getByRole('textbox', { name: 'Reason', exact: true })
+      .fill('Fictional reason');
     await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
     await expect(toast(page, 'Scorecard of EMP006 rejected.')).toBeVisible();
     await expect(status(page)).toContainText('Rejected');
@@ -496,7 +510,7 @@ test.describe('KPI employee and reviewer screens on a phone', () => {
     await expect(page.getByLabel('Overall rating')).toBeVisible();
     await noSideways();
     await page.getByRole('button', { name: 'Return for revision' }).click();
-    await expect(dialog(page).getByLabel('Reason')).toBeVisible();
+    await expect(dialog(page).getByLabel('What should change?')).toBeVisible();
     await noSideways();
   });
 });

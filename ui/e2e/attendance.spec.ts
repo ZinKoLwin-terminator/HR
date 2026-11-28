@@ -596,6 +596,7 @@ test.describe('attendance adjustments', () => {
   test('approves with undo and rejects with remarks; requests and deletes a pending one', async ({
     page,
   }) => {
+    test.setTimeout(90_000); // two decisions wait out their Undo windows
     await page.goto('/attendance/adjustments');
     const adjRows = page.locator('tr.adj-row');
     const tabs = page.getByRole('group', { name: 'Status' });
@@ -640,7 +641,8 @@ test.describe('attendance adjustments', () => {
     const date = localIso(3);
     await page.getByRole('button', { name: 'Add adjustment' }).click();
     await chooseInDialog(page, 'Employee', 'Su Myat Noe (EMP002)');
-    await dialog(page).getByLabel('Date', { exact: true }).fill(date);
+    // The label reads "Date *" (required), so not an exact match.
+    await dialog(page).getByLabel('Date').fill(date);
     await expect(dialog(page).locator('.recorded')).toHaveAttribute('data-state', 'found');
     await dialog(page).getByRole('button', { name: 'Forgot to check in' }).click();
     await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
@@ -665,7 +667,7 @@ test.describe('attendance adjustments', () => {
     // Duplicate pending request for the same day: warned at once, refused on submit
     await page.getByRole('button', { name: 'Add adjustment' }).click();
     await chooseInDialog(page, 'Employee', 'Su Myat Noe (EMP002)');
-    await dialog(page).getByLabel('Date', { exact: true }).fill(date);
+    await dialog(page).getByLabel('Date').fill(date);
     await expect(dialog(page)).toContainText('A pending request already exists');
     await dialog(page).getByLabel('Correct check-in').fill('08:40');
     await dialog(page).getByRole('button', { name: 'Device was offline' }).click();

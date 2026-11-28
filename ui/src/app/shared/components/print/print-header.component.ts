@@ -12,7 +12,8 @@ import { AppDatePipe } from '../../pipes/app-date.pipe';
   template: `
     <header class="print-header">
       <p class="print-header__org">{{ print.organizationName() }}</p>
-      <h1 class="print-header__title">{{ title() }}</h1>
+      <!-- Not an h1: the screen's own title is the page's one h1 (this header stays in the DOM, hidden). -->
+      <p class="print-header__title">{{ title() }}</p>
       @if (subtitle()) {
         <p class="print-header__subtitle">{{ subtitle() }}</p>
       }
@@ -25,8 +26,7 @@ import { AppDatePipe } from '../../pipes/app-date.pipe';
       padding-bottom: 8px;
       border-bottom: 2px solid #000;
     }
-    .print-header p,
-    .print-header h1 {
+    .print-header p {
       margin: 0;
     }
     .print-header__org {
