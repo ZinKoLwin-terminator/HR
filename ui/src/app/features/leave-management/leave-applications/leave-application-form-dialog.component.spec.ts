@@ -6,16 +6,28 @@ import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-
 import { MOCK_EMPLOYEES } from '../../../mock-data/employees/employees.mock';
 import { MOCK_LEAVE_TYPES } from '../../../mock-data/leave/leave-types.mock';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
+import { MOCK_HOLIDAYS } from '../../../mock-data/attendance/holidays.mock';
 import { addDays, dayOfWeek, todayIso } from '../../../shared/utilities/date.util';
 import {
   LeaveApplicationFormData,
   LeaveApplicationFormDialogComponent,
 } from './leave-application-form-dialog.component';
 
-/** The next date on or after `from` that falls on `weekday` (0 = Sunday). */
+const HOLIDAYS = new Set(MOCK_HOLIDAYS.map((h) => h.date));
+
+/** Whether a holiday falls within the five days from `date` (the tests use up to a Monday–Friday range). */
+const holidayWeek = (date: string) =>
+  [0, 1, 2, 3, 4].some((offset) => HOLIDAYS.has(addDays(date, offset)));
+
+/**
+ * The next date on or after `from` that falls on `weekday` (0 = Sunday). A working day is moved past
+ * holiday weeks, so the result does not depend on today's date (e.g. a Monday that is a holiday).
+ */
 function next(weekday: number, from = addDays(todayIso(), 30)): string {
   let date = from;
-  while (dayOfWeek(date) !== weekday) date = addDays(date, 1);
+  while (dayOfWeek(date) !== weekday || (weekday >= 1 && weekday <= 5 && holidayWeek(date))) {
+    date = addDays(date, 1);
+  }
   return date;
 }
 

@@ -587,11 +587,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_thirty_five_endpoints_and_no_unpaged_salary_or_payslip_list()
+    public void Payroll_maps_thirty_eight_endpoints_and_no_unpaged_salary_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(35, policies.Count);
+        Assert.Equal(38, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
         Assert.Contains("GET /api/salary-assignments/query", policies.Keys);
@@ -610,7 +610,10 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.All(policies.Values, policy => Assert.Contains(policy, SeededPayrollPolicies));
         Assert.DoesNotContain(PermissionModuleKeys("payroll"), key => key.EndsWith(":Delete", StringComparison.Ordinal));
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/payslips", StringComparison.Ordinal) && !key.StartsWith("GET ", StringComparison.Ordinal));
-        Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/payslips", StringComparison.Ordinal) && key.Contains("{id:int}/", StringComparison.Ordinal));
+        // The only route under one payslip is its PDF, generated on request (a read, never stored).
+        Assert.Equal(
+            ["GET /api/payslips/{id:int}/pdf"],
+            policies.Keys.Where(key => key.Contains("/api/payslips/{id:int}/", StringComparison.Ordinal)));
     }
 
     private IEnumerable<string> PermissionModuleKeys(string module) =>
@@ -634,6 +637,9 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("payroll:Approve", policies["POST /api/payroll-runs/{id:int}/return-to-draft"]);
         Assert.Equal("payroll:View", policies["GET /api/payslips/query"]);
         Assert.Equal("payroll:View", policies["GET /api/payslips/{id:int}"]);
+        Assert.Equal("payroll:View", policies["GET /api/payslips/{id:int}/pdf"]);
+        Assert.Equal("payroll:View", policies["GET /api/payslips/zip"]);
+        Assert.Equal("payroll:View", policies["GET /api/payslips/views"]);
         Assert.Equal("payroll:View", policies["GET /api/salary-assignments/query"]);
         Assert.Equal("payroll:View", policies["GET /api/salary-assignments/{id:int}"]);
         Assert.Equal("payroll:Create", policies["POST /api/salary-assignments/"]);

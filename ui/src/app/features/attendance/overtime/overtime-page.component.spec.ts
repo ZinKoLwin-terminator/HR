@@ -4,6 +4,7 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
+import { AuthService } from '../../../core/services/auth.service';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { OvertimePageComponent } from './overtime-page.component';
@@ -45,7 +46,13 @@ describe('OvertimePageComponent', () => {
     expect(el.querySelectorAll('.tab__count')).toHaveLength(4);
     const shown = Math.min(pendingCount(), 25); // first page
     expect(el.querySelectorAll('tr.ot-row')).toHaveLength(shown);
-    expect(el.querySelectorAll('tr.ot-row .decide__approve')).toHaveLength(shown);
+    // Every pending row can be decided, except the signed-in user's own (nobody approves their own).
+    const me = TestBed.inject(AuthService).session()?.displayName;
+    const undecidable = Array.from(el.querySelectorAll('tr.ot-row'))
+      .filter((row) => !row.querySelector('.decide__approve'))
+      .map((row) => row.querySelector('.who__name')?.textContent?.trim());
+    expect(undecidable.every((name) => name === me)).toBe(true);
+    expect(el.querySelectorAll('tr.ot-row .decide__approve').length).toBeGreaterThan(0);
   });
 
   it('shows an approval at once and can undo it before anything is sent', async () => {
