@@ -15,6 +15,9 @@ export default defineConfig({
   use: {
     // IPv4 loopback: IPv6 (::1) connections are blocked on this machine.
     baseURL: 'http://127.0.0.1:4300',
+    // The app's display time zone (Settings default). The sample data is dated from the browser's
+    // date, so a UTC runner (CI) would be a day off around midnight in Yangon.
+    timezoneId: 'Asia/Yangon',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
