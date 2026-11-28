@@ -531,7 +531,7 @@ Confirm codes and names against `ui/src/app/mock-data/` before you hard-code the
 | ID | Type | Scenario and steps | Example data | Expected result | Status |
 |---|---|---|---|---|---|
 | EMP-E08 | + | Add-employee defaults | Open `/employees/new` | Code pre-filled `EMP061`; heading "Add employee" | Automated (create test) |
-| EMP-E09 | − | Required fields | Click Create with an empty form | "Please correct N fields before saving"; "First name is required." | Automated (create test) |
+| EMP-E09 | − | Required fields | Click Create with an empty form | Banner "N fields need your attention" (action bar "N fields to fix before saving"); "First name is required." | Automated (create test) |
 | EMP-E10 | B | Date of birth at 18 years | Let `T` = the run date. DOB = `T` − 18 years → accepted; DOB = `T` − 18 years + 1 day → "at least 18 years old" | Boundary on DOB | New (compute dates in the test) |
 | EMP-E11 | − | Probation end before start | Start `2026-11-10`, probation end `2020-01-01` | "End date must be on or after the start date." | Automated (create test) |
 | EMP-E12 | − | Invalid phone | Mobile `abc` | "Enter a valid phone number" | Automated (create test) |
@@ -745,15 +745,15 @@ Attendance has an API (`api/README.md`, "HTTP contract (attendance module)"). Ro
 - Late: check-in after the shift start plus the grace minutes. Late minutes count from the shift start.
 - Worked time: check-out minus check-in minus the break. When the gross time minus the break is under 4 hours, the status is Half Day and no break is deducted.
 - Overtime (on the record): minutes after the scheduled end, only once they pass 30 minutes.
-- A night shift moves the end to the next day.
+- A night shift moves the end to the next day. The shift form has no night-shift switch: an end time earlier than the start time makes the shift overnight.
 - Weekend and holiday punches are kept as Present, with the remark "Worked on a weekend" or "Worked on a holiday".
 
 | ID | Type | Scenario and steps | Example data | Expected result | Status |
 |---|---|---|---|---|---|
 | ATT-01 | + | Create a day shift | Code `TST-DAY`, name `Test Day Shift`, 08:00 to 16:00, break 60, grace 10, Monday to Friday, default colour, Active | The row shows "08:00 – 16:00" and a success toast | Partly automated: attendance.spec › validates times, creates, edits and deletes a shift |
 | ATT-02 | − | Duplicate shift code | Code `GEN` | Validation error on the Code field (already in use) | New |
-| ATT-03 | − | Day shift ends before it starts | Start 18:00, end 09:00, night shift off | Error on End time: "Must be after the start time (or mark the shift as a night shift)." | Partly automated: shift management › validates times |
-| ATT-04 | + | Night shift | Start 22:00, end 06:00, Night shift on | Saved. The list shows "22:00 – 06:00 (+1 day)" | New |
+| ATT-03 | − | End time equals the start time | Start 09:00, end 09:00 | Error on End time: "End time must be different from the start time." (Over the API, an end not after the start without `isNightShift`: "Must be after the start time (or mark the shift as a night shift).") | Partly automated: shift management › validates times |
+| ATT-04 | + | Overnight shift | Start 22:00, end 06:00 | The form shows "Overnight · ends next day". Saved; the list shows "22:00 – 06:00 +1 day" and an "Overnight" tag | Automated (real system): ATT-RS-01 |
 | ATT-05 | − | No working day | Untick every day | "Choose at least one working day." with "Choose at least one day." on the days field | New |
 | ATT-06 | + | Weekend working days | Shift `TST-SAT`: Monday to Saturday (Saturday is a working day, Sunday is not), assigned to EMP056 | Work Schedules: Saturday shows the shift times, Sunday shows "Off" | New |
 | ATT-07 | + | Calendar colour | Set colour `#0f9d76` on `TST-DAY` | Schedule cells for employees on that shift use the saved colour | New |

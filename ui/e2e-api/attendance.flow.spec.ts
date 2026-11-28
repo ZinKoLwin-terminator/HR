@@ -1,0 +1,1358 @@
+import { Browser, expect, Locator, Page, test } from '@playwright/test';
+import {
+  alertDialog,
+  blockWebFonts,
+  commandSent,
+  dialog,
+  dialogFocused,
+  flow,
+  listLoaded,
+  loaded,
+  openDialog,
+  openSelect,
+  requireWrites,
+  rows,
+  RUN_ID,
+  step,
+} from './helpers';
+import { SESSION_FILE } from './session';
+
+/**
+ * Attendance flows on the real system (UI → API → local database), signed in as Su Myat Noe
+ * (EMP002, HR Administrator).
+ *
+ * Every test creates its own records (shift codes, a fictional new hire, a holiday, requests whose
+ * reason carries the run id) and removes them where the business allows it. Some records cannot
+ * be removed by design and stay behind:
+ *  - decided adjustments and overtime entries (they are the audit trail),
+ *  - the attendance record of EMP006 that an approved adjustment touched: the test puts its times
+ *    back with a second approved adjustment, but the source stays "Manual" with the remark
+ *    "Adjusted (ADJ-nnnn)",
+ *  - Su Myat Noe's own check-in for the day the suite runs (a punch cannot be undone).
+ * A safety net (afterAll) deletes this run's shifts, holiday, new hire and pending requests if a
+ * test stopped half-way.
+ *
+ * The screens: shifts, holidays, adjustments and overtime open a record's details on a click, and
+ * its actions (Edit, Delete, Approve, Reject) sit in the details or, for a pending request, on the
+ * row itself. An approval is sent to the API only when the Undo window of its message has passed.
+ * Attendance Records shows periods counted back from today (at most the last 30 days or last
+ * month), so the tests pick their days within the last 30 days.
+ *
+ * Scenario ids follow docs/E2E-TEST-SCENARIOS.md section 9. In API mode the server stamps punches
+ * and decides "today" in Asia/Yangon, so `page.clock` has no effect here.
+ */
+
+const EMPLOYEE = 'Hnin Ei Phyu (EMP006)';
+const EMPLOYEE_CODE = 'EMP006';
+const PERSON = 'Hnin Ei Phyu';
+/** Six characters of the run id, for codes with a short maximum length (shift code: 10). */
+const SHORT = RUN_ID.slice(-6);
+const DAY_SHIFT = { code: `D-${SHORT}`, name: `RS Day Shift ${SHORT}` };
+const NIGHT_SHIFT = { code: `N-${SHORT}`, name: `RS Night Shift ${SHORT}` };
+const CREW_SHIFT = { code: `W-${SHORT}`, name: `RS Weekend Crew ${SHORT}` };
+const HIRE = {
+  code: `AT-${SHORT}`,
+  first: 'Fictional',
+  last: `Worker ${SHORT}`,
+  get name() {
+    return `${this.first} ${this.last}`;
+  },
+};
+const HOLIDAY = `RS Test Holiday ${RUN_ID}`;
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+requireWrites();
+test.describe.configure({ mode: 'serial' });
+test.beforeEach(async ({ page }) => blockWebFonts(page));
+
+// ---------------------------------------------------------------------------------------------
+// Helpers for this module
+// ---------------------------------------------------------------------------------------------
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d: Date, days: number) => {
+  const copy = new Date(d);
+  copy.setDate(copy.getDate() + days);
+  return copy;
+};
+const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+const startOfToday = () => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today;
+};
+/** The first day the Attendance Records list can show ("Last 30 days"). */
+const recordsFrom = () => isoDate(addDays(startOfToday(), -29));
+/** A date as the records list shows it: "Thu, 5 Nov". */
+const listDate = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+  const month = d.toLocaleString('en-US', { month: 'short' });
+  return `${day}, ${d.getDate()} ${month}`;
+};
+
+/** Monday of the current week (the Work Schedules page starts its weeks on Monday). */
+function mondayOfThisWeek(): Date {
+  const today = startOfToday();
+  return addDays(today, -((today.getDay() + 6) % 7));
+}
+
+/** Weekdays (Tuesday to Thursday) of an earlier year in a shuffled order, as yyyy-MM-dd. */
+function pastWeekdays(year: number, count = 15): string[] {
+  const days: string[] = [];
+  for (let d = new Date(year, 0, 1); d.getFullYear() === year; d.setDate(d.getDate() + 1)) {
+    if ([2, 3, 4].includes(d.getDay())) days.push(isoDate(d));
+  }
+  for (let i = days.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [days[i], days[j]] = [days[j], days[i]];
+  }
+  return days.slice(0, count);
+}
+
+/**
+ * Calls the API from inside the signed-in app (the session cookie and the anti-forgery token come
+ * from the browser). Used only to look up test data and for the clean-up safety net; every
+ * business action in the tests goes through the screens.
+ */
+async function api<T = unknown>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: T }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const xsrf = decodeURIComponent(
+        /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1] ?? '',
+      );
+      const response = await fetch(path, {
+        method,
+        headers: { 'content-type': 'application/json', 'X-XSRF-TOKEN': xsrf },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await response.text();
+      return {
+        status: response.status,
+        json: (response.ok && text ? JSON.parse(text) : null) as never,
+      };
+    },
+    { method, path, body },
+  );
+}
+
+interface Paged<T> {
+  items: T[];
+  total: number;
+}
+interface RecordRow {
+  date: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  status: string;
+}
+interface RequestRow {
+  id: number;
+  date: string;
+  status: string;
+  reason: string;
+  rowVersion: string;
+}
+
+/** The id of Hnin Ei Phyu, for the look-ups of test data. */
+async function employeeId(page: Page): Promise<number> {
+  const people = await api<Paged<{ id: number; employeeCode: string }>>(
+    page,
+    'GET',
+    `/api/employees/query?search=${EMPLOYEE_CODE}&pageSize=5`,
+  );
+  return people.json.items.find((e) => e.employeeCode === EMPLOYEE_CODE)!.id;
+}
+
+/** Days of Hnin Ei Phyu with a check-in and check-out and no pending adjustment, newest first. */
+async function daysOf(page: Page, status: string): Promise<RecordRow[]> {
+  const id = await employeeId(page);
+  const records = await api<Paged<RecordRow>>(
+    page,
+    'GET',
+    `/api/attendance-records/query?employeeId=${id}&status=${status}&dateFrom=${recordsFrom()}` +
+      `&pageSize=100&sort=date:desc`,
+  );
+  const pending = await api<Paged<RequestRow>>(
+    page,
+    'GET',
+    `/api/attendance-adjustments/query?employeeId=${id}&status=Pending&pageSize=100`,
+  );
+  const busy = new Set(pending.json.items.map((r) => r.date));
+  const today = isoDate(new Date());
+  return records.json.items.filter(
+    (r) =>
+      r.checkIn && r.checkOut && r.date < today && r.date >= recordsFrom() && !busy.has(r.date),
+  );
+}
+
+/**
+ * Types into the list's search box and waits until the only row left is the one that shows the
+ * text. (The shared `findRow` only waits for one row, so after an earlier search that also left
+ * one row it can return the old row before the new search has answered.)
+ */
+async function searchRow(page: Page, searchLabel: string | RegExp, text: string): Promise<Locator> {
+  await page.getByRole('searchbox', { name: searchLabel }).fill(text);
+  await expect(rows(page).filter({ hasText: text })).toHaveCount(1, { timeout: 15_000 });
+  await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
+  return rows(page).filter({ hasText: text });
+}
+
+/** Picks a status tab (Pending, Approved, Rejected, All) of the adjustments or overtime list. */
+async function statusTab(page: Page, tab: string) {
+  const button = page.getByRole('group', { name: 'Status' }).getByRole('button', {
+    name: new RegExp(`^${tab}`),
+  });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * Opens Attendance Records for the last 30 days, searched for one employee, and returns the row
+ * of the given day (paging on when it is not on the first page).
+ */
+async function recordOf(page: Page, code: string, date: string): Promise<Locator> {
+  await page.goto('/attendance/records');
+  await listLoaded(page);
+  await openSelect(page.getByRole('combobox', { name: 'Period' }));
+  await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search name or code' }).fill(code);
+  await expect(rows(page).first()).toContainText(code, { timeout: 15_000 });
+  await expect(rows(page).filter({ hasNotText: code })).toHaveCount(0, { timeout: 15_000 });
+  const row = rows(page).filter({ hasText: listDate(date) });
+  await expect(async () => {
+    if ((await row.count()) === 0) await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(row).toHaveCount(1, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  return row;
+}
+
+/**
+ * Opens an Add form and chooses Hnin Ei Phyu. The form gets the list of people when it opens; if
+ * it opened before the page had them from the API, it is closed and opened again.
+ */
+async function openFormFor(page: Page, buttonName: string) {
+  const option = page.getByRole('option', { name: EMPLOYEE, exact: true });
+  await loaded(page);
+  await expect(async () => {
+    if (await page.getByRole('listbox').isVisible()) await page.keyboard.press('Escape');
+    if (await dialog(page).isVisible()) {
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    }
+    await page.getByRole('button', { name: buttonName, exact: true }).click();
+    await expect(dialog(page)).toBeVisible({ timeout: 3_000 });
+    await dialogFocused(page);
+    await openSelect(dialog(page).getByRole('combobox', { name: 'Employee' }));
+    await expect(option).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await option.click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/** Opens a row's details dialog. */
+async function openDetails(page: Page, row: Locator) {
+  await row.click();
+  await expect(dialog(page)).toBeVisible();
+  await dialogFocused(page);
+}
+
+/** The open details dialog offers (or does not offer) the given buttons; then it is closed. */
+async function expectActions(page: Page, offered: string[], notOffered: string[]) {
+  // The action bar at the bottom (the header has its own Close icon button).
+  const actions = dialog(page).locator('mat-dialog-actions');
+  for (const name of offered) {
+    await expect(actions.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  for (const name of notOffered) {
+    await expect(actions.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+/**
+ * Deletes a record from its details dialog after the "permanently removed" confirmation and waits
+ * for the message.
+ */
+async function deleteFromDetails(page: Page, row: Locator, toast: string | RegExp) {
+  await openDetails(page, row);
+  await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(alertDialog(page)).toContainText('permanently removed');
+  await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText(toast).first()).toBeVisible({ timeout: 15_000 });
+}
+
+interface ShiftInput {
+  code: string;
+  name: string;
+  start: string;
+  end: string;
+  /** Days to add to or remove from the default Monday–Friday. */
+  toggleDays?: string[];
+}
+
+/** Fills the shift form in the open dialog. A shift that ends before it starts runs overnight. */
+async function fillShift(page: Page, s: ShiftInput) {
+  await dialog(page).getByLabel('Shift code').fill(s.code);
+  await dialog(page).getByLabel('Shift name').fill(s.name);
+  await dialog(page).getByLabel('Start time').fill(s.start);
+  await dialog(page).getByLabel('End time').fill(s.end);
+  await toggleDays(page, s.toggleDays ?? []);
+}
+
+/** Switches working days on or off with the day buttons of the shift form. */
+async function toggleDays(page: Page, days: string[]) {
+  const group = dialog(page).getByRole('group', { name: /Working days/ });
+  for (const day of days) {
+    const button = group.getByRole('button', { name: day, exact: true });
+    const before = await button.getAttribute('aria-pressed');
+    await button.click();
+    await expect(button).not.toHaveAttribute('aria-pressed', before ?? 'false');
+  }
+}
+
+async function createShift(page: Page, s: ShiftInput) {
+  await page.goto('/attendance/shifts');
+  await openDialog(page, 'Add shift');
+  await fillShift(page, s);
+  await dialog(page).getByRole('button', { name: 'Create shift' }).click();
+  await expect(page.getByText(`Shift "${s.name}" created successfully.`)).toBeVisible();
+}
+
+/** The adjustment form: employee and date chosen, the recorded day looked up. */
+async function startAdjustment(page: Page, date: string, recorded: 'found' | 'none' = 'found') {
+  await openFormFor(page, 'Add adjustment');
+  await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(date);
+  await expect(dialog(page).locator('.recorded')).toHaveAttribute('data-state', recorded, {
+    timeout: 15_000,
+  });
+}
+
+/** Approves a pending request from its row and waits until the approval reached the API. */
+async function approveFromRow(page: Page, row: Locator, button: RegExp, toast: RegExp) {
+  const sent = commandSent(page, 'approve');
+  await row.getByRole('button', { name: button }).click();
+  await expect(page.getByText(toast).first()).toBeVisible();
+  expect((await sent).ok(), 'the approval is accepted').toBe(true);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Safety net: removes what this run created if a test stopped half-way
+// ---------------------------------------------------------------------------------------------
+
+test.afterAll(async ({ browser }, testInfo) => {
+  if (process.env['HRMS_E2E_ALLOW_WRITES'] !== '1') return;
+  await cleanUp(browser, String(testInfo.project.use.baseURL));
+});
+
+async function cleanUp(browser: Browser, baseURL: string) {
+  const context = await browser.newContext({ storageState: SESSION_FILE, baseURL });
+  const page = await context.newPage();
+  try {
+    await blockWebFonts(page);
+    await page.goto('/attendance/overview');
+    await loaded(page);
+    // Pending requests of this run (decided ones are the record and stay).
+    for (const kind of ['attendance-adjustments', 'overtime-records']) {
+      const found = await api<Paged<RequestRow>>(
+        page,
+        'GET',
+        `/api/${kind}/query?search=${RUN_ID}&pageSize=100`,
+      );
+      for (const r of found.json?.items ?? []) {
+        if (r.status === 'Pending' && r.reason.includes(RUN_ID)) {
+          await api(page, 'DELETE', `/api/${kind}/${r.id}`, { rowVersion: r.rowVersion });
+        }
+      }
+    }
+    const holidays = await api<{ id: number; name: string; rowVersion: string }[]>(
+      page,
+      'GET',
+      '/api/holidays',
+    );
+    for (const h of holidays.json ?? []) {
+      if (h.name === HOLIDAY) {
+        await api(page, 'DELETE', `/api/holidays/${h.id}`, { rowVersion: h.rowVersion });
+      }
+    }
+    const hires = await api<Paged<{ id: number; employeeCode: string; rowVersion: string }>>(
+      page,
+      'GET',
+      `/api/employees/query?search=${HIRE.code}&pageSize=10`,
+    );
+    for (const e of hires.json?.items ?? []) {
+      if (e.employeeCode === HIRE.code) {
+        await api(page, 'DELETE', `/api/employees/${e.id}`, { rowVersion: e.rowVersion });
+      }
+    }
+    const shifts = await api<{ id: number; code: string; rowVersion: string }[]>(
+      page,
+      'GET',
+      '/api/shifts',
+    );
+    const ours = [DAY_SHIFT.code, NIGHT_SHIFT.code, CREW_SHIFT.code];
+    for (const s of shifts.json ?? []) {
+      if (ours.includes(s.code)) {
+        await api(page, 'DELETE', `/api/shifts/${s.id}`, { rowVersion: s.rowVersion });
+      }
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------------------------
+
+// ATT-01, ATT-02, ATT-03, ATT-04, ATT-05, ATT-08
+test(
+  'ATT-RS-01: HR sets up a day shift and a night shift; the shift rules are enforced',
+  flow(
+    'Before anyone can clock in, HR defines working hours as shifts: start and end time, an ' +
+      'unpaid break, a grace period for late arrivals and the working days. A shift cannot end at ' +
+      'the moment it starts; one that ends before it starts runs overnight and ends the next ' +
+      'morning. It needs at least one working day, and its code must be unique. A shift that ' +
+      'employees work on cannot be deleted, while an unused one can.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search by code or name';
+
+    await step('HR opens Shift management and sees the existing General Shift', async () => {
+      await page.goto('/attendance/shifts');
+      const general = await searchRow(page, search, 'General Shift');
+      await expect(general).toContainText('09:00 – 18:00');
+      await expect(general).toContainText('Mon–Fri');
+    });
+
+    await step(
+      'A shift that ends before it starts is overnight; one that ends when it starts is refused',
+      async () => {
+        await openDialog(page, 'Add shift');
+        await fillShift(page, { ...DAY_SHIFT, start: '18:00', end: '09:00' });
+        await dialog(page).getByLabel('Shift name').click();
+        await expect(dialog(page).getByText('Overnight · ends next day')).toBeVisible();
+        await dialog(page).getByLabel('End time').fill('18:00');
+        await dialog(page).getByLabel('Shift name').click();
+        await expect(
+          dialog(page).getByText('End time must be different from the start time.'),
+        ).toBeVisible();
+      },
+    );
+
+    await step('HR removes every working day and the form asks for at least one', async () => {
+      await fillShift(page, { ...DAY_SHIFT, start: '08:00', end: '16:00', toggleDays: WEEKDAYS });
+      await expect(dialog(page).getByText('Overnight · ends next day')).toBeHidden();
+      await dialog(page).getByRole('button', { name: 'Create shift' }).click();
+      await expect(dialog(page).getByText('Choose at least one working day.')).toBeVisible();
+      await expect(dialog(page)).toBeVisible();
+    });
+
+    await step('HR reuses the code of the General Shift and the system refuses it', async () => {
+      await toggleDays(page, WEEKDAYS);
+      await dialog(page).getByLabel('Shift code').fill('GEN');
+      await dialog(page).getByRole('button', { name: 'Create shift' }).click();
+      await expect(
+        dialog(page)
+          .getByText(/already exists/)
+          .first(),
+      ).toBeVisible();
+    });
+
+    await step(
+      'HR creates the day shift 08:00–16:00 with a 60-minute break and 10 minutes grace',
+      async () => {
+        await dialog(page).getByLabel('Shift code').fill(DAY_SHIFT.code);
+        await dialog(page).getByLabel('Late grace period').fill('10');
+        await dialog(page).getByLabel('Unpaid break').fill('60');
+        await dialog(page).getByRole('button', { name: 'Create shift' }).click();
+        await expect(
+          page.getByText(`Shift "${DAY_SHIFT.name}" created successfully.`),
+        ).toBeVisible();
+        const row = await searchRow(page, search, DAY_SHIFT.code);
+        await expect(row).toContainText('08:00 – 16:00');
+        await expect(row).toContainText('Mon–Fri');
+        await expect(row).toContainText('10 min');
+        await expect(row).toContainText('60 min');
+      },
+    );
+
+    await step('HR creates a night shift 22:00–06:00 that ends the next morning', async () => {
+      await openDialog(page, 'Add shift');
+      await fillShift(page, { ...NIGHT_SHIFT, start: '22:00', end: '06:00' });
+      await expect(dialog(page).getByText('Overnight · ends next day')).toBeVisible();
+      await expect(dialog(page).getByText(/End time must be different/)).toHaveCount(0);
+      await dialog(page).getByRole('button', { name: 'Create shift' }).click();
+      await expect(
+        page.getByText(`Shift "${NIGHT_SHIFT.name}" created successfully.`),
+      ).toBeVisible();
+      const row = await searchRow(page, search, NIGHT_SHIFT.code);
+      await expect(row).toContainText('22:00 – 06:00');
+      await expect(row).toContainText('+1 day');
+      await expect(row).toContainText('Overnight');
+    });
+
+    await step('HR changes the grace period; the shift code cannot be changed', async () => {
+      await openDetails(page, await searchRow(page, search, DAY_SHIFT.code));
+      await dialog(page).getByRole('button', { name: 'Edit shift' }).click();
+      await expect(dialog(page).getByLabel('Shift code')).toBeDisabled();
+      // The edit dialog focuses Shift name; typing earlier could land in the wrong field.
+      await expect(dialog(page).getByLabel('Shift name')).toBeFocused();
+      await dialog(page).getByLabel('Late grace period').fill('15');
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByText(`Shift "${DAY_SHIFT.name}" updated successfully.`)).toBeVisible();
+      await expect(await searchRow(page, search, DAY_SHIFT.code)).toContainText('15 min');
+    });
+
+    await step('HR tries to delete the General Shift that employees work on: refused', async () => {
+      const general = await searchRow(page, search, 'General Shift');
+      await openDetails(page, general);
+      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByText(/cannot be deleted because it is used by/).first()).toBeVisible();
+      await expect(general).toBeVisible();
+    });
+
+    await step('HR deletes the two unused test shifts after confirming', async () => {
+      await deleteFromDetails(
+        page,
+        await searchRow(page, search, NIGHT_SHIFT.code),
+        `Shift "${NIGHT_SHIFT.name}" deleted.`,
+      );
+      await deleteFromDetails(
+        page,
+        await searchRow(page, search, DAY_SHIFT.code),
+        `Shift "${DAY_SHIFT.name}" deleted.`,
+      );
+      await page.getByRole('searchbox', { name: search }).fill(SHORT);
+      await expect(page.getByText('No shifts match the search.')).toBeVisible();
+      await expect(rows(page).filter({ hasText: SHORT })).toHaveCount(0);
+    });
+  },
+);
+
+// ATT-06, ATT-09, ATT-10, ATT-37, ATT-38, ATT-41, ATT-08 (own data)
+test(
+  'ATT-RS-02: a new hire is put on a Monday–Saturday shift; the roster shows it and a holiday',
+  flow(
+    'HR hires a (fictional) warehouse worker and puts him on a new shift that also works on ' +
+      'Saturday. The weekly roster (Work Schedules) shows his shift times from Monday to ' +
+      'Saturday and "Off" on Sunday. When HR adds a company holiday, the roster shows the ' +
+      'holiday instead; one date can hold only one holiday. Attendance is personal: HR cannot ' +
+      'punch in on behalf of the new hire. A shift that someone works on cannot be deleted. At ' +
+      'the end HR removes the holiday, the hire and the shift.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    let hireId = 0;
+    await step(`HR creates the shift "${CREW_SHIFT.name}", 07:00–15:00, Monday–Saturday`, () =>
+      createShift(page, { ...CREW_SHIFT, start: '07:00', end: '15:00', toggleDays: ['Saturday'] }),
+    );
+
+    await step(`HR registers the new hire ${HIRE.name} (${HIRE.code}), joining today`, async () => {
+      await page.goto('/employees/new');
+      await expect(page.getByRole('heading', { level: 1, name: 'Add employee' })).toBeVisible();
+      await loaded(page);
+      const choose = async (name: string, option: string) => {
+        await openSelect(page.getByRole('combobox', { name, exact: true }));
+        await page.getByRole('option', { name: option, exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+      };
+      await page.getByLabel('First name').fill(HIRE.first);
+      await page.getByLabel('Last name').fill(HIRE.last);
+      await page
+        .getByRole('radiogroup', { name: 'Gender' })
+        .getByRole('radio', { name: 'Male', exact: true })
+        .click();
+      await page.getByLabel('Date of birth').fill('1995-05-05');
+      await choose('Marital status', 'Single');
+      await page.getByLabel('Nationality').fill('Myanmar');
+      await page.getByLabel('National ID / passport no.').fill(`RS/${SHORT}(N)000000`);
+      await page.getByLabel('Work email').fill(`rs.${SHORT.toLowerCase()}@apexhorizon.example`);
+      await page.getByLabel('Mobile phone').fill('+95 9 000 000 000');
+      await page.getByLabel('Address line 1').fill('No. 1, Fictional Road');
+      await page.getByLabel('City').fill('Yangon');
+      await page.getByLabel('Country').fill('Myanmar');
+      // Emergency contact: "Full name" and "Phone" (exact, so not "Mobile phone").
+      await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Fictional Contact');
+      await choose('Relationship', 'Father');
+      await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 000 000 001');
+      await page.getByLabel('Employee code').fill(HIRE.code);
+      await choose('Company', 'APEX Technologies');
+      await choose('Branch', 'Yangon Head Office');
+      await choose('Department', 'Human Resources');
+      await choose('Position', 'HR Executive');
+      await page.getByLabel('Bank name').fill('Fictional Bank');
+      await page.getByLabel('Account holder name').fill(HIRE.name.toUpperCase());
+      await page.getByLabel('Account number').fill('000011112222');
+      await page.getByRole('button', { name: 'Create employee' }).click();
+      await expect(page.getByText(`Employee "${HIRE.name}" created successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page).toHaveURL(/\/employees\/\d+$/);
+      hireId = Number(/\/employees\/(\d+)$/.exec(page.url())![1]);
+    });
+
+    await step('HR assigns the new shift to the new hire in Shift Assignment', async () => {
+      await page.goto('/attendance/shift-assignment');
+      const row = await searchRow(page, 'Search name or code', HIRE.code);
+      await row.getByRole('checkbox').check();
+      const bar = page.getByRole('region', { name: 'Assign shift to selected employees' });
+      await expect(bar).toContainText('1 employee selected');
+      await openSelect(bar.getByRole('combobox', { name: 'Assign shift' }));
+      await page.getByRole('option', { name: `${CREW_SHIFT.name} · 07:00–15:00` }).click();
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      await expect(
+        page.getByText(`1 employee moves to ${CREW_SHIFT.name} from today`).first(),
+      ).toBeVisible();
+      await expect(bar).toHaveCount(0);
+      await expect(row).toContainText(CREW_SHIFT.name);
+    });
+
+    const monday = mondayOfThisWeek();
+    const hireRow = (p: Page) =>
+      p
+        .getByRole('region', { name: 'Weekly schedule' })
+        .locator('tr.person-row')
+        .filter({ hasText: HIRE.name });
+    const cells = (p: Page) => hireRow(p).locator('td .cell');
+
+    await step(
+      'Work Schedules shows his shift Monday to Saturday and "Off" on Sunday',
+      async () => {
+        await page.goto('/attendance/schedules');
+        await expect(hireRow(page)).toHaveCount(1, { timeout: 15_000 });
+        await expect(hireRow(page)).toContainText(CREW_SHIFT.name);
+        await expect(cells(page)).toHaveCount(7);
+        // Monday to Saturday are working days (a public holiday may replace one of them).
+        for (let i = 0; i < 6; i++) {
+          const cell = cells(page).nth(i);
+          if ((await cell.getAttribute('data-kind')) === 'Holiday') continue;
+          await expect(cell).toHaveAttribute('data-kind', 'Shift');
+          await expect(cell.locator('.cell__main')).toHaveText('07:00 – 15:00');
+        }
+        // Saturday is a working day of this shift; Sunday is not.
+        await expect(cells(page).nth(6)).toHaveAttribute('data-kind', 'Off');
+        await expect(cells(page).nth(6)).toHaveText('Off');
+      },
+    );
+
+    const sunday = isoDate(addDays(monday, 6));
+    const holidayRow = (p: Page) => p.locator('button.row').filter({ hasText: HOLIDAY });
+    const openHolidayYear = async () => {
+      await page.goto('/attendance/holidays');
+      await loaded(page);
+      // The holiday calendar shows one year: this week's Sunday may already be in the next one.
+      if (sunday.slice(0, 4) !== String(new Date().getFullYear())) {
+        await page.getByRole('button', { name: 'Next year' }).click();
+      }
+    };
+
+    await step(`HR adds the company holiday "${HOLIDAY}" on Sunday ${sunday}`, async () => {
+      await openHolidayYear();
+      await page.getByRole('button', { name: 'Add holiday' }).click();
+      await dialogFocused(page);
+      await dialog(page).getByLabel('Holiday name').fill(HOLIDAY);
+      await dialog(page)
+        .getByRole('radio', { name: /Company holiday/ })
+        .check();
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(sunday);
+      await dialog(page).getByRole('button', { name: 'Create holiday' }).click();
+      await expect(page.getByText(`Holiday "${HOLIDAY}" created successfully.`)).toBeVisible();
+      await expect(holidayRow(page)).toHaveCount(1);
+      await expect(holidayRow(page)).toContainText('Company');
+    });
+
+    await step('A second holiday on the same date is refused', async () => {
+      await page.getByRole('button', { name: 'Add holiday' }).click();
+      await dialogFocused(page);
+      await dialog(page).getByLabel('Holiday name').fill(`${HOLIDAY} duplicate`);
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(sunday);
+      await dialog(page).getByRole('button', { name: 'Create holiday' }).click();
+      await expect(
+        dialog(page)
+          .getByText(new RegExp(`already exists on ${sunday}|Date must be unique|already`))
+          .first(),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('Work Schedules now shows the holiday on Sunday instead of "Off"', async () => {
+      await page.goto('/attendance/schedules');
+      await expect(hireRow(page)).toHaveCount(1, { timeout: 15_000 });
+      await expect(cells(page).nth(6)).toHaveAttribute('data-kind', 'Holiday');
+      await expect(cells(page).nth(6).locator('.cell__main')).toHaveText(HOLIDAY);
+    });
+
+    await step('HR tries to check in on behalf of the new hire and is refused', async () => {
+      await page.goto('/attendance/check-in');
+      await loaded(page);
+      const hire = page.getByRole('option', { name: `${HIRE.name} (${HIRE.code})` });
+      // The list of people loads from the API: open the picker again if it opened too early.
+      await expect(async () => {
+        if (!(await hire.isVisible())) {
+          await page.keyboard.press('Escape');
+          await openSelect(page.getByRole('combobox', { name: /acting as/ }));
+        }
+        await expect(hire).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 20_000 });
+      await hire.click();
+      await expect(
+        page
+          .getByRole('list', { name: "Today's shift" })
+          .getByText(`${CREW_SHIFT.name} · 07:00 – 15:00`),
+      ).toBeVisible();
+      const checkIn = page.locator('button.big');
+      await expect(checkIn).toHaveText(/Check in/);
+      await expect(checkIn).toBeEnabled();
+      await checkIn.click();
+      // A 403 is announced twice: by the HTTP interceptor and by the page (both say the same).
+      await expect(
+        page.getByText('You can only record your own attendance.').first(),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('table', { name: /Recent attendance/ }).locator('tbody tr'),
+        'no attendance record was opened for the new hire',
+      ).toHaveCount(0);
+    });
+
+    await step('HR tries to delete the shift while the new hire works on it: refused', async () => {
+      await page.goto('/attendance/shifts');
+      await openDetails(page, await searchRow(page, 'Search by code or name', CREW_SHIFT.code));
+      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(
+        page.getByText(/cannot be deleted because it is used by 1 /).first(),
+      ).toBeVisible();
+    });
+
+    await step('Clean-up: HR removes the holiday, the new hire and the shift', async () => {
+      await openHolidayYear();
+      await deleteFromDetails(page, holidayRow(page), `Holiday "${HOLIDAY}" deleted.`);
+      await expect(holidayRow(page)).toHaveCount(0);
+      await page.goto(`/employees/${hireId}`);
+      await page.getByRole('button', { name: 'More actions' }).click();
+      await page.getByRole('menuitem', { name: 'Delete employee' }).click();
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByText(`Employee "${HIRE.name}" deleted.`).first()).toBeVisible();
+      await page.goto('/attendance/shifts');
+      await deleteFromDetails(
+        page,
+        await searchRow(page, 'Search by code or name', CREW_SHIFT.code),
+        `Shift "${CREW_SHIFT.name}" deleted.`,
+      );
+    });
+  },
+);
+
+// ATT-38 (display). Formerly a known app bug (test.fail): in API mode the list showed "Shift #<id>"
+// instead of the shift name. The redesign (8b80eeb) names the shift from the shifts it loads
+// (shift-assignment.component.ts, shiftOf), so the test now passes and the marker was removed.
+test(
+  "ATT-RS-08: Shift Assignment names each employee's current shift",
+  flow(
+    'Before HR moves people to another shift, the Shift Assignment list shows the shift each ' +
+      'employee works on now, by name (for example "General Shift"), so HR can see who is on ' +
+      'which shift and filter by it. Nothing is changed.',
+  ),
+  async ({ page }) => {
+    await step('HR opens Shift Assignment and looks up Hnin Ei Phyu', async () => {
+      await page.goto('/attendance/shift-assignment');
+      await listLoaded(page);
+    });
+    await step('Her row names her shift: General Shift', async () => {
+      const row = await searchRow(page, 'Search name or code', EMPLOYEE_CODE);
+      await expect(row).toContainText('General Shift');
+    });
+  },
+);
+
+// ATT-11, ATT-15, ATT-16
+test(
+  'ATT-RS-03: Su Myat Noe checks in for today; late minutes count from the shift start',
+  flow(
+    'Each employee records their own arrival with Check in. The server stamps the time (Asia/' +
+      'Yangon), not the browser. Arriving after the shift start plus the grace period is Late, ' +
+      'and the late minutes are counted from the shift start. On a holiday or a day off of the ' +
+      'shift the arrival is Present instead. Check out is not possible before checking in, and ' +
+      'nobody checks in twice on one day. A punch cannot be undone, so this test checks in only ' +
+      'once per day (when Su Myat Noe has not checked in yet) and never checks out: her open ' +
+      'record for today stays in the database.',
+  ),
+  async ({ page }) => {
+    // One button follows the day: Check in (or "Check in anyway" on a day off) → Check out.
+    const punch = page.locator('button.big');
+    const todayCard = page.locator('section.today');
+    let shiftStart = 0;
+    let grace = 0;
+
+    await step('Su Myat Noe opens Check In / Out and sees her shift and its grace', async () => {
+      await page.goto('/attendance/check-in');
+      await loaded(page);
+      await expect(page.getByRole('combobox', { name: /acting as/ })).toContainText('Su Myat Noe');
+      const shift = page.getByRole('list', { name: "Today's shift" });
+      await expect(shift).toContainText(/\d{2}:\d{2} – \d{2}:\d{2}/);
+      await expect(shift).toContainText(/Grace \d+ min/);
+      // textContent: the pills style their text (innerText would follow the CSS).
+      const text = ((await shift.textContent()) ?? '').replace(/\s+/g, ' ');
+      shiftStart = toMinutes(/(\d{2}:\d{2}) – \d{2}:\d{2}/.exec(text)![1]);
+      grace = Number(/Grace (\d+) min/.exec(text)![1]);
+      await expect(punch).not.toHaveText(/Saving/);
+    });
+
+    const alreadyIn = !/Check in/.test(await punch.innerText());
+    if (alreadyIn) {
+      await step('She has already checked in today, so the test does not punch again', async () => {
+        await expect(punch).toHaveText(/Check out|Done for today|On leave today/);
+      });
+    } else {
+      await step('Before checking in, Check out is not offered', async () => {
+        await expect(page.getByRole('button', { name: /Check out/ })).toHaveCount(0);
+      });
+
+      await step('She checks in; the system judges the arrival against her shift', async () => {
+        const dayOff = await page.locator('p.day-off').isVisible();
+        await punch.click();
+        const toast = page.getByText(/Su Myat Noe checked in at \d{2}:\d{2}[^.]*\./).first();
+        await expect(toast).toBeVisible({ timeout: 15_000 });
+        const text = await toast.innerText();
+        const time = /checked in at (\d{2}:\d{2})/.exec(text)![1];
+        const now = toMinutes(time);
+        if (dayOff) {
+          expect(text, 'a holiday or day off is recorded as Present').toMatch(
+            /worked on a (holiday|weekend|day off).*recorded as Present/,
+          );
+        } else if (now > shiftStart + grace) {
+          const late = Number(/marked late \((\d+) min\)/.exec(text)?.[1]);
+          // Counted from the shift start, not from the end of the grace period. The server and
+          // the browser read the same clock, but may sit on either side of a minute boundary.
+          expect(Math.abs(late - (now - shiftStart)), `late minutes in "${text}"`).toBeLessThan(2);
+          await expect(todayCard).toContainText('Checked in late');
+        } else {
+          expect(text).not.toContain('marked late');
+          await expect(todayCard).toContainText('Checked in');
+          await expect(todayCard).not.toContainText('Checked in late');
+        }
+      });
+    }
+
+    await step('A second check-in is not offered; she can only check out now', async () => {
+      await expect(punch).toHaveText(/Check out|Done for today|On leave today/);
+      await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0);
+      const recent = page.getByRole('table', { name: /Recent attendance/ }).locator('tbody tr');
+      await expect(recent.first()).toBeVisible();
+      await expect(recent.first()).not.toContainText(/^\s*—\s*$/);
+    });
+  },
+);
+
+// ATT-21, ATT-24, ATT-25, ATT-27, ATT-28
+test(
+  'ATT-RS-04: an approved adjustment corrects a late arrival; the record is then restored',
+  flow(
+    'Hnin Ei Phyu says the badge reader logged her late on a day she was on time. HR files an ' +
+      'attendance adjustment with the correct check-in time. Only one pending request per ' +
+      'employee and day is allowed. When the approver approves it, the attendance record takes ' +
+      'the new time, its status is recalculated (Late becomes Present), the source becomes ' +
+      'Manual and the remark names the adjustment. A decided request cannot be decided or ' +
+      'deleted again. To leave the data as it was, HR then files and approves a second ' +
+      'adjustment with the original time.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    let date = '';
+    let original = '';
+    let checkOut = '';
+
+    await step('HR finds a recent late day of Hnin Ei Phyu in the attendance records', async () => {
+      await page.goto('/attendance/records');
+      await listLoaded(page);
+      const [day] = await daysOf(page, 'Late');
+      expect(day, 'a late day in the last 30 days with no pending request').toBeTruthy();
+      date = day.date;
+      original = day.checkIn!;
+      checkOut = day.checkOut!;
+      const row = await recordOf(page, EMPLOYEE_CODE, date);
+      await expect(row).toContainText('Late');
+      await expect(row).toContainText(original);
+    });
+
+    const reason = `${RUN_ID} badge reader missed her on-time arrival`;
+    let adj = '';
+    await step('HR files an adjustment: check-in 08:55 for that day', async () => {
+      await page.goto('/attendance/adjustments');
+      await startAdjustment(page, date);
+      await expect(dialog(page).locator('.recorded')).toContainText(`${original} – ${checkOut}`);
+      await dialog(page).getByLabel('Correct check-in').fill('08:55');
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      const created = page.getByText(/ADJ-\d{4} submitted for approval\./);
+      await expect(created).toBeVisible();
+      adj = /ADJ-\d{4}/.exec(await created.innerText())![0];
+      const row = await searchRow(page, search, reason);
+      await expect(row).toContainText(`${original} – ${checkOut}`);
+      await expect(row).toContainText(`08:55 – ${checkOut}`);
+      await expect(row.getByRole('button', { name: `Approve ${adj} for ${PERSON}` })).toBeVisible();
+    });
+
+    await step('A second request for the same employee and day is refused', async () => {
+      await startAdjustment(page, date);
+      await expect(dialog(page)).toContainText('A pending request already exists');
+      await dialog(page).getByLabel('Correct check-in').fill('08:50');
+      await dialog(page)
+        .getByRole('textbox', { name: 'Reason', exact: true })
+        .fill(`${RUN_ID} duplicate`);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(dialog(page).locator('.banner')).toContainText(/pending request already exists/);
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step(`The approver approves ${adj} and it is applied`, async () => {
+      await approveFromRow(
+        page,
+        await searchRow(page, search, reason),
+        new RegExp(`^Approve ${adj}`),
+        new RegExp(`${adj} for ${PERSON} approved and applied\\.`),
+      );
+    });
+
+    await step('A decided request can no longer be decided or deleted', async () => {
+      await statusTab(page, 'Approved');
+      const row = await searchRow(page, search, reason);
+      await expect(row).toContainText('Approved');
+      await expect(row.getByRole('button', { name: /^Approve|^Reject/ })).toHaveCount(0);
+      await openDetails(page, row);
+      await expect(dialog(page)).toContainText(/Approved by/);
+      await expectActions(page, ['Close'], ['Approve', 'Reject', 'Delete', 'Edit']);
+    });
+
+    await step('The attendance record now shows 08:55, Present, source Manual', async () => {
+      const row = await recordOf(page, EMPLOYEE_CODE, date);
+      await expect(row).toContainText('08:55');
+      await expect(row).toContainText('Present');
+      await row.click();
+      await expect(dialog(page)).toContainText('Manual');
+      await expect(dialog(page)).toContainText(`Adjusted (${adj})`);
+      await dialog(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+    });
+
+    await step(
+      `HR restores the original check-in ${original} with a second adjustment`,
+      async () => {
+        await page.goto('/attendance/adjustments');
+        await startAdjustment(page, date);
+        await dialog(page).getByLabel('Correct check-in').fill(original);
+        await dialog(page)
+          .getByRole('textbox', { name: 'Reason', exact: true })
+          .fill(`${RUN_ID} restore the original time`);
+        await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+        await expect(page.getByText(/ADJ-\d{4} submitted for approval\./)).toBeVisible();
+        await approveFromRow(
+          page,
+          await searchRow(page, search, `${RUN_ID} restore`),
+          /^Approve ADJ-/,
+          /approved and applied\./,
+        );
+        const record = await recordOf(page, EMPLOYEE_CODE, date);
+        await expect(record).toContainText(original);
+        await expect(record).toContainText('Late');
+      },
+    );
+  },
+);
+
+// ATT-22, ATT-23, ATT-26, adjustment needs a change, delete of a pending request
+test(
+  'ATT-RS-05: adjustment requests are checked; a rejection needs a reason and changes nothing',
+  flow(
+    'An adjustment corrects an existing attendance record of a past day, so the system refuses ' +
+      'a future date, a day with no record, and a request that changes nothing. The approver ' +
+      'may reject a request but must say why; the record stays as it was. A request that is ' +
+      'still pending can be withdrawn (deleted) after confirmation.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/') && r.method() !== 'GET') writes.push(r.method());
+    });
+    let present: RecordRow[] = [];
+    let noRecordDay = '';
+
+    await step('HR picks two ordinary days of Hnin Ei Phyu from the records', async () => {
+      await page.goto('/attendance/adjustments');
+      await loaded(page);
+      present = await daysOf(page, 'Present');
+      expect(present.length, 'two present days without a pending request').toBeGreaterThan(1);
+      // A Tuesday well before the first record: there is nothing to correct on it.
+      const id = await employeeId(page);
+      const first = await api<Paged<RecordRow>>(
+        page,
+        'GET',
+        `/api/attendance-records/query?employeeId=${id}&pageSize=1&sort=date:asc`,
+      );
+      let d = addDays(new Date(`${first.json.items[0].date}T00:00:00`), -35);
+      while (d.getDay() !== 2) d = addDays(d, 1);
+      noRecordDay = isoDate(d);
+    });
+
+    await step('A request for tomorrow is refused: the date cannot be in the future', async () => {
+      await openFormFor(page, 'Add adjustment');
+      await dialog(page)
+        .getByRole('textbox', { name: 'Date', exact: true })
+        .fill(isoDate(addDays(new Date(), 1)));
+      await dialog(page).getByLabel('Correct check-in').fill('09:00');
+      await dialog(page).getByLabel('Correct check-out').fill('18:00');
+      await dialog(page)
+        .getByRole('textbox', { name: 'Reason', exact: true })
+        .fill(`${RUN_ID} future`);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(dialog(page).getByText('Date cannot be in the future.')).toBeVisible();
+      await expect(dialog(page)).toBeVisible();
+      expect(writes, 'nothing is sent for a future date').toEqual([]);
+    });
+
+    await step(
+      `A request for ${noRecordDay}, a day with no attendance record, is refused`,
+      async () => {
+        await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(noRecordDay);
+        await expect(dialog(page).locator('.recorded')).toHaveAttribute('data-state', 'none', {
+          timeout: 15_000,
+        });
+        await expect(dialog(page).locator('.recorded')).toContainText('No record on this date');
+        await dialog(page).getByLabel('Correct check-in').fill('09:00');
+        await dialog(page).getByLabel('Correct check-out').fill('18:00');
+        await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+        await expect(
+          dialog(page)
+            .getByText('There is no attendance record for this employee on that date.')
+            .first(),
+        ).toBeVisible();
+        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+      },
+    );
+
+    await step('A request that changes nothing is refused', async () => {
+      const before = writes.length;
+      // The corrected times start from the recorded ones: unchanged, the request changes nothing.
+      await startAdjustment(page, present[0].date);
+      await expect(dialog(page).getByLabel('Correct check-in')).toHaveValue(present[0].checkIn!);
+      await dialog(page)
+        .getByRole('textbox', { name: 'Reason', exact: true })
+        .fill(`${RUN_ID} nothing`);
+      await expect(dialog(page).getByText(/Nothing changes yet/)).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(dialog(page)).toBeVisible();
+      expect(writes.length, 'nothing is sent for a request without a change').toBe(before);
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    const rejected = `${RUN_ID} reject: device log shows the recorded time`;
+    await step(
+      `HR files a request for ${present[0]?.date ?? 'a present day'} (check-out 19:30)`,
+      async () => {
+        await startAdjustment(page, present[0].date);
+        await dialog(page).getByLabel('Correct check-out').fill('19:30');
+        await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(rejected);
+        await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+        await expect(page.getByText(/ADJ-\d{4} submitted for approval\./)).toBeVisible();
+        const row = await searchRow(page, search, rejected);
+        await expect(row.getByRole('button', { name: /^Reject ADJ-/ })).toBeVisible();
+      },
+    );
+
+    await step('The approver tries to reject without a reason and is stopped', async () => {
+      const row = await searchRow(page, search, rejected);
+      await row.getByRole('button', { name: /^Reject ADJ-/ }).click();
+      await dialogFocused(page);
+      await dialog(page).getByRole('button', { name: 'Reject', exact: true }).click();
+      await expect(dialog(page).getByText('Add a reason so the employee knows why.')).toBeVisible();
+    });
+
+    await step('The approver rejects it with a reason; the record is unchanged', async () => {
+      await dialog(page)
+        .getByPlaceholder('Shown to the employee')
+        .fill(`${RUN_ID} the device log confirms the recorded time`);
+      await dialog(page).getByRole('button', { name: 'Reject', exact: true }).click();
+      await expect(page.getByText(/ADJ-\d{4} for .* rejected\./).first()).toBeVisible();
+      await statusTab(page, 'Rejected');
+      await expect(await searchRow(page, search, rejected)).toContainText('Rejected');
+      const record = await recordOf(page, EMPLOYEE_CODE, present[0].date);
+      await expect(record).toContainText(present[0].checkOut!);
+      await expect(record).not.toContainText('19:30');
+    });
+
+    const withdrawn = `${RUN_ID} withdraw: filed by mistake`;
+    await step('HR files another request and withdraws it while it is pending', async () => {
+      await page.goto('/attendance/adjustments');
+      await startAdjustment(page, present[1].date);
+      await dialog(page)
+        .getByRole('group', { name: 'Day' })
+        .getByRole('button', { name: 'Half day' })
+        .click();
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(withdrawn);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(page.getByText(/ADJ-\d{4} submitted for approval\./)).toBeVisible();
+      const row = await searchRow(page, search, withdrawn);
+      await openDetails(page, row);
+      await expectActions(page, ['Approve', 'Reject', 'Delete'], ['Edit']);
+      await deleteFromDetails(page, row, /ADJ-\d{4} deleted\./);
+      await expect(rows(page).filter({ hasText: withdrawn })).toHaveCount(0);
+    });
+  },
+);
+
+// ATT-29, ATT-30, ATT-31, ATT-32, ATT-33
+test(
+  'ATT-RS-06: overtime is entered within limits, approved or rejected, one entry per day',
+  flow(
+    'Overtime is paid only after approval. HR enters the overtime an employee worked: it must ' +
+      'last between 15 minutes and 12 hours (it may cross midnight), and an employee has at most ' +
+      'one overtime entry per day, even when an earlier one was rejected. The approver approves ' +
+      'one entry and rejects another with a reason. Decided entries stay as the record; only a ' +
+      'pending entry can be deleted. The test uses days of 2024, a year no payroll period can ' +
+      'cover any more, so the approved hours never reach a payslip.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const days = pastWeekdays(2024);
+    const used: string[] = [];
+    const reasonBox = () => dialog(page).getByRole('textbox', { name: 'Reason', exact: true });
+
+    /** Enters overtime on the first free day; returns the day. */
+    async function enter(start: string, end: string, reason: string): Promise<string> {
+      await openFormFor(page, 'Add overtime');
+      await reasonBox().fill(reason);
+      await dialog(page).getByLabel('Overtime start').fill(start);
+      await dialog(page).getByLabel('Overtime end').fill(end);
+      const created = page.getByText(/Overtime entry for .* added \(.*\)\./);
+      const taken = dialog(page)
+        .getByText(/already recorded/)
+        .first();
+      for (const day of days.filter((d) => !used.includes(d))) {
+        used.push(day);
+        await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(day);
+        await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+        await expect(created.or(taken)).toBeVisible({ timeout: 15_000 });
+        if (await created.isVisible()) return day;
+      }
+      throw new Error('No free day for overtime found in 2024.');
+    }
+
+    await step('HR opens Overtime', async () => {
+      await page.goto('/attendance/overtime');
+      await loaded(page);
+    });
+
+    await step('14 minutes of overtime is refused (minimum 15 minutes)', async () => {
+      await openFormFor(page, 'Add overtime');
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(days[0]);
+      await reasonBox().fill(`${RUN_ID} too short`);
+      await dialog(page).getByLabel('Overtime start').fill('18:00');
+      await dialog(page).getByLabel('Overtime end').fill('18:14');
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      await expect(
+        dialog(page)
+          .getByText(/between 15 minutes and 12 hours/)
+          .first(),
+      ).toBeVisible();
+    });
+
+    await step('12 hours and 1 minute across midnight is refused (maximum 12 hours)', async () => {
+      await dialog(page).getByLabel('Overtime start').fill('22:00');
+      await dialog(page).getByLabel('Overtime end').fill('10:01');
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      await expect(
+        dialog(page)
+          .getByText(/between 15 minutes and 12 hours/)
+          .first(),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    const boundary = `${RUN_ID} boundary 15 minutes`;
+    await step('Exactly 15 minutes is accepted; the pending entry is then deleted', async () => {
+      await enter('18:00', '18:15', boundary);
+      const row = await searchRow(page, search, boundary);
+      await expect(row).toContainText('18:00 – 18:15');
+      await expect(row.getByRole('button', { name: /^Approve overtime for/ })).toBeVisible();
+      await deleteFromDetails(page, row, /Overtime entry for .* deleted\./);
+      await expect(rows(page).filter({ hasText: boundary })).toHaveCount(0);
+    });
+
+    const approved = `${RUN_ID} stock count after closing`;
+    let approvedDay = '';
+    await step(
+      'HR enters 18:00–20:00 (2 hours) for Hnin Ei Phyu; it waits as Pending',
+      async () => {
+        approvedDay = await enter('18:00', '20:00', approved);
+        const row = await searchRow(page, search, approved);
+        await expect(row).toContainText('18:00 – 20:00');
+        await expect(row).toContainText('2.0 h');
+        await expect(row.getByRole('button', { name: /^Approve overtime for/ })).toBeVisible();
+      },
+    );
+
+    await step('A second entry for the same employee and day is refused', async () => {
+      await openFormFor(page, 'Add overtime');
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(approvedDay);
+      await dialog(page).getByLabel('Overtime start').fill('18:00');
+      await dialog(page).getByLabel('Overtime end').fill('19:00');
+      await reasonBox().fill(`${RUN_ID} again`);
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      await expect(
+        dialog(page)
+          .getByText(/Overtime is already recorded for this employee on that date/)
+          .first(),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('The approver approves the 2 hours', async () => {
+      await approveFromRow(
+        page,
+        await searchRow(page, search, approved),
+        /^Approve overtime for/,
+        new RegExp(`Overtime for ${PERSON} approved\\.`),
+      );
+      await statusTab(page, 'Approved');
+      const row = await searchRow(page, search, approved);
+      await expect(row).toContainText('Approved');
+      await openDetails(page, row);
+      await expectActions(page, ['Close'], ['Approve', 'Reject', 'Delete', 'Edit']);
+    });
+
+    const rejected = `${RUN_ID} weekend cleaning, not pre-approved`;
+    let rejectedDay = '';
+    await step(
+      'HR enters 3 hours on another day; the approver must give a reason to reject',
+      async () => {
+        rejectedDay = await enter('17:00', '20:00', rejected);
+        const row = await searchRow(page, search, rejected);
+        await row.getByRole('button', { name: /^Reject overtime for/ }).click();
+        await dialogFocused(page);
+        await dialog(page).getByRole('button', { name: 'Reject', exact: true }).click();
+        await expect(
+          dialog(page).getByText('Add a reason so the employee knows why.'),
+        ).toBeVisible();
+        await dialog(page)
+          .getByPlaceholder('Shown to the employee')
+          .fill(`${RUN_ID} not agreed in advance`);
+        await dialog(page).getByRole('button', { name: 'Reject', exact: true }).click();
+        await expect(page.getByText(`Overtime for ${PERSON} rejected.`).first()).toBeVisible();
+        await statusTab(page, 'Rejected');
+        await expect(await searchRow(page, search, rejected)).toContainText('Rejected');
+      },
+    );
+
+    await step('The rejected day still blocks a new entry for that day', async () => {
+      await openFormFor(page, 'Add overtime');
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(rejectedDay);
+      await dialog(page).getByLabel('Overtime start').fill('18:00');
+      await dialog(page).getByLabel('Overtime end').fill('19:00');
+      await reasonBox().fill(`${RUN_ID} try again`);
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      await expect(
+        dialog(page)
+          .getByText(/Overtime is already recorded for this employee on that date/)
+          .first(),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    });
+  },
+);
+
+// ATT-19, ATT-20, ATT-35, exceptions
+test(
+  'ATT-RS-07: the dashboard adds up, and the records and exception lists filter correctly',
+  flow(
+    'Managers read attendance through the dashboard and the lists. For any working day the ' +
+      'people expected at work (Scheduled) are exactly those who came (Present, Late or Half ' +
+      'day), those absent and those on approved leave, and the attendance rate is the share of ' +
+      'the people expected to check in (scheduled and not on leave) who came. The records list ' +
+      'narrows to late arrivals, and the exception lists show late arrivals and early ' +
+      'departures. Nothing is changed.',
+  ),
+  async ({ page }) => {
+    const summary = page.getByRole('region', { name: 'Attendance summary' });
+    /** The figure of a summary card (the first number: "12 / 14" is 12). */
+    const value = async (kind: string) =>
+      Number(
+        /\d+/.exec(await summary.locator(`.kpi[data-kind="${kind}"] .kpi__value`).innerText())![0],
+      );
+
+    await step('HR opens the attendance dashboard for 19 November 2026', async () => {
+      await page.goto('/attendance/overview');
+      await loaded(page);
+      const date = page.getByRole('textbox', { name: 'Date', exact: true });
+      await date.fill('2026-11-19');
+      await date.dispatchEvent('change');
+      await expect(
+        page.getByRole('button', { name: /^Choose date, Thu, 19 Nov 2026/ }),
+      ).toBeVisible();
+      await loaded(page);
+      await expect(summary).toBeVisible();
+      await expect(page.locator('.page[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+    });
+
+    await step('Scheduled = checked in (present, late, half day) + absent + on leave', async () => {
+      const scheduled = await value('scheduled');
+      const checkedIn = await value('present');
+      const absent = await value('absent');
+      const onLeave = await value('leave');
+      expect(scheduled).toBeGreaterThan(0);
+      expect(checkedIn + absent + onLeave).toBe(scheduled);
+      expect(await value('late')).toBeLessThanOrEqual(checkedIn);
+      const expected = scheduled - onLeave;
+      const rate = Math.round((checkedIn / expected) * 100);
+      await expect(page.locator('.rate__value')).toHaveText(`${rate}%`);
+      await expect(page.locator('.rate__sub')).toHaveText(
+        `${checkedIn} of ${expected} expected checked in`,
+      );
+    });
+
+    await step('The records list filtered to Late shows only late arrivals', async () => {
+      await page.goto('/attendance/records');
+      await listLoaded(page);
+      await openSelect(page.getByRole('combobox', { name: 'Period' }));
+      await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
+      const late = page
+        .getByRole('group', { name: 'Status' })
+        .getByRole('button', { name: /^Late/ });
+      await late.click();
+      await expect(late).toHaveAttribute('aria-pressed', 'true');
+      await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
+      await expect(rows(page).filter({ hasNotText: 'Late' })).toHaveCount(0, { timeout: 15_000 });
+    });
+
+    await step('The exception lists show late arrivals and early departures', async () => {
+      await page.goto('/attendance/exceptions');
+      await expect(page.getByRole('tab', { name: /Late arrivals/, selected: true })).toBeVisible();
+      await listLoaded(page);
+      await expect(page.getByRole('columnheader', { name: 'Late by' })).toBeVisible();
+      await expect(rows(page).filter({ hasNot: page.locator('.delay--late') })).toHaveCount(0);
+      await page.getByRole('tab', { name: /Early departures/ }).click();
+      await expect(page.getByRole('columnheader', { name: 'Early by' })).toBeVisible();
+    });
+  },
+);
