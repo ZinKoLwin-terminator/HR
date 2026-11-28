@@ -103,6 +103,7 @@ internal static class PerformanceServiceCollectionExtensions
         services.AddScoped<IDownloadEvidenceHandler, DownloadEvidenceHandler>();
         services.AddScoped<IMyScorecardsHandler, MyScorecardsHandler>();
         services.AddScoped<IPendingReviewsHandler, PendingReviewsHandler>();
+        services.AddScoped<IReviewedScorecardsHandler, ReviewedScorecardsHandler>();
         return services;
     }
 

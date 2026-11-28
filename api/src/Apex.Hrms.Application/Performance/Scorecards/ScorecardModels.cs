@@ -268,3 +268,9 @@ public interface IPendingReviewsHandler
 {
     Task<Result<PagedResult<ScorecardDto>>> HandleAsync(PageRequest<ScorecardFilter> request, CancellationToken cancellationToken);
 }
+
+/// <summary>The scorecards the caller has already decided on (<c>GET /api/kpi/reviews/reviewed</c>).</summary>
+public interface IReviewedScorecardsHandler
+{
+    Task<Result<PagedResult<ScorecardDto>>> HandleAsync(PageRequest<ScorecardFilter> request, CancellationToken cancellationToken);
+}

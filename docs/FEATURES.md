@@ -113,7 +113,7 @@ at the end of this section). Full contract: `api/README.md`, the "HTTP contract 
 | --- | --- | --- | --- |
 | Dashboard | `/performance/dashboard` | `kpi:View` | My performance; My team (`kpi:Approve`); HR overview (`kpi:Approve` with `employees:Edit`). `/performance` opens the first Performance screen the role may see |
 | My KPIs | `/performance/my-kpis`, `/:id` | `kpi:View` | The caller's own scorecards (never one in Planning); enter results, attach evidence, submit, read the outcome |
-| Reviews | `/performance/reviews`, `/:id` | `kpi:Approve` | The review queue (oldest submission first) and the review screen |
+| Reviews | `/performance/reviews`, `/:id` | `kpi:Approve` | KPI reviews in two tabs, Waiting for me (oldest submission first, with how long each waited) and Reviewed (the caller's decisions, latest first), and the review screen (score and dates, one card per KPI with the result, evidence, achievement and 1–5 rating, overall review, history) with Approve / Return / Reject dialogs that say what each decision does |
 | Reports | `/performance/reports` | `kpi:View` | Summary by period, employee history, department, ranking, KPI achievement, target vs actual; Excel export and print |
 | Assignments | `/performance/assignments`, `/:id` | `kpi-setup:View` | Assign KPIs to one employee or in bulk, edit the plan, finalize it |
 | Templates, Categories, Evaluation Periods, Rating Bands | `/performance/templates` etc. | `kpi-setup:View` | HR setup; Create, Edit and Delete need the matching `kpi-setup` action |
@@ -147,8 +147,13 @@ also grants the KPI HR rights. Give `employees:Edit` only to HR staff.
 **Assignment and plan (HR).** A scorecard is one employee's KPI plan and result for one period (one per employee and
 period). Assigning copies the template's code, name, rules, target and weight into the scorecard, so a later template
 edit never changes it; the employee's company, branch, department and position are copied too, so reports keep the
-department the employee was in during the period. Bulk assignment takes employee ids or department, branch, position
-and job-grade filters (at most 500 employees) and lists who was assigned and who was skipped with the reason.
+department the employee was in during the period. The screen has one Assign KPIs dialog for one employee or everyone
+in a department: in a department it lists the people, strikes through (and skips) those who already have a scorecard
+for the period, sends the others by id through bulk assignment (at most 500 employees; the API also takes department,
+branch, position and job-grade filters) and lists anyone the server skipped with the reason. At exactly 100% it can
+finalize the new plans straight away. The list shows one period at a time, with a card per status that filters it;
+the plan page shows the workflow steps, a banner per status, weights editable in the table, add-a-KPI chips, the
+overall score on the rating scale and the history as a timeline.
 Finalizing the plan needs weights of exactly 100% and sets the reviewer to the employee's **current** manager (none
 when the employee has no manager: then only the HR tier can review). **Nobody plans their own scorecard**: the API
 refuses it (409 "You cannot plan your own scorecard.") and bulk assignment skips that employee; another HR user plans

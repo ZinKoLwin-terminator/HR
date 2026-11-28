@@ -54,6 +54,11 @@ internal static class ReviewFixtures
             new PageRequest<ScorecardFilter>(pageIndex, pageSize, null, search, filter ?? new ScorecardFilter()),
             default);
 
+    public static Task<Result<PagedResult<ScorecardDto>>> ReviewedScorecards(this TestHost host, ScorecardFilter? filter = null, int pageIndex = 0, int pageSize = 50, string? sort = null, string direction = "asc") =>
+        host.Get<IReviewedScorecardsHandler>().HandleAsync(
+            new PageRequest<ScorecardFilter>(pageIndex, pageSize, sort is null ? null : new SortState(sort, direction), null, filter ?? new ScorecardFilter()),
+            default);
+
     /// <summary>The scorecard with the row version it has in the store now, whoever the caller is (what a screen holds after reloading it).</summary>
     public static ScorecardDetailDto Fresh(this TestHost host, ScorecardDetailDto card) =>
         card with { RowVersion = host.Repository<Apex.Hrms.Domain.Performance.Scorecard>().Items.Single(scorecard => scorecard.Id == card.Id).RowVersion };

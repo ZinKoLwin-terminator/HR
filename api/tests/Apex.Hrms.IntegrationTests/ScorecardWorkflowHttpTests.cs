@@ -625,6 +625,16 @@ public sealed class ScorecardWorkflowHttpTests : DatabaseTest, IDisposable
         Assert.Equal([caraCard.Id], await IdsAsync(anna));
         Assert.Equal([setup.Card.Id], await IdsAsync(hrOne, "&status=Approved"));
 
+        // The reviewed list: Anna's approval lists Ben's scorecard for her (ordered by her latest decision, translated by the database), nobody else's.
+        static async Task<int[]> ReviewedAsync(HttpClient http, string query = "") =>
+            [.. (await ReadAsync(await http.GetAsync($"/api/kpi/reviews/reviewed?pageSize=200{query}"))).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetInt32()).Order()];
+
+        Assert.Equal([setup.Card.Id], await ReviewedAsync(anna));
+        Assert.Equal([setup.Card.Id], await ReviewedAsync(anna, "&sort=employeeCode:desc"));
+        Assert.Empty(await ReviewedAsync(zed));
+        Assert.Empty(await ReviewedAsync(hrOne));
+        Assert.Equal(HttpStatusCode.BadRequest, (await anna.GetAsync("/api/kpi/reviews/reviewed?sort=rowVersion")).StatusCode);
+
         var page = await ReadAsync(await hrOne.GetAsync("/api/kpi/reviews/pending?pageIndex=0&pageSize=1"));
         Assert.Equal((3, 1, 0, 1), (page.GetProperty("total").GetInt32(), page.GetProperty("items").GetArrayLength(), page.GetProperty("pageIndex").GetInt32(), page.GetProperty("pageSize").GetInt32()));
         Assert.Equal(HttpStatusCode.BadRequest, (await hrOne.GetAsync("/api/kpi/reviews/pending?sort=rowVersion")).StatusCode);

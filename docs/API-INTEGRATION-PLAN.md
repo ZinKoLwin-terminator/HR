@@ -21,7 +21,7 @@ KPI endpoint families (full contract in `api/README.md`, "HTTP contract (KPI ...
 | --- | --- |
 | KPI setup CRUD (`query`, `getById`, `create`, `update`, `delete`) | `/api/kpi/categories`, `/templates`, `/rating-bands`, `/periods` (activate/deactivate for the first three: `POST /{id}/activate` and `/deactivate`) |
 | `EvaluationPeriodDataService.activate/complete/close/options` | `POST /api/kpi/periods/{id}/activate`, `/complete`, `/close`; `GET /api/kpi/periods/options` |
-| `ScorecardDataService` reads | `GET /api/kpi/scorecards/query`, `/scorecards/{id}`, `/my-scorecards`, `/reviews/pending` |
+| `ScorecardDataService` reads | `GET /api/kpi/scorecards/query`, `/scorecards/{id}`, `/my-scorecards`, `/reviews/pending`, `/reviews/reviewed` |
 | `assign`, `bulkAssign`, `updateItem`, `deleteItem`, `deleteScorecard`, `finalizePlan` | `POST /api/kpi/assignments`, `/assignments/bulk`; `PUT`/`DELETE /api/kpi/scorecard-items/{id}`; `DELETE /api/kpi/scorecards/{id}`; `POST .../finalize-plan` |
 | `saveResults`, `submit`, `startReview`, `saveReview`, `approve`, `returnForRevision`, `reject`, `finalize` | `PUT .../results`, `POST .../submit`, `POST .../start-review`, `PUT .../review`, `POST .../approve`, `/return`, `/reject`, `/finalize` |
 | `uploadEvidence`, `downloadEvidence`, `deleteEvidence` | `POST /api/kpi/scorecard-items/{itemId}/attachments` (multipart), `GET` and `DELETE /api/kpi/attachments/{id}` |

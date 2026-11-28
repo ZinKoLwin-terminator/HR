@@ -311,7 +311,7 @@ public sealed class BlacklistAndRecruitmentScopeHttpTests : PayrollTestBase, IDi
         var lookup = await ReadAsync(await recruiter.GetAsync($"/api/employees/lookup?search={maya.EmployeeCode}&pageSize=50"));
         var first = lookup.GetProperty("items").EnumerateArray().First();
         Assert.Equal(
-            ["departmentName", "displayName", "employeeCode", "id", "jobTitle"],
+            ["branchId", "departmentId", "departmentName", "displayName", "employeeCode", "id", "jobTitle", "positionId"],
             first.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync("/api/employees/lookup")).StatusCode);
     }
