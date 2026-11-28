@@ -156,7 +156,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | ATT-14 | + | Punch on Sat/Sun, or on Fri 20/11/2026 (Company Foundation Day) / Mon 23/11/2026 (Full Moon Festival) | Status Present, remark "Worked on a ...", late/early 0, no overtime created |
 | ATT-15 | − | Punch on a day marked On Leave | Conflict "You are on approved leave on this day" |
 | ATT-16 | + | Employee with no shift punches | Uses the first shift in the list |
-| ATT-17 | − | Create a day shift with end ≤ start (night shift off) | Rejected |
+| ATT-17 | − | Create a shift with end = start (end < start makes it overnight) | Rejected |
 | ATT-18 | − | Create a shift with no working days; a duplicate code `GEN` | Rejected |
 | ATT-19 | − | Delete shift GEN (assigned to most employees) | Conflict listing assigned employees |
 | ATT-20 | X | Change EMP012 Zaw Lin Oo from WH-AM to WH-PM, then check old and new records | New punches use the new shift; existing records keep the old `shiftId`, not recalculated |
@@ -671,7 +671,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | ATT-14 | + | စနေ/တနင်္ဂနွေ၊ သို့မဟုတ် သောကြာ `20/11/2026` (Company Foundation Day) / တနင်္လာ `23/11/2026` (Full Moon Festival) တွင် punch | Status Present၊ remark "Worked on a ..."၊ late/early 0၊ overtime မဖန်တီး |
 | ATT-15 | − | On Leave ဖြစ်သောနေ့တွင် punch | Conflict "You are on approved leave on this day" |
 | ATT-16 | + | Shift မသတ်မှတ်ထားသော employee punch | စာရင်းထဲက ပထမ shift ကိုသုံး |
-| ATT-17 | − | Day shift ဖန်တီး (end ≤ start၊ night shift မဟုတ်) | ငြင်း |
+| ATT-17 | − | Shift ဖန်တီး (end = start၊ end < start ဆို overnight ဖြစ်) | ငြင်း |
 | ATT-18 | − | Work day မရှိသော shift; code `GEN` ထပ်သော shift ဖန်တီး | ငြင်း |
 | ATT-19 | − | Shift GEN (employee အများစုတာဝန်ပေးထား) ကို delete | Conflict (တာဝန်ရသူအရေအတွက်ပြ) |
 | ATT-20 | X | EMP012 Zaw Lin Oo ကို WH-AM မှ WH-PM သို့ပြောင်းပြီး record အဟောင်း/အသစ်ကြည့် | Punch အသစ်များက shift အသစ်သုံး၊ ရှိပြီးသား record များက `shiftId` အဟောင်းကျန်ပြီး ပြန်မတွက် |

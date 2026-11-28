@@ -2,7 +2,6 @@ import { Browser, expect, Locator, Page, test } from '@playwright/test';
 import {
   alertDialog,
   blockWebFonts,
-  chooseInDialog,
   dialog,
   dialogFocused,
   flow,
@@ -12,7 +11,6 @@ import {
   openDialog,
   openSelect,
   requireWrites,
-  rowMenu,
   rows,
   RUN_ID,
   step,
@@ -33,19 +31,25 @@ import { SESSION_FILE } from './session';
  * A safety net (afterAll) removes this run's periods, salary assignment, structure and component
  * if a test stopped half-way: a forgotten Draft period would block processing of every later month.
  *
+ * The screens: salary components are grouped in an Earnings and a Deductions table, salary
+ * structures are cards, and a component, structure or salary row opens its details on a click,
+ * where Edit and Delete sit. A period is processed, approved and returned to draft on its own
+ * review page (/payroll/processing/<id>); the period list only offers Process, Review, View and
+ * Delete per row. Deleting a draft period is sent when the Undo window of its message has passed.
+ *
  * Scenario ids follow docs/E2E-TEST-SCENARIOS.md section 14.
  */
 
-const EMPLOYEE = 'Hnin Ei Phyu (EMP006)';
 const EMPLOYEE_CODE = 'EMP006';
+const PERSON = 'Hnin Ei Phyu';
 /** Six characters of the run id, for codes with a short maximum length (structure code: 10). */
 const SHORT = RUN_ID.slice(-6);
 const COMPONENT = { code: `C-${SHORT}`, name: `RS Site allowance ${SHORT}` };
 const STRUCTURE = { code: `S-${SHORT}`, name: `RS Field staff ${SHORT}` };
-const TAX = 'Sample income tax · Deduction · 5% of gross';
-/** Two months of 2025: the payroll screen offers the current and the previous year only. */
-const EARLIER = { year: '2025', month: 'January', name: 'January 2025' };
-const LATER = { year: '2025', month: 'February', name: 'February 2025' };
+const TAX = /Sample income tax/;
+/** Two months of 2025: the payroll screen offers the current and earlier years. */
+const EARLIER = { year: 2025, month: 'January', name: 'January 2025' };
+const LATER = { year: 2025, month: 'February', name: 'February 2025' };
 /** Periods this run created; only these are touched by the safety net. */
 const createdPeriods = new Set<string>();
 
@@ -100,49 +104,120 @@ interface Run {
  * text. (The shared `findRow` only waits for one row, so after an earlier search that also left
  * one row it can return the old row before the new search has answered.)
  */
-async function searchRow(page: Page, searchLabel: RegExp, text: string): Promise<Locator> {
+async function searchRow(
+  page: Page,
+  searchLabel: string | RegExp,
+  text: string,
+  rowsOf: (page: Page) => Locator = rows,
+): Promise<Locator> {
   await page.getByRole('searchbox', { name: searchLabel }).fill(text);
-  await expect(rows(page).filter({ hasText: text })).toHaveCount(1, { timeout: 15_000 });
-  await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
-  return rows(page).filter({ hasText: text });
+  await expect(rowsOf(page).filter({ hasText: text })).toHaveCount(1, { timeout: 15_000 });
+  await expect(rowsOf(page)).toHaveCount(1, { timeout: 15_000 });
+  return rowsOf(page).filter({ hasText: text });
 }
+
+/**
+ * Rows of the payroll periods table (processing and history). Both screens also have a chart with
+ * a table alternative, so the shared `rows` would count those rows too.
+ */
+const periodRows = (page: Page) =>
+  page
+    .getByRole('table', { name: 'Payroll periods', exact: true })
+    .locator('tbody > tr:has(> td):not(:has(> td[colspan]))');
 
 /** Reads an amount such as "MMK 1,234,567.89" (any currency format) as a number. */
 const amount = (text: string) => Number(text.replace(/[^\d.-]/g, ''));
 
-/** The row menu offers (or does not offer) the given actions. */
-async function expectMenu(row: Locator, offered: string[], notOffered: string[]) {
-  const page = row.page();
-  await row.getByRole('button', { name: /^Actions for/ }).click();
-  for (const name of offered) {
-    await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
-  }
-  for (const name of notOffered) {
-    await expect(page.getByRole('menuitem', { name, exact: true })).toHaveCount(0);
-  }
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+const SEARCH_CODE = 'Search by code or name';
+const SEARCH_PERIOD = 'Search by period';
+const SEARCH_SALARY = 'Search by name, employee ID or remarks';
+
+/** Opens a record's details from its row (or card button) and waits for the dialog. */
+async function openDetails(page: Page, opener: Locator) {
+  await opener.click();
+  await expect(dialog(page)).toBeVisible();
+  await dialogFocused(page);
 }
 
-/** Deletes a list row after the "permanently removed" confirmation and waits for the toast. */
-async function deleteRow(page: Page, row: Locator, toast: string | RegExp) {
-  await rowMenu(row, 'Delete');
+/** Deletes from the open details dialog after the "permanently removed" confirmation. */
+async function deleteFromDetails(page: Page, button: string, toast: string | RegExp) {
+  await dialog(page).getByRole('button', { name: button, exact: true }).click();
   await expect(alertDialog(page)).toContainText('permanently removed');
   await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByText(toast)).toBeVisible();
+  await expect(page.getByText(toast).first()).toBeVisible({ timeout: 15_000 });
 }
 
-const SEARCH_PERIOD = /Search by period/;
+/** A salary structure's card on the structures page. */
+const card = (page: Page, name: string) => page.getByRole('article', { name });
 
-async function createPeriod(page: Page, p: { year: string; month: string; name: string }) {
-  await openDialog(page, 'Add payroll period');
-  await chooseInDialog(page, 'Year', p.year);
-  await chooseInDialog(page, 'Month', p.month);
-  await dialog(page).getByRole('button', { name: 'Create payroll period' }).click();
-  await expect(page.getByText(`Payroll period "${p.name}" created successfully.`)).toBeVisible();
+/** Opens a structure's details from its card (searched by code). */
+async function openStructure(page: Page) {
+  await page.goto('/payroll/salary-structures');
+  await loaded(page);
+  await page.getByRole('searchbox', { name: SEARCH_CODE }).fill(STRUCTURE.code);
+  await expect(page.getByRole('article')).toHaveCount(1, { timeout: 15_000 });
+  await openDetails(page, card(page, STRUCTURE.name).getByRole('button', { name: 'View details' }));
+}
+
+/** The period list, searched for one period; returns its row. */
+async function periodRow(page: Page, name: string): Promise<Locator> {
+  await page.goto('/payroll/processing');
+  await listLoaded(page);
+  return searchRow(page, SEARCH_PERIOD, name, periodRows);
+}
+
+/** Creates a draft period for a month of 2025 in the "New payroll period" dialog. */
+async function createPeriod(page: Page, p: { year: number; month: string; name: string }) {
+  await openDialog(page, 'New payroll period');
+  await choosePeriodMonth(page, p.year, p.month);
+  await dialog(page).getByRole('button', { name: 'Create period' }).click();
+  await expect(page.getByText(`${p.name} created as a draft.`)).toBeVisible();
   createdPeriods.add(p.name);
-  await expect(await searchRow(page, SEARCH_PERIOD, p.name)).toContainText('Draft');
+  await expect(await searchRow(page, SEARCH_PERIOD, p.name, periodRows)).toContainText('Draft');
 }
+
+/** Moves the dialog to the year and picks the month tile. */
+async function choosePeriodMonth(page: Page, year: number, month: string) {
+  const shown = dialog(page).locator('.year strong');
+  // One year per click, waiting for each: reading the year again too early would click twice.
+  for (let shownYear = Number(await shown.innerText()); shownYear > year; shownYear--) {
+    await dialog(page).getByRole('button', { name: 'Previous year' }).click();
+    await expect(shown).toHaveText(String(shownYear - 1));
+  }
+  await expect(shown).toHaveText(String(year));
+  const tile = monthTile(page, month, year);
+  await tile.click();
+  await expect(tile).toHaveAttribute('aria-checked', 'true');
+}
+
+const monthTile = (page: Page, month: string, year: number) =>
+  dialog(page).getByRole('radio', { name: new RegExp(`^${month} ${year},`) });
+
+/** Deletes a draft period from its row; the delete is sent once its Undo window has passed. */
+async function deletePeriod(page: Page, name: string) {
+  const row = await periodRow(page, name);
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === 'DELETE' && r.url().includes('/api/payroll-runs/'),
+    { timeout: 30_000 },
+  );
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(page.getByText(`${name} deleted.`)).toBeVisible();
+  expect((await sent).ok(), 'the period is deleted').toBe(true);
+  createdPeriods.delete(name);
+}
+
+/** Opens a period's review page from its row (Process, Review or View). */
+async function openRun(page: Page, name: string, action: 'Process' | 'Review' | 'View') {
+  const row = await periodRow(page, name);
+  await row.getByRole('button', { name: `${action} ${name}` }).click();
+  await expect(page).toHaveURL(/\/payroll\/processing\/\d+$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`${name} payroll`, {
+    timeout: 15_000,
+  });
+}
+
+/** The status shown in the review page's heading. */
+const runStatus = (page: Page) => page.getByRole('heading', { level: 1 });
 
 /** Sums the amount column of a payslip table (Earnings or Deductions), without the total row. */
 async function lines(table: Locator): Promise<{ items: number; total: number }> {
@@ -226,67 +301,77 @@ test(
       'deleted, because the structure (and the employees on it) depend on it.',
   ),
   async ({ page }) => {
+    const create = () => dialog(page).getByRole('button', { name: 'Create component' }).click();
+
     await step('Payroll opens Salary components and starts a new allowance', async () => {
       await page.goto('/payroll/salary-components');
-      await openDialog(page, 'Add salary component');
+      await openDialog(page, 'Add component');
       await dialog(page).getByLabel('Code').fill(COMPONENT.code);
       await dialog(page).getByLabel('Component name').fill(COMPONENT.name);
-      await chooseInDialog(page, 'Type', 'Earning (allowance)');
+      await dialog(page)
+        .getByRole('radio', { name: /^Earning/ })
+        .check();
     });
 
     await step('A percentage of 120% of basic is refused (at most 100)', async () => {
-      await chooseInDialog(page, 'Calculation', '% of basic salary');
-      await dialog(page).getByLabel('Amount or percentage').fill('120');
-      await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
+      await dialog(page)
+        .getByRole('radio', { name: /^% of basic/ })
+        .check();
+      await dialog(page).getByLabel('Percentage').fill('120');
+      await create();
       await expect(
         dialog(page)
-          .getByText(/percentage up to 100|cannot exceed 100/)
+          .getByText(/can’t be more than 100|cannot exceed 100/)
           .first(),
       ).toBeVisible();
     });
 
     await step('A fixed amount of 0 is refused (must be above zero)', async () => {
-      await chooseInDialog(page, 'Calculation', 'Fixed amount');
-      await dialog(page).getByLabel('Amount or percentage').fill('0');
-      await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
+      await dialog(page)
+        .getByRole('radio', { name: /^Fixed amount/ })
+        .check();
+      await dialog(page).getByLabel('Monthly amount').fill('0');
+      await create();
       await expect(
         dialog(page)
-          .getByText(/greater than (0|zero)/)
+          .getByText(/more than 0|greater than (0|zero)/)
           .first(),
       ).toBeVisible();
     });
 
     await step('The code HOUSING is already used and is refused', async () => {
-      await dialog(page).getByLabel('Amount or percentage').fill('25000');
+      await dialog(page).getByLabel('Monthly amount').fill('25000');
       await dialog(page).getByLabel('Code').fill('HOUSING');
-      await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
+      await create();
       await expect(
         dialog(page)
-          .getByText(/already exists/)
+          .getByText(/already uses this code|already exists/)
           .first(),
       ).toBeVisible();
     });
 
     await step(`Payroll saves "${COMPONENT.name}" as a fixed 25000 allowance`, async () => {
       await dialog(page).getByLabel('Code').fill(COMPONENT.code);
-      await dialog(page).getByRole('button', { name: 'Create salary component' }).click();
+      await create();
       await expect(
         page.getByText(`Salary component "${COMPONENT.name}" created successfully.`),
       ).toBeVisible();
-      const row = await searchRow(page, /Search by code or name/, COMPONENT.code);
-      await expect(row).toContainText('Fixed 25000');
-      await expect(row).toContainText('Earning');
+      const row = await searchRow(page, SEARCH_CODE, COMPONENT.code);
+      await expect(page.getByRole('table', { name: /Earnings/ })).toContainText(COMPONENT.name);
+      await expect(row).toContainText('Fixed');
+      await expect(row).toContainText('25,000');
       await expect(row).toContainText('Active');
     });
 
-    await step('Deleting the Housing allowance, which structures use, is refused', async () => {
-      const housing = await searchRow(page, /Search by code or name/, 'HOUSING');
-      await rowMenu(housing, 'Delete');
-      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-      await expect(
-        page.getByText(/cannot be deleted because it is used by \d+ salary structure/),
-      ).toBeVisible();
-      await expect(housing).toBeVisible();
+    await step('The Housing allowance, which structures use, cannot be deleted', async () => {
+      const housing = await searchRow(page, SEARCH_CODE, 'HOUSING');
+      await openDetails(page, housing);
+      await expect(dialog(page)).toContainText('Used in salary structures');
+      await expect(dialog(page).getByRole('button', { name: 'Delete', exact: true })).toHaveCount(
+        0,
+      );
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
     });
   },
 );
@@ -301,16 +386,27 @@ test(
       'deleted.',
   ),
   async ({ page }) => {
+    const create = () => dialog(page).getByRole('button', { name: 'Create structure' }).click();
+
     await step('Payroll tries a structure with only the income tax: refused', async () => {
       await page.goto('/payroll/salary-structures');
-      await openDialog(page, 'Add salary structure');
+      await loaded(page);
+      // The form gets the components when it opens; opened too early, it has none: reopen it.
+      await expect(async () => {
+        if (await dialog(page).isVisible()) {
+          await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+          await expect(dialog(page)).toHaveCount(0);
+        }
+        await page.getByRole('button', { name: 'Add structure' }).click();
+        await expect(dialog(page).getByRole('checkbox', { name: TAX })).toBeVisible({
+          timeout: 3_000,
+        });
+      }).toPass({ timeout: 30_000 });
+      await dialogFocused(page);
       await dialog(page).getByLabel('Code').fill(STRUCTURE.code);
       await dialog(page).getByLabel('Structure name').fill(STRUCTURE.name);
-      await openSelect(dialog(page).getByRole('combobox', { name: 'Components' }));
-      await page.getByRole('option', { name: TAX }).click();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('listbox')).toHaveCount(0);
-      await dialog(page).getByRole('button', { name: 'Create salary structure' }).click();
+      await dialog(page).getByRole('checkbox', { name: TAX }).check();
+      await create();
       await expect(
         dialog(page)
           .getByText(/at least one earning/i)
@@ -319,27 +415,28 @@ test(
     });
 
     await step(`Payroll adds "${COMPONENT.name}" and saves the structure`, async () => {
-      await openSelect(dialog(page).getByRole('combobox', { name: 'Components' }));
-      await page.getByRole('option', { name: `${COMPONENT.name} · Earning · Fixed 25000` }).click();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('listbox')).toHaveCount(0);
-      await dialog(page).getByRole('button', { name: 'Create salary structure' }).click();
+      await dialog(page)
+        .getByRole('checkbox', { name: new RegExp(COMPONENT.name) })
+        .check();
+      await create();
       await expect(
         page.getByText(`Salary structure "${STRUCTURE.name}" created successfully.`),
       ).toBeVisible();
-      const row = await searchRow(page, /Search by code or name/, STRUCTURE.code);
-      await expect(row).toContainText(COMPONENT.name);
-      await expect(row).toContainText('Sample income tax');
+      await page.getByRole('searchbox', { name: SEARCH_CODE }).fill(STRUCTURE.code);
+      await expect(page.getByRole('article')).toHaveCount(1, { timeout: 15_000 });
+      await expect(card(page, STRUCTURE.name)).toContainText(COMPONENT.name);
+      await expect(card(page, STRUCTURE.name)).toContainText('Sample income tax');
     });
 
     await step('The allowance used by the structure can no longer be deleted', async () => {
       await page.goto('/payroll/salary-components');
-      const row = await searchRow(page, /Search by code or name/, COMPONENT.code);
-      await rowMenu(row, 'Delete');
-      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-      await expect(
-        page.getByText(/cannot be deleted because it is used by 1 salary structure/),
-      ).toBeVisible();
+      await openDetails(page, await searchRow(page, SEARCH_CODE, COMPONENT.code));
+      await expect(dialog(page)).toContainText(STRUCTURE.name);
+      await expect(dialog(page).getByRole('button', { name: 'Delete', exact: true })).toHaveCount(
+        0,
+      );
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
     });
   },
 );
@@ -360,85 +457,111 @@ test(
     const effective = futureWeekdays(1)[0];
     const remarks = `${RUN_ID} planned raise`;
 
+    /**
+     * Opens "Assign salary" and chooses Hnin Ei Phyu. The form gets the list of people when it
+     * opens; if it opened before the page had them from the API, it is opened again.
+     */
+    const start = async () => {
+      const option = page.getByRole('option', { name: `${PERSON} · ${EMPLOYEE_CODE}` });
+      await loaded(page);
+      await expect(async () => {
+        if (await page.getByRole('listbox').isVisible()) await page.keyboard.press('Escape');
+        if (await dialog(page).isVisible()) {
+          await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+          await expect(dialog(page)).toHaveCount(0);
+        }
+        await page.getByRole('button', { name: 'Assign salary', exact: true }).click();
+        await expect(dialog(page)).toBeVisible({ timeout: 3_000 });
+        await dialogFocused(page);
+        await openSelect(dialog(page).getByRole('combobox', { name: 'Employee' }));
+        await expect(option).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 30_000 });
+      await option.click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await dialog(page)
+        .getByRole('radio', { name: new RegExp(STRUCTURE.name) })
+        .check();
+    };
     const fill = async (basic: string, from: string) => {
-      await dialog(page).getByLabel('Monthly basic salary (sample)').fill(basic);
+      await dialog(page).getByLabel('Monthly basic salary').fill(basic);
       await dialog(page).getByLabel('Effective from').fill(from);
-      await dialog(page).getByRole('button', { name: 'Create salary assignment' }).click();
+      await dialog(page).getByRole('button', { name: 'Save salary' }).click();
     };
 
     await step('HR starts a salary assignment for Hnin Ei Phyu on the new structure', async () => {
       await page.goto('/payroll/employee-salaries');
-      await openDialog(page, 'Add salary assignment');
-      await chooseInDialog(page, 'Employee', EMPLOYEE);
-      await chooseInDialog(page, 'Salary structure', STRUCTURE.name);
-      await dialog(page).getByLabel('Remarks').fill(remarks);
+      await start();
+      await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(remarks);
     });
 
     await step('A basic salary of 5,000,000, above her G6 band, is refused', async () => {
       await fill('5000000', effective);
-      await expect(
-        dialog(page)
-          .getByText(/Basic salary must be within the G6 band/)
-          .first(),
-      ).toBeVisible();
+      // The form warns at once; the server's refusal (in the banner) is the one to wait for.
+      await expect(dialog(page).getByText('Above the G6 band').first()).toBeVisible();
+      await expect(dialog(page).locator('.banner')).toContainText(
+        'Basic salary must be within the G6 band',
+        { timeout: 15_000 },
+      );
     });
 
     await step('A salary starting before she joined (2017-01-01) is refused', async () => {
       await fill('3000000', '2017-01-01');
-      await expect(
-        dialog(page).getByText('The salary cannot start before the joining date.').first(),
-      ).toBeVisible();
+      // The form warns at once ("on or after" the joining date); the server refuses the save.
+      await expect(dialog(page).getByText('Must be on or after 2017-02-20.').first()).toBeVisible();
+      await expect(dialog(page).locator('.banner')).toContainText(
+        'The salary cannot start before the joining date.',
+        { timeout: 15_000 },
+      );
     });
 
     await step(`HR saves 3,000,000 from ${effective}; it is listed as Scheduled`, async () => {
       await fill('3000000', effective);
-      await expect(page.getByText(/Salary assignment ".*" created successfully\./)).toBeVisible();
-      const row = await searchRow(page, /Search by remarks/, RUN_ID);
-      await expect(row).toContainText(EMPLOYEE);
+      await expect(page.getByText(`Salary of ${PERSON} scheduled from`)).toBeVisible();
+      await page
+        .getByRole('group', { name: 'Rows' })
+        .getByRole('button', { name: /^All history/ })
+        .click();
+      const row = await searchRow(page, SEARCH_SALARY, RUN_ID);
+      await expect(row).toContainText(PERSON);
+      await expect(row).toContainText(EMPLOYEE_CODE);
       await expect(row).toContainText(STRUCTURE.name);
       await expect(row).toContainText('Scheduled');
     });
 
     await step('A second salary for her starting on the same date is refused', async () => {
-      await openDialog(page, 'Add salary assignment');
-      await chooseInDialog(page, 'Employee', EMPLOYEE);
-      await chooseInDialog(page, 'Salary structure', STRUCTURE.name);
+      await start();
       await fill('3100000', effective);
       await expect(
         dialog(page).getByText('This employee already has a salary starting on that date.').first(),
       ).toBeVisible();
       await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
     });
 
     await step('The structure used by the planned salary cannot be deleted', async () => {
-      await page.goto('/payroll/salary-structures');
-      const row = await searchRow(page, /Search by code or name/, STRUCTURE.code);
-      await rowMenu(row, 'Delete');
+      await openStructure(page);
+      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
       await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-      await expect(page.getByText(/cannot be deleted because it is used by 1 /)).toBeVisible();
+      await expect(
+        page.getByText(/cannot be deleted because it is used by 1 /).first(),
+      ).toBeVisible();
     });
 
     await step(
       'Clean-up: HR removes the planned salary, the structure and the allowance',
       async () => {
         await page.goto('/payroll/employee-salaries');
-        await deleteRow(
-          page,
-          await searchRow(page, /Search by remarks/, RUN_ID),
-          /Salary assignment ".*" deleted\./,
-        );
-        await page.goto('/payroll/salary-structures');
-        await deleteRow(
-          page,
-          await searchRow(page, /Search by code or name/, STRUCTURE.code),
-          `Salary structure "${STRUCTURE.name}" deleted.`,
-        );
+        await page
+          .getByRole('group', { name: 'Rows' })
+          .getByRole('button', { name: /^All history/ })
+          .click();
+        await openDetails(page, await searchRow(page, SEARCH_SALARY, RUN_ID));
+        await deleteFromDetails(page, 'Delete this row', /Salary row ".*" deleted\./);
+        await openStructure(page);
+        await deleteFromDetails(page, 'Delete', `Salary structure "${STRUCTURE.name}" deleted.`);
         await page.goto('/payroll/salary-components');
-        await deleteRow(
-          page,
-          await searchRow(page, /Search by code or name/, COMPONENT.code),
-          `Salary component "${COMPONENT.name}" deleted.`,
-        );
+        await openDetails(page, await searchRow(page, SEARCH_CODE, COMPONENT.code));
+        await deleteFromDetails(page, 'Delete', `Salary component "${COMPONENT.name}" deleted.`);
       },
     );
   },
@@ -448,9 +571,9 @@ test(
 test(
   'PAY-RS-04: a payroll period cannot be in the future, repeat a month or be paid before it starts',
   flow(
-    'Payroll is run once per month for a month that has started. The system refuses a period ' +
-      'for next month, a second period for a month that already has one, and a pay date before ' +
-      'the period starts. Nothing is saved.',
+    'Payroll is run once per month for a month that has started. The new-period form does not ' +
+      'offer next month or a month that already has a period, and the system refuses a pay ' +
+      'date before the period starts. Nothing is saved.',
   ),
   async ({ page }) => {
     const writes: string[] = [];
@@ -466,54 +589,43 @@ test(
 
     await step('Payroll opens Payroll processing and starts a new period', async () => {
       await page.goto('/payroll/processing');
-      await openDialog(page, 'Add payroll period');
+      await openDialog(page, 'New payroll period');
+      await expect(dialog(page).locator('.year strong')).toHaveText(String(now.getFullYear()));
     });
 
     if (next.getFullYear() === now.getFullYear()) {
-      await step(`A period for next month (${monthName(next)}) is refused`, async () => {
-        await chooseInDialog(page, 'Year', String(now.getFullYear()));
-        await chooseInDialog(page, 'Month', monthName(next));
-        await dialog(page).getByRole('button', { name: 'Create payroll period' }).click();
-        await expect(
-          dialog(page)
-            .getByText(/current or an earlier month|cannot be in the future/)
-            .first(),
-        ).toBeVisible();
+      await step(`A period for next month (${monthName(next)}) is not offered`, async () => {
+        await expect(monthTile(page, monthName(next), now.getFullYear())).toBeDisabled();
+        await expect(dialog(page).getByRole('button', { name: 'Next year' })).toBeDisabled();
       });
     }
 
     await step(
-      `A second period for ${monthName(now)} ${now.getFullYear()} is refused`,
+      `A second period for ${monthName(now)} ${now.getFullYear()} is not offered`,
       async () => {
-        await chooseInDialog(page, 'Year', String(now.getFullYear()));
-        await chooseInDialog(page, 'Month', monthName(now));
-        await dialog(page).getByRole('button', { name: 'Create payroll period' }).click();
-        await expect(
-          dialog(page)
-            .getByText(/already exists/)
-            .first(),
-        ).toBeVisible();
+        await expect(monthTile(page, monthName(now), now.getFullYear())).toBeDisabled();
       },
     );
 
     await step('A March 2025 period paid on 15 February 2025 is refused', async () => {
-      await chooseInDialog(page, 'Year', '2025');
-      await chooseInDialog(page, 'Month', 'March');
+      await choosePeriodMonth(page, 2025, 'March');
       await dialog(page).getByLabel('Pay date').fill('2025-02-15');
-      await dialog(page).getByRole('button', { name: 'Create payroll period' }).click();
+      await dialog(page).getByLabel('Pay date').dispatchEvent('change');
+      await dialog(page).getByRole('button', { name: 'Create period' }).click();
       await expect(
         dialog(page)
           .getByText(/before the period starts|on or after the period start/)
           .first(),
       ).toBeVisible();
       await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
     });
 
     await step('No period was saved', async () => {
       expect(writes.every((status) => status.startsWith('4'))).toBe(true);
       await page.getByRole('searchbox', { name: SEARCH_PERIOD }).fill('March 2025');
       await loaded(page);
-      await expect(rows(page).filter({ hasText: 'March 2025' })).toHaveCount(0);
+      await expect(periodRows(page).filter({ hasText: 'March 2025' })).toHaveCount(0);
     });
   },
 );
@@ -534,8 +646,16 @@ test(
   ),
   async ({ page }) => {
     test.slow();
+    let runId = '';
     let payslipUrl = '';
     let ownPayslipId = '';
+
+    /** Processes the period on its review page; returns the message shown. */
+    const processRun = async () => {
+      await page.getByRole('button', { name: 'Process payroll' }).first().click();
+      await expect(dialog(page)).toContainText(`Process ${LATER.name} payroll?`);
+      await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+    };
 
     await step(`Payroll creates the periods ${EARLIER.name} and ${LATER.name}`, async () => {
       await page.goto('/payroll/processing');
@@ -554,107 +674,114 @@ test(
     });
 
     await step(`Processing ${LATER.name} is refused while ${EARLIER.name} is open`, async () => {
-      const row = await searchRow(page, SEARCH_PERIOD, LATER.name);
-      await expectMenu(row, ['Process payroll', 'Edit', 'Delete'], ['Approve', 'Return to draft']);
-      await rowMenu(row, 'Process payroll');
-      await expect(dialog(page)).toContainText(`everyone employed in ${LATER.name}`);
-      await dialog(page).getByRole('button', { name: 'Process', exact: true }).click();
+      const row = await searchRow(page, SEARCH_PERIOD, LATER.name, periodRows);
+      await expect(row.getByRole('button', { name: `Process ${LATER.name}` })).toBeVisible();
+      await expect(row.getByRole('button', { name: `Delete ${LATER.name}` })).toBeVisible();
+      await expect(row.getByRole('button', { name: /^Review|^View/ })).toHaveCount(0);
+      await openRun(page, LATER.name, 'Process');
+      runId = /\/payroll\/processing\/(\d+)$/.exec(page.url())![1];
+      await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible();
+      await processRun();
       await expect(
-        page.getByText(`Finish ${EARLIER.name} (Draft) before processing ${LATER.name}.`),
+        page.getByText(`Finish ${EARLIER.name} (Draft) before processing ${LATER.name}.`).first(),
       ).toBeVisible();
-      await expect(row).toContainText('Draft');
+      await expect(runStatus(page)).toContainText('Draft');
     });
 
     await step(`Payroll deletes the unneeded draft ${EARLIER.name}`, async () => {
-      await deleteRow(
-        page,
-        await searchRow(page, SEARCH_PERIOD, EARLIER.name),
-        `Payroll period "${EARLIER.name}" deleted.`,
-      );
-      createdPeriods.delete(EARLIER.name);
+      await deletePeriod(page, EARLIER.name);
+      await page.getByRole('searchbox', { name: SEARCH_PERIOD }).fill(EARLIER.name);
+      await expect(periodRows(page).filter({ hasText: EARLIER.name })).toHaveCount(0);
     });
 
     await step(`Payroll processes ${LATER.name}; it waits for approval`, async () => {
-      const row = await searchRow(page, SEARCH_PERIOD, LATER.name);
-      await rowMenu(row, 'Process payroll');
-      await dialog(page).getByRole('button', { name: 'Process', exact: true }).click();
+      await openRun(page, LATER.name, 'Process');
+      await processRun();
       await expect(
-        page.getByText(
-          `${LATER.name} processed. Review the payslips and any warnings, then approve.`,
-        ),
+        page.getByText(`${LATER.name} processed. Review the payslips, then approve.`),
       ).toBeVisible({ timeout: 30_000 });
-      await expect(row).toContainText('Pending Approval');
-      await expectMenu(
-        row,
-        ['Review', 'Approve', 'Return to draft'],
-        ['Process payroll', 'Edit', 'Delete', 'Mark as paid (sample)'],
-      );
+      await expect(runStatus(page)).toContainText(/Pending approval/i);
+      await expect(page.getByRole('button', { name: 'Approve payroll' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Return to draft' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Process payroll' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Mark as paid' })).toHaveCount(0);
+      const row = await periodRow(page, LATER.name);
+      await expect(row).toContainText(/Pending approval/i);
+      await expect(row.getByRole('button', { name: `Review ${LATER.name}` })).toBeVisible();
+      await expect(row.getByRole('button', { name: /^Process|^Delete/ })).toHaveCount(0);
     });
 
     await step('The same person tries to approve the run and is refused', async () => {
-      const row = await searchRow(page, SEARCH_PERIOD, LATER.name);
-      await rowMenu(row, 'Approve');
-      await expect(dialog(page)).toContainText(`Approve ${LATER.name}`);
-      await dialog(page).getByRole('button', { name: 'Approve' }).click();
+      await openRun(page, LATER.name, 'Review');
+      await page.getByRole('button', { name: 'Approve payroll' }).click();
+      await expect(dialog(page)).toContainText(`Approve ${LATER.name} payroll?`);
+      await dialog(page).getByRole('button', { name: 'Approve payroll' }).click();
       await expect(
-        page.getByText(
-          'You processed this payroll period, so you cannot approve it. Another approver must do it.',
-        ),
+        page
+          .getByText(
+            'You processed this payroll period, so you cannot approve it. Another approver must do it.',
+          )
+          .first(),
       ).toBeVisible();
-      await expect(row).toContainText('Pending Approval');
+      await expect(runStatus(page)).toContainText(/Pending approval/i);
     });
 
     await step('The review shows the totals: gross − deductions = net', async () => {
-      const row = await searchRow(page, SEARCH_PERIOD, LATER.name);
-      await rowMenu(row, 'Review');
-      await expect(page).toHaveURL(/\/payroll\/processing\/\d+$/);
-      await expect(
-        page.getByRole('heading', { level: 1, name: `Payroll review · ${LATER.name}` }),
-      ).toBeVisible();
       const totals = page.getByRole('region', { name: 'Payroll totals (sample)' });
       await expect(totals).toBeVisible({ timeout: 15_000 });
       const stat = async (label: string) =>
         amount(
           await totals
-            .locator('app-stat-card')
-            .filter({ hasText: label })
-            .locator('.stat__value')
+            .locator('.total')
+            .filter({ has: page.locator('.total__label', { hasText: new RegExp(`^${label}$`) }) })
+            .locator('.total__value')
             .innerText(),
         );
-      expect(await stat('Employees paid')).toBeGreaterThan(0);
-      const gross = await stat('Gross salary');
+      expect(await stat('Payslips')).toBeGreaterThan(0);
+      const gross = await stat('Gross pay');
       const deductions = await stat('Deductions');
-      const net = await stat('Net salary');
-      expect(Math.abs(gross - deductions - net), 'net = gross − deductions').toBeLessThan(1);
+      const net = await stat('Net pay');
+      // The review shows each total rounded to whole kyat, so a sum of two rounded figures may
+      // differ from the rounded total by 1.
+      expect(Math.abs(gross - deductions - net), 'net = gross − deductions').toBeLessThanOrEqual(1);
       expect(
-        Math.abs((await stat('Basic salary')) + (await stat('Allowances & overtime')) - gross),
-      ).toBeLessThan(1);
+        Math.abs((await stat('Basic salary')) + (await stat('Allowances & OT')) - gross),
+        'gross = basic + allowances',
+      ).toBeLessThanOrEqual(1);
     });
 
-    await step("Su Myat Noe's own payslip in this run is noted for later", async () => {
-      await page.getByRole('searchbox', { name: /Search by employee name or code/ }).fill('EMP002');
+    /** Opens a payslip of this run from the Payslips screen. */
+    const openPayslip = async (code: string) => {
+      await page.goto(`/payroll/payslips?run=${runId}`);
+      await loaded(page);
+      await expect(page.getByRole('radio', { checked: true })).toContainText('Feb 2025');
+      await page.getByRole('searchbox', { name: 'Employee name or code' }).fill(code);
       await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
+      await expect(rows(page).first()).toContainText(code);
       await rows(page).first().click();
       await expect(page).toHaveURL(/\/payroll\/payslips\/\d+$/);
+    };
+
+    await step("Su Myat Noe's own payslip in this run is noted for later", async () => {
+      await openPayslip('EMP002');
       ownPayslipId = /(\d+)$/.exec(page.url())![1];
-      await page.goBack();
     });
 
     await step("Hnin Ei Phyu's payslip adds up and masks the bank account", async () => {
-      await page
-        .getByRole('searchbox', { name: /Search by employee name or code/ })
-        .fill(EMPLOYEE_CODE);
-      await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
-      await rows(page).first().click();
-      await expect(page).toHaveURL(/\/payroll\/payslips\/\d+$/);
+      await openPayslip(EMPLOYEE_CODE);
       payslipUrl = new URL(page.url()).pathname;
-      const sheet = page.getByRole('article', { name: `Payslip, Hnin Ei Phyu, ${LATER.name}` });
+      const sheet = page.getByRole('article', { name: `Payslip, ${PERSON}, ${LATER.name}` });
       await expect(sheet).toBeVisible({ timeout: 15_000 });
-      await expect(sheet).toContainText('SAMPLE PAYSLIP');
-      await expect(sheet.getByRole('heading', { level: 1 })).toHaveText(`Payslip · ${LATER.name}`);
+      await expect(sheet.locator('.title__period')).toHaveText(LATER.name);
       await expect(sheet).toContainText(EMPLOYEE_CODE);
-      await expect(sheet).toContainText('28 of 28 calendar days');
-      const bank = sheet.locator('dt', { hasText: 'Bank' }).locator('xpath=following-sibling::dd');
+      await expect(sheet).toContainText('generated for demonstration only');
+      const daysPaid = sheet
+        .locator('dt', { hasText: 'Days paid' })
+        .locator('xpath=following-sibling::dd');
+      await expect(daysPaid).toHaveText('28 / 28');
+      const bank = sheet
+        .locator('dt', { hasText: 'Bank account' })
+        .locator('xpath=following-sibling::dd');
       await expect(bank, 'only the last four digits are shown').toHaveText(/[•*]{4,}\s?\d{4}$/);
       const earnings = await lines(sheet.getByRole('table', { name: 'Earnings' }));
       const deductions = await lines(sheet.getByRole('table', { name: 'Deductions' }));
@@ -665,7 +792,7 @@ test(
         Math.abs(deductions.items - deductions.total),
         'total deductions = sum of deductions',
       ).toBeLessThan(0.02);
-      const net = amount(await sheet.getByRole('region', { name: 'Net salary' }).innerText());
+      const net = amount(await sheet.locator('.net__amount').innerText());
       expect(
         Math.abs(earnings.total - deductions.total - net),
         'net = gross − deductions',
@@ -674,46 +801,42 @@ test(
 
     await step('Payroll history lists the processed period', async () => {
       await page.goto('/payroll/history');
-      await listLoaded(page);
-      await expect(rows(page).filter({ hasText: LATER.name })).toHaveCount(1);
+      await loaded(page);
+      await expect(periodRows(page).filter({ hasText: LATER.name })).toHaveCount(1, {
+        timeout: 15_000,
+      });
     });
 
     await step('My Payslips does not show the unapproved payslip to Su Myat Noe', async () => {
       await page.goto('/my/payslips');
       await listLoaded(page);
-      await expect(rows(page).filter({ hasText: LATER.name })).toHaveCount(0);
+      await expect(periodRows(page).filter({ hasText: LATER.name })).toHaveCount(0);
       await page.goto(`/my/payslips/${ownPayslipId}`);
       await expect(page.getByText('Payslip not found')).toBeVisible({ timeout: 15_000 });
     });
 
     await step(`Payroll returns ${LATER.name} to draft with a reason`, async () => {
-      await page.goto('/payroll/processing');
-      const row = await searchRow(page, SEARCH_PERIOD, LATER.name);
-      await rowMenu(row, 'Return to draft');
+      await openRun(page, LATER.name, 'Review');
+      await page.getByRole('button', { name: 'Return to draft' }).click();
       await dialogFocused(page);
       await expect(alertDialog(page)).toContainText('will be removed');
       await alertDialog(page).getByLabel('Reason (optional)').fill(`${RUN_ID} recheck overtime`);
       await alertDialog(page).getByRole('button', { name: 'Return to draft' }).click();
       await expect(page.getByText(`${LATER.name} returned to draft.`)).toBeVisible();
-      await expect(row).toContainText('Draft');
+      await expect(runStatus(page)).toContainText('Draft');
     });
 
     await step('Its payslips are gone and it has left the payroll history', async () => {
       await page.goto(payslipUrl);
       await expect(page.getByText('Payslip not found')).toBeVisible({ timeout: 15_000 });
       await page.goto('/payroll/history');
-      await listLoaded(page);
-      await expect(rows(page).filter({ hasText: LATER.name })).toHaveCount(0);
+      await loaded(page);
+      await expect(periodRows(page).first()).toBeVisible({ timeout: 15_000 });
+      await expect(periodRows(page).filter({ hasText: LATER.name })).toHaveCount(0);
     });
 
     await step(`Clean-up: Payroll deletes the draft ${LATER.name}`, async () => {
-      await page.goto('/payroll/processing');
-      await deleteRow(
-        page,
-        await searchRow(page, SEARCH_PERIOD, LATER.name),
-        `Payroll period "${LATER.name}" deleted.`,
-      );
-      createdPeriods.delete(LATER.name);
+      await deletePeriod(page, LATER.name);
     });
   },
 );
@@ -723,30 +846,31 @@ test(
   'PAY-RS-06: a paid period is final; My Payslips shows only released payslips',
   flow(
     'Once a period is paid it is final: it cannot be edited, reprocessed, returned to draft or ' +
-      'deleted, only reviewed. Each employee sees their own payslips of approved and paid ' +
+      'deleted, only viewed. Each employee sees their own payslips of approved and paid ' +
       'periods in My Payslips, newest first, with the bank account masked and a print button. ' +
       'Nothing is changed.',
   ),
   async ({ page }) => {
     let paid = '';
-    await step('Payroll opens a paid period: only Review is offered', async () => {
+    await step('Payroll opens a paid period: only View is offered', async () => {
       await page.goto('/payroll/processing');
       await listLoaded(page);
-      const row = rows(page).filter({ hasText: 'Paid' }).first();
+      const row = periodRows(page).filter({ hasText: 'Paid' }).first();
       await expect(row).toBeVisible();
-      paid = (await row.locator('td').first().innerText()).trim();
-      await expectMenu(
-        row,
-        ['Review'],
-        [
-          'Edit',
-          'Delete',
-          'Process payroll',
-          'Approve',
-          'Mark as paid (sample)',
-          'Return to draft',
-        ],
-      );
+      paid = (await row.locator('a.period').innerText()).trim();
+      await expect(row.getByRole('button')).toHaveCount(1);
+      await expect(row.getByRole('button', { name: `View ${paid}` })).toBeVisible();
+      await row.getByRole('button', { name: `View ${paid}` }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(`${paid} payroll`);
+      for (const action of [
+        'Process payroll',
+        'Approve payroll',
+        'Return to draft',
+        'Reopen',
+        'Mark as paid',
+      ]) {
+        await expect(page.getByRole('button', { name: action })).toHaveCount(0);
+      }
     });
 
     await step(
@@ -766,7 +890,9 @@ test(
       const sheet = page.getByRole('article', { name: /^Payslip, Su Myat Noe, / });
       await expect(sheet).toBeVisible({ timeout: 15_000 });
       await expect(sheet).toContainText('EMP002');
-      const bank = sheet.locator('dt', { hasText: 'Bank' }).locator('xpath=following-sibling::dd');
+      const bank = sheet
+        .locator('dt', { hasText: 'Bank account' })
+        .locator('xpath=following-sibling::dd');
       await expect(bank).toHaveText(/[•*]{4,}\s?\d{4}$/);
       await expect(page.getByRole('button', { name: /Print payslip/ })).toBeVisible();
     });

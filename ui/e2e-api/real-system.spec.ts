@@ -107,7 +107,7 @@ test.describe('employee screens', () => {
       if (r.url().includes('/api/') && r.method() !== 'GET') saves.push(`${r.method()} ${r.url()}`);
     });
     await page.getByRole('button', { name: 'Create employee' }).click();
-    await expect(page.getByText(/Please correct \d+ fields? before saving/)).toBeVisible();
+    await expect(page.getByText(/\d+ fields? needs? your attention/)).toBeVisible();
     await expect(page.getByText('First name is required.')).toBeVisible();
     await snap(page, testInfo, 'validation messages');
     expect(saves, 'nothing is sent to the API').toEqual([]);

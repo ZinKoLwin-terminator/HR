@@ -301,7 +301,7 @@ Edit မှာ permission မရှိတဲ့ field ကို ဖျောက�
 
 **Documents (ဖောင်ထဲ):** Document type (*)၊ Title (optional, ≤ 80၊ အလွတ်ဆို type နာမည်)၊ File (*, PDF/Word/PNG/JPG ≤ 5 MB)။ Employee save ပြီးမှ document တွေကို ယနေ့ရက်နဲ့ ထည့်ပါတယ်။
 
-- Save မအောင်ရင် `"Please correct N fields before saving."` ပြပြီး ပထမ အမှားဆီ scroll လုပ်ပါတယ်။
+- Save မအောင်ရင် banner မှာ `"N fields need your attention"`၊ အောက်ခြေ action bar မှာ `"N fields to fix before saving"` ပြပြီး ပထမ အမှားဆီ scroll လုပ်ပါတယ်။ ဘယ်ဘက် section စာရင်းမှာ အမှားရှိတဲ့ section တွေကို အနီရောင်နဲ့ ပြပါတယ်။
 - Create အောင်ရင် history မှာ `Joined as <position>` ရေးပါတယ်။ ကျန် history type: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 3။
 
 ### Exit နဲ့ Reinstate (Employee form ရဲ့ Status ကနေ)
@@ -367,11 +367,10 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 |---|---|---|---|
 | Shift code 🔒 | ကုဒ် | * | UI ≤ 10 (API ≤ 20)။ `GEN` |
 | Shift name | အမည် | * | ≤ 60 |
-| Start time / End time | စ/ဆုံး အချိန် | * / * | Day shift ဆို End > Start: UI `"End time must be after the start time, or mark the shift as a night shift."`၊ server `"Must be after the start time (or mark the shift as a night shift)."` |
+| Start time / End time | စ/ဆုံး အချိန် | * / * | End ≠ Start: UI `"End time must be different from the start time."`။ End < Start ဆို **overnight shift** လို့ အလိုလို ယူ ("Overnight · ends next day")။ API ကို flag မပါဘဲ End ≤ Start ပို့ရင် server `"Must be after the start time (or mark the shift as a night shift)."` |
 | Unpaid break (minutes) | လစာမပေးတဲ့ အနားယူချိန် | * | UI 0–240 (API 0–1440)။ default 60 |
 | Late grace period (minutes) | နောက်ကျခွင့် | * | UI 0–120 (API 0–1440)။ Start + grace ကျော်မှ Late၊ Late မိနစ်ကို **shift start ကနေ** ရေတွက် |
 | Working days | အလုပ်လုပ်ရက်များ | * | အနည်းဆုံး ၁ ရက်: `"Choose at least one day."` |
-| Night shift (ends the next day) | ညဆိုင်း | | toggle |
 | Calendar colour | schedule grid အရောင် | | `#rrggbb` (`"Use a colour like #3f6fd8."`) |
 | Status | | * | Inactive shift ကို dropdown ကဖျောက်ရုံ (server က status မစစ်) |
 
@@ -577,7 +576,7 @@ Permission: create `payroll:Create`၊ edit/delete `payroll:Edit`၊ approve `pa
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
 | Year | နှစ် | * | UI က ယခုနှစ် ဒါမှမဟုတ် ယခင်နှစ်ပဲ ပြ (API က 1900–9999 ဘာမဆို) |
-| Month | လ | * | **လတစ်လ period တစ်ခုပဲ**: `"A payroll period for November 2026 already exists."`။ **အနာဂတ်လ မရ**: `"A payroll period cannot be in the future."` (field: `"Choose the current or an earlier month."`) |
+| Month | လ | * | **လတစ်လ period တစ်ခုပဲ**: `"A payroll period for November 2026 already exists."`။ **အနာဂတ်လ မရ**: `"A payroll period cannot be in the future."` (field: `"Choose the current or an earlier month."`)။ Dialog မှာ လ ၁၂ ကွက် ပြပြီး period ရှိပြီးသားလ နဲ့ အနာဂတ်လကို နှိပ်လို့မရအောင် ပိတ်ထားပါတယ်။ ဖွင့်လို့ရတဲ့ နောက်ဆုံးလကို ကြိုရွေးထားပါတယ် |
 | Pay date | လစာပေးမယ့်ရက် | | မဖြည့်ရင် လကုန်ရက်။ Period စတဲ့ရက်ထက် စောမရ: `"The pay date cannot be before the period starts."` |
 | Employees paid / Total gross (sample) / Total net (sample) / Processed by / Approved by / Approved on / Paid on | ကြည့်ရုံ | | Process လုပ်မှ ပေါ် |
 

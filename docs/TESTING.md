@@ -60,9 +60,58 @@ neutralising and sensitive-column handling (`excel-engine.spec.ts`, `excel-coerc
 - Google Fonts requests are aborted by `ui/e2e/fixtures.ts`, so icon fonts do not render in screenshots
   (icon names appear as text). This does not affect the app with network access.
 
+## Real-system E2E tests (UI → API → local database)
+
+The tests above run on mock data. A second Playwright suite in `ui/e2e-api/` drives the **real
+system**: the UI in API mode, the .NET API and a local SQL Server database. Its config is
+`ui/playwright.api.config.ts`. It starts no server, is not part of CI, and refuses any URL other than
+`localhost` / `127.0.0.1`.
+
+| Project             | Files                                  | Changes data | Runs when                           |
+| ------------------- | -------------------------------------- | ------------ | ----------------------------------- |
+| `setup`             | `auth.setup.ts`                        | No           | Before both projects                |
+| `real-system`       | `real-system.spec.ts`                  | No           | Always                              |
+| `real-system-write` | `*.flow.spec.ts` (one file per module) | **Yes**      | Only with `HRMS_E2E_ALLOW_WRITES=1` |
+
+- `real-system` opens every route of the sidebar (`core/constants/navigation.ts`), the employee
+  profile tabs and the empty add-employee form, and fails on any API response ≥ 400 or browser error.
+- The flow specs walk business flows end to end (hire, leave approval, payroll run, grievance case …),
+  including the rules that must refuse bad input. Each test marks its records with `RUN_ID` and cleans
+  up after itself where the app allows it. Known app bugs are marked `test.fail(...)` with an
+  `APP BUG` comment; remove the marker once the bug is fixed.
+
+**Before a run**
+
+1. The database is published from `HR DBPJ/` and seeded ([LOCAL-DEV-SETUP.md](LOCAL-DEV-SETUP.md)),
+   and the API's `ConnectionStrings:Hrms` points at **that** database. A database with an older schema
+   makes every sign-in fail with HTTP 500 (for example `Invalid column name 'ExternalSubject'` in the
+   API log) while `/health/ready` still reports Healthy.
+2. API on port 5045, UI with `ng serve --configuration api --port 4201`.
+3. For `real-system-write`: back up the `HR` database yourself first. The project hook blocks database
+   clients for Claude Code.
+
+**Running** (from `ui/`): see [REAL-SYSTEM-TEST-PROMPTS.md](REAL-SYSTEM-TEST-PROMPTS.md) for the
+commands and ready-made Claude Code prompts. The first run signs in by hand in the headed browser (or
+with `HRMS_E2E_EMAIL` / `HRMS_E2E_PASSWORD`); the session is kept in `ui/playwright/.auth/`
+(git-ignored) and reused while the API accepts it. `HRMS_E2E_SLOWMO=300` slows a headed run down to
+watch it. Results: `ui/test-results/api/` (screenshots, video, trace, `error-context.md` per failed
+test) and the HTML report in `ui/playwright-report/api/`.
+
+**Gotchas learned**
+
+- The tests in one flow file run in order: when the first one fails, the rest are reported as "did
+  not run". Fix the first failure and run the file again.
+- Selectors follow the screens. When a screen is redesigned, update `ui/e2e-api/` together with
+  `ui/e2e/`: the mock suite runs in CI, the real-system suite does not, so it falls behind silently.
+  The updated mock specs are the best reference for the new markup.
+- Slow-motion runs need more time than the 90 s test timeout; long flows call `test.slow()`.
+- Google Fonts are aborted here too, so screenshots show icon names as text.
+
 ## Known gaps
 
 Be aware of these before relying on the test suite as proof of quality:
+
+- The real-system suite (`ui/e2e-api/`) is not run in CI; run it by hand before a release.
 
 - Excel files are tested up to 5,000 rows only; there is no concurrency or memory testing of large imports.
 - No component-level unit tests for Payroll, Recruitment and Settings screens (they have data-service

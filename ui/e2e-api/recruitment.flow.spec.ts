@@ -251,6 +251,8 @@ test(
       '(the candidate declines), which opens the vacancy again, and the recruiter closes it.',
   ),
   async ({ page }) => {
+    // A long flow with its own clean-up: under slow-mo it needs more than the 90 s default.
+    test.slow();
     const opening = await createOpening(page, `RS Test Analyst ${RUN_ID}`); // REC-01
     await publish(page, opening); // REC-05
 
@@ -352,6 +354,8 @@ test(
       'is cancelled by itself, so the interviewer does not keep a slot for nobody.',
   ),
   async ({ page }) => {
+    // A long flow with its own clean-up: under slow-mo it needs more than the 90 s default.
+    test.slow();
     const opening = await createOpening(page, `RS Test Coordinator ${RUN_ID}`);
     await publish(page, opening);
     const candidate = await createCandidate(page, 'Kyaw');
@@ -410,6 +414,8 @@ test(
       'vacancy can be deleted too, leaving nothing behind.',
   ),
   async ({ page }) => {
+    // A long flow with its own clean-up: under slow-mo it needs more than the 90 s default.
+    test.slow();
     const opening = await createOpening(page, `RS Test Assistant ${RUN_ID}`);
 
     await step('A closing date before the posting date is refused', async () => {

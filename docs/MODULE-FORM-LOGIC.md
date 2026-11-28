@@ -321,8 +321,9 @@ Transaction တစ်ခုတည်းမှာ:
 - **Permission:** `attendance:Edit` (create အတွက်လည်း Edit ပဲ)
 - **Field နဲ့ rule:**
   - Code (မထပ်ရ)၊ Name၊ Start၊ End၊ Break၊ Grace၊ Working days၊ Colour (`#rrggbb`)
-  - Day shift ဆိုရင် End > Start ဖြစ်ရပါမယ်: "Must be after the start time (or mark the shift as a night shift)."
-  - **Night shift** ဆိုရင် End ≤ Start ဖြစ်လို့ရပါတယ်။ နောက်နေ့မှ ဆင်းတယ်လို့ ယူဆပါတယ်။
+  - End နဲ့ Start တူလို့ မရပါ: "End time must be different from the start time."
+  - **Night shift toggle မရှိတော့ပါ။** End က Start ထက် စောရင် (End < Start) UI က **overnight shift** (နောက်နေ့မှ ဆင်း) လို့ အလိုလို သတ်မှတ်ပြီး `isNightShift` ကို ပို့ပါတယ်။ Form မှာ "Overnight · ends next day" လို့ ပြပြီး list မှာ "Overnight" နဲ့ "+1 day" ပြပါတယ်။
+  - API က `isNightShift` ကို ဆက်သိမ်းပြီး ဆက်စစ်ပါတယ်။ API ကို တိုက်ရိုက် ခေါ်ပြီး flag မပါဘဲ End ≤ Start ပို့ရင် "Must be after the start time (or mark the shift as a night shift)." ပြန်ရပါတယ်။
   - Working days အနည်းဆုံး ၁ ရက် ရွေးရပါမယ်: "Choose at least one day."
 - **Grace ဆိုတာ:**
   - Start + grace ကျော်မှ Late ဖြစ်ပါတယ်။
@@ -442,7 +443,10 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
   - မရှိရင် **Absent**
   - အနာဂတ်ရက်ဆိုရင် ဘာမှ မရေတွက်ပါ။
 - **Scheduled = Present + Late + Half Day + Absent + On Leave** (ATT-35)
-- **Attendance rate** = (Present + Late + Half Day) ÷ Scheduled × 100
+- **Attendance rate:** နေရာ ၂ ခုမှာ တွက်ပုံ မတူပါ။
+  - **Attendance overview screen** (UI က တွက်): (Present + Late + Half Day) ÷ (Scheduled − On Leave) × 100၊ ကိန်းပြည့် percent။ ခွင့်ယူထားသူကို "ရောက်ရမယ့်သူ" ထဲ မထည့်ပါ။ ရောက်ရမယ့်သူ မရှိရင် rate မပြပါ။
+  - **Dashboard နဲ့ API** (`attendanceRate`): (Present + Late + Half Day) ÷ Scheduled × 100၊ ဒသမ ၁ နေရာ (dashboard card က ကိန်းပြည့်အဖြစ် ပြ)။
+  - ခွင့်ယူထားသူ ရှိတဲ့နေ့မှာ screen ၂ ခုက rate မတူဘဲ ပြပါမယ်။
 
 ---
 

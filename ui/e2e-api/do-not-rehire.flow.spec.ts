@@ -101,7 +101,10 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
   const code = await codeField.inputValue();
   await page.getByLabel('First name').fill(first);
   await page.getByLabel('Last name').fill(last);
-  await choose(page, 'Gender', 'Male');
+  await page
+    .getByRole('radiogroup', { name: 'Gender' })
+    .getByRole('radio', { name: 'Male', exact: true })
+    .click();
   await page.getByLabel('Date of birth').fill('1990-08-20');
   await choose(page, 'Marital status', 'Married');
   await page.getByLabel('National ID').fill('9/MaHtaNa(N)654321');
@@ -109,11 +112,13 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
   await page.getByLabel('Mobile phone').fill('+95 9 450 000 321');
   await page.getByLabel('Address line 1').fill('No. 12, Strand Road');
   await page.getByLabel('City').fill('Yangon');
-  await page.getByLabel('Contact name').fill('Daw Mya');
+  // Emergency contact: "Full name" and "Phone" (exact, so not "Mobile phone").
+  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Daw Mya');
   await choose(page, 'Relationship', 'Mother');
-  await page.getByLabel('Contact phone').fill('+95 9 450 000 999');
+  await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 450 000 999');
   await choose(page, 'Company', 'APEX Technologies');
-  await choose(page, 'Branch', 'Yangon Head Office');
+  // Customer Support is a department of the Nay Pyi Taw Office (seed data).
+  await choose(page, 'Branch', 'Nay Pyi Taw Office');
   await choose(page, 'Department', 'Customer Support');
   await choose(page, 'Position', 'Customer Support Agent');
   await page.getByLabel('Bank name').fill('AYA Bank');
@@ -325,7 +330,10 @@ test(
       await entry.getByRole('cell').first().click();
       await expect(dialog(page)).toContainText('do-not-rehire entry details');
       await expect(dialog(page)).toContainText(REASON);
-      await dialog(page).getByRole('button', { name: 'Close' }).click();
+      await dialog(page)
+        .locator('mat-dialog-actions')
+        .getByRole('button', { name: 'Close' })
+        .click();
       await expect(dialog(page)).toBeHidden();
     });
   },
@@ -342,7 +350,8 @@ test(
     // BLK-07
     await step('HR tries to delete the listed former employee and is refused', async () => {
       await openProfile(page, former!);
-      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page.getByRole('button', { name: 'More actions' }).click();
+      await page.getByRole('menuitem', { name: 'Delete employee' }).click();
       await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
       const refusal = toast(page, /cannot be deleted because it is used by/);
       await expect(refusal).toBeVisible({ timeout: 15_000 });
@@ -449,7 +458,10 @@ test(
       await entry.getByRole('cell').first().click();
       await expect(dialog(page)).toContainText(liftReason);
       await expect(dialog(page)).toContainText('Su Myat Noe');
-      await dialog(page).getByRole('button', { name: 'Close' }).click();
+      await dialog(page)
+        .locator('mat-dialog-actions')
+        .getByRole('button', { name: 'Close' })
+        .click();
     });
 
     await step('The candidate is no longer flagged', async () => {

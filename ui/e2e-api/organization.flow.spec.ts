@@ -2,12 +2,9 @@ import { APIRequestContext, expect, Locator, Page, test } from '@playwright/test
 import {
   alertDialog,
   blockWebFonts,
-  chooseInDialog,
-  dialog,
-  dialogFocused,
   flow,
+  listLoaded,
   loaded,
-  openDialog,
   openSelect,
   requireWrites,
   rowMenu,
@@ -24,13 +21,18 @@ import { SESSION_FILE } from './session';
  * structure (AHT, AHL, AHV and everything under them) is only read, never changed. A safety net
  * after the suite removes whatever a failed test left behind.
  *
+ * Records are added and edited on their own pages (`/organization/<records>/new` and
+ * `/organization/<records>/<id>/edit`), not in dialogs; a saved record opens its detail page. The
+ * lists keep their row menus (Edit, Deactivate, Delete).
+ *
  * Scenario ids follow docs/E2E-TEST-SCENARIOS.md section 2 where one exists. The business flows
  * are explained in docs/MODULE-HAPPY-PATHS.md section 2 and docs/MODULE-FORM-LOGIC.md section 2.
  */
 
 /** Codes are short (a grade code has at most 6 characters): the last 5 characters of the run id. */
 const TAG = RUN_ID.slice(-5);
-const SEARCH = /^Search by/;
+/** The list search boxes: "Search by code, name or city", "Search code or name", ... */
+const SEARCH = /^Search (by )?code/;
 
 const SCREENS = {
   companies: '/organization/companies',
@@ -47,8 +49,12 @@ test.beforeEach(async ({ page }) => blockWebFonts(page));
 
 // ---- Helpers for this module --------------------------------------------------------------
 
-const field = (page: Page, label: string | RegExp) => dialog(page).getByLabel(label);
+/** The add or edit form page of an organization record. */
+const form = (page: Page) => page.locator('form.edit');
+const field = (page: Page, label: string | RegExp) => form(page).getByLabel(label);
 const toast = (page: Page, text: string | RegExp) => page.getByText(text).first();
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const saveBar = (page: Page) => page.getByRole('region', { name: 'Save' });
 
 /**
  * Searches the list and waits until exactly one row is left AND it is the record asked for. (The
@@ -61,18 +67,54 @@ async function findOne(page: Page, text: string): Promise<Locator> {
   return rows(page).first();
 }
 
-async function save(page: Page, button: string) {
-  await dialog(page).getByRole('button', { name: button }).click();
+/** Opens a list and waits until it has loaded from the API. */
+async function openList(page: Page, screen: string) {
+  await page.goto(screen);
+  await listLoaded(page);
 }
 
-/** Saves the open form and waits for the success message and the closed dialog. */
+/** Opens the add page from the list's button and waits until its form is ready. */
+async function openAddPage(page: Page, screen: string, button: string) {
+  await openList(page, screen);
+  await page.getByRole('button', { name: button }).click();
+  await expect(page).toHaveURL(new RegExp(`${screen}/new$`));
+  await expect(saveBar(page)).toBeVisible({ timeout: 15_000 });
+}
+
+/** Opens the edit page of a list row through its row menu. */
+async function openEditPage(page: Page, code: string) {
+  await rowMenu(await findOne(page, code), 'Edit');
+  await expect(page).toHaveURL(/\/\d+\/edit$/);
+  await expect(saveBar(page)).toBeVisible({ timeout: 15_000 });
+}
+
+/** Picks an option of a select on the form page. */
+async function choose(page: Page, name: string, option: string | RegExp) {
+  await openSelect(form(page).getByRole('combobox', { name }));
+  await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+async function save(page: Page, button: string) {
+  await saveBar(page).getByRole('button', { name: button }).click();
+}
+
+/** Saves the form page and waits for the success message and the record's detail page. */
 async function saveAndExpect(page: Page, button: string, message: string | RegExp) {
   await save(page, button);
   await expect(toast(page, message)).toBeVisible({ timeout: 15_000 });
-  await expect(dialog(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/organization\/[a-z-]+\/\d+$/);
 }
 
-/** The options a select in the open dialog offers, closing it again with Escape. */
+/** Leaves a changed form page with Cancel and discards the changes when asked. */
+async function discard(page: Page) {
+  await saveBar(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+  await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).not.toHaveURL(/\/(new|edit)$/);
+}
+
+/** The options a select on the form page offers, closing it again with Escape. */
 async function optionsOf(page: Page, combobox: Locator): Promise<string[]> {
   await openSelect(combobox);
   const options = page.getByRole('option');
@@ -122,20 +164,23 @@ async function fillCompany(page: Page, c: CompanyData) {
 }
 
 async function createCompany(page: Page, c: CompanyData) {
-  await page.goto(SCREENS.companies);
-  await openDialog(page, 'Add company');
+  await openAddPage(page, SCREENS.companies, 'Add company');
   await fillCompany(page, c);
   await saveAndExpect(page, 'Create company', `Company "${c.name}" created successfully.`);
 }
 
-async function createBranch(page: Page, code: string, name: string, company: string) {
-  await page.goto(SCREENS.branches);
-  await openDialog(page, 'Add branch');
-  await chooseInDialog(page, 'Company', company);
+/** Fills the add-branch page; the company list may name each company with its code. */
+async function fillBranch(page: Page, code: string, name: string, company: string) {
+  await choose(page, 'Company', new RegExp(escape(company)));
   await field(page, 'Branch code').fill(code);
   await field(page, 'Branch name').fill(name);
   await field(page, 'City').fill('Yangon');
   await field(page, 'Opened date').fill('2024-01-15');
+}
+
+async function createBranch(page: Page, code: string, name: string, company: string) {
+  await openAddPage(page, SCREENS.branches, 'Add branch');
+  await fillBranch(page, code, name, company);
   await saveAndExpect(page, 'Create branch', `Branch "${name}" created successfully.`);
 }
 
@@ -203,20 +248,19 @@ test(
     leftovers = true;
     const company = { code: `CA-${TAG}`, name: `Test Co ${RUN_ID} A` };
 
-    await step('HR opens the add-company form and tries to save it empty', async () => {
-      await page.goto(SCREENS.companies);
-      await openDialog(page, 'Add company');
-      await expect(dialog(page).getByRole('heading', { name: 'Add company' })).toBeVisible();
+    await step('HR opens the add-company page and tries to save it empty', async () => {
+      await openAddPage(page, SCREENS.companies, 'Add company');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('New company');
       await save(page, 'Create company');
-      await expect(dialog(page).getByText('Company code is required.')).toBeVisible();
-      await expect(dialog(page).getByText('Please correct the highlighted fields.')).toBeVisible();
+      await expect(form(page).getByText('Company code is required.')).toBeVisible();
+      await expect(saveBar(page)).toContainText(/\d+ fields need your attention/);
     });
 
     await step('A code with spaces and small letters is refused by the form', async () => {
       await field(page, 'Company code').fill('bad code');
       await field(page, 'Company name').click();
       await expect(
-        dialog(page).getByText('Use upper-case letters, numbers and dashes only.'),
+        form(page).getByText('Use upper-case letters, numbers and dashes only.'),
       ).toBeVisible();
     });
 
@@ -226,7 +270,7 @@ test(
         await fillCompany(page, { ...company, code: 'AHT' });
         await save(page, 'Create company');
         await expect(
-          dialog(page).getByText('Company code "AHT" already exists.').first(),
+          form(page).getByText('Company code "AHT" already exists.').first(),
         ).toBeVisible({ timeout: 15_000 });
       },
     );
@@ -238,7 +282,7 @@ test(
         await field(page, 'Company name').fill('APEX Technologies');
         await save(page, 'Create company');
         await expect(
-          dialog(page).getByText('Company name "APEX Technologies" already exists.').first(),
+          form(page).getByText('Company name "APEX Technologies" already exists.').first(),
         ).toBeVisible({ timeout: 15_000 });
       },
     );
@@ -250,17 +294,19 @@ test(
         'Create company',
         `Company "${company.name}" created successfully.`,
       );
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(company.name);
+      await openList(page, SCREENS.companies);
       const row = await findOne(page, company.code);
       await expect(row).toContainText(company.name);
       await expect(row).toContainText('Active');
     });
 
     await step('HR corrects the industry; the code can no longer be changed', async () => {
-      await rowMenu(await findOne(page, company.code), 'Edit');
-      await dialogFocused(page);
+      await openEditPage(page, company.code);
       await expect(field(page, 'Company code')).toBeDisabled();
       await field(page, 'Industry').fill('E-commerce');
       await saveAndExpect(page, 'Save changes', `Company "${company.name}" updated successfully.`);
+      await openList(page, SCREENS.companies);
       await expect(await findOne(page, company.code)).toContainText('E-commerce');
     });
 
@@ -271,25 +317,19 @@ test(
     });
 
     await step('The inactive company accepts no new branch', async () => {
-      await page.goto(SCREENS.branches);
-      await openDialog(page, 'Add branch');
-      await chooseInDialog(page, 'Company', company.name);
-      await field(page, 'Branch code').fill(`BA-${TAG}`);
-      await field(page, 'Branch name').fill(`Test Branch ${RUN_ID} A`);
-      await field(page, 'City').fill('Yangon');
-      await field(page, 'Opened date').fill('2024-01-15');
+      await openAddPage(page, SCREENS.branches, 'Add branch');
+      await fillBranch(page, `BA-${TAG}`, `Test Branch ${RUN_ID} A`, company.name);
       await save(page, 'Create branch');
       await expect(
-        dialog(page)
+        form(page)
           .getByText(`Company "${company.name}" is inactive and cannot receive new branches.`)
           .first(),
       ).toBeVisible({ timeout: 15_000 });
-      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-      await expect(dialog(page)).toBeHidden();
+      await discard(page);
     });
 
     await step('HR deletes the company: Cancel keeps it, confirming removes it', async () => {
-      await page.goto(SCREENS.companies);
+      await openList(page, SCREENS.companies);
       await rowMenu(await findOne(page, company.code), 'Delete');
       await expect(alertDialog(page)).toContainText(
         `"${company.name}" will be permanently removed`,
@@ -333,16 +373,16 @@ test(
 
     await step('HR opens a branch of the new company', async () => {
       await createBranch(page, branch.code, branch.name, company.name);
+      await openList(page, SCREENS.branches);
       await expect(await findOne(page, branch.code)).toContainText(company.name);
     });
 
     await step('HR adds a department; only the new company’s branch is offered', async () => {
-      await page.goto(SCREENS.departments);
-      await openDialog(page, 'Add department');
-      await chooseInDialog(page, 'Company', company.name);
-      const branchSelect = dialog(page).getByRole('combobox', { name: 'Branch' });
+      await openAddPage(page, SCREENS.departments, 'Add department');
+      await choose(page, 'Company', company.name);
+      const branchSelect = form(page).getByRole('combobox', { name: 'Branch' });
       expect(await optionsOf(page, branchSelect)).toEqual([branch.name]);
-      await chooseInDialog(page, 'Branch', branch.name);
+      await choose(page, 'Branch', branch.name);
       await field(page, 'Department code').fill(department.code);
       await field(page, 'Department name').fill(department.name);
       await saveAndExpect(
@@ -353,9 +393,8 @@ test(
     });
 
     await step('HR adds a section (a team) to the department', async () => {
-      await page.goto(SCREENS.sections);
-      await openDialog(page, 'Add section');
-      await chooseInDialog(page, 'Department', department.name);
+      await openAddPage(page, SCREENS.sections, 'Add section');
+      await choose(page, 'Department', department.name);
       await field(page, 'Section code').fill(section.code);
       await field(page, 'Section name').fill(section.name);
       await saveAndExpect(
@@ -366,8 +405,7 @@ test(
     });
 
     await step('HR creates a job grade with its salary band', async () => {
-      await page.goto(SCREENS.grades);
-      await openDialog(page, 'Add job grade');
+      await openAddPage(page, SCREENS.grades, 'Add job grade');
       await field(page, 'Grade code').fill(grade.code);
       await field(page, 'Grade name').fill(grade.name);
       await field(page, 'Level').fill('3');
@@ -376,18 +414,17 @@ test(
       await saveAndExpect(
         page,
         'Create job grade',
-        `Job grade "${grade.code} ${grade.name}" created successfully.`,
+        `Job grade "${grade.name}" created successfully.`,
       );
     });
 
     await step('HR creates the team lead position in the new section and grade', async () => {
-      await page.goto(SCREENS.positions);
-      await openDialog(page, 'Add position');
-      await chooseInDialog(page, 'Department', department.name);
-      await chooseInDialog(page, 'Section', section.name);
+      await openAddPage(page, SCREENS.positions, 'Add position');
+      await choose(page, 'Department', department.name);
+      await choose(page, 'Section', section.name);
       await field(page, 'Position code').fill(lead.code);
       await field(page, 'Position title').fill(lead.title);
-      await chooseInDialog(page, 'Job grade', gradeLabel);
+      await choose(page, 'Job grade', gradeLabel);
       await saveAndExpect(
         page,
         'Create position',
@@ -396,76 +433,76 @@ test(
     });
 
     await step('HR creates a team member position that reports to the team lead', async () => {
-      await openDialog(page, 'Add position');
-      await chooseInDialog(page, 'Department', department.name);
+      await openAddPage(page, SCREENS.positions, 'Add position');
+      await choose(page, 'Department', department.name);
       await field(page, 'Position code').fill(member.code);
       await field(page, 'Position title').fill(member.title);
-      await chooseInDialog(page, 'Job grade', gradeLabel);
+      await choose(page, 'Job grade', gradeLabel);
       await field(page, 'Approved headcount').fill('3');
-      await chooseInDialog(page, 'Reports to', `${lead.title} (${department.name})`);
+      await choose(page, 'Reports to', `${lead.title} (${department.name})`);
       await saveAndExpect(
         page,
         'Create position',
         `Position "${member.title}" created successfully.`,
       );
+      await openList(page, SCREENS.positions);
       const row = await findOne(page, member.code);
       await expect(row).toContainText(department.name);
       await expect(row).toContainText(gradeLabel);
     });
 
     await step('A reporting line cannot go round in a circle', async () => {
-      await page.goto(SCREENS.positions);
-      await rowMenu(await findOne(page, lead.code), 'Edit');
-      await dialogFocused(page);
-      const reportsTo = dialog(page).getByRole('combobox', { name: 'Reports to' });
+      await openList(page, SCREENS.positions);
+      await openEditPage(page, lead.code);
+      const reportsTo = form(page).getByRole('combobox', { name: 'Reports to' });
       const choices = await optionsOf(page, reportsTo);
       expect(choices, 'a position is never offered as its own manager').not.toContain(
         `${lead.title} (${department.name})`,
       );
-      await chooseInDialog(page, 'Reports to', `${member.title} (${department.name})`);
+      await choose(page, 'Reports to', `${member.title} (${department.name})`);
       await save(page, 'Save changes');
       await expect(
-        dialog(page)
+        form(page)
           .getByText(
             `Position "${lead.title}" cannot report to "${member.title}" because that would create a reporting loop.`,
           )
           .first(),
       ).toBeVisible({ timeout: 15_000 });
-      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-      await expect(dialog(page)).toBeHidden();
+      await discard(page);
     });
 
     await step('Records still in use cannot be deleted', async () => {
       await step('the team lead position, while the member reports to it', async () => {
+        await openList(page, SCREENS.positions);
         await expectDeleteRefused(page, lead.code, /position\(s\) reporting to it/);
       });
       await step('the job grade, while positions use it', async () => {
-        await page.goto(SCREENS.grades);
+        await openList(page, SCREENS.grades);
         await expectDeleteRefused(page, grade.code, /position\(s\)/);
       });
       await step('the department, while it has a section and positions', async () => {
-        await page.goto(SCREENS.departments);
+        await openList(page, SCREENS.departments);
         await expectDeleteRefused(page, department.code, /section\(s\)/);
       });
       await step('the company, while it has a branch and a department', async () => {
-        await page.goto(SCREENS.companies);
+        await openList(page, SCREENS.companies);
         await expectDeleteRefused(page, company.code, /branch\(es\)/);
       });
     });
 
     await step('HR takes the structure down from the bottom up', async () => {
-      await page.goto(SCREENS.positions);
+      await openList(page, SCREENS.positions);
       await deleteRow(page, member.code, `Position "${member.title}" deleted.`);
       await deleteRow(page, lead.code, `Position "${lead.title}" deleted.`);
-      await page.goto(SCREENS.grades);
+      await openList(page, SCREENS.grades);
       await deleteRow(page, grade.code, `Job grade "${grade.code} ${grade.name}" deleted.`);
-      await page.goto(SCREENS.sections);
+      await openList(page, SCREENS.sections);
       await deleteRow(page, section.code, `Section "${section.name}" deleted.`);
-      await page.goto(SCREENS.departments);
+      await openList(page, SCREENS.departments);
       await deleteRow(page, department.code, `Department "${department.name}" deleted.`);
-      await page.goto(SCREENS.branches);
+      await openList(page, SCREENS.branches);
       await deleteRow(page, branch.code, `Branch "${branch.name}" deleted.`);
-      await page.goto(SCREENS.companies);
+      await openList(page, SCREENS.companies);
       await deleteRow(page, company.code, `Company "${company.name}" deleted.`);
     });
     leftovers = false;
@@ -489,12 +526,11 @@ test(
     });
 
     await step('HR opens the add-department form and picks APEX Logistics', async () => {
-      await page.goto(SCREENS.departments);
-      await openDialog(page, 'Add department');
-      await chooseInDialog(page, 'Company', 'APEX Logistics');
+      await openAddPage(page, SCREENS.departments, 'Add department');
+      await choose(page, 'Company', 'APEX Logistics');
     });
 
-    const branchSelect = dialog(page).getByRole('combobox', { name: 'Branch' });
+    const branchSelect = form(page).getByRole('combobox', { name: 'Branch' });
 
     await step('Only the APEX Logistics branches are offered', async () => {
       const choices = await optionsOf(page, branchSelect);
@@ -503,13 +539,13 @@ test(
       );
       expect(choices).not.toContain('Yangon Head Office');
       expect(choices).not.toContain('Mandalay Branch');
-      await chooseInDialog(page, 'Branch', 'Yangon Logistics Hub');
+      await choose(page, 'Branch', 'Yangon Logistics Hub');
     });
 
     await step(
       'Switching to APEX Technologies clears the branch and offers its offices',
       async () => {
-        await chooseInDialog(page, 'Company', 'APEX Technologies');
+        await choose(page, 'Company', 'APEX Technologies');
         await expect(branchSelect).not.toContainText('Yangon Logistics Hub');
         const choices = await optionsOf(page, branchSelect);
         expect(choices).toEqual(
@@ -525,9 +561,8 @@ test(
       },
     );
 
-    await step('HR cancels and nothing is saved', async () => {
-      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-      await expect(dialog(page)).toBeHidden();
+    await step('HR cancels, discards the typing and nothing is saved', async () => {
+      await discard(page);
       expect(writes, 'nothing is sent to the API').toEqual([]);
     });
   },
@@ -546,11 +581,10 @@ test(
     leftovers = true;
     const grade = { code: `F${TAG}`, name: `Fixed Pay ${RUN_ID}` };
     const max = field(page, /Maximum monthly salary/);
-    const error = dialog(page).getByText('Maximum must be greater than or equal to minimum.');
+    const error = form(page).getByText('Maximum must be greater than or equal to minimum.');
 
     await step('HR enters a band whose maximum is one kyat below the minimum', async () => {
-      await page.goto(SCREENS.grades);
-      await openDialog(page, 'Add job grade');
+      await openAddPage(page, SCREENS.grades, 'Add job grade');
       await field(page, 'Grade code').fill(grade.code);
       await field(page, 'Grade name').fill(grade.name);
       await field(page, 'Level').fill('1');
@@ -562,7 +596,7 @@ test(
 
     await step('The form refuses to save the impossible band', async () => {
       await save(page, 'Create job grade');
-      await expect(dialog(page)).toBeVisible();
+      await expect(page).toHaveURL(/\/job-grades\/new$/);
       await expect(error).toBeVisible();
     });
 
@@ -573,8 +607,9 @@ test(
       await saveAndExpect(
         page,
         'Create job grade',
-        `Job grade "${grade.code} ${grade.name}" created successfully.`,
+        `Job grade "${grade.name}" created successfully.`,
       );
+      await openList(page, SCREENS.grades);
       await expect(await findOne(page, grade.code)).toContainText('400,000');
     });
 

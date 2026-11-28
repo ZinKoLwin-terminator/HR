@@ -7,6 +7,7 @@ import {
   dialog,
   dialogFocused,
   flow,
+  listLoaded,
   loaded,
   openDialog,
   openSelect,
@@ -79,7 +80,10 @@ async function openAddForm(page: Page): Promise<string> {
 async function fillHire(page: Page, h: Hire) {
   await page.getByLabel('First name').fill(h.first);
   await page.getByLabel('Last name').fill(h.last);
-  await choose(page, 'Gender', 'Female');
+  await page
+    .getByRole('radiogroup', { name: 'Gender' })
+    .getByRole('radio', { name: 'Female' })
+    .click();
   await page.getByLabel('Date of birth').fill('1996-04-12');
   await choose(page, 'Marital status', 'Single');
   await page.getByLabel('National ID').fill('12/KaMaYa(N)123456');
@@ -87,14 +91,15 @@ async function fillHire(page: Page, h: Hire) {
   await page.getByLabel('Mobile phone').fill('+95 9 123 456 789');
   await page.getByLabel('Address line 1').fill('No. 5, Parami Road');
   await page.getByLabel('City').fill('Yangon');
-  await page.getByLabel('Contact name').fill('Htay Win');
+  // Emergency contact: "Full name" and "Phone" (exact, so not "Mobile phone").
+  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Htay Win');
   await choose(page, 'Relationship', 'Father');
-  await page.getByLabel('Contact phone').fill('+95 9 987 654 321');
+  await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 987 654 321');
   await choose(page, 'Company', h.company ?? 'APEX Technologies');
   await choose(page, 'Branch', h.branch ?? 'Yangon Head Office');
   await choose(page, 'Department', h.department ?? 'Human Resources');
   await choose(page, 'Position', h.position ?? 'HR Executive');
-  if (h.manager) await choose(page, 'Reporting manager', h.manager);
+  if (h.manager) await choose(page, 'Reports to', h.manager);
   await page.getByLabel('Bank name').fill('KBZ Bank');
   await page.getByLabel('Account holder name').fill(`${h.first} ${h.last}`.toUpperCase());
   await page.getByLabel('Account number').fill('123456789012');
@@ -159,7 +164,8 @@ async function historyEntry(page: Page, title: string | RegExp): Promise<Locator
 
 async function deleteFromProfile(page: Page, who: Hired) {
   await page.goto(`/employees/${who.id}`);
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete employee' }).click();
   await expect(alertDialog(page)).toContainText(`${who.name} (${who.code})`);
   await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
 }
@@ -253,7 +259,7 @@ test(
 
     await step('HR presses Create on the empty form and is shown what is missing', async () => {
       await page.getByRole('button', { name: 'Create employee' }).click();
-      await expect(formBanner(page)).toContainText(/Please correct \d+ fields? before saving\./);
+      await expect(formBanner(page)).toContainText(/\d+ fields? needs? your attention/);
       await expect(page.getByText('First name is required.')).toBeVisible();
     });
 
@@ -296,13 +302,13 @@ test(
       hired = await saveHire(page, nilar, code);
       await expect(page.getByText('HR Executive · Human Resources')).toBeVisible();
       await expect(page.getByLabel('Employee summary')).toContainText('Probation');
-      await expect(page.getByLabel('Key facts')).toContainText(code);
+      await expect(page.getByLabel('Employee summary').locator('.hero__code')).toContainText(code);
     });
 
     await step('The history records that the employee joined as HR Executive', async () => {
       const joined = await historyEntry(page, 'Joined as HR Executive');
       await expect(joined).toContainText('Joined');
-      await expect(joined).toContainText('recorded by Su Myat Noe');
+      await expect(joined).toContainText(/recorded by Su Myat Noe/i);
     });
 
     await step('Every profile tab opens; no salary is assigned yet', async () => {
@@ -319,7 +325,7 @@ test(
 
     await step('HR finds the new hire in the employee list by name', async () => {
       await page.goto('/employees/list');
-      const row = await findOne(page, /Search by employee code or name/, nilar.last);
+      const row = await findOne(page, /Search by employee code/, nilar.last);
       await expect(row).toContainText(code);
       await expect(row).toContainText('Probation');
     });
@@ -338,7 +344,7 @@ test(
     // APP BUG (real system only): the edit form cannot be saved. It loads the masked account
     // number ("********9012") into "Account number", whose digits-only rule (pattern 'digits' in
     // shared/forms/form-builder.ts) refuses it: "Account number has an invalid format." and
-    // "Please correct 1 field before saving." The HTTP adapter would accept the masked value
+    // "1 field needs your attention". The HTTP adapter would accept the masked value
     // (EmployeeHttpService.saveBank reads the full number again when isMasked), but the request
     // is never sent. Every edit in API mode (EMP-E18, exits, EMP-E24) needs the full account
     // number typed again. Remove test.fail() once an unchanged masked number can be saved.
@@ -416,7 +422,7 @@ test(
         await openEdit(page, hired);
         await choose(page, 'Employment status', 'Resigned');
         await page.getByRole('button', { name: 'Save changes' }).click();
-        await expect(formBanner(page)).toContainText(/Please correct 1 field before saving\./);
+        await expect(formBanner(page)).toContainText(/1 field needs your attention/);
         await expect(page.getByText('Exit date is required.')).toBeVisible();
       },
     );
@@ -580,8 +586,12 @@ test(
       await expect(toast(page, `Employee "${hired.name}" deleted.`)).toBeVisible({
         timeout: 15_000,
       });
-      await page.getByRole('searchbox', { name: /Search by employee code or name/ }).fill(RUN_ID);
-      await expect(page.getByText('No employees found')).toBeVisible({ timeout: 15_000 });
+      // Searched by name: other suites of the same run keep employees that carry the run id
+      // (the do-not-rehire suite's former employee stays by design).
+      for (const who of [hired, report!]) {
+        await page.getByRole('searchbox', { name: /Search by employee code/ }).fill(who.name);
+        await expect(page.getByText('No employees found')).toBeVisible({ timeout: 15_000 });
+      }
       await page.goto(`/employees/${hired.id}`);
       await expect(page.getByText('Employee not found')).toBeVisible({ timeout: 15_000 });
     });
@@ -616,7 +626,9 @@ test(
       await fillHire(page, person);
       await page.getByLabel('Employee code').fill('EMP005');
       await page.getByRole('button', { name: 'Create employee' }).click();
-      await expect(formBanner(page)).toContainText(/EMP005.*already exists/, { timeout: 15_000 });
+      // Two banners: the fields to fix, and the server's reason the employee was not saved.
+      const refused = formBanner(page).filter({ hasText: 'could not be saved' });
+      await expect(refused).toContainText(/EMP005.*already exists/, { timeout: 15_000 });
     });
 
     await step('HR restores the code but types Daniel Carter’s work email', async () => {
@@ -662,30 +674,45 @@ test(
     const department = { code: `DE-${TAG}`, name: `Closing Dept ${RUN_ID}` };
     const position = { code: `PE-${TAG}`, title: `Closing Clerk ${RUN_ID}` };
 
+    /** The add page of an organization record (its own page, not a dialog). */
+    const orgForm = page.locator('form.edit');
+    const orgChoose = async (name: string, option: string) => {
+      await openSelect(orgForm.getByRole('combobox', { name }));
+      await page.getByRole('option', { name: option, exact: true }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+    };
+    const openOrgAddPage = async (route: string, button: string) => {
+      await page.goto(route);
+      await listLoaded(page);
+      await page.getByRole('button', { name: button }).click();
+      await expect(page).toHaveURL(new RegExp(`${route}/new$`));
+      await expect(page.getByRole('region', { name: 'Save' })).toBeVisible({ timeout: 15_000 });
+    };
+
     await step('HR adds a department to the Yangon Head Office of APEX Technologies', async () => {
-      await page.goto('/organization/departments');
-      await openDialog(page, 'Add department');
-      await chooseInDialog(page, 'Company', 'APEX Technologies');
-      await chooseInDialog(page, 'Branch', 'Yangon Head Office');
-      await dialog(page).getByLabel('Department code').fill(department.code);
-      await dialog(page).getByLabel('Department name').fill(department.name);
-      await dialog(page).getByRole('button', { name: 'Create department' }).click();
+      await openOrgAddPage('/organization/departments', 'Add department');
+      await orgChoose('Company', 'APEX Technologies');
+      await orgChoose('Branch', 'Yangon Head Office');
+      await orgForm.getByLabel('Department code').fill(department.code);
+      await orgForm.getByLabel('Department name').fill(department.name);
+      await page.getByRole('button', { name: 'Create department' }).click();
       await expect(
         toast(page, `Department "${department.name}" created successfully.`),
       ).toBeVisible({ timeout: 15_000 });
+      await expect(page).toHaveURL(/\/organization\/departments\/\d+$/);
     });
 
     await step('HR adds a position to the department', async () => {
-      await page.goto('/organization/positions');
-      await openDialog(page, 'Add position');
-      await chooseInDialog(page, 'Department', department.name);
-      await dialog(page).getByLabel('Position code').fill(position.code);
-      await dialog(page).getByLabel('Position title').fill(position.title);
-      await chooseInDialog(page, 'Job grade', 'G2 · Associate');
-      await dialog(page).getByRole('button', { name: 'Create position' }).click();
+      await openOrgAddPage('/organization/positions', 'Add position');
+      await orgChoose('Department', department.name);
+      await orgForm.getByLabel('Position code').fill(position.code);
+      await orgForm.getByLabel('Position title').fill(position.title);
+      await orgChoose('Job grade', 'G2 · Associate');
+      await page.getByRole('button', { name: 'Create position' }).click();
       await expect(toast(page, `Position "${position.title}" created successfully.`)).toBeVisible({
         timeout: 15_000,
       });
+      await expect(page).toHaveURL(/\/organization\/positions\/\d+$/);
     });
 
     await step('HR deactivates the department', async () => {

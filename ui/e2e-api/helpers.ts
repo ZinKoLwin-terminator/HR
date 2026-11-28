@@ -2,7 +2,14 @@ import { expect, Locator, Page, test } from '@playwright/test';
 
 /** Shared helpers for the real-system tests (the mock-mode ones live in `e2e/`). */
 
-export const rows = (page: Page) => page.locator('tr.mat-mdc-row');
+/**
+ * Data rows of the screen's tables. Redesigned screens use plain tables with their own row classes
+ * (`tr.app-row`, `tr.shift-row`, ...), the others still use mat-table (`tr.mat-mdc-row`). Both put
+ * their data in `<tbody>` as rows of `<td>` cells. Header rows hold only `<th>`, and the
+ * empty-state ("No ... match"), loading and group rows span the table with a single
+ * `colspan` cell, so they are left out.
+ */
+export const rows = (page: Page) => page.locator('tbody > tr:has(> td):not(:has(> td[colspan]))');
 export const dialog = (page: Page) => page.getByRole('dialog');
 export const alertDialog = (page: Page) => page.getByRole('alertdialog');
 
@@ -115,6 +122,19 @@ export async function findRow(page: Page, searchLabel: RegExp, text: string) {
 export async function rowMenu(row: Locator, action: string) {
   await row.getByRole('button', { name: /^Actions for/ }).click();
   await row.page().getByRole('menuitem', { name: action, exact: true }).click();
+}
+
+/**
+ * Waits for the API's answer to a workflow command (`POST .../{id}/approve`, `/reject`, ...).
+ * Approvals on the redesigned screens are sent only when the Undo window of their message has
+ * passed, so a test must wait for the call before it looks at the result elsewhere. Start waiting
+ * before the click that triggers it.
+ */
+export function commandSent(page: Page, command: string) {
+  return page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/${command}`),
+    { timeout: 30_000 },
+  );
 }
 
 /** Weekdays (Tuesday to Thursday) of the next year in a shuffled order, as yyyy-MM-dd. */

@@ -3,6 +3,7 @@ import {
   alertDialog,
   blockWebFonts,
   chooseInDialog,
+  commandSent,
   dialog,
   dialogFocused,
   findRow,
@@ -10,7 +11,6 @@ import {
   futureWeekdays,
   openDialog,
   requireWrites,
-  rowMenu,
   RUN_ID,
   step,
 } from './helpers';
@@ -22,62 +22,110 @@ import {
  * reseeding and leave balances end where they started. Records carry the run id (RS-...) in their
  * reason.
  *
+ * The screens: the applications list opens a request's details on a click, and its actions
+ * (Submit, Delete draft, Cancel leave) sit in the details. Approvals is a queue of waiting
+ * requests with a review panel; a decision is sent to the API only when the Undo window of its
+ * message has passed. The decision history is a table on the second tab.
+ *
  * Scenario ids follow docs/E2E-TEST-SCENARIOS.md section 4 where one exists. The business flows
- * are explained in docs/REAL-SYSTEM-BUSINESS-FLOWS.md.
+ * are explained in docs/MODULE-HAPPY-PATHS.md section 5 and docs/MODULE-FORM-LOGIC.md section 5.
  */
 
 const EMPLOYEE = 'Hnin Ei Phyu (EMP006)';
-const LEAVE_TYPE = 'Casual Leave';
-const SEARCH = /Search by application/;
+const PERSON = 'Hnin Ei Phyu';
+const LEAVE_TYPE = /^Casual leave/i;
+const SEARCH = /Search by name/;
 
 requireWrites();
 test.describe.configure({ mode: 'serial' });
 test.beforeEach(async ({ page }) => blockWebFonts(page));
+
+/** The review panel of the approvals queue. */
+const panel = (page: Page) => page.locator('section.panel');
+
+/** Opens the application form and chooses the employee and the leave type. */
+async function startApplication(page: Page) {
+  await page.goto('/leave/applications');
+  await openDialog(page, 'Apply for leave');
+  await chooseInDialog(page, 'Employee', EMPLOYEE);
+  await dialog(page).getByRole('radio', { name: LEAVE_TYPE }).click();
+}
 
 /**
  * Creates a one-day draft on the first free weekday (skipping holidays and dates the employee
  * already has leave on) and returns its application number.
  */
 async function createDraft(page: Page, reason: string): Promise<string> {
-  return step(`HR records a one-day ${LEAVE_TYPE} request for ${EMPLOYEE} as a draft`, async () => {
-    await page.goto('/leave/applications');
-    await openDialog(page, 'Add leave application');
-    await chooseInDialog(page, 'Employee', EMPLOYEE);
-    await chooseInDialog(page, 'Leave type', LEAVE_TYPE);
+  return step(`HR records a one-day casual leave request for ${EMPLOYEE} as a draft`, async () => {
+    await startApplication(page);
     await dialog(page).getByLabel('Reason').fill(reason);
 
-    const days = dialog(page).getByLabel('Number of days');
-    const created = page.getByText(
-      /Leave application "LV-\d{4}-\d{4} · .*" created successfully\./,
-    );
-    const refused = dialog(page)
-      .getByText(/overlap|no working days/)
+    const days = dialog(page).locator('.summary strong');
+    const offDay = dialog(page)
+      .getByText(/weekend or holiday/)
       .first();
+    const refused = dialog(page).locator('.banner');
+    const saved = page.getByText(/LV-\d{4}-\d{4} saved as a draft\./);
 
     for (const date of futureWeekdays()) {
-      await dialog(page).getByLabel('Start date').fill(date);
-      await dialog(page).getByLabel('End date').fill(date);
-      await dialog(page).getByLabel('Reason').click();
-      if ((await days.inputValue()) !== '1') continue; // a public holiday
-      await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
-      await expect(created.or(refused)).toBeVisible({ timeout: 15_000 });
-      if (await created.isVisible()) {
-        const text = await created.innerText();
-        return /LV-\d{4}-\d{4}/.exec(text)![0];
+      await dialog(page).getByLabel('First day').fill(date);
+      await dialog(page).getByLabel('Last day').fill(date);
+      // A change of the dates clears an earlier refusal, so the form shows this date's count.
+      await expect(refused).toHaveCount(0);
+      await expect(days.or(offDay)).toBeVisible();
+      if (!(await days.isVisible()) || (await days.innerText()).trim() !== '1') continue; // a holiday
+      await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
+      await expect(saved.or(refused)).toBeVisible({ timeout: 15_000 });
+      if (await saved.isVisible()) {
+        const text = await saved.innerText();
+        return /LV-\d{4}-\d{4}/.exec(text)![0]; // the employee already has leave on this date
       }
     }
     throw new Error(`No free weekday found for ${EMPLOYEE} next year.`);
   });
 }
 
+/** Finds the application in the list and opens its details. */
+async function openApplication(page: Page, applicationNo: string) {
+  const row = await findRow(page, SEARCH, applicationNo);
+  await row.click();
+  await expect(dialog(page)).toContainText(applicationNo);
+  await dialogFocused(page);
+  return row;
+}
+
 async function submit(page: Page, applicationNo: string) {
   await step(`The request ${applicationNo} is submitted for approval`, async () => {
-    const row = await findRow(page, SEARCH, applicationNo);
-    await rowMenu(row, 'Submit for approval');
-    await dialog(page).getByRole('button', { name: 'Submit' }).click();
+    const row = await openApplication(page, applicationNo);
+    await dialog(page).getByRole('button', { name: 'Submit', exact: true }).click();
+    const confirm = dialog(page).filter({ hasText: 'Submit for approval?' });
+    await confirm.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page.getByText(`${applicationNo} submitted for approval.`)).toBeVisible();
-    await expect(row).toContainText('Submitted');
+    await expect(row).toContainText('Waiting');
   });
+}
+
+/** Opens the waiting request in the approvals queue; the review panel shows it. */
+async function review(page: Page, applicationNo: string) {
+  await page.goto('/leave/approvals');
+  await page.getByRole('searchbox', { name: SEARCH }).fill(applicationNo);
+  const card = page.locator('button.q', { hasText: PERSON });
+  await expect(card).toHaveCount(1, { timeout: 15_000 });
+  await card.click();
+  await expect(panel(page)).toContainText(applicationNo);
+}
+
+/**
+ * Decides the request in the review panel, then waits until the Undo window has passed and the
+ * decision has reached the API.
+ */
+async function decide(page: Page, decision: 'Approve' | 'Reject') {
+  const command = decision === 'Approve' ? 'approve' : 'reject';
+  const sent = commandSent(page, command);
+  await panel(page).getByRole('button', { name: decision, exact: true }).click();
+  const verb = decision === 'Approve' ? 'approved' : 'rejected';
+  await expect(page.getByText(new RegExp(`for ${PERSON} ${verb}\\.`))).toBeVisible();
+  expect((await sent).ok(), `the ${command} command succeeds`).toBe(true);
 }
 
 test(
@@ -96,27 +144,25 @@ test(
     await submit(page, no);
 
     await step('The approver approves the request with a remark', async () => {
-      await page.goto('/leave/approvals');
-      const pending = await findRow(page, SEARCH, no);
-      await rowMenu(pending, 'Approve');
-      await expect(dialog(page)).toContainText('Approve leave?');
-      await dialogFocused(page);
-      await dialog(page).getByLabel('Remarks (optional)').fill(`${RUN_ID} approved by test`);
-      await dialog(page).getByRole('button', { name: 'Approve' }).click();
-      await expect(page.getByText(`${no} approved.`)).toBeVisible();
+      await review(page, no);
+      await panel(page)
+        .getByPlaceholder('Shown to the employee')
+        .fill(`${RUN_ID} approved by test`);
+      await decide(page, 'Approve');
     });
 
     await step('The decision is kept in the approval history', async () => {
-      await page.getByRole('tab', { name: 'Decision history' }).click();
+      await page.getByRole('button', { name: /^Decision history/ }).click();
       const decided = await findRow(page, SEARCH, no);
       await expect(decided).toContainText('Approved');
+      await expect(decided).toContainText(`${RUN_ID} approved by test`);
     });
 
     await step('HR cancels the approved future leave, which returns the day', async () => {
       await page.goto('/leave/applications');
-      const approved = await findRow(page, SEARCH, no);
+      const approved = await openApplication(page, no);
       await expect(approved).toContainText('Approved');
-      await rowMenu(approved, 'Cancel leave');
+      await dialog(page).getByRole('button', { name: 'Cancel leave' }).click();
       await dialogFocused(page);
       await alertDialog(page).getByLabel('Reason (optional)').fill(`${RUN_ID} clean-up`);
       await alertDialog(page).getByRole('button', { name: 'Cancel leave' }).click();
@@ -138,22 +184,24 @@ test(
     await submit(page, no);
 
     await step('The approver tries to reject without a reason and is stopped', async () => {
-      await page.goto('/leave/approvals');
-      await rowMenu(await findRow(page, SEARCH, no), 'Reject');
-      await dialogFocused(page);
-      await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
-      await expect(alertDialog(page).getByText('Reason for rejection is required.')).toBeVisible();
+      await review(page, no);
+      await panel(page).getByRole('button', { name: 'Reject', exact: true }).click();
+      await expect(panel(page).getByRole('alert')).toContainText(
+        'Give a reason to reject the request.',
+      );
+      await expect(page.locator('button.q', { hasText: PERSON })).toHaveCount(1);
     });
 
     await step('The approver gives a reason and rejects the request', async () => {
-      await alertDialog(page).getByLabel('Reason for rejection').fill(`${RUN_ID} no team cover`);
-      await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
-      await expect(page.getByText(`${no} rejected.`)).toBeVisible();
+      await panel(page).getByPlaceholder('Shown to the employee').fill(`${RUN_ID} no team cover`);
+      await decide(page, 'Reject');
     });
 
     await step('The rejection is kept in the approval history', async () => {
-      await page.getByRole('tab', { name: 'Decision history' }).click();
-      await expect(await findRow(page, SEARCH, no)).toContainText('Rejected');
+      await page.getByRole('button', { name: /^Decision history/ }).click();
+      const decided = await findRow(page, SEARCH, no);
+      await expect(decided).toContainText('Rejected');
+      await expect(decided).toContainText(`${RUN_ID} no team cover`);
     });
   },
 );
@@ -167,14 +215,15 @@ test(
   async ({ page }) => {
     const no = await createDraft(page, `${RUN_ID} delete flow`);
     await step('HR deletes the draft after confirming the warning', async () => {
-      const row = await findRow(page, SEARCH, no);
-      await rowMenu(row, 'Delete');
+      await openApplication(page, no);
+      await dialog(page).getByRole('button', { name: 'Delete draft' }).click();
       await expect(alertDialog(page)).toContainText('permanently removed');
       await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
-      await expect(page.getByText(/deleted\./)).toBeVisible();
+      await expect(page.getByText(`${no} deleted.`)).toBeVisible();
     });
     await step('The draft is gone from the list', async () => {
       await page.getByRole('searchbox', { name: SEARCH }).fill(no);
+      await expect(page.getByText('No applications match the search.')).toBeVisible();
       await expect(page.getByRole('row').filter({ hasText: no })).toHaveCount(0);
     });
   },
@@ -193,21 +242,21 @@ test(
         writes.push(`${r.method()} ${r.url()}`);
     });
     await step('HR enters a request whose end date is before its start date', async () => {
-      await page.goto('/leave/applications');
-      await openDialog(page, 'Add leave application');
-      await chooseInDialog(page, 'Employee', EMPLOYEE);
-      await chooseInDialog(page, 'Leave type', LEAVE_TYPE);
+      await startApplication(page);
       const [later, earlier] = futureWeekdays(2).sort().reverse();
-      await dialog(page).getByLabel('Start date').fill(later);
-      await dialog(page).getByLabel('End date').fill(earlier);
+      await dialog(page).getByLabel('First day').fill(later);
+      await dialog(page).getByLabel('Last day').fill(earlier);
       await dialog(page).getByLabel('Reason').fill(`${RUN_ID} invalid dates`);
     });
     await step('The form explains the mistake and refuses to save', async () => {
       await expect(
-        dialog(page).getByText('End date must be on or after the start date.'),
+        dialog(page).getByText("The last day can't be before the first day."),
       ).toBeVisible();
-      await dialog(page).getByRole('button', { name: 'Create leave application' }).click();
+      await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+      await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
+      await expect(dialog(page)).toBeVisible();
       await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
       expect(writes, 'nothing is sent to the API').toEqual([]);
     });
   },
