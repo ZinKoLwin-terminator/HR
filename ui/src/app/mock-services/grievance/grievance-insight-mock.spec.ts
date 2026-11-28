@@ -113,9 +113,11 @@ describe('grievance mock: dashboards and reports', () => {
       escalated: 2,
       immediateEscalations: 1,
       overdue: 2,
-      oldestPendingDays: 3,
       decidedByMe: { approved: 6, rejected: 0 },
     });
+    // The seed dates its proposals from the machine's date; "today" here is the display time zone's.
+    // Where the two differ by a day (e.g. a UTC runner just after midnight in Yangon), it reads 4.
+    expect([3, 4]).toContain(d.oldestPendingDays);
     expect(d.byPriority).toEqual([
       { priority: 'Low', count: 1 },
       { priority: 'Medium', count: 1 },
