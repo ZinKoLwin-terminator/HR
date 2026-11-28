@@ -1,0 +1,334 @@
+<header class="head">
+  <span class="head__icon" aria-hidden="true"><mat-icon>groups</mat-icon></span>
+  <div class="head__text">
+    <h2 mat-dialog-title>Assign KPIs</h2>
+    <p>Pick a period, the people and their KPIs. Each person gets their own scorecard.</p>
+  </div>
+  <button
+    mat-icon-button
+    type="button"
+    class="head__close"
+    aria-label="Close"
+    [disabled]="saving()"
+    (click)="skipped() ? dialogRef.close(skipped()!.outcome) : dialogRef.close()"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<mat-dialog-content>
+  @if (skipped(); as s) {
+    <p class="done" role="status" data-testid="bulk-summary">
+      <mat-icon aria-hidden="true">task_alt</mat-icon>
+      <span
+        >{{ s.outcome.message }} <strong>{{ s.skipped.length }} skipped</strong> by the
+        server:</span
+      >
+    </p>
+    <ul class="skipped" aria-label="Skipped employees">
+      @for (row of s.skipped; track $index) {
+        <li>
+          <strong>{{ row.employeeCode ?? '#' + row.employeeId }}</strong>
+          <span>{{ row.reason }}</span>
+        </li>
+      }
+    </ul>
+  } @else {
+    @if (lookups.isLoading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading periods and KPI templates" />
+    }
+    @if (lookups.error()) {
+      <div class="banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon><span>{{ lookupError() }}</span>
+      </div>
+    }
+    @if (formError()) {
+      <div class="banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon><span>{{ formError() }}</span>
+      </div>
+    }
+
+    <div class="layout">
+      <div class="main">
+        <!-- 1 Period -->
+        <section class="step" aria-labelledby="step-period">
+          <h3 id="step-period"><span class="step__no" aria-hidden="true">1</span>Period</h3>
+          <div class="chips" role="group" aria-label="Evaluation period">
+            @for (p of periods(); track p.id) {
+              <button
+                type="button"
+                class="chip chip--period"
+                [class.chip--on]="p.id === periodId()"
+                [attr.aria-pressed]="p.id === periodId()"
+                [disabled]="saving()"
+                (click)="periodId.set(p.id)"
+              >
+                <strong>{{ p.name }}</strong
+                ><span class="chip__meta">{{ p.status }}</span>
+              </button>
+            } @empty {
+              @if (!lookups.isLoading()) {
+                <span class="note">No Draft or Active period. Add or activate one first.</span>
+              }
+            }
+          </div>
+          <p class="note">Only Draft and Active periods accept new KPIs.</p>
+          @if (errors()['periodId']) {
+            <p class="error" role="alert">{{ errors()['periodId'] }}</p>
+          }
+        </section>
+
+        <!-- 2 Who -->
+        <section class="step" aria-labelledby="step-who">
+          <h3 id="step-who"><span class="step__no" aria-hidden="true">2</span>Who</h3>
+          <div class="segmented" role="group" aria-label="Who gets the KPIs">
+            <button
+              type="button"
+              [class.on]="mode() === 'one'"
+              [attr.aria-pressed]="mode() === 'one'"
+              [disabled]="saving()"
+              (click)="chooseMode('one')"
+            >
+              One employee
+            </button>
+            @for (g of groupModes; track g.mode) {
+              <button
+                type="button"
+                [class.on]="mode() === g.mode"
+                [attr.aria-pressed]="mode() === g.mode"
+                [attr.aria-label]="g.label"
+                [disabled]="saving()"
+                (click)="chooseMode(g.mode)"
+              >
+                {{ g.short }}
+              </button>
+            }
+          </div>
+
+          @if (mode() === 'one') {
+            <app-employee-picker
+              class="picker"
+              [(selected)]="employee"
+              [error]="errors()['employeeId'] ?? ''"
+              hint="Current employees only"
+            />
+            @if (blocked()) {
+              <p class="error" role="alert">
+                {{ employee()?.displayName }} already has a {{ existing()?.status }} scorecard for
+                {{ period()?.name }}. KPIs can only be added while it is in Planning.
+              </p>
+            }
+          } @else {
+            <mat-form-field class="group-select" subscriptSizing="dynamic">
+              <mat-label>{{ groupNoun() | titlecase }}</mat-label>
+              <mat-select
+                [value]="groupId()"
+                [disabled]="saving()"
+                (valueChange)="groupId.set($event)"
+              >
+                @for (d of groupChips(); track d.id) {
+                  <mat-option [value]="d.id">
+                    {{ d.name }}{{ d.meta ? ' · ' + d.meta : ''
+                    }}{{ d.count !== null ? ' (' + d.count + ')' : '' }}
+                  </mat-option>
+                }
+              </mat-select>
+              @if (groupChips().length === 0 && !lookups.isLoading()) {
+                <mat-hint>No {{ groupNoun() }} has current employees.</mat-hint>
+              } @else if (groupCount(); as count) {
+                <mat-hint data-testid="group-count">{{ count }}</mat-hint>
+              } @else if (groupId() !== null) {
+                <mat-hint
+                  >The people could not be listed. Everyone in the {{ groupNoun() }} is sent; the
+                  server skips anyone who cannot get these KPIs.</mat-hint
+                >
+              }
+            </mat-form-field>
+            @if (errors()['who'] || errors()['employeeIds'] || errors()['filters']) {
+              <p class="error" role="alert">
+                {{ errors()['who'] || errors()['employeeIds'] || errors()['filters'] }}
+              </p>
+            }
+          }
+        </section>
+
+        <!-- 3 KPIs and weights -->
+        <section class="step" aria-labelledby="step-kpis">
+          <h3 id="step-kpis"><span class="step__no" aria-hidden="true">3</span>KPIs and weights</h3>
+          <div class="kpis">
+            @if (rows().length > 0) {
+              <ul class="kpi-list" aria-label="KPIs to assign">
+                @for (row of rows(); track row.templateId; let i = $index) {
+                  @let t = templateOf(row.templateId);
+                  @if (t) {
+                    @let how = scoringOf(t);
+                    <li class="kpi" [attr.data-kpi]="t.code">
+                      <span class="kpi__icon" aria-hidden="true"
+                        ><mat-icon>{{ how.icon }}</mat-icon></span
+                      >
+                      <span class="kpi__text">
+                        <span class="kpi__name">{{ t.name }}</span>
+                        <span class="kpi__sub"
+                          >{{ how.text }}
+                          @if (categoryOf(t)) {
+                            · {{ categoryOf(t) }}
+                          }
+                        </span>
+                        @if (error(i, 'target')) {
+                          <span class="error" role="alert">{{ error(i, 'target') }}</span>
+                        }
+                        @if (error(i, 'templateId')) {
+                          <span class="error" role="alert">{{ error(i, 'templateId') }}</span>
+                        }
+                      </span>
+                      <span class="kpi__target"
+                        >target <strong>{{ targetOf(t) }}</strong></span
+                      >
+                      <span class="kpi__weight">
+                        <span
+                          class="weight-input"
+                          [class.weight-input--invalid]="!!error(i, 'weight')"
+                        >
+                          <input
+                            type="number"
+                            min="0.01"
+                            max="100"
+                            step="any"
+                            [attr.aria-label]="'Weight for ' + t.code"
+                            [attr.aria-invalid]="!!error(i, 'weight')"
+                            [value]="row.weight ?? ''"
+                            [disabled]="saving()"
+                            (input)="setWeight(i, $any($event.target).value)"
+                          />
+                          <span aria-hidden="true">%</span>
+                        </span>
+                        @if (error(i, 'weight')) {
+                          <span class="error" role="alert">{{ error(i, 'weight') }}</span>
+                        }
+                      </span>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        class="kpi__remove"
+                        [attr.aria-label]="'Remove ' + t.code"
+                        [disabled]="saving()"
+                        (click)="remove(i)"
+                      >
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </li>
+                  }
+                }
+              </ul>
+            }
+            <div class="adders" [class.adders--alone]="rows().length === 0">
+              <span class="adders__label">Add</span>
+              @for (t of available(); track t.id) {
+                <button
+                  type="button"
+                  class="add-chip"
+                  [attr.aria-label]="'Add ' + t.code + ' · ' + t.name"
+                  [disabled]="saving()"
+                  (click)="add(t)"
+                >
+                  + {{ t.name }}
+                </button>
+              } @empty {
+                <span class="note">No more active KPI templates fit.</span>
+              }
+            </div>
+          </div>
+          <p class="note">{{ rowsHint() }}</p>
+          @if (errors()['items']) {
+            <p class="error" role="alert">{{ errors()['items'] }}</p>
+          }
+        </section>
+      </div>
+
+      <aside class="side" aria-label="Summary">
+        <div class="panel">
+          <div class="total">
+            <span class="eyebrow">Total weight</span>
+            <strong
+              class="total__value"
+              [class.total__value--ok]="complete()"
+              [class.total__value--over]="over()"
+              data-testid="weight-total"
+              >{{ total() | number: '1.0-2' }}%</strong
+            >
+          </div>
+          <div class="total__bar" aria-hidden="true">
+            @for (s of segments(); track s.key) {
+              <span
+                class="total__seg"
+                [attr.data-tone]="s.tone"
+                [style.flex-grow]="s.width"
+                [attr.title]="s.label + ' · ' + s.width + '%'"
+              ></span>
+            }
+            @if (total() < 100) {
+              <span class="total__rest" [style.flex-grow]="100 - total()"></span>
+            }
+          </div>
+          <p class="total__note" [class.ok]="complete()" [class.over]="over()" role="status">
+            {{ totalNote() }}
+          </p>
+        </div>
+
+        <div class="panel panel--soft">
+          <span class="eyebrow">What happens</span>
+          <ul class="outcome">
+            @for (line of outcomeLines(); track $index) {
+              <li [attr.data-kind]="line.kind">
+                <mat-icon aria-hidden="true">{{
+                  line.kind === 'add' ? 'add' : line.kind === 'skip' ? 'remove' : 'arrow_forward'
+                }}</mat-icon>
+                <span>{{ line.text }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+
+        <div class="panel finalize">
+          <mat-checkbox
+            [checked]="finalize()"
+            [disabled]="saving() || !complete()"
+            (change)="finalize.set($event.checked)"
+          >
+            <strong>Finalize the plans now</strong>
+            <span class="finalize__hint"
+              >Only when the weights add up to 100%. Otherwise they stay in Planning.</span
+            >
+          </mat-checkbox>
+        </div>
+      </aside>
+    </div>
+  }
+</mat-dialog-content>
+
+<footer class="foot">
+  @if (skipped(); as s) {
+    <span></span>
+    <button mat-flat-button type="button" (click)="dialogRef.close(s.outcome)">Done</button>
+  } @else {
+    <span class="foot__text">{{ footer() }}</span>
+    <div class="foot__actions">
+      <button mat-stroked-button type="button" mat-dialog-close [disabled]="saving()">
+        Cancel
+      </button>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="saving() || lookups.isLoading() || blocked()"
+        (click)="submit()"
+      >
+        @if (saving()) {
+          <mat-spinner diameter="18" aria-hidden="true" />
+          <span>Assigning…</span>
+        } @else {
+          {{ submitLabel() }}
+        }
+      </button>
+    </div>
+  }
+</footer>

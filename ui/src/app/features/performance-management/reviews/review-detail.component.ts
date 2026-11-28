@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
@@ -11,35 +11,53 @@ import {
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
-import { Observable, defer, filter, finalize, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, defer, filter, finalize, of, switchMap, tap } from 'rxjs';
 import { isAppError } from '../../../core/models/common.models';
 import {
   KpiAttachment,
+  RatingBand,
   ReviewDecision,
   SaveReviewRequest,
   ScorecardDetail,
   ScorecardItem,
 } from '../../../core/models/kpi.models';
-import { ScorecardDataService } from '../../../core/services/data/kpi-data.services';
+import {
+  RatingBandDataService,
+  ScorecardDataService,
+} from '../../../core/services/data/kpi-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
 import {
   UiNotificationService,
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { downloadFile } from '../../../core/utilities/file-download';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { EvidenceListComponent } from '../shared/evidence-list.component';
-import { KpiItemFactsComponent } from '../shared/kpi-item-facts.component';
-import { ReviewHistoryComponent } from '../shared/review-history.component';
-import { ScorecardSummaryComponent } from '../shared/scorecard-summary.component';
+import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  achievementTone,
+  firstName,
+  historyEntries,
+  howScored,
+  isCapped,
+  itemTarget,
+  labelTone,
+  longDate,
+  stampText,
+  statusMeta,
+} from '../assignments/assignment-view';
+import { todayIso } from '../my-kpis/my-kpis-view';
+import { toneColor, toneInk } from '../rating-bands/rating-band-view';
+import { LateChipComponent } from '../shared/late-chip.component';
+import { ScoreScaleComponent } from '../shared/score-scale.component';
 import {
   NO_REVIEW_ACTIONS,
   ReviewActions,
+  isLateSubmission,
   noActionReason,
   reviewActions,
   reviewStage,
@@ -51,7 +69,19 @@ import {
   ReviewDecisionDialogComponent,
   ReviewDecisionResult,
 } from './review-decision-dialog.component';
-import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  DECISION_TONE,
+  DecisionKind,
+  RATING_WORDS,
+  decisionPoints,
+  evidenceCount,
+  offTarget,
+  ratingWord,
+  resultText,
+  returnSuggestions,
+  waitingDays,
+  yourTurnText,
+} from './review-view';
 
 const COMMENT_MAX = 1000;
 
@@ -144,340 +174,37 @@ function setServerError(control: AbstractControl | undefined, message: string): 
   control.markAsTouched();
 }
 
-type Decision = 'approve' | 'return' | 'reject' | 'finalize';
+type Decision = DecisionKind;
 
 /**
- * The reviewer's page for one scorecard: the employee's results read-only (actuals, the server's
- * achievement and weighted scores, the employee's comments and evidence downloads), the reviewer's
- * rating (1 to 5) and comment per KPI and overall, and the decisions.
+ * The reviewer's page for one scorecard: the score so far and the key dates, then one card per KPI
+ * with the plan (rule, target, weight), the employee's result (comment and evidence downloads) and
+ * the server's achievement and points, and under it the reviewer's rating (1 to 5) and feedback.
+ * Then the overall review and the history.
  *
  * Buttons follow `reviewActions` (UX only; the server decides and answers 403 or 409, shown with
  * its message): never on the viewer's own scorecard; the manager stage for the reviewer or HR; the
  * HR stage for HR, except whoever approved it. Every write sends the latest answer's row version;
- * unsaved review notes are saved before a decision.
+ * unsaved review notes are saved before a decision. Ratings are feedback: they never change the
+ * calculated score.
  */
 @Component({
   selector: 'app-review-detail',
   imports: [
+    AvatarComponent,
     DecimalPipe,
     EmptyStateComponent,
-    EvidenceListComponent,
-    KpiItemFactsComponent,
+    LateChipComponent,
     MatButtonModule,
-    MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatProgressBarModule,
-    PageHeaderComponent,
+    MatTooltipModule,
     ReactiveFormsModule,
-    ReviewHistoryComponent,
     RouterLink,
-    ScorecardSummaryComponent,
+    ScoreScaleComponent,
   ],
-  template: `
-    @if (notFound()) {
-      <app-empty-state
-        icon="event_busy"
-        title="Scorecard not found"
-        message="It may not exist, or it is not one you can review."
-      >
-        <a mat-flat-button routerLink="/performance/reviews">Back to reviews</a>
-      </app-empty-state>
-    } @else if (detail.error() && !card()) {
-      <app-empty-state
-        icon="error"
-        title="The scorecard could not be loaded"
-        [message]="loadError()"
-      >
-        <button mat-flat-button type="button" (click)="reload()">Try again</button>
-      </app-empty-state>
-    } @else if (card(); as c) {
-      @let can = actions();
-      <app-page-header
-        [title]="'Review · ' + c.employeeCode + ' ' + c.employeeName"
-        [description]="c.periodName + ' · ' + c.departmentName"
-      >
-        <ng-container pageActions>
-          <a mat-stroked-button routerLink="/performance/reviews">
-            <mat-icon>arrow_back</mat-icon>All reviews
-          </a>
-          @if (can.startReview) {
-            <button mat-stroked-button type="button" [disabled]="busy()" (click)="startReview(c)">
-              <mat-icon>play_arrow</mat-icon>Start review
-            </button>
-          }
-          @if (can.returnForRevision) {
-            <button
-              mat-stroked-button
-              type="button"
-              [disabled]="busy()"
-              (click)="decide(c, 'return')"
-            >
-              <mat-icon>undo</mat-icon>{{ hrStage() ? 'Return' : 'Return for revision' }}
-            </button>
-          }
-          @if (can.reject) {
-            <button
-              mat-stroked-button
-              type="button"
-              class="danger-outline"
-              [disabled]="busy()"
-              (click)="decide(c, 'reject')"
-            >
-              <mat-icon>block</mat-icon>Reject
-            </button>
-          }
-          @if (can.approve) {
-            <button
-              mat-flat-button
-              type="button"
-              [disabled]="busy()"
-              (click)="decide(c, 'approve')"
-            >
-              <mat-icon>task_alt</mat-icon>Approve
-            </button>
-          }
-          @if (can.finalize) {
-            <button
-              mat-flat-button
-              type="button"
-              [disabled]="busy()"
-              (click)="decide(c, 'finalize')"
-            >
-              <mat-icon>verified</mat-icon>Finalize
-            </button>
-          }
-        </ng-container>
-      </app-page-header>
-
-      @if (detail.isLoading() || busy()) {
-        <mat-progress-bar mode="indeterminate" aria-label="Updating the scorecard" />
-      }
-
-      @if (conflict()) {
-        <div class="banner banner--error" role="alert">
-          <mat-icon aria-hidden="true">sync_problem</mat-icon>
-          <span>{{ conflict() }}</span>
-          <button mat-stroked-button type="button" (click)="reload()">Reload</button>
-        </div>
-      }
-      @if (formError()) {
-        <div class="banner banner--error" role="alert">
-          <mat-icon aria-hidden="true">error</mat-icon>
-          <span>{{ formError() }}</span>
-        </div>
-      }
-      @if (note(); as text) {
-        <div class="banner" role="status" data-testid="review-note">
-          <mat-icon aria-hidden="true">info</mat-icon>
-          <span>{{ text }}</span>
-        </div>
-      } @else if (hrStage()) {
-        <div class="banner" role="status">
-          <mat-icon aria-hidden="true">verified_user</mat-icon>
-          <span>
-            Approved by the reviewer. HR final review: finalize it, or return or reject it with a
-            reason.
-          </span>
-        </div>
-      }
-
-      <app-scorecard-summary [card]="c" [showEmployee]="true" />
-
-      <h2 class="section">KPIs and results</h2>
-      <ol class="kpis">
-        @for (item of c.items; track item.id) {
-          @let f = controls(item);
-          <li class="kpi" [attr.aria-labelledby]="'kpi-' + item.id" [attr.data-kpi]="item.kpiCode">
-            <h3 class="kpi-title" [id]="'kpi-' + item.id">
-              <span class="code">{{ item.kpiCode }}</span> {{ item.kpiName }}
-            </h3>
-            <app-kpi-item-facts [item]="item" [showResults]="true" />
-            <p class="said">
-              <strong>Employee's comment:</strong> {{ item.employeeComment ?? 'None.' }}
-            </p>
-            <app-evidence-list [item]="item" (download)="download($event)" />
-
-            @if (can.saveReview && f) {
-              <div class="rate">
-                <mat-form-field class="rating">
-                  <mat-label>Rating for {{ item.kpiCode }}</mat-label>
-                  <input
-                    matInput
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    max="5"
-                    inputmode="decimal"
-                    [formControl]="f.rating"
-                  />
-                  <mat-hint>1 to 5</mat-hint>
-                  <mat-error>{{ errorOf(f.rating) }}</mat-error>
-                </mat-form-field>
-                <mat-form-field class="comment">
-                  <mat-label>Feedback on {{ item.kpiCode }}</mat-label>
-                  <textarea matInput rows="2" maxlength="1000" [formControl]="f.comment"></textarea>
-                  <mat-error>{{ errorOf(f.comment) }}</mat-error>
-                </mat-form-field>
-              </div>
-            } @else if (item.managerRating !== null || item.managerComment) {
-              <p class="said">
-                <strong>Reviewer:</strong>
-                @if (item.managerRating !== null) {
-                  rating {{ item.managerRating | number: '1.0-2' }} of 5.
-                }
-                {{ item.managerComment }}
-              </p>
-            }
-          </li>
-        }
-      </ol>
-
-      <h2 class="section">Overall</h2>
-      <section class="card" aria-label="Overall comments">
-        <p class="said">
-          <strong>Employee's overall comment:</strong> {{ c.employeeComment ?? 'None.' }}
-        </p>
-        @if (can.saveReview) {
-          <div class="rate">
-            <mat-form-field class="rating">
-              <mat-label>Overall rating</mat-label>
-              <input
-                matInput
-                type="number"
-                step="0.01"
-                min="1"
-                max="5"
-                inputmode="decimal"
-                [formControl]="form().rating"
-              />
-              <mat-hint>1 to 5</mat-hint>
-              <mat-error>{{ errorOf(form().rating) }}</mat-error>
-            </mat-form-field>
-            <mat-form-field class="comment">
-              <mat-label>Overall feedback</mat-label>
-              <textarea
-                matInput
-                rows="3"
-                maxlength="1000"
-                [formControl]="form().comment"
-              ></textarea>
-              <mat-error>{{ errorOf(form().comment) }}</mat-error>
-            </mat-form-field>
-          </div>
-          <div class="save">
-            <button mat-stroked-button type="button" [disabled]="busy()" (click)="saveNotes(c)">
-              <mat-icon>save</mat-icon>Save review notes
-            </button>
-            <span class="hint">Notes do not change the status. A decision saves them first.</span>
-          </div>
-        } @else {
-          <p class="said">
-            <strong>Reviewer's overall rating:</strong>
-            {{ c.managerRating === null ? '—' : (c.managerRating | number: '1.0-2') }}
-          </p>
-          <p class="said"><strong>Reviewer's feedback:</strong> {{ c.managerComment ?? '—' }}</p>
-        }
-        @if (c.hrComment) {
-          <p class="said"><strong>HR comment:</strong> {{ c.hrComment }}</p>
-        }
-      </section>
-
-      <h2 class="section">Review history</h2>
-      <app-review-history [history]="c.history" />
-    } @else {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading the scorecard" />
-    }
-  `,
-  styles: `
-    :host {
-      display: block;
-    }
-    .danger-outline {
-      color: var(--mat-sys-error);
-    }
-    .banner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 16px;
-      padding: 10px 14px;
-      border-radius: var(--app-radius-md);
-      background: var(--mat-sys-secondary-container);
-      color: var(--mat-sys-on-secondary-container);
-    }
-    .banner span {
-      flex: 1 1 220px;
-    }
-    .banner--error {
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
-    }
-    .section {
-      margin: 24px 0 10px;
-      font: var(--mat-sys-title-medium);
-    }
-    .card,
-    .kpi {
-      padding: 14px 16px;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: var(--app-radius-md);
-      background: var(--mat-sys-surface);
-    }
-    .kpis {
-      display: grid;
-      gap: 12px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .kpi,
-    .card {
-      display: grid;
-      gap: 10px;
-    }
-    .kpi-title {
-      margin: 0;
-      font: var(--mat-sys-title-small);
-      overflow-wrap: anywhere;
-    }
-    .code {
-      color: var(--mat-sys-primary);
-    }
-    .said {
-      margin: 0;
-      white-space: pre-line;
-    }
-    .rate {
-      display: grid;
-      grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
-      gap: 4px 16px;
-    }
-    .rating,
-    .comment {
-      width: 100%;
-    }
-    .save {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 12px;
-    }
-    .hint {
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-body-small);
-    }
-    @media (max-width: 600px) {
-      .rate {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .kpi,
-      .card {
-        padding: 12px;
-      }
-    }
-  `,
+  templateUrl: './review-detail.component.html',
+  styleUrl: './review-detail.component.scss',
 })
 export class ReviewDetailComponent {
   /** `:id` route parameter. */
@@ -486,6 +213,8 @@ export class ReviewDetailComponent {
   private readonly scorecards = inject(ScorecardDataService);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(UiNotificationService);
+  private readonly bandsApi = inject(RatingBandDataService);
+  private readonly permissions = inject(PermissionService);
   protected readonly viewer = injectScorecardViewer();
 
   protected readonly conflict = signal('');
@@ -520,6 +249,57 @@ export class ReviewDetailComponent {
     return !!status && reviewStage(status) === 'HR';
   });
 
+  /** The rating bands, when this role can read them (the band colour and the scale). */
+  private readonly bandsResource = rxResource({
+    params: () => (this.permissions.can('kpi-setup:View') ? true : undefined),
+    stream: () => this.bandsApi.getAll().pipe(catchError(() => of([] as RatingBand[]))),
+  });
+  protected readonly bands = computed(() => safeValue(this.bandsResource) ?? []);
+
+  protected readonly today = todayIso();
+  /** "9 days ago", "today": since the submission. */
+  protected readonly submittedAgo = computed(() => {
+    const on = this.card()?.submittedOn;
+    if (!on) return null;
+    const days = waitingDays(on, this.today);
+    return days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`;
+  });
+  protected readonly waitedLong = computed(() => {
+    const on = this.card()?.submittedOn;
+    return !!on && waitingDays(on, this.today) > 7;
+  });
+  protected readonly late = computed(() => {
+    const card = this.card();
+    return !!card && isLateSubmission(card.submittedOn, card.submissionDueDate);
+  });
+  protected readonly evidence = computed(() => {
+    const card = this.card();
+    return card ? evidenceCount(card) : 0;
+  });
+  /** The "Your turn." banner of the manager stage. */
+  protected readonly yourTurn = computed(() => {
+    const card = this.card();
+    return card && this.actions().saveReview ? yourTurnText(card) : null;
+  });
+  protected readonly history = computed(() => historyEntries(this.card()?.history ?? []));
+  /** When the notes were last saved: the latest "Save review notes" this page made. */
+  protected readonly notesSavedAt = signal<string | null>(null);
+  /** Bumped on every change of the notes, so the rating buttons follow the form. */
+  private readonly formTick = signal(0);
+
+  protected readonly meta = statusMeta;
+  protected readonly how = howScored;
+  protected readonly target = itemTarget;
+  protected readonly result = resultText;
+  protected readonly gap = offTarget;
+  protected readonly capped = isCapped;
+  protected readonly tone = achievementTone;
+  protected readonly date = longDate;
+  protected readonly stamp = stampText;
+  protected readonly ratings = RATING_WORDS;
+  protected readonly word = ratingWord;
+  protected readonly first = firstName;
+
   /** Rebuilt only when the saved review notes change on the server. */
   private readonly savedKey = computed(() => savedReview(this.card()));
   protected readonly form = computed<ReviewForm>(() => {
@@ -535,8 +315,47 @@ export class ReviewDetailComponent {
         };
   });
 
+  constructor() {
+    effect((onCleanup) => {
+      const sub = this.form().group.valueChanges.subscribe(() =>
+        this.formTick.update((n) => n + 1),
+      );
+      onCleanup(() => sub.unsubscribe());
+    });
+  }
+
   protected controls(item: ScorecardItem): ReviewControls | undefined {
     return this.form().items.get(item.id);
+  }
+
+  /** The rating a control holds, for the buttons (read through the tick so they repaint). */
+  protected ratingOf(control: FormControl<number | null>): number | null {
+    this.formTick();
+    const value = control.value;
+    return value === null || (value as unknown) === '' ? null : Number(value);
+  }
+
+  /** A rating button: picks the rating, or clears it when it is already picked. */
+  protected setRating(control: FormControl<number | null>, value: number): void {
+    control.setValue(control.value === value ? null : value);
+    control.markAsDirty();
+    control.markAsTouched();
+    this.formTick.update((n) => n + 1);
+  }
+
+  /** A saved rating with decimals (possible through the API) that no button shows. */
+  protected oddRating(value: number | null): boolean {
+    return value !== null && !Number.isInteger(value);
+  }
+
+  protected bandStyle(label: string | null): Record<string, string> | null {
+    const tone = labelTone(label, this.bands());
+    return tone ? { 'background-color': toneColor(tone), color: toneInk(tone) } : null;
+  }
+
+  /** The achievement bar: at most full. */
+  protected fill(pct: number | null): number {
+    return pct === null ? 0 : Math.max(0, Math.min(100, pct));
   }
 
   protected errorOf(control: AbstractControl): string {
@@ -637,6 +456,7 @@ export class ReviewDetailComponent {
     ).subscribe({
       next: (saved) => {
         this.accept(saved, true);
+        this.notesSavedAt.set(new Date().toISOString());
         this.toast.success('Review notes saved.');
       },
       error: (e: unknown) => this.fail(e),
@@ -645,7 +465,6 @@ export class ReviewDetailComponent {
 
   /** The dialog of each decision: its wording, whether a reason is required, and the call. */
   protected decisionDialog(card: ScorecardDetail, kind: Decision): ReviewDecisionData {
-    const who = `${card.employeeCode} · ${card.employeeName}`;
     const command = (id: number, decision: ReviewDecision): Observable<ScorecardDetail> => {
       switch (kind) {
         case 'approve':
@@ -669,43 +488,50 @@ export class ReviewDetailComponent {
         const latest = this.card() ?? card;
         return command(latest.id, { rowVersion: latest.rowVersion, comment });
       });
+    const name = firstName(card.employeeName);
+    const base = { kind, tone: DECISION_TONE[kind], points: decisionPoints(kind, card) };
     switch (kind) {
       case 'approve':
         return {
-          title: 'Approve this scorecard?',
-          message: card.requiresHrReview
-            ? `The scorecard of ${who} goes to HR for the final review. The server recalculates the score from the employee's results.`
-            : `Period ${card.periodName} has no HR final review, so approving finalizes the scorecard of ${who} at once. It cannot be changed afterwards.`,
-          label: 'Comment (optional)',
+          ...base,
+          title: card.requiresHrReview ? 'Approve and send to HR?' : 'Approve and finalize?',
+          label: `Comment for ${name} (optional)`,
+          placeholder: 'e.g. Great quarter — keep it up',
           required: false,
           confirmText: card.requiresHrReview ? 'Approve and send to HR' : 'Approve and finalize',
           send,
         };
       case 'finalize':
         return {
+          ...base,
           title: 'Finalize this scorecard?',
-          message: `HR final review: the scorecard of ${who} becomes Finalized and read-only. Your comment is saved as the HR comment.`,
           label: 'HR comment (optional)',
+          placeholder: `Anything ${name} should know about the final result`,
           required: false,
           confirmText: 'Finalize',
           send,
         };
       case 'return':
         return {
-          title: 'Return for revision?',
-          message: `The scorecard goes back to ${who} to correct and submit again; its score and the review notes are cleared until then. Say what should change.`,
-          label: 'Reason',
+          ...base,
+          title: `Return to ${name} for revision?`,
+          label: 'What should change?',
+          placeholder: `Tell ${name} exactly what to correct`,
           required: true,
-          confirmText: 'Return',
+          requiredMessage: `Say what should change so ${name} can fix it.`,
+          suggestions: returnSuggestions(card.items),
+          confirmText: 'Return for revision',
           send: sendWithoutNotes,
         };
       case 'reject':
         return {
+          ...base,
           title: 'Reject this scorecard?',
-          message: `Rejecting is final: ${who} cannot submit this scorecard again. Say why.`,
           label: 'Reason',
+          placeholder: 'Why is this scorecard being rejected?',
           required: true,
-          confirmText: 'Reject',
+          requiredMessage: `A reason is required — ${name} will see it.`,
+          confirmText: 'Reject scorecard',
           destructive: true,
           send,
         };
@@ -722,7 +548,7 @@ export class ReviewDetailComponent {
         ReviewDecisionDialogComponent,
         {
           data,
-          width: '520px',
+          width: '560px',
           maxWidth: '96vw',
           autoFocus: 'first-tabbable',
           role: data.destructive ? 'alertdialog' : 'dialog',

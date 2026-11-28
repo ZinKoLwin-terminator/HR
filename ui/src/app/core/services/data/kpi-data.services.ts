@@ -110,6 +110,14 @@ export abstract class ScorecardDataService {
   abstract pendingReviews(
     request: PageRequest<ScorecardFilter>,
   ): Observable<PagedResult<Scorecard>>;
+  /**
+   * Scorecards the caller has decided on (approved, returned, rejected or finalized), latest
+   * decision first. Never the caller's own, and never one that is waiting for the caller again
+   * (a returned scorecard that was resubmitted is back in `pendingReviews`).
+   */
+  abstract reviewedScorecards(
+    request: PageRequest<ScorecardFilter>,
+  ): Observable<PagedResult<Scorecard>>;
 
   // ---- Assignment and plan (HR) ----
   abstract assign(request: AssignKpiRequest): Observable<AssignKpiResult>;

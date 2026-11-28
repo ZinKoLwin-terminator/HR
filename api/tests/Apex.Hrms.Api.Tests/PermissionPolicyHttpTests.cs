@@ -89,6 +89,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "PUT", "/api/kpi/scorecards/1/results", "kpi:Create" },
         { "POST", "/api/kpi/scorecards/1/submit", "kpi:Create" },
         { "GET", "/api/kpi/reviews/pending", "kpi:Approve" },
+        { "GET", "/api/kpi/reviews/reviewed", "kpi:Approve" },
         // Evidence files: add and remove are the employee's (kpi:Create, own scorecard decided in the application layer); download follows the scorecard read.
         { "POST", "/api/kpi/scorecard-items/1/attachments", "kpi:Create" },
         { "GET", "/api/kpi/attachments/1", "kpi:View" },

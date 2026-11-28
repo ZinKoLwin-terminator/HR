@@ -1,0 +1,354 @@
+<app-page-header
+  title="Evaluation periods"
+  description="The windows KPIs are planned, measured and reviewed in. A period moves Draft → Active → Completed → Closed."
+>
+  <button
+    pageActions
+    mat-stroked-button
+    type="button"
+    [disabled]="visible().length === 0"
+    (click)="print()"
+  >
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate) {
+    <button pageActions mat-flat-button type="button" [disabled]="!loaded()" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add period
+    </button>
+  }
+</app-page-header>
+
+<div class="print-only">
+  <app-print-header title="Evaluation periods" [subtitle]="printSubtitle()" />
+</div>
+
+@if (data.error() && !loaded()) {
+  <app-empty-state
+    icon="error"
+    title="Evaluation periods could not be loaded"
+    [message]="errorText()"
+  >
+    <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  @if (data.isLoading()) {
+    <mat-progress-bar
+      class="page-progress"
+      mode="indeterminate"
+      aria-label="Loading evaluation periods"
+    />
+  }
+
+  @if (loaded()) {
+    <!-- Running now, and its scorecards -->
+    <section class="card overview no-print" aria-label="Running now">
+      <div class="overview__now">
+        @if (running(); as r) {
+          <p class="eyebrow">
+            Running now <app-status-badge status="Active" />
+            @if (r.more > 0) {
+              <span class="eyebrow__more">+{{ r.more }} more active</span>
+            }
+          </p>
+          <h2 class="now__title">
+            <button type="button" class="link" (click)="openDetails(r.period)">
+              {{ r.period.name }}
+            </button>
+            <span class="now__dates">{{ range(r.period.startDate, r.period.endDate) }}</span>
+          </h2>
+          <div
+            class="progress"
+            role="progressbar"
+            aria-label="Days of the period passed"
+            [attr.aria-valuenow]="r.progress.day"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="r.progress.total"
+          >
+            <span class="progress__fill" [style.width.%]="r.progress.pct"></span>
+          </div>
+          <div class="now__days">
+            <strong>Day {{ r.progress.day }} of {{ r.progress.total }}</strong>
+            <span [class.now__ended]="r.ended">{{ r.daysLine }}</span>
+          </div>
+          <p class="now__meta">
+            @if (r.period.submissionDueDate) {
+              Scorecards due {{ long(r.period.submissionDueDate) }} ·
+            } @else {
+              No submission due date ·
+            }
+            @if (r.period.requiresHrReview) {
+              HR gives the final review after the manager approves
+            } @else {
+              No HR final review — manager approval finalizes
+            }
+          </p>
+        } @else {
+          <p class="eyebrow">Running now</p>
+          <h2 class="now__title now__title--none">No period is active</h2>
+          @if (nextDraft(); as d) {
+            <p class="now__meta">
+              Next up:
+              <button type="button" class="link link--inline" (click)="openDetails(d)">
+                {{ d.name }}</button
+              >, a Draft from {{ long(d.startDate) }}. Activate it when employees should start
+              recording results.
+            </p>
+          } @else {
+            <p class="now__meta">Add a period to start planning KPIs.</p>
+          }
+        }
+      </div>
+
+      <div class="overview__scorecards">
+        <div class="sc-head">
+          <h2>Scorecards</h2>
+          @if (running() && scorecardsKnown()) {
+            <span>{{ running()!.funnel.assigned }} assigned</span>
+          }
+        </div>
+        @if (!running()) {
+          <p class="sc-note">Scorecard progress shows here while a period is active.</p>
+        } @else if (!scorecardsKnown()) {
+          <p class="sc-note">The scorecards could not be loaded, so their progress is not shown.</p>
+        } @else {
+          @let f = running()!.funnel;
+          <dl class="sc-tiles">
+            @for (stage of stages(f); track stage.label) {
+              <div class="sc-tile">
+                <dt>{{ stage.label }}</dt>
+                <dd>{{ stage.value }}</dd>
+                <span class="sc-tile__bar" aria-hidden="true">
+                  <span
+                    [class]="'sc-tile__fill sc-tile__fill--' + stage.tone"
+                    [style.width.%]="f.assigned ? (stage.value / f.assigned) * 100 : 0"
+                  ></span>
+                </span>
+              </div>
+            }
+          </dl>
+          <p class="sc-note">
+            @if (f.assigned === 0) {
+              No KPIs are assigned in {{ running()!.period.name }} yet.
+            } @else if (running()!.period.submissionDueDate) {
+              Employees can submit until {{ long(running()!.period.submissionDueDate!) }}; a late
+              submission is still accepted.
+            } @else {
+              Employees can submit while the period is Active.
+            }
+          </p>
+        }
+      </div>
+    </section>
+
+    <!-- Timeline -->
+    @if (timeline().rows.length > 0) {
+      <section class="card timeline no-print" aria-labelledby="timeline-title">
+        <header class="card__head">
+          <h2 id="timeline-title">Timeline</h2>
+          <span>Periods of the same type can't overlap</span>
+        </header>
+        <div class="tl-scroll">
+          <div class="tl">
+            <div class="tl__months" aria-hidden="true">
+              @for (m of timeline().window.months; track $index) {
+                <span class="tl__month" [class.tl__month--year]="m.year" [style.left.%]="m.left">
+                  @if (m.year) {
+                    <strong>{{ m.year }}</strong>
+                  } @else {
+                    {{ m.label }}
+                  }
+                </span>
+              }
+            </div>
+            @for (row of timeline().rows; track row.type) {
+              <div class="tl__row">
+                <span class="tl__type">{{ row.type }}</span>
+                <div class="tl__lane">
+                  @for (bar of row.bars; track bar.period.id) {
+                    <button
+                      type="button"
+                      [class]="'tl__bar tl__bar--' + bar.period.status.toLowerCase()"
+                      [style.left.%]="bar.left"
+                      [style.width.%]="bar.width"
+                      [matTooltip]="
+                        bar.period.name +
+                        ' · ' +
+                        bar.period.status +
+                        ' · ' +
+                        range(bar.period.startDate, bar.period.endDate)
+                      "
+                      [attr.aria-label]="
+                        bar.period.name +
+                        ', ' +
+                        bar.period.status +
+                        ', ' +
+                        range(bar.period.startDate, bar.period.endDate)
+                      "
+                      (click)="openDetails(bar.period)"
+                    >
+                      {{ bar.period.name }}
+                    </button>
+                  }
+                  @if (timeline().today !== null) {
+                    <span
+                      class="tl__today"
+                      aria-hidden="true"
+                      [style.left.%]="timeline().today"
+                    ></span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+        <ul class="legend">
+          <li><span class="legend__key legend__key--draft"></span>Draft</li>
+          <li><span class="legend__key legend__key--active"></span>Active</li>
+          <li><span class="legend__key legend__key--completed"></span>Completed</li>
+          <li><span class="legend__key legend__key--closed"></span>Closed</li>
+          <li><span class="legend__key legend__key--today"></span>Today, {{ todayLabel }}</li>
+        </ul>
+      </section>
+    }
+  }
+
+  <!-- The list -->
+  <section class="card list" aria-label="Evaluation periods">
+    <div class="list-toolbar no-print">
+      <div class="status-tabs" role="group" aria-label="Status">
+        @for (tab of tabs; track tab.label) {
+          <button
+            type="button"
+            class="status-tab"
+            [class.status-tab--on]="status() === tab.value"
+            [attr.aria-pressed]="status() === tab.value"
+            (click)="status.set(tab.value)"
+          >
+            {{ tab.label }}
+            @if (loaded()) {
+              <span class="status-tab__count">{{ countFor(tab.value) }}</span>
+            }
+          </button>
+        }
+      </div>
+      @if (companyChoices().length > 1) {
+        <mat-form-field class="company" subscriptSizing="dynamic">
+          <mat-select
+            aria-label="Company"
+            [value]="companyId()"
+            (selectionChange)="chooseCompany($event.value)"
+          >
+            @for (c of companyChoices(); track c.id) {
+              <mat-option [value]="c.id">{{ c.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      } @else if (companyName()) {
+        <span class="company-name">{{ companyName() }}</span>
+      }
+    </div>
+    @if (loaded() && !scorecardsKnown()) {
+      <p class="notice" role="status">
+        <mat-icon aria-hidden="true">info</mat-icon>
+        The scorecards could not be loaded, so their progress is not shown.
+      </p>
+    }
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="cdk-visually-hidden">
+          Evaluation periods
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Period</th>
+            <th scope="col" class="col-type">Type</th>
+            <th scope="col">Dates</th>
+            <th scope="col" class="col-due">Submission due</th>
+            <th scope="col" class="col-scorecards">Scorecards</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-action"><span class="cdk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of visible(); track p.id) {
+            @let s = summary(p);
+            <tr
+              class="row"
+              tabindex="0"
+              [attr.aria-label]="p.name + ', view details'"
+              (click)="openDetails(p)"
+              (keydown.enter)="openDetails(p)"
+              (keydown.space)="$event.preventDefault(); openDetails(p)"
+            >
+              <td>
+                <span class="period__name">{{ p.name }}</span>
+                <span class="sub">{{
+                  p.requiresHrReview ? 'HR final review' : 'Manager approval only'
+                }}</span>
+              </td>
+              <td class="col-type">{{ p.periodType }}</td>
+              <td class="nowrap">
+                <span class="dates">{{ range(p.startDate, p.endDate) }}</span>
+                <span class="sub" [class.sub--running]="isRunning(p)">{{ relative(p) }}</span>
+              </td>
+              <td class="col-due nowrap">
+                {{ p.submissionDueDate ? long(p.submissionDueDate) : '—' }}
+              </td>
+              <td class="col-scorecards">
+                <span class="sc-text">{{ s.text }}</span>
+                @if (s.pct !== null) {
+                  <span class="sc-bar" aria-hidden="true">
+                    <span
+                      class="sc-bar__fill"
+                      [class.sc-bar__fill--active]="p.status === 'Active'"
+                      [style.width.%]="s.pct"
+                    ></span>
+                  </span>
+                }
+              </td>
+              <td><app-status-badge [status]="p.status" /></td>
+              <td class="col-action">
+                @if (canEdit) {
+                  <span [matTooltip]="editTooltip(p)">
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [disabled]="!editable(p)"
+                      [attr.aria-label]="'Edit ' + p.name"
+                      (click)="$event.stopPropagation(); openForm(p)"
+                      (keydown.enter)="$event.stopPropagation()"
+                      (keydown.space)="$event.stopPropagation()"
+                    >
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                  </span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            @if (loaded()) {
+              <tr>
+                <td colspan="7" class="empty">
+                  @if (periods().length === 0) {
+                    No evaluation periods yet.
+                  } @else {
+                    No {{ status() }} periods.
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (loaded()) {
+      <p class="footer" aria-live="polite">
+        @if (visible().length === periods().length) {
+          {{ periods().length }} period{{ periods().length === 1 ? '' : 's' }}
+        } @else {
+          {{ visible().length }} of {{ periods().length }} periods
+        }
+      </p>
+    }
+  </section>
+}

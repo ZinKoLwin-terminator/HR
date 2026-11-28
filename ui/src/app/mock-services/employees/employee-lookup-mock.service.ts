@@ -49,6 +49,9 @@ export class EmployeeLookupMockService implements EmployeeLookupDataService {
           displayName: fullName(e),
           jobTitle: this.positions.findById(e.positionId)?.title ?? '',
           departmentName: this.departments.findById(e.departmentId)?.name ?? '',
+          branchId: e.branchId,
+          departmentId: e.departmentId,
+          positionId: e.positionId,
         }));
       const pageSize = Math.min(Math.max(request.pageSize || 20, 1), 200);
       return paginate(rows, request.pageIndex, pageSize);

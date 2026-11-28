@@ -203,8 +203,8 @@ export const PERFORMANCE_GUIDE: readonly GuideBlock[] = [
         my: 'Performance › Assignments ကိုဖွင့်ပြီး Assign KPIs ကို နှိပ်ပါ။',
       },
       {
-        en: 'Choose a Draft or Active period, then search for the employee by code or name.',
-        my: 'Draft သို့ Active Period ကိုရွေးပြီး ဝန်ထမ်းကို Code သို့ အမည်ဖြင့် ရှာပါ။',
+        en: 'Choose a Draft or Active period, then One employee (search by code or name), or Everyone in a department, a branch or a position.',
+        my: 'Draft သို့ Active Period ကိုရွေးပြီး One employee (Code သို့ အမည်ဖြင့် ရှာပါ)၊ Everyone in a department၊ Everyone in a branch သို့ Everyone in a position ကို ရွေးပါ။',
       },
       {
         en: 'Add KPIs from the active templates. Department-specific ones appear only for an employee of that department.',
@@ -223,8 +223,8 @@ export const PERFORMANCE_GUIDE: readonly GuideBlock[] = [
   {
     type: 'paragraph',
     text: {
-      en: 'Bulk assign gives the same KPIs to everyone in a department, branch, position or job grade, or to hand-picked employees. The result lists who was assigned and who was skipped, with the reason: already assigned, has left, another company, a template for another department, a plan past Planning or weights above 100%. Running it again assigns nobody twice.',
-      my: 'Bulk assign သည် ဌာန၊ Branch၊ Position၊ Job Grade တစ်ခုလုံး သို့ ရွေးထားသော ဝန်ထမ်းများကို KPI တူများ ပေးသည်။ ရလဒ်တွင် Assign ပြီးသူနှင့် ကျော်သွားသူများကို အကြောင်းပြချက်နှင့်တကွ ပြသည် — Assign ပြီးသား၊ ထွက်သွားပြီ၊ အခြားကုမ္ပဏီ၊ အခြားဌာနအတွက် Template၊ Planning ကျော်သွားသော Plan သို့ Weight ၁၀၀% ကျော်ခြင်း။ ထပ် Run လည်း မည်သူ့ကိုမျှ နှစ်ခါ Assign မလုပ်ပါ။',
+      en: 'Everyone in a department, a branch or a position gives the same KPIs to each person of that group, each on their own scorecard. A position offers its department’s KPI templates too; a branch spans departments, so it offers only the templates for every department. People who already have a scorecard for the period are shown struck through and skipped, so running it again assigns nobody twice. If the server skips someone else (has left, another company, their own plan), the dialog lists them with the reason. Tick Finalize the plans now (only at exactly 100%) to let them enter results straight away.',
+      my: 'Everyone in a department / branch / position သည် ထိုဌာန၊ ရုံးခွဲ သို့ ရာထူးရှိ လူတိုင်းကို KPI တူများ ပေးပြီး တစ်ယောက်ချင်း Scorecard ရမည်။ Position သည် ၎င်း၏ ဌာနအလိုက် Template များကိုပါ ပြပြီး Branch သည် ဌာနများစွာ ပါဝင်သဖြင့် ဌာနအားလုံးအတွက် Template များကိုသာ ပြပါမည်။ ဤ Period အတွက် Scorecard ရှိပြီးသူများကို ပယ်ဖျက်မျဉ်းဖြင့် ပြပြီး ကျော်သွားသဖြင့် ထပ် Run လည်း မည်သူ့ကိုမျှ နှစ်ခါ Assign မလုပ်ပါ။ Server က အခြားသူများကို ကျော်လျှင် (ထွက်သွားပြီ၊ အခြားကုမ္ပဏီ၊ မိမိကိုယ်ပိုင် Plan) Dialog တွင် အကြောင်းပြချက်နှင့်တကွ ပြသည်။ Finalize the plans now (၁၀၀% အတိအကျတွင်သာ) ကို အမှန်ခြစ်လျှင် ချက်ချင်း ရလဒ်ထည့်နိုင်ပါမည်။',
     },
   },
   {

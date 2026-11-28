@@ -223,7 +223,7 @@ public sealed class RecruitmentScopeTests : IDisposable
         Assert.False(string.IsNullOrEmpty(first.JobTitle));
         Assert.Equal(seed.Org.Department.Name, first.DepartmentName);
         Assert.Equal(
-            ["DepartmentName", "DisplayName", "EmployeeCode", "Id", "JobTitle"],
+            ["BranchId", "DepartmentId", "DepartmentName", "DisplayName", "EmployeeCode", "Id", "JobTitle", "PositionId"],
             typeof(EmployeeLookupDto).GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 

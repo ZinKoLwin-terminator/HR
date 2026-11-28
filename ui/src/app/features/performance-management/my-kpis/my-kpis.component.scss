@@ -1,0 +1,266 @@
+@use '../assignments/assignment-tones' as *;
+
+:host {
+  display: block;
+  container: mykpis / inline-size;
+}
+
+$navy: light-dark(#0f3a66, #7aa7e6);
+$done: light-dark(#0f766e, #2dd4bf);
+
+.card {
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// ---- Now and the score chart: one card, two halves --------------------------------------------
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  margin-bottom: 16px;
+}
+
+.now,
+.chart {
+  min-width: 0;
+  padding: 20px 22px;
+}
+
+.chart {
+  border-left: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 70%, transparent);
+}
+
+.now {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+}
+
+.now__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+
+  .pill {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+.now__progress {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.now__idle {
+  margin: 0;
+}
+
+.segments {
+  display: flex;
+  gap: 4px;
+}
+
+.segments__one {
+  flex: 1 1 0;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--mat-sys-surface-container-highest);
+}
+
+.segments__one--on {
+  background: $done;
+}
+
+.now__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+// ---- Score chart ----------------------------------------------------------------------------
+
+.chart {
+  display: flex;
+  flex-direction: column;
+}
+
+.chart__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+  }
+
+  .muted {
+    font-size: 12px;
+  }
+}
+
+.chart__empty {
+  margin: auto 0;
+  font-size: 13px;
+}
+
+.chart__bars {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: space-around;
+  gap: 12px;
+  min-height: 130px;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+  list-style: none;
+}
+
+.bar {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  max-width: 120px;
+  min-width: 0;
+}
+
+.bar__col {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+  padding-top: 22px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.bar__value {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+
+.bar__fill {
+  display: block;
+  width: 40px;
+  max-width: 100%;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: $navy;
+}
+
+.bar__label {
+  padding-top: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ---- Table ----------------------------------------------------------------------------------
+
+.period {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.row-link {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+}
+
+.row-link:hover,
+.row-link:focus-visible {
+  text-decoration: underline;
+}
+
+.period__range {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.submitted {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.score {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+
+  strong {
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.band {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container-high);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.row-go {
+  min-width: 0;
+}
+
+@include status-pills;
+
+@container mykpis (max-width: 759px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chart {
+    border-top: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 70%, transparent);
+    border-left: 0;
+  }
+}

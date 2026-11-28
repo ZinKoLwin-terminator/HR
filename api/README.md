@@ -671,7 +671,7 @@ name, never a comment.
   itemCount, totalWeight, overallScore, ratingLabel, reviewerEmployeeId, reviewerName, planFinalizedOn, submittedOn, finalizedOn,
   submissionDueDate, rowVersion`. `submissionDueDate` (added in G1) is the period's, or null when the period has none, so a list can show
   a "Late" flag (`submittedOn` after it, or still Draft or Returned after it) without reading each scorecard; the same field is on
-  `/api/kpi/my-scorecards` and `/api/kpi/reviews/pending`. Only the employee code and name identify a person. `status` is `Planning|Draft|Submitted|Under
+  `/api/kpi/my-scorecards`, `/api/kpi/reviews/pending` and `/api/kpi/reviews/reviewed`. Only the employee code and name identify a person. `status` is `Planning|Draft|Submitted|Under
   Review|Returned|Resubmitted|Approved|Rejected|Finalized`. Sort (`sort=field:asc|desc`, an unknown field is `400` on `sort`):
   `id, employeeCode, employeeName, periodName, departmentName, status, overallScore, planFinalizedOn, modifiedAt`; `search`
   (at most 100 characters) matches the employee code or name; an unknown `status` filter matches nothing. Every read is untracked and
@@ -789,6 +789,7 @@ Submitted / Resubmitted / Under Review / Approved --reject (reason)--> Rejected 
 | `POST /api/kpi/scorecards/{id}/return` and `/reject` | `kpi:Approve` | `{ rowVersion, comment }` | comment required; manager stage (history step `Manager`) or Approved (step `HR`) |
 | `POST /api/kpi/scorecards/{id}/finalize` | `kpi:Approve`, HR tier | `{ rowVersion, comment? }` | Approved to Finalized; the comment is the HR comment |
 | `GET /api/kpi/reviews/pending` | `kpi:Approve` | filters `periodId, departmentId, status`, `search`, paging | oldest submission first; only scorecards whose period is Active or Completed |
+| `GET /api/kpi/reviews/reviewed` | `kpi:Approve` | filters `periodId, departmentId, status`, `search`, paging | scorecards the caller decided on (Approve, Return, Reject, Finalize by the caller's user), latest such decision first; never the caller's own, never one back in `/reviews/pending`; any period status |
 
 History: each command appends one `ReviewActionDto` (`step` Employee, Manager or HR; `action` `Submit`, `Resubmit`, `Start Review`,
 `Approve`, `Return`, `Reject`, `Finalize`) with the actor, the comment and the overall score at that time. Status texts: `Draft`,

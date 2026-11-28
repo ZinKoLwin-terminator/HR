@@ -33,7 +33,11 @@ import {
   ReviewDecisionDialogComponent,
 } from './reviews/review-decision-dialog.component';
 import { ReviewDetailComponent, ReviewForm } from './reviews/review-detail.component';
-import { REVIEW_QUEUE_COLUMNS, ReviewQueueComponent } from './reviews/review-queue.component';
+import {
+  REVIEW_QUEUE_HEADERS,
+  ReviewQueueComponent,
+  reviewRowAction,
+} from './reviews/review-queue.component';
 
 // Seed facts (mock-data/kpi): period 2 is Active without HR review, period 1 Closed with it.
 // Scorecard 1: EMP046 Submitted, reviewer EMP005 Daniel Carter. 5: EMP014 Returned with a reason.
@@ -83,8 +87,14 @@ async function render<T>(component: Type<T>, inputs: Record<string, unknown> = {
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
 
+/** The review page's back link and decision buttons, in order. */
 const buttons = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll('app-page-header button, app-page-header a')).map(
+  Array.from(el.querySelectorAll('a.back, .head__actions button')).map(
+    (b) => b.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  );
+/** The actions of the employee's scorecard (beside its title). */
+const myButtons = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll('.head__actions button')).map(
     (b) => b.textContent?.replace(/\s+/g, ' ').trim() ?? '',
   );
 const kpi = (el: HTMLElement, code: string) =>
@@ -165,30 +175,65 @@ describe('My scorecard (the employee’s page)', () => {
   it('adapts the actual input to each measurement type, for the owner', async () => {
     configure(EMPLOYEE_56);
     const { el } = await render(MyScorecardComponent, { id: '6' });
-    expect(buttons(el)).toEqual(['arrow_backMy KPIs', 'saveSave draft', 'sendSubmit']);
-    // Number: a decimal input labelled with the KPI.
+    // Nothing entered yet: Submit for review waits until every KPI has a result.
+    expect(myButtons(el)).toEqual(['Save draft', 'sendSubmit for review']);
+    const submit = Array.from(el.querySelectorAll<HTMLButtonElement>('.head__actions button'))[1];
+    expect(submit.disabled).toBe(true);
+    expect(el.querySelector('#scorecard-banner')?.textContent).toContain('4 left.');
+    // Number: a decimal input labelled with the KPI, its unit beside it.
     const output = kpi(el, 'OUTPUT-TASKS').querySelector('input[type="number"]')!;
     expect(output.getAttribute('step')).toBe('any');
-    expect(kpi(el, 'OUTPUT-TASKS').textContent).toContain('Actual for OUTPUT-TASKS');
-    // Rating: 0 to the item's maximum rating.
-    const rating = kpi(el, 'CUSTOMER-RATING').querySelector('input[type="number"]')!;
-    expect(rating.getAttribute('min')).toBe('0');
-    expect(rating.getAttribute('max')).toBe('5');
-    // Boolean: a yes/no toggle, no number input.
+    expect(output.getAttribute('aria-label')).toBe('Actual for OUTPUT-TASKS');
+    expect(kpi(el, 'OUTPUT-TASKS').querySelector('.entry__unit')?.textContent).toBe('tasks');
+    expect(kpi(el, 'OUTPUT-TASKS').textContent).toContain('Higher is better.');
+    // Rating: one button per point, 0 to the item's maximum rating.
+    const rating = kpi(el, 'CUSTOMER-RATING');
+    expect(rating.querySelector('input[type="number"]')).toBeNull();
+    expect(
+      Array.from(rating.querySelectorAll('mat-button-toggle')).map((t) => t.textContent?.trim()),
+    ).toEqual(['0', '1', '2', '3', '4', '5']);
+    // Boolean: Done / Not done, no number input.
     const boolean = kpi(el, 'TRAINING-DONE');
     expect(boolean.querySelector('input[type="number"]')).toBeNull();
     expect(
       Array.from(boolean.querySelectorAll('mat-button-toggle')).map((t) => t.textContent?.trim()),
-    ).toEqual(['Yes', 'No']);
-    // Comments and evidence for every KPI.
-    expect(el.querySelectorAll('textarea')).toHaveLength(5); // 4 KPIs and the overall comment
+    ).toEqual(['Done', 'Not done']);
+    // A comment line and evidence for every KPI, and the overall comment.
+    expect(el.querySelectorAll('input[aria-label^="Comment on"]')).toHaveLength(4);
+    expect(el.querySelectorAll('textarea')).toHaveLength(1);
     expect(el.querySelectorAll('button[aria-label^="Add evidence to"]')).toHaveLength(4);
+  });
+
+  it('works out points while typing, and offers Submit once every KPI has a result', async () => {
+    configure(EMPLOYEE_56);
+    const { fixture, el } = await render(MyScorecardComponent, { id: '6' });
+    const page = internals<ScorecardPage>(fixture);
+    const card = page.card()!;
+    page.form().items.get(card.items[0].id)!.actual.setValue(85);
+    await settle(fixture);
+    // 85 of 100 tasks at weight 40: a preview, never the server's figure.
+    expect(kpi(el, 'OUTPUT-TASKS').querySelector('[data-testid="preview"]')?.textContent).toContain(
+      '85.00%',
+    );
+    expect(kpi(el, 'OUTPUT-TASKS').querySelector('[data-testid="item-achievement"]')).toBeNull();
+    expect(el.querySelector('[data-testid="overall-score"]')?.textContent).toContain('34.00');
+    expect(el.querySelector('.score__chip')?.textContent).toContain('of 40 possible');
+    [4, 3, 1].forEach((value, i) =>
+      page
+        .form()
+        .items.get(card.items[i + 1].id)!
+        .actual.setValue(value),
+    );
+    await settle(fixture);
+    expect(el.querySelector('#scorecard-banner')?.textContent).toContain('Ready to submit.');
+    const submit = Array.from(el.querySelectorAll<HTMLButtonElement>('.head__actions button'))[1];
+    expect(submit.disabled).toBe(false);
   });
 
   it('keeps someone else’s scorecard read-only, without evidence changes', async () => {
     configure(HR_ADMIN); // HR can see scorecard 6, but it is EMP056's
     const { el } = await render(MyScorecardComponent, { id: '6' });
-    expect(buttons(el)).toEqual(['arrow_backMy KPIs']);
+    expect(myButtons(el)).toEqual([]);
     expect(el.querySelector('input[type="number"]')).toBeNull();
     expect(el.querySelector('button[aria-label^="Add evidence"]')).toBeNull();
     expect(el.textContent).toContain('Only they can enter results and evidence');
@@ -197,8 +242,10 @@ describe('My scorecard (the employee’s page)', () => {
   it('keeps a submitted scorecard read-only for its owner', async () => {
     configure(EMPLOYEE_46);
     const { el } = await render(MyScorecardComponent, { id: '1' });
-    expect(buttons(el)).toEqual(['arrow_backMy KPIs']);
-    expect(el.textContent).toContain('can no longer be changed');
+    expect(myButtons(el)).toEqual([]);
+    expect(el.querySelector('#scorecard-banner')?.textContent).toContain(
+      'locked unless returned to you',
+    );
     expect(el.querySelector('[data-testid="item-achievement"]')?.textContent).toMatch(/\d+\.\d\d%/);
   });
 
@@ -308,13 +355,13 @@ describe('My scorecard (the employee’s page)', () => {
     );
     page.save(page.card()!);
     await settle(fixture);
-    const banner = el.querySelector('.banner--error[role="alert"]')!;
+    const banner = el.querySelector('[data-testid="conflict"][role="alert"]')!;
     expect(banner.textContent).toContain('The record changed.');
     const getById = vi.spyOn(api, 'getById');
     (banner.querySelector('button') as HTMLButtonElement).click();
     await settle(fixture);
     expect(getById).toHaveBeenCalledWith(6);
-    expect(el.querySelector('.banner--error')).toBeNull();
+    expect(el.querySelector('[data-testid="conflict"]')).toBeNull();
   });
 
   it('shows the reviewer’s reason prominently when the scorecard is Returned', async () => {
@@ -324,13 +371,13 @@ describe('My scorecard (the employee’s page)', () => {
       'Sample reason: please recheck the task count',
     );
     expect(el.querySelector('#return-title')?.textContent).toContain('Returned for revision by');
-    expect(buttons(el)).toContain('sendSubmit');
+    expect(myButtons(el)).toContain('sendSubmit for review');
   });
 
   it('shows the feedback read-only once Finalized', async () => {
     configure(EMPLOYEE_46);
     const { el } = await render(MyScorecardComponent, { id: '8' });
-    expect(buttons(el)).toEqual(['arrow_backMy KPIs']);
+    expect(myButtons(el)).toEqual([]);
     const feedback = el.querySelector('section.feedback')!;
     expect(feedback.textContent).toContain('Sample feedback: reliable and quick reviews.');
     expect(el.querySelector('[data-testid="item-feedback"]')?.textContent).toContain('rating 4');
@@ -340,15 +387,20 @@ describe('My scorecard (the employee’s page)', () => {
 
 describe('Reviews queue', () => {
   const rowsOf = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll('tr.mat-mdc-row')).map((r) => r.textContent ?? '');
+    Array.from(el.querySelectorAll('tbody tr.row')).map((r) => r.textContent ?? '');
 
-  it('lists the scorecards naming the manager reviewer, with the stage', async () => {
+  it('lists the scorecards naming the manager reviewer, with a Review button', async () => {
     configure(MANAGER);
     const { el } = await render(ReviewQueueComponent);
     const rows = rowsOf(el);
-    expect(rows.some((r) => r.includes('EMP046') && r.includes('Manager review'))).toBe(true);
+    expect(rows.some((r) => r.includes('EMP046') && r.includes('Submitted'))).toBe(true);
     expect(rows.some((r) => r.includes('EMP056'))).toBe(false);
-    expect(el.querySelector('a[aria-label^="Review the scorecard of EMP046"]')).not.toBeNull();
+    const open = el.querySelector('a[aria-label*="(EMP046)"]');
+    expect(open?.textContent?.trim()).toBe('Review');
+    expect(open?.getAttribute('aria-label')).toMatch(/^Review the scorecard of /);
+    expect(el.querySelector('[data-testid="tab-waiting"]')?.textContent).toMatch(
+      /Waiting for me\s*\d/,
+    );
   });
 
   it('never lists the viewer’s own scorecard, and keeps the server’s order', async () => {
@@ -360,15 +412,45 @@ describe('Reviews queue', () => {
     expect(rowsOf(el).length).toBeGreaterThan(0);
     // Nothing sorts on the screen: the oldest submission comes first, as answered.
     expect(pending.mock.calls[0][0].sort).toEqual({ active: '', direction: '' });
-    expect(REVIEW_QUEUE_COLUMNS.map((c) => c.header)).toEqual([
-      'Code',
+    expect(REVIEW_QUEUE_HEADERS).toEqual([
       'Employee',
       'Period',
       'Status',
       'Submitted',
-      'Score',
-      'Stage',
+      'Score so far',
     ]);
+  });
+
+  it('offers Continue for a review already started, View once decided', () => {
+    expect(reviewRowAction('waiting', { status: 'Submitted' })).toBe('Review');
+    expect(reviewRowAction('waiting', { status: 'Under Review' })).toBe('Continue');
+    expect(reviewRowAction('reviewed', { status: 'Finalized' })).toBe('View');
+  });
+
+  it('lists the reviewer’s decisions in the Reviewed tab', async () => {
+    configure(MANAGER);
+    const api = TestBed.inject(ScorecardDataService);
+    const card = await new Promise<ScorecardDetail>((resolve) => api.getById(1).subscribe(resolve));
+    await new Promise((resolve) =>
+      api
+        .reject(1, { rowVersion: card.rowVersion, comment: 'Fictional reason' })
+        .subscribe(resolve),
+    );
+    const reviewed = vi.spyOn(api, 'reviewedScorecards');
+    const { fixture, el } = await render(ReviewQueueComponent);
+    expect(reviewed).toHaveBeenCalled();
+    // Seeded: the manager's four approvals of last quarter, and now this rejection.
+    expect(el.querySelector('[data-testid="tab-reviewed"]')?.textContent).toMatch(/Reviewed\s*5/);
+    expect(rowsOf(el).some((r) => r.includes('EMP046'))).toBe(false);
+
+    (el.querySelector('[data-testid="tab-reviewed"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    const rows = rowsOf(el);
+    expect(rows.length).toBe(5);
+    // Latest decision first.
+    expect(rows[0]).toContain('EMP046');
+    expect(rows[0]).toContain('Rejected');
+    expect(el.querySelector('tbody tr.row a')?.textContent?.trim()).toBe('View');
   });
 });
 
@@ -386,11 +468,11 @@ describe('Review detail', () => {
     configure(MANAGER);
     const { fixture, el } = await render(ReviewDetailComponent, { id: '1' });
     expect(buttons(el)).toEqual([
-      'arrow_backAll reviews',
+      'chevron_leftKPI reviews',
       'play_arrowStart review',
-      'undoReturn for revision',
-      'blockReject',
-      'task_altApprove',
+      'arrow_backReturn for revision',
+      'closeReject',
+      'checkApprove',
     ]);
     const page = internals<ReviewPage>(fixture);
     const api = TestBed.inject(ScorecardDataService);
@@ -405,6 +487,9 @@ describe('Review detail', () => {
     const underReview = page.card()!;
     expect(underReview.status).toBe('Under Review');
     expect(buttons(el)).not.toContain('play_arrowStart review');
+    expect(el.querySelector('[data-testid="your-turn"]')?.textContent).toContain(
+      'Approving finalizes the scorecard',
+    );
 
     page.form().items.get(underReview.items[0].id)!.rating.setValue(4);
     page.form().rating.setValue(4);
@@ -419,7 +504,9 @@ describe('Review detail', () => {
 
     // Approve: no HR review in period 2, so it finalizes at once (the dialog says so).
     const data = page.decisionDialog(noted, 'approve');
-    expect(data.message).toContain('approving finalizes');
+    expect(data.title).toBe('Approve and finalize?');
+    expect(data.tone).toBe('success');
+    expect(data.points.map((p) => p.text).join(' ')).toContain('approving finalizes');
     expect(data.required).toBe(false);
     const done = await new Promise<ScorecardDetail>((resolve) =>
       data.send('Fictional feedback').subscribe(resolve),
@@ -469,7 +556,9 @@ describe('Review detail', () => {
     expect(open).toHaveBeenCalledTimes(1);
 
     const data = page.decisionDialog(card, 'return');
-    expect(data.message).toContain('review notes are cleared');
+    expect(data.points.map((p) => p.text).join(' ')).toContain('review notes are cleared');
+    expect(data.required).toBe(true);
+    expect(data.suggestions?.length).toBeGreaterThan(0);
     const result = await new Promise<ScorecardDetail>((resolve) =>
       data.send('Fictional reason').subscribe(resolve),
     );
@@ -498,7 +587,7 @@ describe('Review detail', () => {
   it('never offers review actions on the viewer’s own scorecard', async () => {
     configure(HR_ADMIN);
     const { el } = await render(ReviewDetailComponent, { id: '7' });
-    expect(buttons(el)).toEqual(['arrow_backAll reviews']);
+    expect(buttons(el)).toEqual(['chevron_leftKPI reviews']);
     expect(el.querySelector('[data-testid="review-note"]')?.textContent).toContain(
       'your own scorecard',
     );
@@ -531,16 +620,16 @@ describe('Review detail', () => {
     };
     vi.spyOn(api, 'getById').mockReturnValue(of(approved));
     const asApprover = await render(ReviewDetailComponent, { id: '4' });
-    expect(buttons(asApprover.el)).toEqual(['arrow_backAll reviews']);
+    expect(buttons(asApprover.el)).toEqual(['chevron_leftKPI reviews']);
     expect(asApprover.el.textContent).toContain('another HR person');
 
     current.set(HR_OFFICER); // Thura Aung: HR tier (the mock build allows every key)
     asApprover.fixture.detectChanges();
     await settle(asApprover.fixture);
     expect(buttons(asApprover.el)).toEqual([
-      'arrow_backAll reviews',
-      'undoReturn',
-      'blockReject',
+      'chevron_leftKPI reviews',
+      'arrow_backReturn',
+      'closeReject',
       'verifiedFinalize',
     ]);
     const page = internals<ReviewPage>(asApprover.fixture);
@@ -553,7 +642,7 @@ describe('Review detail', () => {
     const real = await new Promise<ScorecardDetail>((resolve) => api.getById(1).subscribe(resolve));
     vi.spyOn(api, 'getById').mockReturnValue(of({ ...real, status: 'Approved' }));
     const { el } = await render(ReviewDetailComponent, { id: '1' });
-    expect(buttons(el)).toEqual(['arrow_backAll reviews']);
+    expect(buttons(el)).toEqual(['chevron_leftKPI reviews']);
     expect(el.textContent).toContain('waits for the HR final review');
   });
 
@@ -583,11 +672,14 @@ describe('Return and reject dialog', () => {
     const send = vi.fn(data.send ?? (() => of({ status: 'Returned' } as ScorecardDetail)));
     TestBed.overrideProvider(MAT_DIALOG_DATA, {
       useValue: {
+        kind: 'return',
         title: 'Return for revision?',
-        message: 'Say what should change.',
-        label: 'Reason',
+        tone: 'warning',
+        points: [{ icon: 'undo', text: 'Fictional point.' }],
+        label: 'What should change?',
+        placeholder: 'Tell them what to correct',
         required: true,
-        confirmText: 'Return',
+        confirmText: 'Return for revision',
         ...data,
         send,
       },
@@ -606,12 +698,17 @@ describe('Return and reject dialog', () => {
       el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
       await settle(fixture);
     };
-    return { el, close, send, type, submit };
+    return { el, fixture, close, send, type, submit };
   }
 
-  it('requires a reason and never sends a blank one', async () => {
+  it('requires a reason and never sends a blank one, without an error on opening', async () => {
     const dialog = await open({});
+    expect(dialog.el.querySelector('[data-testid="decision-error"]')).toBeNull();
+    expect(dialog.el.querySelector('[data-testid="decision-points"]')?.textContent).toContain(
+      'Fictional point.',
+    );
     await dialog.type('   ');
+    expect(dialog.el.querySelector('[data-testid="decision-error"]')).toBeNull();
     await dialog.submit();
     expect(dialog.send).not.toHaveBeenCalled();
     expect(dialog.el.textContent).toContain(REASON_REQUIRED);
@@ -632,7 +729,9 @@ describe('Return and reject dialog', () => {
     });
     await dialog.type('x');
     await dialog.submit();
-    expect(dialog.el.querySelector('mat-error')?.textContent).toContain('A reason is required.');
+    expect(dialog.el.querySelector('[data-testid="decision-error"]')?.textContent).toContain(
+      'A reason is required.',
+    );
     expect(dialog.close).not.toHaveBeenCalled();
   });
 
@@ -642,6 +741,27 @@ describe('Return and reject dialog', () => {
     await dialog.type('Fictional reason');
     await dialog.submit();
     expect(dialog.close).toHaveBeenCalledWith({ ok: false, error: conflict });
+  });
+
+  it('adds a quick reason once, on a line of its own, and shows the custom message', async () => {
+    const dialog = await open({
+      suggestions: ['Recheck the budget figure'],
+      requiredMessage: 'Say what should change so Hnin can fix it.',
+    });
+    await dialog.submit();
+    expect(dialog.el.querySelector('[data-testid="decision-error"]')?.textContent).toContain(
+      'Say what should change so Hnin can fix it.',
+    );
+    await dialog.type('Fictional note');
+    const chip = dialog.el.querySelector('.chip') as HTMLButtonElement;
+    chip.click();
+    chip.click();
+    await settle(dialog.fixture);
+    expect(dialog.el.querySelector('textarea')?.value).toBe(
+      'Fictional note\nRecheck the budget figure',
+    );
+    await dialog.submit();
+    expect(dialog.send).toHaveBeenCalledWith('Fictional note\nRecheck the budget figure');
   });
 
   it('lets an optional comment be empty and caps the length at 1000', async () => {

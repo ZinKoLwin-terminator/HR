@@ -816,6 +816,34 @@ describe('KPI mock: scorecards', () => {
       expect(resubmitted.history.at(-1)).toMatchObject({ step: 'Employee', action: 'Resubmit' });
     });
 
+    it('lists the reviewer’s decisions as reviewed until the scorecard waits for them again', async () => {
+      const periodId = await plainPeriod();
+      const submitted = await submittedCard(periodId);
+      const ids = async () => (await wait(cards.reviewedScorecards(PAGE))).items.map((r) => r.id);
+      const waiting = async () => (await wait(cards.pendingReviews(PAGE))).items.map((r) => r.id);
+
+      session.as(MANAGER);
+      expect(await ids()).not.toContain(submitted.id);
+      const returned = await wait(
+        cards.returnForRevision(submitted.id, {
+          rowVersion: submitted.rowVersion,
+          comment: 'Fictional reason',
+        }),
+      );
+      expect(await ids()).toContain(returned.id);
+      expect(await waiting()).not.toContain(returned.id);
+      // Another reviewer's list never shows it.
+      session.as(OTHER_MANAGER);
+      expect(await ids()).not.toContain(returned.id);
+
+      // Resubmitted: it waits for the manager again and leaves the reviewed list.
+      session.as(EMPLOYEE_23);
+      await wait(cards.submit(returned.id, returned.rowVersion));
+      session.as(MANAGER);
+      expect(await ids()).not.toContain(returned.id);
+      expect(await waiting()).toContain(returned.id);
+    });
+
     it('refuses a Returned scorecard once the period is Closed, with the API text', async () => {
       const periodId = await plainPeriod();
       const submitted = await submittedCard(periodId);

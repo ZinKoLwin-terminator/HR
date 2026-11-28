@@ -32,6 +32,7 @@ import { PermissionService } from '../../../core/services/permission.service';
 import { PrintService } from '../../../core/services/print.service';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { FieldOption } from '../../../shared/components/crud/crud.models';
+import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -64,6 +65,15 @@ import {
   targetRow,
 } from './kpi-report-definitions';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import {
+  KpiReportStat,
+  achievementStats,
+  departmentStats,
+  employeeStats,
+  rankingStats,
+  summaryStats,
+  targetStats,
+} from './kpi-report-stats';
 
 /** One loaded page of a report, with the facts shown above its table. */
 export interface KpiReportView {
@@ -78,6 +88,34 @@ export interface KpiReportView {
   period: KpiPeriodRef | null;
   /** The employee report's scorecards, for their KPIs. */
   scorecards: KpiEmployeeScorecard[];
+  /** The four tiles above the table. */
+  stats: KpiReportStat[];
+}
+
+/** The report tabs: one per report; each opens its first choice. */
+const REPORT_TABS: readonly { report: KpiReportId; choice: string; label: string }[] = [
+  { report: 'summary', choice: 'summary', label: 'Summary' },
+  { report: 'employee', choice: 'employee', label: 'Employee history' },
+  { report: 'department', choice: 'department', label: 'Department' },
+  { report: 'ranking', choice: 'ranking', label: 'Ranking' },
+  { report: 'kpiAchievement', choice: 'kpi-achievement', label: 'KPI achievement' },
+  { report: 'targetVsActual', choice: 'target-vs-actual', label: 'Target vs actual' },
+];
+
+/** The filters of the filter bar, the same on every report; the rest sit under More filters. */
+const BAR_FILTERS: readonly (keyof KpiReportFilter)[] = ['periodType', 'periodId', 'departmentId'];
+
+export type RatingTone = 'success' | 'info' | 'neutral' | 'warning' | 'danger';
+
+/** The colour of a rating band label (the label is always shown too). */
+export function ratingTone(label: string | null | undefined): RatingTone {
+  const text = (label ?? '').toLowerCase();
+  if (!text) return 'neutral';
+  if (/outstanding|excellent|exceptional/.test(text)) return 'success';
+  if (/exceed|very good|above/.test(text)) return 'info';
+  if (/unsatisf|poor|fail/.test(text)) return 'danger';
+  if (/below|needs|improve|partial/.test(text)) return 'warning';
+  return 'neutral';
 }
 
 interface ReportParams {
@@ -97,6 +135,7 @@ interface ReportParams {
   selector: 'app-kpi-reports',
   imports: [
     AppDatePipe,
+    CellTemplateDirective,
     DataTableComponent,
     DecimalPipe,
     EmployeePickerComponent,
@@ -128,6 +167,7 @@ export class KpiReportsComponent {
   private readonly lookupService = inject(OrganizationLookupService);
 
   protected readonly choices = KPI_REPORT_CHOICES;
+  protected readonly reportTabs = REPORT_TABS;
   protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
 
   protected readonly choiceId = signal(KPI_REPORT_CHOICES[0].id);
@@ -254,9 +294,11 @@ export class KpiReportsComponent {
     };
   });
 
+  /** The report's filters outside the bar (the More filters popup). */
   protected readonly filters = computed(() =>
     this.definition()
-      .filters.map((key) => ({
+      .filters.filter((key) => !BAR_FILTERS.includes(key))
+      .map((key) => ({
         key,
         label: FILTER_LABELS[key],
         options: this.filterOptions()[key],
@@ -264,11 +306,42 @@ export class KpiReportsComponent {
       .filter((f) => f.options.length > 0),
   );
 
+  /** Applied filters of the More filters popup. */
   protected readonly activeFilterCount = computed(
     () =>
-      Object.keys(this.request().filters ?? {}).filter((k) => k !== 'employeeId').length +
-      (this.request().search ? 1 : 0) +
-      (this.definition().employeeFilter && this.employee() ? 1 : 0),
+      Object.keys(this.request().filters ?? {}).filter(
+        (k) => k !== 'employeeId' && !BAR_FILTERS.includes(k as keyof KpiReportFilter),
+      ).length,
+  );
+
+  /** Whether anything can be reset (the bar's filters, the search, the popup's filters). */
+  protected readonly anyFilter = computed(
+    () =>
+      Object.keys(this.request().filters ?? {}).length > 0 ||
+      !!this.request().search ||
+      (this.definition().employeeFilter && !!this.employee()),
+  );
+
+  /** Whether the report takes a filter of the bar (the others show it disabled). */
+  protected takes(key: keyof KpiReportFilter): boolean {
+    return this.definition().filters.includes(key);
+  }
+
+  /** The options of a bar filter. */
+  protected barOptions(key: keyof KpiReportFilter): FieldOption[] {
+    return this.filterOptions()[key];
+  }
+
+  /** The ranking's top three, shown as a podium on the first page. */
+  protected readonly podium = computed(() => {
+    const view = this.result();
+    if (view?.report !== 'ranking' || view.pageIndex !== 0) return [];
+    return view.rows.filter((r) => (r['rank'] as number) <= 3).slice(0, 3);
+  });
+
+  /** CSV of the rows on screen, for a report without an Excel module (excel:Export). */
+  protected readonly canExportCsv = computed(
+    () => !this.definition().exportModule && this.permissions.can('excel:Export'),
   );
 
   /** "Department: Engineering" lines: what the rows follow (the export dialog and the print header). */
@@ -337,6 +410,41 @@ export class KpiReportsComponent {
     if (preset) this.query.setFilter('periodType', preset);
   }
 
+  protected readonly ratingTone = ratingTone;
+
+  /** Width of a bar for a percentage, on a 0 to `max` scale. */
+  protected bar(value: unknown, max = 120): number {
+    const n = typeof value === 'number' ? value : 0;
+    return (Math.max(0, Math.min(n, max)) / max) * 100;
+  }
+
+  protected num(row: KpiReportRow, key: string): number | null {
+    const value = row[key];
+    return typeof value === 'number' ? value : null;
+  }
+
+  /** Downloads the rows on screen as CSV (the columns and values of the table). */
+  protected exportCsv(): void {
+    const view = this.result();
+    if (!view) return;
+    const columns = this.definition().columns;
+    const escape = (v: unknown) => {
+      const text = v === null || v === undefined ? '' : String(v);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = [
+      columns.map((c) => escape(c.header)).join(','),
+      ...view.rows.map((row) => columns.map((c) => escape(this.cellValue(c, row))).join(',')),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `kpi-${this.choice().id}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   protected filterValue(key: keyof KpiReportFilter): unknown {
     return (this.query.filters() as Record<string, unknown>)[key] ?? null;
   }
@@ -392,13 +500,18 @@ export class KpiReportsComponent {
       facts: [],
       period: null,
       scorecards: [],
+      stats: [],
       ...extra,
     });
     switch (params.report) {
       case 'summary':
-        return this.insights
-          .summaryReport(request)
-          .pipe(map((page) => view(page.items.map(summaryRow), page)));
+        return this.insights.summaryReport(request).pipe(
+          map((page) =>
+            view(page.items.map(summaryRow), page, {
+              stats: summaryStats(page.items, page.total),
+            }),
+          ),
+        );
       case 'employee':
         return this.insights.employeeReport(subject ?? 0, request).pipe(
           map((r) =>
@@ -409,6 +522,7 @@ export class KpiReportsComponent {
                 { label: 'Average score', value: scoreText(r.averageScore) },
               ],
               scorecards: r.scorecards.items,
+              stats: employeeStats(r),
             }),
           ),
         );
@@ -424,21 +538,34 @@ export class KpiReportsComponent {
                 { label: 'Finalized', value: String(r.finalized) },
                 { label: 'Average score', value: scoreText(r.averageScore) },
               ],
+              stats: departmentStats(r),
             }),
           ),
         );
       case 'ranking':
-        return this.insights
-          .rankingReport(request)
-          .pipe(map((page) => view(page.items.map(rankingRow), page)));
+        return this.insights.rankingReport(request).pipe(
+          map((page) =>
+            view(page.items.map(rankingRow), page, {
+              stats: rankingStats(page.items, page.total, page.pageIndex === 0),
+            }),
+          ),
+        );
       case 'kpiAchievement':
-        return this.insights
-          .kpiAchievementReport(request)
-          .pipe(map((page) => view(page.items.map(achievementRow), page)));
+        return this.insights.kpiAchievementReport(request).pipe(
+          map((page) =>
+            view(page.items.map(achievementRow), page, {
+              stats: achievementStats(page.items, page.total),
+            }),
+          ),
+        );
       case 'targetVsActual':
         return this.insights
           .targetVsActualReport(request)
-          .pipe(map((page) => view(page.items.map(targetRow), page)));
+          .pipe(
+            map((page) =>
+              view(page.items.map(targetRow), page, { stats: targetStats(page.items, page.total) }),
+            ),
+          );
     }
   }
 }

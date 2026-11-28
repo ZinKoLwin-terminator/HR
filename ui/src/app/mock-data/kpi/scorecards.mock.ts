@@ -63,6 +63,10 @@ interface CardSeed {
   /** One actual per plan line; a missing or null entry means no result yet. */
   actuals?: (number | null)[];
   employeeComment?: string;
+  /** The employee's comment per plan line (sample text). */
+  itemComments?: (string | null)[];
+  /** The manager's feedback per plan line (sample text); the first line also takes `managerRating`. */
+  itemFeedback?: (string | null)[];
   managerRating?: number;
   managerComment?: string;
   /** Reason of a Return or Reject. */
@@ -95,8 +99,20 @@ const SEEDS: CardSeed[] = [
     status: 'Under Review',
     plan: PLAN_SUPPORT,
     actuals: [96, 52000, 4, 1],
+    employeeComment:
+      'Sample comment: budget ran slightly over because of the training venue change.',
+    itemComments: [
+      'Sample comment: two days of approved sick leave in November.',
+      null,
+      'Sample comment: average of 38 post-ticket surveys.',
+      null,
+    ],
+    itemFeedback: [
+      'Sample feedback: steady quarter.',
+      'Sample feedback: plan the Q1 spend earlier.',
+    ],
     managerRating: 4,
-    managerComment: 'Sample feedback: steady quarter.',
+    managerComment: 'Sample feedback: steady quarter with strong budget control.',
   },
   {
     employeeId: 14,
@@ -209,6 +225,7 @@ function buildItems(seed: CardSeed, start: string, end: string): ScorecardItem[]
           );
     const achievementPct = achievement && achievement.ok ? achievement.value : null;
     const reviewed = seed.managerRating !== undefined && index === 0;
+    const feedback = seed.itemFeedback?.[index] ?? null;
     return {
       id: nextItemId++,
       templateId,
@@ -230,11 +247,11 @@ function buildItems(seed: CardSeed, start: string, end: string): ScorecardItem[]
       endDate: end,
       sortOrder: index + 1,
       actualValue: actual,
-      employeeComment: null,
+      employeeComment: seed.itemComments?.[index] ?? null,
       achievementPct,
       weightedScore: achievementPct === null ? null : kpiWeightedScore(achievementPct, weight),
       managerRating: reviewed ? (seed.managerRating ?? null) : null,
-      managerComment: reviewed ? (seed.managerComment ?? null) : null,
+      managerComment: feedback ?? (reviewed ? (seed.managerComment ?? null) : null),
       rowVersion: '1',
       attachments: [],
     };

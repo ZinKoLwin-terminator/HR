@@ -5,25 +5,33 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, catchError, filter, finalize, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, filter, finalize, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { isAppError } from '../../../core/models/common.models';
 import { fullName } from '../../../core/models/employee.models';
 import {
-  AssignKpiResult,
+  KpiTemplate,
+  RatingBand,
   ScorecardDetail,
   ScorecardItem,
   ScorecardItemUpdate,
 } from '../../../core/models/kpi.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
-import { ScorecardDataService } from '../../../core/services/data/kpi-data.services';
+import {
+  KpiTemplateDataService,
+  RatingBandDataService,
+  ScorecardDataService,
+} from '../../../core/services/data/kpi-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
 import {
   UiNotificationService,
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { KPI_WEIGHT_TOTAL, sumKpiWeights } from '../../../core/utilities/kpi-calculation';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import {
   EntityFormDialogData,
   FieldConfig,
@@ -31,14 +39,28 @@ import {
 } from '../../../shared/components/crud/crud.models';
 import { EntityFormDialogComponent } from '../../../shared/components/crud/entity-form-dialog.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
-import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
-import { assignmentMessage } from '../shared/assignment-rows';
-import { ReviewHistoryComponent } from '../shared/review-history.component';
-import { ScorecardItemsTableComponent } from '../shared/scorecard-items-table.component';
-import { AssignKpisDialogComponent, AssignKpisDialogData } from './assign-kpis-dialog.component';
+import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { OrganizationLookupService } from '../../organization/organization-lookups';
+import { RatingBandScaleComponent } from '../rating-bands/rating-band-scale.component';
+import { scaleBands, toneColor, toneInk } from '../rating-bands/rating-band-view';
+import { templateFitsDepartment } from '../shared/assignment-rows';
+import {
+  achievementTone,
+  historyEntries,
+  howScored,
+  isCapped,
+  itemActual,
+  itemTarget,
+  labelTone,
+  longDate,
+  planBanner,
+  pointsTotal,
+  scoreNote,
+  stampText,
+  statusMeta,
+  workflowSteps,
+} from './assignment-view';
 
 /** The plan can be finalized only when the weights add up to exactly 100%. */
 export const canFinalizePlan = (items: readonly Pick<ScorecardItem, 'weight'>[]): boolean =>
@@ -117,257 +139,55 @@ export function itemFields(item: ScorecardItem, others: number): FieldConfig[] {
 }
 
 /**
- * One scorecard's plan: header, KPIs and the review history. While the scorecard is in Planning HR
- * can edit or remove a KPI, add KPIs, finalize the plan (only at exactly 100% weight) or delete the
- * scorecard. After Planning the page is read-only. Every write sends the `rowVersion` of the latest
- * answer (the actions wait while a write or a reload runs); a conflict shows the server's message
- * with a Reload button.
+ * Why a weight typed in the plan table cannot be saved, or null. `others` is the weight of the
+ * other KPIs of the plan.
+ */
+export function inlineWeightError(text: string, others: number): string | null {
+  const t = text.trim();
+  const weight = Number(t);
+  if (t === '' || !Number.isFinite(weight)) return 'Enter a weight.';
+  if (!(weight > 0 && weight <= KPI_WEIGHT_TOTAL)) {
+    return 'The weight must be greater than 0 and at most 100.';
+  }
+  if (Math.abs(weight * 100 - Math.round(weight * 100)) > 1e-6) {
+    return 'Use at most 2 decimal places.';
+  }
+  const total = sumKpiWeights([others, weight]);
+  return total > KPI_WEIGHT_TOTAL
+    ? `The KPI weights would add up to ${total}%; they cannot exceed 100%.`
+    : null;
+}
+
+/** The weight a KPI added from a chip gets: its default, or what is left if that is less. */
+export function addedWeight(template: Pick<KpiTemplate, 'defaultWeight'>, total: number): number {
+  return Math.min(template.defaultWeight, sumKpiWeights([KPI_WEIGHT_TOTAL, -total]));
+}
+
+/**
+ * One scorecard's plan. The workflow steps and a banner say where it stands; the KPI table shows
+ * how each KPI is scored and, once results are in, the achievement and points; the side shows the
+ * overall score on the rating scale and the facts. While the scorecard is in Planning HR can
+ * change weights in the table, add KPIs from chips, edit or remove a KPI, finalize the plan (only
+ * at exactly 100% weight) or delete the scorecard. Every write sends the `rowVersion` of the
+ * latest answer (the actions wait while a write or a reload runs); a conflict shows the server's
+ * message with a Reload button.
  */
 @Component({
   selector: 'app-plan-detail',
   imports: [
-    AppDatePipe,
+    AvatarComponent,
     DecimalPipe,
     EmptyStateComponent,
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
-    PageHeaderComponent,
-    ReviewHistoryComponent,
+    MatTooltipModule,
+    PrintHeaderComponent,
+    RatingBandScaleComponent,
     RouterLink,
-    ScorecardItemsTableComponent,
-    StatusBadgeComponent,
   ],
-  template: `
-    @if (notFound()) {
-      <app-empty-state
-        icon="event_busy"
-        title="Scorecard not found"
-        message="It may have been deleted, or it is not one you can see."
-      >
-        <a mat-flat-button routerLink="/performance/assignments">Back to assignments</a>
-      </app-empty-state>
-    } @else if (detail.error() && !card()) {
-      <app-empty-state icon="error" title="The plan could not be loaded" [message]="loadError()">
-        <button mat-flat-button type="button" (click)="reload()">Try again</button>
-      </app-empty-state>
-    } @else if (card(); as c) {
-      <app-page-header
-        [title]="'KPI plan · ' + c.employeeCode + ' ' + c.employeeName"
-        [description]="c.periodName + ' · ' + c.departmentName"
-      >
-        <ng-container pageActions>
-          <a mat-stroked-button routerLink="/performance/assignments">
-            <mat-icon>arrow_back</mat-icon>All assignments
-          </a>
-          @if (editable()) {
-            @if (canCreate() && planOpen()) {
-              <button mat-stroked-button type="button" [disabled]="busy()" (click)="addKpis(c)">
-                <mat-icon>add</mat-icon>Add KPIs
-              </button>
-            }
-            @if (canDelete()) {
-              <button
-                mat-stroked-button
-                type="button"
-                class="danger-outline"
-                [disabled]="busy()"
-                (click)="deleteCard(c)"
-              >
-                <mat-icon>delete</mat-icon>Delete scorecard
-              </button>
-            }
-            @if (canEdit() && planOpen()) {
-              <button
-                mat-flat-button
-                type="button"
-                [disabled]="busy() || !finalizable()"
-                [attr.aria-describedby]="finalizable() ? null : 'finalize-hint'"
-                (click)="finalize(c)"
-              >
-                <mat-icon>task_alt</mat-icon>Finalize plan
-              </button>
-            }
-          }
-        </ng-container>
-      </app-page-header>
-
-      @if (detail.isLoading() || busy()) {
-        <mat-progress-bar mode="indeterminate" aria-label="Updating the plan" />
-      }
-
-      @if (conflict()) {
-        <div class="banner banner--error" role="alert">
-          <mat-icon aria-hidden="true">sync_problem</mat-icon>
-          <span>{{ conflict() }}</span>
-          <button mat-stroked-button type="button" (click)="reload()">Reload</button>
-        </div>
-      }
-
-      @if (!editable()) {
-        <div class="banner" role="status">
-          <mat-icon aria-hidden="true">lock</mat-icon>
-          <span>
-            This scorecard is {{ c.status }}, so its plan is read-only. KPIs can only be changed
-            while the scorecard is in Planning.
-          </span>
-        </div>
-      } @else if (!planOpen()) {
-        <div class="banner" role="status">
-          <mat-icon aria-hidden="true">lock</mat-icon>
-          <span>
-            Period {{ c.periodName }} is {{ c.periodStatus }}: its KPIs can no longer be changed and
-            the plan cannot be finalized. The scorecard can still be deleted.
-          </span>
-        </div>
-      } @else if (!finalizable() && canEdit()) {
-        <p id="finalize-hint" class="hint">
-          <mat-icon aria-hidden="true">info</mat-icon>
-          Finalize plan is available when the KPI weights add up to exactly 100%. They add up to
-          {{ total() | number: '1.0-2' }}% now.
-        </p>
-      }
-
-      <section class="card" aria-label="Scorecard summary">
-        <dl class="facts">
-          <div>
-            <dt>Employee</dt>
-            <dd>{{ c.employeeCode }} · {{ c.employeeName }}</dd>
-          </div>
-          <div>
-            <dt>Period</dt>
-            <dd>{{ c.periodName }} <app-status-badge [status]="c.periodStatus" /></dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd><app-status-badge [status]="c.status" /></dd>
-          </div>
-          <div>
-            <dt>Reviewer</dt>
-            <dd data-testid="plan-reviewer">
-              @if (c.reviewerName) {
-                {{ c.reviewerName }}
-              } @else if (!editable()) {
-                <span class="muted">None: only HR can review</span>
-              } @else if (managerName(); as manager) {
-                {{ manager }}
-                <span class="muted">(current manager; fixed when the plan is finalized)</span>
-              } @else {
-                <span class="muted">Set when the plan is finalized</span>
-              }
-            </dd>
-          </div>
-          <div>
-            <dt>Plan finalized</dt>
-            <dd>{{ c.planFinalizedOn ? (c.planFinalizedOn | appDate) : '—' }}</dd>
-          </div>
-          <div>
-            <dt>Total weight</dt>
-            <dd [class.off]="!finalizable()" data-testid="plan-total">
-              {{ total() | number: '1.0-2' }}%
-              @if (!finalizable()) {
-                <span class="muted">(must be 100% to finalize)</span>
-              }
-            </dd>
-          </div>
-          @if (c.overallScore !== null) {
-            <div>
-              <dt>Overall score</dt>
-              <dd>
-                {{ c.overallScore | number: '1.2-2' }}
-                @if (c.ratingLabel) {
-                  <span class="muted">{{ c.ratingLabel }}</span>
-                }
-              </dd>
-            </div>
-          }
-        </dl>
-      </section>
-
-      <h2 class="section">KPIs</h2>
-      <app-scorecard-items-table
-        caption="KPIs on the plan"
-        [items]="c.items"
-        [editable]="editable() && planOpen() && canEdit()"
-        [disabled]="busy()"
-        [showResults]="!editable()"
-        (edit)="editItem(c, $event)"
-        (remove)="removeItem($event)"
-      />
-
-      <h2 class="section">Review history</h2>
-      <app-review-history [history]="c.history" />
-    } @else {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading the plan" />
-    }
-  `,
-  styles: `
-    :host {
-      display: block;
-    }
-    .danger-outline {
-      color: var(--mat-sys-error);
-    }
-    .banner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 16px;
-      padding: 10px 14px;
-      border-radius: var(--app-radius-md);
-      background: var(--mat-sys-secondary-container);
-      color: var(--mat-sys-on-secondary-container);
-    }
-    .banner--error {
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
-    }
-    .banner span {
-      flex: 1 1 220px;
-    }
-    .hint {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin: 0 0 16px;
-      color: var(--mat-sys-on-surface-variant);
-    }
-    .card {
-      margin-bottom: 8px;
-      padding: 16px 20px;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: var(--app-radius-md);
-      background: var(--mat-sys-surface);
-    }
-    .facts {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 14px 24px;
-      margin: 0;
-    }
-    dt {
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-label-medium);
-    }
-    dd {
-      margin: 2px 0 0;
-      font: var(--mat-sys-body-large);
-    }
-    dd.off {
-      color: var(--mat-sys-error);
-      font-weight: 600;
-    }
-    .muted {
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-body-small);
-      font-weight: 400;
-    }
-    .section {
-      margin: 24px 0 10px;
-      font: var(--mat-sys-title-medium);
-    }
-  `,
+  templateUrl: './plan-detail.component.html',
+  styleUrl: './plan-detail.component.scss',
 })
 export class PlanDetailComponent {
   /** `:id` route parameter. */
@@ -375,11 +195,15 @@ export class PlanDetailComponent {
 
   private readonly scorecards = inject(ScorecardDataService);
   private readonly employees = inject(EmployeeDataService);
+  private readonly templatesApi = inject(KpiTemplateDataService);
+  private readonly bandsApi = inject(RatingBandDataService);
+  private readonly lookupService = inject(OrganizationLookupService);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(UiNotificationService);
   private readonly router = inject(Router);
   private readonly permissions = inject(PermissionService);
+  private readonly printer = inject(PrintService);
 
   /** UX only (the server enforces): add needs Create, edit/remove/finalize Edit, delete Delete. */
   protected readonly canCreate = computed(() => this.permissions.can('kpi-setup:Create'));
@@ -413,10 +237,16 @@ export class PlanDetailComponent {
     const card = this.card();
     return !!card && periodAcceptsPlanChanges(card);
   });
+  /** Weights, targets and KPIs can be changed here. */
+  protected readonly changeable = computed(
+    () => this.editable() && this.planOpen() && this.canEdit(),
+  );
   protected readonly total = computed(() =>
     sumKpiWeights(this.card()?.items.map((i) => i.weight) ?? []),
   );
   protected readonly finalizable = computed(() => canFinalizePlan(this.card()?.items ?? []));
+  /** Results columns carry something once the plan is past Planning. */
+  protected readonly points = computed(() => pointsTotal(this.card()?.items ?? []));
 
   /**
    * The employee's current manager: who will review the scorecard once the plan is finalized.
@@ -439,10 +269,81 @@ export class PlanDetailComponent {
       ),
   });
   protected readonly managerName = computed(() => safeValue(this.manager) ?? null);
+  /** The reviewer, or (in Planning) who it will be. */
+  protected readonly reviewer = computed(
+    () => this.card()?.reviewerName ?? (this.editable() ? this.managerName() : null),
+  );
+
+  /** The templates to add from, while KPIs can be added. */
+  private readonly templates = rxResource({
+    params: () => (this.changeable() && this.canCreate() ? true : undefined),
+    stream: () =>
+      forkJoin({
+        templates: this.templatesApi.getAll(),
+        departments: this.lookupService.organization().pipe(map((o) => o.departments)),
+      }).pipe(catchError(() => of(null))),
+  });
+  /** Active templates that fit the employee's department and are not on the plan yet. */
+  protected readonly addable = computed(() => {
+    const card = this.card();
+    const l = safeValue(this.templates);
+    if (!card || !l) return [];
+    const names = new Map(l.departments.map((d) => [d.id, d.name]));
+    const held = new Set(card.items.map((i) => i.templateId));
+    return l.templates.filter(
+      (t) =>
+        t.status === 'Active' &&
+        !held.has(t.id) &&
+        templateFitsDepartment(t, card.departmentName, names),
+    );
+  });
+  protected readonly room = computed(() => sumKpiWeights([KPI_WEIGHT_TOTAL, -this.total()]));
+
+  /** The rating bands, for the score's colour and the scale (none when they cannot be read). */
+  private readonly bands = rxResource({
+    stream: () => this.bandsApi.getAll().pipe(catchError(() => of([] as RatingBand[]))),
+  });
+  protected readonly scale = computed(() => scaleBands(safeValue(this.bands) ?? []));
+
+  protected readonly steps = computed(() => {
+    const card = this.card();
+    return card ? workflowSteps(card, this.reviewer()) : [];
+  });
+  protected readonly banner = computed(() => {
+    const card = this.card();
+    return card ? planBanner(card, this.total(), this.planOpen(), this.reviewer()) : null;
+  });
+  protected readonly history = computed(() => historyEntries(this.card()?.history ?? []));
+  protected readonly note = computed(() => {
+    const card = this.card();
+    return card ? scoreNote(card) : '';
+  });
+
+  protected readonly meta = statusMeta;
+  protected readonly how = howScored;
+  protected readonly target = itemTarget;
+  protected readonly actual = itemActual;
+  protected readonly capped = isCapped;
+  protected readonly tone = achievementTone;
+  protected readonly long = longDate;
+  protected readonly stamp = stampText;
+
+  protected bandStyle(label: string | null): Record<string, string> | null {
+    const tone = labelTone(label, safeValue(this.bands) ?? []);
+    return tone ? { 'background-color': toneColor(tone), color: toneInk(tone) } : null;
+  }
+
+  protected addedWeightOf(t: KpiTemplate): number {
+    return addedWeight(t, this.total());
+  }
 
   protected reload(): void {
     this.conflict.set('');
     this.detail.reload();
+  }
+
+  protected print(): void {
+    this.printer.print();
   }
 
   /** Runs one write; the actions stay disabled until it answers. */
@@ -467,25 +368,54 @@ export class PlanDetailComponent {
     this.detail.reload();
   }
 
-  protected addKpis(card: ScorecardDetail): void {
-    this.dialog
-      .open<AssignKpisDialogComponent, AssignKpisDialogData, AssignKpiResult>(
-        AssignKpisDialogComponent,
-        {
-          data: { scorecard: card },
-          width: '820px',
-          maxWidth: '96vw',
-          disableClose: true,
-        },
-      )
-      .afterClosed()
-      .pipe(filter((r): r is AssignKpiResult => !!r))
-      .subscribe((result) => {
+  /** Saves a weight typed in the table (on change: Enter or leaving the field). */
+  protected saveWeight(card: ScorecardDetail, item: ScorecardItem, input: HTMLInputElement): void {
+    const text = input.value;
+    if (Number(text) === item.weight) return;
+    const others = sumKpiWeights(card.items.filter((i) => i.id !== item.id).map((i) => i.weight));
+    const problem = inlineWeightError(text, others);
+    if (problem) {
+      this.toast.error(problem);
+      input.value = String(item.weight);
+      return;
+    }
+    const weight = Number(text);
+    this.write(
+      this.scorecards.updateItem(item.id, {
+        target: item.target,
+        weight,
+        startDate: item.startDate,
+        endDate: item.endDate,
+        rowVersion: item.rowVersion,
+      }),
+    ).subscribe({
+      next: () => this.done(`${item.kpiName} weight set to ${weight}%.`),
+      error: (e: unknown) => {
+        input.value = String(item.weight);
+        this.fail(e);
+      },
+    });
+  }
+
+  /** Adds one KPI from its chip, at its default weight (or what is left). */
+  protected addKpi(card: ScorecardDetail, template: KpiTemplate): void {
+    const weight = addedWeight(template, this.total());
+    if (weight <= 0) return;
+    this.write(
+      this.scorecards.assign({
+        employeeId: card.employeeId,
+        periodId: card.periodId,
+        items: [{ templateId: template.id, weight }],
+      }),
+    ).subscribe({
+      next: (result) => {
         this.conflict.set('');
-        this.toast.success(assignmentMessage(result));
+        this.toast.success(`${template.name} added at ${weight}%.`);
         // The answer is the whole scorecard with its new row version.
         this.detail.set(result.scorecard);
-      });
+      },
+      error: (e: unknown) => this.fail(e),
+    });
   }
 
   protected editItem(card: ScorecardDetail, item: ScorecardItem): void {

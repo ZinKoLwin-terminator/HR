@@ -1,320 +1,256 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
-import { catchError, filter, forkJoin, map, of } from 'rxjs';
-import { APP_CONFIG } from '../../../core/configuration/app-config';
-import { PagedResult, PageRequest } from '../../../core/models/common.models';
+import { RouterLink } from '@angular/router';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import {
-  AssignKpiResult,
-  BulkAssignmentResult,
   EvaluationPeriod,
-  SCORECARD_STATUSES,
+  RatingBand,
   Scorecard,
-  ScorecardFilter,
+  ScorecardStatus,
 } from '../../../core/models/kpi.models';
 import {
   EvaluationPeriodDataService,
+  RatingBandDataService,
   ScorecardDataService,
 } from '../../../core/services/data/kpi-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
+import { PrintService } from '../../../core/services/print.service';
 import {
   UiNotificationService,
   errorMessage,
 } from '../../../core/services/ui-notification.service';
-import { KPI_WEIGHT_TOTAL } from '../../../core/utilities/kpi-calculation';
-import { FilterConfig } from '../../../shared/components/crud/crud.models';
-import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
-import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
-import { TableColumn } from '../../../shared/components/data-table/data-table.models';
+import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
-import {
-  FilterFieldComponent,
-  FilterPopupComponent,
-} from '../../../shared/components/filter-popup/filter-popup.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { ListQuery } from '../../../shared/utilities/list-query';
-import { OrganizationLookupService, options } from '../../organization/organization-lookups';
-import { assignmentMessage } from '../shared/assignment-rows';
-import { textOptions } from '../shared/kpi-options';
-import { AssignKpisDialogComponent } from './assign-kpis-dialog.component';
-import { BulkAssignDialogComponent } from './bulk-assign-dialog.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { toneColor, toneInk } from '../rating-bands/rating-band-view';
+import { AssignKpisDialogComponent, AssignOutcome } from './assign-kpis-dialog.component';
+import {
+  byWorkflow,
+  defaultPeriod,
+  labelTone,
+  matchesSearch,
+  nextStep,
+  periodRange,
+  periodTabs,
+  rowAction,
+  scorePlaceholder,
+  statusCards,
+  statusMeta,
+  weightBar,
+  weightIsOff,
+} from './assignment-view';
 
-/** Whether a plan's weights are not exactly 100% (highlighted in the list). */
-export const weightIsOff = (row: Pick<Scorecard, 'totalWeight'>): boolean =>
-  row.totalWeight !== KPI_WEIGHT_TOTAL;
-
-/** Overall score with its rating label, or null (shown as a dash) before there is one. */
-export function scoreText(row: Pick<Scorecard, 'overallScore' | 'ratingLabel'>): string | null {
-  if (row.overallScore === null) {
-    return null;
-  }
-  const score = row.overallScore.toFixed(2);
-  return row.ratingLabel ? `${score} · ${row.ratingLabel}` : score;
-}
-
-/**
- * The columns of the assignments list (exported so a test can check them). Only the keys of the
- * API's sort whitelist are sortable; the HTTP adapter drops any other key.
- */
-export const ASSIGNMENT_COLUMNS: TableColumn<Scorecard>[] = [
-  { key: 'employeeCode', header: 'Code', sortable: true, nowrap: true },
-  { key: 'employeeName', header: 'Employee', sortable: true },
-  { key: 'departmentName', header: 'Department', sortable: true, hideBelow: 'md' },
-  { key: 'periodName', header: 'Period', sortable: true, hideBelow: 'sm', nowrap: true },
-  { key: 'status', header: 'Status', type: 'status', sortable: true },
-  { key: 'itemCount', header: 'KPIs', type: 'number', align: 'end', hideBelow: 'sm' },
-  { key: 'totalWeight', header: 'Total weight %', align: 'end', nowrap: true },
-  {
-    key: 'overallScore',
-    header: 'Score',
-    align: 'end',
-    sortable: true,
-    hideBelow: 'lg',
-    value: scoreText,
-  },
-  {
-    key: 'reviewerName',
-    header: 'Reviewer',
-    hideBelow: 'lg',
-    value: (s) => s.reviewerName ?? '—',
-  },
-];
+/** The API's largest page: a period's scorecards are read page by page. */
+const SCORECARD_PAGE = 200;
+/** Rows shown at first, and added by "Show more". */
+const ROWS_STEP = 50;
 
 /**
- * HR planning screen: every scorecard with its plan. Opens the plan detail, and starts a single or
- * a bulk assignment. The rows are scoped by the server; the buttons follow the `kpi-setup`
+ * HR planning screen. One period at a time (the Active one first): its scorecards counted per
+ * status (a card filters the table), then one row per scorecard with the KPI weight, the score in
+ * its rating band's colour and the next step. Assign KPIs opens the one assign dialog (a person or
+ * a whole department). The rows are scoped by the server; the buttons follow the `kpi-setup`
  * permissions (UX only: the server enforces them).
  */
 @Component({
   selector: 'app-assignment-list',
   imports: [
-    CellTemplateDirective,
-    DataTableComponent,
+    AvatarComponent,
     DecimalPipe,
     EmptyStateComponent,
-    ErrorBannerComponent,
-    FilterFieldComponent,
-    FilterPopupComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
+    MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
+    PrintHeaderComponent,
     RouterLink,
     SearchFieldComponent,
   ],
-  template: `
-    <app-page-header
-      title="KPI assignments"
-      description="Plan each employee's KPIs for an evaluation period, then finalize the plan at exactly 100% weight."
-    >
-      <ng-container pageSearch>
-        <app-search-field
-          label="Search by employee code or name"
-          [value]="query.search()"
-          (searchChange)="query.setSearch($event)"
-        />
-        <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
-          @for (f of filters(); track f.key) {
-            <app-filter-field [label]="f.label">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-select
-                  placeholder="All"
-                  [attr.aria-label]="f.label"
-                  [value]="query.filters()[f.key] ?? null"
-                  (selectionChange)="query.setFilter(f.key, $event.value)"
-                >
-                  <mat-option [value]="null">All</mat-option>
-                  @for (option of f.options; track option.value) {
-                    <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            </app-filter-field>
-          }
-        </app-filter-popup>
-      </ng-container>
-      <ng-container pageActions>
-        @if (canCreate()) {
-          <button mat-stroked-button type="button" (click)="openBulk()">
-            <mat-icon>groups</mat-icon>Bulk assign
-          </button>
-          <button mat-flat-button type="button" (click)="openAssign()">
-            <mat-icon>add</mat-icon>Assign KPIs
-          </button>
-        }
-      </ng-container>
-    </app-page-header>
-
-    @if (page.error() && !result()) {
-      <app-empty-state icon="error" title="Assignments could not be loaded" [message]="errorText()">
-        <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-      </app-empty-state>
-    } @else {
-      @if (page.error()) {
-        <app-error-banner [message]="errorText()" (retry)="page.reload()" />
-      }
-      <app-data-table
-        caption="KPI assignments"
-        [columns]="columns"
-        [rows]="result()?.items ?? []"
-        [total]="result()?.total ?? 0"
-        [pageIndex]="query.pageIndex()"
-        [pageSize]="query.pageSize()"
-        [pageSizeOptions]="pageSizeOptions"
-        [sort]="query.sort()"
-        [loading]="page.isLoading()"
-        [rowLabel]="rowLabel"
-        [clickableRows]="true"
-        emptyTitle="No scorecards found"
-        emptyMessage="Assign KPIs to an employee to start a plan, or adjust the filters."
-        (pageChange)="query.onPage($event)"
-        (sortChange)="query.setSort($event)"
-        (rowClick)="open($event)"
-      >
-        <ng-template appCellTemplate="employeeCode" let-row>
-          <a
-            class="plan-link"
-            [routerLink]="['/performance/assignments', row.id]"
-            [attr.aria-label]="'Open the plan of ' + row.employeeCode + ' for ' + row.periodName"
-            >{{ row.employeeCode }}</a
-          >
-        </ng-template>
-        <ng-template appCellTemplate="totalWeight" let-row>
-          <span class="weight" [class.weight--off]="isOff(row)">
-            {{ row.totalWeight | number: '1.0-2' }}
-            @if (isOff(row)) {
-              <mat-icon aria-hidden="true">warning</mat-icon>
-              <span class="cdk-visually-hidden">(not 100%)</span>
-            }
-          </span>
-        </ng-template>
-      </app-data-table>
-    }
-  `,
-  styles: `
-    .plan-link {
-      font-weight: 600;
-      color: var(--mat-sys-primary);
-      text-decoration: none;
-    }
-    .plan-link:hover,
-    .plan-link:focus-visible {
-      text-decoration: underline;
-    }
-    .weight {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .weight--off {
-      color: var(--mat-sys-error);
-      font-weight: 600;
-    }
-    .weight mat-icon {
-      font-size: 18px;
-      width: 18px;
-      height: 18px;
-    }
-  `,
+  templateUrl: './assignment-list.component.html',
+  styleUrl: './assignment-list.component.scss',
 })
 export class AssignmentListComponent {
   private readonly scorecards = inject(ScorecardDataService);
   private readonly periodsApi = inject(EvaluationPeriodDataService);
-  private readonly lookupService = inject(OrganizationLookupService);
+  private readonly bandsApi = inject(RatingBandDataService);
   private readonly dialog = inject(MatDialog);
-  private readonly router = inject(Router);
   private readonly toast = inject(UiNotificationService);
   private readonly permissions = inject(PermissionService);
-  private readonly appConfig = inject(APP_CONFIG);
+  private readonly printer = inject(PrintService);
 
-  protected readonly columns = ASSIGNMENT_COLUMNS;
-  protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
-  protected readonly isOff = weightIsOff;
-  protected readonly rowLabel = (row: Scorecard) => `${row.employeeCode} ${row.periodName}`;
   /** UX only: assigning needs `kpi-setup:Create`. */
   protected readonly canCreate = computed(() => this.permissions.can('kpi-setup:Create'));
 
-  protected readonly query = new ListQuery<Record<string, unknown>>({
-    pageSize: this.appConfig.defaultPageSize,
-    sort: { active: 'employeeCode', direction: 'asc' },
-  });
-
-  protected readonly page = rxResource({
-    params: () => this.query.request(),
-    stream: ({ params }) => this.scorecards.query(params as PageRequest<ScorecardFilter>),
-  });
-  /** Keeps the last page while the next one loads, so the table does not blank. */
-  protected readonly result = linkedSignal<
-    PagedResult<Scorecard> | undefined,
-    PagedResult<Scorecard> | undefined
-  >({
-    source: () => safeValue(this.page),
-    computation: (value, previous) => value ?? previous?.value,
-  });
-  protected readonly errorText = computed(() =>
-    this.page.error() ? errorMessage(this.page.error()) : '',
-  );
-
-  /** Filter options; departments from the organization lookup. Each part falls back to none. */
-  private readonly lookups = rxResource({
+  protected readonly lookups = rxResource({
     stream: () =>
       forkJoin({
-        periods: this.periodsApi.getAll().pipe(catchError(() => of([] as EvaluationPeriod[]))),
-        departments: this.lookupService.organization().pipe(map((o) => o.departments)),
+        periods: this.periodsApi.getAll(),
+        // Without the bands the scores show without their colour.
+        bands: this.bandsApi.getAll().pipe(catchError(() => of([] as RatingBand[]))),
       }),
   });
+  protected readonly tabs = computed(() => periodTabs(safeValue(this.lookups)?.periods ?? []));
+  private readonly bands = computed(() => safeValue(this.lookups)?.bands ?? []);
 
-  protected readonly filters = computed<FilterConfig[]>(() => {
-    const l = safeValue(this.lookups);
-    return [
-      { key: 'periodId', label: 'Period', options: options(l?.periods ?? [], (p) => p.name) },
-      {
-        key: 'departmentId',
-        label: 'Department',
-        options: options(l?.departments ?? [], (d) => d.name),
-      },
-      { key: 'status', label: 'Status', options: textOptions(SCORECARD_STATUSES) },
-    ];
+  /** The chosen period: the Active one until the user picks another. */
+  protected readonly periodId = linkedSignal<EvaluationPeriod[], number | null>({
+    source: () => this.tabs(),
+    computation: (tabs, previous) =>
+      previous?.value != null && tabs.some((p) => p.id === previous.value)
+        ? previous.value
+        : (defaultPeriod(tabs)?.id ?? null),
+  });
+  protected readonly period = computed(
+    () => this.tabs().find((p) => p.id === this.periodId()) ?? null,
+  );
+
+  protected readonly status = signal<ScorecardStatus | null>(null);
+  protected readonly departmentId = signal<number | null>(null);
+  protected readonly search = signal('');
+  protected readonly shown = linkedSignal<unknown, number>({
+    source: () => [this.periodId(), this.status(), this.departmentId(), this.search()],
+    computation: () => ROWS_STEP,
   });
 
-  protected open(row: Scorecard): void {
-    void this.router.navigate(['/performance/assignments', row.id]);
+  /** Every scorecard of the chosen period that the user may see. */
+  protected readonly data = rxResource({
+    params: () => this.periodId() ?? undefined,
+    stream: ({ params }) => this.periodScorecards(params),
+  });
+  /** Keeps the last answer while the next one loads, so the page does not blank. */
+  protected readonly rows = linkedSignal<Scorecard[] | undefined, Scorecard[] | undefined>({
+    source: () => safeValue(this.data),
+    computation: (value, previous) => value ?? previous?.value,
+  });
+  protected readonly loaded = computed(() => this.rows() !== undefined);
+  protected readonly errorText = computed(() =>
+    this.data.error() ? errorMessage(this.data.error()) : '',
+  );
+
+  protected readonly cards = computed(() => statusCards(this.rows() ?? []));
+  protected readonly departments = computed(() => {
+    const names = new Map<number, string>();
+    for (const r of this.rows() ?? []) names.set(r.departmentId, r.departmentName);
+    return [...names]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  protected readonly filtered = computed(() =>
+    (this.rows() ?? [])
+      .filter(
+        (r) =>
+          (this.status() === null || r.status === this.status()) &&
+          (this.departmentId() === null || r.departmentId === this.departmentId()) &&
+          matchesSearch(r, this.search()),
+      )
+      .sort(byWorkflow),
+  );
+  protected readonly visible = computed(() => this.filtered().slice(0, this.shown()));
+
+  protected readonly tableTitle = computed(() => {
+    const status = this.status();
+    const label = status ? statusMeta(status).label : 'All scorecards';
+    return `${label} · ${this.period()?.name ?? ''}`;
+  });
+  protected readonly periodLine = computed(() => {
+    const p = this.period();
+    if (!p) return '';
+    const due = p.submissionDueDate ? ` · results due ${this.longDue(p.submissionDueDate)}` : '';
+    return `${periodRange(p)}${due}`;
+  });
+  protected readonly printSubtitle = computed(() =>
+    [this.period()?.name, this.status() ? statusMeta(this.status()!).label : null]
+      .filter(Boolean)
+      .join(' · '),
+  );
+
+  protected readonly meta = statusMeta;
+  protected readonly next = nextStep;
+  protected readonly action = rowAction;
+  protected readonly placeholder = scorePlaceholder;
+  protected readonly isOff = weightIsOff;
+  protected readonly bar = weightBar;
+
+  protected bandStyle(label: string | null): Record<string, string> | null {
+    const tone = labelTone(label, this.bands());
+    return tone ? { 'background-color': toneColor(tone), color: toneInk(tone) } : null;
+  }
+
+  private longDue(iso: string): string {
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(`${iso}T00:00:00Z`));
+  }
+
+  protected choosePeriod(id: number): void {
+    this.periodId.set(id);
+    this.status.set(null);
+    this.departmentId.set(null);
+  }
+
+  protected chooseStatus(status: ScorecardStatus | null): void {
+    this.status.set(this.status() === status ? null : status);
+  }
+
+  protected showMore(): void {
+    this.shown.update((n) => n + ROWS_STEP);
+  }
+
+  protected print(): void {
+    this.printer.print();
   }
 
   protected openAssign(): void {
     this.dialog
-      .open<AssignKpisDialogComponent, void, AssignKpiResult>(AssignKpisDialogComponent, {
-        width: '820px',
-        maxWidth: '96vw',
-        disableClose: true,
-      })
+      .open<AssignKpisDialogComponent, { periodId: number | null }, AssignOutcome>(
+        AssignKpisDialogComponent,
+        {
+          data: { periodId: this.periodId() },
+          width: '1080px',
+          maxWidth: '96vw',
+          disableClose: true,
+          autoFocus: 'dialog',
+        },
+      )
       .afterClosed()
-      .pipe(filter((r): r is AssignKpiResult => !!r))
-      .subscribe((result) => {
-        this.toast.success(assignmentMessage(result));
-        this.page.reload();
+      .subscribe((outcome) => {
+        if (outcome) {
+          this.toast.success(outcome.message);
+          if (outcome.periodId !== this.periodId()) this.choosePeriod(outcome.periodId);
+        }
+        // Whatever the outcome, the list may have changed.
+        this.data.reload();
       });
   }
 
-  protected openBulk(): void {
-    this.dialog
-      .open<BulkAssignDialogComponent, void, BulkAssignmentResult>(BulkAssignDialogComponent, {
-        width: '820px',
-        maxWidth: '96vw',
-        disableClose: true,
-      })
-      .afterClosed()
-      // Whatever the outcome, the list may have changed.
-      .subscribe(() => this.page.reload());
+  /** Every scorecard of a period, page by page. */
+  private periodScorecards(periodId: number): Observable<Scorecard[]> {
+    const page = (pageIndex: number) =>
+      this.scorecards.query({ pageIndex, pageSize: SCORECARD_PAGE, filters: { periodId } });
+    return page(0).pipe(
+      switchMap((first) => {
+        const pages = Math.ceil(first.total / SCORECARD_PAGE);
+        if (pages <= 1) return of(first.items);
+        return forkJoin(Array.from({ length: pages - 1 }, (_, i) => page(i + 1))).pipe(
+          map((rest) => [first.items, ...rest.map((r) => r.items)].flat()),
+        );
+      }),
+    );
   }
 }

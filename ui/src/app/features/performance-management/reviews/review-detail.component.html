@@ -1,0 +1,424 @@
+@if (notFound()) {
+  <app-empty-state
+    icon="event_busy"
+    title="Scorecard not found"
+    message="It may not exist, or it is not one you can review."
+  >
+    <a mat-flat-button routerLink="/performance/reviews">Back to reviews</a>
+  </app-empty-state>
+} @else if (detail.error() && !card()) {
+  <app-empty-state icon="error" title="The scorecard could not be loaded" [message]="loadError()">
+    <button mat-flat-button type="button" (click)="reload()">Try again</button>
+  </app-empty-state>
+} @else if (card(); as c) {
+  @let can = actions();
+  @let m = meta(c.status);
+  @let name = first(c.employeeName);
+
+  <a class="back" routerLink="/performance/reviews">
+    <mat-icon aria-hidden="true">chevron_left</mat-icon>KPI reviews
+  </a>
+
+  <header class="head">
+    <app-avatar class="head__avatar" [name]="c.employeeName" [size]="52" />
+    <div class="head__text">
+      <h1>
+        Review · {{ c.employeeName }}
+        <span class="pill" [attr.data-tone]="m.tone" data-testid="scorecard-status"
+          ><span class="dot" [attr.data-tone]="m.tone" aria-hidden="true"></span>{{ m.label }}</span
+        >
+      </h1>
+      <p>{{ c.employeeCode }} · {{ c.departmentName }} · {{ c.periodName }} scorecard</p>
+    </div>
+    <div class="head__actions">
+      @if (can.startReview) {
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="startReview(c)">
+          <mat-icon>play_arrow</mat-icon>Start review
+        </button>
+      }
+      @if (can.returnForRevision) {
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="decide(c, 'return')">
+          <mat-icon>arrow_back</mat-icon>{{ hrStage() ? 'Return' : 'Return for revision' }}
+        </button>
+      }
+      @if (can.reject) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="danger-outline"
+          [disabled]="busy()"
+          (click)="decide(c, 'reject')"
+        >
+          <mat-icon>close</mat-icon>Reject
+        </button>
+      }
+      @if (can.approve) {
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="decide(c, 'approve')">
+          <mat-icon>check</mat-icon>Approve
+        </button>
+      }
+      @if (can.finalize) {
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="decide(c, 'finalize')">
+          <mat-icon>verified</mat-icon>Finalize
+        </button>
+      }
+    </div>
+  </header>
+
+  <!-- Score and dates -->
+  <div class="summary">
+    <section class="score" aria-labelledby="score-title">
+      <div class="score__top">
+        <h2 id="score-title">
+          {{ c.status === 'Finalized' ? 'Overall score · final' : 'Overall score' }}
+        </h2>
+        @if (c.ratingLabel) {
+          <span class="score__band" [style]="bandStyle(c.ratingLabel)">{{ c.ratingLabel }}</span>
+        }
+      </div>
+      <div class="score__line">
+        <strong class="score__value" data-testid="overall-score">{{
+          c.overallScore === null ? '—' : (c.overallScore | number: '1.2-2')
+        }}</strong>
+        <app-score-scale class="score__scale" [bands]="bands()" [score]="c.overallScore" />
+      </div>
+    </section>
+
+    <dl class="facts">
+      <div>
+        <dt>Submitted</dt>
+        <dd [class.facts--warn]="waitedLong() && can.saveReview">
+          @if (c.submittedOn) {
+            {{ date(c.submittedOn) }} · {{ submittedAgo() }}
+            @if (late()) {
+              <app-late-chip />
+            }
+          } @else {
+            Not yet
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Results due</dt>
+        <dd>{{ c.submissionDueDate ? date(c.submissionDueDate) : 'No due date' }}</dd>
+      </div>
+      <div>
+        <dt>HR final review</dt>
+        <dd>{{ c.requiresHrReview ? 'Required' : 'Not required' }}</dd>
+      </div>
+      <div>
+        <dt>Evidence</dt>
+        <dd>{{ evidence() }} file{{ evidence() === 1 ? '' : 's' }}</dd>
+      </div>
+    </dl>
+  </div>
+
+  @if (detail.isLoading() || busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Updating the scorecard" />
+  }
+
+  @if (conflict()) {
+    <div class="banner" data-tone="danger" role="alert">
+      <mat-icon aria-hidden="true">sync_problem</mat-icon>
+      <span class="banner__text">{{ conflict() }}</span>
+      <button mat-stroked-button type="button" (click)="reload()">Reload</button>
+    </div>
+  }
+  @if (formError()) {
+    <div class="banner" data-tone="danger" role="alert">
+      <mat-icon aria-hidden="true">error</mat-icon>
+      <span class="banner__text">{{ formError() }}</span>
+    </div>
+  }
+  @if (note(); as text) {
+    <p class="banner" data-tone="neutral" role="status" data-testid="review-note">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      <span class="banner__text">{{ text }}</span>
+    </p>
+  } @else if (hrStage()) {
+    <p class="banner" data-tone="info" role="status">
+      <strong>Your turn.</strong>
+      <span class="banner__text">
+        Approved by the reviewer. HR final review: finalize it, or return or reject it with a
+        reason.
+      </span>
+    </p>
+  } @else if (yourTurn(); as text) {
+    <p class="banner" data-tone="info" role="status" data-testid="your-turn">
+      <strong>Your turn.</strong>
+      <span class="banner__text">{{ text }}</span>
+    </p>
+  }
+
+  <!-- KPIs -->
+  <ol class="kpis" aria-label="KPIs and results">
+    @for (item of c.items; track item.id; let i = $index) {
+      @let f = controls(item);
+      @let rule = how(item);
+      @let res = result(item);
+      @let off = gap(item);
+      <li class="kpi card" [attr.aria-labelledby]="'kpi-' + item.id" [attr.data-kpi]="item.kpiCode">
+        <div class="kpi__grid">
+          <!-- The plan -->
+          <div class="kpi__about">
+            <span class="kpi__num" aria-hidden="true">{{ i + 1 }}</span>
+            <div class="kpi__text">
+              <h3 class="kpi__title" [id]="'kpi-' + item.id">
+                {{ item.kpiName }}
+                <span class="kpi__code"
+                  ><span class="mono">{{ item.kpiCode }}</span> · {{ item.categoryName }}</span
+                >
+              </h3>
+              <p class="kpi__how">
+                <span class="kpi__how-icon" aria-hidden="true"
+                  ><mat-icon>{{ rule.icon }}</mat-icon></span
+                >{{ rule.text }}
+              </p>
+              <p class="chips">
+                <span class="chip"
+                  >Target <strong>{{ target(item) }}</strong></span
+                >
+                <span class="chip"
+                  >Weight <strong>{{ item.weight | number: '1.0-2' }}%</strong></span
+                >
+              </p>
+            </div>
+          </div>
+
+          <!-- The employee's result -->
+          <div class="kpi__result">
+            <span class="label">Employee’s result</span>
+            <strong class="result" data-testid="item-actual">{{ res ?? 'No result' }}</strong>
+            @if (item.employeeComment) {
+              <p class="said">
+                <span class="cdk-visually-hidden">{{ name }}’s comment: </span>“{{
+                  item.employeeComment
+                }}”
+              </p>
+            } @else {
+              <p class="said said--none">No comment</p>
+            }
+            @if (item.attachments.length > 0) {
+              <div class="files" role="group" [attr.aria-label]="'Evidence for ' + item.kpiCode">
+                @for (file of item.attachments; track file.id) {
+                  <button
+                    type="button"
+                    class="file"
+                    [attr.aria-label]="'Download ' + file.fileName"
+                    (click)="download(file)"
+                  >
+                    <mat-icon aria-hidden="true">attach_file</mat-icon>{{ file.fileName }}
+                  </button>
+                }
+              </div>
+            } @else {
+              <p class="said said--none">No evidence</p>
+            }
+          </div>
+
+          <!-- What it earns (the server's figures) -->
+          <div
+            class="kpi__score"
+            [attr.data-tone]="item.achievementPct === null ? null : tone(item.achievementPct)"
+          >
+            <div class="score-line">
+              <span class="score-line__label">Achievement</span>
+              <strong class="score-line__value" data-testid="item-achievement">{{
+                item.achievementPct === null ? '—' : (item.achievementPct | number: '1.2-2') + '%'
+              }}</strong>
+            </div>
+            <span class="track" aria-hidden="true">
+              <span class="track__fill" [style.width.%]="fill(item.achievementPct)"></span>
+            </span>
+            <div class="score-line score-line--foot">
+              <span class="muted">
+                @if (capped(item)) {
+                  Capped at {{ item.maxAchievementPct | number: '1.0-2' }}%
+                } @else if (off) {
+                  {{ off }}
+                }
+              </span>
+              <span class="muted"
+                >Points
+                <strong data-testid="item-weighted">{{
+                  item.weightedScore === null ? '—' : (item.weightedScore | number: '1.2-2')
+                }}</strong>
+                / {{ item.weight | number: '1.0-2' }}</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- The reviewer's rating and feedback -->
+        <div class="kpi__foot">
+          @if (can.saveReview && f) {
+            @let r = ratingOf(f.rating);
+            <span class="rate__label" [id]="'rate-' + item.id">Your rating</span>
+            <span class="rate" role="group" [attr.aria-labelledby]="'rate-' + item.id">
+              @for (opt of ratings; track opt.value) {
+                <button
+                  type="button"
+                  class="rate__one"
+                  [class.rate__one--on]="r === opt.value"
+                  [attr.aria-pressed]="r === opt.value"
+                  [attr.aria-label]="opt.value + ' – ' + opt.word + ' (' + item.kpiCode + ')'"
+                  [matTooltip]="opt.word"
+                  [disabled]="busy()"
+                  (click)="setRating(f.rating, opt.value)"
+                >
+                  {{ opt.value }}
+                </button>
+              }
+            </span>
+            <span class="feedback" [class.feedback--invalid]="f.comment.invalid">
+              <mat-icon aria-hidden="true">chat_bubble_outline</mat-icon>
+              <input
+                type="text"
+                maxlength="1000"
+                [placeholder]="'Feedback for ' + name + ' (optional)'"
+                [attr.aria-label]="'Feedback on ' + item.kpiCode"
+                [formControl]="f.comment"
+              />
+            </span>
+            @if (oddRating(r)) {
+              <p class="kpi__note">Saved rating: {{ r | number: '1.0-2' }} of 5.</p>
+            }
+            @if (f.rating.invalid || f.comment.invalid) {
+              <p class="kpi__error" role="alert">{{ errorOf(f.rating) || errorOf(f.comment) }}</p>
+            }
+          } @else if (item.managerRating !== null || item.managerComment) {
+            <p class="reviewer" data-testid="item-feedback">
+              <strong>Reviewer:</strong>
+              @if (item.managerRating !== null) {
+                rating {{ item.managerRating | number: '1.0-2' }} of 5
+                @if (word(item.managerRating); as w) {
+                  ({{ w }}).
+                }
+              }
+              {{ item.managerComment }}
+            </p>
+          } @else {
+            <p class="reviewer muted">No rating or feedback.</p>
+          }
+        </div>
+      </li>
+    }
+  </ol>
+
+  <!-- Overall review -->
+  <section class="card overall" aria-labelledby="overall-title">
+    <header class="overall__head">
+      <h2 id="overall-title">Overall review</h2>
+      <span class="muted">Your ratings are feedback. They don’t change the calculated score.</span>
+    </header>
+    <p class="overall__said" [class.muted]="!c.employeeComment">
+      <strong>{{ name }}’s comment</strong>
+      {{ c.employeeComment ?? 'No overall comment.' }}
+    </p>
+    @if (can.saveReview) {
+      @let r = ratingOf(form().rating);
+      <div class="overall__grid">
+        <div>
+          <span class="field-label" id="overall-rating">Overall rating</span>
+          <span class="rate" role="group" aria-labelledby="overall-rating">
+            @for (opt of ratings; track opt.value) {
+              <button
+                type="button"
+                class="rate__one"
+                [class.rate__one--on]="r === opt.value"
+                [attr.aria-pressed]="r === opt.value"
+                [attr.aria-label]="opt.value + ' – ' + opt.word + ' (overall)'"
+                [matTooltip]="opt.word"
+                [disabled]="busy()"
+                (click)="setRating(form().rating, opt.value)"
+              >
+                {{ opt.value }}
+              </button>
+            }
+          </span>
+          <span class="rate__word">
+            @if (oddRating(r)) {
+              Saved rating: {{ r | number: '1.0-2' }} of 5
+            } @else {
+              {{ word(r) ?? 'Not rated yet' }}
+            }
+          </span>
+        </div>
+        <div>
+          <label class="field-label" for="overall-feedback">Overall feedback</label>
+          <textarea
+            id="overall-feedback"
+            rows="3"
+            maxlength="1000"
+            [placeholder]="'What should ' + name + ' keep doing or change?'"
+            [formControl]="form().comment"
+          ></textarea>
+        </div>
+      </div>
+      @if (form().rating.invalid || form().comment.invalid) {
+        <p class="kpi__error" role="alert">
+          {{ errorOf(form().rating) || errorOf(form().comment) }}
+        </p>
+      }
+      <div class="save">
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="saveNotes(c)">
+          <mat-icon>check</mat-icon>Save review notes
+        </button>
+        <span class="muted">
+          @if (notesSavedAt(); as at) {
+            Notes saved {{ stamp(at) }} · a decision saves them too
+          } @else {
+            Notes don’t change the status · a decision saves them too
+          }
+        </span>
+      </div>
+    } @else {
+      <dl class="overall__view">
+        <div>
+          <dt>Reviewer’s overall rating</dt>
+          <dd>
+            {{ c.managerRating === null ? '—' : (c.managerRating | number: '1.0-2') }}
+            @if (word(c.managerRating); as w) {
+              · {{ w }}
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Reviewer’s feedback</dt>
+          <dd class="pre">{{ c.managerComment ?? '—' }}</dd>
+        </div>
+        @if (c.hrComment) {
+          <div>
+            <dt>HR comment</dt>
+            <dd class="pre">{{ c.hrComment }}</dd>
+          </div>
+        }
+      </dl>
+    }
+  </section>
+
+  <!-- History -->
+  <section class="card history" aria-labelledby="history-title">
+    <h2 id="history-title">History</h2>
+    @if (history().length === 0) {
+      <p class="muted">Nothing yet.</p>
+    } @else {
+      <ol class="timeline" aria-label="Review history">
+        @for (e of history(); track $index) {
+          <li [attr.data-tone]="e.tone">
+            <span class="timeline__dot" aria-hidden="true"></span>
+            <div class="timeline__line">
+              <strong>{{ e.title }}</strong>
+              <span class="timeline__meta">{{ e.meta }} · {{ stamp(e.when) }}</span>
+            </div>
+            @if (e.comment) {
+              <blockquote class="timeline__quote">“{{ e.comment }}”</blockquote>
+            }
+          </li>
+        }
+      </ol>
+    }
+  </section>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading the scorecard" />
+}

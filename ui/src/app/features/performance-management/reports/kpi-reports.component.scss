@@ -1,46 +1,572 @@
+// KPI reports: header, report tabs, one filter bar, four stat tiles, then the results card.
+// Tones: green = met / finalized, blue = in progress / below target, amber = attention.
+$green: #16a34a;
+$blue: #2563eb;
+$amber: #d97706;
+$red: #dc2626;
+
 :host {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
-.toolbar {
+app-page-header ::ng-deep .page-header {
+  margin-bottom: 0;
+}
+
+.export ::ng-deep button {
+  border-color: transparent;
+  background: var(--app-color-primary, var(--mat-sys-primary));
+  color: var(--mat-sys-on-primary);
+}
+
+// ---- Report tabs: underlined, like a document's sections ------------------------------------
+
+.tabs {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
+  gap: 4px;
+  margin-top: -4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  scrollbar-width: none;
 }
 
-.report {
-  width: min(100%, 300px);
-}
+.tab {
+  position: relative;
+  flex: none;
+  padding: 10px 12px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease;
 
-.subject {
-  width: min(100%, 320px);
-}
-
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: var(--app-radius-md);
-  background: var(--mat-sys-surface-container-low);
-
-  div {
-    min-width: 0;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 8px -1px;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: transparent;
+    transition: background 150ms ease;
   }
 
+  &:hover:not(.tab--on) {
+    color: var(--mat-sys-on-surface);
+
+    &::after {
+      background: var(--mat-sys-outline-variant);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
+}
+
+.tab--on {
+  color: var(--app-color-primary, var(--mat-sys-primary));
+
+  &::after {
+    background: var(--app-color-primary, var(--mat-sys-primary));
+  }
+}
+
+// ---- Filter bar -----------------------------------------------------------------------------
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.field {
+  flex: 0 1 200px;
+  min-width: 150px;
+
+  ::ng-deep .label {
+    font-size: 12px;
+    letter-spacing: 0;
+    color: var(--mat-sys-on-surface);
+  }
+
+  mat-form-field {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.field--sm {
+  flex-basis: 150px;
+}
+
+.field--grow {
+  flex: 1 1 260px;
+}
+
+.search {
+  display: block;
+  width: 100%;
+
+  ::ng-deep .search {
+    height: 40px;
+  }
+}
+
+// The picker keeps its accessible label; the bar shows the label above instead.
+.picker ::ng-deep {
+  .mat-mdc-form-field-subscript-wrapper,
+  .mdc-floating-label {
+    display: none;
+  }
+
+  .mdc-notched-outline__notch {
+    width: 0 !important;
+    padding: 0 !important;
+    border-left: 0 !important;
+  }
+
+  .mat-mdc-input-element::placeholder {
+    color: var(--mat-sys-on-surface-variant) !important;
+    -webkit-text-fill-color: var(--mat-sys-on-surface-variant) !important;
+    opacity: 1 !important;
+  }
+
+  mat-form-field {
+    max-width: none;
+  }
+}
+
+.static {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface-variant);
+  font: inherit;
+  font-size: 13px;
+}
+
+.filters__end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  min-height: 40px;
+}
+
+.reset {
+  font-weight: 700;
+}
+
+.filter-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.filter-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.description {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+@media (max-width: 640px) {
+  .field,
+  .field--sm,
+  .field--grow {
+    flex: 1 1 100%;
+  }
+
+  .filters__end {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  .filter-grid--two {
+    grid-template-columns: 1fr;
+  }
+}
+
+// ---- Stat tiles -----------------------------------------------------------------------------
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+// Compact tiles: label on top, the value and its hint on one line.
+.stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: 10px;
+  background: var(--app-card-bg);
+
   dt {
-    font: var(--mat-sys-label-medium);
+    grid-column: 1 / -1;
+    font-size: 11px;
+    font-weight: 600;
     color: var(--mat-sys-on-surface-variant);
   }
 
   dd {
     margin: 0;
-    font: var(--mat-sys-title-small);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+}
+
+.stat__value {
+  max-width: 100%;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--mat-sys-on-surface);
+}
+
+.stat__hint {
+  font-size: 11px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+@media (max-width: 1000px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// ---- Ranking podium -------------------------------------------------------------------------
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.podium__card {
+  --medal: #94a3b8;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--medal) 14%, transparent), transparent 60%),
+    var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--medal);
+  }
+
+  &[data-rank='1'] {
+    --medal: #d4a017;
+  }
+
+  &[data-rank='2'] {
+    --medal: #8a99ad;
+  }
+
+  &[data-rank='3'] {
+    --medal: #c07a3e;
+  }
+}
+
+.podium__rank {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--medal);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px -4px var(--medal);
+}
+
+.podium__who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+
+  strong,
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 15px;
+  }
+
+  span {
+    font-size: 12px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.podium__score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+
+  strong {
+    font-size: 22px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (max-width: 900px) {
+  .podium {
+    grid-template-columns: 1fr;
+  }
+}
+
+// ---- Results card ---------------------------------------------------------------------------
+
+.results {
+  overflow: hidden;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+
+  // The table sits inside this card: no second frame.
+  app-data-table ::ng-deep .table-card {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.results__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+  }
+}
+
+.results__count {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 13px;
+  background: var(--mat-sys-surface-container-high);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  &[data-rank='1'] {
+    background: #d4a017;
+    color: #fff;
+  }
+
+  &[data-rank='2'] {
+    background: #8a99ad;
+    color: #fff;
+  }
+
+  &[data-rank='3'] {
+    background: #c07a3e;
+    color: #fff;
+  }
+}
+
+// Rating band labels: a colour per band, the label always shown.
+.rating {
+  display: inline-flex;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+
+  &[data-tone='success'] {
+    background: color-mix(in srgb, $green 14%, transparent);
+    color: #15803d;
+  }
+
+  &[data-tone='info'] {
+    background: color-mix(in srgb, $blue 13%, transparent);
+    color: #1d4ed8;
+  }
+
+  &[data-tone='warning'] {
+    background: color-mix(in srgb, $amber 16%, transparent);
+    color: #b45309;
+  }
+
+  &[data-tone='danger'] {
+    background: color-mix(in srgb, $red 13%, transparent);
+    color: #b91c1c;
+  }
+}
+
+// Completion and achievement: a bar with the value beside it.
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 140px;
+}
+
+.meter__track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--mat-sys-surface-container-highest);
+}
+
+.meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: $blue;
+  transition: width 300ms ease;
+}
+
+.meter__fill--done {
+  background: $green;
+}
+
+.meter__value {
+  min-width: 64px;
+  font-weight: 700;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+// KPI achievement: lowest to highest as a band, the average as a dot, 100% as a line.
+.range {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+}
+
+.range__track {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--mat-sys-surface-container-highest);
+}
+
+.range__span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, $blue 35%, transparent);
+}
+
+.range__target {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--mat-sys-on-surface);
+  opacity: 0.55;
+}
+
+.range__avg {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--app-card-bg);
+  border-radius: 50%;
+  background: $blue;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+.range__avg--done {
+  background: $green;
+}
+
+.range__labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
 }
 
 .banner {
@@ -56,20 +582,78 @@
   flex-direction: column;
   gap: 8px;
 
+  .kpis__heading {
+    margin: 8px 0 4px;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--mat-sys-on-surface);
+  }
+
   details {
-    padding: 8px 12px;
-    border: 1px solid var(--mat-sys-outline-variant);
-    border-radius: var(--app-radius-md);
+    overflow: hidden;
+    border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+    border-radius: var(--app-radius-lg);
     background: var(--app-card-bg);
   }
 
   summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
     cursor: pointer;
+    list-style: none;
     font: var(--mat-sys-title-small);
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: var(--mat-sys-surface-container-low);
+    }
+  }
+
+  details[open] summary {
+    border-bottom: 1px solid var(--app-card-border);
+    background: var(--mat-sys-surface-container-low);
+  }
+
+  .kpis__chevron {
+    color: var(--mat-sys-on-surface-variant);
+    transition: transform 150ms ease;
+  }
+
+  details[open] .kpis__chevron {
+    transform: rotate(90deg);
+  }
+
+  .kpis__status {
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: var(--mat-sys-surface-container-high);
+    font: var(--mat-sys-label-medium);
+    color: var(--mat-sys-on-surface-variant);
+
+    &[data-status='Finalized'] {
+      background: color-mix(in srgb, #0f9d76 15%, transparent);
+      color: #0b7a5c;
+    }
+
+    &[data-status='Rejected'] {
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+  }
+
+  .kpis__score {
+    margin-left: auto;
+    font-weight: 700;
+    color: var(--app-color-primary);
   }
 
   .scroll {
-    margin-top: 8px;
+    padding: 4px 16px 12px;
     overflow-x: auto;
   }
 }

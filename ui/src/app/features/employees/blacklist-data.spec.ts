@@ -378,7 +378,16 @@ describe('employee lookup (mock)', () => {
     expect(ids).not.toContain(listed.id);
     expect(ids).not.toContain(otherFormer.id);
     expect(Object.keys(page.items[0]).sort()).toEqual(
-      ['departmentName', 'displayName', 'employeeCode', 'id', 'jobTitle'].sort(),
+      [
+        'branchId',
+        'departmentId',
+        'departmentName',
+        'displayName',
+        'employeeCode',
+        'id',
+        'jobTitle',
+        'positionId',
+      ].sort(),
     );
     const names = page.items.map((i) => i.displayName);
     expect([...names].sort((a, b) => a.localeCompare(b))).toEqual(names.length ? names : []);

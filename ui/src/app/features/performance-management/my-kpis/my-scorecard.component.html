@@ -1,0 +1,538 @@
+@if (notFound()) {
+  <app-empty-state
+    icon="event_busy"
+    title="Scorecard not found"
+    message="It may not exist, or it is not one you can see."
+  >
+    <a mat-flat-button routerLink="/performance/my-kpis">Back to My KPIs</a>
+  </app-empty-state>
+} @else if (detail.error() && !card()) {
+  <app-empty-state icon="error" title="The scorecard could not be loaded" [message]="loadError()">
+    <button mat-flat-button type="button" (click)="reload()">Try again</button>
+  </app-empty-state>
+} @else if (card(); as c) {
+  @let m = meta(c.status);
+  @let p = progress();
+  @let h = headline();
+  @let sc = scale();
+
+  <a class="back no-print" routerLink="/performance/my-kpis">
+    <mat-icon aria-hidden="true">chevron_left</mat-icon>My KPIs
+  </a>
+
+  <header class="head">
+    <div class="head__text">
+      <h1>
+        My scorecard · {{ c.periodName }}
+        <span class="pill" [attr.data-tone]="m.tone" data-testid="scorecard-status"
+          ><span class="dot" [attr.data-tone]="m.tone" aria-hidden="true"></span>{{ m.label }}</span
+        >
+      </h1>
+      <p>{{ c.employeeCode }} · {{ c.employeeName }} · {{ c.departmentName }}</p>
+    </div>
+    @if (editable()) {
+      <div class="head__actions">
+        <span class="saved" role="status">
+          @if (form().group.dirty) {
+            Unsaved changes
+          } @else if (savedText(); as ago) {
+            Draft saved {{ ago }}
+          }
+        </span>
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="save(c)">
+          Save draft
+        </button>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="busy() || !complete()"
+          [attr.aria-describedby]="complete() ? null : 'scorecard-banner'"
+          (click)="submit(c)"
+        >
+          <mat-icon>send</mat-icon>Submit for review
+        </button>
+      </div>
+    } @else {
+      <div class="head__print no-print">
+        <button mat-stroked-button type="button" (click)="print()">
+          <mat-icon>print</mat-icon>Print
+        </button>
+      </div>
+    }
+  </header>
+
+  <!-- Summary -->
+  <div class="summary">
+    <section class="score" aria-labelledby="score-title">
+      <div class="score__top">
+        <h2 id="score-title">{{ h.title }}</h2>
+        @if (h.possible !== null) {
+          <span class="score__chip">of {{ h.possible | number: '1.0-2' }} possible</span>
+        } @else if (h.label) {
+          <span class="score__chip score__chip--band" [style]="bandStyle(h.label)"
+            >{{ h.preview ? '≈ ' : '' }}{{ h.label }}</span
+          >
+        }
+      </div>
+      <div class="score__line">
+        <strong class="score__value" data-testid="overall-score">
+          @if (p.entered === 0 && c.overallScore === null) {
+            —
+          } @else {
+            {{ h.value | number: '1.2-2' }}
+          }
+        </strong>
+        <span class="scale" aria-hidden="true">
+          @for (part of sc.parts; track part.key) {
+            <span
+              class="scale__part"
+              [style.width.%]="part.width"
+              [style.background]="part.color"
+            ></span>
+          }
+          @if (p.entered > 0 || c.overallScore !== null) {
+            <span class="scale__marker" [style.left.%]="sc.marker"></span>
+          }
+        </span>
+      </div>
+    </section>
+
+    <dl class="facts card">
+      <div>
+        <dt>Results entered</dt>
+        <dd>
+          <span class="facts__count" [class.facts__count--left]="p.left > 0"
+            >{{ p.entered }} of {{ p.total }}</span
+          >
+          <span class="dots" aria-hidden="true">
+            @for (item of c.items; track item.id) {
+              <span class="dots__one" [class.dots__one--on]="scores().get(item.id) !== null"></span>
+            }
+          </span>
+        </dd>
+      </div>
+      <div>
+        <dt>Submission due</dt>
+        <dd>
+          {{ due(c.submissionDueDate, today) }}
+          @if (late()) {
+            <app-late-chip />
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Reviewer</dt>
+        <dd>{{ c.reviewerName ?? 'HR' }}</dd>
+      </div>
+      <div>
+        <dt>Period</dt>
+        <dd>{{ c.periodName }} · {{ c.periodStatus }}</dd>
+      </div>
+    </dl>
+  </div>
+
+  @if (detail.isLoading() || busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Updating the scorecard" />
+  }
+
+  @if (conflict()) {
+    <div class="banner" data-tone="danger" role="alert" data-testid="conflict">
+      <mat-icon aria-hidden="true">sync_problem</mat-icon>
+      <span class="banner__text">{{ conflict() }}</span>
+      <button mat-stroked-button type="button" (click)="reload()">Reload</button>
+    </div>
+  }
+
+  @if (formError()) {
+    <div class="banner" data-tone="danger" role="alert" data-testid="form-error">
+      <mat-icon aria-hidden="true">error</mat-icon>
+      <span class="banner__text">{{ formError() }}</span>
+    </div>
+  }
+
+  @if (returned(); as r) {
+    <section class="banner banner--block" data-tone="danger" aria-labelledby="return-title">
+      <h2 id="return-title" class="banner__title">
+        Returned for revision by {{ r.actorName }} on {{ short(r.occurredAtUtc) }}
+      </h2>
+      <p class="banner__reason" data-testid="return-reason">{{ r.comment }}</p>
+      @if (editable()) {
+        <p class="banner__small">Correct your results, then submit again.</p>
+      }
+    </section>
+  }
+
+  @if (banner(); as b) {
+    <p class="banner" id="scorecard-banner" [attr.data-tone]="b.tone" role="status">
+      <strong>{{ b.lead }}</strong>
+      <span class="banner__text">{{ b.text }}</span>
+    </p>
+  }
+
+  @if (readOnlyNote(); as text) {
+    <p class="banner" data-tone="neutral" role="status">
+      <mat-icon aria-hidden="true">lock</mat-icon>
+      <span class="banner__text">{{ text }}</span>
+    </p>
+  }
+
+  @if (feedback()) {
+    <section class="card feedback" aria-labelledby="feedback-title">
+      <h2 id="feedback-title">Review feedback</h2>
+      <dl>
+        <div>
+          <dt>Manager's overall rating</dt>
+          <dd>{{ c.managerRating === null ? '—' : (c.managerRating | number: '1.0-2') }}</dd>
+        </div>
+        <div>
+          <dt>Manager's comment</dt>
+          <dd class="pre">{{ c.managerComment ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>HR comment</dt>
+          <dd class="pre">{{ c.hrComment ?? '—' }}</dd>
+        </div>
+        @if (rejected(); as r) {
+          <div>
+            <dt>Reason for rejection</dt>
+            <dd class="pre">{{ r.comment }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
+
+  <!-- KPIs -->
+  <ol class="kpis" aria-label="KPIs">
+    @for (item of c.items; track item.id; let i = $index) {
+      @let f = controls(item);
+      @let s = scores().get(item.id) ?? null;
+      @let how = rule(item);
+      @let kind = inputFor(item);
+      @let unit = unitOf(item);
+      @let steps = kind.kind === 'rating' ? stepsOf(item) : null;
+      <li class="kpi card" [attr.aria-labelledby]="'kpi-' + item.id" [attr.data-kpi]="item.kpiCode">
+        <div class="kpi__grid">
+          <!-- What it is -->
+          <div class="kpi__about">
+            <span class="kpi__num" [class.kpi__num--done]="s !== null" aria-hidden="true">{{
+              i + 1
+            }}</span>
+            <div class="kpi__text">
+              <h3 class="kpi__title" [id]="'kpi-' + item.id">
+                {{ item.kpiName }}
+                <span class="kpi__code"
+                  ><span class="mono">{{ item.kpiCode }}</span> · {{ item.categoryName }}</span
+                >
+              </h3>
+              <p class="kpi__how">
+                <span class="kpi__how-icon" aria-hidden="true"
+                  ><mat-icon>{{ how.icon }}</mat-icon></span
+                >{{ how.text }}
+              </p>
+              <p class="chips">
+                <span class="chip"
+                  >Target <strong>{{ target(item) }}</strong></span
+                >
+                <span class="chip"
+                  >Weight <strong>{{ item.weight | number: '1.0-2' }}%</strong></span
+                >
+              </p>
+            </div>
+          </div>
+
+          <!-- The result -->
+          <div class="kpi__entry">
+            @if (editable() && f) {
+              @let hint = hintOf(item, f.actual);
+              @if (kind.kind === 'boolean') {
+                <span class="entry__label">Your result</span>
+                <mat-button-toggle-group
+                  class="choice"
+                  [formControl]="f.actual"
+                  [attr.aria-label]="'Actual for ' + item.kpiCode"
+                  hideSingleSelectionIndicator
+                >
+                  <mat-button-toggle [value]="1">Done</mat-button-toggle>
+                  <mat-button-toggle [value]="0">Not done</mat-button-toggle>
+                </mat-button-toggle-group>
+              } @else if (steps) {
+                <span class="entry__label">Your rating</span>
+                <mat-button-toggle-group
+                  class="choice choice--rating"
+                  [formControl]="f.actual"
+                  [attr.aria-label]="'Actual for ' + item.kpiCode"
+                  hideSingleSelectionIndicator
+                >
+                  @for (n of steps; track n) {
+                    <mat-button-toggle [value]="n">{{ n }}</mat-button-toggle>
+                  }
+                </mat-button-toggle-group>
+              } @else {
+                <label class="entry__label" [for]="'actual-' + item.id">Your result</label>
+                <span class="entry__box" [class.entry__box--invalid]="hint.tone === 'error'">
+                  <input
+                    [id]="'actual-' + item.id"
+                    type="number"
+                    step="any"
+                    inputmode="decimal"
+                    placeholder="Enter result"
+                    [attr.aria-label]="'Actual for ' + item.kpiCode"
+                    [attr.aria-describedby]="'actual-hint-' + item.id"
+                    [attr.min]="minOf(kind)"
+                    [attr.max]="maxOf(kind)"
+                    [formControl]="f.actual"
+                  />
+                  @if (unit) {
+                    <span class="entry__unit" aria-hidden="true">{{ unit }}</span>
+                  }
+                </span>
+              }
+              <p
+                class="entry__hint"
+                [id]="'actual-hint-' + item.id"
+                [attr.data-tone]="hint.tone || null"
+                [attr.role]="hint.tone === 'error' ? 'alert' : null"
+              >
+                {{ hint.text }}
+              </p>
+            } @else {
+              <!-- Read-only: the result as it was entered, in the same place. -->
+              @if (steps) {
+                <span class="entry__label">Your rating</span>
+                <span class="choice-view" data-testid="item-actual">
+                  <span class="cdk-visually-hidden">{{ actualText(item) ?? 'No result' }}</span>
+                  @for (n of steps; track n) {
+                    <span
+                      class="choice-view__one"
+                      [class.choice-view__one--on]="item.actualValue === n"
+                      aria-hidden="true"
+                      >{{ n }}</span
+                    >
+                  }
+                </span>
+              } @else {
+                <span class="entry__label">Your result</span>
+                <span class="entry__box entry__box--view">
+                  <strong class="entry__value" data-testid="item-actual">{{
+                    item.actualValue === null
+                      ? '—'
+                      : kind.kind === 'boolean'
+                        ? actualText(item)
+                        : (item.actualValue | number: '1.0-4')
+                  }}</strong>
+                  @if (unit && kind.kind !== 'boolean') {
+                    <span class="entry__unit" aria-hidden="true">{{ unit }}</span>
+                  }
+                </span>
+              }
+              <p class="entry__hint">
+                @if (c.submittedOn) {
+                  Submitted {{ short(c.submittedOn) }}
+                } @else if (item.actualValue === null) {
+                  No result entered
+                } @else {
+                  Saved with the draft
+                }
+              </p>
+            }
+          </div>
+
+          <!-- What it earns -->
+          <div class="kpi__score" [attr.data-tone]="s ? tone(s.achievementPct) : null">
+            <div class="score-line">
+              <span class="score-line__label">
+                Achievement
+                @if (s?.preview) {
+                  <span class="badge" aria-hidden="true">Preview</span>
+                }
+              </span>
+              @if (s) {
+                @if (s.preview) {
+                  <strong class="score-line__value" data-testid="preview"
+                    ><span class="cdk-visually-hidden">Preview: about </span
+                    ><span aria-hidden="true">≈ </span
+                    >{{ s.achievementPct | number: '1.2-2' }}%</strong
+                  >
+                } @else {
+                  <strong class="score-line__value" data-testid="item-achievement"
+                    >{{ s.achievementPct | number: '1.2-2' }}%</strong
+                  >
+                }
+              } @else {
+                <span class="score-line__none" aria-label="No result yet"></span>
+              }
+            </div>
+            <span class="track" aria-hidden="true">
+              <span
+                class="track__fill"
+                [style.width.%]="s ? (s.achievementPct > 100 ? 100 : s.achievementPct) : 0"
+              ></span>
+            </span>
+            <div class="score-line score-line--foot">
+              <span class="muted">
+                @if (!s) {
+                  Waiting for a result
+                } @else if (s.capped) {
+                  Capped at {{ item.maxAchievementPct | number: '1.0-2' }}%
+                } @else if (s.preview) {
+                  Not official
+                }
+              </span>
+              <span class="muted"
+                >Points
+                <strong [attr.data-testid]="s && !s.preview ? 'item-weighted' : null">{{
+                  s ? (s.points | number: '1.2-2') : '—'
+                }}</strong>
+                / {{ item.weight | number: '1.0-2' }}</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Comment and evidence -->
+        <div class="kpi__foot">
+          @if (editable() && f) {
+            <span class="comment" [class.comment--invalid]="f.comment.touched && f.comment.invalid">
+              <mat-icon aria-hidden="true">chat_bubble_outline</mat-icon>
+              <input
+                type="text"
+                maxlength="1000"
+                placeholder="Add a comment for your reviewer (optional)"
+                [attr.aria-label]="'Comment on ' + item.kpiCode"
+                [formControl]="f.comment"
+              />
+            </span>
+          } @else {
+            <p class="comment comment--view" [class.muted]="!item.employeeComment">
+              <mat-icon aria-hidden="true">chat_bubble_outline</mat-icon>
+              <span
+                ><span class="cdk-visually-hidden">Your comment: </span
+                >{{ item.employeeComment ?? 'No comment' }}</span
+              >
+            </p>
+          }
+
+          @if (editable() || item.attachments.length > 0) {
+            <div class="evidence" role="group" [attr.aria-label]="'Evidence for ' + item.kpiCode">
+              @for (file of item.attachments; track file.id) {
+                <span class="file">
+                  <button
+                    type="button"
+                    class="file__open"
+                    [attr.aria-label]="'Download ' + file.fileName"
+                    (click)="download(file)"
+                  >
+                    <mat-icon aria-hidden="true">attach_file</mat-icon>
+                    <span class="file__name">{{ file.fileName }}</span>
+                    <span class="file__size">{{ size(file.sizeBytes) }}</span>
+                  </button>
+                  @if (editable()) {
+                    <button
+                      type="button"
+                      class="file__remove"
+                      [attr.aria-label]="'Remove ' + file.fileName"
+                      [disabled]="busy()"
+                      (click)="removeEvidence(item, file)"
+                    >
+                      <mat-icon aria-hidden="true">close</mat-icon>
+                    </button>
+                  }
+                </span>
+              }
+              @if (editable()) {
+                <input
+                  #picker
+                  type="file"
+                  hidden
+                  [accept]="acceptTypes"
+                  [attr.aria-label]="'Choose an evidence file for ' + item.kpiCode"
+                  [attr.data-testid]="'evidence-input-' + item.kpiCode"
+                  (change)="picked(item, $event)"
+                />
+                <button
+                  type="button"
+                  class="add-evidence"
+                  [attr.aria-label]="'Add evidence to ' + item.kpiCode"
+                  [disabled]="busy() || item.attachments.length >= maxFiles"
+                  matTooltip="PDF, PNG, JPEG, Word or Excel, up to 10 MB"
+                  (click)="picker.click()"
+                >
+                  <mat-icon aria-hidden="true">attach_file</mat-icon>Evidence
+                  <span class="add-evidence__count"
+                    >{{ item.attachments.length }}/{{ maxFiles }}</span
+                  >
+                </button>
+              }
+              @if (evidenceErrors()[item.id]; as problem) {
+                <p class="evidence__error" role="alert">{{ problem }}</p>
+              }
+            </div>
+          }
+          @if (f && f.comment.touched && f.comment.invalid) {
+            <p class="kpi__error" role="alert">{{ errorOf(f.comment) }}</p>
+          }
+        </div>
+
+        @if (feedback() && (item.managerRating !== null || item.managerComment)) {
+          <p class="manager" data-testid="item-feedback">
+            <strong>Manager:</strong>
+            @if (item.managerRating !== null) {
+              rating {{ item.managerRating | number: '1.0-2' }} of 5.
+            }
+            {{ item.managerComment }}
+          </p>
+        }
+      </li>
+    }
+  </ol>
+
+  <!-- Overall comment -->
+  <section class="card overall" aria-labelledby="overall-title">
+    <header class="overall__head">
+      <h2 id="overall-title">Overall comment</h2>
+      <span class="muted">Optional · your reviewer sees it with your results</span>
+    </header>
+    @if (editable()) {
+      <textarea
+        rows="3"
+        maxlength="1000"
+        aria-label="Your overall comment"
+        placeholder="Anything your reviewer should know about this period"
+        [formControl]="form().comment"
+      ></textarea>
+      @if (form().comment.touched && form().comment.invalid) {
+        <p class="kpi__error" role="alert">{{ errorOf(form().comment) }}</p>
+      }
+    } @else {
+      <p class="overall__view pre" [class.muted]="!c.employeeComment">
+        {{ c.employeeComment ?? 'No overall comment.' }}
+      </p>
+    }
+  </section>
+
+  <!-- History -->
+  <section class="card history" aria-labelledby="history-title">
+    <h2 id="history-title">History</h2>
+    @if (history().length === 0) {
+      <p class="muted">Nothing yet.</p>
+    } @else {
+      <ol class="timeline" aria-label="Review history">
+        @for (e of history(); track $index) {
+          <li [attr.data-tone]="e.tone">
+            <span class="timeline__dot" aria-hidden="true"></span>
+            <div class="timeline__line">
+              <strong>{{ e.title }}</strong>
+              <span class="timeline__meta">{{ e.meta }} · {{ stamp(e.when) }}</span>
+            </div>
+            @if (e.comment) {
+              <blockquote class="timeline__quote">“{{ e.comment }}”</blockquote>
+            }
+          </li>
+        }
+      </ol>
+    }
+  </section>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading the scorecard" />
+}

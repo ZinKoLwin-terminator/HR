@@ -1,0 +1,233 @@
+<app-page-header
+  title="Rating bands"
+  description="The label a scorecard earns: the band with the highest minimum score that the overall score reaches."
+>
+  <button pageActions mat-stroked-button type="button" [disabled]="!loaded()" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate) {
+    <button pageActions mat-flat-button type="button" [disabled]="!loaded()" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add band
+    </button>
+  }
+</app-page-header>
+
+<div class="print-only">
+  <app-print-header title="Rating bands" />
+</div>
+
+@if (data.error() && !loaded()) {
+  <app-empty-state icon="error" title="Rating bands could not be loaded" [message]="errorText()">
+    <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  @if (data.isLoading()) {
+    <mat-progress-bar
+      class="page-progress"
+      mode="indeterminate"
+      aria-label="Loading rating bands"
+    />
+  }
+
+  @if (loaded()) {
+    <section class="card overview" aria-label="The scale">
+      <!-- The scale, and a score to try on it -->
+      <div class="overview__scale">
+        <header class="head">
+          <h2>The scale</h2>
+          <span>Overall score, 0 and up · scores above 100 are possible</span>
+        </header>
+        @if (scale().length > 0) {
+          <app-rating-band-scale [scale]="scale()" [marker]="tried()?.value ?? null" />
+        } @else {
+          <p class="muted">No band is active, so no score gets a label.</p>
+        }
+
+        <div class="try no-print">
+          <label class="eyebrow" for="try-score">Try a score</label>
+          <div class="try__row">
+            <input
+              id="try-score"
+              class="try__input"
+              autocomplete="off"
+              inputmode="decimal"
+              placeholder="e.g. 78.5"
+              [value]="tryText()"
+              (input)="tryText.set($any($event.target).value)"
+            />
+            <div class="try__chips" role="group" aria-label="Example scores">
+              @for (v of examples(); track v) {
+                <button type="button" class="chip" (click)="tryScore(v)">{{ score(v) }}</button>
+              }
+            </div>
+            <div class="try__result" aria-live="polite">
+              @if (tried(); as t) {
+                @if (t.band) {
+                  <span class="muted">earns</span>
+                  <span
+                    class="pill"
+                    [style.background-color]="color(toneOf(t.band))"
+                    [style.color]="ink(toneOf(t.band))"
+                    >{{ t.band.label }}</span
+                  >
+                } @else if (t.value !== null) {
+                  <span class="pill pill--none">No label</span>
+                }
+              }
+            </div>
+          </div>
+          <p class="try__reason" [class.try__reason--error]="tried() && tried()!.value === null">
+            {{ tried()?.reason ?? 'Type a score, or pick one, to see the label it earns.' }}
+          </p>
+        </div>
+      </div>
+
+      <!-- How the last period landed -->
+      <div class="overview__landed">
+        <header class="head">
+          <h2>How people landed</h2>
+          @if (results(); as r) {
+            <span
+              >{{ r.periodName }} · {{ r.scores.length }} scorecard{{
+                r.scores.length === 1 ? '' : 's'
+              }}</span
+            >
+          }
+        </header>
+        @if (!scorecardsKnown()) {
+          <p class="muted">The scorecards could not be loaded, so the spread is not shown.</p>
+        } @else if (!landed()) {
+          <p class="muted">
+            No scorecard has an overall score yet. The spread shows here once scorecards are
+            submitted.
+          </p>
+        } @else {
+          @let l = landed()!;
+          <ul class="spread">
+            @for (row of spread(); track row.band.id) {
+              <li class="spread__row">
+                <span class="dot" [style.background-color]="color(row.tone)"></span>
+                <span class="spread__label">{{ row.band.label }}</span>
+                <span class="spread__bar" aria-hidden="true">
+                  <span
+                    class="spread__fill"
+                    [style.width.%]="row.pct"
+                    [style.background-color]="color(row.tone)"
+                  ></span>
+                </span>
+                <strong class="spread__count">{{ row.count }}</strong>
+                <span class="spread__pct">{{ row.pct }}%</span>
+              </li>
+            }
+            @if (l.unlabelled > 0) {
+              <li class="spread__row">
+                <span class="dot dot--none"></span>
+                <span class="spread__label">No label</span>
+                <span class="spread__bar" aria-hidden="true">
+                  <span
+                    class="spread__fill spread__fill--none"
+                    [style.width.%]="pct(l.unlabelled, l.total)"
+                  ></span>
+                </span>
+                <strong class="spread__count">{{ l.unlabelled }}</strong>
+                <span class="spread__pct">{{ pct(l.unlabelled, l.total) }}%</span>
+              </li>
+            }
+          </ul>
+          <p class="muted small">
+            @if (l.average !== null) {
+              Average {{ score(l.average) }} ·
+            }
+            uses the bands as they are now
+          </p>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- The list -->
+  <section class="card list" aria-label="Rating bands">
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="cdk-visually-hidden">
+          Rating bands
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Score range</th>
+            <th scope="col">Label</th>
+            <th scope="col" class="col-description">Description</th>
+            <th scope="col" class="col-last num">Last period</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-action"><span class="cdk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (b of bands(); track b.id) {
+            <tr
+              class="row"
+              tabindex="0"
+              [class.row--inactive]="b.status !== 'Active'"
+              [attr.aria-label]="b.label + ', view details'"
+              (click)="openDetails(b)"
+              (keydown.enter)="openDetails(b)"
+              (keydown.space)="$event.preventDefault(); openDetails(b)"
+            >
+              <td class="nowrap">
+                <span class="min">{{ score(b.minScore) }}</span>
+                <span class="sub">{{ rangeOf(b) }}</span>
+              </td>
+              <td>
+                <span class="label">
+                  <span
+                    class="label__key"
+                    aria-hidden="true"
+                    [style.background-color]="color(toneOf(b))"
+                  ></span>
+                  {{ b.label }}
+                </span>
+              </td>
+              <td class="col-description">{{ b.description || '—' }}</td>
+              <td class="col-last num nowrap">{{ lastPeriod(b) }}</td>
+              <td><app-status-badge [status]="b.status" /></td>
+              <td class="col-action">
+                @if (canEdit) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Edit"
+                    [attr.aria-label]="'Edit ' + b.label"
+                    (click)="$event.stopPropagation(); openForm(b)"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            @if (loaded()) {
+              <tr>
+                <td colspan="6" class="empty">
+                  No rating bands yet. Add one so scorecards get a label.
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (loaded()) {
+      <div class="footer">
+        <span>{{ bands().length }} band{{ bands().length === 1 ? '' : 's' }}</span>
+        <span class="coverage" [class.coverage--warn]="!coverage().ok">
+          @if (!coverage().ok) {
+            <mat-icon aria-hidden="true">warning</mat-icon>
+          }
+          {{ coverage().text }}
+        </span>
+      </div>
+    }
+  </section>
+}

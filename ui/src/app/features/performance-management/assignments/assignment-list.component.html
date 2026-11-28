@@ -1,0 +1,255 @@
+<app-page-header
+  title="KPI assignments"
+  description="Plan each employee's KPIs for a period, then finalize the plan at exactly 100% weight."
+>
+  <button
+    pageActions
+    mat-stroked-button
+    type="button"
+    [disabled]="filtered().length === 0"
+    (click)="print()"
+  >
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" (click)="openAssign()">
+      <mat-icon>add</mat-icon>Assign KPIs
+    </button>
+  }
+</app-page-header>
+
+<div class="print-only">
+  <app-print-header title="KPI assignments" [subtitle]="printSubtitle()" />
+</div>
+
+@if (lookups.error()) {
+  <app-empty-state
+    icon="error"
+    title="Evaluation periods could not be loaded"
+    [message]="'The assignments are listed per period.'"
+  >
+    <button mat-flat-button type="button" (click)="lookups.reload()">Try again</button>
+  </app-empty-state>
+} @else if (lookups.isLoading() && tabs().length === 0) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading evaluation periods" />
+} @else if (tabs().length === 0) {
+  <app-empty-state
+    icon="event"
+    title="No evaluation periods yet"
+    message="Add an evaluation period first; KPIs are assigned for a period."
+  >
+    <a mat-flat-button routerLink="/performance/periods">Evaluation periods</a>
+  </app-empty-state>
+} @else {
+  <!-- The period, and its scorecards per status -->
+  <section class="card overview no-print" aria-label="Scorecards per status">
+    <div class="overview__head">
+      <div class="periods" role="group" aria-label="Evaluation period">
+        @for (p of tabs(); track p.id) {
+          <button
+            type="button"
+            class="period"
+            [class.period--on]="p.id === periodId()"
+            [attr.aria-pressed]="p.id === periodId()"
+            (click)="choosePeriod(p.id)"
+          >
+            <strong>{{ p.name }}</strong>
+            <span class="period__status">{{ p.status }}</span>
+          </button>
+        }
+      </div>
+      <p class="overview__line">
+        {{ periodLine() }}
+        @if (loaded()) {
+          · {{ rows()?.length ?? 0 }} scorecard{{ rows()?.length === 1 ? '' : 's' }}
+        }
+      </p>
+    </div>
+
+    <div class="cards">
+      <button
+        type="button"
+        class="status-card"
+        [class.status-card--on]="status() === null"
+        [attr.aria-pressed]="status() === null"
+        (click)="chooseStatus(null)"
+      >
+        <span class="status-card__label"><span class="dot" data-tone="all"></span>All</span>
+        <span class="status-card__count">{{ loaded() ? (rows()?.length ?? 0) : '–' }}</span>
+        <span class="status-card__turn">scorecards</span>
+      </button>
+      @for (c of cards(); track c.status) {
+        <button
+          type="button"
+          class="status-card"
+          [class.status-card--on]="status() === c.status"
+          [attr.aria-pressed]="status() === c.status"
+          [attr.aria-label]="c.label + ': ' + c.count + ', ' + c.turn"
+          (click)="chooseStatus(c.status)"
+        >
+          <span class="status-card__label"
+            ><span class="dot" [attr.data-tone]="c.tone"></span>{{ c.label }}</span
+          >
+          <span class="status-card__count">{{ loaded() ? c.count : '–' }}</span>
+          <span class="status-card__turn">{{ c.turn }}</span>
+        </button>
+      }
+    </div>
+  </section>
+
+  <!-- The scorecards -->
+  <div class="toolbar">
+    <h2 class="toolbar__title">{{ tableTitle() }}</h2>
+    <mat-form-field class="department no-print" subscriptSizing="dynamic">
+      <mat-select
+        aria-label="Department"
+        placeholder="All departments"
+        [value]="departmentId()"
+        (selectionChange)="departmentId.set($event.value)"
+      >
+        <mat-option [value]="null">All departments</mat-option>
+        @for (d of departments(); track d.id) {
+          <mat-option [value]="d.id">{{ d.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <app-search-field
+      class="search no-print"
+      label="Search by employee code or name"
+      placeholder="Employee name or code"
+      [value]="search()"
+      (searchChange)="search.set($event)"
+    />
+  </div>
+
+  @if (data.error() && !loaded()) {
+    <app-empty-state icon="error" title="Assignments could not be loaded" [message]="errorText()">
+      <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+    </app-empty-state>
+  } @else {
+    <section class="card" aria-label="Scorecards">
+      @if (data.isLoading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Loading scorecards" />
+      }
+      <div class="table-wrap">
+        <table class="table">
+          <caption class="cdk-visually-hidden">
+            {{
+              tableTitle()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Employee</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="col-weight">KPIs · weight</th>
+              <th scope="col" class="col-reviewer">Reviewer</th>
+              <th scope="col">Score</th>
+              <th scope="col" class="col-next">Next step</th>
+              <th scope="col" class="col-action no-print">
+                <span class="cdk-visually-hidden">Open</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of visible(); track row.id) {
+              @let m = meta(row.status);
+              @let step = next(row);
+              <tr class="row">
+                <td>
+                  <div class="person">
+                    <app-avatar [name]="row.employeeName" [size]="36" />
+                    <span class="person__text">
+                      <span class="person__name">{{ row.employeeName }}</span>
+                      <span class="person__sub"
+                        >{{ row.employeeCode }} · {{ row.departmentName }}</span
+                      >
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <span class="pill" [attr.data-tone]="m.tone"
+                    ><span class="dot" [attr.data-tone]="m.tone"></span>{{ m.label }}</span
+                  >
+                </td>
+                <td class="col-weight">
+                  <div class="weight" [class.weight--off]="isOff(row)">
+                    <span class="weight__text">
+                      {{ row.itemCount }} KPI{{ row.itemCount === 1 ? '' : 's' }} ·
+                      <strong>{{ row.totalWeight | number: '1.0-2' }}%</strong>
+                      @if (isOff(row)) {
+                        <span class="cdk-visually-hidden">(not 100%)</span>
+                      }
+                    </span>
+                    <span class="weight__bar" aria-hidden="true">
+                      <span class="weight__fill" [style.width.%]="bar(row.totalWeight)"></span>
+                    </span>
+                  </div>
+                </td>
+                <td class="col-reviewer">
+                  {{ row.reviewerName ?? '—' }}
+                </td>
+                <td>
+                  @if (row.overallScore === null) {
+                    <span class="muted">{{ placeholder(row.status) }}</span>
+                  } @else {
+                    <span class="score" [class.score--provisional]="row.status !== 'Finalized'">
+                      <strong class="score__value">{{ row.overallScore | number: '1.2-2' }}</strong>
+                      @if (row.ratingLabel) {
+                        <span class="band" [style]="bandStyle(row.ratingLabel)">{{
+                          row.ratingLabel
+                        }}</span>
+                      }
+                      @if (row.status !== 'Finalized') {
+                        <span class="cdk-visually-hidden">(not final)</span>
+                      }
+                    </span>
+                  }
+                </td>
+                <td class="col-next">
+                  <span class="next" [attr.data-tone]="step.tone">{{ step.text }}</span>
+                </td>
+                <td class="col-action no-print">
+                  <a
+                    mat-stroked-button
+                    class="open"
+                    [routerLink]="['/performance/assignments', row.id]"
+                    [attr.aria-label]="
+                      'Open the plan of ' + row.employeeCode + ' for ' + row.periodName
+                    "
+                    >{{ action(row.status) }}</a
+                  >
+                </td>
+              </tr>
+            } @empty {
+              @if (loaded()) {
+                <tr>
+                  <td colspan="7" class="empty">
+                    <strong>No scorecards found</strong>
+                    <span>
+                      @if ((rows()?.length ?? 0) === 0) {
+                        No KPIs are assigned in {{ period()?.name }} yet.
+                      } @else {
+                        Nothing matches the filters.
+                      }
+                    </span>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (loaded()) {
+        <div class="foot">
+          <span>{{ visible().length }} of {{ filtered().length }} scorecards</span>
+          @if (visible().length < filtered().length) {
+            <button mat-button type="button" class="no-print" (click)="showMore()">
+              Show more
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+}

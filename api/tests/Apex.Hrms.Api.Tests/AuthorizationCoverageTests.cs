@@ -82,11 +82,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         endpoint.RoutePattern.RawText!.StartsWith("/api/kpi", StringComparison.Ordinal);
 
     [Fact]
-    public void Kpi_maps_sixty_five_endpoints_and_every_one_uses_a_kpi_permission()
+    public void Kpi_maps_sixty_six_endpoints_and_every_one_uses_a_kpi_permission()
     {
         var policies = PoliciesOf(IsKpiRoute);
 
-        Assert.Equal(65, policies.Count);
+        Assert.Equal(66, policies.Count);
         Assert.All(policies.Values, policy => Assert.True(policy.StartsWith("kpi-setup:", StringComparison.Ordinal) || policy.StartsWith("kpi:", StringComparison.Ordinal), policy));
     }
 
@@ -152,6 +152,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("kpi:Create", policies["PUT /api/kpi/scorecards/{id:int}/results"]);
         Assert.Equal("kpi:Create", policies["POST /api/kpi/scorecards/{id:int}/submit"]);
         Assert.Equal("kpi:Approve", policies["GET /api/kpi/reviews/pending"]);
+        Assert.Equal("kpi:Approve", policies["GET /api/kpi/reviews/reviewed"]);
         Assert.Equal("kpi:Approve", policies["PUT /api/kpi/scorecards/{id:int}/review"]);
 
         foreach (var step in new[] { "start-review", "approve", "return", "reject", "finalize" })

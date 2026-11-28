@@ -838,4 +838,149 @@ public sealed class ScorecardReviewTests : ScorecardWorkflowTestBase
         Assert.Equal((5, 2, 0), (first.Total, first.Items.Count, first.PageIndex));
         Assert.Equal((5, 1, 2), (last.Total, last.Items.Count, last.PageIndex));
     }
+
+    // ---- The reviewed list ----
+
+    [Fact]
+    public async Task A_manager_sees_the_scorecards_they_approved_returned_and_rejected_latest_decision_first()
+    {
+        var queue = await SeedQueueAsync();
+        var eve = await host.CreateStaffAsync(queue.World.Plan.Org, "EMP-0006", queue.World.Anna.Id, "Eve", "Report");
+        var eveCard = await SubmittedCardAsync(queue.World, eve, 27, "Q-5");
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id, eve.Id);
+        Assert.Empty(ResultAssert.Succeeded(await host.ReviewedScorecards()).Items);
+
+        host.Clock.TimeNow = new TimeOnly(10, 0);
+        ResultAssert.Succeeded(await host.Approve(queue.Ben));
+        host.Clock.TimeNow = new TimeOnly(12, 0);
+        ResultAssert.Succeeded(await host.Return(queue.Cara, "Look again"));
+        host.Clock.TimeNow = new TimeOnly(11, 0);
+        ResultAssert.Succeeded(await host.Reject(eveCard, "Not this time"));
+
+        var page = ResultAssert.Succeeded(await host.ReviewedScorecards());
+
+        Assert.Equal([queue.Cara.Id, eveCard.Id, queue.Ben.Id], page.Items.Select(card => card.Id).ToArray());
+        Assert.Equal(["Returned", "Rejected", "Finalized"], page.Items.Select(card => card.Status).ToArray());
+        Assert.Empty(ResultAssert.Succeeded(await host.PendingReviews()).Items);
+    }
+
+    [Fact]
+    public async Task Starting_a_review_is_not_a_decision_and_an_explicit_sort_still_applies()
+    {
+        var queue = await SeedQueueAsync();
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        ResultAssert.Succeeded(await host.StartReview(queue.Ben));
+        Assert.Empty(ResultAssert.Succeeded(await host.ReviewedScorecards()).Items);
+
+        host.Clock.TimeNow = new TimeOnly(10, 0);
+        ResultAssert.Succeeded(await host.Approve(host.Fresh(queue.Ben)));
+        host.Clock.TimeNow = new TimeOnly(11, 0);
+        ResultAssert.Succeeded(await host.Approve(queue.Cara));
+
+        var byCode = ResultAssert.Succeeded(await host.ReviewedScorecards(sort: "employeeCode", direction: "asc"));
+        Assert.Equal([queue.Ben.Id, queue.Cara.Id], byCode.Items.Select(card => card.Id).ToArray());
+        ResultAssert.FailedOnField(await host.ReviewedScorecards(sort: "rowVersion"), "sort");
+        Assert.Equal([queue.Cara.Id], Ids(ResultAssert.Succeeded(await host.ReviewedScorecards(new ScorecardFilter(EmployeeId: queue.CaraEmployee.Id)))));
+    }
+
+    [Fact]
+    public async Task A_returned_scorecard_that_is_resubmitted_moves_back_to_pending_until_decided_again()
+    {
+        var queue = await SeedQueueAsync();
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        var returned = ResultAssert.Succeeded(await host.Return(queue.Ben, "Look again"));
+        Assert.Equal([queue.Ben.Id], Ids(ResultAssert.Succeeded(await host.ReviewedScorecards())));
+
+        AsEmployee(queue.World.Ben, 20);
+        var resubmitted = ResultAssert.Succeeded(await host.Submit(host.Fresh(returned)));
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+
+        Assert.Empty(ResultAssert.Succeeded(await host.ReviewedScorecards()).Items);
+        Assert.Contains(queue.Ben.Id, Ids(ResultAssert.Succeeded(await host.PendingReviews())));
+
+        ResultAssert.Succeeded(await host.Approve(resubmitted));
+        Assert.Equal([queue.Ben.Id], Ids(ResultAssert.Succeeded(await host.ReviewedScorecards())));
+        Assert.DoesNotContain(queue.Ben.Id, Ids(ResultAssert.Succeeded(await host.PendingReviews())));
+    }
+
+    [Fact]
+    public async Task Another_reviewers_decisions_are_not_listed()
+    {
+        var queue = await SeedQueueAsync();
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        ResultAssert.Succeeded(await host.Approve(queue.Ben));
+        AsHr(null, 23);
+        ResultAssert.Succeeded(await host.Approve(queue.Cara));
+        ResultAssert.Succeeded(await host.Reject(queue.Dan, "Not this time"));
+
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        var forAnna = ResultAssert.Succeeded(await host.ReviewedScorecards());
+        AsHr(null, 23);
+        var forTheHrApprover = ResultAssert.Succeeded(await host.ReviewedScorecards());
+        AsHr(queue.World.Hr, 22);
+        var forHana = ResultAssert.Succeeded(await host.ReviewedScorecards());
+
+        Assert.Equal([queue.Ben.Id], Ids(forAnna));
+        Assert.Equal(new[] { queue.Cara.Id, queue.Dan.Id }.Order().ToArray(), Ids(forTheHrApprover));
+        Assert.Empty(forHana.Items);
+    }
+
+    [Fact]
+    public async Task The_callers_own_scorecard_is_never_listed()
+    {
+        var queue = await SeedQueueAsync();
+        AsHr(null, 22);
+        ResultAssert.Succeeded(await host.Reject(queue.Dan, "Not this time"));
+        Assert.Equal([queue.Dan.Id], Ids(ResultAssert.Succeeded(await host.ReviewedScorecards())));
+
+        // The same user, now linked to Dan: their decision on Dan's scorecard no longer lists it.
+        AsHr(queue.World.Dan, 22);
+        Assert.Empty(ResultAssert.Succeeded(await host.ReviewedScorecards()).Items);
+    }
+
+    [Fact]
+    public async Task The_hr_final_review_lists_the_scorecard_for_hr_and_the_manager_approval_for_the_manager()
+    {
+        var queue = await SeedQueueAsync(hrReview: true);
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        var approved = ResultAssert.Succeeded(await host.Approve(queue.Ben));
+        AsHr(queue.World.Hr, 22);
+        Assert.Empty(ResultAssert.Succeeded(await host.ReviewedScorecards()).Items);
+        Assert.Contains(approved.Id, Ids(ResultAssert.Succeeded(await host.PendingReviews())));
+
+        var finalized = ResultAssert.Succeeded(await host.FinalizeByHr(approved));
+
+        var forHana = ResultAssert.Succeeded(await host.ReviewedScorecards());
+        Assert.Equal([finalized.Id], Ids(forHana));
+        Assert.Equal("Finalized", forHana.Items[0].Status);
+        Assert.DoesNotContain(finalized.Id, Ids(ResultAssert.Succeeded(await host.PendingReviews())));
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        Assert.Equal([finalized.Id], Ids(ResultAssert.Succeeded(await host.ReviewedScorecards())));
+    }
+
+    [Fact]
+    public async Task Decisions_in_a_closed_period_stay_listed()
+    {
+        var queue = await SeedQueueAsync();
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        ResultAssert.Succeeded(await host.Approve(queue.Ben));
+        await MovePeriodAsync(queue.World, close: false);
+        ForceClosePeriod(queue.World);
+
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        Assert.Equal([queue.Ben.Id], Ids(ResultAssert.Succeeded(await host.ReviewedScorecards())));
+    }
+
+    [Fact]
+    public async Task A_caller_without_a_user_has_an_empty_reviewed_list()
+    {
+        var queue = await SeedQueueAsync();
+        AsManager(queue.World.Anna, 21, queue.World.Ben.Id, queue.CaraEmployee.Id);
+        ResultAssert.Succeeded(await host.Approve(queue.Ben));
+        host.User.UserId = null;
+
+        var page = ResultAssert.Succeeded(await host.ReviewedScorecards(pageSize: 10));
+
+        Assert.Equal((0, 0, 10), (page.Total, page.Items.Count, page.PageSize));
+    }
 }

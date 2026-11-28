@@ -75,6 +75,8 @@ const MAX_ASSIGNMENT_ITEMS = 50;
 const MAX_BULK_EMPLOYEES = 500;
 
 const MANAGER_STAGE: readonly ScorecardStatus[] = ['Submitted', 'Resubmitted', 'Under Review'];
+/** The history actions that are a review decision. */
+const DECISIONS: readonly ReviewActionName[] = ['Approve', 'Return', 'Reject', 'Finalize'];
 
 /** Role names the mock reads to decide who counts as HR or as a manager. Simulation only. */
 const HR_OFFICER_ROLE = 'HR Officer';
@@ -518,33 +520,58 @@ export class ScorecardMockService implements ScorecardDataService {
     });
   }
 
+  /** Whether a scorecard waits for the actor's review (the rule of `pendingReviews`). */
+  private waitsFor(r: ScorecardRecord, actor: KpiMockActor): boolean {
+    if (!actor.approver || r.employeeId === actor.employeeId) {
+      return false; // never the caller's own scorecard
+    }
+    // Only periods that still allow a review step (Active or Completed).
+    const period = this.periods.findById(r.periodId);
+    if (!period || !periodAllowsReview(period.status)) {
+      return false;
+    }
+    if (MANAGER_STAGE.includes(r.status)) {
+      return actor.hr || r.reviewerEmployeeId === actor.employeeId;
+    }
+    // Approved ones wait for the HR final review, except those the caller approved.
+    return r.status === 'Approved' && actor.hr && r.managerApprovedByUserId !== actor.userId;
+  }
+
   pendingReviews(request: PageRequest<ScorecardFilter>): Observable<PagedResult<Scorecard>> {
     return this.respond(() => {
       const actor = this.actor();
-      if (!actor.approver) {
-        return paginate([], request.pageIndex, request.pageSize);
-      }
-      const waiting = this.store().filter((r) => {
-        if (r.employeeId === actor.employeeId) {
-          return false; // never the caller's own scorecard
-        }
-        // Only periods that still allow a review step (Active or Completed).
-        const period = this.periods.findById(r.periodId);
-        if (!period || !periodAllowsReview(period.status)) {
-          return false;
-        }
-        if (MANAGER_STAGE.includes(r.status)) {
-          return actor.hr || r.reviewerEmployeeId === actor.employeeId;
-        }
-        // Approved ones wait for the HR final review, except those the caller approved.
-        return r.status === 'Approved' && actor.hr && r.managerApprovedByUserId !== actor.userId;
-      });
+      const waiting = this.store().filter((r) => this.waitsFor(r, actor));
       const submitted = new Map(waiting.map((r) => [r.id, r.submittedOn ?? '']));
       return this.page(
         waiting,
         request,
         (a, b) =>
           (submitted.get(a.id) ?? '').localeCompare(submitted.get(b.id) ?? '') || a.id - b.id,
+      );
+    });
+  }
+
+  reviewedScorecards(request: PageRequest<ScorecardFilter>): Observable<PagedResult<Scorecard>> {
+    return this.respond(() => {
+      const actor = this.actor();
+      if (!actor.approver) {
+        return paginate([], request.pageIndex, request.pageSize);
+      }
+      // The caller's latest decision (approve, return, reject, finalize) on each scorecard.
+      const decidedAt = new Map<number, string>();
+      for (const r of this.store()) {
+        if (r.employeeId === actor.employeeId || this.waitsFor(r, actor)) continue;
+        const mine = r.history.filter(
+          (h) => DECISIONS.includes(h.action) && h.actorUserId === actor.userId,
+        );
+        if (mine.length > 0) decidedAt.set(r.id, mine[mine.length - 1].occurredAtUtc);
+      }
+      const decided = this.store().filter((r) => decidedAt.has(r.id) && this.inScope(r, actor));
+      return this.page(
+        decided,
+        request,
+        (a, b) =>
+          (decidedAt.get(b.id) ?? '').localeCompare(decidedAt.get(a.id) ?? '') || b.id - a.id,
       );
     });
   }

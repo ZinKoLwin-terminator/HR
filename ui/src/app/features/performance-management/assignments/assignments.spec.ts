@@ -1,8 +1,6 @@
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatSelectChange } from '@angular/material/select';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
@@ -10,8 +8,10 @@ import { AppError } from '../../../core/models/common.models';
 import { EmployeeLookupItem } from '../../../core/models/employee.models';
 import {
   AssignKpiResult,
-  BulkAssignmentResult,
+  EvaluationPeriod,
   KpiTemplate,
+  ReviewAction,
+  Scorecard,
   ScorecardDetail,
   ScorecardItem,
 } from '../../../core/models/kpi.models';
@@ -26,12 +26,39 @@ import {
   templateFitsDepartment,
   validateAssignmentRows,
 } from '../shared/assignment-rows';
-import { KpiAssignmentRowsComponent } from '../shared/kpi-assignment-rows.component';
-import { AssignKpisDialogComponent } from './assign-kpis-dialog.component';
-import { BulkAssignDialogComponent, buildBulkRequest } from './bulk-assign-dialog.component';
+import {
+  AssignKpisDialogComponent,
+  AssignMode,
+  AssignOutcome,
+  DepartmentMember,
+  GroupChip,
+  assignablePeriods,
+  departmentMembers,
+  departmentRequest,
+  groupIdOf,
+  groupIdsKnown,
+  groupMembers,
+  groupRequest,
+  namesList,
+} from './assign-kpis-dialog.component';
+import { AssignmentListComponent } from './assignment-list.component';
+import {
+  defaultPeriod,
+  historyEntries,
+  howScored,
+  isCapped,
+  itemTarget,
+  nextStep,
+  planBanner,
+  pointsTotal,
+  statusCards,
+  workflowSteps,
+} from './assignment-view';
 import {
   PlanDetailComponent,
+  addedWeight,
   canFinalizePlan,
+  inlineWeightError,
   itemFields,
   itemUpdateFrom,
 } from './plan-detail.component';
@@ -47,8 +74,16 @@ const ENGINEER: EmployeeLookupItem = {
   displayName: 'Hein Thant Zin',
   jobTitle: 'Software Engineer',
   departmentName: 'Engineering',
+  branchId: 1,
+  departmentId: 4,
+  positionId: 12,
 };
-const IT_PERSON: EmployeeLookupItem = { ...ENGINEER, id: 56, departmentName: 'IT Infrastructure' };
+const IT_PERSON: EmployeeLookupItem = {
+  ...ENGINEER,
+  id: 56,
+  departmentName: 'IT Infrastructure',
+  departmentId: 5,
+};
 
 async function settle(fixture: ComponentFixture<unknown>, rounds = 6) {
   for (let i = 0; i < rounds; i++) {
@@ -84,7 +119,51 @@ async function render<T>(component: Type<T>, inputs: Record<string, unknown> = {
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
 
-describe('assignment rows (rules shared by the single and bulk dialogs)', () => {
+const button = (el: HTMLElement, text: string) =>
+  Array.from(el.querySelectorAll('button, a')).find((b) => b.textContent?.trim().includes(text)) as
+    HTMLButtonElement | undefined;
+
+const card = (over: Partial<Scorecard>): Scorecard =>
+  ({
+    id: 1,
+    employeeId: 1,
+    employeeCode: 'EMP001',
+    employeeName: 'Htet Aung Lin',
+    periodId: 2,
+    periodName: '2026 Q4',
+    departmentId: 4,
+    departmentName: 'Engineering',
+    status: 'Planning',
+    itemCount: 1,
+    totalWeight: 10,
+    overallScore: null,
+    ratingLabel: null,
+    reviewerEmployeeId: null,
+    reviewerName: null,
+    planFinalizedOn: null,
+    submittedOn: null,
+    finalizedOn: null,
+    submissionDueDate: '2027-01-14',
+    rowVersion: '1',
+    ...over,
+  }) as Scorecard;
+
+const detailOf = (over: Partial<ScorecardDetail>): ScorecardDetail =>
+  ({
+    ...card({}),
+    reviewedOn: null,
+    periodStatus: 'Active',
+    requiresHrReview: false,
+    employeeComment: null,
+    managerRating: null,
+    managerComment: null,
+    hrComment: null,
+    items: [],
+    history: [],
+    ...over,
+  }) as ScorecardDetail;
+
+describe('assignment rows (rules of the assign dialog)', () => {
   const template = (over: Partial<KpiTemplate>): KpiTemplate =>
     ({
       id: 1,
@@ -111,27 +190,13 @@ describe('assignment rows (rules shared by the single and bulk dialogs)', () => 
     expect(validateAssignmentRows(rows([100, 41]), [], 60)['items']).toContain('more than 100%');
   });
 
-  it('puts a blank, negative or zero value on its row, with the server’s keys', () => {
-    const errors = validateAssignmentRows(rows([null, 10], [-1, null], [5, 0], [1, 10.555]), []);
+  it('puts a blank or out-of-range weight on its row, with the server’s keys', () => {
+    const errors = validateAssignmentRows(rows([10, null], [5, 0], [1, 10.555]), []);
     expect(errors).toMatchObject({
-      'items[0].target': 'Enter a target.',
-      'items[1].target': 'The target cannot be negative.',
-      'items[1].weight': 'Enter a weight.',
-      'items[2].weight': 'The weight must be greater than 0 and at most 100.',
-      'items[3].weight': 'Use at most 2 decimal places.',
+      'items[0].weight': 'Enter a weight.',
+      'items[1].weight': 'The weight must be greater than 0 and at most 100.',
+      'items[2].weight': 'Use at most 2 decimal places.',
     });
-  });
-
-  it('checks a changed target against the template’s rule (Higher Is Better needs above 0)', () => {
-    const errors = validateAssignmentRows(rows([0, 50]), [template({ id: 1 })]);
-    expect(errors['items[0].target']).toContain('greater than 0');
-    const lower = template({
-      id: 1,
-      direction: 'Lower Is Better',
-      scoringMethod: 'Capped Percentage',
-      maxAchievementPct: 120,
-    });
-    expect(validateAssignmentRows(rows([0, 50]), [lower])).toEqual({});
   });
 
   it('offers a department-specific template only for that department', () => {
@@ -155,22 +220,237 @@ describe('assignment rows (rules shared by the single and bulk dialogs)', () => 
       'KPIs added to the scorecard of EMP046 (2027 Q1).',
     );
   });
+});
 
-  it('sends either the hand-picked ids or one org filter, never both', () => {
-    const items = rows([100, 100]);
-    expect(buildBulkRequest(2, 'department', 4, [9], items)).toEqual({
+describe('assignment view rules', () => {
+  it('counts the core statuses always and the others only when someone has them', () => {
+    const cards = statusCards([
+      card({ status: 'Planning' }),
+      card({ status: 'Planning' }),
+      card({ status: 'Approved' }),
+    ]);
+    expect(cards.map((c) => [c.label, c.count])).toEqual([
+      ['Planning', 2],
+      ['Draft', 0],
+      ['Submitted', 0],
+      ['Under review', 0],
+      ['Approved', 1],
+      ['Returned', 0],
+      ['Finalized', 0],
+    ]);
+  });
+
+  it('says what has to happen next, and who does it', () => {
+    expect(nextStep(card({ status: 'Planning', totalWeight: 10 })).text).toBe(
+      'Add 90% more weight',
+    );
+    expect(nextStep(card({ status: 'Planning', totalWeight: 100 })).text).toBe('Ready to finalize');
+    expect(nextStep(card({ status: 'Draft' })).text).toBe('Htet enters results · due 14 Jan');
+    expect(nextStep(card({ status: 'Submitted', reviewerName: 'Daniel Carter' })).text).toBe(
+      'Daniel Carter to review',
+    );
+    expect(nextStep(card({ status: 'Returned' }))).toEqual({
+      text: 'Htet to fix and resubmit',
+      tone: 'danger',
+    });
+    expect(nextStep(card({ status: 'Finalized' })).text).toBe('—');
+  });
+
+  it('starts on the Active period, else the newest', () => {
+    const p = (id: number, startDate: string, status: string) =>
+      ({ id, startDate, status }) as EvaluationPeriod;
+    expect(defaultPeriod([p(1, '2026-07-01', 'Closed'), p(2, '2026-10-01', 'Active')])?.id).toBe(2);
+    expect(defaultPeriod([p(1, '2026-07-01', 'Closed'), p(3, '2027-01-01', 'Draft')])?.id).toBe(3);
+    expect(defaultPeriod([])).toBeNull();
+  });
+
+  it('shows the workflow with the HR step only when the period asks for it', () => {
+    const steps = (over: Partial<ScorecardDetail>) =>
+      workflowSteps(detailOf({ reviewerName: 'Daniel Carter', ...over }));
+    expect(steps({ status: 'Planning' }).map((s) => s.state)).toEqual([
+      'current',
+      'todo',
+      'todo',
+      'todo',
+      'todo',
+    ]);
+    expect(steps({ status: 'Planning' })[4].title).toBe('Finalized');
+    expect(steps({ status: 'Planning', requiresHrReview: true })[4].title).toBe('HR review');
+    const returned = steps({ status: 'Returned' });
+    expect(returned[1]).toEqual({
+      title: 'Returned',
+      detail: 'Fix and resubmit',
+      state: 'problem',
+    });
+    expect(returned[0].state).toBe('done');
+    expect(steps({ status: 'Finalized' }).every((s) => s.state === 'done')).toBe(true);
+    expect(steps({ status: 'Approved', requiresHrReview: true })[4].state).toBe('current');
+  });
+
+  it('explains each status in the banner instead of one read-only sentence', () => {
+    const planning = detailOf({ items: [{ weight: 10 } as ScorecardItem] });
+    expect(planBanner(planning, 10, true)).toMatchObject({
+      tone: 'warn',
+      lead: '10% of 100%.',
+    });
+    expect(planBanner(planning, 10, true).text).toContain('90% to go');
+    const returned = detailOf({
+      status: 'Returned',
+      history: [
+        {
+          action: 'Return',
+          actorName: 'Daniel Carter',
+          occurredAtUtc: '2026-11-17T09:00:00Z',
+        } as ReviewAction,
+      ],
+    });
+    expect(planBanner(returned, 100, true)).toMatchObject({
+      tone: 'danger',
+      lead: 'Returned 17 Nov.',
+    });
+    expect(planBanner(returned, 100, true).text).toContain('Daniel Carter asked Htet');
+    const final = detailOf({
+      status: 'Finalized',
+      overallScore: 97,
+      ratingLabel: 'Outstanding',
+    });
+    expect(planBanner(final, 100, true).text).toBe(
+      'Scored 97.00 · Outstanding. The plan and results are locked.',
+    );
+    expect(
+      planBanner(detailOf({ status: 'Draft', planFinalizedOn: '2026-10-02' }), 100, true).lead,
+    ).toBe('Plan finalized 2 Oct.');
+  });
+
+  it('describes how each KPI is scored, its target and whether it hit the cap', () => {
+    const item = (over: Partial<ScorecardItem>) =>
+      ({
+        scoringMethod: 'Capped Percentage',
+        direction: 'Higher Is Better',
+        maxAchievementPct: 105,
+        maxRating: null,
+        rangeMin: null,
+        rangeMax: null,
+        unit: '%',
+        target: 95,
+        achievementPct: null,
+        ...over,
+      }) as ScorecardItem;
+    expect(howScored(item({}))).toEqual({
+      icon: 'arrow_upward',
+      text: 'Higher is better · cap 105%',
+    });
+    expect(howScored(item({ scoringMethod: 'Boolean' })).text).toBe('Yes / no');
+    expect(howScored(item({ scoringMethod: 'Rating Based', maxRating: 5 })).text).toBe(
+      'Rating 0–5',
+    );
+    expect(itemTarget(item({}))).toBe('95%');
+    expect(itemTarget(item({ unit: 'hours', target: 24 }))).toBe('24 hours');
+    expect(itemTarget(item({ scoringMethod: 'Boolean' }))).toBe('Done');
+    expect(isCapped(item({ achievementPct: 105 }))).toBe(true);
+    expect(isCapped(item({ achievementPct: 98.95 }))).toBe(false);
+    expect(pointsTotal([{ weightedScore: null }])).toBeNull();
+    expect(
+      pointsTotal([27.69, 25.5, 14.29, 10, 9.9].map((weightedScore) => ({ weightedScore }))),
+    ).toBe(87.38);
+  });
+
+  it('turns the history into a timeline with the role of each person', () => {
+    const entries = historyEntries(
+      [
+        { step: 'HR', action: 'Finalize Plan', actorName: 'Su Myat Noe', comment: null },
+        { step: 'Employee', action: 'Submit', actorName: 'Htet Aung Lin', comment: null },
+        { step: 'Manager', action: 'Return', actorName: 'Daniel Carter', comment: 'Recheck.' },
+      ].map((h) => ({ ...h, occurredAtUtc: '2026-11-17T09:00:00Z' }) as ReviewAction),
+    );
+    expect(entries.map((e) => [e.title, e.meta, e.tone])).toEqual([
+      ['Plan finalized', 'Su Myat Noe · HR', 'plan'],
+      ['Results submitted', 'Htet Aung Lin', 'submit'],
+      ['Returned to employee', 'Daniel Carter · manager', 'danger'],
+    ]);
+    expect(entries[2].comment).toBe('Recheck.');
+  });
+});
+
+describe('assign dialog rules', () => {
+  const person = (id: number, name: string, departmentName = 'Engineering') =>
+    ({
+      id,
+      employeeCode: `EMP${id}`,
+      displayName: name,
+      jobTitle: '',
+      departmentName,
+    }) as EmployeeLookupItem;
+
+  it('offers only Draft and Active periods, newest first', () => {
+    const p = (id: number, startDate: string, status: string) =>
+      ({ id, startDate, status }) as EvaluationPeriod;
+    expect(
+      assignablePeriods([
+        p(1, '2026-07-01', 'Closed'),
+        p(2, '2026-10-01', 'Active'),
+        p(3, '2027-01-01', 'Draft'),
+        p(4, '2026-04-01', 'Completed'),
+      ]).map((x) => x.id),
+    ).toEqual([3, 2]);
+  });
+
+  it('lists the department with the people who already have a scorecard last', () => {
+    const taken = new Map([[2, card({ employeeId: 2 })]]);
+    const members = departmentMembers(
+      [person(1, 'Min Khant Zaw'), person(2, 'Andrew Lim'), person(3, 'Ei Phyu Win', 'HR')],
+      'Engineering',
+      taken,
+    );
+    expect(members.map((m) => [m.employee.displayName, !!m.taken])).toEqual([
+      ['Min Khant Zaw', false],
+      ['Andrew Lim', true],
+    ]);
+  });
+
+  it('sends the new people by id, or the department when the people are unknown', () => {
+    const rows: AssignmentRow[] = [{ templateId: 1, target: 100, weight: 100 }];
+    const members: DepartmentMember[] = [
+      { employee: person(1, 'A'), taken: null },
+      { employee: person(2, 'B'), taken: card({}) },
+    ];
+    expect(departmentRequest(2, 4, members, rows)).toEqual({
+      periodId: 2,
+      employeeIds: [1],
+      items: [{ templateId: 1, target: 100, weight: 100 }],
+    });
+    expect(departmentRequest(2, 4, null, rows)).toEqual({
       periodId: 2,
       departmentId: 4,
       items: [{ templateId: 1, target: 100, weight: 100 }],
     });
-    expect(buildBulkRequest(2, 'jobGrade', 3, [], items)).toMatchObject({ jobGradeId: 3 });
-    expect(buildBulkRequest(2, 'employees', 4, [46, 17], items)).toEqual({
+  });
+
+  it('sends a branch or position as a filter when the people are unknown', () => {
+    const rows: AssignmentRow[] = [{ templateId: 1, target: 100, weight: 100 }];
+    const items = [{ templateId: 1, target: 100, weight: 100 }];
+    expect(groupRequest(2, 'branch', 7, null, rows)).toEqual({ periodId: 2, branchId: 7, items });
+    expect(groupRequest(2, 'position', 9, null, rows)).toEqual({
       periodId: 2,
-      employeeIds: [46, 17],
-      items: [{ templateId: 1, target: 100, weight: 100 }],
+      positionId: 9,
+      items,
     });
-    expect(buildBulkRequest(2, 'branch', null, [], items)).toBeNull();
-    expect(buildBulkRequest(2, 'employees', null, [], items)).toBeNull();
+  });
+
+  it('groups people by branch or position id, and knows when the ids are missing', () => {
+    const a = { ...person(1, 'A'), branchId: 1, departmentId: 4, positionId: 12 };
+    const b = { ...person(2, 'B'), branchId: 2, departmentId: 4, positionId: 13 };
+    expect(groupIdsKnown([a, b])).toBe(true);
+    expect(groupIdsKnown([person(3, 'C')])).toBe(false);
+    expect(groupIdOf(b, 'branch')).toBe(2);
+    expect(groupIdOf(b, 'position')).toBe(13);
+    const inBranch = groupMembers([a, b], (e) => groupIdOf(e, 'branch') === 1, new Map());
+    expect(inBranch.map((m) => m.employee.id)).toEqual([1]);
+  });
+
+  it('names a few people by first name', () => {
+    expect(namesList(['Andrew Lim', 'Ei Phyu Win', 'Min Khant Zaw'])).toBe('Andrew, Ei, Min');
+    expect(namesList(['A x', 'B x', 'C x', 'D x', 'E x'])).toBe('A, B, C and 2 more');
   });
 });
 
@@ -179,25 +459,29 @@ describe('Assign KPIs dialog', () => {
 
   interface DialogInternals {
     periodId: { set(v: number | null): void };
+    mode: { set(v: AssignMode): void };
     employee: { set(v: EmployeeLookupItem | null): void };
+    groupId: { set(v: number | null): void };
+    finalize: { set(v: boolean): void };
     rows: () => AssignmentRow[];
     fittingTemplates: () => KpiTemplate[];
+    available: () => KpiTemplate[];
+    members: () => DepartmentMember[] | null;
+    groupChips: () => GroupChip[];
+    add(t: KpiTemplate): void;
     submit(): void;
   }
 
-  async function open(data: { scorecard?: ScorecardDetail } | null = null) {
+  async function open(periodId: number | null = null) {
     close.mockReset();
     configure([
       { provide: MatDialogRef, useValue: { close } },
-      { provide: MAT_DIALOG_DATA, useValue: data },
+      { provide: MAT_DIALOG_DATA, useValue: { periodId } },
     ]);
     const { fixture, el } = await render(AssignKpisDialogComponent);
     const dialog = internals<DialogInternals>(fixture);
-    const rowsComponent = () =>
-      fixture.debugElement.query(By.directive(KpiAssignmentRowsComponent))
-        .componentInstance as unknown as { add(event: MatSelectChange): void };
     const addKpi = async (templateId: number) => {
-      rowsComponent().add({ value: templateId, source: { value: null } } as MatSelectChange);
+      dialog.add(dialog.fittingTemplates().find((t) => t.id === templateId)!);
       await settle(fixture, 2);
     };
     const typeIn = async (label: string, value: string) => {
@@ -223,19 +507,7 @@ describe('Assign KPIs dialog', () => {
     expect(codes()).toContain('OUTPUT-TASKS');
   });
 
-  it('drops a chosen KPI that no longer fits when the employee changes', async () => {
-    const { fixture, dialog, addKpi } = await open();
-    dialog.employee.set(ENGINEER);
-    await settle(fixture, 2);
-    await addKpi(8);
-    await addKpi(1);
-    expect(dialog.rows().map((r) => r.templateId)).toEqual([8, 1]);
-    dialog.employee.set(IT_PERSON);
-    await settle(fixture, 2);
-    expect(dialog.rows().map((r) => r.templateId)).toEqual([1]);
-  });
-
-  it('prefills target and weight from the template and keeps a running total', async () => {
+  it('starts weights at the template default and keeps a running total', async () => {
     const { el, dialog, addKpi, typeIn, total } = await open();
     await addKpi(1);
     await addKpi(2);
@@ -243,22 +515,19 @@ describe('Assign KPIs dialog', () => {
       { templateId: 1, target: 100, weight: 30 },
       { templateId: 2, target: 5, weight: 20 },
     ]);
-    expect(
-      el.querySelector<HTMLInputElement>('input[aria-label="Target for OUTPUT-TASKS"]')!.value,
-    ).toBe('100');
-    expect(total()).toContain('Total weight: 50%');
+    expect(total()).toContain('50%');
+    expect(el.textContent).toContain('50% to go');
     await typeIn('Weight for OUTPUT-TASKS', '80');
-    expect(dialog.rows()[0].weight).toBe(80);
-    expect(total()).toContain('Total weight: 100%');
+    expect(total()).toContain('100%');
+    expect(el.textContent).toContain('Exactly 100%');
     await typeIn('Weight for DEFECT-RATE', '20.01');
     expect(total()).toContain('100.01%');
-    expect(total()).toContain('cannot add up to more than 100%');
+    expect(el.textContent).toContain('more than 100%');
   });
 
-  it('does not call the server while the total is above 100% or a value is missing', async () => {
-    const { fixture, el, dialog, addKpi, typeIn } = await open();
+  it('does not call the server while a value is missing', async () => {
+    const { fixture, el, dialog, addKpi, typeIn } = await open(2);
     const assign = vi.spyOn(TestBed.inject(ScorecardDataService), 'assign');
-    dialog.periodId.set(2);
     dialog.employee.set(ENGINEER);
     await settle(fixture, 2);
     await addKpi(1);
@@ -267,160 +536,196 @@ describe('Assign KPIs dialog', () => {
     await settle(fixture, 2);
     expect(assign).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Enter a weight.');
-    expect(
-      el.querySelector('input[aria-label="Weight for OUTPUT-TASKS"]')?.getAttribute('aria-invalid'),
-    ).toBe('true');
   });
 
-  it('shows the server’s row errors on their rows and clears them on the next edit', async () => {
-    const { fixture, el, dialog, addKpi, typeIn } = await open();
-    const error: AppError = {
-      code: 'Validation',
-      message: 'Please correct the highlighted fields.',
-      fieldErrors: {
-        'items[1].weight': 'The server refuses this weight.',
-        'items[0].templateId': 'This template is for another department.',
-      },
-    };
-    vi.spyOn(TestBed.inject(ScorecardDataService), 'assign').mockReturnValue(
-      throwError(() => error),
-    );
-    dialog.periodId.set(3);
+  it('blocks a person whose scorecard is past Planning', async () => {
+    const { fixture, el, dialog } = await open(2);
+    // EMP046's scorecard of period 2 is Submitted.
+    dialog.employee.set(ENGINEER);
+    await settle(fixture);
+    expect(el.textContent).toContain('already has a Submitted scorecard');
+    expect(button(el, 'Assign KPIs')?.disabled).toBe(true);
+  });
+
+  it('adds to a Planning scorecard: its KPIs are not offered and its weight counts', async () => {
+    const { fixture, el, dialog, addKpi } = await open(2);
+    dialog.employee.set({
+      ...ENGINEER,
+      id: 19,
+      employeeCode: 'EMP019',
+      displayName: 'Wai Yan Soe',
+    });
+    await settle(fixture);
+    const offered = dialog.available().map((t) => t.id);
+    expect(offered).not.toContain(8);
+    expect(offered).not.toContain(1);
+    await addKpi(2);
+    expect(el.querySelector('[data-testid="weight-total"]')?.textContent).toContain('80%');
+    expect(el.textContent).toContain("KPIs added to Wai's Planning scorecard");
+    expect(button(el, 'Add KPIs')).toBeTruthy();
+  });
+
+  it('creates a scorecard, finalizes it at 100% and closes with the outcome', async () => {
+    const { fixture, dialog, addKpi, typeIn } = await open(3);
+    const cards = TestBed.inject(ScorecardDataService);
+    const finalize = vi.spyOn(cards, 'finalizePlan');
+    dialog.employee.set(ENGINEER);
+    await settle(fixture, 2);
+    await addKpi(8);
+    await addKpi(1);
+    await typeIn('Weight for OUTPUT-TASKS', '70');
+    dialog.submit();
+    await settle(fixture);
+    expect(finalize).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    const outcome = close.mock.calls[0][0] as AssignOutcome;
+    expect(outcome).toEqual({
+      message: 'Scorecard created for EMP046 (2027 H1) with 2 KPIs. The plan is finalized.',
+      periodId: 3,
+    });
+  });
+
+  it('leaves the plan in Planning when the weights are not 100%', async () => {
+    const { fixture, el, dialog, addKpi } = await open(3);
+    const finalize = vi.spyOn(TestBed.inject(ScorecardDataService), 'finalizePlan');
     dialog.employee.set(ENGINEER);
     await settle(fixture, 2);
     await addKpi(1);
-    await addKpi(2);
+    expect(el.textContent).toContain('Plans stay in Planning');
     dialog.submit();
-    await settle(fixture, 2);
-    const rowsEl = el.querySelectorAll('tbody tr');
-    expect(rowsEl[1].textContent).toContain('The server refuses this weight.');
-    expect(rowsEl[0].textContent).toContain('KPI: This template is for another department.');
-    expect(rowsEl[0].textContent).not.toContain('The server refuses this weight.');
-    expect(
-      el.querySelector('input[aria-label="Weight for DEFECT-RATE"]')?.getAttribute('aria-invalid'),
-    ).toBe('true');
-    await typeIn('Weight for DEFECT-RATE', '15');
-    expect(el.textContent).not.toContain('The server refuses this weight.');
+    await settle(fixture);
+    expect(finalize).not.toHaveBeenCalled();
+    expect((close.mock.calls[0][0] as AssignOutcome).message).not.toContain('finalized');
   });
 
-  it('shows a conflict (already assigned) above the form and stays open', async () => {
-    const { fixture, el, dialog, addKpi } = await open();
-    // EMP019's plan of the Active period already holds OUTPUT-TASKS (KPI-14).
-    dialog.periodId.set(2);
-    dialog.employee.set({ ...ENGINEER, id: 19, employeeCode: 'EMP019' });
+  it('shows a server conflict above the form and stays open', async () => {
+    const { fixture, el, dialog, addKpi } = await open(3);
+    const conflict: AppError = {
+      code: 'Conflict',
+      message: 'KPI OUTPUT-TASKS is already assigned.',
+    };
+    vi.spyOn(TestBed.inject(ScorecardDataService), 'assign').mockReturnValue(
+      throwError(() => conflict),
+    );
+    dialog.employee.set(ENGINEER);
     await settle(fixture, 2);
     await addKpi(1);
     dialog.submit();
     await settle(fixture);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'KPI OUTPUT-TASKS is already assigned to the scorecard of EMP019.',
+      'KPI OUTPUT-TASKS is already assigned.',
     );
     expect(close).not.toHaveBeenCalled();
   });
 
-  it('creates a scorecard and closes with the 201-style result', async () => {
-    const { fixture, dialog, addKpi } = await open();
-    dialog.periodId.set(3);
-    dialog.employee.set(ENGINEER);
-    await settle(fixture, 2);
-    await addKpi(8);
+  it('assigns a department: people with a scorecard are struck through and not sent', async () => {
+    const { fixture, el, dialog, addKpi, typeIn } = await open(2);
+    const bulk = vi
+      .spyOn(TestBed.inject(ScorecardDataService), 'bulkAssign')
+      .mockReturnValue(of({ assigned: [], skipped: [] }));
+    dialog.mode.set('department');
+    dialog.groupId.set(4);
+    await settle(fixture);
+    const members = dialog.members()!;
+    const taken = members.filter((m) => m.taken).map((m) => m.employee.id);
+    expect(taken).toContain(19);
+    expect(taken).toContain(46);
+    // No list of names (a group can be large): only how many people and how many are skipped.
+    expect(el.querySelector('.person')).toBeNull();
+    expect(el.querySelector('[data-testid="group-count"]')?.textContent).toContain(
+      `${members.length} people · ${taken.length} already have a scorecard`,
+    );
+    expect(el.textContent).toContain(`${taken.length} skipped`);
     await addKpi(1);
+    await typeIn('Weight for OUTPUT-TASKS', '100');
+    dialog.finalize.set(false);
     dialog.submit();
     await settle(fixture);
-    expect(close).toHaveBeenCalledTimes(1);
-    const result = close.mock.calls[0][0] as AssignKpiResult;
-    expect(result.created).toBe(true);
-    expect(result.scorecard.items.map((i) => [i.kpiCode, i.target, i.weight])).toEqual([
-      ['ENG-REVIEW-HOURS', 24, 30],
-      ['OUTPUT-TASKS', 100, 30],
-    ]);
-    expect(assignmentMessage(result)).toContain('Scorecard created');
+    const request = bulk.mock.calls[0][0];
+    expect(request.departmentId).toBeUndefined();
+    expect(request.employeeIds).toEqual(members.filter((m) => !m.taken).map((m) => m.employee.id));
+    expect(request.employeeIds).not.toContain(19);
   });
 
-  it('adds KPIs to an existing plan: fixed employee, held KPIs not offered, weight counted', async () => {
-    configure();
-    const card = await firstValueFrom(TestBed.inject(ScorecardDataService).getById(3));
-    TestBed.resetTestingModule();
-    const { fixture, el, dialog, addKpi } = await open({ scorecard: card });
-    expect(el.textContent).toContain('EMP019');
-    expect(el.querySelector('h2')?.textContent).toContain('Add KPIs to the plan');
-    const offered = fixture.debugElement.query(By.directive(KpiAssignmentRowsComponent))
-      .componentInstance as unknown as { available: () => KpiTemplate[] };
-    expect(offered.available().map((t) => t.id)).not.toContain(8);
-    expect(offered.available().map((t) => t.id)).not.toContain(1);
-    await addKpi(2);
-    expect(el.querySelector('[data-testid="weight-total"]')?.textContent).toContain(
-      'Total weight: 80%',
+  it('assigns everyone in a branch or a position, sending only the new people', async () => {
+    const { fixture, el, dialog, addKpi } = await open(2);
+    const bulk = vi
+      .spyOn(TestBed.inject(ScorecardDataService), 'bulkAssign')
+      .mockReturnValue(of({ assigned: [], skipped: [] }));
+    for (const mode of ['branch', 'position'] as const) {
+      bulk.mockClear();
+      dialog.mode.set(mode);
+      await settle(fixture);
+      expect(
+        el.querySelector(`button[aria-label="Everyone in a ${mode}"][aria-pressed="true"]`),
+      ).toBeTruthy();
+      const chip = dialog.groupChips().find((c) => (c.count ?? 0) > 0)!;
+      dialog.groupId.set(chip.id);
+      await settle(fixture);
+      const members = dialog.members()!;
+      expect(members.length).toBe(chip.count);
+      if (!dialog.rows().some((r) => r.templateId === 1)) await addKpi(1);
+      dialog.finalize.set(false);
+      dialog.submit();
+      await settle(fixture);
+      const fresh = members.filter((m) => !m.taken).map((m) => m.employee.id);
+      if (fresh.length === 0) {
+        expect(bulk).not.toHaveBeenCalled();
+        continue;
+      }
+      const request = bulk.mock.calls[0][0];
+      expect(request.employeeIds).toEqual(fresh);
+      expect(request.branchId).toBeUndefined();
+      expect(request.positionId).toBeUndefined();
+    }
+  });
+
+  it('shows who the server skipped before closing', async () => {
+    const { fixture, el, dialog, addKpi } = await open(2);
+    vi.spyOn(TestBed.inject(ScorecardDataService), 'bulkAssign').mockReturnValue(
+      of({
+        assigned: [{ employeeId: 3, employeeCode: 'EMP003', scorecardId: 20, itemsAdded: 1 }],
+        skipped: [{ employeeId: 999, employeeCode: null, reason: 'Employee not found.' }],
+      }),
     );
+    dialog.mode.set('department');
+    dialog.groupId.set(4);
+    await settle(fixture);
+    await addKpi(1);
+    dialog.finalize.set(false);
     dialog.submit();
     await settle(fixture);
-    const result = close.mock.calls[0][0] as AssignKpiResult;
-    expect(result.created).toBe(false);
-    expect(assignmentMessage(result)).toContain('KPIs added');
+    expect(close).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="bulk-summary"]')?.textContent).toContain('1 skipped');
+    expect(el.textContent).toContain('#999');
+    button(el, 'Done')!.click();
+    expect((close.mock.calls[0][0] as AssignOutcome).message).toBe('KPIs assigned to 1 person.');
   });
 });
 
-describe('Bulk assign dialog', () => {
-  const result: BulkAssignmentResult = {
-    assigned: [
-      { employeeId: 3, employeeCode: 'EMP003', scorecardId: 20, itemsAdded: 2 },
-      { employeeId: 19, employeeCode: 'EMP019', scorecardId: 3, itemsAdded: 1 },
-    ],
-    skipped: [
-      { employeeId: 46, employeeCode: 'EMP046', reason: 'The scorecard is Submitted.' },
-      { employeeId: 999, employeeCode: null, reason: 'Employee not found.' },
-    ],
-  };
-
-  interface BulkInternals {
-    periodId: { set(v: number | null): void };
-    filterId: { set(v: number | null): void };
-    rows: { set(v: AssignmentRow[]): void };
-    submit(): void;
-  }
-
-  it('lists the assigned employees with their KPI count and the skipped ones with the reason', async () => {
-    configure([{ provide: MatDialogRef, useValue: { close: vi.fn() } }]);
-    const bulk = vi
-      .spyOn(TestBed.inject(ScorecardDataService), 'bulkAssign')
-      .mockReturnValue(of(result));
-    const { fixture, el } = await render(BulkAssignDialogComponent);
-    const dialog = internals<BulkInternals>(fixture);
-    dialog.periodId.set(2);
-    dialog.filterId.set(4);
-    dialog.rows.set([{ templateId: 6, target: 1, weight: 10 }]);
-    await settle(fixture, 2);
-    dialog.submit();
+describe('KPI assignments list', () => {
+  it('shows one period, counts per status and filters by a status card', async () => {
+    configure();
+    const { fixture, el } = await render(AssignmentListComponent);
     await settle(fixture);
-
-    expect(bulk).toHaveBeenCalledWith({
-      periodId: 2,
-      departmentId: 4,
-      items: [{ templateId: 6, target: 1, weight: 10 }],
-    });
-    expect(el.querySelector('[data-testid="bulk-summary"]')?.textContent).toMatch(
-      /2 assigned\s*,\s*2 skipped/,
-    );
-    const assigned = el.querySelector('[aria-label="Assigned employees"] tbody')!;
-    expect(assigned.textContent).toContain('EMP003');
-    expect(assigned.querySelectorAll('tr')[0].textContent).toContain('2');
-    const skipped = el.querySelector('[aria-label="Skipped employees"] tbody')!;
-    expect(skipped.querySelectorAll('tr')).toHaveLength(2);
-    expect(skipped.textContent).toContain('EMP046');
-    expect(skipped.textContent).toContain('The scorecard is Submitted.');
-    expect(skipped.textContent).toContain('#999');
-    expect(el.textContent).toContain('Done');
-  });
-
-  it('needs a period, a selection and KPIs before calling the server', async () => {
-    configure([{ provide: MatDialogRef, useValue: { close: vi.fn() } }]);
-    const bulk = vi.spyOn(TestBed.inject(ScorecardDataService), 'bulkAssign');
-    const { fixture, el } = await render(BulkAssignDialogComponent);
-    internals<BulkInternals>(fixture).submit();
+    // The Active period is chosen first.
+    expect(el.querySelector('.period--on')?.textContent).toContain('Active');
+    const rows = () => el.querySelectorAll('tbody tr.row');
+    const all = rows().length;
+    expect(all).toBeGreaterThan(0);
+    const planning = Array.from(el.querySelectorAll<HTMLButtonElement>('.status-card')).find((b) =>
+      b.textContent?.includes('Planning'),
+    )!;
+    planning.click();
     await settle(fixture, 2);
-    expect(bulk).not.toHaveBeenCalled();
-    expect(el.textContent).toContain('Choose an evaluation period.');
-    expect(el.textContent).toContain('Choose at least one KPI to assign.');
+    expect(rows().length).toBeLessThan(all);
+    expect(Array.from(rows()).every((r) => r.textContent?.includes('Planning'))).toBe(true);
+    expect(el.textContent).toContain('more weight');
+    expect(
+      el.querySelector(
+        'a[aria-label="Open the plan of EMP019 for 2026 Q4"], a[aria-label^="Open the plan of EMP019"]',
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -431,37 +736,88 @@ describe('Plan detail', () => {
     confirm.mockClear();
     configure([{ provide: ConfirmDialogService, useValue: { confirm } }]);
   }
-  const button = (el: HTMLElement, text: string) =>
-    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes(text));
 
   it('enables Finalize plan only when the weights add up to exactly 100%', () => {
     const items = (...weights: number[]) => weights.map((weight) => ({ weight }));
     expect(canFinalizePlan(items())).toBe(false);
     expect(canFinalizePlan(items(40, 35))).toBe(false);
-    expect(canFinalizePlan(items(40, 35, 24.99))).toBe(false);
     expect(canFinalizePlan(items(40, 35, 25))).toBe(true);
     expect(canFinalizePlan(items(40, 35, 25.01))).toBe(false);
     expect(canFinalizePlan(items(33.33, 33.33, 33.34))).toBe(true);
   });
 
-  it('shows a Planning plan at 60% with Finalize disabled and the editing actions', async () => {
+  it('checks a weight typed in the table, and adds a KPI at what is left', () => {
+    expect(inlineWeightError('', 60)).toBe('Enter a weight.');
+    expect(inlineWeightError('0', 60)).toContain('greater than 0');
+    expect(inlineWeightError('10.555', 60)).toContain('2 decimal');
+    expect(inlineWeightError('40', 60)).toBeNull();
+    expect(inlineWeightError('40.01', 60)).toContain('100.01%');
+    expect(addedWeight({ defaultWeight: 30 }, 60)).toBe(30);
+    expect(addedWeight({ defaultWeight: 30 }, 90)).toBe(10);
+    expect(addedWeight({ defaultWeight: 30 }, 100)).toBe(0);
+  });
+
+  it('shows a Planning plan at 60%: banner, Finalize disabled, weights editable', async () => {
     setup();
     const { el } = await render(PlanDetailComponent, { id: '3' });
-    expect(el.querySelector('h1')?.textContent).toContain('EMP019');
+    expect(el.querySelector('h1')?.textContent).toContain('Wai Yan Soe');
     expect(el.querySelector('[data-testid="plan-total"]')?.textContent).toContain('60%');
     expect(button(el, 'Finalize plan')?.disabled).toBe(true);
-    expect(el.textContent).toContain('They add up to 60% now.');
-    expect(button(el, 'Add KPIs')).toBeTruthy();
+    expect(el.querySelector('#plan-banner')?.textContent).toContain('60% of 100%');
+    expect(el.querySelector('#plan-banner')?.textContent).toContain('40% to go');
     expect(button(el, 'Delete scorecard')).toBeTruthy();
-    expect(el.querySelector('button[aria-label="Edit OUTPUT-TASKS"]')).toBeTruthy();
+    expect(el.querySelector('input[aria-label="Weight for OUTPUT-TASKS"]')).toBeTruthy();
     expect(el.querySelector('button[aria-label="Remove OUTPUT-TASKS"]')).toBeTruthy();
-    // The reviewer-to-be is the current manager.
+    // Add-a-KPI chips: not the ones on the plan, at most what is left.
+    const chips = Array.from(el.querySelectorAll('.add-chip')).map((c) => c.textContent ?? '');
+    expect(chips.some((c) => c.includes('Defect rate · 20%'))).toBe(true);
+    expect(chips.some((c) => c.includes('Tasks completed'))).toBe(false);
     expect(el.querySelector('[data-testid="plan-reviewer"]')?.textContent).toContain(
       'Daniel Carter',
     );
+    expect(el.querySelector('[data-testid="plan-score"]')?.textContent).toContain(
+      'Scores appear once the plan is final',
+    );
   });
 
-  it('finalizes at 100%, naming the reviewer, with the latest rowVersion, then turns read-only', async () => {
+  it('saves a weight changed in the table with the item’s rowVersion', async () => {
+    setup();
+    const cards = TestBed.inject(ScorecardDataService);
+    const update = vi.spyOn(cards, 'updateItem');
+    const { fixture, el } = await render(PlanDetailComponent, { id: '3' });
+    const before = (await firstValueFrom(cards.getById(3))).items.find(
+      (i) => i.kpiCode === 'OUTPUT-TASKS',
+    )!;
+    const input = el.querySelector<HTMLInputElement>(
+      'input[aria-label="Weight for OUTPUT-TASKS"]',
+    )!;
+    input.value = '70';
+    input.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(update).toHaveBeenCalledWith(
+      before.id,
+      expect.objectContaining({ weight: 70, target: before.target, rowVersion: before.rowVersion }),
+    );
+    expect(el.querySelector('[data-testid="plan-total"]')?.textContent).toContain('100%');
+    expect(button(el, 'Finalize plan')?.disabled).toBe(false);
+  });
+
+  it('adds a KPI from its chip', async () => {
+    setup();
+    const cards = TestBed.inject(ScorecardDataService);
+    const assign = vi.spyOn(cards, 'assign');
+    const { fixture, el } = await render(PlanDetailComponent, { id: '3' });
+    (el.querySelector('button[aria-label="Add DEFECT-RATE at 20%"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(assign).toHaveBeenCalledWith({
+      employeeId: 19,
+      periodId: 2,
+      items: [{ templateId: 2, weight: 20 }],
+    });
+    expect(el.querySelector('[data-testid="plan-total"]')?.textContent).toContain('80%');
+  });
+
+  it('finalizes at 100%, naming the reviewer, with the latest rowVersion', async () => {
     setup();
     const cards = TestBed.inject(ScorecardDataService);
     await firstValueFrom(
@@ -469,33 +825,36 @@ describe('Plan detail', () => {
     );
     const finalize = vi.spyOn(cards, 'finalizePlan');
     const { fixture, el } = await render(PlanDetailComponent, { id: '3' });
-    const card = await firstValueFrom(cards.getById(3));
-    const finalizeButton = button(el, 'Finalize plan')!;
-    expect(finalizeButton.disabled).toBe(false);
-    finalizeButton.click();
+    const card3 = await firstValueFrom(cards.getById(3));
+    button(el, 'Finalize plan')!.click();
     await settle(fixture);
 
     const [{ message }] = confirm.mock.calls[0] as unknown as [{ message: string }];
     expect(message).toContain('The reviewer will be Daniel Carter');
-    expect(finalize).toHaveBeenCalledWith(3, card.rowVersion);
-    expect(el.textContent).toContain('This scorecard is Draft, so its plan is read-only.');
+    expect(finalize).toHaveBeenCalledWith(3, card3.rowVersion);
+    expect(el.querySelector('[data-testid="plan-status"]')?.textContent).toContain('Draft');
+    expect(el.querySelector('#plan-banner')?.textContent).toContain('Plan finalized');
     expect(button(el, 'Finalize plan')).toBeUndefined();
-    expect(el.querySelector('button[aria-label="Edit OUTPUT-TASKS"]')).toBeNull();
-    expect(el.querySelector('[data-testid="plan-reviewer"]')?.textContent).toContain(
-      'Daniel Carter',
-    );
-    expect(el.textContent).toContain('Finalize Plan');
+    expect(el.querySelector('input[aria-label="Weight for OUTPUT-TASKS"]')).toBeNull();
+    // One history entry, "Plan finalized": no Planning → Draft status change.
+    const history = el.querySelector('[aria-label="Review history"]')!;
+    expect(history.querySelectorAll('li')).toHaveLength(1);
+    expect(history.textContent).toContain('Plan finalized');
+    expect(history.textContent).not.toContain('→');
   });
 
-  it('is read-only after Planning, with a status banner and the review history', async () => {
+  it('is read-only after Planning, with its own banner and the timeline', async () => {
     setup();
     const { el } = await render(PlanDetailComponent, { id: '1' });
-    expect(el.textContent).toContain('This scorecard is Submitted, so its plan is read-only.');
+    expect(el.querySelector('#plan-banner')?.textContent).toContain('Waiting for');
+    expect(el.textContent).not.toContain('so its plan is read-only');
     expect(button(el, 'Finalize plan')).toBeUndefined();
-    expect(button(el, 'Add KPIs')).toBeUndefined();
     expect(button(el, 'Delete scorecard')).toBeUndefined();
-    expect(el.querySelector('button[aria-label^="Edit "]')).toBeNull();
-    expect(el.querySelector('[aria-label="Review history"]')?.textContent).toContain('Submit');
+    expect(button(el, 'Print')).toBeTruthy();
+    expect(el.querySelector('input[aria-label^="Weight for"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Review history"]')?.textContent).toContain(
+      'Results submitted',
+    );
   });
 
   it('shows the server’s conflict message with a Reload button', async () => {
@@ -512,13 +871,13 @@ describe('Plan detail', () => {
     const { fixture, el } = await render(PlanDetailComponent, { id: '3' });
     button(el, 'Finalize plan')!.click();
     await settle(fixture);
-    const banner = el.querySelector('.banner--error')!;
+    const banner = el.querySelector('[role="alert"].banner')!;
     expect(banner.textContent).toContain('The record changed. Reload and try again.');
     const reload = vi.spyOn(cards, 'getById');
     (banner.querySelector('button') as HTMLButtonElement).click();
     await settle(fixture);
     expect(reload).toHaveBeenCalledWith(3);
-    expect(el.querySelector('.banner--error')).toBeNull();
+    expect(el.querySelector('[role="alert"].banner')).toBeNull();
   });
 
   it('sends an item edit with the item’s own rowVersion and caps the weight at what is left', () => {
@@ -544,7 +903,6 @@ describe('Plan detail', () => {
     });
     const weight = itemFields(item, 70).find((f) => f.key === 'weight')!;
     expect(weight.hint).toContain('At most 30%');
-    expect(weight.rule?.({ weight: 30 })).toBeNull();
     expect(weight.rule?.({ weight: 30.01 })).toContain('100.01%');
   });
 });

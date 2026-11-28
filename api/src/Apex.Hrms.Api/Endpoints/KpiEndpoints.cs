@@ -248,7 +248,7 @@ internal static class KpiEndpoints
                 "finalize", module, (id, body) => new FinalizeScorecardCommand(id, body?.RowVersion, body?.Comment), Permission.Approve);
     }
 
-    /// <summary>The caller's own scorecards (<c>kpi:View</c>) and the review queue (<c>kpi:Approve</c>).</summary>
+    /// <summary>The caller's own scorecards (<c>kpi:View</c>), the review queue and the scorecards the caller has decided on (<c>kpi:Approve</c>).</summary>
     private static void MapQueues(IEndpointRouteBuilder app)
     {
         app.MapGet(
@@ -261,6 +261,13 @@ internal static class KpiEndpoints
         app.MapGet(
             "/api/kpi/reviews/pending",
             async ([AsParameters] PageQuery page, [AsParameters] ScorecardFilter filter, IPendingReviewsHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(PermissionModule.Kpi.PolicyName(Permission.Approve));
+
+        app.MapGet(
+            "/api/kpi/reviews/reviewed",
+            async ([AsParameters] PageQuery page, [AsParameters] ScorecardFilter filter, IReviewedScorecardsHandler handler, CancellationToken cancellationToken) =>
                 (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
             .WithTags(Tag)
             .RequireAuthorization(PermissionModule.Kpi.PolicyName(Permission.Approve));

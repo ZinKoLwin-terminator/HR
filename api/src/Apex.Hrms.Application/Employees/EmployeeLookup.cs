@@ -7,9 +7,18 @@ namespace Apex.Hrms.Application.Employees;
 
 /// <summary>
 /// The minimal view of a current employee for pickers (the hiring manager of a job opening): id, code, display name, job
-/// title and department name, and nothing else. No contact details, dates, status, salary or national id.
+/// title and department name, plus the branch, department and position ids (to group people, as the bulk KPI assignment
+/// does), and nothing else. No contact details, dates, status, salary or national id.
 /// </summary>
-public sealed record EmployeeLookupDto(int Id, string EmployeeCode, string DisplayName, string JobTitle, string DepartmentName);
+public sealed record EmployeeLookupDto(
+    int Id,
+    string EmployeeCode,
+    string DisplayName,
+    string JobTitle,
+    string DepartmentName,
+    int BranchId,
+    int DepartmentId,
+    int PositionId);
 
 public interface IEmployeeLookupHandler
 {
@@ -65,6 +74,9 @@ internal sealed class EmployeeLookupHandler(
             e.EmployeeCode,
             $"{e.FirstName} {e.LastName}",
             titles.GetValueOrDefault(e.PositionId, string.Empty),
-            names.GetValueOrDefault(e.DepartmentId, string.Empty))));
+            names.GetValueOrDefault(e.DepartmentId, string.Empty),
+            e.BranchId,
+            e.DepartmentId,
+            e.PositionId)));
     }
 }
