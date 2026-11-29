@@ -14,6 +14,7 @@ const alertDialog = (page: Page) => page.getByRole('alertdialog');
  * clickable) can sit over the centre, so Playwright's hit-test refuses a centred click.
  */
 async function openSelect(select: Locator) {
+  await select.waitFor(); // it may still be rendering
   const box = await select.boundingBox();
   if (!box) throw new Error('Select is not visible');
   await select.click({ position: { x: box.width - 22, y: box.height / 2 } });

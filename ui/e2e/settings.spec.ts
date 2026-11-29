@@ -8,6 +8,7 @@ const alertDialog = (page: Page) => page.getByRole('alertdialog');
 
 /** Opens a Material select by its arrow end (the label can sit over the centre). */
 async function openSelect(select: Locator) {
+  await select.waitFor(); // it may still be rendering
   const box = await select.boundingBox();
   if (!box) throw new Error('Select is not visible');
   await select.click({ position: { x: box.width - 22, y: box.height / 2 } });

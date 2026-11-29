@@ -9,7 +9,15 @@
     <mat-icon>download</mat-icon>Export
   </button>
   @if (canCreate()) {
-    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+    <!-- Disabled until the employees are loaded, so the form never opens with an empty list. -->
+    <button
+      pageActions
+      mat-flat-button
+      type="button"
+      class="no-print"
+      [disabled]="people.isLoading()"
+      (click)="openForm()"
+    >
       <mat-icon>add</mat-icon>Add adjustment
     </button>
   }

@@ -12,7 +12,14 @@
     <mat-icon>print</mat-icon>Print
   </button>
   @if (canCreate) {
-    <button pageActions mat-flat-button type="button" (click)="openForm()">
+    <!-- Disabled until the categories are loaded, so the form never opens with an empty list. -->
+    <button
+      pageActions
+      mat-flat-button
+      type="button"
+      [disabled]="data.isLoading()"
+      (click)="openForm()"
+    >
       <mat-icon>add</mat-icon>Add template
     </button>
   }

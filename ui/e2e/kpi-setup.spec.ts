@@ -29,6 +29,7 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Main navigatio
 
 /** Opens a Material select by its arrow end (its floating label can cover the centre). */
 async function openSelect(select: Locator) {
+  await select.waitFor(); // it may still be rendering
   const box = await select.boundingBox();
   if (!box) throw new Error('Select is not visible');
   await select.click({ position: { x: box.width - 22, y: box.height / 2 } });

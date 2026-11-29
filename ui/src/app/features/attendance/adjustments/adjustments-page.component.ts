@@ -117,7 +117,7 @@ export class AdjustmentsPageComponent {
 
   protected readonly requests = rxResource({ stream: () => this.adjustments.getAll() });
   /** The people the role may see; never fails (falls back to an empty list). */
-  private readonly people = rxResource({ stream: () => this.lookupService.people() });
+  protected readonly people = rxResource({ stream: () => this.lookupService.people() });
   /** Shift rules, for telling whether a correction removes a late mark; optional. */
   private readonly shifts = rxResource({
     stream: () => this.shiftsApi.getAll().pipe(catchError(() => of([] as Shift[]))),
