@@ -26,13 +26,13 @@ public interface IPunchHandler
 /// <item>The caller may punch only for the employee linked to the account (an account with no linked employee, such as the built-in administrator, may punch only for another employee when its role is in the "All" attendance tier).</item>
 /// <item>The employee exists and has not left.</item>
 /// <item>A day of approved (whole-day) leave cannot be punched; a holiday or a day off in the shift is punched as work on a day off.</item>
+/// <item>On an overnight shift, a check-in after midnight and before the end is for the night before, like the check-out that closes it.</item>
 /// <item>Check-in once a day; check-out only after a check-in, once, and after the check-in time unless the shift is a night shift.</item>
 /// <item>Where the employee's branch checks locations, the position is checked and logged (<see cref="PunchGeofence"/>); a refused check-in is logged too. Not when an account with no linked employee punches for somebody.</item>
 /// </list>
 /// </summary>
 internal sealed class PunchHandler(
     IRepository<Employee> employees,
-    IRepository<Holiday> holidays,
     IRepository<LeaveApplication> leave,
     IRepository<AttendanceRecord> records,
     IRepository<PunchLocation> locations,
@@ -91,7 +91,23 @@ internal sealed class PunchHandler(
 
         var today = clock.Today;
         var now = clock.TimeNow;
+        var workDate = today;
         var record = await lookup.RecordOfAsync(employee.Id, today, cancellationToken);
+        if (kind == PunchKind.CheckIn)
+        {
+            // An overnight shift belongs to the day it starts: a check-in after midnight, before the shift ends, is for the
+            // night before. Dated today, it would also block tonight's check-in.
+            var night = await lookup.RecordOfAsync(employee.Id, today.AddDays(-1), cancellationToken);
+            var nightShift = night?.ShiftId is { } nightShiftId && nightShiftId != shift.Id
+                ? await lookup.ShiftForAsync(nightShiftId, cancellationToken) ?? shift
+                : shift;
+            if (nightShift.Rules.EndsNextDay && now < nightShift.EndTime)
+            {
+                workDate = today.AddDays(-1);
+                record = night;
+            }
+        }
+
         if (record is null && kind == PunchKind.CheckOut)
         {
             // A night shift that started yesterday ends after midnight: that check-out closes yesterday's open record.
@@ -108,16 +124,18 @@ internal sealed class PunchHandler(
         var punchShift = record?.ShiftId is { } recordShiftId && recordShiftId != shift.Id
             ? await lookup.ShiftForAsync(recordShiftId, cancellationToken) ?? shift
             : shift;
-        var calendarDay = await CalendarDayAsync(employee.CompanyId, punchShift, record?.Date ?? today, cancellationToken);
+        workDate = record?.Date ?? workDate;
+        var calendarDay = await lookup.CalendarDayAsync(employee.CompanyId, punchShift, workDate, cancellationToken);
+        var leaveHalf = await lookup.LeaveHalfAsync(employee.Id, workDate, cancellationToken);
         var isNew = record is null;
         if (record is null)
         {
-            if (await IsOnLeaveAsync(employee.Id, today, cancellationToken))
+            if (await IsOnLeaveAsync(employee.Id, workDate, cancellationToken))
             {
                 return Result.Failure<AttendanceRecordDto>(AppError.Conflict("You are on approved leave on this day."));
             }
 
-            record = AttendanceRecord.Open(employee.Id, today, shift.Id, calendarDay ?? AttendanceStatus.Absent);
+            record = AttendanceRecord.Open(employee.Id, workDate, shift.Id, calendarDay ?? AttendanceStatus.Absent);
         }
 
         // Before the record changes, so logging a refused attempt saves nothing else. A check-in that cannot happen anyway
@@ -133,7 +151,7 @@ internal sealed class PunchHandler(
         }
 
         var source = channel == PunchChannel.Mobile ? AttendanceSource.Mobile : AttendanceSource.Web;
-        var punched = record.Punch(kind, now, punchShift.Rules, calendarDay, source);
+        var punched = record.Punch(kind, now, punchShift.Rules, calendarDay, source, leaveHalf);
         if (punched.IsFailure)
         {
             return Result.Failure<AttendanceRecordDto>(punched.Error);
@@ -184,20 +202,6 @@ internal sealed class PunchHandler(
         position is { Latitude: { } latitude, Longitude: { } longitude }
             ? new PunchCoordinates(latitude, longitude, position.AccuracyMeters, position.IsMocked)
             : null;
-
-    /// <summary>
-    /// Holiday when att.Holiday has a holiday on the date that applies to the employee's company (one for every company or
-    /// for that company), Weekend when the shift does not work that weekday, otherwise null.
-    /// </summary>
-    private async Task<AttendanceStatus?> CalendarDayAsync(int companyId, Shift shift, DateOnly date, CancellationToken cancellationToken)
-    {
-        if (await holidays.AnyAsync(Holiday.AppliesTo(companyId).And(holiday => holiday.Date == date), cancellationToken))
-        {
-            return AttendanceStatus.Holiday;
-        }
-
-        return shift.WorksOn(date) ? null : AttendanceStatus.Weekend;
-    }
 
     private Task<bool> IsOnLeaveAsync(int employeeId, DateOnly date, CancellationToken cancellationToken) =>
         leave.AnyAsync(

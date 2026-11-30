@@ -93,10 +93,14 @@ internal sealed record PermissionModule(string Key, IReadOnlyList<Permission> Pe
     /// <summary>Reviewing escalated cases and deciding proposed resolutions (Approve). Sort order 16.</summary>
     public static readonly PermissionModule GrievanceReview = new("grievance-review", [Permission.View, Permission.Approve]);
 
+    /// <summary>Fine types, attendance rules and the fines of every employee. No Delete in the database seed: deleting needs Edit. Sort order 17.</summary>
+    public static readonly PermissionModule Fines = new("fines", [Permission.View, Permission.Create, Permission.Edit, Permission.Approve]);
+
     public static IReadOnlyList<PermissionModule> All { get; } =
     [
         Organization, Employees, Leave, Attendance, Payroll, Recruitment, Dashboard, Activity, Settings, Excel, KpiSetup, Kpi,
         Grievance, GrievanceInvestigation, GrievanceManagement, GrievanceReview,
+        Fines,
     ];
 
     public string PolicyName(Permission permission) => $"{Key}:{permission}";

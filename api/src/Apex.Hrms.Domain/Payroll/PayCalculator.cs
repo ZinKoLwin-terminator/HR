@@ -63,7 +63,15 @@ public sealed record PayResult(
     decimal TotalDeductions,
     decimal Net,
     int PeriodDays,
-    int DaysEmployed);
+    int DaysEmployed)
+{
+    /// <summary>The same pay with more deductions (the fines, which are worked out from the pay without them).</summary>
+    public PayResult WithDeductions(IReadOnlyList<PayLineResult> lines)
+    {
+        var total = PayrollRules.Round2(TotalDeductions + lines.Sum(line => line.Amount));
+        return this with { Deductions = [.. Deductions, .. lines], TotalDeductions = total, Net = PayrollRules.Round2(Gross - total) };
+    }
+}
 
 /// <summary>
 /// The demonstration pay calculation for one employee and period:

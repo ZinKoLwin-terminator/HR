@@ -1,5 +1,4 @@
 import { Entity, RecordStatus } from './common.models';
-import { PayslipFines } from './late-fine.models';
 
 /**
  * ALL PAYROLL FIGURES IN THIS APP ARE SAMPLE DATA produced from configurable
@@ -184,8 +183,6 @@ export interface Payslip extends Entity {
   unpaidLeaveDays: number;
   overtimeMinutes: number;
   generatedOn: string;
-  /** Late fines, when a rule (Preview or On) covered the employee. Demo only. */
-  fines?: PayslipFines;
   /** "PS-000123" (API). */
   payslipNumber?: string;
   /** Address of the employing company, copied at processing (API; null on older payslips). */

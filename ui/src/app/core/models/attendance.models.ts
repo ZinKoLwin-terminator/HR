@@ -24,7 +24,7 @@ export interface Shift extends Entity {
   endTime: string;
   /**
    * HH:mm the second half of the shift starts: who has approved morning leave is due then. Null or
-   * left out: the middle of the shift. Demo only (the API has no such field yet).
+   * left out: the middle of the shift.
    */
   secondHalfStart?: string | null;
   breakMinutes: number;

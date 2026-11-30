@@ -1,4 +1,5 @@
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
@@ -16,7 +17,7 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// calculation of <see cref="PayCalculator"/>. For everyone employed on any day of the period:
 /// the salary assignment in force at the end of the period and its structure give the components; approved unpaid leave
 /// and approved overtime inside the period are collected; the pay is calculated and a payslip made, with the department,
-/// position, company and bank name copied and the bank account number masked. An employee without an assignment, or
+/// position, company and bank name copied and the bank account number masked. Approved fines that are still due are deducted (see <see cref="DueFines"/>). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
 /// </summary>
@@ -33,6 +34,7 @@ internal sealed class PayrollProcessor(
     IRepository<LeaveType> leaveTypes,
     IRepository<LeaveApplication> leaves,
     IRepository<OvertimeRecord> overtime,
+    DueFines dueFines,
     IBusinessWeek week,
     IClock clock)
 {
@@ -106,8 +108,10 @@ internal sealed class PayrollProcessor(
         var companyById = (await companies.ListAsync(Predicates.Always<Company>(), cancellationToken))
             .ToDictionary(company => company.Id);
 
+        var fines = await dueFines.LoadAsync(start, end, cancellationToken);
+
         var payslips = new List<Payslip>();
-        var warnings = new List<string>();
+        var warnings = new List<string>(fines.Warnings);
         var today = clock.Today;
         var nowUtc = clock.UtcNow.UtcDateTime;
 
@@ -162,7 +166,8 @@ internal sealed class PayrollProcessor(
                 masked.Value,
                 AddressOf(companyById.GetValueOrDefault(employee.CompanyId)),
                 structure.Name);
-            payslips.Add(Payslip.Create(run, snapshot, pay, workingDays, adjustments, today, nowUtc, actorUserId));
+            var settled = fines.Settle(employee, pay);
+            payslips.Add(Payslip.Create(run, snapshot, pay.WithDeductions(settled.Lines), workingDays, adjustments, today, nowUtc, actorUserId, settled.Charges));
         }
 
         if (payslips.Count == 0)

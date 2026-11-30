@@ -99,6 +99,7 @@ internal sealed class AdjustmentCreateHandler(
 /// </summary>
 internal sealed class ApproveAdjustmentHandler(
     EntityLoader<AttendanceAdjustment> loader,
+    IRepository<Employee> employees,
     AttendanceLookup lookup,
     ICurrentUser user,
     IClock clock,
@@ -148,12 +149,19 @@ internal sealed class ApproveAdjustmentHandler(
             return Result.Failure<AdjustmentDto>(decided.Error);
         }
 
+        var employee = await employees.FindAsync(record.EmployeeId, cancellationToken);
+        var calendarDay = employee is null
+            ? null
+            : await lookup.CalendarDayAsync(employee.CompanyId, shift, record.Date, cancellationToken);
+        var leaveHalf = await lookup.LeaveHalfAsync(record.EmployeeId, record.Date, cancellationToken);
         var applied = record.ApplyAdjustment(
             adjustment.RequestedCheckIn,
             adjustment.RequestedCheckOut,
             adjustment.RequestedStatus,
             shift.Rules,
-            adjustment.Label);
+            adjustment.Label,
+            calendarDay,
+            leaveHalf);
         if (applied.IsFailure)
         {
             return Result.Failure<AdjustmentDto>(applied.Error);

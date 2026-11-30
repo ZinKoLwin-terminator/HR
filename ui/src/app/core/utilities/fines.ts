@@ -1,14 +1,13 @@
 import {
-  LateFineMethod,
-  LateFinePolicy,
-  LateFineTier,
-  PayslipFineDay,
-  PayslipFines,
-} from '../models/late-fine.models';
+  Fine,
+  FineMethod,
+  FinePolicy,
+  FinePolicyTier,
+  FineState,
+  FineType,
+} from '../models/fine.models';
 import { PayLine } from '../models/payroll.models';
 import { PAYROLL_RULES, round2 } from './payroll-calc';
-
-export const LATE_FINE_CODE = 'LATE-FINE';
 
 /** Fines never take the deductions of a payslip above this share of gross pay. */
 export const MAX_TOTAL_DEDUCTION_PERCENT = 50;
@@ -24,18 +23,15 @@ export interface LateDay {
   lateMinutes: number;
 }
 
-export const FINE_METHOD_LABELS: Record<LateFineMethod, string> = {
+export const FINE_METHOD_LABELS: Record<FineMethod, string> = {
   Fixed: 'Fixed amount',
   PerMinute: 'Amount per minute',
   PercentOfDailyRate: '% of daily pay',
   ProRata: 'Pay for the minutes missed',
 };
 
-/** The company's own rule, otherwise the one for every company. */
-export function policyFor(
-  policies: readonly LateFinePolicy[],
-  companyId: number,
-): LateFinePolicy | null {
+/** The company's own rule (even when it is off), otherwise the one for every company. */
+export function policyFor(policies: readonly FinePolicy[], companyId: number): FinePolicy | null {
   return (
     policies.find((p) => p.companyId === companyId) ??
     policies.find((p) => p.companyId === null) ??
@@ -43,19 +39,15 @@ export function policyFor(
   );
 }
 
-export function tierRange(tiers: readonly LateFineTier[], index: number): string {
+export function tierRange(tiers: readonly FinePolicyTier[], index: number): string {
   const from = tiers[index].fromMinutes;
   const next = tiers[index + 1];
   return next ? `${from}–${next.fromMinutes - 1} min` : `${from}+ min`;
 }
 
-/** Messages by field (`tiers.0.fromMinutes`, `capPercent`, ...); empty when the policy is valid. */
-export function policyErrors(
-  policy: Omit<LateFinePolicy, 'id'>,
-  today: string,
-): Record<string, string> {
+/** Messages by field (`tiers.0.fromMinutes`, `capPercent`, ...); empty when the rule is valid. */
+export function policyErrors(policy: Omit<FinePolicy, 'id'>): Record<string, string> {
   const errors: Record<string, string> = {};
-  const needed = 'Required before fines can be deducted.';
   if (!policy.effectiveFrom) errors['effectiveFrom'] = 'Choose a date.';
   if (
     !Number.isInteger(policy.freeOccurrences) ||
@@ -66,14 +58,8 @@ export function policyErrors(
   }
   if (policy.capPercent !== null && !(policy.capPercent > 0 && policy.capPercent <= 50)) {
     errors['capPercent'] = 'Enter a percentage above 0, up to 50.';
-  }
-  if (policy.approvalDate && policy.approvalDate > today) {
-    errors['approvalDate'] = 'The date cannot be in the future.';
-  }
-  if (policy.mode === 'On') {
-    if (policy.capPercent === null) errors['capPercent'] = needed;
-    if (!policy.approvalReference.trim()) errors['approvalReference'] = needed;
-    if (!policy.approvalDate) errors['approvalDate'] = needed;
+  } else if (policy.mode === 'On' && policy.capPercent === null) {
+    errors['capPercent'] = 'Required before fines can be made.';
   }
   if (policy.tiers.length === 0) errors['tiers'] = 'Add at least one tier.';
   policy.tiers.forEach((tier, i) => {
@@ -95,9 +81,9 @@ export function policyErrors(
   return errors;
 }
 
-/** The fine of one late day, before free days and the limit. */
+/** The fine of one late day. */
 export function fineForDay(
-  tiers: readonly LateFineTier[],
+  tiers: readonly FinePolicyTier[],
   lateMinutes: number,
   rate: FineRate,
 ): { amount: number; rule: string } {
@@ -145,59 +131,60 @@ export function fineLimit(
   return round2(Math.max(0, Math.min(cap, room)));
 }
 
-export type FineOutcome = 'Fined' | 'Free' | 'Waived';
-
-/** What happens to each day: waived days do not use up the free ones, which go to the earliest. */
-export function fineOutcomes(
-  days: readonly PayslipFineDay[],
-  freeOccurrences: number,
-): FineOutcome[] {
-  let free = freeOccurrences;
-  return days.map((d) => (d.waiver ? 'Waived' : free-- > 0 ? 'Free' : 'Fined'));
+export interface FineCharge {
+  fineId: number;
+  amount: number;
+  dropped: number;
 }
 
-/** Works out `total` and `charged` from the days. What is above the limit is dropped, not carried. */
-export function settleFines(fines: Omit<PayslipFines, 'total' | 'charged'>): PayslipFines {
-  const outcomes = fineOutcomes(fines.days, fines.freeOccurrences);
-  const total = round2(
-    fines.days.reduce((sum, d, i) => sum + (outcomes[i] === 'Fined' ? d.amount : 0), 0),
-  );
-  return { ...fines, total, charged: fines.mode === 'On' ? Math.min(total, fines.limit) : 0 };
+/**
+ * Takes the due fines in date order until the limit is used up (one limit for every type), and makes
+ * one payslip line per type. The rest of a fine stays due when its type carries over, else it is dropped.
+ */
+export function settleFines(
+  due: readonly { id: number; fineTypeId: number; date: string; remaining: number }[],
+  types: ReadonlyMap<number, Pick<FineType, 'code' | 'name' | 'carryOver'>>,
+  limit: number,
+): { lines: PayLine[]; charges: FineCharge[] } {
+  let room = limit;
+  const charges: FineCharge[] = [];
+  const perType = new Map<number, { amount: number; count: number }>();
+  for (const fine of [...due].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+    const amount = round2(Math.min(fine.remaining, Math.max(0, room)));
+    const dropped = types.get(fine.fineTypeId)!.carryOver ? 0 : round2(fine.remaining - amount);
+    if (amount + dropped <= 0) continue;
+    room = round2(room - amount);
+    charges.push({ fineId: fine.id, amount, dropped });
+    if (amount > 0) {
+      const sum = perType.get(fine.fineTypeId) ?? { amount: 0, count: 0 };
+      perType.set(fine.fineTypeId, { amount: round2(sum.amount + amount), count: sum.count + 1 });
+    }
+  }
+  const lines = [...perType].map(([typeId, sum]) => {
+    const type = types.get(typeId)!;
+    return {
+      code: `FINE-${type.code}`,
+      name: type.name,
+      amount: sum.amount,
+      basis: `${sum.count} fine(s)`,
+    };
+  });
+  return { lines, charges };
 }
 
-export function isCapped(fines: PayslipFines): boolean {
-  return fines.total > fines.limit;
+/** True for a fine that may be waived or reopened: no payroll period holds it. */
+export function isFree(fine: Pick<Fine, 'state' | 'charged' | 'dropped'>): boolean {
+  return fine.state !== 'In payroll' && fine.charged === 0 && fine.dropped === 0;
 }
 
-/** The deduction line, or null when nothing is charged. */
-export function fineLine(fines: PayslipFines): PayLine | null {
-  if (fines.charged <= 0) return null;
-  const outcomes = fineOutcomes(fines.days, fines.freeOccurrences);
-  const charged = fines.days.filter((_, i) => outcomes[i] === 'Fined');
-  const minutes = charged.reduce((sum, d) => sum + d.lateMinutes, 0);
-  return {
-    code: LATE_FINE_CODE,
-    name: 'Late fine',
-    amount: fines.charged,
-    basis: `${charged.length} late day(s), ${minutes} min${isCapped(fines) ? ', capped' : ''}`,
-  };
-}
-
-/** Puts the fine line on a payslip (replacing an earlier one) and works the totals out again. */
-export function withFines<
-  T extends { deductions: PayLine[]; grossSalary: number; totalDeductions: number },
->(payslip: T, fines: PayslipFines): T & { fines: PayslipFines; netSalary: number } {
-  const line = fineLine(fines);
-  const deductions = [
-    ...payslip.deductions.filter((l) => l.code !== LATE_FINE_CODE),
-    ...(line ? [line] : []),
-  ];
-  const totalDeductions = round2(deductions.reduce((sum, l) => sum + l.amount, 0));
-  return {
-    ...payslip,
-    deductions,
-    totalDeductions,
-    netSalary: round2(payslip.grossSalary - totalDeductions),
-    fines,
-  };
-}
+export const FINE_STATE_TONES: Record<
+  FineState,
+  'success' | 'warning' | 'danger' | 'info' | 'neutral'
+> = {
+  Pending: 'warning',
+  Approved: 'success',
+  'In payroll': 'info',
+  Deducted: 'neutral',
+  Waived: 'neutral',
+  Rejected: 'danger',
+};

@@ -220,16 +220,10 @@ public sealed class PayrollRun : AuditedEntity
     /// </summary>
     public Result Approve(PayrollActor actor, DateOnly today)
     {
-        if (Status != PayrollRunStatus.PendingApproval)
+        var allowed = EnsureCanApprove(actor);
+        if (allowed.IsFailure)
         {
-            return Result.Failure(AppError.Conflict(
-                $"Only a period pending approval can be approved (this one is {StatusText})."));
-        }
-
-        if (ProcessedByUserId == actor.UserId)
-        {
-            return Result.Failure(AppError.Conflict(
-                "You processed this payroll period, so you cannot approve it. Another approver must do it."));
+            return allowed;
         }
 
         Status = PayrollRunStatus.Approved;
@@ -237,6 +231,21 @@ public sealed class PayrollRun : AuditedEntity
         ApprovedByName = Limit(actor.Name);
         ApprovedOn = today;
         return Result.Success();
+    }
+
+    /// <summary>The checks of <see cref="Approve"/>, without changing anything.</summary>
+    public Result EnsureCanApprove(PayrollActor actor)
+    {
+        if (Status != PayrollRunStatus.PendingApproval)
+        {
+            return Result.Failure(AppError.Conflict(
+                $"Only a period pending approval can be approved (this one is {StatusText})."));
+        }
+
+        return ProcessedByUserId == actor.UserId
+            ? Result.Failure(AppError.Conflict(
+                "You processed this payroll period, so you cannot approve it. Another approver must do it."))
+            : Result.Success();
     }
 
     /// <summary>

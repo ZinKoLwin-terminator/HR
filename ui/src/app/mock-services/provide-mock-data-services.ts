@@ -56,9 +56,10 @@ import {
 } from '../core/services/data/grievance-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
-  LATE_FINE_CONTRACT_METHODS,
-  LateFineDataService,
-} from '../core/services/data/late-fine-data.services';
+  FineDataService,
+  FinePolicyDataService,
+  FineTypeDataService,
+} from '../core/services/data/fine-data.services';
 import {
   LeaveApplicationDataService,
   LeaveBalanceDataService,
@@ -172,6 +173,11 @@ import {
   SectionMockService,
 } from './organization/organization-mock.services';
 import { OrganizationLookupMockService } from './organization/organization-lookup-mock.service';
+import {
+  FineMockService,
+  FinePolicyMockService,
+  FineTypeMockService,
+} from './payroll/fine-mock.services';
 import {
   MyPayslipMockService,
   PayrollRunMockService,
@@ -289,13 +295,9 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
       ),
     },
     bind(PayrollRunDataService, PayrollRunMockService),
-    {
-      provide: LateFineDataService,
-      useFactory: lazyDataService<LateFineDataService>(
-        () => import('./payroll/late-fine-mock.service').then((m) => m.LateFineMockService),
-        LATE_FINE_CONTRACT_METHODS,
-      ),
-    },
+    bind(FineTypeDataService, FineTypeMockService),
+    bind(FinePolicyDataService, FinePolicyMockService),
+    bind(FineDataService, FineMockService),
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),

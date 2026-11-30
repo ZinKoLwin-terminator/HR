@@ -86,6 +86,23 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   viewable/printable. **History** shows gross vs net per period with a table alternative.
 - **Not included:** real tax, social-security or statutory rules, payment files, bank integration.
 
+## Fines (sample rules, not legal advice)
+
+- **Fine types**: the built-in attendance type and any others HR adds. Payroll deducts a type only once it
+  has an approval number and date. What the monthly limit leaves over is dropped or carried over, by type.
+- **Attendance policy**: tiers by minutes late (fixed, per minute, % of daily pay, pro rata), free days, and
+  the monthly limit for fines of every type together; one rule for every company or per company.
+  Off / Preview (only shows) / On.
+- **Staff fines**: generate attendance fines for a month (shown first; running it again never doubles them),
+  add others, approve one, the selected or all pending, reject, waive, reopen; totals by staff. One person may
+  enter and approve a fine, but nobody decides their own. A day with an undecided adjustment is not approved.
+- **Payroll** deducts approved fines that are due up to the end of the period, one line per type
+  (`FINE-<code>`), never above the limit or half of gross in total. Returning the period to draft gives them
+  back. A period is not approved while a charged attendance fine is disputed or no longer matches attendance.
+- **Attendance behind it**: an overnight check-in after midnight belongs to the night it started; an
+  adjustment to Present, a day off and approved leave leave no late minutes; after morning leave, late counts
+  from the second half of the shift.
+
 ## Recruitment
 
 - **Job openings**: created as Draft; actions Publish, Put on hold, Resume, Close, Reopen. Closed and

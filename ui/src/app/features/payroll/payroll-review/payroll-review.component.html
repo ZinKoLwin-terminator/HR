@@ -133,12 +133,12 @@
         >
       </p>
     }
+    <app-fine-issues [run]="r" />
     @if (r.warnings.length) {
       <details class="banner banner--warn">
         <summary>
           <mat-icon aria-hidden="true">warning</mat-icon>
-          {{ r.warnings.length }} employee{{ r.warnings.length === 1 ? ' was' : 's were' }} skipped
-          when processing
+          {{ r.warnings.length }} note{{ r.warnings.length === 1 ? '' : 's' }} from processing
         </summary>
         <ul>
           @for (w of r.warnings; track w) {
@@ -348,14 +348,6 @@
             </ul>
           </section>
         </div>
-
-        <app-late-fines-card
-          [run]="r"
-          [payslips]="payslipList()"
-          [canWaive]="canApprove()"
-          [currency]="currency()"
-          (changed)="finesChanged()"
-        />
 
         <!-- Payslips -->
         <section class="card" aria-labelledby="payslips-heading">

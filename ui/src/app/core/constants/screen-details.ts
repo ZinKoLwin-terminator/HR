@@ -813,18 +813,38 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Memory ထဲတွင်သာသိမ်းသည် — အခြားစာမျက်နှာများက ဤတန်ဖိုးများကို မဖတ်သေးပါ။',
     ),
   ],
-  '/settings/late-fines': [
+  '/fines/types': [
     b(
-      'Off works nothing out, Preview shows the fines in the payroll review without deducting, On deducts them as a "Late fine" line. A company can have its own rule.',
-      'Off ဆိုလျှင် မတွက်၊ Preview ဆိုလျှင် Payroll Review မှာသာပြပြီး မနုတ်၊ On ဆိုလျှင် "Late fine" အဖြစ် နုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
+      'The attendance type is built in; add others (for example Uniform). Code and name appear on the payslip.',
+      'Attendance type သည် ပါပြီးသား၊ အခြားအမျိုးအစား (ဥပမာ Uniform) ထည့်နိုင်သည်။ Code နှင့် အမည်သည် Payslip တွင် ပေါ်သည်။',
     ),
     b(
-      'On needs a monthly limit (at most 50% of basic) and the labour department approval. All deductions together never pass 50% of gross because of fines; the rest is dropped, not carried over.',
-      'On လုပ်ရန် တစ်လအများဆုံး (Basic ၏ 50% အထိ) နှင့် ဌာန၏ ခွင့်ပြုချက် လိုသည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်၊ ကျော်သောအပိုင်းကို နောက်လမသယ်ပါ။',
+      'Without an approval number and date a type is never deducted. Above the monthly limit, the rest is dropped or carried over, by type.',
+      'ခွင့်ပြုချက်နံပါတ်နှင့် ရက်စွဲမရှိလျှင် မနုတ်ပါ။ တစ်လအများဆုံးကျော်သောအပိုင်းကို အမျိုးအစားအလိုက် ဖြတ်ချ သို့ နောက်လသယ်သည်။',
+    ),
+  ],
+  '/fines/attendance-policy': [
+    b(
+      'Off makes no fines, Preview only shows them, On makes pending fines. A company can have its own rule.',
+      'Off ဆိုလျှင် မထုတ်၊ Preview ဆိုလျှင် ပြရုံသာ၊ On ဆိုလျှင် Pending fine ထုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
     ),
     b(
-      'Not fined: days before the effective date, approved leave, days off and days approved as Present. HR can waive a day with a reason while the period is pending approval.',
-      'Fine မကျသောရက်များ — Effective date မတိုင်မီ၊ ခွင့်ရက်၊ နားရက်၊ Present ဟု ခွင့်ပြုပြီးရက်။ Pending Approval အဆင့်တွင် HR က အကြောင်းပြချက်ဖြင့် Waive လုပ်နိုင်သည်။',
+      'The monthly limit (at most 50% of basic) counts for fines of every type together. All deductions together never pass 50% of gross because of fines.',
+      'တစ်လအများဆုံး (Basic ၏ 50% အထိ) သည် Fine အားလုံးပေါင်းအတွက်ဖြစ်သည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်ပါ။',
+    ),
+  ],
+  '/fines/staff': [
+    b(
+      'Generate attendance fines for a month (shown first, saved when confirmed). Running it again updates pending fines and never doubles them.',
+      'လတစ်လအတွက် Attendance fine ထုတ်သည် (အရင်ပြ၊ အတည်ပြုမှ သိမ်း)။ ထပ်ထုတ်လျှင် Pending ကို update လုပ်ပြီး မပွားပါ။',
+    ),
+    b(
+      'Approve one, the selected ones or all pending. Not fined: approved leave, days off, days approved as Present. Nobody decides their own fines.',
+      'တစ်ခုချင်း၊ ရွေးထားသည်များ သို့ Pending အားလုံးကို Approve လုပ်နိုင်သည်။ ခွင့်ရက်၊ နားရက်၊ Present ဟုခွင့်ပြုပြီးရက် မပါ။ ကိုယ့် Fine ကို ကိုယ်တိုင် မဆုံးဖြတ်နိုင်ပါ။',
+    ),
+    b(
+      'A fine in a payroll period cannot be waived: return the period to draft first.',
+      'Payroll period ထဲရောက်ပြီး Fine ကို Waive မရပါ၊ Period ကို Draft ပြန်ချပါ။',
     ),
   ],
   '/settings/users': [

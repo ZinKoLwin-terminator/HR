@@ -616,6 +616,30 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Fine Types',
+        route: '/fines/types',
+        text: {
+          en: 'Kinds of fines (attendance and others). A type is deducted only once it has an approval number.',
+          my: 'Fine အမျိုးအစားများ (Attendance နှင့် အခြား)။ ခွင့်ပြုချက်နံပါတ်ရှိမှ နုတ်သည်။',
+        },
+      },
+      {
+        label: 'Attendance Policy',
+        route: '/fines/attendance-policy',
+        text: {
+          en: 'How much each late day costs, free days and the monthly limit for all fines.',
+          my: 'နောက်ကျမိနစ်အလိုက် Fine ပမာဏ၊ ခွင့်လွှတ်ရက်နှင့် Fine အားလုံးအတွက် တစ်လအများဆုံး။',
+        },
+      },
+      {
+        label: 'Staff Fines',
+        route: '/fines/staff',
+        text: {
+          en: 'Generate attendance fines, add others, approve one or many, waive. Payroll deducts approved fines.',
+          my: 'Attendance fine ထုတ်ရန်၊ အခြား fine ထည့်ရန်၊ တစ်ခုချင်း/အားလုံး Approve၊ Waive လုပ်ရန်။ Payroll က Approved ကိုသာ နုတ်သည်။',
+        },
+      },
+      {
         label: 'Payslips',
         route: '/payroll/payslips',
         text: {
@@ -772,14 +796,6 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         text: {
           en: 'Organization name, time zone, date format, currency, fiscal year, notifications.',
           my: 'ကုမ္ပဏီအမည်၊ Time Zone၊ ရက်စွဲပုံစံ၊ ငွေကြေး၊ ဘဏ္ဍာနှစ်၊ Notification။',
-        },
-      },
-      {
-        label: 'Late Fines',
-        route: '/settings/late-fines',
-        text: {
-          en: 'How much each late day costs, the monthly limit, and whether payroll deducts it (demo only).',
-          my: 'နောက်ကျမိနစ်အလိုက် Fine ပမာဏ၊ တစ်လအများဆုံး၊ Payroll မှာ နုတ်/မနုတ် (Demo သာ)။',
         },
       },
       {

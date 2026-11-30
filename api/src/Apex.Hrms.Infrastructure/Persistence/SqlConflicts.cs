@@ -26,6 +26,7 @@ internal static partial class SqlConflicts
         [51002] = "Payslips of an approved or paid payroll run are locked.",
         [51003] = "Payslip lines of an approved or paid payroll run are locked.",
         [51004] = "Warnings of an approved or paid payroll run are locked.",
+        [51005] = "Fines of an approved or paid payroll run are locked.",
         // grv.TR_Case_ClosedIsFinal and grv.TR_Case_SubmittedIsFixed: a closed or archived grievance case, and what submission
         // fixes, cannot change. As for every SQL error, the trigger text is never copied into the answer.
         [51101] = "This grievance case can no longer be changed this way. Reload it and try again.",
@@ -96,6 +97,11 @@ internal static partial class SqlConflicts
             "This employee already has a salary starting on that date.",
             "effectiveFrom",
             "Another assignment starts on this date."),
+        ["UQ_FinePolicy_CompanyId"] = AppError.Validation(
+            "An attendance fine rule already exists for this scope.",
+            "companyId",
+            "A rule already exists."),
+        ["UQ_Fine_EmployeeId_Date_Attendance"] = AppError.Conflict("Attendance fines were just generated. Reload and try again."),
         ["CK_PayrollRun_ApproverNotProcessor"] = AppError.Conflict(
             "You processed this payroll period, so you cannot approve it. Another approver must do it."),
         ["UQ_EvaluationPeriod_CompanyId_Name"] = AppError.Validation(

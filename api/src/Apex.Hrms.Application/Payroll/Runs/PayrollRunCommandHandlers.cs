@@ -1,5 +1,6 @@
 using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Payroll;
@@ -85,6 +86,7 @@ internal sealed class ProcessPayrollRunHandler(
 /// <summary>Pending Approval to Approved, by a user other than the one who processed the run.</summary>
 internal sealed class ApprovePayrollRunHandler(
     EntityLoader<PayrollRun> loader,
+    FineIssueFinder fineIssues,
     ICurrentUser user,
     IClock clock,
     IActivityRecorder activity,
@@ -106,6 +108,19 @@ internal sealed class ApprovePayrollRunHandler(
         }
 
         var run = loaded.Value;
+        var allowed = run.EnsureCanApprove(actor.Value);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<PayrollRunDto>(allowed.Error);
+        }
+
+        // Nobody is charged a late fine that is being disputed, or that the attendance no longer supports.
+        var issues = await fineIssues.OfAsync(run, cancellationToken);
+        if (issues.Count > 0)
+        {
+            return Result.Failure<PayrollRunDto>(FineIssueFinder.Refusal(issues));
+        }
+
         var approved = run.Approve(actor.Value, clock.Today);
         if (approved.IsFailure)
         {

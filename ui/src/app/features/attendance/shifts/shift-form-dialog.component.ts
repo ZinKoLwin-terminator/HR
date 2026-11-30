@@ -19,7 +19,6 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { map, startWith } from 'rxjs';
 import { Shift } from '../../../core/models/attendance.models';
 import { isAppError } from '../../../core/models/common.models';
-import { SERVER_SESSION } from '../../../core/services/auth.service';
 import { ShiftDataService } from '../../../core/services/data/attendance-data.services';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
@@ -190,25 +189,23 @@ const atLeastOneDay: ValidatorFn = (control: AbstractControl): ValidationErrors 
               </mat-form-field>
             </div>
           </div>
-          @if (canSetSecondHalf) {
-            <div class="field">
-              <label class="label" for="shift-second-half">Second half starts</label>
-              <mat-form-field subscriptSizing="dynamic">
-                <input
-                  matInput
-                  id="shift-second-half"
-                  type="time"
-                  formControlName="secondHalfStart"
-                />
-                <mat-hint>After morning leave. Empty: the middle of the shift</mat-hint>
-                <mat-error
-                  ><app-field-error
-                    [control]="form.controls.secondHalfStart"
-                    label="Second half starts"
-                /></mat-error>
-              </mat-form-field>
-            </div>
-          }
+          <div class="field">
+            <label class="label" for="shift-second-half">Second half starts</label>
+            <mat-form-field subscriptSizing="dynamic">
+              <input
+                matInput
+                id="shift-second-half"
+                type="time"
+                formControlName="secondHalfStart"
+              />
+              <mat-hint>After morning leave. Empty: the middle of the shift</mat-hint>
+              <mat-error
+                ><app-field-error
+                  [control]="form.controls.secondHalfStart"
+                  label="Second half starts"
+              /></mat-error>
+            </mat-form-field>
+          </div>
           <app-shift-day-bar
             [start]="values().startTime"
             [end]="values().endTime"
@@ -665,8 +662,6 @@ export class ShiftFormDialogComponent {
   private readonly shifts = inject(ShiftDataService);
 
   protected readonly isEdit = this.data.shift !== null;
-  /** The API has no such field yet. */
-  protected readonly canSetSecondHalf = !inject(SERVER_SESSION);
   protected readonly presets = PRESETS;
   protected readonly dayOptions = DAY_LETTERS;
   protected readonly colors = SHIFT_COLORS;
@@ -803,7 +798,7 @@ export class ShiftFormDialogComponent {
       name: v.name.trim(),
       startTime: v.startTime,
       endTime: v.endTime,
-      ...(this.canSetSecondHalf ? { secondHalfStart: v.secondHalfStart || null } : {}),
+      secondHalfStart: v.secondHalfStart || null,
       breakMinutes: Number(v.breakMinutes),
       graceMinutes: Number(v.graceMinutes),
       workDays: [...v.workDays].sort((a, b) => a - b),

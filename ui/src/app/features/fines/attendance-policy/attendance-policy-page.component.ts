@@ -18,16 +18,16 @@ import { Observable, filter, forkJoin, map, of, startWith } from 'rxjs';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
 import { isAppError } from '../../../core/models/common.models';
 import {
-  LATE_FINE_METHODS,
-  LATE_FINE_MODES,
-  LateFineMethod,
-  LateFineMode,
-  LateFinePolicy,
-  LateFineTier,
-} from '../../../core/models/late-fine.models';
+  FINE_METHODS,
+  FINE_POLICY_MODES,
+  FineMethod,
+  FinePolicyMode,
+  FinePolicy,
+  FinePolicyTier,
+} from '../../../core/models/fine.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
-import { LateFineDataService } from '../../../core/services/data/late-fine-data.services';
+import { FinePolicyDataService } from '../../../core/services/data/fine-data.services';
 import { CompanyDataService } from '../../../core/services/data/organization-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import {
@@ -39,27 +39,26 @@ import {
   fineForDay,
   policyErrors,
   tierRange,
-} from '../../../core/utilities/late-fine';
+} from '../../../core/utilities/fines';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
 type TierForm = FormGroup<{
   fromMinutes: FormControl<number | null>;
-  method: FormControl<LateFineMethod>;
+  method: FormControl<FineMethod>;
   value: FormControl<number | null>;
 }>;
 
-const MODE_HINTS: Record<LateFineMode, string> = {
-  Off: 'Nothing is worked out.',
-  Preview: 'Shown in the payroll review. Nothing is deducted.',
-  On: 'Deducted from pay when payroll is processed.',
+const MODE_HINTS: Record<FinePolicyMode, string> = {
+  Off: 'No attendance fines.',
+  Preview: 'Generating shows the fines without keeping them.',
+  On: 'Generating makes pending fines for approval.',
 };
 
-/** Late-fine rules: one for every company, and one for each company that differs. */
+/** Attendance fine rules: one for every company, and one for each company that differs. */
 @Component({
-  selector: 'app-late-fines-page',
+  selector: 'app-attendance-policy-page',
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
@@ -73,12 +72,12 @@ const MODE_HINTS: Record<LateFineMode, string> = {
   ],
   template: `
     <app-page-header
-      title="Late fines"
-      description="How much each late day costs and whether payroll deducts it. Sample rules: get legal advice before deducting from wages."
+      title="Attendance policy"
+      description="How much each late day costs. Fines are made in Staff fines and deducted only after approval. Sample rules, not legal advice."
     />
 
     @if (data.error()) {
-      <app-empty-state icon="error" title="Late fines could not be loaded" [message]="loadError()">
+      <app-empty-state icon="error" title="The policy could not be loaded" [message]="loadError()">
         <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
       </app-empty-state>
     } @else if (data.hasValue()) {
@@ -101,7 +100,7 @@ const MODE_HINTS: Record<LateFineMode, string> = {
             <mat-hint>{{ form.dirty ? 'Save or reset to change this' : scopeHint() }}</mat-hint>
           </mat-form-field>
           <mat-form-field>
-            <mat-label>Payroll</mat-label>
+            <mat-label>Mode</mat-label>
             <mat-select formControlName="mode">
               @for (m of modes; track m) {
                 <mat-option [value]="m">{{ m }}</mat-option>
@@ -130,19 +129,8 @@ const MODE_HINTS: Record<LateFineMode, string> = {
               step="0.5"
               formControlName="capPercent"
             />
-            <mat-hint>At most 50. The rest is dropped</mat-hint>
+            <mat-hint>For fines of every type together, at most 50</mat-hint>
             <mat-error>{{ error(form.controls.capPercent) }}</mat-error>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Approval number</mat-label>
-            <input matInput formControlName="approvalReference" maxlength="60" />
-            <mat-hint>Labour department permission</mat-hint>
-            <mat-error>{{ error(form.controls.approvalReference) }}</mat-error>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Approval date</mat-label>
-            <input matInput type="date" formControlName="approvalDate" />
-            <mat-error>{{ error(form.controls.approvalDate) }}</mat-error>
           </mat-form-field>
         </div>
 
@@ -244,7 +232,7 @@ const MODE_HINTS: Record<LateFineMode, string> = {
         </div>
       </form>
     } @else {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading late fines" />
+      <mat-progress-bar mode="indeterminate" aria-label="Loading the policy" />
     }
   `,
   styles: `
@@ -314,8 +302,8 @@ const MODE_HINTS: Record<LateFineMode, string> = {
     }
   `,
 })
-export class LateFinesPageComponent implements HasUnsavedChanges {
-  private readonly api = inject(LateFineDataService);
+export class AttendancePolicyPageComponent implements HasUnsavedChanges {
+  private readonly api = inject(FinePolicyDataService);
   private readonly companiesApi = inject(CompanyDataService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(UiNotificationService);
@@ -323,16 +311,15 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
   private readonly fb = inject(FormBuilder);
   protected readonly currency = inject(AppSettingsService).currencyCode;
 
-  protected readonly modes = LATE_FINE_MODES;
-  protected readonly methods = LATE_FINE_METHODS;
+  protected readonly modes = FINE_POLICY_MODES;
+  protected readonly methods = FINE_METHODS;
   protected readonly methodLabels = FINE_METHOD_LABELS;
-  protected readonly canEdit = computed(() => this.permissions.can('late-fines:Edit'));
+  protected readonly canEdit = computed(() => this.permissions.can('fines:Edit'));
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
 
   protected readonly data = rxResource({
-    stream: () =>
-      forkJoin({ policies: this.api.getPolicies(), companies: this.companiesApi.getAll() }),
+    stream: () => forkJoin({ policies: this.api.getAll(), companies: this.companiesApi.getAll() }),
   });
   protected readonly companies = computed(() => safeValue(this.data)?.companies ?? []);
   private readonly policies = computed(() => safeValue(this.data)?.policies ?? []);
@@ -357,12 +344,10 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
   );
 
   protected readonly form = this.fb.group({
-    mode: this.fb.nonNullable.control<LateFineMode>('Off'),
+    mode: this.fb.nonNullable.control<FinePolicyMode>('Off'),
     effectiveFrom: this.fb.nonNullable.control(''),
     freeOccurrences: this.fb.control<number | null>(0),
     capPercent: this.fb.control<number | null>(null),
-    approvalReference: this.fb.nonNullable.control(''),
-    approvalDate: this.fb.control<string | null>(null),
     tiers: this.fb.array<TierForm>([]),
   });
   protected readonly sample = this.fb.group({
@@ -428,8 +413,6 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
       effectiveFrom: source.effectiveFrom,
       freeOccurrences: source.freeOccurrences,
       capPercent: source.capPercent,
-      approvalReference: this.own() ? source.approvalReference : '',
-      approvalDate: this.own() ? source.approvalDate : null,
       tiers: source.tiers.map((t) => ({ ...t })),
     });
     if (this.canEdit()) this.form.enable();
@@ -460,7 +443,7 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
     if (this.saving() || !this.canEdit()) return;
     const policy = this.read();
     this.clearErrors();
-    const errors = policyErrors(policy, todayIso());
+    const errors = policyErrors(policy);
     if (Object.keys(errors).length > 0) {
       this.showErrors(errors, 'Please fix the highlighted fields.');
       return;
@@ -470,23 +453,23 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
       .subscribe(() => this.send(policy));
   }
 
-  private confirmTurningOn(policy: Omit<LateFinePolicy, 'id'>): Observable<boolean> {
+  private confirmTurningOn(policy: Omit<FinePolicy, 'id'>): Observable<boolean> {
     if (policy.mode !== 'On' || this.own()?.mode === 'On') return of(true);
     return this.confirm.confirm({
-      title: 'Turn late fines on?',
-      message: `Fines from ${policy.effectiveFrom} will be deducted from pay the next time payroll is processed.`,
+      title: 'Turn attendance fines on?',
+      message: `Late days from ${policy.effectiveFrom} can be fined. Each fine still needs approval before payroll deducts it.`,
       confirmText: 'Turn on',
     });
   }
 
-  private send(policy: Omit<LateFinePolicy, 'id'>): void {
+  private send(policy: Omit<FinePolicy, 'id'>): void {
     const own = this.own();
     this.saving.set(true);
-    (own ? this.api.updatePolicy(own.id, policy) : this.api.createPolicy(policy)).subscribe({
+    (own ? this.api.update(own.id, policy) : this.api.create(policy)).subscribe({
       next: () => {
         this.saving.set(false);
         this.form.markAsPristine();
-        this.toast.success('Late-fine rule saved (simulation).');
+        this.toast.success('Attendance policy saved.');
         this.data.reload();
       },
       error: (error: unknown) => {
@@ -511,7 +494,7 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
       })
       .pipe(filter(Boolean))
       .subscribe(() =>
-        this.api.deletePolicy(own.id).subscribe({
+        this.api.delete(own.id).subscribe({
           next: () => {
             this.form.markAsPristine();
             this.toast.success('Rule removed.');
@@ -523,7 +506,7 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
   }
 
   /** The form as a policy. Blank numbers become NaN, which the rules reject. */
-  private read(): Omit<LateFinePolicy, 'id'> {
+  private read(): Omit<FinePolicy, 'id'> {
     const v = this.values();
     const number = (value: number | null) => value ?? NaN;
     return {
@@ -532,8 +515,6 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
       effectiveFrom: v.effectiveFrom,
       freeOccurrences: number(v.freeOccurrences),
       capPercent: v.capPercent,
-      approvalReference: v.approvalReference,
-      approvalDate: v.approvalDate || null,
       tiers: v.tiers.map((t) => ({
         fromMinutes: number(t.fromMinutes),
         method: t.method,
@@ -542,7 +523,7 @@ export class LateFinesPageComponent implements HasUnsavedChanges {
     };
   }
 
-  private tierForm(tier: LateFineTier): TierForm {
+  private tierForm(tier: FinePolicyTier): TierForm {
     return this.fb.group({
       fromMinutes: this.fb.control<number | null>(tier.fromMinutes),
       method: this.fb.nonNullable.control(tier.method),

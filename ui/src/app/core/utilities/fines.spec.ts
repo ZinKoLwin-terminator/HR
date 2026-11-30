@@ -1,13 +1,6 @@
-import { LateFinePolicy, PayslipFineDay, PayslipFines } from '../models/late-fine.models';
+import { FinePolicy } from '../models/fine.models';
 import { deriveAttendance, expectedStartMinutes, lateMinutesFor } from './attendance-calc';
-import {
-  fineForDay,
-  fineLimit,
-  policyErrors,
-  policyFor,
-  settleFines,
-  withFines,
-} from './late-fine';
+import { fineForDay, fineLimit, policyErrors, policyFor, settleFines } from './fines';
 
 const NIGHT = {
   startTime: '22:00',
@@ -60,14 +53,12 @@ describe('late minutes', () => {
   });
 });
 
-const POLICY: Omit<LateFinePolicy, 'id'> = {
+const POLICY: Omit<FinePolicy, 'id'> = {
   companyId: null,
   mode: 'On',
   effectiveFrom: '2026-11-01',
   freeOccurrences: 0,
   capPercent: 10,
-  approvalReference: 'LD-1',
-  approvalDate: '2026-10-01',
   tiers: [
     { fromMinutes: 1, method: 'Fixed', value: 1000 },
     { fromMinutes: 16, method: 'PerMinute', value: 100 },
@@ -77,29 +68,18 @@ const POLICY: Omit<LateFinePolicy, 'id'> = {
 };
 
 describe('policyErrors', () => {
-  const errors = (changes: Partial<LateFinePolicy>) =>
-    policyErrors({ ...POLICY, ...changes }, '2026-11-30');
+  const errors = (changes: Partial<FinePolicy>) => policyErrors({ ...POLICY, ...changes });
 
-  it('accepts a complete policy', () => expect(errors({})).toEqual({}));
-
-  it('needs a limit and the approval only to deduct', () => {
-    const missing = { capPercent: null, approvalReference: ' ', approvalDate: null };
-    expect(Object.keys(errors(missing)).sort()).toEqual([
-      'approvalDate',
-      'approvalReference',
-      'capPercent',
-    ]);
-    expect(errors({ ...missing, mode: 'Preview' })).toEqual({});
+  it('accepts a complete rule and needs a limit only to make fines', () => {
+    expect(errors({})).toEqual({});
+    expect(errors({ capPercent: null })).toHaveProperty('capPercent');
+    expect(errors({ capPercent: null, mode: 'Preview' })).toEqual({});
   });
 
-  it('refuses a limit above 50%, a future approval and NaN numbers', () => {
+  it('refuses a limit above 50%, NaN numbers and tiers out of order', () => {
     expect(errors({ capPercent: 51 })).toHaveProperty('capPercent');
     expect(errors({ capPercent: NaN })).toHaveProperty('capPercent');
-    expect(errors({ approvalDate: '2026-12-01' })).toHaveProperty('approvalDate');
     expect(errors({ freeOccurrences: NaN })).toHaveProperty('freeOccurrences');
-  });
-
-  it('wants tiers that start at 1 and go up', () => {
     expect(errors({ tiers: [] })).toHaveProperty('tiers');
     const tier = (fromMinutes: number, value = 1) => ({
       fromMinutes,
@@ -113,14 +93,11 @@ describe('policyErrors', () => {
 });
 
 describe('fines', () => {
-  const rate = { basicSalary: 440000, workingDays: 22 }; // 20,000 a day, 41.67 a minute
+  const rate = { basicSalary: 440000, workingDays: 22 }; // 20,000 a day
   const at = (minutes: number) => fineForDay(POLICY.tiers, minutes, rate).amount;
 
   it('uses the tier the minutes fall in', () => {
-    expect([1, 15].map(at)).toEqual([1000, 1000]);
-    expect([16, 30].map(at)).toEqual([1600, 3000]);
-    expect(at(60)).toBe(2500); // 60 of 480 minutes of 20,000
-    expect(at(61)).toBe(10000);
+    expect([1, 15, 16, 30, 60, 61].map(at)).toEqual([1000, 1000, 1600, 3000, 2500, 10000]);
     expect(fineForDay(POLICY.tiers, 61, { ...rate, workingDays: 0 }).amount).toBe(0);
   });
 
@@ -138,53 +115,28 @@ describe('fines', () => {
     expect(fineLimit({ basic: 100, gross: 100, totalDeductions: 120 }, 10)).toBe(0);
   });
 
-  const day = (date: string, amount: number, waived = false): PayslipFineDay => ({
-    date,
-    lateMinutes: 20,
-    amount,
-    rule: '',
-    waiver: waived ? { reason: 'Flood', by: 'HR', on: date } : null,
-  });
-  const settle = (changes: Partial<PayslipFines>) =>
-    settleFines({
-      mode: 'On',
-      from: '2026-11-01',
-      to: '2026-11-30',
-      freeOccurrences: 0,
-      limit: 10000,
-      notes: [],
-      days: [day('2026-11-02', 1000), day('2026-11-03', 2000), day('2026-11-04', 3000)],
-      ...changes,
-    });
-
-  it('gives free days to the earliest late days that are not waived', () => {
-    expect(settle({}).charged).toBe(6000);
-    expect(settle({ freeOccurrences: 1 }).charged).toBe(5000);
-    const days = [day('2026-11-02', 1000, true), day('2026-11-03', 2000), day('2026-11-04', 3000)];
-    expect(settle({ freeOccurrences: 1, days }).charged).toBe(3000);
-  });
-
-  it('caps, and charges nothing in preview', () => {
-    expect(settle({ limit: 4000 })).toMatchObject({ total: 6000, charged: 4000 });
-    expect(settle({ mode: 'Preview' })).toMatchObject({ total: 6000, charged: 0 });
-  });
-
-  it('replaces its own payslip line and keeps the totals right', () => {
-    const slip = {
-      grossSalary: 100000,
-      totalDeductions: 5000,
-      netSalary: 95000,
-      deductions: [{ code: 'TAX', name: 'Tax', amount: 5000, basis: '' }],
-    };
-    const fined = withFines(slip, settle({ limit: 4000 }));
-    expect(fined).toMatchObject({ totalDeductions: 9000, netSalary: 91000 });
-    expect(fined.deductions[1]).toMatchObject({
-      code: 'LATE-FINE',
-      amount: 4000,
-      basis: '3 late day(s), 60 min, capped',
-    });
-    const cleared = withFines(fined, settle({ freeOccurrences: 3 }));
-    expect(cleared).toMatchObject({ totalDeductions: 5000, netSalary: 95000 });
-    expect(cleared.deductions).toHaveLength(1);
+  it('settles in date order with one limit, dropping or carrying the rest by type', () => {
+    const types = new Map([
+      [1, { code: 'LATE', name: 'Late fine', carryOver: false }],
+      [2, { code: 'DAMAGE', name: 'Damage', carryOver: true }],
+    ]);
+    const due = [
+      { id: 3, fineTypeId: 2, date: '2026-11-05', remaining: 500 },
+      { id: 1, fineTypeId: 1, date: '2026-11-02', remaining: 100 },
+      { id: 2, fineTypeId: 1, date: '2026-11-04', remaining: 100 },
+      { id: 4, fineTypeId: 1, date: '2026-11-06', remaining: 70 },
+      { id: 5, fineTypeId: 2, date: '2026-11-07', remaining: 10 },
+    ];
+    const { lines, charges } = settleFines(due, types, 300);
+    expect(lines).toEqual([
+      { code: 'FINE-LATE', name: 'Late fine', amount: 200, basis: '2 fine(s)' },
+      { code: 'FINE-DAMAGE', name: 'Damage', amount: 100, basis: '1 fine(s)' },
+    ]);
+    expect(charges).toEqual([
+      { fineId: 1, amount: 100, dropped: 0 },
+      { fineId: 2, amount: 100, dropped: 0 },
+      { fineId: 3, amount: 100, dropped: 0 }, // 400 carried over
+      { fineId: 4, amount: 0, dropped: 70 },
+    ]);
   });
 });

@@ -78,6 +78,9 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employees:EditSensitive", policies["DELETE /api/employee-documents/{id:int}"]);
     }
 
+    private static bool IsFineRoute(RouteEndpoint endpoint) =>
+        endpoint.RoutePattern.RawText!.StartsWith("/api/fine", StringComparison.Ordinal);
+
     private static bool IsKpiRoute(RouteEndpoint endpoint) =>
         endpoint.RoutePattern.RawText!.StartsWith("/api/kpi", StringComparison.Ordinal);
 
@@ -398,7 +401,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     public void Six_organization_resources_map_eight_endpoints_each()
     {
         var endpoints = ApiEndpoints()
-            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint))
+            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint) && !IsFineRoute(endpoint))
             .ToList();
 
         Assert.Equal(48, endpoints.Count);
@@ -533,6 +536,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
                 "employees:Create", "employees:Delete", "employees:Edit", "employees:EditBank", "employees:EditBlacklist", "employees:EditSensitive",
                 "employees:View", "employees:ViewBank", "employees:ViewBlacklist", "employees:ViewSensitive",
                 "excel:Export", "excel:Import", "excel:View",
+                "fines:Approve", "fines:Create", "fines:Edit", "fines:View",
                 "grievance-case-team", "grievance-case-work", "grievance-employee-picker", "grievance-insight",
                 "grievance-investigation:View",
                 "grievance-management:Create", "grievance-management:Delete", "grievance-management:Edit", "grievance-management:View",
@@ -555,7 +559,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     public void The_policy_of_each_endpoint_matches_its_http_method()
     {
         foreach (var endpoint in ApiEndpoints()
-            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint)))
+            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint) && !IsFineRoute(endpoint)))
         {
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single();
             var isCommand = method == HttpMethods.Post && endpoint.RoutePattern.RawText!.Contains("/{id:int}/", StringComparison.Ordinal);
@@ -651,6 +655,28 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("payroll:Edit", policies["POST /api/salary-components/{id:int}/activate"]);
         Assert.Equal("payroll:Edit", policies["POST /api/salary-structures/{id:int}/deactivate"]);
         Assert.Equal("payroll:Edit", policies["DELETE /api/salary-structures/{id:int}"]);
+    }
+
+    [Fact]
+    public void Fines_are_read_changed_and_decided_with_their_own_permissions()
+    {
+        var policies = ApiEndpoints()
+            .Where(IsFineRoute)
+            .ToDictionary(
+                endpoint => $"{endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single()} {endpoint.RoutePattern.RawText}",
+                endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
+
+        Assert.All(policies, entry => Assert.Equal(
+            entry.Key switch
+            {
+                _ when entry.Key.StartsWith("GET ", StringComparison.Ordinal) => "fines:View",
+                "POST /api/fines/" or "POST /api/fines/generate" or "POST /api/fine-types/" or "POST /api/fine-policies/" => "fines:Create",
+                "POST /api/fines/approve" or "POST /api/fines/{id:int}/reject" or "POST /api/fines/{id:int}/waive" or "POST /api/fines/{id:int}/reopen" => "fines:Approve",
+                _ => "fines:Edit",
+            },
+            entry.Value));
+        Assert.DoesNotContain("GET /api/fines/", policies.Keys); // personal data: only in pages
+        Assert.Equal(25, policies.Count);
     }
 
     [Fact]

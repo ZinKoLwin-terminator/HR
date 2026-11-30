@@ -48,6 +48,7 @@ app.MapKpiEndpoints();
 app.MapGrievanceEndpoints();
 app.MapAttendanceEndpoints();
 app.MapPayrollEndpoints();
+app.MapFineEndpoints();
 app.MapEmployeeDocumentEndpoints();
 app.MapBlacklistEndpoints();
 app.MapSelfServiceEndpoints();

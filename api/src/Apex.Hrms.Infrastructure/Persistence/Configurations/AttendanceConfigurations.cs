@@ -23,6 +23,7 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
         builder.Property(shift => shift.Name).HasMaxLength(60);
         builder.Property(shift => shift.StartTime).HasColumnType("time(0)");
         builder.Property(shift => shift.EndTime).HasColumnType("time(0)");
+        builder.Property(shift => shift.SecondHalfStart).HasColumnType("time(0)");
         builder.Property(shift => shift.BreakMinutes).HasColumnType("smallint");
         builder.Property(shift => shift.GraceMinutes).HasColumnType("smallint");
         builder.Property(shift => shift.Color).HasMaxLength(7).IsUnicode(false);

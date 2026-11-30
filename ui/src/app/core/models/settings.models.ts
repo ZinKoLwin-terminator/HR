@@ -39,6 +39,8 @@ export const PERMISSION_MODULES: readonly PermissionModule[] = [
   { key: 'attendance', label: 'Attendance', actions: ['View', 'Create', 'Edit', 'Approve'] },
   { key: 'leave', label: 'Leave', actions: ['View', 'Create', 'Edit', 'Delete', 'Approve'] },
   { key: 'payroll', label: 'Payroll', actions: ['View', 'Create', 'Edit', 'Approve'] },
+  // Fine types, attendance rules and everybody's fines. Approve decides and waives them.
+  { key: 'fines', label: 'Fines', actions: ['View', 'Create', 'Edit', 'Approve'] },
   { key: 'recruitment', label: 'Recruitment', actions: ['View', 'Create', 'Edit', 'Delete'] },
   { key: 'settings', label: 'Settings', actions: ['View', 'Create', 'Edit', 'Delete'] },
   // KPI master data and assignments (HR). The API module keys are `kpi-setup` and `kpi`.

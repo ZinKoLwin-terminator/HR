@@ -1,7 +1,9 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
+using Apex.Hrms.Application.Attendance;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Application.Leave.Applications;
@@ -76,11 +78,39 @@ internal sealed class SubmitLeaveAction(LeaveApplicationRules rules, IClock cloc
     }
 }
 
-/// <summary>Submitted to Approved. Nobody approves their own request; the built-in administrator may.</summary>
-internal sealed class ApproveLeaveAction(ICurrentUser user, IClock clock) : ILeaveCommandAction<ApproveLeaveCommand>
+/// <summary>
+/// Submitted to Approved. Nobody approves their own request; the built-in administrator may. Half-day leave approved after the
+/// employee punched works the late minutes of that day out again.
+/// </summary>
+internal sealed class ApproveLeaveAction(
+    ICurrentUser user,
+    IClock clock,
+    AttendanceLookup attendance,
+    IRepository<Employee> employees) : ILeaveCommandAction<ApproveLeaveCommand>
 {
-    public Task<Result> ExecuteAsync(LeaveApplication application, ApproveLeaveCommand command, CancellationToken cancellationToken) =>
-        Task.FromResult(LeaveActions.Decide(application, LeaveDecision.Approve, command.Remarks, user, clock));
+    public async Task<Result> ExecuteAsync(LeaveApplication application, ApproveLeaveCommand command, CancellationToken cancellationToken)
+    {
+        var decided = LeaveActions.Decide(application, LeaveDecision.Approve, command.Remarks, user, clock);
+        if (decided.IsSuccess && application is { HalfDay: true, StartDate: { } date })
+        {
+            await RederiveAsync(application, date, cancellationToken);
+        }
+
+        return decided;
+    }
+
+    private async Task RederiveAsync(LeaveApplication application, DateOnly date, CancellationToken cancellationToken)
+    {
+        if (await attendance.RecordOfAsync(application.EmployeeId, date, cancellationToken) is not { CheckIn: not null } record
+            || await employees.FindAsync(application.EmployeeId, cancellationToken) is not { } employee
+            || await attendance.ShiftForAsync(record.ShiftId, cancellationToken) is not { } shift
+            || await attendance.CalendarDayAsync(employee.CompanyId, shift, date, cancellationToken) is not null)
+        {
+            return;
+        }
+
+        record.Rederive(shift.Rules, application.HalfDayPeriod);
+    }
 }
 
 /// <summary>Submitted to Rejected; the remarks are the reason. Nobody rejects their own request.</summary>

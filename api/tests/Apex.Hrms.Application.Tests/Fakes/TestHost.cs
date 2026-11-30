@@ -76,6 +76,8 @@ internal sealed class TestHost : IDisposable
         AddCounter<AppAccount>(services);
         AddCounter<SalaryAssignment>(services);
         AddCounter<Payslip>(services);
+        AddCounter<Fine>(services);
+        AddCounter<FinePolicy>(services);
         AddCounter<KpiTemplate>(services);
         AddCounter<EvaluationPeriod>(services);
         AddCounter<Scorecard>(services);
@@ -85,7 +87,8 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<IPayrollRunOutput>(sp => new FakePayrollRunOutput(
             sp.GetRequiredService<IUnitOfWork>(),
             (InMemoryRepository<Payslip>)sp.GetRequiredService<IRepository<Payslip>>(),
-            (InMemoryRepository<PayrollRun>)sp.GetRequiredService<IRepository<PayrollRun>>()));
+            (InMemoryRepository<PayrollRun>)sp.GetRequiredService<IRepository<PayrollRun>>(),
+            (InMemoryRepository<Fine>)sp.GetRequiredService<IRepository<Fine>>()));
         services.AddSingleton<Apex.Hrms.Application.Payroll.Payslips.IPayslipDocumentRenderer>(PayslipRenderer);
         services.AddSingleton<IEmployeeCodeSequence>(CodeSequence);
         services.AddSingleton<ILeaveApplicationNumberSequence>(LeaveNumbers);
