@@ -55,7 +55,11 @@ internal static class AttendanceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<AttendanceListItemDto, AttendanceFilter>, AttendanceRecordQueryHandler>();
         services.AddScoped<IAttendanceRecordSummaryHandler, AttendanceRecordSummaryHandler>();
         services.AddScoped<IGetByIdHandler<AttendanceListItemDto>, AttendanceRecordGetHandler>();
+        services.AddScoped<PunchGeofence>();
         services.AddScoped<IPunchHandler, PunchHandler>();
+        services.AddScoped<IPunchLocationPolicyHandler, PunchLocationPolicyHandler>();
+        services.AddScoped<IQueryHandler<PunchLocationDto, PunchLocationFilter>, PunchLocationQueryHandler>();
+        services.AddScoped<IPunchLocationRetention, PunchLocationRetention>();
         return services;
     }
 

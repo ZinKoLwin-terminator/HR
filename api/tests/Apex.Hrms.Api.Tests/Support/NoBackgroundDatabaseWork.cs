@@ -14,6 +14,11 @@ internal static class NoBackgroundDatabaseWork
 #pragma warning disable CA2255 // A test assembly: the switch must be set before any test starts a host.
     [ModuleInitializer]
 #pragma warning restore CA2255
-    internal static void SwitchOffTheShiftAssignmentActivator() =>
-        Environment.SetEnvironmentVariable(ShiftAssignmentActivator.EnabledKey.Replace(":", "__", StringComparison.Ordinal), "false");
+    internal static void SwitchOffTheBackgroundServices()
+    {
+        foreach (var key in new[] { ShiftAssignmentActivator.EnabledKey, PunchLocationCleaner.EnabledKey })
+        {
+            Environment.SetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal), "false");
+        }
+    }
 }

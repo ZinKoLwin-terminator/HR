@@ -81,6 +81,26 @@ internal static class AttendanceEndpoints
                 (await handler.HandleAsync(request ?? new PunchRequest(0, null), cancellationToken)).ToOk())
             .WithTags(Tag)
             .RequireAuthorization(Module.PolicyName(Permission.Create));
+
+        // What the caller's own punches need, so the browser is asked for a position only where one is used.
+        app.MapGet(
+            "/api/attendance/punch-location-policy",
+            async (IPunchLocationPolicyHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+
+        // The handler narrows this further, to HR staff.
+        app.MapGet(
+            "/api/attendance/punch-locations/query",
+            async (
+                [AsParameters] PageQuery page,
+                [AsParameters] PunchLocationFilter filter,
+                IQueryHandler<PunchLocationDto, PunchLocationFilter> handler,
+                CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Approve));
     }
 
     /// <summary>

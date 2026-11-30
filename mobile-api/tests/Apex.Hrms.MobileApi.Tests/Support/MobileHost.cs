@@ -19,7 +19,7 @@ internal sealed class MobileHost : IDisposable
 {
     private readonly WebApplicationFactory<Program> factory;
 
-    public MobileHost(int permitsPerMinute = 1000)
+    public MobileHost(int permitsPerMinute = 1000, Action<IServiceCollection>? configure = null)
     {
         Users = new InMemoryUserStore();
         Sessions = new InMemoryMobileSessionStore(Users);
@@ -44,6 +44,7 @@ internal sealed class MobileHost : IDisposable
                 services.AddSingleton<IAccountDirectory>(Accounts);
                 services.AddSingleton<IMobileEmployeeDirectory>(Lookup);
                 services.AddSingleton<IMobileSessionStore>(Sessions);
+                configure?.Invoke(services);
             });
         });
     }

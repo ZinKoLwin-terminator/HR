@@ -5,10 +5,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
-import { PunchKind, Shift } from '../../../core/models/attendance.models';
+import { Observable, catchError, forkJoin, from, of, switchMap } from 'rxjs';
+import { PunchKind, PunchPosition, Shift } from '../../../core/models/attendance.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
+import { GeolocationService } from '../../../core/services/geolocation.service';
 import {
   AttendanceRecordDataService,
   HolidayDataService,
@@ -132,6 +133,7 @@ export class CheckInComponent {
   private readonly toast = inject(UiNotificationService);
   private readonly user = inject(CurrentUserService);
   private readonly settings = inject(AppSettingsService);
+  private readonly geolocation = inject(GeolocationService);
 
   // ---- Live clock, in the organization's time zone (Asia/Yangon by default) ----
   protected readonly now = signal(new Date());
@@ -154,6 +156,17 @@ export class CheckInComponent {
   /** The demo has no login, so the person punching can be chosen. */
   protected readonly employeeId = signal<number>(this.user.current().employeeId ?? 2);
   protected readonly busy = signal(false);
+
+  /**
+   * Whether a punch carries a position. Unknown (still loading, or failed) counts as Off here: the
+   * server applies the rule whatever the screen believes.
+   */
+  private readonly policy = rxResource({ stream: () => this.attendanceApi.punchLocationPolicy() });
+  protected readonly locationMode = computed(() => safeValue(this.policy)?.mode ?? 'Off');
+  /** The branch takes check-ins from the mobile app only. */
+  protected readonly mobileOnly = computed(
+    () => safeValue(this.policy)?.webCheckInAllowed === false,
+  );
 
   /**
    * Who may be chosen (everyone with employees:View, otherwise only the signed-in user's own
@@ -382,8 +395,8 @@ export class CheckInComponent {
         return {
           label: this.dayOff() ? 'Check in anyway' : 'Check in',
           icon: 'login',
-          kind: 'in',
-          variant: 'in',
+          kind: this.mobileOnly() ? null : 'in',
+          variant: this.mobileOnly() ? 'idle' : 'in',
         };
     }
   });
@@ -408,6 +421,9 @@ export class CheckInComponent {
         return `Checked in at ${record?.checkIn} · ${how}. Check out when you leave.`;
       }
       default:
+        if (this.mobileOnly()) {
+          return 'Check-in at your branch needs the mobile app, because your location is checked.';
+        }
         if (off) {
           return "Today isn't on your schedule. If you work anyway, it's recorded as Present with no late minutes.";
         }
@@ -516,8 +532,9 @@ export class CheckInComponent {
     }
     const time = this.clockHm();
     this.busy.set(true);
-    this.attendanceApi
-      .punch({ employeeId: this.employeeId(), date: this.today(), time, kind })
+    const request = { employeeId: this.employeeId(), date: this.today(), time, kind };
+    this.position()
+      .pipe(switchMap((location) => this.attendanceApi.punch({ ...request, location })))
       .subscribe({
         next: (record) => {
           this.busy.set(false);
@@ -542,6 +559,11 @@ export class CheckInComponent {
           this.toast.error(error);
         },
       });
+  }
+
+  /** The browser's position where the branch checks it; the user is not asked anywhere else. */
+  private position(): Observable<PunchPosition | null> {
+    return this.locationMode() === 'Off' ? of(null) : from(this.geolocation.current());
   }
 
   protected duration(minutes: number): string {

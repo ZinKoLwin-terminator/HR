@@ -9,6 +9,7 @@ import {
   AttendanceSummaryRequest,
   Holiday,
   NON_WORKING_STATUSES,
+  PunchLocationPolicy,
   PunchRequest,
   Shift,
 } from '../../core/models/attendance.models';
@@ -257,6 +258,11 @@ export class AttendanceRecordMockService
   /** Synchronous in-place change used by other mock services (e.g. applying an adjustment). */
   patchRecord(id: number, changes: Partial<AttendanceRecord>): void {
     this.store.update((items) => items.map((r) => (r.id === id ? { ...r, ...changes } : r)));
+  }
+
+  /** The demo checks no locations, so the browser is never asked for one. */
+  punchLocationPolicy(): Observable<PunchLocationPolicy> {
+    return this.respond(() => ({ mode: 'Off' as const, webCheckInAllowed: true }));
   }
 
   punch(request: PunchRequest): Observable<AttendanceRecord> {

@@ -75,7 +75,6 @@ flutter build apk --release \
 | `APP_ENV` | `development` · `staging` · `production` | `development` |
 | `API_BASE_URL` | full API root | per-environment placeholder |
 | `USE_MOCK_DATA` | `true` · `false` | `true` (forced to `false` in production) |
-| `ATTENDANCE_LOCATION_POLICY` | `disabled` · `optional` · `required` | `optional` |
 
 `AppConfig.validate()` runs at start-up and throws if a production build has
 no `API_BASE_URL`, or if it is not HTTPS. A misconfigured release fails

@@ -19,6 +19,10 @@ public sealed record BranchDto(
     int? ManagerEmployeeId,
     DateOnly OpenedDate,
     string Status,
+    string GeofenceMode,
+    decimal? Latitude,
+    decimal? Longitude,
+    int GeofenceRadiusMeters,
     byte[] RowVersion) : IIdentified;
 
 /// <summary>The fields a branch has on create and update.</summary>
@@ -45,6 +49,16 @@ internal interface IBranchFields
     int? ManagerEmployeeId { get; }
 
     DateOnly OpenedDate { get; }
+
+    /// <summary>"Off", "Monitor" or "Enforce". Null leaves the location settings as they are.</summary>
+    string? GeofenceMode { get; }
+
+    decimal? Latitude { get; }
+
+    decimal? Longitude { get; }
+
+    /// <summary>Null means the default radius.</summary>
+    int? GeofenceRadiusMeters { get; }
 }
 
 /// <summary>POST body. Status is the status the new branch starts with.</summary>
@@ -60,7 +74,11 @@ public sealed record BranchCreateRequest(
     string Country,
     int? ManagerEmployeeId,
     DateOnly OpenedDate,
-    string Status) : IBranchFields, ICreateRequest<BranchDetails>
+    string Status,
+    string? GeofenceMode = null,
+    decimal? Latitude = null,
+    decimal? Longitude = null,
+    int? GeofenceRadiusMeters = null) : IBranchFields, ICreateRequest<BranchDetails>
 {
     public BranchDetails ToDetails() => BranchDetailsFactory.From(this);
 
@@ -80,7 +98,11 @@ public sealed record BranchUpdateRequest(
     string Country,
     int? ManagerEmployeeId,
     DateOnly OpenedDate,
-    string? RowVersion) : IBranchFields, IDetailsRequest<BranchDetails>, IVersionedRequest
+    string? RowVersion,
+    string? GeofenceMode = null,
+    decimal? Latitude = null,
+    decimal? Longitude = null,
+    int? GeofenceRadiusMeters = null) : IBranchFields, IDetailsRequest<BranchDetails>, IVersionedRequest
 {
     public BranchDetails ToDetails() => BranchDetailsFactory.From(this);
 }
@@ -98,7 +120,14 @@ internal static class BranchDetailsFactory
         fields.City,
         fields.Country,
         fields.ManagerEmployeeId,
-        fields.OpenedDate).Normalized();
+        fields.OpenedDate,
+        fields.GeofenceMode is null
+            ? null
+            : new BranchGeofence(
+                GeofenceModeText.Parse(fields.GeofenceMode.Trim()),
+                fields.Latitude,
+                fields.Longitude,
+                fields.GeofenceRadiusMeters ?? BranchGeofence.DefaultRadiusMeters)).Normalized();
 }
 
 public sealed record BranchFilter(int? CompanyId = null, string? Type = null, string? Status = null);

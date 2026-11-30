@@ -15,7 +15,9 @@ import 'package:hr_employee_app/features/attendance/presentation/providers/atten
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_providers.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/attendance_history_tile.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/check_in_out_panel.dart';
+import 'package:hr_employee_app/features/attendance/presentation/widgets/location_rules_notice.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/monthly_summary_card.dart';
+import 'package:hr_employee_app/features/attendance/presentation/widgets/punch_problem_dialog.dart';
 import 'package:hr_employee_app/shared/models/paginated_state.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,30 +64,28 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       return;
     }
 
-    // A permanently denied location permission cannot be fixed by retrying,
-    // so offer the settings route instead of a bare error.
-    if (failure is DevicePermissionFailure && failure.isPermanentlyDenied) {
-      _offerSettings(failure);
+    if (!PunchProblemDialog.handles(failure)) {
+      AppSnackBar.failure(context, failure);
       return;
     }
-    AppSnackBar.failure(context, failure);
-  }
 
-  void _offerSettings(DevicePermissionFailure failure) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 6),
-          content: Text(failure.message),
-          action: SnackBarAction(
-            label: 'Settings',
-            onPressed: () {
-              ref.read(locationServiceProvider).openSettings();
-            },
-          ),
-        ),
-      );
+    final PunchProblemAction? action = await PunchProblemDialog.show(
+      context,
+      failure,
+    );
+    if (!mounted) {
+      return;
+    }
+    switch (action) {
+      case PunchProblemAction.retry:
+        await _punch(direction);
+      case PunchProblemAction.appSettings:
+        await ref.read(locationServiceProvider).openSettings();
+      case PunchProblemAction.locationSettings:
+        await ref.read(locationServiceProvider).openLocationSettings();
+      case null:
+        break;
+    }
   }
 
   /// Pull-to-refresh reloads all three sections, which is what the gesture
@@ -93,6 +93,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   Future<void> _refreshAll() async {
     ref.invalidate(todayAttendanceControllerProvider);
     ref.invalidate(attendanceSummaryProvider);
+    ref.invalidate(attendanceLocationRulesProvider);
     await ref.read(attendanceHistoryControllerProvider.notifier).refresh();
   }
 
@@ -273,6 +274,9 @@ class _Header extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              LocationRulesNotice(
+                rules: ref.watch(attendanceLocationRulesProvider).value,
+              ),
               CheckInOutPanel(
                 record: today.value,
                 isLoading: today.isLoading && !today.hasValue,

@@ -33,6 +33,10 @@ GO
 DENY SELECT ON OBJECT::[hr].[EmployeeBankAccount] TO [hrms_report];
 GO
 
+-- Where people punched from is for HR staff only, through the API.
+DENY SELECT ON OBJECT::[att].[PunchLocation] TO [hrms_report];
+GO
+
 -- Credentials (password hashes, security stamps, reset and authenticator tokens) are never reported on.
 DENY SELECT ON SCHEMA::[auth] TO [hrms_report];
 GO

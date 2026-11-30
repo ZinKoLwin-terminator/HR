@@ -1,4 +1,5 @@
 import { Entity, RecordStatus } from './common.models';
+import { GeofenceMode } from './organization.models';
 
 export type AttendanceStatus =
   'Present' | 'Absent' | 'Late' | 'Half Day' | 'On Leave' | 'Holiday' | 'Weekend';
@@ -136,6 +137,59 @@ export interface PunchRequest {
   date: string;
   time: string;
   kind: PunchKind;
+  /** The measured position; sent only where the employee's branch checks locations. */
+  location?: PunchPosition | null;
+}
+
+export interface PunchPosition {
+  latitude: number;
+  longitude: number;
+  /** Radius of confidence in metres. */
+  accuracyMeters: number;
+}
+
+/** What the signed-in user's own punches need (decided by the server). */
+export interface PunchLocationPolicy {
+  mode: GeofenceMode;
+  webCheckInAllowed: boolean;
+  maxAccuracyMeters?: number;
+  /** Where a check-in is accepted, without coordinates. */
+  sites?: { name: string; radiusMeters: number }[];
+}
+
+export const PUNCH_LOCATION_VERDICTS = [
+  'Inside',
+  'Outside',
+  'No location',
+  'Low accuracy',
+  'Mock location',
+  'Web not allowed',
+] as const;
+export type PunchLocationVerdict = (typeof PUNCH_LOCATION_VERDICTS)[number];
+
+/** The location check of one punch attempt, accepted or refused. */
+export interface PunchLocation extends Entity {
+  employeeId: number;
+  employeeCode: string;
+  employeeName: string;
+  kind: 'CheckIn' | 'CheckOut';
+  channel: 'Web' | 'Mobile';
+  attemptedAtUtc: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  /** The closest site; empty without a position. */
+  branchName: string;
+  distanceMeters: number | null;
+  verdict: PunchLocationVerdict;
+  accepted: boolean;
+}
+
+export interface PunchLocationFilter {
+  employeeId: number | null;
+  verdict: PunchLocationVerdict | null;
+  dateFrom: string | null;
+  dateTo: string | null;
 }
 
 // ---- Approval workflows -------------------------------------------------------

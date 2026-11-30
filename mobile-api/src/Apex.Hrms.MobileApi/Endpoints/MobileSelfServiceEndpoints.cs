@@ -45,13 +45,17 @@ internal static class MobileSelfServiceEndpoints
         group.MapGet("/today", async (IUseCase<GetTodayAttendanceQuery, TodayAttendance> today, CancellationToken cancellationToken) =>
             (await today.HandleAsync(new GetTodayAttendanceQuery(), cancellationToken)).ToEnvelope(value => value.Record));
 
-        // The body ({ capturedAt, location, deviceId, remark }) is not read: the server stamps the time and keeps no location.
-        group.MapPost("/check-in", async (IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
-                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: true), cancellationToken)).ToEnvelope())
+        group.MapGet("/location-policy", async (IUseCase<GetPunchLocationPolicyQuery, MobileLocationPolicyDto> policy, CancellationToken cancellationToken) =>
+                (await policy.HandleAsync(new GetPunchLocationPolicyQuery(), cancellationToken)).ToEnvelope())
             .RequireMobilePermission("attendance", "Create");
 
-        group.MapPost("/check-out", async (IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
-                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: false), cancellationToken)).ToEnvelope())
+        // Only the location of the body ({ capturedAt, location, deviceId, remark }) is read: the server stamps the time.
+        group.MapPost("/check-in", async (MobilePunchBody? body, IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
+                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: true, body?.Location), cancellationToken)).ToEnvelope())
+            .RequireMobilePermission("attendance", "Create");
+
+        group.MapPost("/check-out", async (MobilePunchBody? body, IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
+                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: false, body?.Location), cancellationToken)).ToEnvelope())
             .RequireMobilePermission("attendance", "Create");
 
         group.MapGet(

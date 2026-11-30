@@ -2,6 +2,7 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/services/location_service.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_policy.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/geo_location.dart';
 import 'package:hr_employee_app/features/attendance/domain/repositories/attendance_repository.dart';
@@ -18,24 +19,33 @@ enum PunchDirection { checkIn, checkOut }
 ///   * it never decides whether a position is inside the office — the server
 ///     owns geofencing, and a client-side check would be bypassable;
 ///   * it never reports success unless the server confirmed it;
-///   * under [AttendanceLocationPolicy.required] it refuses to submit without
-///     a position rather than quietly sending none.
+///   * under [AttendanceLocationPolicy.required] it refuses to submit a
+///     check-in without a position rather than quietly sending none. A
+///     check-out is never held back: the server accepts it without one, and
+///     a day must not stay open.
 class PunchAttendanceUseCase {
   const PunchAttendanceUseCase({
     required this._repository,
     required this._locationService,
-    required this._policy,
   });
 
   final AttendanceRepository _repository;
   final LocationService _locationService;
-  final AttendanceLocationPolicy _policy;
 
   Future<Result<AttendanceRecord>> call({
     required PunchDirection direction,
     String? remark,
   }) async {
-    final Result<GeoLocation?> location = await _resolveLocation();
+    // Without an answer the position is collected when available, and the
+    // server still decides.
+    final AttendanceLocationRules rules =
+        (await _repository.getLocationRules()).valueOrNull ??
+        AttendanceLocationRules.unknown;
+    final Result<GeoLocation?> location = await _resolveLocation(
+      rules,
+      isMandatory:
+          rules.policy.isMandatory && direction == PunchDirection.checkIn,
+    );
 
     // Only a mandatory policy turns a location problem into a failed punch.
     final Failure? locationFailure = location.failureOrNull;
@@ -59,8 +69,11 @@ class PunchAttendanceUseCase {
   ///
   /// Returns a success carrying null when no position is needed, or when one
   /// could not be obtained and the policy tolerates that.
-  Future<Result<GeoLocation?>> _resolveLocation() async {
-    if (!_policy.collectsLocation) {
+  Future<Result<GeoLocation?>> _resolveLocation(
+    AttendanceLocationRules rules, {
+    required bool isMandatory,
+  }) async {
+    if (!rules.policy.collectsLocation) {
       return const Result<GeoLocation?>.success(null);
     }
 
@@ -73,7 +86,7 @@ class PunchAttendanceUseCase {
     }
 
     if (!permission.isGranted) {
-      if (_policy.isMandatory) {
+      if (isMandatory) {
         return Result<GeoLocation?>.failure(
           DevicePermissionFailure(
             permission == LocationAuthorizationState.permanentlyDenied
@@ -89,13 +102,29 @@ class PunchAttendanceUseCase {
       return const Result<GeoLocation?>.success(null);
     }
 
-    final Result<GeoLocation> fix = await _locationService.getCurrentLocation();
+    final Result<GeoLocation> fix = await _bestFix(rules.maxAccuracyMeters);
 
     return fix.fold(
       onSuccess: Result<GeoLocation?>.success,
-      onFailure: (Failure failure) => _policy.isMandatory
+      onFailure: (Failure failure) => isMandatory
           ? Result<GeoLocation?>.failure(failure)
           : const Result<GeoLocation?>.success(null),
     );
+  }
+
+  /// Reads the position, once more when the first one is too vague to judge:
+  /// the first fix after waking the receiver often is. The better one is sent.
+  Future<Result<GeoLocation>> _bestFix(int maxAccuracyMeters) async {
+    final Result<GeoLocation> first = await _locationService
+        .getCurrentLocation();
+    final double? accuracy = first.valueOrNull?.accuracyMeters;
+    if (accuracy == null || accuracy <= maxAccuracyMeters) {
+      return first;
+    }
+
+    final Result<GeoLocation> second = await _locationService
+        .getCurrentLocation();
+    final double? retried = second.valueOrNull?.accuracyMeters;
+    return retried != null && retried < accuracy ? second : first;
   }
 }

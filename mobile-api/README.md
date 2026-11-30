@@ -39,7 +39,8 @@ id. The host never fills the shared `CallerPermissions`, so the shared row scope
 | --- | --- | --- |
 | `GET /api/v1/dashboard/summary` | | profile headline, today's attendance, this year's balances, the 5 newest notifications, unread count |
 | `GET /api/v1/attendance/today` | | today's record (or yesterday's open night shift), or `data: null` |
-| `POST /api/v1/attendance/check-in`, `/check-out` | attendance:Create | the record, by the HRMS punch rules (server time, once a day, 409 on a repeat, none on approved leave) |
+| `GET /api/v1/attendance/location-policy` | attendance:Create | `{ policy: disabled\|optional\|required, maxAccuracyMeters, sites: [{ name, radiusMeters }] }` of the caller's branch |
+| `POST /api/v1/attendance/check-in`, `/check-out` | attendance:Create | the record, by the HRMS punch rules (server time, once a day, 409 on a repeat, none on approved leave; `location` checked where the branch asks for it, 400 with the reason when refused) |
 | `GET /api/v1/attendance/history?pageNumber&pageSize&fromDate&toDate` | | a page of records, newest first |
 | `GET /api/v1/attendance/summary?year&month` | | the month in figures |
 | `GET /api/v1/attendance/{id}` | | one record |
@@ -69,7 +70,7 @@ inside the envelope. Reads need grievance:View, writes grievance:Create. Attachm
 ### What the HRMS does not keep
 
 The contract asks for a few things the database has no column for. They are accepted and dropped, never faked: the punch
-location, remark and `Idempotency-Key` (a retried check-in answers 409 "Already checked in at ..."); `contactDuringLeave`;
+remark (its location is kept for HR staff only, see `api/README.md`) and `Idempotency-Key` (a retried check-in answers 409 "Already checked in at ..."); `contactDuringLeave`;
 leave attachment files (only their names are kept, in `DocumentName`, as on the web); which half of a half day (read back as
 `HalfDay`); the emergency contact's alternate number and address; the blood group; the time a notification was read. The app
 edits the address as one text and the HRMS keeps it in parts: a changed text becomes line 1, and the city and country stay.

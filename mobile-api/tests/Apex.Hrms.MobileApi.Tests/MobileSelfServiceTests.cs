@@ -17,6 +17,7 @@ public sealed class MobileSelfServiceTests
     [InlineData("GET", "/api/v1/dashboard/summary")]
     [InlineData("GET", "/api/v1/attendance/today")]
     [InlineData("POST", "/api/v1/attendance/check-in")]
+    [InlineData("GET", "/api/v1/attendance/location-policy")]
     [InlineData("GET", "/api/v1/attendance/history")]
     [InlineData("GET", "/api/v1/leave/balances")]
     [InlineData("POST", "/api/v1/leave/requests")]

@@ -692,11 +692,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Attendance_maps_thirty_three_endpoints_and_no_way_to_write_a_record_directly()
+    public void Attendance_maps_thirty_five_endpoints_and_no_way_to_write_a_record_directly()
     {
         var policies = AttendancePolicies();
 
-        Assert.Equal(33, policies.Count);
+        Assert.Equal(35, policies.Count);
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/attendance-records", StringComparison.Ordinal)
             && !key.StartsWith("GET ", StringComparison.Ordinal));
         Assert.DoesNotContain("GET /api/attendance-adjustments/", policies.Keys);
@@ -710,6 +710,8 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         var policies = AttendancePolicies();
 
         Assert.Equal("attendance:Create", policies["POST /api/attendance/punches"]);
+        Assert.Equal("attendance:Create", policies["GET /api/attendance/punch-location-policy"]);
+        Assert.Equal("attendance:Approve", policies["GET /api/attendance/punch-locations/query"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance-records/query"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance-records/summary"]);
         Assert.Equal("attendance:View", policies["GET /api/attendance-records/{id:int}"]);

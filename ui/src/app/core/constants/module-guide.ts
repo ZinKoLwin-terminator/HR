@@ -272,6 +272,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
           my: 'မှားယွင်းသောမှတ်တမ်းကို ပြင်ရန်တောင်းဆိုခြင်း (ခွင့်ပြုချက်လို)။',
         },
       },
+      {
+        label: 'Location Log',
+        route: '/attendance/punch-locations',
+        text: {
+          en: 'Where people checked in and out (HR only).',
+          my: 'ဝန်ထမ်းများ ဝင်/ထွက် လုပ်သည့်နေရာ (HR သာ)။',
+        },
+      },
     ],
     rules: [
       {

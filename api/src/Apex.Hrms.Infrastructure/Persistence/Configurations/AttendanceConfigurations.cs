@@ -1,5 +1,6 @@
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -99,6 +100,7 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
         builder.Property(record => record.Id).HasConversion<long>().HasColumnType("bigint").UseIdentityColumn();
         builder.ConfigureAudit();
 
+        builder.Ignore(record => record.CanCheckIn);
         builder.Property(record => record.Date).HasColumnType("date");
         builder.Property(record => record.CheckIn).HasColumnType("time(0)");
         builder.Property(record => record.CheckOut).HasColumnType("time(0)");
@@ -165,6 +167,36 @@ internal sealed class AttendanceAdjustmentConfiguration : IEntityTypeConfigurati
             .IsUnique()
             .HasFilter("[Status] = 'Pending'")
             .HasDatabaseName("UQ_AttendanceAdjustment_EmployeeId_Date_Pending");
+    }
+}
+
+/// <summary>Maps att.PunchLocation, the log of location checks. It goes with its employee.</summary>
+internal sealed class PunchLocationConfiguration : IEntityTypeConfiguration<PunchLocation>
+{
+    public void Configure(EntityTypeBuilder<PunchLocation> builder)
+    {
+        builder.ToTable("PunchLocation", "att");
+        builder.HasKey(location => location.Id).HasName("PK_PunchLocation");
+        builder.Property(location => location.Id).UseIdentityColumn();
+        builder.Property(location => location.Kind).HasTextConversion(PunchKindText.Map);
+        builder.Property(location => location.Channel).HasTextConversion(PunchChannelText.Map);
+        builder.Property(location => location.AttemptedAtUtc).HasColumnType("datetime2(3)");
+        builder.Property(location => location.Latitude).HasPrecision(9, 6);
+        builder.Property(location => location.Longitude).HasPrecision(9, 6);
+        builder.Property(location => location.Verdict).HasTextConversion(PunchLocationVerdictText.Map);
+
+        builder.HasIndex(location => location.AttemptedAtUtc).HasDatabaseName("IX_PunchLocation_AttemptedAtUtc");
+        builder.HasIndex(location => location.EmployeeId).HasDatabaseName("IX_PunchLocation_EmployeeId");
+        builder.HasIndex(location => location.BranchId).HasDatabaseName("IX_PunchLocation_BranchId");
+
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(location => location.EmployeeId)
+            .HasConstraintName("FK_PunchLocation_Employee")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Branch>().WithMany()
+            .HasForeignKey(location => location.BranchId)
+            .HasConstraintName("FK_PunchLocation_Branch")
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 

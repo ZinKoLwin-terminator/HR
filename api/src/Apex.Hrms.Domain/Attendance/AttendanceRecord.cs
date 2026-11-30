@@ -40,6 +40,9 @@ public sealed class AttendanceRecord : AuditedEntity
 
     public string? Remarks { get; private set; }
 
+    /// <summary>False when a check-in would be refused whatever the time.</summary>
+    public bool CanCheckIn => CheckIn is null && Status != AttendanceStatus.OnLeave;
+
     /// <summary>
     /// Starts the record of a day before its first punch. <paramref name="initialStatus"/> is Absent on a working day,
     /// Weekend or Holiday on a day off.
@@ -59,7 +62,12 @@ public sealed class AttendanceRecord : AuditedEntity
     /// <paramref name="calendarDay"/> is Weekend or Holiday when the calendar says the day is not a working day for
     /// the employee, otherwise null; working on such a day makes the record Present with no late or early minutes.
     /// </summary>
-    public Result Punch(PunchKind kind, TimeOnly time, ShiftRules shift, AttendanceStatus? calendarDay)
+    public Result Punch(
+        PunchKind kind,
+        TimeOnly time,
+        ShiftRules shift,
+        AttendanceStatus? calendarDay,
+        AttendanceSource source = AttendanceSource.Web)
     {
         if (Status == AttendanceStatus.OnLeave)
         {
@@ -78,7 +86,7 @@ public sealed class AttendanceRecord : AuditedEntity
             var derived = AttendanceRules.Derive(shift, minute, null);
             Apply(derived);
             CheckIn = minute;
-            Source = AttendanceSource.Web;
+            Source = source;
             Remarks = dayOff is { } off
                 ? $"Worked on a {AttendanceStatusText.ToText(off).ToLowerInvariant()}"
                 : derived.Status == AttendanceStatus.Late ? "Late arrival" : null;

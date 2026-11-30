@@ -10,7 +10,12 @@ namespace Apex.Hrms.Application.Attendance.Records;
 
 public interface IPunchHandler
 {
-    Task<Result<AttendanceRecordDto>> HandleAsync(PunchRequest request, CancellationToken cancellationToken);
+    /// <param name="channel">The application the punch came from: the host says so, never the request.</param>
+    Task<Result<AttendanceRecordDto>> HandleAsync(PunchRequest request, PunchChannel channel, CancellationToken cancellationToken);
+
+    /// <summary>A punch from the web application.</summary>
+    Task<Result<AttendanceRecordDto>> HandleAsync(PunchRequest request, CancellationToken cancellationToken) =>
+        HandleAsync(request, PunchChannel.Web, cancellationToken);
 }
 
 /// <summary>
@@ -22,6 +27,7 @@ public interface IPunchHandler
 /// <item>The employee exists and has not left.</item>
 /// <item>A day of approved (whole-day) leave cannot be punched; a holiday or a day off in the shift is punched as work on a day off.</item>
 /// <item>Check-in once a day; check-out only after a check-in, once, and after the check-in time unless the shift is a night shift.</item>
+/// <item>Where the employee's branch checks locations, the position is checked and logged (<see cref="PunchGeofence"/>); a refused check-in is logged too. Not when an account with no linked employee punches for somebody.</item>
 /// </list>
 /// </summary>
 internal sealed class PunchHandler(
@@ -29,6 +35,8 @@ internal sealed class PunchHandler(
     IRepository<Holiday> holidays,
     IRepository<LeaveApplication> leave,
     IRepository<AttendanceRecord> records,
+    IRepository<PunchLocation> locations,
+    PunchGeofence geofence,
     AttendanceLookup lookup,
     IClock clock,
     ICurrentUser user,
@@ -37,7 +45,7 @@ internal sealed class PunchHandler(
     IUnitOfWork unitOfWork,
     AttendanceRecordMapping mapper) : IPunchHandler
 {
-    public async Task<Result<AttendanceRecordDto>> HandleAsync(PunchRequest request, CancellationToken cancellationToken)
+    public async Task<Result<AttendanceRecordDto>> HandleAsync(PunchRequest request, PunchChannel channel, CancellationToken cancellationToken)
     {
         if (user is not { IsAuthenticated: true, UserId: not null })
         {
@@ -112,10 +120,28 @@ internal sealed class PunchHandler(
             record = AttendanceRecord.Open(employee.Id, today, shift.Id, calendarDay ?? AttendanceStatus.Absent);
         }
 
-        var punched = record.Punch(kind, now, punchShift.Rules, calendarDay);
+        // Before the record changes, so logging a refused attempt saves nothing else. A check-in that cannot happen anyway
+        // (already checked in, on leave) is left to the record's own rules.
+        var check = user.EmployeeId is null || (kind == PunchKind.CheckIn && !record.CanCheckIn)
+            ? null
+            : await geofence.CheckAsync(employee, kind, channel, Coordinates(request.Location), cancellationToken);
+        if (check is { Refusal: { } refusal })
+        {
+            locations.Add(check.Entry);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Failure<AttendanceRecordDto>(refusal);
+        }
+
+        var source = channel == PunchChannel.Mobile ? AttendanceSource.Mobile : AttendanceSource.Web;
+        var punched = record.Punch(kind, now, punchShift.Rules, calendarDay, source);
         if (punched.IsFailure)
         {
             return Result.Failure<AttendanceRecordDto>(punched.Error);
+        }
+
+        if (check is not null)
+        {
+            locations.Add(check.Entry);
         }
 
         if (isNew)
@@ -141,13 +167,23 @@ internal sealed class PunchHandler(
             return AppError.Validation("Choose an employee.", "employeeId", "Choose an employee.");
         }
 
-        return PunchKindText.TryParse(request.Kind, out kind)
-            ? null
-            : AppError.Validation(
+        if (!PunchKindText.TryParse(request.Kind, out kind))
+        {
+            return AppError.Validation(
                 $"Kind must be {PunchKindText.Map.OneOf}.",
                 "kind",
                 $"Kind must be {PunchKindText.Map.OneOf}.");
+        }
+
+        return request.Location is null or { Latitude: >= -90 and <= 90, Longitude: >= -180 and <= 180 }
+            ? null
+            : AppError.Validation("The location is not valid.", "location", "The location is not valid.");
     }
+
+    private static PunchCoordinates? Coordinates(PunchPosition? position) =>
+        position is { Latitude: { } latitude, Longitude: { } longitude }
+            ? new PunchCoordinates(latitude, longitude, position.AccuracyMeters, position.IsMocked)
+            : null;
 
     /// <summary>
     /// Holiday when att.Holiday has a holiday on the date that applies to the employee's company (one for every company or

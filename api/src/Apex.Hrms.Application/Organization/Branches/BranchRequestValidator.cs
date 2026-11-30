@@ -21,6 +21,13 @@ internal abstract class BranchFieldsValidator<TRequest> : RequestValidator<TRequ
         RuleForText(x => x.Address, "Address").OptionalText(200);
         RuleForText(x => x.City, "City").RequiredText(60);
         RuleForText(x => x.Country, "Country").RequiredText(60);
+        RuleFor(x => x.GeofenceMode)
+            .Must(mode => mode is null || GeofenceModeText.TryParse(mode.Trim(), out _))
+            .WithMessage("Location check must be Off, Monitor or Enforce.");
+        RuleFor(x => x.GeofenceMode)
+            .NotNull()
+            .When(x => x.Latitude is not null || x.Longitude is not null || x.GeofenceRadiusMeters is not null)
+            .WithMessage("Location check is required with a location.");
         RuleFor(x => x.OpenedDate).NotEmpty().WithMessage("Opened date is required.");
     }
 }

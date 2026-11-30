@@ -166,6 +166,13 @@ export const NAVIGATION: NavItem[] = [
         route: '/attendance/exceptions',
         group: 'Report',
       },
+      {
+        label: 'Location Log',
+        icon: 'location_on',
+        route: '/attendance/punch-locations',
+        permission: 'employees:Edit',
+        group: 'Report',
+      },
     ],
   },
   {

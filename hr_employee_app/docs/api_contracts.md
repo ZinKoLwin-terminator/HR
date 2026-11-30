@@ -245,9 +245,11 @@ Returns `204`. The server revokes all other refresh tokens for the user.
 
 > **Implemented**, through the HRMS punch rules: the server stamps the date and time
 > (`capturedAt` is ignored), one check-in a day (`409` "Already checked in at 09:02."),
-> a check-out only after it, no punch on approved leave. There is **no geofence** and the
-> HRMS stores no location, remark or `Idempotency-Key`: they are accepted and dropped, so a
-> record never carries `checkInLocation` / `checkOutLocation`. A late day is `Present`
+> a check-out only after it, no punch on approved leave. The `location` is
+> checked where the employee's branch asks for it (its location check is Monitor or Enforce)
+> and dropped elsewhere; checks are kept for HR staff only, so a record never carries
+> `checkInLocation` / `checkOutLocation`. The remark and `Idempotency-Key` are accepted and
+> dropped. A late day is `Present`
 > with `isLateArrival`; a weekend is `WeeklyOff`. `workedMinutes` is null until the
 > check-out. `/attendance/today` also returns yesterday's still-open night shift.
 > Summary: `totalWorkingDays` are the month's days that are neither weekend nor holiday;
@@ -256,6 +258,12 @@ Returns `204`. The server revokes all other refresh tokens for the user.
 ### Enums
 
 `attendanceStatus`: `Present` · `Absent` · `OnLeave` · `Holiday` · `WeeklyOff` · `HalfDay`
+
+### GET `/attendance/location-policy`
+
+Response `data`: `{ "policy": "disabled" | "optional" | "required", "maxAccuracyMeters": 100,
+"sites": [{ "name": "Yangon Logistics Hub", "radiusMeters": 150 }] }`, for the branch of the
+signed-in employee. `sites` are the places a check-in is accepted at, without coordinates. `required` (Enforce) is about check-ins: a check-out is always accepted.
 
 ### GET `/attendance/today`
 
@@ -283,8 +291,9 @@ declined the permission and the tenant allows that, the client sends `null`.
 
 > **The server, not the client, decides whether a location is acceptable.**
 > The client never evaluates a geofence and never reports "verified". If the location
-> falls outside the allowed radius the server returns `422` with a message, and the
-> app shows that message verbatim.
+> falls outside the allowed radius, is simulated (`isMocked`), is missing or is less precise
+> than 100 m, the server returns `400` with a message, and the app shows that message
+> verbatim.
 
 Response `data`: the created `AttendanceRecord`. `409` if already checked in today.
 
@@ -654,8 +663,7 @@ ships a **no-op** push service; see `core/services/push_notification_service.dar
 
 1. Is the envelope in §1.1 acceptable, or does the API return bare objects?
 2. Are refresh tokens rotated, and is reuse-detection implemented?
-3. Does geofencing exist server-side, and what is the error contract when a check-in
-   falls outside the allowed radius?
+3. Answered: geofencing is server-side, per branch (§4).
 4. Is `GET /payslips/{id}/pdf` a direct stream or a short-lived pre-signed URL?
 5. What is the maximum page size the API will honour?
 6. Which push provider — FCM, APNs direct, or Azure Notification Hubs?

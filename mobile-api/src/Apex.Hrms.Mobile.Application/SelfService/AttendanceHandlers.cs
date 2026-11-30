@@ -4,6 +4,7 @@ using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
+using Apex.Hrms.Domain.Organization;
 using Apex.Hrms.Mobile.Application.Auth;
 
 namespace Apex.Hrms.Mobile.Application.SelfService;
@@ -183,7 +184,7 @@ internal sealed class PunchAttendanceHandler(MobileSelf self, IPunchHandler punc
         }
 
         var kind = PunchKindText.ToText(request.IsCheckIn ? PunchKind.CheckIn : PunchKind.CheckOut);
-        var punched = await punch.HandleAsync(new PunchRequest(own.Value, kind), cancellationToken);
+        var punched = await punch.HandleAsync(new PunchRequest(own.Value, kind, request.Location), PunchChannel.Mobile, cancellationToken);
         if (punched.IsFailure)
         {
             return Result.Failure<MobileAttendanceRecordDto>(punched.Error);
@@ -192,6 +193,33 @@ internal sealed class PunchAttendanceHandler(MobileSelf self, IPunchHandler punc
         return await reader.ByIdAsync(own.Value, punched.Value.Id, cancellationToken) is { } record
             ? Result.Success(record)
             : Result.Failure<MobileAttendanceRecordDto>(MobileIds.NotFound("attendance record"));
+    }
+}
+
+/// <summary>The location mode of the caller's branch in the words of the app.</summary>
+internal sealed class GetPunchLocationPolicyHandler(MobileSelf self, IPunchLocationPolicyHandler policy) : IUseCase<GetPunchLocationPolicyQuery, MobileLocationPolicyDto>
+{
+    public async Task<Result<MobileLocationPolicyDto>> HandleAsync(GetPunchLocationPolicyQuery request, CancellationToken cancellationToken)
+    {
+        var own = self.EmployeeId();
+        if (own.IsFailure)
+        {
+            return Result.Failure<MobileLocationPolicyDto>(own.Error);
+        }
+
+        var found = await policy.HandleAsync(cancellationToken);
+        if (found.IsFailure)
+        {
+            return Result.Failure<MobileLocationPolicyDto>(found.Error);
+        }
+
+        var policyText = GeofenceModeText.Parse(found.Value.Mode) switch
+        {
+            GeofenceMode.Enforce => "required",
+            GeofenceMode.Monitor => "optional",
+            _ => "disabled",
+        };
+        return Result.Success(new MobileLocationPolicyDto(policyText, found.Value.MaxAccuracyMeters, found.Value.Sites));
     }
 }
 

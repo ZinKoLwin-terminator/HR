@@ -43,7 +43,10 @@ public static class BranchTypeText
     }
 }
 
-/// <summary>The editable fields of a branch. Status changes through Activate and Deactivate.</summary>
+/// <summary>
+/// The editable fields of a branch. Status changes through Activate and Deactivate. A null geofence leaves the stored one as
+/// it is (an Excel import does not carry it); a new branch then starts with it off.
+/// </summary>
 public sealed record BranchDetails(
     int CompanyId,
     string Code,
@@ -55,7 +58,8 @@ public sealed record BranchDetails(
     string City,
     string Country,
     int? ManagerEmployeeId,
-    DateOnly OpenedDate)
+    DateOnly OpenedDate,
+    BranchGeofence? Geofence = null)
 {
     /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
     public BranchDetails Normalized() => this with
@@ -67,6 +71,7 @@ public sealed record BranchDetails(
         Address = TextNormalization.CleanOptional(Address),
         City = TextNormalization.Clean(City),
         Country = TextNormalization.Clean(Country),
+        Geofence = Geofence?.Normalized(),
     };
 }
 
@@ -96,6 +101,14 @@ public sealed class Branch : CodedRecord
 
     public DateOnly OpenedDate { get; private set; }
 
+    public GeofenceMode GeofenceMode { get; private set; } = GeofenceMode.Off;
+
+    public decimal? Latitude { get; private set; }
+
+    public decimal? Longitude { get; private set; }
+
+    public int GeofenceRadiusMeters { get; private set; } = BranchGeofence.DefaultRadiusMeters;
+
     public static Result<Branch> Create(BranchDetails details, RecordStatus status, DateOnly today)
     {
         var branch = new Branch();
@@ -120,6 +133,7 @@ public sealed class Branch : CodedRecord
             .Require("city", "City", normalized.City)
             .Require("country", "Country", normalized.Country)
             .AddIf(normalized.OpenedDate > today, "openedDate", "Opened date cannot be in the future.");
+        normalized.Geofence?.Check(violations);
         return violations.ToResult();
     }
 
@@ -144,6 +158,14 @@ public sealed class Branch : CodedRecord
         Country = normalized.Country;
         ManagerEmployeeId = normalized.ManagerEmployeeId;
         OpenedDate = normalized.OpenedDate;
+        if (normalized.Geofence is { } geofence)
+        {
+            GeofenceMode = geofence.Mode;
+            Latitude = geofence.Latitude;
+            Longitude = geofence.Longitude;
+            GeofenceRadiusMeters = geofence.RadiusMeters;
+        }
+
         return Result.Success();
     }
 }

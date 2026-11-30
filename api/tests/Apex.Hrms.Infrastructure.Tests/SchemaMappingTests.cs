@@ -171,7 +171,7 @@ public sealed class SchemaMappingTests : IDisposable
         // A grievance draft takes its submitter row and its files with it (only a draft is ever deleted: TR_Case_SubmittedIsFixed).
         var cascading = new[]
         {
-            typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay),
+            typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay), typeof(Apex.Hrms.Domain.Attendance.PunchLocation),
             typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>), typeof(IdentityUserToken<string>),
             typeof(RoleGrant), typeof(Apex.Hrms.Domain.Excel.ImportIssue),
             typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView),
@@ -187,8 +187,12 @@ public sealed class SchemaMappingTests : IDisposable
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Performance.ScorecardItem) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Performance.Scorecard))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Grievances.GrievanceCase))
                     && (type.ClrType != typeof(EmployeeShiftAssignment) || key.PrincipalEntityType.ClrType == typeof(Employee))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.PunchLocation) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     ? DeleteBehavior.Cascade
-                    : DeleteBehavior.NoAction,
+                    // A location check outlives the branch it was closest to (ON DELETE SET NULL).
+                    : type.ClrType == typeof(Apex.Hrms.Domain.Attendance.PunchLocation)
+                        ? DeleteBehavior.SetNull
+                        : DeleteBehavior.NoAction,
                 key.DeleteBehavior));
         }
     }

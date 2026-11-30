@@ -34,6 +34,7 @@ abstract final class ApiEndpoints {
   static const String attendanceToday = '/attendance/today';
   static const String attendanceCheckIn = '/attendance/check-in';
   static const String attendanceCheckOut = '/attendance/check-out';
+  static const String attendanceLocationPolicy = '/attendance/location-policy';
   static const String attendanceHistory = '/attendance/history';
   static const String attendanceSummary = '/attendance/summary';
 

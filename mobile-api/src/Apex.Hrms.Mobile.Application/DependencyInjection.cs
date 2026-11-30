@@ -43,6 +43,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetDashboardSummaryQuery, MobileDashboardDto>, GetDashboardSummaryHandler>()
             .AddScoped<IUseCase<GetTodayAttendanceQuery, TodayAttendance>, GetTodayAttendanceHandler>()
             .AddScoped<IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto>, PunchAttendanceHandler>()
+            .AddScoped<IUseCase<GetPunchLocationPolicyQuery, MobileLocationPolicyDto>, GetPunchLocationPolicyHandler>()
             .AddScoped<IUseCase<GetAttendanceHistoryQuery, MobilePage<MobileAttendanceRecordDto>>, GetAttendanceHistoryHandler>()
             .AddScoped<IUseCase<GetAttendanceRecordQuery, MobileAttendanceRecordDto>, GetAttendanceRecordHandler>()
             .AddScoped<IUseCase<GetAttendanceSummaryQuery, MobileAttendanceSummaryDto>, GetAttendanceSummaryHandler>()

@@ -45,6 +45,12 @@ internal static class ApiServiceCollectionExtensions
             services.AddHostedService<ShiftAssignmentActivator>();
         }
 
+        // Removes punch locations past the retention period. The web host only, too.
+        if (configuration.GetValue(PunchLocationCleaner.EnabledKey, true))
+        {
+            services.AddHostedService<PunchLocationCleaner>();
+        }
+
         return services;
     }
 }

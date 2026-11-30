@@ -16,6 +16,7 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  PunchLocationDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
@@ -178,6 +179,7 @@ import {
   SalaryStructureMockService,
   SalaryStructureSummaryMockService,
 } from './payroll/payroll-setup-mock.services';
+import { PunchLocationMockService } from './attendance/punch-location-mock.service';
 
 export interface MockDataOptions {
   /** Start every list empty (except roles, permissions, settings and one admin user). */
@@ -226,6 +228,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentMockService),
     bind(OvertimeDataService, OvertimeMockService),
     bind(AttendanceOverviewDataService, AttendanceOverviewMockService),
+    bind(PunchLocationDataService, PunchLocationMockService),
     bind(WorkScheduleDataService, WorkScheduleMockService),
     bind(LeaveTypeDataService, LeaveTypeMockService),
     bind(LeaveApplicationDataService, LeaveApplicationMockService),

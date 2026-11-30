@@ -24,6 +24,7 @@ public sealed class AttendanceSchemaMappingTests : IDisposable
     [InlineData(typeof(AttendanceAdjustment), "AttendanceAdjustment")]
     [InlineData(typeof(OvertimeRecord), "OvertimeRecord")]
     [InlineData(typeof(Holiday), "Holiday")]
+    [InlineData(typeof(PunchLocation), "PunchLocation")]
     public void Tables_map_to_the_att_schema(Type entity, string table)
     {
         var type = context.Model.FindEntityType(entity)!;

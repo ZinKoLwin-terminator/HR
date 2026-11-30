@@ -15,6 +15,7 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  PunchLocationDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
@@ -164,6 +165,7 @@ import {
   SectionHttpService,
 } from './organization/organization-http.services';
 import { OrganizationLookupHttpService } from './organization/organization-lookup-http.service';
+import { PunchLocationHttpService } from './attendance/punch-location-http.service';
 
 export interface ApiDataOptions {
   /** Master switch. When false nothing is registered and the mocks stay in charge. */
@@ -278,6 +280,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentHttpService),
     bind(OvertimeDataService, OvertimeHttpService),
     bind(AttendanceOverviewDataService, AttendanceOverviewHttpService),
+    bind(PunchLocationDataService, PunchLocationHttpService),
     bind(WorkScheduleDataService, WorkScheduleHttpService),
     // Recruitment: job openings (status commands), candidates, applications (stage command), interviews (outcome and cancel commands).
     bind(JobOpeningDataService, JobOpeningHttpService),

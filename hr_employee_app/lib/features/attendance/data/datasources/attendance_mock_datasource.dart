@@ -1,6 +1,7 @@
 import 'package:hr_employee_app/core/exceptions/app_exception.dart';
 import 'package:hr_employee_app/features/attendance/data/datasources/attendance_remote_datasource.dart';
 import 'package:hr_employee_app/features/attendance/data/models/attendance_models.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/shared/helpers/mock_fixtures.dart';
 import 'package:hr_employee_app/shared/helpers/mock_support.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
@@ -21,6 +22,10 @@ import 'package:hr_employee_app/shared/models/paginated_response.dart';
 /// endpoint would, because geofencing is the server's job.
 class AttendanceMockDataSource implements AttendanceRemoteDataSource {
   const AttendanceMockDataSource();
+
+  @override
+  Future<AttendanceLocationRules> getLocationRules() async =>
+      AttendanceLocationRules.unknown;
 
   @override
   Future<AttendanceRecordModel?> getToday() async {

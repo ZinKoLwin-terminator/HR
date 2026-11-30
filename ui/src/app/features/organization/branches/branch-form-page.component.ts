@@ -36,7 +36,7 @@ import {
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { companyInitials } from '../companies/company-fields';
 import { OrganizationLookupService, options } from '../organization-lookups';
-import { BRANCH_TYPES, branchDetailFields } from './branch-fields';
+import { BRANCH_TYPES, branchDetailFields, geofenceValues } from './branch-fields';
 
 interface FormSection {
   id: string;
@@ -156,14 +156,22 @@ export class BranchFormPageComponent implements HasUnsavedChanges {
         description: 'Who runs the branch and when it opened.',
         fields: pick(['managerEmployeeId', 'openedDate']),
       },
+      {
+        id: 'geofence',
+        title: 'Attendance location',
+        description:
+          'Whether check-ins must be near this branch. Copy the coordinates from a map, and try Monitor before Enforce.',
+        fields: pick(['geofenceMode', 'geofenceRadiusMeters', 'latitude', 'longitude']),
+      },
     ];
     const locked = new Set(branch ? ['code'] : []);
     const preset = Number(untracked(() => this.companyId()));
     const initial: FormValues = branch
-      ? (branch as unknown as FormValues)
+      ? { ...(branch as unknown as FormValues), ...geofenceValues(branch) }
       : {
           country: 'Myanmar',
           managerEmployeeId: null,
+          ...geofenceValues(),
           companyId: l.companies.some((c) => c.id === preset) ? preset : null,
         };
     const form = buildFormGroup(fields, initial, { disabledKeys: locked });

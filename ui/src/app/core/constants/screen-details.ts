@@ -194,6 +194,16 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ခွင့်ပြုပြီးနေ့တွင် မရ၊ Check-in နှစ်ကြိမ်မရ၊ Check-out ရန် Check-in လို။ စနေ/တနင်္ဂနွေ/အားလပ်ရက် Punch သည် မှတ်ချက်နှင့် Present ဖြစ်သည်။',
     ),
   ],
+  '/attendance/punch-locations': [
+    b(
+      'The location check of each punch at branches whose location check is Monitor or Enforce. HR staff only; rows are removed after 90 days by default.',
+      'Location check ကို Monitor သို့ Enforce ထားသော Branch များ၏ Punch တစ်ခုစီ တည်နေရာစစ်ဆေးချက်။ HR သာကြည့်နိုင်ပြီး ၉၀ ရက်ကျော်လျှင် ဖျက်သည်။',
+    ),
+    b(
+      'Enforce refuses a check-in outside the radius, with a simulated or imprecise position, or from the web. A check-out is never refused.',
+      'Enforce သည် Radius အပြင်၊ Fake GPS၊ မတိကျသောတည်နေရာ သို့ Web မှ Check-in ကို ပယ်သည်။ Check-out ကို မပယ်ပါ။',
+    ),
+  ],
   '/attendance/records': [
     b(
       'Daily records with check-in/out, worked time, late and early minutes and status (Present, Late, Half Day, Absent, On Leave).',

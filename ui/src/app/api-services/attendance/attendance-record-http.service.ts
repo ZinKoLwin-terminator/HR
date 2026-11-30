@@ -6,6 +6,7 @@ import {
   AttendanceRecord,
   AttendanceRecordSummary,
   AttendanceSummaryRequest,
+  PunchLocationPolicy,
   PunchRequest,
 } from '../../core/models/attendance.models';
 import { AttendanceRecordDataService } from '../../core/services/data/attendance-data.services';
@@ -18,7 +19,8 @@ const READ_ONLY =
 /**
  * HTTP implementation of the attendance record contract. Records are READ-ONLY on the API:
  * `create`, `update` and `delete` are refused here and no request is sent. The only write is
- * `punch`, which sends just `{ employeeId, kind }`: the server stamps the date and time.
+ * `punch`, which sends `{ employeeId, kind }` and the position when there is one: the server stamps
+ * the date and time.
  */
 @Injectable({ providedIn: 'root' })
 export class AttendanceRecordHttpService
@@ -81,9 +83,16 @@ export class AttendanceRecordHttpService
     const body = {
       employeeId: request.employeeId,
       kind: request.kind === 'in' ? 'CheckIn' : 'CheckOut',
+      ...(request.location ? { location: request.location } : {}),
     };
     return this.http
       .post<AttendanceRecord>(`${this.baseUrl}/attendance/punches`, body)
+      .pipe(catchError((e) => this.fail(e)));
+  }
+
+  punchLocationPolicy(): Observable<PunchLocationPolicy> {
+    return this.http
+      .get<PunchLocationPolicy>(`${this.baseUrl}/attendance/punch-location-policy`)
       .pipe(catchError((e) => this.fail(e)));
   }
 
