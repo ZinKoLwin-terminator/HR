@@ -298,7 +298,27 @@ seed ထဲက request ကို အပြီးတိုင် ဆုံးဖ�
 
 ---
 
-## 15. Run ပြီးရင် database ကို ကိုယ်တိုင် စစ်ရန် (read-only SQL)
+## 15. Cross-module (`cross-module.flow.spec.ts`)
+
+Module တစ်ခုရဲ့ record က တခြား module ရဲ့ အလုပ်ကို ပြောင်းစေတဲ့ flow တွေပါ။
+
+- **X-RS-01:** Attendance ရဲ့ **holiday** က Leave ရဲ့ **ရက်တွက်ပုံ** ကို ပြောင်းပါတယ်။ Leave ကို working day နဲ့ တွက်လို့ weekend နဲ့ holiday ကို balance ထဲက မနုတ်ပါဘူး။
+- **X-RS-02:** **Role** က user ဘာမြင်ရမလဲ၊ ဘာလုပ်ရမလဲ ဆုံးဖြတ်ပြီး **server** က request တိုင်းမှာ စစ်ပါတယ်။ Recruitment မှာ "HR all, managers own" rule ရှိပါတယ်:
+  `recruitment:Edit` ရှိသူက opening အားလုံးကို မြင်ရပြီး View ပဲ ရှိသူက ကိုယ်တိုင် hiring manager ဖြစ်တဲ့ opening တွေကိုပဲ မြင်ရပါတယ်။
+
+X-RS-02 က test user account တစ်ခု ဆောက်ပြီး session အလွတ်နဲ့ ဒုတိယ browser တစ်ခုမှာ အဲဒီ user နဲ့ sign in ဝင်ပါတယ်။ Password ကို run တိုင်း random ထုတ်ပြီး
+print မလုပ်ပါဘူး (trace ထဲက "fill" step မှာတော့ မြင်ရနိုင်ပါတယ်)။ Account ကို test ထဲမှာပဲ ဖျက်ပါတယ်။
+
+| Test    | Business flow                                                                                                                                                                                                                                                                                                                                  | W                                                                               | R                                                                         |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| X-RS-01 | နောက်နှစ်ထဲက holiday မရှိတဲ့ တနင်္လာ–သောကြာ ရှာ (EMP006 ရဲ့ Annual leave form = 5 ရက်) → ဗုဒ္ဓဟူးကို company holiday ထည့် → form = 4 ရက် → holiday ဖျက် → 5 ရက် ပြန်ဖြစ် (leave ကို မသိမ်း)                                                                                                                                                    | `att.Holiday`, `app.ActivityLog`                                                | `lve.LeaveType`, `lve.LeavePolicy`, `lve.LeaveApplication`, `hr.Employee` |
+| X-RS-02 | Recruitment View + Dashboard View role → current employee တစ်ယောက်ကို account → အဲဒီ user နဲ့ sign in → sidebar မှာ Recruitment ပဲ (Employees / Payroll / Settings မရှိ) → `/employees/list` က `/forbidden` → Job openings မှာ သူ hiring manager ဖြစ်တဲ့ opening ပဲ၊ Add button မရှိ → API ကို တိုက်ရိုက် POST ရင် 403 → account နဲ့ role ဖျက် | `sec.Role`, `sec.RolePermission`, `sec.AppUser`, `auth.User`, `app.ActivityLog` | `hr.Employee`, `rec.JobOpening`, `sec.RolePermission`                     |
+
+**ကျန်:** `app.ActivityLog` သာ။ Holiday, account, sign-in, role အကုန် ဖျက်ပါတယ် (afterAll safety net ပါ)။
+
+---
+
+## 16. Run ပြီးရင် database ကို ကိုယ်တိုင် စစ်ရန် (read-only SQL)
 
 Project hook က Claude ကို DB command run ခွင့် မပေးလို့ SSMS / Azure Data Studio မှာ ကိုယ်တိုင် run ပါ။ အားလုံး `SELECT` သာ။
 `RS-XXXX` နေရာမှာ HTML report (step title တွေ) ထဲက run id ကို ထည့်ပါ။

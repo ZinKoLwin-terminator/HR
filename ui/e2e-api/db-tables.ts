@@ -457,6 +457,24 @@ export const FLOW_DB = {
     stays: 'the two app.ActivityLog entries (created, deleted): the feed is append-only',
   },
 
+  // Cross-module
+  'X-RS-01': {
+    writes: ['att.Holiday (insert, then delete)', ACTIVITY],
+    reads: ['lve.LeaveType', 'lve.LeavePolicy', 'lve.LeaveApplication', 'hr.Employee'],
+    stays: 'app.ActivityLog only; the holiday is deleted and no leave is saved',
+  },
+  'X-RS-02': {
+    writes: [
+      'sec.Role (insert, then delete)',
+      'sec.RolePermission (cascade-deleted)',
+      'sec.AppUser (insert, sign-in time, delete)',
+      'auth.User (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee', 'rec.JobOpening', 'sec.RolePermission'],
+    stays: 'app.ActivityLog only; the account, its sign-in and the role are deleted',
+  },
+
   // Settings
   'SET-RS-01': {
     writes: ['cfg.GeneralSettings (changed, then put back)', ACTIVITY],
