@@ -59,6 +59,7 @@ import {
   GrievanceInsightDataService,
   MyGrievanceDataService,
 } from '../core/services/data/grievance-data.services';
+import { LateFineDataService } from '../core/services/data/late-fine-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
   LeaveApplicationDataService,
@@ -145,6 +146,7 @@ import {
   RolePermissionHttpService,
 } from './settings/settings-config-http.services';
 import { RoleHttpService, UserHttpService } from './settings/user-role-http.services';
+import { LateFineUnavailableService } from './payroll/late-fine-unavailable.service';
 import { PayrollRunHttpService } from './payroll/payroll-run-http.service';
 import {
   SalaryComponentHttpService,
@@ -306,6 +308,8 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(SalaryStructureSummaryDataService, SalaryStructureSummaryHttpService),
     bind(SalaryAssignmentDataService, SalaryAssignmentHttpService),
     bind(PayrollRunDataService, PayrollRunHttpService),
+    // No endpoint yet: never fall back to the demo rules.
+    bind(LateFineDataService, LateFineUnavailableService),
     bind(PayslipDataService, PayslipHttpService),
     // Employee self-service: the caller's own released payslips.
     bind(MyPayslipDataService, MyPayslipHttpService),

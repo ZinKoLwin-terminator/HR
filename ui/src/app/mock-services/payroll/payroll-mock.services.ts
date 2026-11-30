@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { APP_CONFIG } from '../../core/configuration/app-config';
+import { FineWaiver, LateFineIssue } from '../../core/models/late-fine.models';
 import { PayrollRun, Payslip, PayslipFilter, PayslipView } from '../../core/models/payroll.models';
 import { ExcelFile } from '../../core/models/excel.models';
 import { CurrentUserService } from '../../core/services/current-user.service';
@@ -17,6 +18,7 @@ import {
   periodWorkingDays,
   round2,
 } from '../../core/utilities/payroll-calc';
+import { fineForDay, fineLimit, settleFines, withFines } from '../../core/utilities/late-fine';
 import { MOCK_PAYROLL_RUNS, MOCK_PAYSLIPS } from '../../mock-data/payroll/payroll-runs.mock';
 import { paginate } from '../../shared/utilities/query.util';
 import { endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
@@ -32,6 +34,10 @@ import {
   DepartmentMockService,
   PositionMockService,
 } from '../organization/organization-mock.services';
+import {
+  LateFineDaysMockService,
+  LateFinePolicyMockService,
+} from './late-fine-policy-mock.service';
 import {
   SalaryAssignmentMockService,
   SalaryComponentMockService,
@@ -92,6 +98,11 @@ export class PayslipMockService
     let next = this.nextId();
     const created = drafts.map((d) => ({ ...d, id: next++ }));
     this.store.update((items) => [...items.filter((p) => p.runId !== runId), ...created]);
+  }
+
+  /** Puts a changed payslip back (a waived fine changes its deductions). */
+  replace(payslip: Payslip): void {
+    this.store.update((items) => items.map((p) => (p.id === payslip.id ? payslip : p)));
   }
 
   removeForRun(runId: number): void {
@@ -165,6 +176,8 @@ export class PayrollRunMockService
   private readonly leaves = inject(LeaveApplicationMockService);
   private readonly leaveTypes = inject(LeaveTypeMockService);
   private readonly overtime = inject(OvertimeMockService);
+  private readonly finePolicies = inject(LateFinePolicyMockService);
+  private readonly fineDays = inject(LateFineDaysMockService);
   private readonly holidays = inject(HolidayMockService);
   private readonly user = inject(CurrentUserService);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
@@ -312,7 +325,7 @@ export class PayrollRunMockService
           ...adjustments,
         });
         if (!pay) continue;
-        drafts.push({
+        const draft: PayslipDraft = {
           runId: id,
           periodName: run.periodName,
           employeeId: e.id,
@@ -336,7 +349,30 @@ export class PayrollRunMockService
           unpaidLeaveDays: adjustments.unpaidLeaveDays,
           overtimeMinutes: adjustments.overtimeMinutes,
           generatedOn: todayIso(),
+        };
+        const policy = this.finePolicies.forCompany(e.companyId);
+        if (!policy || policy.mode === 'Off' || policy.effectiveFrom > run.endDate) {
+          drafts.push(draft);
+          continue;
+        }
+        const from = [run.startDate, policy.effectiveFrom, e.joiningDate].sort().at(-1)!;
+        const to = e.exitDate && e.exitDate < run.endDate ? e.exitDate : run.endDate;
+        const { days, notes } = this.fineDays.collect(e.id, from, to);
+        const rate = { basicSalary: assignment.basicSalary, workingDays };
+        const fines = settleFines({
+          mode: policy.mode,
+          from,
+          to,
+          freeOccurrences: policy.freeOccurrences,
+          limit: fineLimit(pay, policy.capPercent),
+          days: days.map((d) => ({
+            ...d,
+            ...fineForDay(policy.tiers, d.lateMinutes, rate),
+            waiver: this.fineDays.waiverOf(e.id, d.date),
+          })),
+          notes,
         });
+        drafts.push(withFines(draft, fines));
       }
       if (drafts.length === 0) {
         this.conflictError('There are no employees to pay in this period.');
@@ -369,12 +405,84 @@ export class PayrollRunMockService
     });
   }
 
+  /**
+   * Fines that cannot be approved as they are: the day has an undecided adjustment request, or the
+   * attendance changed after processing. Waived days and Preview never block.
+   */
+  fineIssues(runId: number): LateFineIssue[] {
+    if (this.require(runId).status !== 'Pending Approval') return [];
+    const issues: LateFineIssue[] = [];
+    for (const p of this.payslips.records().filter((x) => x.runId === runId)) {
+      if (p.fines?.mode !== 'On') continue;
+      const now = new Map(
+        this.fineDays
+          .collect(p.employeeId, p.fines.from, p.fines.to)
+          .days.map((d) => [d.date, d.lateMinutes]),
+      );
+      const before = new Map(p.fines.days.map((d) => [d.date, d]));
+      for (const date of [...new Set([...before.keys(), ...now.keys()])].sort()) {
+        const day = before.get(date);
+        if (day?.waiver) continue;
+        const kind =
+          day?.lateMinutes !== now.get(date)
+            ? 'Changed'
+            : this.fineDays.hasPendingAdjustment(p.employeeId, date)
+              ? 'Pending'
+              : null;
+        if (kind) {
+          issues.push({
+            payslipId: p.id,
+            employeeCode: p.employeeCode,
+            employeeName: p.employeeName,
+            date,
+            kind,
+          });
+        }
+      }
+    }
+    return issues;
+  }
+
+  /** Waives or restores one fine: the payslip and the totals of the period are worked out again. */
+  changeFine(payslip: Payslip, date: string, waiver: FineWaiver | null): Payslip {
+    const run = this.require(payslip.runId);
+    if (run.status !== 'Pending Approval') {
+      this.conflictError(
+        `Fines can only be changed while the period is pending approval (this one is ${run.status}).`,
+      );
+    }
+    const fines = payslip.fines!;
+    const updated = withFines(
+      payslip,
+      settleFines({
+        ...fines,
+        days: fines.days.map((d) => (d.date === date ? { ...d, waiver } : d)),
+      }),
+    );
+    this.payslips.replace(updated);
+    const slips = this.payslips.records().filter((p) => p.runId === run.id);
+    this.change(run.id, {
+      totalDeductions: round2(slips.reduce((sum, p) => sum + p.totalDeductions, 0)),
+      totalNet: round2(slips.reduce((sum, p) => sum + p.netSalary, 0)),
+    });
+    return updated;
+  }
+
   approve(id: number): Observable<PayrollRun> {
     return this.respond(() => {
       const run = this.require(id);
       if (run.status !== 'Pending Approval') {
         this.conflictError(
           `Only a period pending approval can be approved (this one is ${run.status}).`,
+        );
+      }
+      const issues = this.fineIssues(id);
+      if (issues.length > 0) {
+        const [first] = issues;
+        this.conflictError(
+          first.kind === 'Pending'
+            ? `Decide the attendance adjustment of ${first.employeeCode} on ${first.date}, or waive that late fine, before approving (${issues.length} to settle).`
+            : `Attendance of ${first.employeeCode} on ${first.date} changed after processing. Return the period to draft and process it again (${issues.length} to settle).`,
         );
       }
       const approved = this.change(id, {

@@ -15,7 +15,7 @@ import {
   HolidayDataService,
   ShiftDataService,
 } from '../../../core/services/data/attendance-data.services';
-import { dayOffOn, minutesBetween } from '../../../core/utilities/attendance-calc';
+import { dayOffOn, minutesBetween, runsOvernight } from '../../../core/utilities/attendance-calc';
 import {
   UiNotificationService,
   errorMessage,
@@ -27,6 +27,7 @@ import {
   StatusBadgeComponent,
 } from '../../../shared/components/status-badge/status-badge.component';
 import {
+  addDays,
   formatDuration,
   minutesToTime,
   parseIsoDate,
@@ -74,6 +75,8 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 /** Progress target when there is no shift to measure against. */
 const DEFAULT_DAY_MINUTES = 8 * 60;
+/** How long after its end an overnight shift without a check-out is still shown as open. */
+const OPEN_NIGHT_MINUTES = 4 * 60;
 const RING_RADIUS = 52;
 
 const clockFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -249,9 +252,19 @@ export class CheckInComponent {
   protected readonly recentError = computed(() =>
     this.recent.error() ? errorMessage(this.recent.error()) : '',
   );
-  protected readonly todayRecord = computed(
-    () => this.history().find((r) => r.date === this.today()) ?? null,
-  );
+  /**
+   * Today's record; after midnight, the overnight shift of the night before while it is open (until
+   * a few hours after its end, so a forgotten check-out does not hide the next check-in).
+   */
+  protected readonly todayRecord = computed(() => {
+    const history = this.history();
+    const today = history.find((r) => r.date === this.today()) ?? null;
+    const shift = this.shift();
+    if (today?.checkIn || !shift || !runsOvernight(shift)) return today;
+    if (this.nowMinutes() > timeToMinutes(shift.endTime) + OPEN_NIGHT_MINUTES) return today;
+    const yesterday = addDays(this.today(), -1);
+    return history.find((r) => r.date === yesterday && r.checkIn && !r.checkOut) ?? today;
+  });
   protected readonly branchName = computed(() => this.history()[0]?.branchName ?? '');
 
   /** This month so far, for the summary card. */

@@ -58,6 +58,7 @@ import {
   PayrollStepsComponent,
 } from '../payroll-processing/payroll-steps.component';
 import { PayslipSheetComponent } from '../payslips/payslip-sheet.component';
+import { LateFinesCardComponent } from './late-fines-card.component';
 import {
   PayslipDrawerComponent,
   PayslipDrawerData,
@@ -91,6 +92,7 @@ const PAGE = 10;
     PayrollStatusComponent,
     PayrollStepsComponent,
     PayslipSheetComponent,
+    LateFinesCardComponent,
   ],
   templateUrl: './payroll-review.component.html',
   styleUrl: './payroll-review.component.scss',
@@ -230,6 +232,8 @@ export class PayrollReviewComponent {
         tags.push({ text: `Overtime ${formatDuration(p.overtimeMinutes)}`, tone: 'neutral' });
       if (p.unpaidLeaveDays)
         tags.push({ text: `Unpaid leave ${p.unpaidLeaveDays}d`, tone: 'danger' });
+      if (p.fines?.charged)
+        tags.push({ text: `Late fine ${amount(p.fines.charged)}`, tone: 'danger' });
       const flags = payslipFlags(p, prevIds, prevEnd);
       if (flags.includes('noBank')) tags.push({ text: 'No bank account', tone: 'danger' });
       return {
@@ -396,6 +400,12 @@ export class PayrollReviewComponent {
     this.department.set(department);
     this.showAll.set(false);
     document.getElementById('payslips-heading')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  /** A fine was waived or restored: the payslip and the totals changed. */
+  protected finesChanged(): void {
+    this.runs.reload();
+    this.allPayslips.reload();
   }
 
   // ---- Actions ---------------------------------------------------------------------------

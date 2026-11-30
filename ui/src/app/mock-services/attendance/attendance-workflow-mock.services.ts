@@ -147,7 +147,23 @@ export class AttendanceAdjustmentMockService
     const shift = this.shifts.findById(record.shiftId ?? -1) ?? this.shifts.records()[0];
     const checkIn = adjustment.requestedCheckIn ?? record.checkIn;
     const checkOut = adjustment.requestedCheckOut ?? record.checkOut;
-    const derived = deriveAttendance(shift, checkIn, checkOut, adjustment.requestedStatus);
+    const derived = deriveAttendance(
+      shift,
+      checkIn,
+      checkOut,
+      adjustment.requestedStatus,
+      this.attendance.leaveHalfOn(record.employeeId, record.date),
+    );
+    // Same rule as a punch: a day off worked is Present, and never late or early.
+    const dayOff =
+      record.status === 'Weekend' || record.status === 'Holiday'
+        ? record.status
+        : this.attendance.dayOffOf(record);
+    if (dayOff) {
+      derived.lateMinutes = 0;
+      derived.earlyLeaveMinutes = 0;
+      derived.status = adjustment.requestedStatus ?? (checkIn ? 'Present' : dayOff);
+    }
     this.attendance.patchRecord(record.id, {
       ...derived,
       checkIn,

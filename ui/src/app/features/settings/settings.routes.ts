@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { permissionGuard } from '../../core/guards/permission.guard';
 import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 
 export const SETTINGS_ROUTES: Routes = [
@@ -10,6 +11,15 @@ export const SETTINGS_ROUTES: Routes = [
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./general/general-settings.component').then((m) => m.GeneralSettingsComponent),
+  },
+  {
+    path: 'late-fines',
+    title: 'Late Fines',
+    data: { breadcrumb: 'Late Fines', permission: 'late-fines:View' },
+    canActivate: [permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./late-fines/late-fines-page.component').then((m) => m.LateFinesPageComponent),
   },
   {
     path: 'users',

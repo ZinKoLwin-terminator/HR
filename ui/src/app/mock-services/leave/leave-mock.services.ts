@@ -472,7 +472,10 @@ export class LeaveApplicationMockService
     });
   }
 
-  /** Approved leave replaces existing attendance records for the covered working days up to today. */
+  /**
+   * Approved leave replaces existing attendance records for the covered working days up to today.
+   * Half-day leave keeps the punches and works the day's late minutes out again.
+   */
   private markAttendanceOnLeave(application: LeaveApplication): void {
     const today = todayIso();
     if (!hasDates(application)) return;
@@ -484,6 +487,10 @@ export class LeaveApplicationMockService
         record.date <= today &&
         DAY_STATUSES_TO_REPLACE.has(record.status)
       ) {
+        if (application.halfDay) {
+          this.attendance.rederive(record.id);
+          continue;
+        }
         this.attendance.patchRecord(record.id, {
           status: 'On Leave',
           checkIn: null,

@@ -259,7 +259,7 @@
         <div class="total">
           <span class="total__label">Deductions</span>
           <strong class="total__value minus">− {{ money(r.totalDeductions) }}</strong>
-          <span class="total__hint">tax, social, unpaid leave</span>
+          <span class="total__hint">tax, social, unpaid leave, fines</span>
         </div>
         <div class="total total--net">
           <span class="total__label">Net pay</span>
@@ -348,6 +348,14 @@
             </ul>
           </section>
         </div>
+
+        <app-late-fines-card
+          [run]="r"
+          [payslips]="payslipList()"
+          [canWaive]="canApprove()"
+          [currency]="currency()"
+          (changed)="finesChanged()"
+        />
 
         <!-- Payslips -->
         <section class="card" aria-labelledby="payslips-heading">

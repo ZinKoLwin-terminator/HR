@@ -813,6 +813,20 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Memory ထဲတွင်သာသိမ်းသည် — အခြားစာမျက်နှာများက ဤတန်ဖိုးများကို မဖတ်သေးပါ။',
     ),
   ],
+  '/settings/late-fines': [
+    b(
+      'Off works nothing out, Preview shows the fines in the payroll review without deducting, On deducts them as a "Late fine" line. A company can have its own rule.',
+      'Off ဆိုလျှင် မတွက်၊ Preview ဆိုလျှင် Payroll Review မှာသာပြပြီး မနုတ်၊ On ဆိုလျှင် "Late fine" အဖြစ် နုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
+    ),
+    b(
+      'On needs a monthly limit (at most 50% of basic) and the labour department approval. All deductions together never pass 50% of gross because of fines; the rest is dropped, not carried over.',
+      'On လုပ်ရန် တစ်လအများဆုံး (Basic ၏ 50% အထိ) နှင့် ဌာန၏ ခွင့်ပြုချက် လိုသည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်၊ ကျော်သောအပိုင်းကို နောက်လမသယ်ပါ။',
+    ),
+    b(
+      'Not fined: days before the effective date, approved leave, days off and days approved as Present. HR can waive a day with a reason while the period is pending approval.',
+      'Fine မကျသောရက်များ — Effective date မတိုင်မီ၊ ခွင့်ရက်၊ နားရက်၊ Present ဟု ခွင့်ပြုပြီးရက်။ Pending Approval အဆင့်တွင် HR က အကြောင်းပြချက်ဖြင့် Waive လုပ်နိုင်သည်။',
+    ),
+  ],
   '/settings/users': [
     b(
       'Create user accounts, each linked to one current employee (name and email are copied from the employee). Statuses: Active, Inactive, Locked (use Unlock account).',

@@ -56,6 +56,10 @@ import {
 } from '../core/services/data/grievance-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
+  LATE_FINE_CONTRACT_METHODS,
+  LateFineDataService,
+} from '../core/services/data/late-fine-data.services';
+import {
   LeaveApplicationDataService,
   LeaveBalanceDataService,
   LeaveCalendarDataService,
@@ -285,6 +289,13 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
       ),
     },
     bind(PayrollRunDataService, PayrollRunMockService),
+    {
+      provide: LateFineDataService,
+      useFactory: lazyDataService<LateFineDataService>(
+        () => import('./payroll/late-fine-mock.service').then((m) => m.LateFineMockService),
+        LATE_FINE_CONTRACT_METHODS,
+      ),
+    },
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),

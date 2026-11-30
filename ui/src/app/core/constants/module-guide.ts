@@ -775,6 +775,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Late Fines',
+        route: '/settings/late-fines',
+        text: {
+          en: 'How much each late day costs, the monthly limit, and whether payroll deducts it (demo only).',
+          my: 'နောက်ကျမိနစ်အလိုက် Fine ပမာဏ၊ တစ်လအများဆုံး၊ Payroll မှာ နုတ်/မနုတ် (Demo သာ)။',
+        },
+      },
+      {
         label: 'Users',
         route: '/settings/users',
         text: {

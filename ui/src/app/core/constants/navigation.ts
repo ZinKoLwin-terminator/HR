@@ -409,6 +409,13 @@ export const NAVIGATION: NavItem[] = [
     section: 'SYSTEM',
     children: [
       { label: 'General Settings', icon: 'tune', route: '/settings/general' },
+      {
+        // No such key on the server yet, so the entry shows only in the demo build.
+        label: 'Late Fines',
+        icon: 'timer_off',
+        route: '/settings/late-fines',
+        permission: 'late-fines:View',
+      },
       { label: 'Users', icon: 'manage_accounts', route: '/settings/users' },
       { label: 'Roles', icon: 'admin_panel_settings', route: '/settings/roles' },
       { label: 'Permissions', icon: 'key', route: '/settings/permissions' },
