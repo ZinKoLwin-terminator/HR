@@ -118,6 +118,41 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 ### Attendance and leave
 - [ ] **P3** Edit a pending adjustment or overtime request (the API has no PUT; today: delete and create again).
 - [ ] **P3** A future exit date ends access immediately (product decision: keep or change to "on the exit date").
+- [ ] **P2** Location check-in and check-out (geofencing): record whether the employee punched **Onsite** or
+      **Offsite** (proposed priority; added 2026-11-28, not started). Today a punch carries no location.
+  - **Office range:** HR defines each office site (latitude, longitude, allowed radius in metres) per branch, under
+    Organization > Branches. Decide whether a branch can have more than one site.
+  - **Punch:** the app sends the device position with each check-in and check-out (latitude, longitude, accuracy,
+    mocked flag). The mobile app already reads these (`hr_employee_app/lib/core/services/location_service.dart`) and
+    leaves the judgement to the server.
+  - **Server decides:** distance to the nearest site of the employee's branch ≤ radius → Onsite, otherwise Offsite.
+    Store the position, the distance and the result on the check-in and on the check-out. Never trust a result sent
+    by the client.
+  - **Offsite rule (product decision):** refuse the punch, allow it with a reason, or allow it and flag it for the
+    manager. Exemptions for field staff or remote work (per employee, position or role).
+  - **Screens:** show Onsite / Offsite on Attendance Records, the overview and the Excel export, with a filter.
+  - **Web check-in:** the browser location API works only over HTTPS and is less accurate. Decide whether web punches
+    without a location are still allowed.
+  - **Approval needed:** schema change (new columns on `att.AttendanceRecord`, a table for office sites).
+    Location is personal data: keep only the punch position, limit who can see it, set a retention period.
+  - **Tell customers:** GPS can be faked (the mocked flag catches only some cases) and indoor accuracy can be poor,
+    so pick the radius with that margin.
+- [ ] **P2** Attendance fine rules: deduct a fine in payroll for late arrival, early leave or absence (proposed
+      priority; added 2026-11-28, not started). Today attendance never changes pay: only approved overtime and
+      approved unpaid leave do.
+  - **Rule setup (HR):** per company or per shift. Fine type: a fixed amount per occurrence, an amount per block of
+    minutes (for example per 15 late minutes), or a share of the daily rate. Free occurrences per month before fines
+    start, and a monthly cap per employee.
+  - **What can be fined (product decision):** late minutes after grace, early-leave minutes, absence without approved
+    leave, half day, a missing check-out, an Offsite punch (if location check-in is built).
+  - **Calculation:** at payroll Process, from the period's attendance records after approved adjustments. One "Fine"
+    deduction line per type on the payslip, with the count and the amount, so the employee can check it.
+  - **Waive:** a manager or HR can waive one fine with a reason (logged). Nobody waives their own fine. Employees see
+    their fines in self-service before payday.
+  - **Order of events:** decide what happens when an adjustment or leave is approved after payroll is processed
+    (today: Return to draft and process again). Related: there is no attendance lock after payroll yet.
+  - **Approval needed:** schema change (fine rules, payslip fine lines). **Ask the consultant first** whether fines
+    are allowed under the wage law that applies, and their limits; payroll rules need sign-off (see Payroll, P1).
 
 ### KPI and performance
 - [x] **P2** KPI setup, assignments and plan, results with evidence, review and HR final review, dashboards, reports,
