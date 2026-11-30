@@ -165,6 +165,7 @@ async function acknowledge(page: Page, caseNo: string) {
 test(
   'GRV-RS-01: an employee drafts a grievance — nothing reaches HR until it is submitted',
   flow(
+    'GRV-RS-01',
     'An employee (here Su Myat Noe for herself, under My Grievances) starts writing a ' +
       'grievance. A draft needs at least a category and a subject; it is private and nothing is ' +
       'sent to HR. Some categories, such as pay, cannot be raised anonymously because HR must know ' +
@@ -256,6 +257,7 @@ test(
 test(
   'GRV-RS-02: an employee submits a grievance; as a case manager she never sees her own case',
   flow(
+    'GRV-RS-02',
     'Su Myat Noe raises a grievance of her own about her working conditions. Submitting needs a ' +
       'clear subject, a description of at least 20 characters and the declaration that it is ' +
       'true; it then gets a case number and goes to HR. After that it can no longer be edited or ' +
@@ -324,6 +326,7 @@ test(
 test(
   'GRV-RS-03: HR records a grievance → acknowledges → assigns the investigator → investigation asks the employee',
   flow(
+    'GRV-RS-03',
     `${EMPLOYEE_NAME} (${EMPLOYEE_CODE}) tells HR in person about a problem, and HR records it ` +
       'for him (always with his name). The case manager acknowledges it with a priority and a ' +
       'target date (not in the past), and appoints Ye Yint Naing as Lead investigator. The ' +
@@ -436,6 +439,7 @@ test(
 test(
   'GRV-RS-04: a resolution needs a second person — the proposer cannot approve it',
   flow(
+    'GRV-RS-04',
     'Some cases need no investigator: the case manager reviews the case herself and proposes ' +
       'how to resolve it. The business requires two people for every resolution, so the person ' +
       'who proposed it can neither approve it nor send it back; another reviewer must decide. ' +
@@ -492,6 +496,7 @@ test(
 test(
   'GRV-RS-05: reject needs a reason → reopen needs a reason → reject again → archive',
   flow(
+    'GRV-RS-05',
     'HR may turn a grievance down, for example when it is not a workplace matter, but the ' +
       'employee is owed the reason. A rejected case can be reopened, again with a reason the ' +
       'employee sees; it then goes back to review. When the matter is finally settled (here: ' +
@@ -595,6 +600,7 @@ test(
 test(
   'GRV-RS-06: grievance categories — valid codes, unused ones deleted, used ones protected',
   flow(
+    'GRV-RS-06',
     'HR maintains the list of grievance categories employees choose from. A code is written in ' +
       'capital letters, numbers and dashes. A category no case uses can be deleted; one that ' +
       'cases use cannot, because those cases must keep their category: it can only be ' +

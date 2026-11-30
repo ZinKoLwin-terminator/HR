@@ -29,6 +29,7 @@ public sealed record EmployeeListItemDto(
     string EmploymentType,
     string EmploymentStatus,
     DateOnly JoiningDate,
+    DateOnly? ExitDate,
     int? ShiftId,
     DateOnly? ShiftSince,
     int? NextShiftId,

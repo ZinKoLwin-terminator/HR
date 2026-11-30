@@ -244,6 +244,7 @@ const REASON = `${RUN_ID} fictional test reason: repeated serious misconduct`;
 test(
   'BLK-RS-01: HR puts a former employee on the do-not-rehire list, with a reason',
   flow(
+    'BLK-RS-01',
     'An employee is dismissed for serious misconduct, and HR wants to make sure the company does ' +
       'not hire them again by mistake. Only a former employee (one with an exit date) can be ' +
       'listed. HR opens the person’s profile and chooses "Add to do-not-rehire list". A reason ' +
@@ -310,6 +311,7 @@ test(
 test(
   'BLK-RS-02: the list shows who is listed, but the reason only in the entry’s details',
   flow(
+    'BLK-RS-02',
     'The do-not-rehire list is sensitive. The list screen shows who is on it, since when and who ' +
       'listed them, but not why: the reason appears only when HR opens the entry, so it is not ' +
       'printed with the table or seen over someone’s shoulder.',
@@ -342,6 +344,7 @@ test(
 test(
   'BLK-RS-03: an employee with do-not-rehire history cannot be deleted',
   flow(
+    'BLK-RS-03',
     'The list must keep its history. Deleting the employee record would wipe out the entry, so ' +
       'the system refuses to delete anyone who has ever been on the list, even after the entry is ' +
       'lifted; HR keeps the former employee’s record instead.',
@@ -367,6 +370,7 @@ test(
 test(
   'BLK-RS-04: the list’s Add form offers former employees, and only them',
   flow(
+    'BLK-RS-04',
     'HR can also add someone from the do-not-rehire list screen itself. The "Former employee" ' +
       'choice offers only people who have left (with an exit date): an active employee such as ' +
       'Su Myat Noe can never be listed, so she is not offered.',
@@ -396,6 +400,7 @@ test(
 test(
   'BLK-RS-05: a matching candidate is flagged; lifting the entry removes the flag',
   flow(
+    'BLK-RS-05',
     'When a listed person applies again, recruitment must notice. A candidate whose e-mail ' +
       'matches the former employee’s (whatever the capitals) is flagged "Matches do-not-rehire ' +
       'list — contact HR", without saying who or why. Later HR decides the person deserves a ' +
@@ -484,6 +489,7 @@ test(
 test(
   'BLK-RS-06: a lifted person can be listed again, with a reason of up to 500 characters',
   flow(
+    'BLK-RS-06',
     'Lifting is not a permanent pardon: if new facts come to light, HR can put the person on the ' +
       'list again. The new entry starts in force while the old one stays as history. The reason ' +
       'may be long, but not longer than 500 characters. At the end HR lifts the new entry too, so ' +

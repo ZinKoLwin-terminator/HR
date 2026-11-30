@@ -1,5 +1,9 @@
 import { expect, Page, test, TestInfo } from '@playwright/test';
 import { NAVIGATION, NavItem } from '../src/app/core/constants/navigation';
+import { dbAnnotations, dbUse, SCREEN_DB } from './db-tables';
+
+/** The database tables a read-only test reads, shown in the HTML report (see db-tables.ts). */
+const screenDb = (key: string) => ({ annotation: dbAnnotations(dbUse(SCREEN_DB, key)) });
 
 /**
  * Read-only checks of the real system (UI → API → local database). Nothing here saves, deletes,
@@ -52,7 +56,7 @@ async function snap(page: Page, testInfo: TestInfo, name: string) {
 
 test.describe('every screen loads from the API', () => {
   for (const route of routes(NAVIGATION)) {
-    test(`screen: ${route}`, async ({ page }, testInfo) => {
+    test(`screen: ${route}`, screenDb(route), async ({ page }, testInfo) => {
       const problems = watchProblems(page);
       await page.goto(route);
       await expect(page).not.toHaveURL(/\/login/);
@@ -66,38 +70,41 @@ test.describe('every screen loads from the API', () => {
 });
 
 test.describe('employee screens', () => {
-  test('list → profile → every tab', async ({ page }, testInfo) => {
-    const problems = watchProblems(page);
-    await page.goto('/employees/list');
-    const firstRow = page
-      .getByRole('row')
-      .filter({ has: page.getByRole('link') })
-      .first();
-    await expect(firstRow, 'the list shows employees from the database').toBeVisible({
-      timeout: 15_000,
-    });
-    await snap(page, testInfo, 'employee list');
+  test(
+    'list → profile → every tab',
+    screenDb('list → profile → every tab'),
+    async ({ page }, testInfo) => {
+      const problems = watchProblems(page);
+      await page.goto('/employees/list');
+      const firstRow = page
+        .getByRole('row')
+        .filter({ has: page.getByRole('link') })
+        .first();
+      await expect(firstRow, 'the list shows employees from the database').toBeVisible({
+        timeout: 15_000,
+      });
+      await snap(page, testInfo, 'employee list');
 
-    await firstRow.getByRole('link').first().click();
-    await expect(page).toHaveURL(/\/employees\/\d+$/);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await snap(page, testInfo, 'profile');
+      await firstRow.getByRole('link').first().click();
+      await expect(page).toHaveURL(/\/employees\/\d+$/);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await snap(page, testInfo, 'profile');
 
-    const tabs = page.getByRole('tab');
-    const count = await tabs.count();
-    for (let i = 0; i < count; i++) {
-      const tab = tabs.nth(i);
-      const name = (await tab.innerText()).trim();
-      await tab.click();
-      await expect(tab).toHaveAttribute('aria-selected', 'true');
-      await snap(page, testInfo, `profile tab: ${name}`);
-    }
-    expect(problems, 'failed API calls and browser errors').toEqual([]);
-  });
+      const tabs = page.getByRole('tab');
+      const count = await tabs.count();
+      for (let i = 0; i < count; i++) {
+        const tab = tabs.nth(i);
+        const name = (await tab.innerText()).trim();
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+        await snap(page, testInfo, `profile tab: ${name}`);
+      }
+      expect(problems, 'failed API calls and browser errors').toEqual([]);
+    },
+  );
 
-  test('add form: Create with empty fields shows validation and saves nothing', async ({
-    page,
-  }, testInfo) => {
+  const addForm = 'add form: Create with empty fields shows validation and saves nothing';
+  test(addForm, screenDb(addForm), async ({ page }, testInfo) => {
     await page.goto('/employees/new');
     await expect(page.getByRole('heading', { level: 1, name: 'Add employee' })).toBeVisible();
     await snap(page, testInfo, 'empty add form');

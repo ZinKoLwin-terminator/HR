@@ -131,6 +131,7 @@ async function decide(page: Page, decision: 'Approve' | 'Reject') {
 test(
   'LV-RS-01: create → submit → approve → shows in history → cancel returns the days',
   flow(
+    'LV-RS-01',
     'An employee asks for a day off. HR records the request as a draft and submits it; the ' +
       'approver approves it, so the day counts as taken leave and the decision is kept in the ' +
       'history. Plans change: approved leave that has not started yet can still be cancelled, ' +
@@ -175,6 +176,7 @@ test(
 test(
   'LV-RS-02: reject needs a reason, then records the rejection',
   flow(
+    'LV-RS-02',
     'An approver may refuse a leave request, for example when the team has no cover that day, ' +
       'but must say why: the employee is owed a reason. The rejection is recorded in the history ' +
       'and the day stays in the balance.',
@@ -209,6 +211,7 @@ test(
 test(
   'LV-RS-03: a draft is deleted only after confirmation',
   flow(
+    'LV-RS-03',
     'A draft that was never submitted can be thrown away, for example when it was entered by ' +
       'mistake. Deleting is permanent, so the system asks for confirmation first.',
   ),
@@ -232,6 +235,7 @@ test(
 test(
   'LV-RS-04: end date before start date is refused and nothing is saved',
   flow(
+    'LV-RS-04',
     'A leave request must make sense before it is saved: it cannot end before it starts. The ' +
       'form refuses such dates and nothing reaches the database.',
   ),

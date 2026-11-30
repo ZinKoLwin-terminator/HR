@@ -238,6 +238,7 @@ let hired: Hired;
 test(
   'EMP-RS-01: HR registers a new hire, and the form checks the data first',
   flow(
+    'EMP-RS-01',
     'A new person joins the company. HR opens the add-employee form, where the system has already ' +
       'suggested the next employee number. The form refuses an incomplete or impossible record: ' +
       'required details missing, an applicant younger than 18, a probation that ends before the ' +
@@ -335,6 +336,7 @@ test(
 test(
   'EMP-RS-02: HR corrects a phone number without having to retype the bank account',
   flow(
+    'EMP-RS-02',
     'Employee records change all the time: a new phone number, a new position, a resignation. ' +
       'The bank account number is sensitive, so the edit form shows it masked (only the last four ' +
       'digits). HR must still be able to save any other correction without knowing or retyping ' +
@@ -367,6 +369,7 @@ test(
 test(
   'EMP-RS-03: a move to a higher grade is a promotion, a move at the same level a transfer',
   flow(
+    'EMP-RS-03',
     'An employee changes job. When the new position’s grade is higher than the old one, the ' +
       'system records a promotion; when the grade level stays the same, it records a transfer. ' +
       'Both are written into the employee’s history automatically, so HR never has to keep a ' +
@@ -407,6 +410,7 @@ test(
 test(
   'EMP-RS-04: HR records a resignation, then takes the employee back',
   flow(
+    'EMP-RS-04',
     'When someone leaves, HR sets the status to Resigned and gives the last working day. The exit ' +
       'date is required and cannot be before the joining date. The exit is written to the history. ' +
       'If the person comes back, HR sets a current status again: the system clears the exit date ' +
@@ -463,6 +467,7 @@ test(
 test(
   'EMP-RS-05: HR files a document for the employee, filters, updates and deletes it',
   flow(
+    'EMP-RS-05',
     'HR keeps a register of each employee’s papers, such as the signed employment contract. Only ' +
       'PDF, Word or image files are accepted. In this demo the system keeps the file’s name and ' +
       'dates, not the file itself. HR can find a document by type, record its expiry date later ' +
@@ -545,6 +550,7 @@ test(
 test(
   'EMP-RS-06: a manager cannot be deleted while people report to them',
   flow(
+    'EMP-RS-06',
     'Deleting an employee removes the record for good, so the system only allows it when nothing ' +
       'depends on the person. While someone reports to them, the delete is refused and HR must ' +
       'move the team first (or record an exit). Once the direct report is gone, the manager can ' +
@@ -602,6 +608,7 @@ test(
 test(
   'EMP-RS-07: a code or work email already in use is refused, and leaving asks first',
   flow(
+    'EMP-RS-07',
     'Every employee has their own employee code and work email, because sign-in, payslips and ' +
       'reports depend on them. If HR types the code or email of somebody else, the server refuses ' +
       'and nothing is saved. When HR then walks away from the half-filled form, the system asks ' +
@@ -661,6 +668,7 @@ test(
 test(
   'EMP-RS-08: an inactive department takes no new hires',
   flow(
+    'EMP-RS-08',
     'A department that is being closed down is deactivated rather than deleted: the people ' +
       'already in it stay, but nobody new may be placed there. HR sets up a small department with ' +
       'one position, deactivates the department, and then tries to hire someone into it. The ' +
@@ -764,6 +772,7 @@ test(
 test(
   'EMP-RS-09: a link to an employee who does not exist explains itself',
   flow(
+    'EMP-RS-09',
     'A bookmark or an old e-mail may point to an employee record that was deleted. The profile ' +
       'then says so plainly and offers the way back to the employee list, instead of showing an ' +
       'empty or broken page.',

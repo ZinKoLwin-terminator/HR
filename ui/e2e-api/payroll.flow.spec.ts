@@ -295,6 +295,7 @@ async function cleanUp(browser: Browser, baseURL: string) {
 test(
   'PAY-RS-01: HR adds a salary component; amounts, percentages and codes are checked',
   flow(
+    'PAY-RS-01',
     'Salary components are the building blocks of pay: allowances (earnings) and deductions, as ' +
       'a fixed amount or a percentage. The amount must be above zero, a percentage cannot ' +
       'exceed 100, and each code is unique. A component that a salary structure uses cannot be ' +
@@ -380,6 +381,7 @@ test(
 test(
   'PAY-RS-02: a salary structure needs an earning; its components are then protected',
   flow(
+    'PAY-RS-02',
     'A salary structure is the set of components a group of employees receives, like a set ' +
       'menu. It must contain at least one earning: a structure of deductions only makes no ' +
       'sense. Once the structure uses the new allowance, that allowance can no longer be ' +
@@ -445,6 +447,7 @@ test(
 test(
   'PAY-RS-03: a planned raise must fit the grade band; the setup is removed afterwards',
   flow(
+    'PAY-RS-03',
     'HR plans a raise for Hnin Ei Phyu (grade G6, band 2,800,000 – 4,200,000, joined ' +
       '2017-02-20) from a date next year, on the new structure. The basic salary must lie in her ' +
       'grade band, a salary cannot start before she joined, and she can have only one salary ' +
@@ -571,6 +574,7 @@ test(
 test(
   'PAY-RS-04: a payroll period cannot be in the future, repeat a month or be paid before it starts',
   flow(
+    'PAY-RS-04',
     'Payroll is run once per month for a month that has started. The new-period form does not ' +
       'offer next month or a month that already has a period, and the system refuses a pay ' +
       'date before the period starts. Nothing is saved.',
@@ -634,6 +638,7 @@ test(
 test(
   'PAY-RS-05: process a period, review payslips, refuse self-approval, return to draft, delete',
   flow(
+    'PAY-RS-05',
     'Payroll runs month by month: an earlier month that is still open blocks a later one. ' +
       'Processing a Draft creates a payslip for everyone employed in the month and moves the ' +
       'period to Pending Approval; payslips add up (gross = basic + earnings, net = gross − ' +
@@ -845,6 +850,7 @@ test(
 test(
   'PAY-RS-06: a paid period is final; My Payslips shows only released payslips',
   flow(
+    'PAY-RS-06',
     'Once a period is paid it is final: it cannot be edited, reprocessed, returned to draft or ' +
       'deleted, only viewed. Each employee sees their own payslips of approved and paid ' +
       'periods in My Payslips, newest first, with the bank account masked and a print button. ' +

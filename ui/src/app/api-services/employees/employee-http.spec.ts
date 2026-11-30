@@ -202,6 +202,26 @@ describe('EmployeeHttpService', () => {
       http.verify();
     });
 
+    it('getAll keeps the exit date of a list row, so pickers can leave out leavers', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.getAll());
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            { ...listItem, employmentStatus: 'Terminated', exitDate: '2026-06-15' },
+            { ...listItem, id: 6 },
+          ],
+          total: 2,
+          pageIndex: 0,
+          pageSize: 200,
+        });
+      const [left, current] = await promise;
+      expect(left.exitDate).toBe('2026-06-15');
+      expect(current.exitDate).toBeNull();
+      http.verify();
+    });
+
     it('sends withoutShift as a query parameter and leaves out an empty shift filter', async () => {
       const { http, service } = setup();
       const promise = firstValueFrom(

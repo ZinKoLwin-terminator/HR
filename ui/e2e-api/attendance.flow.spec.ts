@@ -419,6 +419,7 @@ async function cleanUp(browser: Browser, baseURL: string) {
 test(
   'ATT-RS-01: HR sets up a day shift and a night shift; the shift rules are enforced',
   flow(
+    'ATT-RS-01',
     'Before anyone can clock in, HR defines working hours as shifts: start and end time, an ' +
       'unpaid break, a grace period for late arrivals and the working days. A shift cannot end at ' +
       'the moment it starts; one that ends before it starts runs overnight and ends the next ' +
@@ -546,6 +547,7 @@ test(
 test(
   'ATT-RS-02: a new hire is put on a Monday–Saturday shift; the roster shows it and a holiday',
   flow(
+    'ATT-RS-02',
     'HR hires a (fictional) warehouse worker and puts him on a new shift that also works on ' +
       'Saturday. The weekly roster (Work Schedules) shows his shift times from Monday to ' +
       'Saturday and "Off" on Sunday. When HR adds a company holiday, the roster shows the ' +
@@ -763,6 +765,7 @@ test(
 test(
   "ATT-RS-08: Shift Assignment names each employee's current shift",
   flow(
+    'ATT-RS-08',
     'Before HR moves people to another shift, the Shift Assignment list shows the shift each ' +
       'employee works on now, by name (for example "General Shift"), so HR can see who is on ' +
       'which shift and filter by it. Nothing is changed.',
@@ -783,6 +786,7 @@ test(
 test(
   'ATT-RS-03: Su Myat Noe checks in for today; late minutes count from the shift start',
   flow(
+    'ATT-RS-03',
     'Each employee records their own arrival with Check in. The server stamps the time (Asia/' +
       'Yangon), not the browser. Arriving after the shift start plus the grace period is Late, ' +
       'and the late minutes are counted from the shift start. On a holiday or a day off of the ' +
@@ -862,6 +866,7 @@ test(
 test(
   'ATT-RS-04: an approved adjustment corrects a late arrival; the record is then restored',
   flow(
+    'ATT-RS-04',
     'Hnin Ei Phyu says the badge reader logged her late on a day she was on time. HR files an ' +
       'attendance adjustment with the correct check-in time. Only one pending request per ' +
       'employee and day is allowed. When the approver approves it, the attendance record takes ' +
@@ -979,6 +984,7 @@ test(
 test(
   'ATT-RS-05: adjustment requests are checked; a rejection needs a reason and changes nothing',
   flow(
+    'ATT-RS-05',
     'An adjustment corrects an existing attendance record of a past day, so the system refuses ' +
       'a future date, a day with no record, and a request that changes nothing. The approver ' +
       'may reject a request but must say why; the record stays as it was. A request that is ' +
@@ -1123,6 +1129,7 @@ test(
 test(
   'ATT-RS-06: overtime is entered within limits, approved or rejected, one entry per day',
   flow(
+    'ATT-RS-06',
     'Overtime is paid only after approval. HR enters the overtime an employee worked: it must ' +
       'last between 15 minutes and 12 hours (it may cross midnight), and an employee has at most ' +
       'one overtime entry per day, even when an earlier one was rejected. The approver approves ' +
@@ -1286,6 +1293,7 @@ test(
 test(
   'ATT-RS-07: the dashboard adds up, and the records and exception lists filter correctly',
   flow(
+    'ATT-RS-07',
     'Managers read attendance through the dashboard and the lists. For any working day the ' +
       'people expected at work (Scheduled) are exactly those who came (Present, Late or Half ' +
       'day), those absent and those on approved leave, and the attendance rate is the share of ' +

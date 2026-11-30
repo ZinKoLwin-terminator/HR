@@ -109,6 +109,7 @@ async function cancelForm(page: Page) {
 test(
   'KPI-RS-01: categories and templates — the rules of a KPI definition, protected while in use',
   flow(
+    'KPI-RS-01',
     'HR sets up what can be measured. A category groups KPI definitions (templates); each code ' +
       'is unique. A template says how a result becomes a score: a "lower is better" KPI (such as ' +
       'defects) must have a maximum achievement, because a result of 0 would otherwise score ' +
@@ -229,6 +230,7 @@ test(
 test(
   'KPI-RS-02: evaluation period — dates, no overlap, activation locks the frame',
   flow(
+    'KPI-RS-02',
     'HR opens an evaluation period, the window in which KPIs are planned, measured and ' +
       'reviewed. A period must end after it starts, and two periods of the same type in the same ' +
       'company must not overlap, or a result could belong to two periods. Once the period is ' +
@@ -322,6 +324,7 @@ test(
 test(
   'KPI-RS-03: assign KPIs → plan must total 100% → finalize names the reviewer → period closed',
   flow(
+    'KPI-RS-03',
     `HR plans what ${EMPLOYEE_NAME} (${EMPLOYEE}) will be measured on in this run's period: KPIs ` +
       'copied from templates, each with a weight. Nobody plans their own scorecard, so HR cannot ' +
       'plan her own. A plan may be built up in steps (the weights may not pass 100%), but it can ' +
@@ -439,6 +442,7 @@ test(
 test(
   'KPI-RS-04: review rules — nobody reviews their own scorecard, a return needs a reason',
   flow(
+    'KPI-RS-04',
     'A scorecard is reviewed by the employee’s manager (or HR), never by the employee. Su Myat ' +
       'Noe’s own submitted scorecard is reviewed by her manager Thura Aung, so it is not in her ' +
       'review queue and, opened directly, offers her no decision. When a reviewer sends a ' +
@@ -503,6 +507,7 @@ test(
 test(
   'KPI-RS-05: rating bands, dashboard and reports',
   flow(
+    'KPI-RS-05',
     'The overall score of a scorecard earns a label from the rating bands (for example 75 and ' +
       'above is "Exceeds Expectations"). Two bands cannot start at the same score, or one score ' +
       'would earn two labels. HR follows the results on the KPI dashboard (My performance, My ' +
