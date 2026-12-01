@@ -38,7 +38,7 @@
    - ကိုယ့် exit
    - ကိုယ့် role
 4. **လူ ၂ ယောက် စည်းမျဉ်း (separation of duties):**
-   - Payroll: process လုပ်သူ ≠ approve လုပ်သူ
+   - Payroll: process လုပ်သူ ≠ approve လုပ်သူ၊ run မှာ သုံးတဲ့ overtime policy ဖန်တီးသူ / နောက်ဆုံးပြင်သူ ≠ approve လုပ်သူ
    - KPI: manager approve လုပ်သူ ≠ HR final လုပ်သူ
    - Grievance: resolution propose လုပ်သူ ≠ approve လုပ်သူ
    - Payroll rule ကို database ကလည်း `CHECK` constraint နဲ့ ထပ်ကာထားပါတယ်။
@@ -686,7 +686,7 @@ Net          = Gross − Deductions − UL
 - **Process လုပ်ရင် သိမ်းတာ:**
   - Payslip တိုင်းမှာ code, name, department, position, bank name နဲ့ **mask လုပ်ထားတဲ့** account ကို copy ကူးထားပါတယ်။ ဒါကြောင့် နောက်မှ ဝန်ထမ်း data ပြောင်းလည်း payslip မပြောင်းပါ။
   - Run မှာ totals, warnings, processor နဲ့ processed time ကို သိမ်းပါတယ်။
-- **Approve:** Process လုပ်သူ approve လုပ်လို့ မရပါ: "You processed this payroll period, so you cannot approve it. Another approver must do it." Database ကလည်း `CK_PayrollRun_ApproverNotProcessor` နဲ့ ထပ်ကာထားပါတယ်။
+- **Approve:** Process လုပ်သူ approve လုပ်လို့ မရပါ: "You processed this payroll period, so you cannot approve it. Another approver must do it." Database ကလည်း `CK_PayrollRun_ApproverNotProcessor` နဲ့ ထပ်ကာထားပါတယ်။ Run မှာ သုံးထားတဲ့ overtime policy ကို ဖန်တီးသူ ဒါမှမဟုတ် နောက်ဆုံးပြင်သူလည်း approve လုပ်လို့ မရပါ (API): "You set an overtime policy this payroll uses, so someone else must approve it." Seed ထားတဲ့ `Default` မှာ ပြင်သူ မရှိသေးလို့ ဘယ်သူ့ကိုမှ မပိတ်ပါ။
 - **Mark as paid:** Status နဲ့ paid date ကိုပဲ ပြောင်းပါတယ်။ **ငွေ တကယ် မလွှဲပါ** (activity မှာ "(sample)" လို့ ပါပါတယ်)။
 - **Return to draft:**
   - `payroll:Approve` လိုပါတယ်။ Reason က optional ဖြစ်ပြီး activity မှာ ပေါ်ပါတယ်။

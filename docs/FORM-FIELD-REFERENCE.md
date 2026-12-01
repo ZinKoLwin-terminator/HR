@@ -650,7 +650,7 @@ Draft မှပဲ ပြင်/ဖျက်လို့ရ (`"Only a draft peri
 | Action | Permission | Field | စည်းမျဉ်း |
 |---|---|---|---|
 | Process payroll | `payroll:Edit` | (confirm) | **အစဉ်လိုက်**: `"Finish October 2026 (Pending Approval) before processing November 2026."`။ Salary/bank မရှိသူကို warning နဲ့ ကျော်။ Overtime မပေးတဲ့ အကြောင်းရင်း (cap၊ not eligible၊ punch မရှိ၊ late၊ ဝင်/ထွက်ရက်ပြင်ပ) ကိုလည်း ငွေပမာဏမပါဘဲ warning ပြ။ Everyone policy မရှိရင်: `"There is no overtime policy for everyone. Add one first."` (API) |
-| Approve | `payroll:Approve` | (confirm) | **Process လုပ်သူ Approve မရ** (API နဲ့ database): `"You processed this payroll period, so you cannot approve it. Another approver must do it."`။ Mock က မစစ်ပါ |
+| Approve | `payroll:Approve` | (confirm) | **Process လုပ်သူ Approve မရ** (API နဲ့ database): `"You processed this payroll period, so you cannot approve it. Another approver must do it."`။ **Run မှာ သုံးတဲ့ overtime policy ဖန်တီးသူ / နောက်ဆုံးပြင်သူ Approve မရ** (API): `"You set an overtime policy this payroll uses, so someone else must approve it."`။ Mock က မစစ်ပါ |
 | Mark as paid (sample) | `payroll:Approve` | (confirm) | ငွေ တကယ်မလွှဲ |
 | Return to draft | `payroll:Approve` | Reason (optional) | ≤ 200။ Payslip အကုန်ဖျက်ပြီး Draft ပြန်ဖြစ်။ တခြားလရဲ့ payslip က ဒီလရဲ့ overtime ကို ကိုင်ထားရင် (late approval) ငြင်း: API `"December 2026 holds overtime of November 2026. Return December 2026 to draft first."` (Paid ဆို `"December 2026 is paid and holds overtime of November 2026, so November 2026 cannot return to draft any more."`)၊ mock `"Return December 2026 to draft first: it holds overtime of November 2026."` |
 

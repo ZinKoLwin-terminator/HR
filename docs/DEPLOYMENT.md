@@ -202,8 +202,9 @@ the Security files, because `hrms_api` and `hrms_report` already hold schema-lev
   can pay such entries up to 12 months back.
 * Processing a run, returning it to draft, deciding overtime and changing a policy take one application lock
   (`sp_getapplock`, at most 15 seconds of waiting, then `409`), so they also wait for each other across API instances.
-* The integration tests of overtime policies have not been run against SQL Server yet (FUTURE-TODO section 4). Run them on
-  a local database before publishing to a shared one.
+* Whoever created or last changed an overtime policy cannot approve a run that used it, so a site needs a second approver.
+* The integration tests of overtime policies passed on LocalDB, and the API-mode end-to-end flow (OTP-RS-01) on a local
+  database, on 2026-12-01. CI runs neither.
 
 **KPI module schema** (the SSDT project in `HR DBPJ/`, formerly database branch `feature/schema-kpi`; it
 adds the `kpi` schema, its tables, the `hrms_api` grants with `DENY UPDATE, DELETE` on `kpi.ReviewAction`, and the
