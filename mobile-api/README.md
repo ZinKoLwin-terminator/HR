@@ -143,4 +143,5 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 - The database-backed self-service paths were checked by a manual read-only run against a local database, not by automated
   integration tests (the test projects need no database). Punch, apply, cancel and the profile updates write through the
   shared HRMS use cases and have not been run against a database from this host yet.
-- A Flutter web build would need CORS.
+- CORS is on in Development only, for the Flutter web preview (`Cors:AllowedOrigins`, port 5080 of this machine); a deployed
+  web build would need it outside Development too.
