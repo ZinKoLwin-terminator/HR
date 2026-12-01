@@ -32,7 +32,7 @@ class MockCredentialsHint extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.cloud,
+          color: context.palette.cloud,
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Row(

@@ -31,8 +31,8 @@ Dependencies point inwards only; `tests/Apex.Hrms.Mobile.UnitTests/Architecture`
 
 ### Employee self-service (§3 to §8)
 
-Every endpoint needs a valid access token and acts for **the caller's own employee only**: no request carries an employee
-id. The host never fills the shared `CallerPermissions`, so the shared row scopes (`SelfService`) also put every caller in the
+Every endpoint here needs a valid access token and acts for **the caller's own employee only** (a manager's direct reports
+are under [Team](#team-13)): no request carries an employee id. The host never fills the shared `CallerPermissions`, so the shared row scopes (`SelfService`) also put every caller in the
 "own records" tier, whatever the role may see on the web. Writes need the grant the web API asks for, read live from the role.
 
 | Method and path | Grant | Answer |
@@ -61,6 +61,29 @@ id. The host never fills the shared `CallerPermissions`, so the shared row scope
 | `GET /api/v1/notifications/unread-count` | | `{ count }` |
 | `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | | 204 |
 
+### Requests, roster and documents (§12)
+
+| Method and path | Grant | Answer |
+| --- | --- | --- |
+| `GET`, `POST /api/v1/attendance-adjustments` | POST attendance:Create | the caller's attendance corrections |
+| `GET`, `POST /api/v1/overtime` | POST attendance:Create | the caller's overtime requests |
+| `DELETE /api/v1/attendance-adjustments/{id}`, `/api/v1/overtime/{id}` | attendance:Delete | 204, while pending |
+| `GET /api/v1/holidays?year`, `GET /api/v1/schedule?weekStart` | | the year's holidays; the week's roster |
+| `GET /api/v1/employees/me/documents` | | what HR registered (no file is stored) |
+
+### Team (§13)
+
+The one part that reaches other people's records. `MobileTeam` gives the shared scopes `{module}:Approve` and the caller's
+direct reports, and nothing else of the role: HR's wider reach stays on the web, and nobody decides their own request.
+
+| Method and path | Grant | Answer |
+| --- | --- | --- |
+| `GET /api/v1/team/summary` | | what the caller may do and how much waits |
+| `GET /api/v1/team/requests/{kind}`, `POST .../{id}/approve\|reject` | leave:Approve or attendance:Approve | requests waiting; 204 |
+| `GET /api/v1/team/attendance?date` | attendance:Approve | who came in |
+| `GET /api/v1/team/leave?from&to` | leave:Approve | submitted and approved leave, at most 62 days |
+| `GET /api/v1/team/reviews[/{id}]`, `POST .../{id}/{step}`, `GET .../attachments/{id}` | kpi:Approve | the manager stage of a KPI review |
+
 ### Grievances (§10)
 
 `/api/v1/grievances/options`, `/my` (GET, POST), `/my/{id}` (GET, PUT, DELETE), `/my/{id}/submit`, `/my/{id}/messages` and
@@ -77,6 +100,13 @@ edits the address as one text and the HRMS keeps it in parts: a changed text bec
 
 Sessions are rows of the existing `auth.UserToken` table (`LoginProvider = 'hrms-mobile'`, `Name` = device id). Only
 SHA-256 hashes of refresh tokens are stored. No schema change was needed.
+
+### Performance
+
+`/api/v1/performance/...` (`MobilePerformanceEndpoints`): the caller's own KPI scorecards, through the shared KPI use cases
+(results, evidence, submit); see `hr_employee_app/docs/api_contracts.md` §11. The evidence upload reader is the web API's own
+source file, linked into this host. `Kpi:EvidenceUploadsPerMinute` (10) limits uploads per account; the counters are per host,
+so the web API's do not count here.
 
 ## Run
 

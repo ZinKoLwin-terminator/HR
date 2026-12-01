@@ -5,12 +5,14 @@ import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/session_event_bus.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
+import 'package:hr_employee_app/features/app_lock/app_lock.dart';
 import 'package:hr_employee_app/features/auth/domain/entities/authenticated_user.dart';
 import 'package:hr_employee_app/features/auth/domain/usecases/auth_usecases.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_state.dart';
 import 'package:hr_employee_app/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
+import 'package:hr_employee_app/features/performance/presentation/providers/performance_providers.dart';
 
 /// Owns the session for the lifetime of the app.
 ///
@@ -60,6 +62,9 @@ class AuthController extends AsyncNotifier<AuthState> {
 
   /// Records a successful sign-in. Called by `LoginController`.
   void onSignedIn(AuthenticatedUser user) {
+    // Also here: an expired session ends without a sign-out.
+    ref.read(offlineCacheProvider).clear().ignore();
+    ref.read(appLockProvider.notifier).signedIn();
     state = AsyncValue<AuthState>.data(AuthState.authenticated(user));
   }
 
@@ -97,6 +102,18 @@ class AuthController extends AsyncNotifier<AuthState> {
       await ref.read(payslipRepositoryProvider).clearDownloadedPayslips();
     } on Object catch (error) {
       logger.warning('Could not clear downloaded payslips: $error');
+    }
+
+    try {
+      await ref.read(offlineCacheProvider).clear();
+    } on Object catch (error) {
+      logger.warning('Could not clear saved answers: ${error.runtimeType}');
+    }
+
+    try {
+      await ref.read(performanceRepositoryProvider).clearDownloads();
+    } on Object catch (error) {
+      logger.warning('Could not clear evidence files: $error');
     }
 
     try {

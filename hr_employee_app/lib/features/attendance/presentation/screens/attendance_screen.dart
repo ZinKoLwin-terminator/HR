@@ -12,7 +12,6 @@ import 'package:hr_employee_app/features/attendance/domain/entities/attendance_r
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_status.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_controllers.dart';
-import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_providers.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/attendance_history_tile.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/check_in_out_panel.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/location_rules_notice.dart';
@@ -64,28 +63,12 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       return;
     }
 
-    if (!PunchProblemDialog.handles(failure)) {
-      AppSnackBar.failure(context, failure);
-      return;
-    }
-
-    final PunchProblemAction? action = await PunchProblemDialog.show(
+    await PunchProblemDialog.handle(
       context,
+      ref,
       failure,
+      retry: () => _punch(direction),
     );
-    if (!mounted) {
-      return;
-    }
-    switch (action) {
-      case PunchProblemAction.retry:
-        await _punch(direction);
-      case PunchProblemAction.appSettings:
-        await ref.read(locationServiceProvider).openSettings();
-      case PunchProblemAction.locationSettings:
-        await ref.read(locationServiceProvider).openLocationSettings();
-      case null:
-        break;
-    }
   }
 
   /// Pull-to-refresh reloads all three sections, which is what the gesture
@@ -349,7 +332,7 @@ class _FilterPill extends StatelessWidget {
       button: true,
       selected: isSelected,
       child: Material(
-        color: isSelected ? AppColors.apexNavy : AppColors.surface,
+        color: isSelected ? AppColors.apexNavy : context.palette.surface,
         shape: StadiumBorder(
           side: BorderSide(
             color: isSelected ? AppColors.apexNavy : palette.border,

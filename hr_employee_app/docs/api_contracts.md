@@ -761,3 +761,72 @@ uploadedAtUtc }`. `actor` is "You", "HR team" or "System", never a name.
   first history entry has `actor: "HR team"` and a reason such as "Recorded by
   HR on behalf of the employee (received by phone)."; the detail screen shows
   history reasons for that reason.
+
+---
+
+## 11. Performance — the employee's own KPIs
+
+> **Implemented** (`MobilePerformanceEndpoints`) with the use cases, rules and DTOs of the web's
+> My KPIs (`api/README.md`, "HTTP contract (KPI ...)"), in the envelope of §1. Reads need
+> `kpi:View`, writes `kpi:Create`. A manager's review is §13. Another employee's scorecard, or one HR
+> is still planning, is `404`.
+
+| Method and path | Body | `data` |
+|---|---|---|
+| GET `/performance/scorecards?pageNumber&pageSize` | | page of `ScorecardDto`, newest period first |
+| GET `/performance/scorecards/{id}` | | `{ scorecard: ScorecardDetailDto, canEdit }` |
+| PUT `/performance/scorecards/{id}/results` | `{ rowVersion, employeeComment, items: [{ id, actualValue, employeeComment }] }` | as above |
+| POST `/performance/scorecards/{id}/submit` | `{ rowVersion }` | as above, scored by the server |
+| POST `/performance/scorecard-items/{itemId}/attachments` (201) | multipart: `rowVersion`, one `file` | `{ attachment, scorecardRowVersion }` |
+| DELETE `/performance/attachments/{id}` | `{ rowVersion }` | `{ scorecardRowVersion }` |
+| GET `/performance/attachments/{id}` | | the file itself |
+
+- `canEdit`: the scorecard is Draft or Returned, its period accepts it and the role may write. It
+  only tells the app what to offer; every write checks again.
+- `rowVersion` is one token for the whole scorecard: use the one of the latest answer, evidence
+  answers included. A stale one is `409`. A `null` `actualValue` clears the result.
+- Validation errors name a KPI as `items[i].field`, `i` being its place in the scorecard.
+- Evidence: PDF, PNG, JPEG, .docx or .xlsx by content, 10 MB, 5 per KPI, 10 uploads a minute
+  (`429`).
+- Scores before a save are the app's preview (`KpiCalculator`, held to
+  `docs/test-data/kpi-calculation-cases.json`); the server's replace them.
+
+---
+
+## 12. Requests, roster, holidays and documents
+
+> **Implemented** (`MobileRequestEndpoints`), the caller's own only. Dates are `yyyy-MM-dd`, times
+> `HH:mm:ss`.
+
+| Method and path | Body | `data` |
+|---|---|---|
+| GET `/attendance-adjustments?pageNumber&pageSize` | | page of `{ id, date, requestedCheckIn, requestedCheckOut, reason, status, decidedBy, remarks }` |
+| POST `/attendance-adjustments` (201) | `{ date, requestedCheckIn, requestedCheckOut, reason }` | the request; needs `attendance:Create` |
+| GET `/overtime?pageNumber&pageSize` | | page of `{ id, date, startTime, endTime, reason, status, ... }` |
+| POST `/overtime` (201) | `{ date, startTime, endTime, reason }` | the request; needs `attendance:Create` |
+| DELETE `/attendance-adjustments/{id}`, `/overtime/{id}` | `{ rowVersion }` | needs `attendance:Delete`, which the Employee role does not have, so the app does not offer it |
+| GET `/holidays?year` | | `[{ date, name, type }]` |
+| GET `/schedule?weekStart` | | `{ weekStart, days: [{ date, kind, label, shiftId }], shifts }`; `kind` is Shift, Off, Holiday, Leave or NoShift |
+| GET `/employees/me/documents` | | `[{ type, title, fileName, uploadedOn, expiryDate }]`; HR registers the details, no file is stored |
+
+Files of a grievance: POST `/grievances/my/{id}/attachments` (multipart `rowVersion`, one `file`;
+the limits of §11) and GET `/grievances/my/attachments/{id}`.
+
+---
+
+## 13. Team — a manager's direct reports
+
+> **Implemented** (`MobileTeamEndpoints`). Only direct reports, never the caller's own records, and
+> only with the module's `Approve` grant; an HR role sees no more here than any other manager.
+
+| Method and path | Body | `data` |
+|---|---|---|
+| GET `/team/summary` | | `{ directReports, canApproveLeave, canApproveAttendance, canReviewKpi, pendingLeave, pendingAdjustments, pendingOvertime, pendingReviews }` |
+| GET `/team/requests/{leave\|adjustment\|overtime}` | | `[{ kind, id, employeeName, employeeCode, title, detail, startDate, endDate, reason, requestedOn, rowVersion }]` |
+| POST `/team/requests/{kind}/{id}/{approve\|reject}` | `{ rowVersion, remarks }` | 204; `remarks` is required to reject |
+| GET `/team/attendance?date` | | `[{ employeeId, employeeName, employeeCode, status, checkIn, checkOut, lateMinutes }]` |
+| GET `/team/leave?from&to` | | submitted and approved leave, at most 62 days |
+| GET `/team/reviews?pageNumber&pageSize` | | page of `ScorecardDto` waiting for the caller |
+| GET `/team/reviews/{id}` | | `ScorecardDetailDto` |
+| POST `/team/reviews/{id}/{save\|start\|approve\|return\|reject}` | `{ rowVersion, comment, managerRating, managerComment }` | `ScorecardDetailDto`; `comment` is required to return or reject |
+| GET `/team/reviews/attachments/{id}` | | the evidence file |

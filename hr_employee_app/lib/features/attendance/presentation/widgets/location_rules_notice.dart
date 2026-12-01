@@ -1,5 +1,6 @@
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_policy.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,15 +41,18 @@ class LocationRulesNotice extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    required
-                        ? 'Check in at your work site'
-                        : 'Your location is recorded when you check in or out',
+                    context.tr(
+                      required ? 'Check in at your work site' : 'Your location is recorded when you check in or out',
+                    ),
                     style: textStyles.labelLarge,
                   ),
                   if (required)
                     for (final AttendanceSite site in value.sites)
                       Text(
-                        'Within ${site.radiusMeters} m of ${site.name}',
+                        context.tr('Within {0} m of {1}', <Object>[
+                          site.radiusMeters,
+                          site.name,
+                        ]),
                         style: textStyles.bodySmall?.copyWith(
                           color: palette.textTertiary,
                         ),

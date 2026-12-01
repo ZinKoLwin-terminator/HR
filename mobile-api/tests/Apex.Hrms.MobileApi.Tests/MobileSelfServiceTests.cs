@@ -18,6 +18,24 @@ public sealed class MobileSelfServiceTests
     [InlineData("GET", "/api/v1/attendance/today")]
     [InlineData("POST", "/api/v1/attendance/check-in")]
     [InlineData("GET", "/api/v1/attendance/location-policy")]
+    [InlineData("GET", "/api/v1/attendance-adjustments")]
+    [InlineData("POST", "/api/v1/attendance-adjustments")]
+    [InlineData("GET", "/api/v1/overtime")]
+    [InlineData("POST", "/api/v1/overtime")]
+    [InlineData("GET", "/api/v1/holidays")]
+    [InlineData("GET", "/api/v1/schedule")]
+    [InlineData("GET", "/api/v1/employees/me/documents")]
+    [InlineData("POST", "/api/v1/grievances/my/1/attachments")]
+    [InlineData("GET", "/api/v1/grievances/my/attachments/1")]
+    [InlineData("GET", "/api/v1/team/summary")]
+    [InlineData("GET", "/api/v1/team/requests/leave")]
+    [InlineData("POST", "/api/v1/team/requests/leave/1/approve")]
+    [InlineData("POST", "/api/v1/team/requests/overtime/1/reject")]
+    [InlineData("GET", "/api/v1/team/attendance")]
+    [InlineData("GET", "/api/v1/team/reviews")]
+    [InlineData("GET", "/api/v1/team/reviews/1")]
+    [InlineData("POST", "/api/v1/team/reviews/1/approve")]
+    [InlineData("GET", "/api/v1/team/reviews/attachments/1")]
     [InlineData("GET", "/api/v1/attendance/history")]
     [InlineData("GET", "/api/v1/leave/balances")]
     [InlineData("POST", "/api/v1/leave/requests")]
@@ -49,6 +67,30 @@ public sealed class MobileSelfServiceTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(MobilePermissions.NotPermitted, (await MobileHost.Json(response)).GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("POST", "/api/v1/attendance-adjustments", "{\"date\":\"2026-11-09\",\"requestedCheckIn\":\"09:00:00\",\"reason\":\"x\"}")]
+    [InlineData("POST", "/api/v1/overtime", "{\"date\":\"2026-11-09\",\"startTime\":\"18:00:00\",\"endTime\":\"20:00:00\",\"reason\":\"x\"}")]
+    [InlineData("DELETE", "/api/v1/overtime/1", "{}")]
+    [InlineData("POST", "/api/v1/grievances/my/1/attachments", "{}")]
+    [InlineData("GET", "/api/v1/team/requests/leave", null)]
+    [InlineData("POST", "/api/v1/team/requests/adjustment/1/approve", "{\"rowVersion\":\"AAAAAAAAB9E=\"}")]
+    [InlineData("GET", "/api/v1/team/attendance", null)]
+    [InlineData("GET", "/api/v1/team/leave?from=2026-11-01&to=2026-11-30", null)]
+    [InlineData("GET", "/api/v1/team/reviews", null)]
+    [InlineData("GET", "/api/v1/team/reviews/1", null)]
+    [InlineData("POST", "/api/v1/team/reviews/1/approve", "{}")]
+    [InlineData("GET", "/api/v1/team/reviews/attachments/1", null)]
+    public async Task An_ordinary_employee_is_refused_what_the_role_does_not_grant(string method, string path, string? body)
+    {
+        using var host = new MobileHost();
+        using var client = await SignedInClientAsync(host);
+
+        using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = body is null ? null : new StringContent(body, Encoding.UTF8, "application/json") };
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]

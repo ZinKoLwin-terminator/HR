@@ -1,11 +1,13 @@
 import 'package:hr_employee_app/core/errors/repository_guard.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
 import 'package:hr_employee_app/features/grievance/data/datasources/grievance_remote_datasource.dart';
 import 'package:hr_employee_app/features/grievance/data/models/grievance_models.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance_status.dart';
 import 'package:hr_employee_app/features/grievance/domain/repositories/grievance_repository.dart';
+import 'package:hr_employee_app/features/performance/data/datasources/evidence_file_store.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
 /// Maps grievance payloads to entities.
@@ -15,9 +17,16 @@ import 'package:hr_employee_app/shared/models/paginated_response.dart';
 class GrievanceRepositoryImpl
     with RepositoryGuard
     implements GrievanceRepository {
-  GrievanceRepositoryImpl({required this._remote, required this.logger});
+  GrievanceRepositoryImpl({
+    required this._remote,
+    required this.logger,
+    EvidenceFileStore? files,
+  }) : _files = files ?? createEvidenceFileStore();
 
   final GrievanceRemoteDataSource _remote;
+
+  /// Emptied on sign-out with the KPI evidence, which it shares.
+  final EvidenceFileStore _files;
 
   @override
   final AppLogger logger;
@@ -116,6 +125,23 @@ class GrievanceRepositoryImpl
       return model.toEntity();
     });
   }
+
+  @override
+  Future<Result<void>> addFile(int id, String rowVersion, PickedFile file) =>
+      guard(
+        operation: 'addGrievanceFile',
+        () => _remote.addFile(id, rowVersion, file),
+      );
+
+  @override
+  Future<Result<void>> openFile(GrievanceAttachment file) =>
+      guard(operation: 'openGrievanceFile', () async {
+        await _files.openOrThrow(
+          file.fileName,
+          file.contentType,
+          await _remote.downloadFile(file.id),
+        );
+      });
 
   @override
   Future<Result<void>> markSeen(int id) {

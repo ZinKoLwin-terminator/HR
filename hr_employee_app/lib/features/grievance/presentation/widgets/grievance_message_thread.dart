@@ -150,7 +150,7 @@ class _Bubble extends StatelessWidget {
     final Color fill = mine
         ? Color.alphaBlend(
             AppColors.summitTeal.withValues(alpha: 0.12),
-            AppColors.surface,
+            context.palette.surface,
           )
         : palette.surfaceMuted;
     const Radius round = Radius.circular(14);

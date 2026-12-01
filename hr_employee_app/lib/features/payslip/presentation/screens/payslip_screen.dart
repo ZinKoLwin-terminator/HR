@@ -531,7 +531,7 @@ class _GroupedCard extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -543,7 +543,7 @@ class _GroupedCard extends StatelessWidget {
                   height: 1,
                   indent: AppSpacing.md,
                   endIndent: AppSpacing.md,
-                  color: AppColors.divider,
+                  color: context.palette.divider,
                 ),
             ],
           ],

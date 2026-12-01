@@ -44,6 +44,9 @@ public sealed partial class Program
         app.MapMobileAuthEndpoints();
         app.MapMobileSelfServiceEndpoints();
         app.MapMobileGrievanceEndpoints();
+        app.MapMobilePerformanceEndpoints();
+        app.MapMobileRequestEndpoints();
+        app.MapMobileTeamEndpoints();
 
         await app.RunAsync();
     }

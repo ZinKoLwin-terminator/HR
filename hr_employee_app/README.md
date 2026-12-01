@@ -344,16 +344,16 @@ is what ships. To enable push:
 ## Known gaps
 
 * **No backend.** The contract is a proposal; mock mode is on by default.
-* **Attendance location policy is a build-time flag.** It is tenant
-  configuration and belongs on the server (contract question 3).
 * **Leave attachments cannot be downloaded** from the detail screen. The
   contract exposes `downloadUrl` but the endpoint is unconfirmed, and an
   action that might fail is worse than one that is plainly absent.
-* **Grievance files are web-only.** The mobile detail lists a case's shared
-  files but cannot add or download them yet (`POST /grievances/my/{id}/attachments`
-  and `GET /grievances/my/attachments/{id}` are not wired).
-* **No localisation.** Strings are inline English. The app is structured so a
-  `flutter_localizations` pass is mechanical.
+* **The Myanmar translation is partial.** Menus, requests, schedule, team and
+  check-in problems are translated (`lib/core/l10n/strings_my.dart`); other
+  screens, dates and server messages stay in English.
+* **Leave files are names only**: the API has no storage for them yet.
+* **No push.** No provider is chosen (contract question 6).
+* **Offline is read-only**: the dashboard, attendance, leave balances, schedule
+  and holidays last seen. A check-in always needs the server.
 * **Launcher icons and the logo are placeholders.** `AppLogo` draws the mark
   in code; point it at an asset when branding is supplied.
 * **Android/iOS builds are unverified.** The toolchains are not installed on

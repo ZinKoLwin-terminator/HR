@@ -523,7 +523,7 @@ class _ManagedByHr extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.primarySurface,
+        color: context.palette.primarySurface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
@@ -574,7 +574,7 @@ class _ManagedByHr extends StatelessWidget {
                 child: Icon(
                   Icons.lock_outline_rounded,
                   size: AppSizes.iconSm,
-                  color: AppColors.apexNavy,
+                  color: context.palette.brandInk,
                 ),
               ),
             ],
@@ -610,7 +610,7 @@ class _Section extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
@@ -729,7 +729,7 @@ class _RelationshipPicker extends StatelessWidget {
                     ? (bool isOn) => onSelected(isOn ? relationship : null)
                     : null,
                 selectedColor: AppColors.apexNavy,
-                backgroundColor: AppColors.surface,
+                backgroundColor: context.palette.surface,
                 side: BorderSide(
                   color: selected == relationship
                       ? AppColors.apexNavy
@@ -780,7 +780,7 @@ class _SaveBar extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         border: Border(top: BorderSide(color: palette.border)),
       ),
       child: SafeArea(
@@ -867,7 +867,7 @@ class _OutlinedFieldTheme extends StatelessWidget {
     return Theme(
       data: theme.copyWith(
         inputDecorationTheme: theme.inputDecorationTheme.copyWith(
-          fillColor: AppColors.surface,
+          fillColor: context.palette.surface,
           border: outline,
           enabledBorder: outline,
           disabledBorder: outline,

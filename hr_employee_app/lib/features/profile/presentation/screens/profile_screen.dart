@@ -4,21 +4,20 @@ import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
-import 'package:hr_employee_app/core/constants/app_constants.dart';
-import 'package:hr_employee_app/core/errors/failure.dart';
-import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/app/theme/theme_mode_controller.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
-import 'package:hr_employee_app/core/services/file_picker_service.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/confirm_dialog.dart';
+import 'package:hr_employee_app/features/app_lock/app_lock.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_controller.dart';
-import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
 import 'package:hr_employee_app/features/profile/domain/entities/employee_profile.dart';
 import 'package:hr_employee_app/features/profile/presentation/providers/profile_controllers.dart';
 import 'package:hr_employee_app/features/profile/presentation/widgets/profile_header.dart';
+import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The employee's own record, plus account actions.
@@ -34,46 +33,25 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  Future<void> _changePhoto() async {
-    final Result<PickedFile?> picked = await ref
-        .read(filePickerServiceProvider)
-        .pickImage(
-          allowedExtensions: UploadLimits.profilePhotoExtensions,
-          maxSizeBytes: UploadLimits.maxProfilePhotoBytes,
-        );
-
+  Future<void> _toggleLock() async {
+    final bool turnOn = !ref.read(appLockProvider).isEnabled;
+    final String reason = context.tr(
+      'Ask for fingerprint, face or the device PIN when the app opens',
+    );
+    final bool isAvailable = await ref.read(deviceAuthProvider).isAvailable();
     if (!mounted) {
       return;
     }
-
-    final PickedFile? file = picked.valueOrNull;
-    final Failure? pickFailure = picked.failureOrNull;
-
-    if (pickFailure != null) {
-      AppSnackBar.failure(context, pickFailure);
+    if (!isAvailable) {
+      AppSnackBar.error(
+        context,
+        context.tr('This device has no screen lock set up.'),
+      );
       return;
     }
-    if (file == null) {
-      return;
-    }
-
-    final bool uploaded = await ref
-        .read(profilePhotoControllerProvider.notifier)
-        .upload(file.path);
-
-    if (!mounted) {
-      return;
-    }
-    if (uploaded) {
-      AppSnackBar.success(context, 'Profile photo updated.');
-      return;
-    }
-    final Failure? failure = ref
-        .read(profilePhotoControllerProvider)
-        .failureOrNull;
-    if (failure != null) {
-      AppSnackBar.failure(context, failure);
-    }
+    await ref
+        .read(appLockProvider.notifier)
+        .setEnabled(isEnabled: turnOn, reason: reason);
   }
 
   Future<void> _signOut() async {
@@ -102,7 +80,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: false,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.palette.surface,
       clipBehavior: Clip.antiAlias,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
@@ -129,10 +107,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final AsyncValue<EmployeeProfile> profile = ref.watch(
       profileControllerProvider,
     );
-    final bool isUploadingPhoto = ref
-        .watch(profilePhotoControllerProvider)
-        .isSubmitting;
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -145,7 +119,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ],
           onRetry: () => ref.invalidate(profileControllerProvider),
           data: (EmployeeProfile data) {
-            final List<_Section> sections = _Section.allFor(data);
+            final List<_Section> sections = _Section.allFor(
+              data,
+              context.palette,
+            );
 
             return RefreshIndicator(
               onRefresh: () =>
@@ -170,11 +147,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         padding: EdgeInsets.symmetric(
                           horizontal: AppSpacing.lg,
                         ),
-                        child: ProfileHeader(
-                          profile: data,
-                          isUploadingPhoto: isUploadingPhoto,
-                          onChangePhoto: _changePhoto,
-                        ),
+                        child: ProfileHeader(profile: data),
                       ),
                     ],
                   ),
@@ -200,21 +173,84 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         SizedBox(height: AppSpacing.md),
                         _GroupedCard(
                           children: <Widget>[
+                            if (ref
+                                    .watch(teamSummaryProvider)
+                                    .value
+                                    ?.isManager ??
+                                false)
+                              _ActionRow(
+                                icon: Icons.groups_outlined,
+                                label: context.tr('My team'),
+                                onTap: () => context.pushNamed(RouteNames.team),
+                              ),
+                            _ActionRow(
+                              icon: Icons.edit_calendar_outlined,
+                              label: context.tr('Requests'),
+                              onTap: () =>
+                                  context.pushNamed(RouteNames.workRequests),
+                            ),
+                            _ActionRow(
+                              icon: Icons.calendar_view_week_outlined,
+                              label: context.tr('Schedule and holidays'),
+                              onTap: () =>
+                                  context.pushNamed(RouteNames.schedule),
+                            ),
+                            _ActionRow(
+                              icon: Icons.folder_outlined,
+                              label: context.tr('My documents'),
+                              onTap: () =>
+                                  context.pushNamed(RouteNames.documents),
+                            ),
+                            _ActionRow(
+                              icon: Icons.flag_outlined,
+                              label: context.tr('My KPIs'),
+                              onTap: () =>
+                                  context.pushNamed(RouteNames.scorecards),
+                            ),
                             _ActionRow(
                               icon: Icons.forum_outlined,
-                              label: 'My grievances',
+                              label: context.tr('My grievances'),
                               onTap: () =>
                                   context.pushNamed(RouteNames.grievances),
                             ),
                             _ActionRow(
+                              icon: Icons.translate_rounded,
+                              label:
+                                  '${context.tr('Language')}: '
+                                  '${ref.watch(appLanguageProvider).label}',
+                              onTap: () => ref
+                                  .read(appLanguageProvider.notifier)
+                                  .select(
+                                    ref.read(appLanguageProvider) ==
+                                            AppLanguage.english
+                                        ? AppLanguage.myanmar
+                                        : AppLanguage.english,
+                                  ),
+                            ),
+                            _ActionRow(
+                              icon: Icons.dark_mode_outlined,
+                              label:
+                                  '${context.tr('Appearance')}: '
+                                  '${context.tr(ref.watch(themeModeProvider) == ThemeMode.dark ? 'Dark' : 'Light')}',
+                              onTap: () =>
+                                  ref.read(themeModeProvider.notifier).toggle(),
+                            ),
+                            _ActionRow(
+                              icon: Icons.fingerprint_rounded,
+                              label:
+                                  '${context.tr('App lock')}: '
+                                  '${context.tr(ref.watch(appLockProvider).isEnabled ? 'On' : 'Off')}',
+                              onTap: _toggleLock,
+                            ),
+                            _ActionRow(
                               icon: Icons.lock_outline_rounded,
-                              label: 'Change password',
+                              label: context.tr('Change password'),
                               onTap: () =>
                                   context.pushNamed(RouteNames.changePassword),
                             ),
                             _ActionRow(
                               icon: Icons.logout_rounded,
-                              label: 'Sign out',
+                              label: context.tr('Sign out'),
                               isDestructive: true,
                               onTap: _signOut,
                             ),
@@ -330,7 +366,7 @@ class _Section {
   static String _join(List<String?> parts) =>
       parts.whereType<String>().where((String s) => s.isNotBlank).join(' · ');
 
-  static List<_Section> allFor(EmployeeProfile p) {
+  static List<_Section> allFor(EmployeeProfile p, AppPalette palette) {
     final EmergencyContact? contact = p.emergencyContact;
 
     return <_Section>[
@@ -342,7 +378,7 @@ class _Section {
             'reports to ${p.reportingManagerName}',
         ]),
         icon: Icons.work_outline_rounded,
-        tint: AppColors.apexNavy,
+        tint: palette.brandInk,
         isSelfEditable: false,
         facts: <_Fact>[
           _Fact('Department', _dash(p.department)),
@@ -584,7 +620,7 @@ class _GroupedCard extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -596,7 +632,7 @@ class _GroupedCard extends StatelessWidget {
                   height: 1,
                   indent: AppSpacing.md,
                   endIndent: AppSpacing.md,
-                  color: AppColors.divider,
+                  color: context.palette.divider,
                 ),
             ],
           ],
@@ -640,7 +676,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
           Container(
             color: Color.alphaBlend(
               section.tint.withValues(alpha: 0.08),
-              AppColors.surface,
+              context.palette.surface,
             ),
             padding: EdgeInsets.fromLTRB(
               AppSpacing.lg,
@@ -685,7 +721,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                       ),
                     ),
                     Material(
-                      color: AppColors.surface,
+                      color: context.palette.surface,
                       shape: const CircleBorder(),
                       child: IconButton(
                         onPressed: () => Navigator.of(context).pop(),
@@ -739,9 +775,9 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                               }),
                             ),
                             if (i < section.facts.length - 1)
-                              const Divider(
+                              Divider(
                                 height: 1,
-                                color: AppColors.divider,
+                                color: context.palette.divider,
                               ),
                           ],
                         ],
@@ -760,7 +796,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                     Container(
                       padding: EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
-                        color: AppColors.cloud,
+                        color: context.palette.cloud,
                         borderRadius: AppRadius.field,
                       ),
                       child: Row(

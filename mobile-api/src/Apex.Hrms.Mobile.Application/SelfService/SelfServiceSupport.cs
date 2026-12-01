@@ -8,7 +8,7 @@ namespace Apex.Hrms.Mobile.Application.SelfService;
 /// <summary>
 /// Decides whether the caller's role holds a <c>module:Action</c> grant, read live from the account (the same grants the web API
 /// checks). The mobile endpoints ask for the grant the web API asks for: attendance:Create to punch, leave:Create to apply and
-/// cancel, grievance:View / grievance:Create for grievances. The reads of one's own records need no grant, like /api/me.
+/// cancel, grievance:View / grievance:Create for grievances, kpi:View / kpi:Create for scorecards. The reads of one's own records need no grant, like /api/me.
 /// </summary>
 public interface IMobilePermissionGate
 {

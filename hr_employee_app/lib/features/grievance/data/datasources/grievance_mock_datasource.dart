@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:hr_employee_app/core/exceptions/app_exception.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/grievance/data/datasources/grievance_mock_store.dart';
 import 'package:hr_employee_app/features/grievance/data/datasources/grievance_remote_datasource.dart';
@@ -400,6 +403,31 @@ class GrievanceMockDataSource implements GrievanceRemoteDataSource {
     _store.replace(updated);
     return updated;
   }
+
+  @override
+  Future<void> addFile(int id, String rowVersion, PickedFile file) async {
+    await _delay(500);
+    final MyGrievanceDetailModel current = _openOwn(id, rowVersion);
+    _store.replace(
+      current.copyWith(
+        rowVersion: _store.nextRowVersion(),
+        attachments: <MyGrievanceAttachmentModel>[
+          ...current.attachments,
+          MyGrievanceAttachmentModel(
+            id: current.attachments.length + 1,
+            fileName: file.name,
+            uploadedBy: 'You',
+            uploadedAtUtc: _nowUtc,
+            sizeBytes: file.sizeBytes,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Uint8List> downloadFile(int id) async =>
+      throw const NotFoundException('Sample files cannot be opened.');
 
   @override
   Future<void> markSeen(int id) async {

@@ -131,10 +131,10 @@ class _AppPageLoaderState extends State<AppPageLoader>
                         child: Container(
                           height: 68,
                           width: 68,
-                          decoration: const BoxDecoration(
-                            color: AppColors.surface,
+                          decoration: BoxDecoration(
+                            color: context.palette.surface,
                             shape: BoxShape.circle,
-                            boxShadow: <BoxShadow>[
+                            boxShadow: const <BoxShadow>[
                               BoxShadow(
                                 color: AppColors.shadow,
                                 blurRadius: 12,

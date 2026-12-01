@@ -277,11 +277,13 @@ class _ReportingOption extends StatelessWidget {
         child: Opacity(
           opacity: isOffered ? 1 : 0.5,
           child: Material(
-            color: isSelected ? AppColors.primarySurface : AppColors.surface,
+            color: isSelected
+                ? context.palette.primarySurface
+                : context.palette.surface,
             shape: RoundedRectangleBorder(
               borderRadius: AppRadius.field,
               side: BorderSide(
-                color: isSelected ? AppColors.apexNavy : palette.border,
+                color: isSelected ? context.palette.brandInk : palette.border,
                 width: isSelected ? 1.5 : 1,
               ),
             ),
@@ -298,7 +300,7 @@ class _ReportingOption extends StatelessWidget {
                       style: textStyles.labelLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: isSelected
-                            ? AppColors.apexNavy
+                            ? context.palette.brandInk
                             : palette.textPrimary,
                       ),
                     ),

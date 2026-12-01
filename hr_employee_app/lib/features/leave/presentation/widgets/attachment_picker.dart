@@ -122,7 +122,7 @@ class _DropZone extends StatelessWidget {
             radius: AppRadius.md,
           ),
           child: Material(
-            color: AppColors.cloud,
+            color: context.palette.cloud,
             borderRadius: AppRadius.field,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -195,7 +195,7 @@ class _AttachmentRow extends StatelessWidget {
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: AppColors.cloud,
+        color: context.palette.cloud,
         borderRadius: AppRadius.field,
         border: Border.all(color: palette.border),
       ),

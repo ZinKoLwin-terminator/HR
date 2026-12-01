@@ -31,6 +31,18 @@ abstract final class RouteNames {
   static const String grievanceDetail = 'grievanceDetail';
   static const String editGrievance = 'editGrievance';
 
+  static const String scorecards = 'scorecards';
+  static const String workRequests = 'workRequests';
+  static const String schedule = 'schedule';
+  static const String documents = 'documents';
+  static const String team = 'team';
+  static const String teamRequests = 'teamRequests';
+  static const String teamAttendance = 'teamAttendance';
+  static const String teamLeave = 'teamLeave';
+  static const String teamReviews = 'teamReviews';
+  static const String teamReview = 'teamReview';
+  static const String scorecard = 'scorecard';
+
   static const String notifications = 'notifications';
   static const String notificationDetail = 'notificationDetail';
 }
@@ -81,6 +93,27 @@ abstract final class RoutePaths {
   /// Relative to [profile].
   static const String changePassword = 'change-password';
 
+  /// Relative to [profile].
+  static const String workRequests = 'requests';
+  static const String schedule = 'schedule';
+  static const String documents = 'documents';
+  static const String team = 'team';
+
+  /// Relative to [team].
+  static const String teamRequests = 'requests/:teamKind';
+  static const String teamAttendance = 'attendance';
+  static const String teamLeave = 'leave';
+  static const String teamReviews = 'reviews';
+
+  /// Relative to [teamReviews].
+  static const String teamReview = ':scorecardId';
+
+  /// Relative to [profile]. The employee's own KPI scorecards.
+  static const String scorecards = 'kpis';
+
+  /// Relative to [scorecards].
+  static const String scorecard = ':scorecardId';
+
   /// Relative to [profile]. The employee's own grievances.
   static const String grievances = 'grievances';
 
@@ -104,6 +137,8 @@ abstract final class RouteParams {
   static const String payslipId = 'payslipId';
   static const String notificationId = 'notificationId';
   static const String grievanceId = 'grievanceId';
+  static const String scorecardId = 'scorecardId';
+  static const String teamKind = 'teamKind';
 
   /// Query parameter carrying the email through the password reset flow.
   static const String email = 'email';

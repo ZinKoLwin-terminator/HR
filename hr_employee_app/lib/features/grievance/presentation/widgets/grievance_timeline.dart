@@ -70,7 +70,9 @@ class _TimelineRow extends StatelessWidget {
                   width: 16,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isLast ? AppColors.summitTeal : AppColors.surface,
+                    color: isLast
+                        ? AppColors.summitTeal
+                        : context.palette.surface,
                     border: Border.all(
                       color: isLast
                           ? AppColors.summitTeal.withValues(alpha: 0.35)

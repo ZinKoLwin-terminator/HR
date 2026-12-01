@@ -36,7 +36,7 @@ class SalaryBreakdownSection extends StatelessWidget {
         ? palette.warningSurface
         : Color.alphaBlend(
             AppColors.summitTeal.withValues(alpha: 0.08),
-            AppColors.surface,
+            context.palette.surface,
           );
 
     return PayslipCard(
@@ -283,7 +283,7 @@ class PayslipSplitCard extends StatelessWidget {
             ],
           ),
           Gap.md,
-          const Divider(height: 1, color: AppColors.divider),
+          Divider(height: 1, color: context.palette.divider),
           Gap.md,
           Row(
             children: <Widget>[
@@ -427,7 +427,7 @@ class PayslipCard extends StatelessWidget {
       padding: padding ?? EdgeInsets.all(AppSpacing.lg),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: radius,
         boxShadow: const <BoxShadow>[
           BoxShadow(

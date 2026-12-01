@@ -23,8 +23,14 @@ import 'package:hr_employee_app/features/notifications/presentation/screens/noti
 import 'package:hr_employee_app/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:hr_employee_app/features/payslip/presentation/screens/payslip_detail_screen.dart';
 import 'package:hr_employee_app/features/payslip/presentation/screens/payslip_screen.dart';
+import 'package:hr_employee_app/features/performance/presentation/screens/my_scorecards_screen.dart';
+import 'package:hr_employee_app/features/performance/presentation/screens/scorecard_screen.dart';
 import 'package:hr_employee_app/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:hr_employee_app/features/profile/presentation/screens/profile_screen.dart';
+import 'package:hr_employee_app/features/team/domain/team.dart';
+import 'package:hr_employee_app/features/team/presentation/team_screens.dart';
+import 'package:hr_employee_app/features/workday/presentation/schedule_screen.dart';
+import 'package:hr_employee_app/features/workday/presentation/work_requests_screen.dart';
 import 'package:hr_employee_app/shared/widgets/main_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -262,6 +268,99 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
               },
             ),
             GoRoute(
+              path: RoutePaths.workRequests,
+              name: RouteNames.workRequests,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const WorkRequestsScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.schedule,
+              name: RouteNames.schedule,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const ScheduleScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.documents,
+              name: RouteNames.documents,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const DocumentsScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.team,
+              name: RouteNames.team,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const TeamScreen(),
+              routes: <RouteBase>[
+                GoRoute(
+                  path: RoutePaths.teamRequests,
+                  name: RouteNames.teamRequests,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (_, GoRouterState state) => TeamRequestsScreen(
+                    kind: TeamRequestKind.values.firstWhere(
+                      (TeamRequestKind k) =>
+                          k.wire == state.pathParameters[RouteParams.teamKind],
+                      orElse: () => TeamRequestKind.leave,
+                    ),
+                  ),
+                ),
+                GoRoute(
+                  path: RoutePaths.teamAttendance,
+                  name: RouteNames.teamAttendance,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (_, _) => const TeamAttendanceScreen(),
+                ),
+                GoRoute(
+                  path: RoutePaths.teamLeave,
+                  name: RouteNames.teamLeave,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (_, _) => const TeamLeaveScreen(),
+                ),
+                GoRoute(
+                  path: RoutePaths.teamReviews,
+                  name: RouteNames.teamReviews,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (_, _) => const TeamReviewsScreen(),
+                  routes: <RouteBase>[
+                    GoRoute(
+                      path: RoutePaths.teamReview,
+                      name: RouteNames.teamReview,
+                      parentNavigatorKey: _rootNavigatorKey,
+                      builder: (_, GoRouterState state) => TeamReviewScreen(
+                        scorecardId:
+                            int.tryParse(
+                              state.pathParameters[RouteParams.scorecardId] ??
+                                  '',
+                            ) ??
+                            0,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            GoRoute(
+              path: RoutePaths.scorecards,
+              name: RouteNames.scorecards,
+              builder: (BuildContext context, GoRouterState state) =>
+                  const MyScorecardsScreen(),
+              routes: <RouteBase>[
+                GoRoute(
+                  path: RoutePaths.scorecard,
+                  name: RouteNames.scorecard,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (BuildContext context, GoRouterState state) =>
+                      ScorecardScreen(
+                        scorecardId:
+                            int.tryParse(
+                              state.pathParameters[RouteParams.scorecardId] ??
+                                  '',
+                            ) ??
+                            0,
+                      ),
+                ),
+              ],
+            ),
+            GoRoute(
               path: RoutePaths.grievances,
               name: RouteNames.grievances,
               builder: (BuildContext context, GoRouterState state) =>
@@ -281,9 +380,12 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
                   parentNavigatorKey: _rootNavigatorKey,
                   builder: (BuildContext context, GoRouterState state) =>
                       GrievanceDetailScreen(
-                        grievanceId: int.tryParse(
-                          state.pathParameters[RouteParams.grievanceId] ?? '',
-                        ) ?? 0,
+                        grievanceId:
+                            int.tryParse(
+                              state.pathParameters[RouteParams.grievanceId] ??
+                                  '',
+                            ) ??
+                            0,
                       ),
                   routes: <RouteBase>[
                     GoRoute(
