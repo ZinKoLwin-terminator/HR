@@ -31,6 +31,9 @@ const TEMPORAL: Readonly<Record<string, string>> = {
   'kpi.ScorecardItem': 'kpi.ScorecardItemHistory',
   'kpi.Template': 'kpi.TemplateHistory',
   'lve.LeaveApplication': 'lve.LeaveApplicationHistory',
+  'pay.OvertimePolicy': 'pay.OvertimePolicyHistory',
+  'pay.OvertimePolicyRate': 'pay.OvertimePolicyRateHistory',
+  'pay.OvertimePolicyComponent': 'pay.OvertimePolicyComponentHistory',
   'pay.PayrollRun': 'pay.PayrollRunHistory',
   'pay.SalaryAssignment': 'pay.SalaryAssignmentHistory',
 };
@@ -166,7 +169,13 @@ export const FLOW_DB = {
   },
   'ATT-RS-03': {
     writes: ['att.AttendanceRecord (insert)', ACTIVITY],
-    reads: ['hr.Employee', 'att.Shift', 'att.Holiday', 'lve.LeaveApplication'],
+    reads: [
+      'hr.Employee',
+      'att.Shift',
+      'att.Holiday',
+      'lve.LeaveApplication',
+      'pay.OvertimePolicy',
+    ],
     stays: "Su Myat Noe's check-in for today (a punch cannot be undone)",
   },
   'ATT-RS-04': {
@@ -182,7 +191,14 @@ export const FLOW_DB = {
   },
   'ATT-RS-06': {
     writes: ['att.OvertimeRecord', ACTIVITY],
-    reads: ['att.AttendanceRecord', 'hr.Employee'],
+    reads: [
+      'att.AttendanceRecord',
+      'hr.Employee',
+      'pay.OvertimePolicy',
+      'att.EmployeeShiftAssignment',
+      'att.Shift',
+      'att.Holiday',
+    ],
     stays: 'the approved and the rejected overtime entries',
   },
   'ATT-RS-07': {
@@ -379,6 +395,7 @@ export const FLOW_DB = {
       'pay.PayrollRun',
       'pay.Payslip (insert, then delete)',
       'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
       'pay.PayrollRunWarning (insert, then delete)',
       ACTIVITY,
     ],
@@ -393,14 +410,46 @@ export const FLOW_DB = {
       'lve.LeaveApplication',
       'lve.LeaveType',
       'att.OvertimeRecord',
+      'att.EmployeeShiftAssignment',
+      'att.Shift',
       'att.Holiday',
+      'pay.OvertimePolicy',
+      'pay.OvertimePolicyRate',
+      'pay.OvertimePolicyComponent',
     ],
     stays: 'pay.PayrollRunHistory rows of the two deleted 2025 periods',
   },
   'PAY-RS-06': {
     writes: ['pay.PayslipView (first opening only)'],
-    reads: ['pay.PayrollRun', 'pay.Payslip', 'pay.PayslipLine', 'hr.EmployeeBankAccount'],
+    reads: [
+      'pay.PayrollRun',
+      'pay.Payslip',
+      'pay.PayslipLine',
+      'pay.PayslipOvertime',
+      'hr.EmployeeBankAccount',
+    ],
     stays: 'one pay.PayslipView row, written the first time the payslip is opened',
+  },
+
+  'OTP-RS-01': {
+    writes: [
+      'pay.OvertimePolicy (insert, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.OvertimeRecord (insert, approve)',
+      'pay.PayrollRun (insert, process, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+    ],
+    stays: 'one approved att.OvertimeRecord of EMP007 in March 2025; history and activity rows',
   },
 
   // Leave setup
@@ -557,6 +606,15 @@ export const SCREEN_DB: Readonly<Record<string, DbUse>> = {
     'pay.SalaryComponent',
   ),
   '/payroll/employee-salaries': read('pay.SalaryAssignment', 'pay.SalaryStructure', 'hr.Employee'),
+  '/payroll/overtime-policies': read(
+    'pay.OvertimePolicy',
+    'pay.OvertimePolicyRate',
+    'pay.OvertimePolicyComponent',
+    'pay.PayslipOvertime',
+    'org.Company',
+    'org.JobGrade',
+    'pay.SalaryComponent',
+  ),
   '/payroll/processing': read('pay.PayrollRun'),
   '/payroll/payslips': read('pay.Payslip', 'pay.PayrollRun', 'hr.Employee'),
   '/payroll/history': read('pay.PayrollRun', 'pay.Payslip'),

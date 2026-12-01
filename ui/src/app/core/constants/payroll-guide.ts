@@ -13,8 +13,8 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
   {
     type: 'paragraph',
     text: {
-      en: 'Payroll needs three one-time setup steps. After that you only run Payroll Processing each month.',
-      my: 'Payroll Module ကို အလုပ်စဖြစ်စေဖို့ တစ်ကြိမ် Setup လုပ်ရမယ့် အဆင့် ၃ ဆင့် ရှိပါတယ်။ ပြီးမှ လစဉ် Payroll Processing ကို လုပ်ပါမယ်။',
+      en: 'Payroll needs three one-time setup steps (and, when overtime is paid differently, overtime policies). After that you only run Payroll Processing each month.',
+      my: 'Payroll Module ကို အလုပ်စဖြစ်စေဖို့ တစ်ကြိမ် Setup လုပ်ရမယ့် အဆင့် ၃ ဆင့် ရှိပါတယ် (OT ကို ကွဲပြားစွာပေးရင် Overtime Policy လည်း သတ်မှတ်ပါ)။ ပြီးမှ လစဉ် Payroll Processing ကို လုပ်ပါမယ်။',
     },
   },
   {
@@ -116,6 +116,35 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
       {
         en: 'Employees with no salary are skipped by payroll, with a warning.',
         my: 'လစာမသတ်မှတ်ထားတဲ့ ဝန်ထမ်းကို Payroll က ကျော်ပြီး သတိပေးပါတယ်။',
+      },
+    ],
+  },
+
+  {
+    type: 'heading',
+    text: { en: 'Overtime Policies', my: 'Overtime Policies (OT ပေးပုံ)' },
+  },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'An overtime policy says what an hour of overtime pays, for a company, job grade, employment type or everyone, from a date. The default policy is for everyone. Sample rules only.',
+      my: 'Overtime Policy က ကုမ္ပဏီ၊ Job Grade၊ Employment Type သို့မဟုတ် အားလုံးအတွက် ရက်စွဲတစ်ခုမှစပြီး OT တစ်နာရီ ဘယ်လောက်ပေးမလဲကို သတ်မှတ်ပါတယ်။ Default Policy က အားလုံးအတွက်ပါ။ နမူနာစည်းမျဉ်းများသာ ဖြစ်ပါတယ်။',
+    },
+  },
+  {
+    type: 'list',
+    items: [
+      {
+        en: 'To pay, for example, 1,700 per hour to one company: Add policy, choose the company, choose “Amount per hour” and enter 1700.',
+        my: 'ဥပမာ ကုမ္ပဏီတစ်ခုကို တစ်နာရီ ၁,၇၀၀ ပေးဖို့ — Add policy ကိုနှိပ်၊ ကုမ္ပဏီရွေး၊ “Amount per hour” ရွေးပြီး 1700 ရိုက်ပါ။',
+      },
+      {
+        en: 'The most specific policy on the overtime date wins: company, then job grade, then employment type.',
+        my: 'OT ရက်မှာ အတိကျဆုံး Policy ကို သုံးပါတယ် — ကုမ္ပဏီ၊ Job Grade၊ Employment Type အစဉ်အတိုင်း။',
+      },
+      {
+        en: 'A policy used by a payslip is not edited: Revise adds a new version from a later date, so old payslips stay as they were.',
+        my: 'Payslip မှာ သုံးပြီးသား Policy ကို မပြင်ရပါ။ Revise က နောက်ရက်စွဲမှစတဲ့ Version အသစ်ထည့်လို့ Payslip အဟောင်းတွေ မပြောင်းပါဘူး။',
       },
     ],
   },
@@ -237,8 +266,8 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
         my: 'PercentOfBasic → (prorated basic) × %',
       },
       {
-        en: 'Overtime → hours × hourly rate × 1.5, where hourly rate = full basic ÷ (working days × 8). Only approved overtime counts.',
-        my: 'Overtime → နာရီ × နာရီစားနှုန်း × 1.5 ဖြစ်ပြီး နာရီစားနှုန်း = Basic အပြည့် ÷ (အလုပ်ရက် × 8)။ Approved OT ကိုသာ ယူပါတယ်။',
+        en: 'Overtime → as the overtime policy of each date says; only approved overtime counts. The default policy pays hours × hourly rate × 1.5, where hourly rate = full basic ÷ (working days × 8). A policy can pay a fixed amount per hour instead.',
+        my: 'Overtime → ရက်တစ်ရက်စီရဲ့ Overtime Policy အတိုင်း တွက်ပြီး Approved OT ကိုသာ ယူပါတယ်။ Default Policy က နာရီ × နာရီစားနှုန်း × 1.5 ပေးပြီး နာရီစားနှုန်း = Basic အပြည့် ÷ (အလုပ်ရက် × 8) ဖြစ်ပါတယ်။ Policy မှာ တစ်နာရီ ပုံသေငွေလည်း သတ်မှတ်နိုင်ပါတယ်။',
       },
     ],
   },
@@ -296,8 +325,8 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
   {
     type: 'paragraph',
     text: {
-      en: 'Working days exclude the configured weekend and the holidays in the Holiday Calendar. Overtime and unpaid leave both use this count.',
-      my: 'အလုပ်ရက်ရေတွင် သတ်မှတ်ထားတဲ့ ပိတ်ရက်ကိုနှုတ်ပြီး Holiday Calendar ရက်တွေကိုလည်း နှုတ်ပါတယ်။ OT နဲ့ Unpaid leave နှစ်ခုလုံး ဒီအလုပ်ရက်ကို အခြေခံပါတယ်။',
+      en: 'Working days exclude the configured weekend and the holidays in the Holiday Calendar. Unpaid leave uses this count, and so does overtime when its policy divides by the working days.',
+      my: 'အလုပ်ရက်ရေတွင် သတ်မှတ်ထားတဲ့ ပိတ်ရက်ကိုနှုတ်ပြီး Holiday Calendar ရက်တွေကိုလည်း နှုတ်ပါတယ်။ Unpaid leave က ဒီအလုပ်ရက်ကို အခြေခံပြီး OT ကလည်း Policy မှာ အလုပ်ရက်နဲ့စားဖို့ သတ်မှတ်ထားရင် သုံးပါတယ်။',
     },
   },
   {

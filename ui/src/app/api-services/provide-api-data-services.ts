@@ -90,6 +90,7 @@ import {
   SalaryStructureDataService,
   SalaryStructureSummaryDataService,
 } from '../core/services/data/payroll-data.services';
+import { OvertimePolicyDataService } from '../core/services/data/overtime-policy-data.service';
 import { DashboardDataService } from '../core/services/data/dashboard-data.service';
 import {
   GeneralSettingsDataService,
@@ -144,6 +145,7 @@ import {
   RolePermissionHttpService,
 } from './settings/settings-config-http.services';
 import { RoleHttpService, UserHttpService } from './settings/user-role-http.services';
+import { OvertimePolicyHttpService } from './payroll/overtime-policy-http.service';
 import { PayrollRunHttpService } from './payroll/payroll-run-http.service';
 import {
   SalaryComponentHttpService,
@@ -297,11 +299,12 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(ExcelModuleCatalogDataService, ExcelCatalogHttpService),
     bind(ExcelImportDataService, ExcelImportHttpService),
     bind(ExcelExportDataService, ExcelExportHttpService),
-    // Payroll: components, structures, assignments (paged), runs (with the workflow commands) and read-only payslips.
+    // Payroll: components, structures, assignments (paged), overtime policies, runs (with the workflow commands) and read-only payslips.
     bind(SalaryComponentDataService, SalaryComponentHttpService),
     bind(SalaryStructureDataService, SalaryStructureHttpService),
     bind(SalaryStructureSummaryDataService, SalaryStructureSummaryHttpService),
     bind(SalaryAssignmentDataService, SalaryAssignmentHttpService),
+    bind(OvertimePolicyDataService, OvertimePolicyHttpService),
     bind(PayrollRunDataService, PayrollRunHttpService),
     bind(PayslipDataService, PayslipHttpService),
     // Employee self-service: the caller's own released payslips.

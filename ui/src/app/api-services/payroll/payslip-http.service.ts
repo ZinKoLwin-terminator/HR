@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import { ExcelFile } from '../../core/models/excel.models';
 import { PagedResult, PageRequest } from '../../core/models/common.models';
+import { PayslipOvertimeRow } from '../../core/models/overtime-policy.models';
 import { PayLine, Payslip, PayslipFilter, PayslipView } from '../../core/models/payroll.models';
 import { PayslipDataService } from '../../core/services/data/payroll-data.services';
 import { API_BASE_URL } from '../api-base-url';
@@ -39,6 +40,13 @@ export class PayslipHttpService implements PayslipDataService {
   getById(id: number): Observable<Payslip> {
     return this.http.get<Payslip>(`${this.url}/${id}`).pipe(
       map(normalise),
+      catchError((e) => throwError(() => mapHttpError(e))),
+    );
+  }
+
+  overtime(id: number): Observable<PayslipOvertimeRow[]> {
+    return this.http.get<PayslipOvertimeRow[]>(`${this.url}/${id}/overtime`).pipe(
+      map((rows) => rows ?? []),
       catchError((e) => throwError(() => mapHttpError(e))),
     );
   }

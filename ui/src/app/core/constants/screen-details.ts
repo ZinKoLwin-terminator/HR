@@ -276,8 +276,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/attendance/overtime': [
     b(
-      'Request overtime for a date with start and end time (15 minutes to 12 hours, not in the future), then approve or reject.',
-      'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပြီး ခွင့်ပြု/ပယ်ချသည် (၁၅ မိနစ်–၁၂ နာရီ၊ အနာဂတ်မရ)။',
+      'Request overtime for a date with start and end time, then approve or reject. The overtime policy of the employee sets how short or long it may be; it cannot overlap the shift or be in the future. If the policy does not pay the employee, the form says so.',
+      'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပြီး ခွင့်ပြု/ပယ်ချသည်။ အနည်းဆုံး/အများဆုံး ကြာချိန်ကို ဝန်ထမ်း၏ Overtime Policy က သတ်မှတ်သည်။ Shift နှင့် မထပ်ရ၊ အနာဂတ်မရ။ Policy အရ OT မပေးသော ဝန်ထမ်းဖြစ်လျှင် Form တွင် ပြသည်။',
     ),
     b(
       'Opens on Pending. Approve or reject from the row; an approval can be undone from the toast for a few seconds. Rejecting needs remarks, shown to the employee.',
@@ -288,12 +288,12 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Request တစ်ခုချင်းစီ၏ အကျိုးသက်ရောက်မှုကို ပြသည်: ပျောက်နေသော Check-in/Check-out ဖြည့်ခြင်း၊ Late ဖယ်ခြင်း (Shift စချိန် + Grace မှ)၊ အလုပ်ချိန် အပြောင်းအလဲ သို့ Half day။',
     ),
     b(
-      'Only approved requests are paid in Payroll, at 1.5× the hourly rate. One request per employee per date.',
-      'ခွင့်ပြုပြီးတောင်းခံမှုများကိုသာ Payroll တွင် နာရီစားနှုန်း ၁.၅ ဆဖြင့် ပေးသည်။ ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် တစ်ခုသာ။',
+      'Only approved requests are paid in Payroll, at the rates of the overtime policy (Payroll → Overtime Policies). One request per employee per date.',
+      'ခွင့်ပြုပြီးတောင်းခံမှုများကိုသာ Payroll တွင် Overtime Policy ၏ နှုန်းဖြင့် ပေးသည် (Payroll → Overtime Policies)။ ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် တစ်ခုသာ။',
     ),
     b(
-      'Approve before processing payroll; approving later needs the period returned to draft.',
-      'Payroll Process မလုပ်မီ ခွင့်ပြုပါ — နောက်မှခွင့်ပြုလျှင် Period ကို Draft သို့ပြန်ရမည်။',
+      'Approve before processing payroll. Overtime approved later is left out with a warning or paid in the next payroll, as the policy says.',
+      'Payroll Process မလုပ်မီ ခွင့်ပြုပါ။ နောက်မှခွင့်ပြုလျှင် Policy အတိုင်း သတိပေးချက်နှင့်ချန်ထားသည် သို့မဟုတ် နောက် Payroll တွင် ပေးသည်။',
     ),
   ],
   '/attendance/adjustments': [
@@ -665,6 +665,24 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'လစာသတ်မှတ်ချက်များကို Excel ထုတ်နိုင်သည်၊ သို့မဟုတ် Employee Code၊ Effective From၊ Salary Structure Code နှင့် Basic Salary ပါသော ဖိုင်ကို Import လုပ်နိုင်သည် (Data Exchange → Import)။ Import Preview တွင် Basic Salary ကို ဖျောက်ထားသည်။ နမူနာ ကိန်းဂဏန်းများသာ။',
     ),
   ],
+  '/payroll/overtime-policies': [
+    b(
+      'Set how overtime is paid, without changing the program: times the hourly rate, a fixed amount per hour (for example 1,700) or per day, by kind of day (normal, rest day, public or company holiday) and by length.',
+      'OT ပေးပုံကို Program မပြင်ဘဲ သတ်မှတ်သည် — နာရီစားနှုန်း၏ အဆ၊ တစ်နာရီ (ဥပမာ ၁,၇၀၀) သို့မဟုတ် တစ်ရက် ပုံသေငွေ၊ ရက်အမျိုးအစား (ပုံမှန်၊ နားရက်၊ အများပြည်သူ/ကုမ္ပဏီ အားလပ်ရက်) နှင့် ကြာချိန်အလိုက်။',
+    ),
+    b(
+      'A policy is for a company, a job grade, an employment type or everyone, from a date. The most specific one in force on the overtime date wins (company, then grade, then type). The policy for everyone is always in force.',
+      'Policy တစ်ခုသည် ကုမ္ပဏီ၊ Job Grade၊ Employment Type သို့မဟုတ် အားလုံးအတွက် ရက်စွဲတစ်ခုမှစ၍ ဖြစ်သည်။ OT ရက်တွင် အသက်ဝင်သော အတိကျဆုံး Policy ကို သုံးသည် (ကုမ္ပဏီ၊ Grade၊ Type အစဉ်)။ အားလုံးအတွက် Policy သည် အမြဲအသက်ဝင်သည်။',
+    ),
+    b(
+      'Also here: the hourly rate, rounding, caps, the shortest and longest request, night premium, late approvals and punches. “What it pays” works an example out while you type; nothing is saved.',
+      'နာရီစားနှုန်း၊ အလုံးချခြင်း၊ ကန့်သတ်ချက်၊ အတိုဆုံး/အရှည်ဆုံးတောင်းခံချိန်၊ ညဘက်ထပ်ဆောင်း၊ နောက်ကျခွင့်ပြုခြင်းနှင့် Punch များကိုလည်း သတ်မှတ်နိုင်သည်။ “What it pays” တွင် ရိုက်နေစဉ် ဥပမာကို ချက်ချင်းတွက်ပြသည်၊ သိမ်းဆည်းခြင်းမရှိပါ။',
+    ),
+    b(
+      'A policy that a payslip used cannot be edited or deleted: Revise it from a later date (a new version), or End it. Sample rules only, not statutory calculations.',
+      'Payslip တွင် သုံးပြီးသော Policy ကို ပြင်/ဖျက်၍မရ — နောက်ရက်စွဲမှ Revise (Version အသစ်) လုပ်ပါ သို့မဟုတ် End လုပ်ပါ။ နမူနာစည်းမျဉ်းများသာ၊ ဥပဒေအရ တွက်ချက်မှုမဟုတ်ပါ။',
+    ),
+  ],
   '/payroll/processing': [
     b(
       'Create a monthly period (not in the future, one per month), then Process → Approve → Mark as paid.',
@@ -681,8 +699,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/payroll/payslips': [
     b(
-      'List payslips by period; open one to see basic, each earning, overtime, each deduction, unpaid leave, gross and net, then print it.',
-      'Period အလိုက် Payslip စာရင်း — ဖွင့်လျှင် Basic၊ ဝင်ငွေတစ်ခုချင်း၊ OT၊ နုတ်ငွေတစ်ခုချင်း၊ လစာမဲ့ခွင့်၊ Gross၊ Net ကိုမြင်ရပြီး ပရင့်ထုတ်နိုင်သည်။',
+      'List payslips by period; open one to see basic, each earning, overtime, each deduction, unpaid leave, gross and net, then print it. Overtime details show how each approved entry was paid and why some time was not.',
+      'Period အလိုက် Payslip စာရင်း — ဖွင့်လျှင် Basic၊ ဝင်ငွေတစ်ခုချင်း၊ OT၊ နုတ်ငွေတစ်ခုချင်း၊ လစာမဲ့ခွင့်၊ Gross၊ Net ကိုမြင်ရပြီး ပရင့်ထုတ်နိုင်သည်။ Overtime details တွင် ခွင့်ပြုပြီး OT တစ်ခုချင်း ပေးပုံနှင့် မပေးသည့်အကြောင်းကို ပြသည်။',
     ),
     b(
       'Print payslip prints one payslip on an A4 page; on Payroll Review, Print all payslips prints the whole period, one payslip per page. Only the masked account is printed.',

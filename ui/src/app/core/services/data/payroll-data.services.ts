@@ -1,5 +1,6 @@
 import { Observable } from 'rxjs';
 import { PagedResult, PageRequest } from '../../models/common.models';
+import { PayslipOvertimeRow } from '../../models/overtime-policy.models';
 import {
   PayrollRun,
   Payslip,
@@ -45,6 +46,8 @@ export abstract class PayrollRunDataService extends CrudDataService<PayrollRun> 
 /** Payslips are produced by processing a period and are read-only. */
 export abstract class PayslipDataService {
   abstract getById(id: number): Observable<Payslip>;
+  /** How each approved overtime entry was paid; empty when there is none (or on an old payslip). */
+  abstract overtime(id: number): Observable<PayslipOvertimeRow[]>;
   abstract query(request: PageRequest<PayslipFilter>): Observable<PagedResult<Payslip>>;
   /** Payslips of a run that their employees have opened in self-service. */
   abstract views(runId: number): Observable<PayslipView[]>;
@@ -67,4 +70,6 @@ export abstract class MyPayslipDataService {
     pageSize: number;
   }): Observable<PagedResult<Payslip>>;
   abstract getById(id: number): Observable<Payslip>;
+  /** How each approved overtime entry was paid; empty when there is none. */
+  abstract overtime(id: number): Observable<PayslipOvertimeRow[]>;
 }

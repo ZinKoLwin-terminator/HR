@@ -1,9 +1,10 @@
-import { OvertimeRecord } from '../models/attendance.models';
 import { LeaveApplication, LeaveType } from '../models/leave.models';
 import { SalaryComponent } from '../models/payroll.models';
+import { DEFAULT_OVERTIME_POLICY } from '../../mock-data/payroll/overtime-policies.mock';
+import { calculateOvertime } from './overtime-calc';
 import {
   calculatePay,
-  collectPayrollAdjustments,
+  collectUnpaidLeaveDays,
   componentAmount,
   componentTotals,
   describeComponent,
@@ -70,7 +71,7 @@ const NOVEMBER: Omit<PayInput, 'basicSalary' | 'components'> = {
   exitDate: null,
   workingDays: 20,
   unpaidLeaveDays: 0,
-  overtimeMinutes: 0,
+  overtimeLines: [],
 };
 const pay = (overrides: Partial<PayInput> = {}) =>
   calculatePay({
@@ -118,12 +119,28 @@ describe('calculatePay', () => {
     expect(pay({ exitDate: '2026-10-31' })).toBeNull();
   });
 
-  it('adds overtime at 1.5× the hourly rate and deducts unpaid leave at the daily rate', () => {
-    const r = pay({ overtimeMinutes: 120, unpaidLeaveDays: 2 })!;
-    // hourly = 1000 / (20 × 8) = 6.25; 2 h × 6.25 × 1.5 = 18.75
+  it('adds the overtime lines to gross and deducts unpaid leave at the daily rate', () => {
+    // The default policy: hourly = 1000 / (20 × 8) = 6.25; 2 h × 6.25 × 1.5 = 18.75
+    const { lines } = calculateOvertime({
+      entries: [
+        {
+          id: 1,
+          date: '2026-11-03',
+          startTime: '18:00',
+          endTime: '20:00',
+          policy: DEFAULT_OVERTIME_POLICY,
+        },
+      ],
+      month: () => ({ basicSalary: 1000, workingDays: 20, components: [] }),
+      day: () => ({ dayType: 'Normal', shiftHours: 8 }),
+      punches: [],
+      priorPaid: [],
+    });
+    const r = pay({ overtimeLines: lines, unpaidLeaveDays: 2 })!;
     expect(r.earnings.find((l) => l.code === 'OT')).toMatchObject({
       amount: 18.75,
       name: 'Overtime pay',
+      basis: '2 h × 6.25 × 1.5',
     });
     // daily = 1000 / 20 = 50; 2 days = 100
     expect(r.deductions.find((l) => l.code === 'UL')).toMatchObject({
@@ -150,7 +167,7 @@ describe('calculatePay', () => {
   });
 });
 
-describe('collectPayrollAdjustments', () => {
+describe('collectUnpaidLeaveDays', () => {
   const types = [
     { id: 1, isPaid: true },
     { id: 6, isPaid: false },
@@ -165,61 +182,22 @@ describe('collectPayrollAdjustments', () => {
       endDate: '2026-11-03',
       ...o,
     }) as LeaveApplication;
-  const ot = (o: Partial<OvertimeRecord>): OvertimeRecord =>
-    ({
-      employeeId: 1,
-      status: 'Approved',
-      date: '2026-11-05',
-      minutes: 90,
-      ...o,
-    }) as OvertimeRecord;
-  const collect = (
-    leaves: LeaveApplication[],
-    overtime: OvertimeRecord[],
-    holidays = new Set<string>(),
-  ) =>
-    collectPayrollAdjustments(
-      1,
-      '2026-11-01',
-      '2026-11-30',
-      leaves,
-      types,
-      overtime,
-      holidays,
-      [0, 6],
-    );
+  const collect = (leaves: LeaveApplication[], holidays = new Set<string>()) =>
+    collectUnpaidLeaveDays(1, '2026-11-01', '2026-11-30', leaves, types, holidays, [0, 6]);
 
   it('counts only approved unpaid leave, clamped to the period and excluding weekends and holidays', () => {
-    expect(collect([leave({})], [])).toEqual({ unpaidLeaveDays: 2, overtimeMinutes: 0 });
-    expect(collect([leave({ leaveTypeId: 1 })], []).unpaidLeaveDays).toBe(0); // paid leave
-    expect(collect([leave({ status: 'Submitted' })], []).unpaidLeaveDays).toBe(0);
-    expect(collect([leave({ employeeId: 2 })], []).unpaidLeaveDays).toBe(0);
+    expect(collect([leave({})])).toBe(2);
+    expect(collect([leave({ leaveTypeId: 1 })])).toBe(0); // paid leave
+    expect(collect([leave({ status: 'Submitted' })])).toBe(0);
+    expect(collect([leave({ employeeId: 2 })])).toBe(0);
     // 26 Oct – 4 Nov: only 2 and 3 and 4 Nov fall in the period (Mon–Wed)
+    expect(collect([leave({ startDate: '2026-10-26', endDate: '2026-11-04' })])).toBe(3);
     expect(
-      collect([leave({ startDate: '2026-10-26', endDate: '2026-11-04' })], []).unpaidLeaveDays,
-    ).toBe(3);
-    expect(
-      collect(
-        [leave({ startDate: '2026-11-02', endDate: '2026-11-08' })],
-        [],
-        new Set(['2026-11-04']),
-      ).unpaidLeaveDays,
+      collect([leave({ startDate: '2026-11-02', endDate: '2026-11-08' })], new Set(['2026-11-04'])),
     ).toBe(4);
     expect(
-      collect([leave({ halfDay: true, startDate: '2026-11-02', endDate: '2026-11-02' })], [])
-        .unpaidLeaveDays,
+      collect([leave({ halfDay: true, startDate: '2026-11-02', endDate: '2026-11-02' })]),
     ).toBe(0.5);
-  });
-
-  it('sums approved overtime inside the period only', () => {
-    const records = [
-      ot({}),
-      ot({ date: '2026-11-12', minutes: 60 }),
-      ot({ date: '2026-10-31', minutes: 200 }),
-      ot({ status: 'Pending', minutes: 500 }),
-      ot({ employeeId: 2, minutes: 700 }),
-    ];
-    expect(collect([], records).overtimeMinutes).toBe(150);
   });
 });
 

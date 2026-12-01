@@ -1,4 +1,10 @@
 import { ShiftRef } from '../../../core/models/attendance.models';
+import { OvertimeLimits } from '../../../core/models/overtime-policy.models';
+import {
+  OVERTIME_MAX_MINUTES,
+  OVERTIME_MIN_MINUTES,
+  overtimeRangeText,
+} from '../../../core/utilities/overtime-calc';
 import { timeToMinutes } from '../../../shared/utilities/date.util';
 
 /** Quick picks for the reason of a new overtime entry. */
@@ -12,9 +18,17 @@ export const OVERTIME_REASONS = [
 /** The small bar in the list is full at this many minutes. */
 export const ROW_BAR_FULL_MINUTES = 240;
 
-/** Same limits as the server: 15 minutes to 12 hours. */
-export const OVERTIME_MIN_MINUTES = 15;
-export const OVERTIME_MAX_MINUTES = 12 * 60;
+/** Used until (or unless) the limits of the employee's overtime policy are known. */
+export const DEFAULT_OVERTIME_LIMITS: OvertimeLimits = {
+  minMinutes: OVERTIME_MIN_MINUTES,
+  maxMinutes: OVERTIME_MAX_MINUTES,
+  isEligible: true,
+};
+
+/** Same wording as the server's message on `endTime`. */
+export function durationMessage(limits: OvertimeLimits): string {
+  return `Duration must be between ${overtimeRangeText(limits.minMinutes, limits.maxMinutes)}.`;
+}
 
 /** "1.7 h" */
 export function hours(minutes: number): string {

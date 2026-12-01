@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { APP_CONFIG } from '../../core/configuration/app-config';
+import { Employee } from '../../core/models/employee.models';
+import { PayslipOvertimeRow } from '../../core/models/overtime-policy.models';
 import { PayrollRun, Payslip, PayslipFilter, PayslipView } from '../../core/models/payroll.models';
 import { ExcelFile } from '../../core/models/excel.models';
 import { CurrentUserService } from '../../core/services/current-user.service';
@@ -13,15 +15,23 @@ import {
 } from '../../core/services/data/payroll-data.services';
 import {
   calculatePay,
-  collectPayrollAdjustments,
+  collectUnpaidLeaveDays,
   periodWorkingDays,
   round2,
 } from '../../core/utilities/payroll-calc';
-import { MOCK_PAYROLL_RUNS, MOCK_PAYSLIPS } from '../../mock-data/payroll/payroll-runs.mock';
+import { OvertimeRunResult, overtimeForRun } from '../../core/utilities/overtime-run';
+import {
+  MOCK_PAYROLL_RUNS,
+  MOCK_PAYSLIPS,
+  StoredPayslip,
+} from '../../mock-data/payroll/payroll-runs.mock';
 import { paginate } from '../../shared/utilities/query.util';
 import { endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
 import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
-import { HolidayMockService } from '../attendance/attendance-mock.services';
+import {
+  AttendanceRecordMockService,
+  HolidayMockService,
+} from '../attendance/attendance-mock.services';
 import { OvertimeMockService } from '../attendance/attendance-workflow-mock.services';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
@@ -33,17 +43,38 @@ import {
   PositionMockService,
 } from '../organization/organization-mock.services';
 import {
+  NO_POLICY_FOR_EVERYONE,
+  OvertimeContextMockService,
+  OvertimePolicyMockService,
+} from './overtime-policy-mock.service';
+import {
   SalaryAssignmentMockService,
   SalaryComponentMockService,
   SalaryStructureMockService,
 } from './payroll-setup-mock.services';
 
-type PayslipDraft = Omit<Payslip, 'id'>;
+type PayslipDraft = Omit<StoredPayslip, 'id'>;
+
+/** What the API sends as a payslip: the overtime details are read on their own. */
+function toPayslip(stored: StoredPayslip): Payslip {
+  const copy = { ...stored };
+  delete copy.overtime;
+  delete copy.createdAt;
+  return copy;
+}
+
+function toOvertimeRows(stored: StoredPayslip): PayslipOvertimeRow[] {
+  return (stored.overtime ?? []).map((row) => {
+    const copy: PayslipOvertimeRow & { policyId?: number } = { ...row };
+    delete copy.policyId;
+    return copy;
+  });
+}
 
 /** Read-only payslips, created and removed by payroll processing. */
 @Injectable({ providedIn: 'root' })
 export class PayslipMockService
-  extends InMemoryCrudService<Payslip, Payslip, PayslipFilter>
+  extends InMemoryCrudService<StoredPayslip, Payslip, PayslipFilter>
   implements PayslipDataService
 {
   protected readonly entityLabel = 'Payslip';
@@ -56,6 +87,30 @@ export class PayslipMockService
 
   protected override describe(entity: Payslip): string {
     return `${entity.employeeName} · ${entity.periodName}`;
+  }
+
+  protected override toListItem(entity: StoredPayslip): Payslip {
+    return toPayslip(entity);
+  }
+
+  override getAll(): Observable<Payslip[]> {
+    return this.respond(() => this.store().map(toPayslip));
+  }
+
+  override getById(id: number): Observable<Payslip> {
+    return this.respond(() => toPayslip(this.require(id)));
+  }
+
+  overtime(id: number): Observable<PayslipOvertimeRow[]> {
+    return this.respond(() => toOvertimeRows(this.require(id)));
+  }
+
+  /** The last overtime date any payslip paid by the policy, or null when it is unused. */
+  lastOvertimeDateOf(policyId: number): string | null {
+    return this.store()
+      .flatMap((p) => p.overtime ?? [])
+      .filter((row) => row.policyId === policyId)
+      .reduce<string | null>((last, r) => (last === null || r.date > last ? r.date : last), null);
   }
 
   /** The demo has no PDF generator; screens offer printing instead. */
@@ -111,7 +166,7 @@ export class MyPayslipMockService implements MyPayslipDataService {
   private readonly user = inject(CurrentUserService);
   private readonly latency = inject(APP_CONFIG).mockLatencyMs;
 
-  private mine(): Payslip[] {
+  private mine(): StoredPayslip[] {
     const employeeId = this.user.current().employeeId;
     if (employeeId === null) return [];
     const released = new Map(
@@ -131,20 +186,29 @@ export class MyPayslipMockService implements MyPayslipDataService {
 
   query(request: { pageIndex: number; pageSize: number }): Observable<PagedResult<Payslip>> {
     return mockResponse(
-      () => paginate(this.mine(), request.pageIndex, request.pageSize || 12),
+      () => paginate(this.mine().map(toPayslip), request.pageIndex, request.pageSize || 12),
       this.latency,
     );
   }
 
   getById(id: number): Observable<Payslip> {
     return mockResponse(() => {
-      const found = this.mine().find((p) => p.id === id);
-      if (!found) {
-        throw mockError('NotFound', 'Payslip not found.');
-      }
+      const found = this.require(id);
       this.payslips.recordView(found.id);
-      return found;
+      return toPayslip(found);
     }, this.latency);
+  }
+
+  overtime(id: number): Observable<PayslipOvertimeRow[]> {
+    return mockResponse(() => toOvertimeRows(this.require(id)), this.latency);
+  }
+
+  private require(id: number): StoredPayslip {
+    const found = this.mine().find((p) => p.id === id);
+    if (!found) {
+      throw mockError('NotFound', 'Payslip not found.');
+    }
+    return found;
   }
 }
 
@@ -165,6 +229,9 @@ export class PayrollRunMockService
   private readonly leaves = inject(LeaveApplicationMockService);
   private readonly leaveTypes = inject(LeaveTypeMockService);
   private readonly overtime = inject(OvertimeMockService);
+  private readonly attendance = inject(AttendanceRecordMockService);
+  private readonly overtimePolicies = inject(OvertimePolicyMockService);
+  private readonly overtimeContext = inject(OvertimeContextMockService);
   private readonly holidays = inject(HolidayMockService);
   private readonly user = inject(CurrentUserService);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
@@ -267,15 +334,21 @@ export class PayrollRunMockService
 
       // Holidays apply per company: each employee gets those for every company plus their own.
       const holidayDates = holidayDatesByCompany(this.holidays.records());
+      if (!this.overtimePolicies.hasPolicyForEveryone()) {
+        this.conflictError(NO_POLICY_FOR_EVERYONE);
+      }
+      const createdAt = new Date().toISOString();
       const drafts: PayslipDraft[] = [];
       const warnings: string[] = [];
 
       for (const e of this.employees.records()) {
+        const holidaySet = holidayDates(e.companyId);
         if (e.joiningDate > run.endDate || (e.exitDate && e.exitDate < run.startDate)) {
-          continue; // not employed in this period
+          // Not employed in this period: no payslip, but overtime left out is mentioned.
+          warnings.push(...this.overtimeOf(e, run, holidaySet, false).warnings);
+          continue;
         }
         const label = `${e.employeeCode} ${e.firstName} ${e.lastName}`;
-        const holidaySet = holidayDates(e.companyId);
         const workingDays = periodWorkingDays(
           run.startDate,
           run.endDate,
@@ -286,21 +359,22 @@ export class PayrollRunMockService
         const structure = assignment ? this.structures.findById(assignment.structureId) : undefined;
         if (!assignment || !structure) {
           warnings.push(`${label} has no salary assignment and was skipped.`);
+          warnings.push(...this.overtimeOf(e, run, holidaySet, false).warnings);
           continue;
         }
         const components = structure.componentIds
           .map((cid) => this.components.findById(cid))
           .filter((c): c is NonNullable<typeof c> => !!c);
-        const adjustments = collectPayrollAdjustments(
+        const unpaidLeaveDays = collectUnpaidLeaveDays(
           e.id,
           run.startDate,
           run.endDate,
           this.leaves.records(),
           this.leaveTypes.records(),
-          this.overtime.records(),
           holidaySet,
           this.weekendDays,
         );
+        const overtime = this.overtimeOf(e, run, holidaySet, true);
         const pay = calculatePay({
           basicSalary: assignment.basicSalary,
           components,
@@ -309,9 +383,11 @@ export class PayrollRunMockService
           joiningDate: e.joiningDate,
           exitDate: e.exitDate,
           workingDays,
-          ...adjustments,
+          unpaidLeaveDays,
+          overtimeLines: overtime.lines,
         });
         if (!pay) continue;
+        warnings.push(...overtime.warnings);
         drafts.push({
           runId: id,
           periodName: run.periodName,
@@ -333,9 +409,11 @@ export class PayrollRunMockService
           periodDays: pay.periodDays,
           daysEmployed: pay.daysEmployed,
           workingDays,
-          unpaidLeaveDays: adjustments.unpaidLeaveDays,
-          overtimeMinutes: adjustments.overtimeMinutes,
+          unpaidLeaveDays,
+          overtimeMinutes: overtime.overtimeMinutes,
+          overtime: overtime.rows,
           generatedOn: todayIso(),
+          createdAt,
         });
       }
       if (drafts.length === 0) {
@@ -366,6 +444,62 @@ export class PayrollRunMockService
         `Payroll for ${run.periodName} processed (${drafts.length} payslips)`,
       );
       return processed;
+    });
+  }
+
+  /** The overtime this run pays to one employee. */
+  private overtimeOf(
+    employee: Employee,
+    run: PayrollRun,
+    holidays: ReadonlySet<string>,
+    hasPayslip: boolean,
+  ): OvertimeRunResult {
+    const own = this.payslips.records().filter((p) => p.employeeId === employee.id);
+    const others = own.filter((p) => p.runId !== run.id).flatMap((p) => p.overtime ?? []);
+    const handled = new Set(others.map((o) => o.overtimeRecordId));
+    const runs = new Map(this.store().map((r) => [r.id, r]));
+    const previous = this.store()
+      .filter((r) => r.startDate < run.startDate && r.processedOn !== null)
+      .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+    return overtimeForRun({
+      hasPayslip,
+      previousProcessedOn: previous?.processedOn ?? null,
+      employee,
+      period: run,
+      records: this.overtime.records(),
+      policies: this.overtimePolicies.records(),
+      isHandled: (recordId) => handled.has(recordId),
+      isLate: (recordId) => {
+        const record = this.overtime.findById(recordId)!;
+        const payslip = own.find((p) => {
+          const r = runs.get(p.runId);
+          const released = r?.status === 'Approved' || r?.status === 'Paid';
+          return released && r.startDate <= record.date && r.endDate >= record.date;
+        });
+        // A payslip without details was made before overtime policies existed: nothing to compare.
+        if (!payslip?.overtime) return false;
+        const decidedAt = this.overtime.decidedAt(recordId);
+        return decidedAt && payslip.createdAt
+          ? decidedAt > payslip.createdAt
+          : (record.decidedOn ?? '') > payslip.generatedOn;
+      },
+      month: (yearMonth) => {
+        const first = `${yearMonth}-01`;
+        const last = endOfMonth(first);
+        // Salary in force on the last day of the entry's month.
+        const assignment = this.assignments.currentFor(employee.id, last);
+        const structure = assignment ? this.structures.findById(assignment.structureId) : undefined;
+        return {
+          basicSalary: assignment?.basicSalary ?? 0,
+          workingDays: periodWorkingDays(first, last, holidays, this.weekendDays),
+          components: (structure?.componentIds ?? [])
+            .map((cid) => this.components.findById(cid))
+            .filter((c): c is NonNullable<typeof c> => !!c),
+        };
+      },
+      day: (date) => this.overtimeContext.dayOf(employee, date),
+      punches: this.attendance.records().filter((r) => r.employeeId === employee.id),
+      priorPaid: others.filter((o) => o.kind === 'Overtime'),
     });
   }
 
@@ -407,6 +541,23 @@ export class PayrollRunMockService
       if (run.status !== 'Pending Approval' && run.status !== 'Approved') {
         this.conflictError(
           `Only a period pending approval or approved can be returned to draft (this one is ${run.status}).`,
+        );
+      }
+      // Otherwise an entry the later run left out (already paid here) could end up on neither.
+      const holders = new Set(
+        this.payslips
+          .records()
+          .filter((p) => p.overtime?.some((o) => o.date >= run.startDate && o.date <= run.endDate))
+          .map((p) => p.runId),
+      );
+      const other = this.store()
+        .filter((r) => r.id !== id && holders.has(r.id))
+        .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+      if (other) {
+        this.conflictError(
+          other.status === 'Paid'
+            ? `${other.periodName} is paid and holds overtime of ${run.periodName}, so ${run.periodName} cannot return to draft any more.`
+            : `${other.periodName} holds overtime of ${run.periodName}. Return ${other.periodName} to draft first.`,
         );
       }
       this.payslips.removeForRun(id);

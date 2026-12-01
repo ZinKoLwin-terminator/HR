@@ -600,6 +600,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Overtime Policies',
+        route: '/payroll/overtime-policies',
+        text: {
+          en: 'How overtime is paid, per company, grade or employment type and date.',
+          my: 'ကုမ္ပဏီ၊ Grade သို့မဟုတ် Employment Type နှင့် ရက်စွဲအလိုက် OT ပေးပုံ။',
+        },
+      },
+      {
         label: 'Payroll Processing',
         route: '/payroll/processing',
         text: {
@@ -639,8 +647,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         my: 'အရင်လများ မပြီးမချင်း နောက်လမလုပ်နိုင်။ Paid ပြီးလျှင် အပြီးအပိုင်၊ Process/Approve အဆင့်ကို Draft သို့ပြန်နိုင်သည်။',
       },
       {
-        en: 'Net pay = gross − deductions. Overtime is paid at 1.5× the hourly rate.',
-        my: 'Net လစာ = Gross − Deductions။ OT ကို နာရီစားနှုန်း ၁.၅ ဆ ပေးသည်။',
+        en: 'Net pay = gross − deductions. Overtime is paid as the overtime policy of its date says.',
+        my: 'Net လစာ = Gross − Deductions။ OT ကို ထိုရက်၏ Overtime Policy အတိုင်း ပေးသည်။',
       },
       {
         en: 'Payslips are snapshots: later setup changes do not alter them.',

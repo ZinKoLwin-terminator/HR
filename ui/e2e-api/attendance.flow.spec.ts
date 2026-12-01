@@ -1131,7 +1131,8 @@ test(
   flow(
     'ATT-RS-06',
     'Overtime is paid only after approval. HR enters the overtime an employee worked: it must ' +
-      'last between 15 minutes and 12 hours (it may cross midnight), and an employee has at most ' +
+      'last between 15 minutes and 12 hours (the limits of the default overtime policy; it may ' +
+      'cross midnight), it may not overlap the shift, and an employee has at most ' +
       'one overtime entry per day, even when an earlier one was rejected. The approver approves ' +
       'one entry and rejects another with a reason. Decided entries stay as the record; only a ' +
       'pending entry can be deleted. The test uses days of 2024, a year no payroll period can ' +
@@ -1254,7 +1255,8 @@ test(
     await step(
       'HR enters 3 hours on another day; the approver must give a reason to reject',
       async () => {
-        rejectedDay = await enter('17:00', '20:00', rejected);
+        // From the shift end: overtime may not overlap the shift (09:00 to 18:00 on a weekday).
+        rejectedDay = await enter('18:00', '21:00', rejected);
         const row = await searchRow(page, search, rejected);
         await row.getByRole('button', { name: /^Reject overtime for/ }).click();
         await dialogFocused(page);

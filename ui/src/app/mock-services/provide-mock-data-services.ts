@@ -79,6 +79,7 @@ import {
   SalaryStructureDataService,
   SalaryStructureSummaryDataService,
 } from '../core/services/data/payroll-data.services';
+import { OvertimePolicyDataService } from '../core/services/data/overtime-policy-data.service';
 import {
   ApplicationDataService,
   CandidateDataService,
@@ -167,6 +168,7 @@ import {
   SectionMockService,
 } from './organization/organization-mock.services';
 import { OrganizationLookupMockService } from './organization/organization-lookup-mock.service';
+import { OvertimePolicyMockService } from './payroll/overtime-policy-mock.service';
 import {
   MyPayslipMockService,
   PayrollRunMockService,
@@ -281,6 +283,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
         GRIEVANCE_INSIGHT_METHODS,
       ),
     },
+    bind(OvertimePolicyDataService, OvertimePolicyMockService),
     bind(PayrollRunDataService, PayrollRunMockService),
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),

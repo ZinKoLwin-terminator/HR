@@ -261,8 +261,8 @@ export const MAP_EDGES: readonly MapEdge[] = [
     from: 'attendance',
     to: 'payroll',
     label: {
-      en: 'Only approved overtime requests are paid (1.5×). Daily records are not read.',
-      my: 'ခွင့်ပြုပြီး OT တောင်းခံမှုများကိုသာ ပေးသည် (၁.၅ ဆ)။ နေ့စဉ်မှတ်တမ်းကို မဖတ်ပါ။',
+      en: 'Only approved overtime requests are paid, by the overtime policy. Daily records matter only when the policy limits overtime to the punched time.',
+      my: 'ခွင့်ပြုပြီး OT တောင်းခံမှုများကိုသာ Overtime Policy အတိုင်း ပေးသည်။ Policy က Punch လုပ်သည့်အချိန်အထိသာ ကန့်သတ်ထားလျှင်သာ နေ့စဉ်မှတ်တမ်းကို ဖတ်သည်။',
     },
   },
   {
@@ -358,6 +358,15 @@ export const WORKFLOWS: readonly Workflow[] = [
           my: 'ဝင်ငွေ/နုတ်ငွေများကို ပြန်သုံးနိုင်သော Structure အဖြစ် စုစည်းပါ။',
         },
         route: '/payroll/salary-components',
+      },
+      {
+        module: 'Payroll',
+        title: { en: 'Set the overtime policies', my: 'Overtime Policy သတ်မှတ်ပါ' },
+        text: {
+          en: 'A policy for everyone is ready (1.5 times the hourly rate). Add one for a company, grade or employment type that is paid differently.',
+          my: 'အားလုံးအတွက် Policy (နာရီစားနှုန်း ၁.၅ ဆ) အသင့်ရှိသည်။ ကွဲပြားစွာပေးသော ကုမ္ပဏီ၊ Grade သို့မဟုတ် Employment Type အတွက် ထည့်ပါ။',
+        },
+        route: '/payroll/overtime-policies',
       },
       {
         module: 'Settings',
@@ -534,7 +543,7 @@ export const WORKFLOWS: readonly Workflow[] = [
         module: 'Attendance',
         title: { en: 'Approve overtime', my: 'OT ကို ခွင့်ပြုပါ' },
         text: {
-          en: 'Extra hours are paid only if an overtime request is approved.',
+          en: 'Extra hours are paid only if an overtime request is approved, at the rates of the overtime policy.',
           my: 'အချိန်ပို ခွင့်ပြုထားမှသာ ပိုက်ဆံပေးသည်။',
         },
         route: '/attendance/overtime',

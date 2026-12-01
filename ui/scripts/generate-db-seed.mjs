@@ -266,6 +266,7 @@ function sql(data) {
 --   * User accounts (sec.AppUser) change in one column only: EmployeeId. Every account is unlinked from its employee and
 --     linked again to the new employee with the same email (AppUser.Email = Employee.WorkEmail). An account whose email
 --     is no sample employee's work email ends with EmployeeId NULL. Names, roles, status and sign-ins are not changed.
+--   * Overtime policies scoped to a company or a job grade are deleted; the others are kept.
 --   * Leave policies scoped to a job grade and KPI templates scoped to a department are re-pointed by code
 --     (G6, ENG, ...). One whose code is not in the new data is deleted.
 --   * The leave, job opening and grievance case number sequences restart at 1 (seed-modules.sql sets them after its
@@ -314,6 +315,10 @@ ${deleteModuleData('1. Data of the other modules')}
     DELETE FROM [hr].[EmploymentHistory];
     DELETE FROM [hr].[EmployeeBankAccount];
     DELETE FROM [hr].[Employee];
+
+    -- Overtime policies of a company or a job grade go with it (their rates and components cascade). The policies for
+    -- everyone and those of an employment type only stay, with their history.
+    DELETE FROM [pay].[OvertimePolicy] WHERE [CompanyId] IS NOT NULL OR [JobGradeId] IS NOT NULL;
 
     DELETE FROM [org].[Position];
     DELETE FROM [org].[Section];
@@ -750,6 +755,7 @@ const MODULE_IDENTITY_TABLES = [
   'pay.PayrollRunWarning',
   'pay.Payslip',
   'pay.PayslipLine',
+  'pay.PayslipOvertime',
   'pay.SalaryAssignment',
   'rec.JobOpening',
   'rec.Candidate',
@@ -844,6 +850,7 @@ const FINAL_TRIGGERS = [
   ['[pay].[TR_PayrollRunWarning_PaidRunIsFinal]', '[pay].[PayrollRunWarning]'],
   ['[pay].[TR_Payslip_PaidRunIsFinal]', '[pay].[Payslip]'],
   ['[pay].[TR_PayslipLine_PaidRunIsFinal]', '[pay].[PayslipLine]'],
+  ['[pay].[TR_PayslipOvertime_PaidRunIsFinal]', '[pay].[PayslipOvertime]'],
   ['[grv].[TR_Attachment_Fixed]', '[grv].[Attachment]'],
   ['[grv].[TR_Case_ClosedIsFinal]', '[grv].[Case]'],
   ['[grv].[TR_Case_SubmittedIsFixed]', '[grv].[Case]'],
@@ -889,6 +896,7 @@ ${MODULE_TEMPORAL.map(([t]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_VERS
     DELETE FROM [rec].[JobOpening];
     DELETE FROM [rec].[Candidate];
 
+    DELETE FROM [pay].[PayslipOvertime];
     DELETE FROM [pay].[PayslipLine];
     DELETE FROM [pay].[Payslip];
     DELETE FROM [pay].[PayrollRunWarning];
@@ -913,7 +921,9 @@ ${MODULE_TEMPORAL.map(([t, h]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_V
 
 /** The labelled development pseudonym key of the repository, decoded. Refuses anything else. */
 async function developmentPseudonymKey() {
-  const settings = JSON.parse(await readFile(devSettingsFile, 'utf8'));
+  // The settings file may hold // comment lines, which .NET allows and JSON.parse does not.
+  const text = (await readFile(devSettingsFile, 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+  const settings = JSON.parse(text);
   const encoded = settings?.Grievance?.PseudonymKey;
   if (typeof encoded !== 'string')
     fail('no Grievance:PseudonymKey in appsettings.Development.json');

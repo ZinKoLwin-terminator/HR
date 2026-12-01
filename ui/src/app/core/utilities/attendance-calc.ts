@@ -20,7 +20,7 @@ const toMinutes = (time: string): number => {
   return (h ?? 0) * 60 + (m ?? 0);
 };
 
-/** Minutes after the scheduled end before overtime starts counting. */
+/** Minutes after the scheduled end before overtime starts counting, when no policy says otherwise. */
 export const OVERTIME_THRESHOLD_MINUTES = 30;
 /** Worked time below this (with a check-out) is treated as a half day. */
 export const HALF_DAY_MAX_MINUTES = 240;
@@ -29,7 +29,8 @@ export const HALF_DAY_MAX_MINUTES = 240;
  * Sample attendance rules, shared by check-in/out, adjustments and the data generator:
  *  - Late: checked in after start + grace; late minutes are counted from the shift start.
  *  - Worked = (check-out − check-in) − break; half-day when worked < 4 h.
- *  - Early leave: minutes before the scheduled end. Overtime: minutes after end beyond 30.
+ *  - Early leave: minutes before the scheduled end. Overtime: minutes after the end when more
+ *    than the punch threshold of the overtime policy (30 by default). Shown only, never paid.
  * Night shifts roll the end (and a check-out earlier than check-in) into the next day.
  */
 export function deriveAttendance(
@@ -37,6 +38,7 @@ export function deriveAttendance(
   checkIn: string | null,
   checkOut: string | null,
   forcedStatus?: AttendanceStatus | null,
+  overtimeThreshold = OVERTIME_THRESHOLD_MINUTES,
 ): DerivedAttendance {
   if (!checkIn) {
     return {
@@ -80,7 +82,7 @@ export function deriveAttendance(
     workedMinutes: worked,
     lateMinutes: late,
     earlyLeaveMinutes: halfDay ? 0 : Math.max(0, end - outAt),
-    overtimeMinutes: after > OVERTIME_THRESHOLD_MINUTES ? after : 0,
+    overtimeMinutes: after > overtimeThreshold ? after : 0,
   };
 }
 

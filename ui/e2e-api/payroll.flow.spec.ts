@@ -604,12 +604,16 @@ test(
       });
     }
 
-    await step(
-      `A second period for ${monthName(now)} ${now.getFullYear()} is not offered`,
-      async () => {
-        await expect(monthTile(page, monthName(now), now.getFullYear())).toBeDisabled();
-      },
-    );
+    // Not the current month: early in a month its period does not exist yet.
+    const taken = (
+      await api<(Run & { year: number; month: number })[]>(page, 'GET', '/api/payroll-runs')
+    ).json.find((r) => r.year === now.getFullYear());
+    if (taken) {
+      await step(`A second period for ${taken.periodName} is not offered`, async () => {
+        const month = monthName(new Date(taken.year, taken.month - 1, 1));
+        await expect(monthTile(page, month, taken.year)).toBeDisabled();
+      });
+    }
 
     await step('A March 2025 period paid on 15 February 2025 is refused', async () => {
       await choosePeriodMonth(page, 2025, 'March');

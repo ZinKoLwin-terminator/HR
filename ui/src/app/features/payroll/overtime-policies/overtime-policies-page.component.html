@@ -1,0 +1,125 @@
+<app-page-header
+  title="Overtime policies"
+  description="How overtime is paid: per company, job grade or employment type, from a date. The most specific policy wins. Sample rules only."
+>
+  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
+    <mat-icon>print</mat-icon>Print
+  </button>
+  @if (canCreate()) {
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm('create')">
+      <mat-icon>add</mat-icon>Add policy
+    </button>
+  }
+</app-page-header>
+
+<div class="bar no-print">
+  <div class="tabs" role="group" aria-label="Status">
+    @for (t of tabs; track t) {
+      <button
+        type="button"
+        class="tab"
+        [class.is-on]="tab() === t"
+        [attr.aria-pressed]="tab() === t"
+        (click)="tab.set(t)"
+      >
+        {{ t }} <span class="tab__count">{{ counts()[t] }}</span>
+      </button>
+    }
+  </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search policy or group"
+      aria-label="Search by policy or group"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+</div>
+
+@if (policies.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading overtime policies" />
+} @else if (policies.error()) {
+  <section class="panel">
+    <app-empty-state
+      icon="error"
+      title="Overtime policies could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="policies.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else if (rows().length) {
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="ot-table" aria-label="Overtime policies">
+        <thead>
+          <tr>
+            <th scope="col">Policy</th>
+            <th scope="col">Rates</th>
+            <th scope="col" class="hide-sm">In force</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="hide-md">In use</th>
+            <th scope="col" class="go"><span class="sr-only">Details</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.policy.id) {
+            @let p = r.policy;
+            <tr
+              class="ot-row"
+              [class.is-ended]="p.status === 'Ended'"
+              tabindex="0"
+              [attr.aria-label]="p.name + ', open details'"
+              (click)="openDetails(r)"
+              (keydown.enter)="openDetails(r)"
+            >
+              <td class="col-policy">
+                <span class="name">{{ p.name }}</span>
+                <span class="chips">
+                  @for (g of r.group; track g) {
+                    <span class="chip" [class.chip--all]="p.isDefault">{{ g }}</span>
+                  }
+                </span>
+              </td>
+              <td class="col-rates">{{ r.rates }}</td>
+              <td class="hide-sm col-dates">
+                From {{ p.effectiveFrom | appDate }}
+                <span class="sub">{{
+                  p.effectiveTo ? 'to ' + (p.effectiveTo | appDate) : 'No end date'
+                }}</span>
+              </td>
+              <td>
+                <span [class]="'status status--' + p.status">{{ p.status }}</span>
+              </td>
+              <td class="hide-md">
+                @if (p.lastUsedOn) {
+                  Yes <span class="sub">up to {{ p.lastUsedOn | appDate }}</span>
+                } @else {
+                  <span class="muted">{{
+                    p.isUsed ? 'Yes' : p.status === 'Ended' ? 'No' : 'Not yet'
+                  }}</span>
+                }
+              </td>
+              <td class="go"><mat-icon aria-hidden="true">chevron_right</mat-icon></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <p class="sr-only" aria-live="polite">{{ rows().length }} policies shown</p>
+} @else {
+  <section class="panel">
+    <app-empty-state
+      icon="more_time"
+      [title]="all().length ? 'No policies match' : 'No overtime policies yet'"
+      [message]="
+        all().length
+          ? 'Try another status or search.'
+          : 'Overtime is not paid until a policy for everyone exists.'
+      "
+    />
+  </section>
+}

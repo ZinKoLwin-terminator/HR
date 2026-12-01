@@ -5,9 +5,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
+import { PayslipOvertimeRow } from '../../../core/models/overtime-policy.models';
 import { MyPayslipDataService } from '../../../core/services/data/payroll-data.services';
 import { PrintService } from '../../../core/services/print.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { PayslipOvertimeComponent } from '../../payroll/payslips/payslip-overtime.component';
 import { PayslipSheetComponent } from '../../payroll/payslips/payslip-sheet.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
@@ -23,6 +26,7 @@ import { safeValue } from '../../../shared/utilities/resource-value';
     MatIconModule,
     MatProgressBarModule,
     EmptyStateComponent,
+    PayslipOvertimeComponent,
     PayslipSheetComponent,
   ],
   template: `
@@ -50,6 +54,7 @@ import { safeValue } from '../../../shared/utilities/resource-value';
       </div>
 
       <app-payslip-sheet [payslip]="p" />
+      <app-payslip-overtime class="no-print" [rows]="overtime()" />
     } @else {
       <mat-progress-bar mode="indeterminate" aria-label="Loading payslip" />
     }
@@ -77,6 +82,14 @@ export class MyPayslipViewComponent {
     stream: ({ params }) => this.api.getById(params.id),
   });
   protected readonly payslip = computed(() => safeValue(this.resource) ?? null);
+
+  /** An extra: it falls back to nothing on its own. */
+  private readonly overtimeRows = rxResource({
+    params: () => this.payslip()?.id,
+    stream: ({ params }) =>
+      this.api.overtime(params).pipe(catchError(() => of([] as PayslipOvertimeRow[]))),
+  });
+  protected readonly overtime = computed(() => safeValue(this.overtimeRows) ?? []);
 
   protected back(): void {
     this.location.back();

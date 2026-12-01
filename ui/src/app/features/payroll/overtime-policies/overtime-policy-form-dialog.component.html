@@ -1,0 +1,480 @@
+@let v = values().raw;
+@let c = form.controls;
+<header class="head">
+  <div class="head__text">
+    <h2 mat-dialog-title>{{ title }}</h2>
+    <p>
+      @switch (mode) {
+        @case ('revise') {
+          A new version of “{{ data.policy?.name }}”. The current version ends the day before.
+        }
+        @case ('edit') {
+          {{ data.policy?.name }}
+        }
+        @default {
+          Choose who it is for and what an hour of overtime pays. The rest has usual values.
+        }
+      }
+    </p>
+  </div>
+  <button mat-icon-button type="button" aria-label="Close" mat-dialog-close>
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content class="body">
+    <div class="main">
+      @if (formError()) {
+        <div class="banner" role="alert" tabindex="-1">
+          <mat-icon aria-hidden="true">error</mat-icon>
+          <span>{{ formError() }}</span>
+        </div>
+      }
+
+      <section class="section" aria-labelledby="op-who">
+        <h3 id="op-who">Who</h3>
+        <mat-form-field class="wide">
+          <mat-label>Policy name</mat-label>
+          <input matInput formControlName="name" required maxlength="100" />
+          <mat-error><app-field-error [control]="c.name" label="Policy name" /></mat-error>
+        </mat-form-field>
+        @if (fixedGroup) {
+          <p class="text"><strong>For:</strong> {{ group }}</p>
+        } @else {
+          <div class="row row--3">
+            <mat-form-field>
+              <mat-label>Company</mat-label>
+              <mat-select canSelectNullableOptions formControlName="companyId">
+                <mat-option [value]="null">All companies</mat-option>
+                @for (o of data.companies; track o.id) {
+                  <mat-option [value]="o.id">{{ o.name }}</mat-option>
+                }
+              </mat-select>
+              <mat-error><app-field-error [control]="c.companyId" label="Company" /></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Job grade</mat-label>
+              <mat-select canSelectNullableOptions formControlName="jobGradeId">
+                <mat-option [value]="null">All grades</mat-option>
+                @for (o of data.grades; track o.id) {
+                  <mat-option [value]="o.id">{{ o.code }} · {{ o.name }}</mat-option>
+                }
+              </mat-select>
+              <mat-error><app-field-error [control]="c.jobGradeId" label="Job grade" /></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Employment type</mat-label>
+              <mat-select canSelectNullableOptions formControlName="employmentType">
+                <mat-option [value]="null">All types</mat-option>
+                @for (o of employmentTypes; track o) {
+                  <mat-option [value]="o">{{ o }}</mat-option>
+                }
+              </mat-select>
+              <mat-error
+                ><app-field-error [control]="c.employmentType" label="Employment type"
+              /></mat-error>
+            </mat-form-field>
+          </div>
+        }
+        <div class="row">
+          <mat-form-field>
+            <mat-label>Start date</mat-label>
+            <input matInput type="date" formControlName="effectiveFrom" required />
+            @if (mode === 'revise' && data.policy?.lastUsedOn) {
+              <mat-hint
+                >After {{ data.policy.lastUsedOn }}, the last overtime on a payslip</mat-hint
+              >
+            }
+            <mat-error
+              ><app-field-error [control]="c.effectiveFrom" label="Start date"
+            /></mat-error>
+          </mat-form-field>
+          @if (!fixedGroup) {
+            <mat-form-field>
+              <mat-label>End date</mat-label>
+              <input matInput type="date" formControlName="effectiveTo" />
+              <mat-hint>Last day in force. Empty = no end</mat-hint>
+              <mat-error><app-field-error [control]="c.effectiveTo" label="End date" /></mat-error>
+            </mat-form-field>
+          }
+        </div>
+        <div class="row">
+          <mat-slide-toggle formControlName="isEligible">Overtime is paid</mat-slide-toggle>
+          @if (v.isEligible) {
+            <mat-form-field>
+              <mat-label>Only up to this basic salary</mat-label>
+              <input matInput type="number" min="0" step="any" formControlName="maxBasicSalary" />
+              <span matTextSuffix class="unit">{{ currency() }}</span>
+              <mat-hint>Empty = no limit</mat-hint>
+              <mat-error
+                ><app-field-error [control]="c.maxBasicSalary" label="Basic salary"
+              /></mat-error>
+            </mat-form-field>
+          }
+        </div>
+      </section>
+
+      @if (values().hourly) {
+        <section class="section" aria-labelledby="op-hourly">
+          <h3 id="op-hourly">Hourly rate</h3>
+          <p class="text">Used by rates that are a multiple of the hourly rate.</p>
+          <div class="row">
+            <mat-form-field>
+              <mat-label>Pay it is worked out from</mat-label>
+              <mat-select formControlName="baseType">
+                <mat-option value="Basic">Basic salary</mat-option>
+                <mat-option value="BasicPlusComponents">Basic salary plus earnings</mat-option>
+              </mat-select>
+            </mat-form-field>
+            @if (v.baseType === 'BasicPlusComponents') {
+              <mat-form-field>
+                <mat-label>Earnings that count</mat-label>
+                <mat-select multiple formControlName="componentIds">
+                  @for (e of data.earnings; track e.id) {
+                    <mat-option [value]="e.id">{{ e.name }}</mat-option>
+                  }
+                </mat-select>
+                <mat-error
+                  ><app-field-error [control]="c.componentIds" label="Earnings"
+                /></mat-error>
+              </mat-form-field>
+            }
+          </div>
+          <div class="row">
+            <mat-form-field>
+              <mat-label>Divided by</mat-label>
+              <mat-select formControlName="divisorMethod">
+                @for (d of divisors; track d.value) {
+                  <mat-option [value]="d.value">{{ d.label }}</mat-option>
+                }
+              </mat-select>
+              <mat-error
+                ><app-field-error [control]="c.divisorMethod" label="Divided by"
+              /></mat-error>
+            </mat-form-field>
+            @if (divisorUnit(); as d) {
+              <mat-form-field>
+                <mat-label>{{ d.label }}</mat-label>
+                <input matInput type="number" min="1" step="any" formControlName="divisorValue" />
+                <span matTextSuffix class="unit">{{ d.unit }}</span>
+                <mat-hint>{{ d.hint }}</mat-hint>
+                <mat-error
+                  ><app-field-error [control]="c.divisorValue" [label]="d.label"
+                /></mat-error>
+              </mat-form-field>
+            }
+          </div>
+          @if (usesHoursPerDay()) {
+            <div class="row">
+              <mat-form-field>
+                <mat-label>Hours of a day</mat-label>
+                <mat-select formControlName="hoursMethod">
+                  <mat-option value="Fixed">The same for everyone</mat-option>
+                  <mat-option value="FromShift">From the employee’s shift</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>{{
+                  v.hoursMethod === 'FromShift' ? 'Hours without a shift' : 'Hours a day'
+                }}</mat-label>
+                <input matInput type="number" min="0" step="any" formControlName="hoursPerDay" />
+                <span matTextSuffix class="unit">hours</span>
+                <mat-error><app-field-error [control]="c.hoursPerDay" label="Hours" /></mat-error>
+              </mat-form-field>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="section" aria-labelledby="op-rates">
+        <h3 id="op-rates">Rates by kind of day</h3>
+        <mat-slide-toggle formControlName="sameEveryDay">Same rate every day</mat-slide-toggle>
+        @if (serverRatesError(); as error) {
+          <p class="tier-error rates-error" role="alert">{{ error }}</p>
+        }
+        @for (day of editedDays(); track day) {
+          @let rows = tiers(day);
+          <fieldset class="day">
+            <legend>{{ v.sameEveryDay ? 'Every day' : dayLabels[day] }}</legend>
+            @for (tier of rows.controls; track tier; let i = $index, last = $last) {
+              <div class="tier" [formGroup]="tier">
+                <span class="tier__title">{{ tierTitle(day, i, tier) }}</span>
+                @if (!last) {
+                  <mat-form-field subscriptSizing="dynamic" class="tier__to">
+                    <mat-label>Up to</mat-label>
+                    <input matInput type="number" min="1" step="1" formControlName="toMinutes" />
+                    <span matTextSuffix class="unit">min</span>
+                  </mat-form-field>
+                }
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-label>Paid as</mat-label>
+                  <mat-select formControlName="rateType">
+                    @for (r of rateTypes; track r.value) {
+                      <mat-option [value]="r.value">{{ r.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field subscriptSizing="dynamic" class="tier__value">
+                  <mat-label>Rate</mat-label>
+                  <input matInput type="number" min="0" step="any" formControlName="value" />
+                  <span matTextSuffix class="unit">{{
+                    tierUnit(tier.controls.rateType.value)
+                  }}</span>
+                </mat-form-field>
+                @if (rows.length > 1) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [attr.aria-label]="'Remove the range ' + tierTitle(day, i, tier)"
+                    (click)="remove(day, i)"
+                  >
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+            @if (ratesError(day); as error) {
+              <p class="tier-error" role="alert">{{ error }}</p>
+            }
+            <button mat-button type="button" (click)="add(day)">
+              <mat-icon>add</mat-icon>Add a range
+            </button>
+          </fieldset>
+        }
+        <p class="text">
+          Add a range to pay longer overtime differently, for example ×1.5 for the first 2 hours and
+          ×2 after. A rate of 0 is not paid.
+        </p>
+        <mat-slide-toggle formControlName="splitAtMidnight"
+          >Overtime over midnight: pay each day by its own kind</mat-slide-toggle
+        >
+      </section>
+
+      <section class="section" aria-labelledby="op-minutes">
+        <h3 id="op-minutes">Minutes and caps</h3>
+        <div class="row row--3">
+          @for (f of limitFields; track f.key) {
+            <mat-form-field>
+              <mat-label>{{ f.label }}</mat-label>
+              <input matInput type="number" min="0" step="1" [formControlName]="f.key" />
+              <span matTextSuffix class="unit">min</span>
+              <mat-hint>{{ f.hint }}</mat-hint>
+              <mat-error><app-field-error [control]="c[f.key]" [label]="f.label" /></mat-error>
+            </mat-form-field>
+          }
+        </div>
+        <div class="row row--3">
+          @if (v.thresholdMinutes) {
+            <mat-form-field>
+              <mat-label>Over the threshold</mat-label>
+              <mat-select formControlName="thresholdMode">
+                <mat-option value="CountAll">All of it is paid</mat-option>
+                <mat-option value="ExcessOnly">Only the time above it is paid</mat-option>
+              </mat-select>
+            </mat-form-field>
+          }
+          <mat-form-field>
+            <mat-label>Rounding</mat-label>
+            <mat-select formControlName="roundingMode">
+              <mat-option value="None">No rounding</mat-option>
+              <mat-option value="Down">Down</mat-option>
+              <mat-option value="Nearest">To the nearest</mat-option>
+              <mat-option value="Up">Up</mat-option>
+            </mat-select>
+          </mat-form-field>
+          @if (v.roundingMode !== 'None') {
+            <mat-form-field>
+              <mat-label>Round to</mat-label>
+              <input
+                matInput
+                type="number"
+                min="1"
+                max="60"
+                step="1"
+                formControlName="roundingMinutes"
+              />
+              <span matTextSuffix class="unit">min</span>
+              <mat-hint>60 = whole hours only</mat-hint>
+              <mat-error
+                ><app-field-error [control]="c.roundingMinutes" label="Round to"
+              /></mat-error>
+            </mat-form-field>
+          }
+        </div>
+        <div class="row row--3">
+          @for (f of capFields; track f.key) {
+            <mat-form-field>
+              <mat-label>{{ f.label }}</mat-label>
+              <input matInput type="number" min="1" step="1" [formControlName]="f.key" />
+              <span matTextSuffix class="unit">min</span>
+              <mat-hint>{{ f.hint }}</mat-hint>
+              <mat-error><app-field-error [control]="c[f.key]" [label]="f.label" /></mat-error>
+            </mat-form-field>
+          }
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="op-night">
+        <h3 id="op-night">Night</h3>
+        <mat-slide-toggle formControlName="hasNight"
+          >Extra pay for overtime at night</mat-slide-toggle
+        >
+        @if (v.hasNight) {
+          <div class="row row--4">
+            <mat-form-field>
+              <mat-label>Night starts</mat-label>
+              <input matInput type="time" formControlName="nightStart" />
+              <mat-error
+                ><app-field-error [control]="c.nightStart" label="Night starts"
+              /></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Night ends</mat-label>
+              <input matInput type="time" formControlName="nightEnd" />
+              <mat-error><app-field-error [control]="c.nightEnd" label="Night ends" /></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Extra pay</mat-label>
+              <mat-select formControlName="nightRateType">
+                <mat-option value="Multiplier">Times the hourly rate</mat-option>
+                <mat-option value="FixedPerHour">Amount per hour</mat-option>
+              </mat-select>
+              <mat-error
+                ><app-field-error [control]="c.nightRateType" label="Extra pay"
+              /></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Extra rate</mat-label>
+              <input matInput type="number" min="0" step="any" formControlName="nightRateValue" />
+              <span matTextSuffix class="unit">{{ tierUnit(v.nightRateType) }}</span>
+              <mat-hint>On top of the rate</mat-hint>
+              <mat-error
+                ><app-field-error [control]="c.nightRateValue" label="Extra rate"
+              /></mat-error>
+            </mat-form-field>
+          </div>
+        }
+      </section>
+
+      <section class="section" aria-labelledby="op-late">
+        <h3 id="op-late">Late approvals and punches</h3>
+        <div class="row">
+          <mat-form-field>
+            <mat-label>Approved after its month was processed</mat-label>
+            <mat-select formControlName="lateApproval">
+              <mat-option value="Exclude">Not paid, with a warning</mat-option>
+              <mat-option value="NextPeriod">Paid in the next payroll</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Time that counts</mat-label>
+            <mat-select formControlName="minutesSource">
+              <mat-option value="Approved">The approved time</mat-option>
+              <mat-option value="LowerOfApprovedAndActual"
+                >Approved, at most the punched time</mat-option
+              >
+            </mat-select>
+          </mat-form-field>
+        </div>
+        <mat-form-field class="half">
+          <mat-label>Show overtime on punches after</mat-label>
+          <input matInput type="number" min="0" step="1" formControlName="punchThresholdMinutes" />
+          <span matTextSuffix class="unit">min</span>
+          <mat-hint>Past the shift end. Shown in attendance, never paid by itself.</mat-hint>
+          <mat-error
+            ><app-field-error [control]="c.punchThresholdMinutes" label="Show overtime after"
+          /></mat-error>
+        </mat-form-field>
+      </section>
+    </div>
+
+    <aside class="preview" aria-labelledby="op-preview">
+      <h3 id="op-preview">What it pays</h3>
+      @if (summary()) {
+        <p class="preview__summary">{{ summary() }}</p>
+      }
+      <div class="preview__fields" [formGroup]="example">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>Example basic salary</mat-label>
+          <input matInput type="number" min="0" formControlName="basicSalary" />
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>Working days</mat-label>
+          <input matInput type="number" min="0" max="31" formControlName="workingDays" />
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>Kind of day</mat-label>
+          <mat-select formControlName="dayType">
+            @for (d of dayTypes; track d) {
+              <mat-option [value]="d">{{ dayLabels[d] }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        @if (v.hoursMethod === 'FromShift' && values().hourly) {
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>Shift hours</mat-label>
+            <input
+              matInput
+              type="number"
+              min="0"
+              max="24"
+              step="any"
+              formControlName="shiftHours"
+            />
+          </mat-form-field>
+        }
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>From</mat-label>
+          <input matInput type="time" formControlName="startTime" />
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>To</mat-label>
+          <input matInput type="time" formControlName="endTime" />
+        </mat-form-field>
+      </div>
+      <div class="preview__result" aria-live="polite">
+        @if (preview().result; as r) {
+          @if (r.note) {
+            <p class="preview__note">{{ r.note }}</p>
+          }
+          <p class="preview__time">
+            {{ minutes(r.payableMinutes) }} paid of {{ minutes(r.approvedMinutes) }}
+            @if (r.hourlyRate !== null) {
+              · hourly rate {{ number(r.hourlyRate) }}
+            }
+          </p>
+          <dl>
+            @for (l of r.lines; track $index) {
+              <div>
+                <dt>
+                  {{ l.name }} <span class="preview__basis">{{ l.basis }}</span>
+                </dt>
+                <dd>{{ number(l.amount) }}</dd>
+              </div>
+            }
+            <div class="preview__total">
+              <dt>Total</dt>
+              <dd>{{ currency() }} {{ number(r.total) }}</dd>
+            </div>
+          </dl>
+        } @else if (preview().error) {
+          <p class="text">{{ preview().error }}</p>
+        }
+      </div>
+      <p class="text">Sample rules only, not statutory calculations.</p>
+    </aside>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="foot">
+    <span class="foot__note">Fields marked * are required</span>
+    <span class="spacer"></span>
+    <button mat-stroked-button type="button" mat-dialog-close [disabled]="saving()">Cancel</button>
+    <button mat-flat-button type="submit" [disabled]="saving()">
+      @if (saving()) {
+        <mat-spinner diameter="18" aria-hidden="true" />
+      }
+      <span>{{ saving() ? 'Saving…' : saveLabel }}</span>
+    </button>
+  </mat-dialog-actions>
+</form>
