@@ -330,7 +330,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         AttendancePrefixes
             .Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
 
-    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/payroll-runs", "/api/payslips"];
+    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
 
     private static bool IsPayrollRoute(RouteEndpoint endpoint) =>
         PayrollPrefixes.Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
@@ -467,10 +467,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employee-lookup", PoliciesOf(IsEmployeeRoute)["GET /api/employees/lookup"]);
 
         var mine = PoliciesOf(IsSelfServiceRoute);
-        Assert.Equal(2, mine.Count);
+        Assert.Equal(3, mine.Count);
         Assert.All(mine.Values, policy => Assert.Equal("signed-in", policy));
         Assert.Contains("GET /api/me/payslips/", mine.Keys);
         Assert.Contains("GET /api/me/payslips/{id:int}", mine.Keys);
+        Assert.Contains("GET /api/me/payslips/{id:int}/overtime", mine.Keys);
     }
 
     /// <summary>
@@ -492,6 +493,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             [
                 "GET /api/me/payslips/",
                 "GET /api/me/payslips/{id:int}",
+                "GET /api/me/payslips/{id:int}/overtime",
                 "GET /api/notifications/query",
                 "GET /api/organization/lookup",
                 "GET /api/shifts/lookup",
@@ -587,11 +589,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_thirty_eight_endpoints_and_no_unpaged_salary_or_payslip_list()
+    public void Payroll_maps_forty_eight_endpoints_and_no_unpaged_salary_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(38, policies.Count);
+        Assert.Equal(48, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
         Assert.Contains("GET /api/salary-assignments/query", policies.Keys);
@@ -610,10 +612,10 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.All(policies.Values, policy => Assert.Contains(policy, SeededPayrollPolicies));
         Assert.DoesNotContain(PermissionModuleKeys("payroll"), key => key.EndsWith(":Delete", StringComparison.Ordinal));
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/payslips", StringComparison.Ordinal) && !key.StartsWith("GET ", StringComparison.Ordinal));
-        // The only route under one payslip is its PDF, generated on request (a read, never stored).
+        // The only routes under one payslip are its overtime details and its PDF, generated on request (reads, nothing stored).
         Assert.Equal(
-            ["GET /api/payslips/{id:int}/pdf"],
-            policies.Keys.Where(key => key.Contains("/api/payslips/{id:int}/", StringComparison.Ordinal)));
+            ["GET /api/payslips/{id:int}/overtime", "GET /api/payslips/{id:int}/pdf"],
+            policies.Keys.Where(key => key.Contains("/api/payslips/{id:int}/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }
 
     private IEnumerable<string> PermissionModuleKeys(string module) =>
@@ -651,6 +653,29 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("payroll:Edit", policies["POST /api/salary-components/{id:int}/activate"]);
         Assert.Equal("payroll:Edit", policies["POST /api/salary-structures/{id:int}/deactivate"]);
         Assert.Equal("payroll:Edit", policies["DELETE /api/salary-structures/{id:int}"]);
+    }
+
+    [Fact]
+    public void Overtime_policies_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/overtime-policies", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/overtime-policies/"] = "payroll:View",
+                ["GET /api/overtime-policies/query"] = "payroll:View",
+                ["GET /api/overtime-policies/{id:int}"] = "payroll:View",
+                ["POST /api/overtime-policies/"] = "payroll:Create",
+                ["PUT /api/overtime-policies/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/overtime-policies/{id:int}"] = "payroll:Edit",
+                ["POST /api/overtime-policies/{id:int}/revise"] = "payroll:Edit",
+                ["POST /api/overtime-policies/{id:int}/end"] = "payroll:Edit",
+                ["POST /api/overtime-policies/preview"] = "payroll:View",
+            },
+            policies);
+        Assert.Equal("payroll:View", PayrollPolicies()["GET /api/payslips/{id:int}/overtime"]);
+        Assert.Equal("attendance:View", AttendancePolicies()["GET /api/overtime-records/limits"]);
     }
 
     [Fact]
@@ -692,11 +717,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Attendance_maps_thirty_three_endpoints_and_no_way_to_write_a_record_directly()
+    public void Attendance_maps_thirty_four_endpoints_and_no_way_to_write_a_record_directly()
     {
         var policies = AttendancePolicies();
 
-        Assert.Equal(33, policies.Count);
+        Assert.Equal(34, policies.Count);
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/attendance-records", StringComparison.Ordinal)
             && !key.StartsWith("GET ", StringComparison.Ordinal));
         Assert.DoesNotContain("GET /api/attendance-adjustments/", policies.Keys);

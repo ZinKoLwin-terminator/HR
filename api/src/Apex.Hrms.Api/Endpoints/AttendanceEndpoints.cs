@@ -116,6 +116,14 @@ internal static class AttendanceEndpoints
             Module,
             CrudOperations.Create | CrudOperations.Delete);
         MapReads<OvertimeDto, OvertimeFilter>(group);
+
+        // What the request form needs to know about the policy of an employee and date: minutes only, never a rate or a pay figure.
+        // Scoped like filing a request.
+        group.MapGet(
+            "/limits",
+            async ([FromQuery] int employeeId, [FromQuery] DateOnly date, IOvertimeLimitsHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(employeeId, date, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
         group
             .MapCommand<OvertimeDto, RemarksBody, ApproveOvertimeCommand>(
                 "approve",

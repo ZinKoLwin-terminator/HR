@@ -92,6 +92,7 @@ public abstract class ApprovalRequest : AuditedEntity
     /// <summary>Checks the date and reason every request has.</summary>
     protected static Violations CheckCommon(Violations violations, DateOnly date, DateOnly today, string reason) =>
         violations
+            .AddIf(date == default, "date", "Date is required.")
             .AddIf(date > today, "date", "Choose today or an earlier date.", "The date cannot be in the future.")
             .Require("reason", "Reason", reason);
 

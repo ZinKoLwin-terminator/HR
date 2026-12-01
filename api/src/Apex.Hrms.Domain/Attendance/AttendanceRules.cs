@@ -1,7 +1,14 @@
 namespace Apex.Hrms.Domain.Attendance;
 
 /// <summary>The parts of a shift the attendance calculation needs.</summary>
-public sealed record ShiftRules(TimeOnly StartTime, TimeOnly EndTime, int BreakMinutes, int GraceMinutes, bool IsNightShift);
+/// <param name="OvertimeThresholdMinutes">Minutes after the scheduled end before overtime starts counting: the punch threshold of the overtime policy of the date.</param>
+public sealed record ShiftRules(
+    TimeOnly StartTime,
+    TimeOnly EndTime,
+    int BreakMinutes,
+    int GraceMinutes,
+    bool IsNightShift,
+    int OvertimeThresholdMinutes = AttendanceRules.OvertimeThresholdMinutes);
 
 /// <summary>What the rules make of one day's times.</summary>
 public sealed record DerivedAttendance(
@@ -17,14 +24,14 @@ public sealed record DerivedAttendance(
 /// <list type="bullet">
 /// <item>Late: checked in after start + grace; the late minutes are counted from the shift start.</item>
 /// <item>Worked = (check-out - check-in) - break; a day is a half day when that is under 240 minutes (4 hours).</item>
-/// <item>Early leave: minutes before the scheduled end. Overtime: the minutes after the end, only when they exceed 30.</item>
+/// <item>Early leave: minutes before the scheduled end. Overtime: the minutes after the end, only when they exceed the threshold (30 unless the overtime policy says otherwise).</item>
 /// <item>Night shifts roll the end (and a check-out earlier than the check-in) into the next day.</item>
 /// </list>
 /// Times count whole minutes; seconds are ignored.
 /// </summary>
 public static class AttendanceRules
 {
-    /// <summary>Minutes after the scheduled end before overtime starts counting.</summary>
+    /// <summary>Minutes after the scheduled end before overtime starts counting, when no overtime policy says otherwise.</summary>
     public const int OvertimeThresholdMinutes = 30;
 
     /// <summary>Worked time below this (with a check-out) is treated as a half day.</summary>
@@ -97,6 +104,6 @@ public static class AttendanceRules
             worked,
             late,
             halfDay ? 0 : Math.Max(0, end - outAt),
-            after > OvertimeThresholdMinutes ? after : 0);
+            after > shift.OvertimeThresholdMinutes ? after : 0);
     }
 }

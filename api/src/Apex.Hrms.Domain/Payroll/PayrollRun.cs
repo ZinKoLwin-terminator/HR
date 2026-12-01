@@ -220,6 +220,22 @@ public sealed class PayrollRun : AuditedEntity
     /// </summary>
     public Result Approve(PayrollActor actor, DateOnly today)
     {
+        var allowed = EnsureCanApprove(actor);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
+        Status = PayrollRunStatus.Approved;
+        ApprovedByUserId = actor.UserId;
+        ApprovedByName = Limit(actor.Name);
+        ApprovedOn = today;
+        return Result.Success();
+    }
+
+    /// <summary>The status and processor rules of approving, without changing anything. Whether the actor set an overtime policy the run used is the caller's rule (it needs the payslips).</summary>
+    public Result EnsureCanApprove(PayrollActor actor)
+    {
         if (Status != PayrollRunStatus.PendingApproval)
         {
             return Result.Failure(AppError.Conflict(
@@ -232,10 +248,6 @@ public sealed class PayrollRun : AuditedEntity
                 "You processed this payroll period, so you cannot approve it. Another approver must do it."));
         }
 
-        Status = PayrollRunStatus.Approved;
-        ApprovedByUserId = actor.UserId;
-        ApprovedByName = Limit(actor.Name);
-        ApprovedOn = today;
         return Result.Success();
     }
 

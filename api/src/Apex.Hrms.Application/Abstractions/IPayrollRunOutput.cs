@@ -11,7 +11,7 @@ public interface IPayrollRunOutput
 {
     /// <summary>
     /// Saves the pending changes (the run, now in Draft, and its activity entry) and then, in the same transaction, deletes
-    /// the payslips (their lines go with them) and the warnings of the run with explicit statements, so no later change
+    /// the payslips (their lines and overtime details go with them) and the warnings of the run with explicit statements, so no later change
     /// tracking can put the delete in front of the update. Like <see cref="IUnitOfWork.SaveChangesAsync"/>, concurrency and
     /// constraint failures come back as a failed result and nothing is kept.
     /// </summary>

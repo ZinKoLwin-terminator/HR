@@ -26,6 +26,13 @@ internal static class SelfServiceEndpoints
                 (await handler.GetAsync(id, cancellationToken)).ToOk())
             .RequireAuthorization(AuthorizationSetup.SignedInPolicy);
 
+        // How the overtime of an own, released payslip was worked out.
+        group.MapGet(
+            "/{id:int}/overtime",
+            async (int id, IMyPayslipsHandler handler, CancellationToken cancellationToken) =>
+                (await handler.OvertimeAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(AuthorizationSetup.SignedInPolicy);
+
         return app;
     }
 }

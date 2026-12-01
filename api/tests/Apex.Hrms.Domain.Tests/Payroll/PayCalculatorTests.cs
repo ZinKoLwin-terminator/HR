@@ -1,7 +1,7 @@
-using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Leave;
 using Apex.Hrms.Domain.Payroll;
+using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Domain.Tests.Payroll;
 
@@ -40,7 +40,17 @@ public sealed class PayCalculatorTests
         exit,
         WorkingDays: 20,
         unpaidLeaveDays,
-        overtimeMinutes);
+        OvertimeLines(overtimeMinutes, workingDays: 20));
+
+    /// <summary>The lines of one overtime entry under the Default policy on a basic of 1000.</summary>
+    private static IReadOnlyList<PayLineResult> OvertimeLines(int minutes, int workingDays) => minutes == 0
+        ? []
+        : OvertimeCalculator.Calculate(new OvertimeInput(
+            [new OvertimeEntry(1, new DateOnly(2026, 11, 5), new TimeOnly(18, 0), new TimeOnly(18, 0).AddMinutes(minutes), OvertimePolicyTests.Default())],
+            _ => new OvertimeMonth(1000m, workingDays, []),
+            _ => new OvertimeDay(OvertimeDayType.Normal, 8m),
+            [],
+            [])).Lines;
 
     [Fact]
     public void A_full_month_has_earnings_gross_deductions_on_gross_and_net()
@@ -143,7 +153,7 @@ public sealed class PayCalculatorTests
     [Fact]
     public void A_period_without_working_days_has_no_overtime_or_unpaid_leave_line()
     {
-        var pay = PayCalculator.Calculate(November() with { WorkingDays = 0, OvertimeMinutes = 120, UnpaidLeaveDays = 2m })!;
+        var pay = PayCalculator.Calculate(November() with { WorkingDays = 0, OvertimeLines = OvertimeLines(120, workingDays: 0), UnpaidLeaveDays = 2m })!;
 
         Assert.DoesNotContain(pay.Earnings, line => line.Code == "OT");
         Assert.DoesNotContain(pay.Deductions, line => line.Code == "UL");
@@ -186,67 +196,37 @@ public sealed class PayCalculatorTests
         return application;
     }
 
-    private static OvertimeRecord Overtime(int employeeId = 1, string date = "2026-11-05", int minutes = 90, bool approved = true)
-    {
-        var day = Day(date);
-        var overtime = OvertimeRecord.Create(
-            new OvertimeDetails(employeeId, day, new TimeOnly(18, 0), new TimeOnly(18, 0).AddMinutes(minutes), "Month end close"),
-            day).Value;
-        if (approved)
-        {
-            Assert.True(overtime.Decide(ApprovalDecision.Approve, new ApprovalActor(9, null, "Approver"), null, day).IsSuccess);
-        }
-
-        return overtime;
-    }
-
     private static PayrollAdjustments Collect(
         IEnumerable<LeaveApplication> leaves,
-        IEnumerable<OvertimeRecord> overtime,
         IReadOnlySet<DateOnly>? holidays = null) =>
-        PayrollAdjustments.Collect(1, Start, End, leaves, UnpaidTypes, overtime, holidays ?? new HashSet<DateOnly>(), Weekend);
+        PayrollAdjustments.Collect(1, Start, End, leaves, UnpaidTypes, holidays ?? new HashSet<DateOnly>(), Weekend);
 
     [Fact]
     public void Only_approved_unpaid_leave_of_the_employee_counts()
     {
-        Assert.Equal(new PayrollAdjustments(2m, 0), Collect([Leave()], []));
-        Assert.Equal(0m, Collect([Leave(typeId: 1)], []).UnpaidLeaveDays); // paid leave
-        Assert.Equal(0m, Collect([Leave(approved: false)], []).UnpaidLeaveDays); // only submitted
-        Assert.Equal(0m, Collect([Leave(employeeId: 2)], []).UnpaidLeaveDays); // somebody else
+        Assert.Equal(new PayrollAdjustments(2m), Collect([Leave()]));
+        Assert.Equal(0m, Collect([Leave(typeId: 1)]).UnpaidLeaveDays); // paid leave
+        Assert.Equal(0m, Collect([Leave(approved: false)]).UnpaidLeaveDays); // only submitted
+        Assert.Equal(0m, Collect([Leave(employeeId: 2)]).UnpaidLeaveDays); // somebody else
     }
 
     [Fact]
     public void Unpaid_leave_is_clamped_to_the_period_and_leaves_out_weekends_and_holidays()
     {
         // 26 Oct to 4 Nov: only 2, 3 and 4 Nov fall in the period (Monday to Wednesday).
-        Assert.Equal(3m, Collect([Leave(start: "2026-10-26", end: "2026-11-04")], []).UnpaidLeaveDays);
+        Assert.Equal(3m, Collect([Leave(start: "2026-10-26", end: "2026-11-04")]).UnpaidLeaveDays);
 
         // 2 to 8 Nov: five working days, minus the holiday on 4 Nov.
         var holidays = new HashSet<DateOnly> { new(2026, 11, 4) };
-        Assert.Equal(4m, Collect([Leave(start: "2026-11-02", end: "2026-11-08")], [], holidays).UnpaidLeaveDays);
+        Assert.Equal(4m, Collect([Leave(start: "2026-11-02", end: "2026-11-08")], holidays).UnpaidLeaveDays);
 
         // Leave that ends before the period starts has no days in it.
-        Assert.Equal(0m, Collect([Leave(start: "2026-10-12", end: "2026-10-14")], []).UnpaidLeaveDays);
+        Assert.Equal(0m, Collect([Leave(start: "2026-10-12", end: "2026-10-14")]).UnpaidLeaveDays);
     }
 
     [Fact]
     public void A_half_day_is_half_a_day()
     {
-        Assert.Equal(0.5m, Collect([Leave(halfDay: true, start: "2026-11-02", end: "2026-11-02")], []).UnpaidLeaveDays);
-    }
-
-    [Fact]
-    public void Only_approved_overtime_inside_the_period_is_summed()
-    {
-        var records = new[]
-        {
-            Overtime(),
-            Overtime(date: "2026-11-12", minutes: 60),
-            Overtime(date: "2026-10-31", minutes: 200),
-            Overtime(approved: false, date: "2026-11-06", minutes: 500),
-            Overtime(employeeId: 2, minutes: 700),
-        };
-
-        Assert.Equal(150, Collect([], records).OvertimeMinutes);
+        Assert.Equal(0.5m, Collect([Leave(halfDay: true, start: "2026-11-02", end: "2026-11-02")]).UnpaidLeaveDays);
     }
 }
