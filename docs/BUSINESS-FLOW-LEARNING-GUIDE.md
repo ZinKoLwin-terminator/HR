@@ -154,7 +154,7 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 
 ## Flow 3: ရုံးတက်ချိန်၊ ပြင်ဆင်ချက်၊ overtime
 
-**သင်ယူရမယ့်အချက်:** Shift က ရုံးချိန်ကို သတ်မှတ်ပါတယ်။ Check-in အချိန်က Present / Late ကို ဆုံးဖြတ်ပါတယ်။ မှားရင် adjustment နဲ့ ပြင်ပြီး၊ အချိန်ပိုကို overtime နဲ့ တင်ပါတယ်။ အတည်ပြုထားတဲ့ overtime က payroll ထဲ ဝင်ပါတယ် (Flow 4)။ လုပ်သူ: **Su Myat Noe**
+**သင်ယူရမယ့်အချက်:** Shift က ရုံးချိန်ကို သတ်မှတ်ပါတယ်။ Check-in အချိန်က Present / Late ကို ဆုံးဖြတ်ပါတယ်။ မှားရင် adjustment နဲ့ ပြင်ပြီး၊ အချိန်ပိုကို overtime နဲ့ တင်ပါတယ်။ အတည်ပြုထားတဲ့ overtime က overtime policy ရဲ့ နှုန်းနဲ့ payroll ထဲ ဝင်ပါတယ် (Flow 4)။ လုပ်သူ: **Su Myat Noe**
 
 - [ ] **Attendance > Shift Management** မှာ shift တွေကို ကြည့်ပါ (GEN 09:00–18:00 စသည်)။ ပြီးရင် Add နဲ့ code `TST-DAY`, 08:00–16:00, break 60, grace 10, Monday–Friday ကို ဖန်တီးပါ
 - [ ] **Shift Assignment** မှာ `TST-DAY` ကို ဝန်ထမ်း ၂ ယောက်ကို တစ်ခါတည်း assign လုပ်ပါ → **Work Schedules** မှာ သူတို့ရဲ့ shift ပေါ်ပါတယ်။ Holiday နဲ့ approved leave ရက်တွေလည်း ပေါ်ပါတယ်
@@ -165,30 +165,33 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 - [ ] **Holiday မှာ ရုံးတက်ရင်:** Check In / Out မှာ "Holiday: …" ဒါမှမဟုတ် "Not a scheduled day. Your … Shift runs Monday to Friday." ဆိုတဲ့ စာတစ်ကြောင်း ပေါ်ပြီး ခလုတ်က "Check in anyway" ဖြစ်နေရင် ဒီနေ့က holiday ဒါမှမဟုတ် shift ရဲ့ ရုံးပိတ်ရက် ဖြစ်ပါတယ်။ ဒီနေ့မှာ ဘယ်အချိန် check in လုပ်လုပ် **Present** ပဲ ဖြစ်ပြီး late မိနစ် 0 ပါ။ ရုံးတက်ရမယ့်နေ့ မဟုတ်လို့ နောက်ကျတယ်လို့ မတွက်ပါဘူး။ Toast မှာ "worked on a holiday, recorded as Present" ပေါ်ပြီး Attendance Records ရဲ့ remark မှာ "Worked on a holiday" ပါပါတယ်။ ဥပမာ sample data မှာ `2026-11-20` (Company Foundation Day) ပါ။ Late ကို စမ်းချင်ရင် ရုံးဖွင့်ရက် (holiday မဟုတ်တဲ့ တနင်္လာ–သောကြာ) မှာ 09:15 နောက်ပိုင်း check in လုပ်ပါ
 - [ ] **Attendance Records** မှာ status Late နဲ့ filter လုပ်ပါ။ **Late & Early** မှာ နောက်ကျတာ၊ စောပြန်တာတွေကို ကြည့်ပါ
 - [ ] **Adjustments** မှာ EMP006 အတွက် record ရှိတဲ့ ရက်ဟောင်းတစ်ရက်၊ check-in 09:05 ကို တင်ပါ → Pending။ ပြီးရင် Approve လုပ်ပါ → Record မှာ check-in 09:05 ဖြစ်ပြီး remark "Adjusted (ADJ-…)" ပေါ်ရပါမယ်
-- [ ] **Overtime** မှာ EMP056 အတွက် ယခုလထဲက ရက်တစ်ရက် 18:00–20:00 ကို ထည့်ပါ → 120 မိနစ်၊ Pending။ Approve လုပ်ပါ။ နောက်တစ်ခု ထည့်ပြီး Pending အတိုင်း ထားပါ (Flow 4 မှာ သုံးမယ်)
+- [ ] **Overtime** မှာ EMP056 အတွက် ယခုလထဲက ရက်တစ်ရက် 18:00–20:00 ကို ထည့်ပါ → 120 မိနစ်၊ Pending။ Approve လုပ်ပါ။ နောက်တစ်ခု ထည့်ပြီး Pending အတိုင်း ထားပါ (Flow 4 မှာ သုံးမယ်)။ Shift အချိန်နဲ့ ထပ်တဲ့ overtime (ဥပမာ ရုံးဖွင့်ရက် 17:00–19:00) ဆိုရင် "Overtime cannot overlap the shift (09:00 to 18:00)." ပေါ်ပါတယ်
 - [ ] ကိုယ့်အတွက် (EMP002) adjustment တင်ပါ → ကိုယ့် row မှာ Approve မပါပါဘူး
 - [ ] **Attendance > Dashboard** မှာ ယနေ့ရဲ့ Present, Late, Absent, On leave အရေအတွက်နဲ့ attendance rate ကို ကြည့်ပါ
 
-မေးခွန်း: 09:00 shift မှာ 18:30 ထိ လုပ်ရင် overtime ရလား? (အဖြေ: မရပါဘူး။ မိနစ် ၃၀ က threshold မကျော်လို့ overtime 0 ပါ)
+မေးခွန်း: 09:00 shift မှာ 18:30 ထိ လုပ်ရင် overtime ရလား? (အဖြေ: မရပါဘူး။ Default overtime policy ရဲ့ punch threshold မိနစ် ၃၀ ကို မကျော်လို့ record မှာ overtime 0 ပါ။ ဒီမိနစ်တွေက ပြရုံပါ၊ လစာက approve လုပ်ထားတဲ့ overtime request ကိုပဲ ပေးပါတယ်)
 
 မေးခွန်း: Holiday နေ့မှာ 11:59 ကျမှ check in လုပ်ရင် status ဘာဖြစ်မလဲ? (အဖြေ: Present ပါ၊ late 0။ ရုံးဖွင့်ရက်ဆိုရင်တော့ Late၊ 179 မိနစ်)
 
 ## Flow 4: လစဉ်လစာထုတ်တာနဲ့ payslip
 
-**သင်ယူရမယ့်အချက်:** လစာက salary structure (components) နဲ့ ဝန်ထမ်းရဲ့ salary assignment ပေါ် မူတည်ပါတယ်။ Payroll run က Draft → Pending Approval → Approved → Paid အဆင့်တွေကို ဖြတ်ပါတယ်။ Unpaid leave က လစာကို နှုတ်ပြီး approved overtime က ပေါင်းပေးပါတယ်။ လုပ်သူ: **Su Myat Noe** (process) နဲ့ **May Thu Kyaw, Payroll Officer** (approve)
+**သင်ယူရမယ့်အချက်:** လစာက salary structure (components) နဲ့ ဝန်ထမ်းရဲ့ salary assignment ပေါ် မူတည်ပါတယ်။ Payroll run က Draft → Pending Approval → Approved → Paid အဆင့်တွေကို ဖြတ်ပါတယ်။ Unpaid leave က လစာကို နှုတ်ပြီး approved overtime ကို overtime policy အတိုင်း ပေါင်းပေးပါတယ်။ လုပ်သူ: **Su Myat Noe** (process) နဲ့ **May Thu Kyaw, Payroll Officer** (approve)
 
 - [ ] **Payroll > Salary Components** နဲ့ **Salary Structures** ကို ကြည့်ပါ (HOUSING, TRANSPORT, TAX, SOCIAL စသည်၊ structure STAFF, MGMT, EXEC)။ Component တစ်ခု Add ကြည့်ပါ: `TST-ALW`, Earning, Fixed 25000
 - [ ] **Employee Salaries** မှာ EMP056 Sai Htoo Aung အတွက် structure STAFF, basic 800,000, effective date = ယခုလ ၁ ရက်နေ့ ကို ထည့်ပါ။ G2 ရဲ့ band (600,000–1,000,000) ပြင်ပကောင်းရင် လက်မခံပါဘူး
+- [ ] **Overtime Policies** ကို ဖွင့်ပါ → `Default` (Everyone, ×1.5) ကို တွေ့ရပါမယ်။ **Add policy** နှိပ်ပြီး Company တစ်ခုရွေး၊ Paid as = Amount per hour၊ Rate = 1700 ထည့်ကြည့်ပါ → "What it pays" မှာ 2 h 30 min အတွက် 4,250 ပေါ်ပါမယ်။ ပြီးရင် **Cancel** နှိပ်ပါ (သိမ်းရင် အောက်က Overtime pay ပမာဏ ပြောင်းသွားပါမယ်)
 - [ ] Flow 2 အတိုင်း EMP056 အတွက် ယခုလထဲက အလုပ်ရက် ၂ ရက် Unpaid Leave တင်ပြီး approve လုပ်ပါ။ Flow 3 က overtime (approved တစ်ခု၊ pending တစ်ခု) လည်း ယခုလထဲမှာ ရှိရပါမယ်
 - [ ] **Payroll Processing** မှာ ယခုလရဲ့ Draft period ကို Process လုပ်ပါ → Pending Approval ဖြစ်ပြီး payslip တွေ ထွက်လာပါမယ်။ Salary assignment မရှိတဲ့သူတွေကို warning အဖြစ် ပြပါတယ်
-- [ ] EMP056 ရဲ့ payslip ကို ဖွင့်ပါ → Basic, earnings, "Unpaid leave" deduction (2 ရက်), "Overtime pay" (approved ဖြစ်တဲ့ 2 နာရီပဲ), gross, deductions, net ပါရပါမယ်။ Bank account က နောက်ဆုံး ၄ လုံးပဲ ပေါ်ပါတယ်
+- [ ] EMP056 ရဲ့ payslip ကို ဖွင့်ပါ → Basic, earnings, "Unpaid leave" deduction (2 ရက်), "Overtime pay" (approved ဖြစ်တဲ့ 2 နာရီပဲ၊ Default policy), gross, deductions, net ပါရပါမယ်။ အောက်က **Overtime details** မှာ entry တစ်ခုချင်းကို policy၊ မိနစ်၊ နှုန်းနဲ့ ပြပါတယ်။ Bank account က နောက်ဆုံး ၄ လုံးပဲ ပေါ်ပါတယ်
 - [ ] Sign out လုပ်ပြီး **May Thu Kyaw** နဲ့ ဝင်ပါ။ Period ကို Approve လုပ်ပြီး Mark paid လုပ်ပါ → Approved, ပြီးရင် Paid
 - [ ] **Payroll History** မှာ processed period တွေ (Draft မပါ) ကို chart နဲ့ table မှာ ကြည့်ပါ
 - [ ] Su Myat Noe နဲ့ ပြန်ဝင်ပြီး sidebar က **My Payslips** ကို ဖွင့်ပါ → Approved နဲ့ Paid လတွေရဲ့ ကိုယ့် payslip တွေပဲ ပေါ်ပါတယ်။ Payslip တစ်ခုကို ဖွင့်ပြီး Print payslip ကို နှိပ်ပါ
 
 မေးခွန်း: Process လုပ်ပြီးမှ မှားနေတာတွေ့ရင် ဘာလုပ်လို့ရလဲ? (အဖြေ: Approve မလုပ်ခင် reason နဲ့ Return to draft လုပ်ပြီး ပြန် process လုပ်လို့ရပါတယ်)
 
-သတိပြုရန်: လစာပမာဏတွေက demo အတွက် တွက်ထားတာပါ။ Tax နဲ့ SSB ကို မြန်မာနိုင်ငံ ဥပဒေအတိုင်း မတွက်ပါဘူး။
+မေးခွန်း: Period ကို Paid လုပ်ပြီးမှ အဲဒီလရဲ့ overtime ကို approve လုပ်ရင် ဘာဖြစ်မလဲ? (အဖြေ: Overtime policy ပေါ် မူတည်ပါတယ်။ Default policy က "Not paid, with a warning" မို့ နောက်လ run မှာ warning ပဲ ပြပါတယ်။ "Paid in the next payroll" policy ဆိုရင် နောက်လ payslip မှာ ပေးပါတယ်)
+
+သတိပြုရန်: လစာပမာဏတွေက demo အတွက် တွက်ထားတာပါ။ Overtime policy တွေလည်း နမူနာစည်းမျဉ်းပါ။ Tax နဲ့ SSB ကို မြန်မာနိုင်ငံ ဥပဒေအတိုင်း မတွက်ပါဘူး။
 
 ## Flow 5: ဝန်ထမ်းခေါ်ယူတာ (recruitment)
 

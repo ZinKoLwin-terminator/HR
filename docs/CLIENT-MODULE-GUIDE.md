@@ -64,13 +64,13 @@ Settings = User / Role / Permission          Data Exchange = Excel Import / Expo
 
 ### 2.4 Attendance — အလုပ်ချိန်နှင့် တက်ရောက်မှု
 
-- **ဘာလုပ်ပေးသလဲ:** ဝန်ထမ်းတက်ရောက်မှု၊ Shift၊ အချိန်ပိုဆင်း (OT) ကို စီမံသည်။ **ခွင့်ပြုပြီး OT တောင်းခံမှုများကိုသာ** လစာတွက်ချက်မှုသို့ ပေးသည် (နေ့စဉ်တက်ရောက်မှုမှတ်တမ်းကို Payroll က မဖတ်ပါ)။
+- **ဘာလုပ်ပေးသလဲ:** ဝန်ထမ်းတက်ရောက်မှု၊ Shift၊ အချိန်ပိုဆင်း (OT) ကို စီမံသည်။ **ခွင့်ပြုပြီး OT တောင်းခံမှုများကိုသာ** လစာတွက်ချက်မှုသို့ ပေးသည် (နေ့စဉ်တက်ရောက်မှုမှတ်တမ်းကို Payroll က မဖတ်ပါ၊ Overtime Policy က Punch အချိန်အထိ ကန့်သတ်ထားမှသာ ဖတ်သည်)။
 - **ပါဝင်သည်များ:**
   - **Overview:** ယနေ့ / ဌာနအလိုက် တက်ရောက်မှု အခြေအနေ
   - **Check In/Out** နှင့် **Records**
   - **Late & Early:** နောက်ကျ / စောစောပြန် ချွင်းချက်စာရင်း
   - **Shifts / Shift Assignment / Work Schedules:** အလုပ်ချိန်ဇယား (အပတ်စဉ် Grid)
-  - **Overtime:** OT တောင်းခံမှုနှင့် ခွင့်ပြုချက်
+  - **Overtime:** OT တောင်းခံမှုနှင့် ခွင့်ပြုချက် (ကြာချိန်ကန့်သတ်ချက်ကို Overtime Policy က သတ်မှတ်၊ Shift နှင့် မထပ်ရ)
   - **Adjustments:** မှတ်တမ်းမှားယွင်းမှု ပြင်ဆင်ရန် တောင်းဆိုမှု (Approval ပါ)
 - **အရေးကြီး စည်းမျဉ်း:** နေ့စဉ် Status (Present/Late/Absent/Leave…) ကို Shift စည်းမျဉ်း၊ အများပြည်သူ အားလပ်ရက်၊ ခွင့်ပြုပြီး ခွင့်တို့မှ အလိုအလျောက် သတ်မှတ်သည်။
 - **အကျိုးကျေးဇူး:** နောက်ကျ၊ ပျက်ကွက်မှုကို ချက်ချင်းမြင်ရပြီး လစာနှုတ်ခြင်း/ OT ပေးခြင်း အငြင်းပွားမှု လျော့သည်။
@@ -94,10 +94,11 @@ Settings = User / Role / Permission          Data Exchange = Excel Import / Expo
   - **Salary Components:** ဝင်ငွေ/နုတ်ငွေ အမျိုးအစား (ပုံသေ၊ Basic ၏ %, Gross ၏ %)
   - **Salary Structures:** Component အစုအဝေး
   - **Employee Salaries:** ဝန်ထမ်းအလိုက် Basic လစာ (Effective Date ဖြင့် ပြင်ဆင်မှု မှတ်တမ်း၊ Job Grade လစာအကွာအဝေးအတွင်း ရှိရမည်)
+  - **Overtime Policies:** OT နှုန်းကို ကုမ္ပဏီ / Job Grade / Employment Type အလိုက် ရက်စွဲဖြင့် သတ်မှတ် — နာရီစားနှုန်း၏ အဆ၊ တစ်နာရီ သို့မဟုတ် တစ်ရက် ပုံသေငွေ၊ ရက်အမျိုးအစားနှင့် ကြာချိန်အလိုက်၊ Cap၊ ညဘက်ထပ်ဆောင်း ([အသေးစိတ်](modules/overtime-policy.md))
   - **Payroll Processing:** လ အလိုက် Period ဖန်တီး → **Process → Approve → Mark as Paid**
   - **Payslips:** ဝန်ထမ်းလစာစလစ် (ကြည့်/ပရင့်)
   - **History:** လအလိုက် Gross နှင့် Net နှိုင်းယှဉ်
-- **တွက်ချက်ပုံ အကျဉ်း:** အလုပ်ဝင်/ထွက်လကို ရက်အလိုက် အချိုးကျ၊ OT ကို ၁.၅ ဆ၊ လစာမဲ့ခွင့်ကို နေ့ပျမ်းမျှ နုတ်၊ Net = Gross − Deductions။
+- **တွက်ချက်ပုံ အကျဉ်း:** အလုပ်ဝင်/ထွက်လကို ရက်အလိုက် အချိုးကျ၊ OT ကို Overtime Policy အတိုင်း (Default ၁.၅ ဆ)၊ လစာမဲ့ခွင့်ကို နေ့ပျမ်းမျှ နုတ်၊ Net = Gross − Deductions။
 - **ထိန်းချုပ်မှု:** အရင်လ မပြီးမချင်း နောက်လကို မလုပ်နိုင်၊ Payslip သည် Snapshot ဖြစ်၍ နောက်ပိုင်း Setup ပြောင်းလည်း မပြောင်း၊ Paid ပြီးလျှင် အပြီးအပိုင်ဖြစ်သည်။
 - **အကျိုးကျေးဇူး:** လစာတွက်ချိန် ရက်များမှ မိနစ်ပိုင်းသို့ လျော့ကျ၊ အမှားနည်းပြီး Audit လမ်းကြောင်း ရှိသည်။
 
@@ -157,7 +158,7 @@ Settings = User / Role / Permission          Data Exchange = Excel Import / Expo
 | 4 | Data Exchange | Excel Import (အမှားပါဖိုင်ဖြင့် Validation Report ပြ) | 3 မိနစ် |
 | 5 | Attendance | Overview၊ Late & Early၊ OT ခွင့်ပြုချက် | 3 မိနစ် |
 | 6 | Leave | ခွင့်တင် → ခွင့်ပြု → Balance ပြောင်းလဲမှု၊ Calendar | 3 မိနစ် |
-| 7 | Payroll | Period ဖန်တီး → Process → Approve → Payslip ပရင့် | 3 မိနစ် |
+| 7 | Payroll | Overtime Policy (တစ်နာရီ ၁,၇၀၀ ဥပမာ)၊ Period ဖန်တီး → Process → Approve → Payslip ပရင့် | 3 မိနစ် |
 | 8 | Recruitment / Settings | Pipeline Board၊ Role Permission Matrix | 1 မိနစ် |
 
 **Demo Login:** `sumyat.noe@apexhorizon.example` / `Welcome@123` (Demo ဒေတာဖြစ်သည်)
@@ -167,7 +168,7 @@ Settings = User / Role / Permission          Data Exchange = Excel Import / Expo
 ## 4. Customer မေးလေ့ရှိသော မေးခွန်းများ
 
 **မေး။ ကျွန်တော်တို့ ကုမ္ပဏီ စည်းမျဉ်း (ခွင့်ရက်၊ OT နှုန်း) နှင့် ကိုက်အောင် ပြင်နိုင်ပါသလား။**
-ဖြေ။ ခွင့်အမျိုးအစား၊ Policy၊ Shift၊ Salary Component များကို Setup မှ ကိုယ်တိုင် သတ်မှတ်နိုင်သည်။ ထူးခြားသော တွက်ချက်မှုများကို Customization အဖြစ် ဆွေးနွေးနိုင်သည်။
+ဖြေ။ ခွင့်အမျိုးအစား၊ Policy၊ Shift၊ Salary Component များကို Setup မှ ကိုယ်တိုင် သတ်မှတ်နိုင်သည်။ **OT နှုန်းကိုလည်း Program မပြင်ဘဲ Payroll → Overtime Policies တွင် သတ်မှတ်နိုင်သည်** — ဥပမာ ကုမ္ပဏီ (က) က တစ်နာရီ ၁,၇၀၀ ပုံသေ၊ ကုမ္ပဏီ (ခ) က ပထမ ၂ နာရီ ×၁.၅ ထို့နောက် ×၂၊ နားရက် ×၂၊ အများပြည်သူ အားလပ်ရက် ×၃။ နှုန်းပြောင်းလျှင် ရက်စွဲအသစ်မှ Revise လုပ်ရုံဖြစ်ပြီး ဟောင်း Payslip မပြောင်းပါ။ ထည့်သွင်းသည့် နှုန်းများကို ဥပဒေနှင့် ကိုက်ညီမှု ရှိမရှိ ကုမ္ပဏီ၏ Consultant က အတည်ပြုရန် လိုသည်။ OT ပေးမည့်အစား အစားထိုးနားရက် (Comp-off) မပါသေး။ ကျန် ထူးခြားသော တွက်ချက်မှုများကို Customization အဖြစ် ဆွေးနွေးနိုင်သည်။
 
 **မေး။ ဒေတာ ရှိပြီးသား Excel မှ ရွှေ့လို့ရပါသလား။**
 ဖြေ။ ရသည်။ Data Exchange ၏ Import Wizard ဖြင့် ဝန်ထမ်းဒေတာကို Validation စစ်ပြီး ထည့်နိုင်သည်။
@@ -188,7 +189,7 @@ Customer ကို မမှန်သော မျှော်လင့်ချ
 |---|---|---|
 | ဒေတာ | Sample ဒေတာ၊ Page Reload လုပ်လျှင် မူလအတိုင်း ပြန်ဖြစ် | Backend + Database ချိတ်ဆက်ရမည် ([API-INTEGRATION-PLAN.md](API-INTEGRATION-PLAN.md)) |
 | Login / Role / Permission | UI နမူနာသာ၊ လုံခြုံရေး တကယ်မကာကွယ်သေး | Real Authentication နှင့် Server-side Permission စစ်ဆေးမှု |
-| လစာ | Demo စည်းမျဉ်းသာ၊ **အခွန်၊ လူမှုဖူလုံရေး (SSB) မပါ**၊ ဘဏ်ချိတ်ဆက်မှု မရှိ | မြန်မာ့ဥပဒေ (Income Tax, SSB) အလိုက် စည်းမျဉ်း ထည့်သွင်းရန် |
+| လစာ | Demo စည်းမျဉ်းသာ (OT Policy များလည်း နမူနာသာ)၊ **အခွန်၊ လူမှုဖူလုံရေး (SSB) မပါ**၊ ဘဏ်ချိတ်ဆက်မှု မရှိ | မြန်မာ့ဥပဒေ (Income Tax, SSB) အလိုက် စည်းမျဉ်း ထည့်သွင်းရန် |
 | စာရွက်စာတမ်း | ဖိုင်အမည်သာ သိမ်း၊ ဖိုင်အကြောင်းအရာ မသိမ်း | File Storage ချိတ်ဆက်ရမည် |
 | Excel Import | Employees သာ | အခြား Module များ ထပ်တိုးရမည် |
 

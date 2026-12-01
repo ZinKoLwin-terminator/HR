@@ -183,6 +183,28 @@ schema-level grants on `att`):
   warnings ("Applying the scheduled shift assignments failed ...") carry only exception types and the SQL error number.
 * The history table keeps the rows of deleted employees (ids and dates only), and `hrms_report` can read it.
 
+**Overtime policies** (`pay.OvertimePolicy`, system-versioned with `pay.OvertimePolicyHistory`; `pay.OvertimePolicyRate`,
+`pay.OvertimePolicyComponent`, `pay.PayslipOvertime` and the trigger `pay.TR_PayslipOvertime_PaidRunIsFinal`; no change to
+the Security files, because `hrms_api` and `hrms_report` already hold schema-level grants on `pay`). Reference:
+[modules/overtime-policy.md](modules/overtime-policy.md).
+
+* **Publish the database first, then deploy the API. The order matters:** the new API reads `pay.OvertimePolicy` on every
+  punch, adjustment approval and overtime request, and for every payroll Process, so without the table punches, overtime
+  filing and payroll fail, not only the new screen. The previous API keeps working against the new schema (the tables are
+  additive). On UAT the API deploys itself on a push to `uat_deploy_ui` that changes `api/` (section 6), so a human reviews
+  the generated script and publishes the schema before that push. Deploy the UI last.
+* **Default policy.** The post-deployment script adds `Default` (everyone, from 2000-01-01: basic ÷ (working days × 8) ×
+  1.5) only when there is no policy for everyone; a policy an administrator changed is never overwritten. Check that it is
+  there before the first payroll: without a policy for everyone, Process answers `409`.
+* **Existing payslips** have no overtime details and do not change. Approved entries of earlier Approved or Paid periods
+  count as late only when they were approved after their payslip was made; under `Default` they are mentioned in a run
+  warning, not paid. Think about this before creating a policy with "Paid in the next payroll" that starts in the past: it
+  can pay such entries up to 12 months back.
+* Processing a run, returning it to draft, deciding overtime and changing a policy take one application lock
+  (`sp_getapplock`, at most 15 seconds of waiting, then `409`), so they also wait for each other across API instances.
+* The integration tests of overtime policies have not been run against SQL Server yet (FUTURE-TODO section 4). Run them on
+  a local database before publishing to a shared one.
+
 **KPI module schema** (the SSDT project in `HR DBPJ/`, formerly database branch `feature/schema-kpi`; it
 adds the `kpi` schema, its tables, the `hrms_api` grants with `DENY UPDATE, DELETE` on `kpi.ReviewAction`, and the
 `kpi-setup` and `kpi` permission modules):
@@ -309,6 +331,9 @@ throttling.
   applies scheduled moves meanwhile, and shift changes made by the old API do not cancel them. When the new API returns,
   any move that fell due is applied, possibly over a later manual change. Check for scheduled rows
   (`AppliedOn IS NULL`) before rolling back and after rolling forward.
+* Rolling the API back to a release before overtime policies leaves the tables in place and unused: overtime is paid at the
+  fixed 1.5 rate again, whatever the policies say, and the payslips it makes have no overtime details. Return any run that
+  the new API processed to draft (and process it again) if its figures must match the rolled-back rules.
 * Do not delete the key ring on rollback: sessions and reset tokens depend on it.
 * Do not delete or replace the KPI evidence folder or the grievance file folder on rollback. If the database is
   restored from a backup, restore both folders from the same point in time.
@@ -354,6 +379,8 @@ throttling.
       on all instances but one).
 - [ ] Shift timeline: schema published before the API; `Business__TimeZone` still matches the backfill's
       `'Myanmar Standard Time'` (section 4).
+- [ ] Overtime policies: schema published before the API; the `Default` policy exists; the real rates of each company entered
+      and signed off by a payroll specialist (the delivered policy is a sample).
 - [ ] Rollback rehearsed.
 
 ## 9. Suggested `appsettings.Production.json`

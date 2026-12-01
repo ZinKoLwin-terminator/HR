@@ -27,6 +27,13 @@ Overview dashboard, check in/out (simulated), records, late & early exceptions, 
 assignment, work schedules (weekly grid), overtime requests and attendance adjustments with an
 approval workflow. Daily status is derived from shift rules, holidays and approved leave.
 
+**Overtime requests.** One per employee and date, not in the future. How short or long a request may be comes from the
+employee's overtime policy of that date (15 minutes to 12 hours in the Default policy; a policy can only be stricter), and it
+may not overlap a shift the employee works on the day before, the date or the day after (only on a normal working day: no
+holiday and no rest day). When the policy pays no overtime to the employee, the form says so and the request can still be
+filed. The overtime minutes a check-out leaves on a record start after the policy's punch threshold (30 in the Default
+policy); they are shown, never paid.
+
 **Attendance records and Late & early.** Records lists the day records (last 7 days by default, days
 off and holidays hidden) with a period, department and search filter, status chips with counts, and
 10 rows per page. Late & early has two summary cards (late arrivals / early departures, with the
@@ -79,12 +86,34 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   **Process → Approve → Mark as paid (sample)**. A processed or approved period can be **returned
   to draft** (payslips are removed); paid periods are final. Earlier periods must be finished first.
   Employees without a salary assignment are skipped with a warning.
+  Returning is refused while another period's payslips hold overtime of this one (return that one first).
+- **Overtime policies** (`/payroll/overtime-policies`, `payroll:View`; Add needs `payroll:Create`; Edit, Delete, Revise and
+  End need `payroll:Edit`): how overtime is paid, as configuration. Reference:
+  [modules/overtime-policy.md](modules/overtime-policy.md).
+  - **Who and when:** a company, a job grade, an employment type or everyone, from a first day (with an optional last day).
+    For each entry the most specific policy in force on its date is used as a whole (company 4 points, grade 2, type 1).
+    Versions of one group never overlap; the group for everyone has no gap and no end. The **Default** policy (everyone, from
+    2000-01-01) pays what payroll paid before policies existed.
+  - **What it pays:** times the hourly rate, an amount per hour (for example 1,700) or an amount per day, per kind of day
+    (normal, rest day, public holiday, company holiday) and per range of minutes; the base, divisor and hours of the hourly
+    rate; a night premium on top; pay over midnight by each day's own kind.
+  - **Limits:** eligibility and a highest basic salary, shortest and longest request, threshold, rounding, caps per entry,
+    week and month, the approved time or at most the punched time, late approvals (not paid with a warning, or paid in the
+    next payroll) and the punch threshold of attendance records.
+  - **Screen:** tabs All, Current, Upcoming and Ended with counts, search, details in plain words; the form has a live
+    example ("What it pays", saves nothing). A policy a payslip used shows as locked and can only be revised from a later
+    date or ended. Print prints the list.
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
-  leavers; allowances; overtime at 1.5× the hourly rate (basic ÷ (working days × 8)); unpaid-leave
-  deduction at the daily rate; deductions on basic or gross; net = gross − deductions.
+  leavers; allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
+  days × 8)); unpaid-leave deduction at the daily rate; deductions on basic or gross; net = gross − deductions.
+- **Overtime in a run:** approved entries of the period and, when their policy pays them, late approvals of earlier Approved
+  or Paid periods (at most 12 months back). An entry is paid on one payslip only. What is not paid (over a cap, not eligible,
+  no matching punches, outside the employment, a month without working days, late) is a run warning without amounts.
 - **Payslips** are snapshots (later setup changes do not alter them), listed per period and
-  viewable/printable. **History** shows gross vs net per period with a table alternative.
-- **Not included:** real tax, social-security or statutory rules, payment files, bank integration.
+  viewable/printable. **Overtime details** (Payslips and My Payslips) list every entry with its policy, approved and paid
+  time, rate, amount before rounding and the reason when less was paid (on the screen only, not printed). **History** shows gross vs net per period with a table alternative.
+- **Not included:** real tax, social-security or statutory rules, payment files, bank integration. The overtime policies are
+  sample rules too: no jurisdiction has signed them off. No time off instead of overtime pay (comp-off).
 
 ## Recruitment
 

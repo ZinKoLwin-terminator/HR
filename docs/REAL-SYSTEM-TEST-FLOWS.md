@@ -95,7 +95,7 @@ Seed structure (AHT, AHL, AHV) ကို ဖတ်ရုံပဲ ဖတ်ပ�
 ## 4. Attendance (`attendance.flow.spec.ts`)
 
 **Shift** (အချိန်၊ grace period၊ အလုပ်ရက်) → ဝန်ထမ်းကို shift ချ (**Shift Assignment**) → **Check in/out** (late minutes ကို shift start ကနေ တွက်)
-→ မှားရင် **Adjustment** request → approve မှ `att.AttendanceRecord` ပြောင်း။ **Overtime** က သီးခြား request (15 မိနစ်–12 နာရီ၊ တစ်ရက် တစ်ခု)။
+→ မှားရင် **Adjustment** request → approve မှ `att.AttendanceRecord` ပြောင်း။ **Overtime** က သီးခြား request (ကြာချိန်ကို overtime policy က သတ်မှတ်၊ Default policy 15 မိနစ်–12 နာရီ၊ shift နဲ့ မထပ်ရ၊ တစ်ရက် တစ်ခု)။
 
 | Test      | Business flow                                                                                                                                                            | W                                                                                                                    | R                                                           |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
