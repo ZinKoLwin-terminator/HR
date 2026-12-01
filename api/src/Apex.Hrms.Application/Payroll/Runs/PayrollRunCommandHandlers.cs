@@ -1,8 +1,10 @@
 using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Payroll;
+using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Application.Payroll.Runs;
 
@@ -20,7 +22,10 @@ internal static class PayrollActors
             : Result.Failure<PayrollActor>(AppError.Unauthorized("Sign in to act on a payroll period."));
 }
 
-/// <summary>Draft to Pending Approval: earlier periods are finished, the payslips are calculated and kept together with the run.</summary>
+/// <summary>
+/// Draft to Pending Approval: earlier periods are finished, the payslips are calculated and kept together with the run. Runs under
+/// the overtime lock, so no policy or approval changes in the middle of the calculation.
+/// </summary>
 internal sealed class ProcessPayrollRunHandler(
     EntityLoader<PayrollRun> loader,
     PayrollProcessor processor,
@@ -39,6 +44,11 @@ internal sealed class ProcessPayrollRunHandler(
             return Result.Failure<PayrollRunDto>(actor.Error);
         }
 
+        return await OvertimeLock.RunAsync(unitOfWork, () => ProcessAsync(command, actor.Value, cancellationToken), cancellationToken);
+    }
+
+    private async Task<Result<PayrollRunDto>> ProcessAsync(ProcessPayrollRunCommand command, PayrollActor actor, CancellationToken cancellationToken)
+    {
         var loaded = await loader.LoadForChangeAsync(command.Id, command.RowVersion, cancellationToken);
         if (loaded.IsFailure)
         {
@@ -57,13 +67,13 @@ internal sealed class ProcessPayrollRunHandler(
             return Result.Failure<PayrollRunDto>(allowed.Error);
         }
 
-        var processed = await processor.ProcessAsync(run, actor.Value.UserId, cancellationToken);
+        var processed = await processor.ProcessAsync(run, actor.UserId, cancellationToken);
         if (processed.IsFailure)
         {
             return Result.Failure<PayrollRunDto>(processed.Error);
         }
 
-        var result = run.Process(actor.Value, processed.Value.Totals, processed.Value.Warnings, clock.Today, clock.UtcNow.UtcDateTime);
+        var result = run.Process(actor, processed.Value.Totals, processed.Value.Warnings, clock.Today, clock.UtcNow.UtcDateTime);
         if (result.IsFailure)
         {
             return Result.Failure<PayrollRunDto>(result.Error);
@@ -82,15 +92,21 @@ internal sealed class ProcessPayrollRunHandler(
     }
 }
 
-/// <summary>Pending Approval to Approved, by a user other than the one who processed the run.</summary>
+/// <summary>
+/// Pending Approval to Approved, by a user other than the one who processed the run and other than whoever created or last changed
+/// an overtime policy that a payslip of the run used (an entry that pays nothing under it included).
+/// </summary>
 internal sealed class ApprovePayrollRunHandler(
     EntityLoader<PayrollRun> loader,
+    IReadModel read,
     ICurrentUser user,
     IClock clock,
     IActivityRecorder activity,
     IUnitOfWork unitOfWork,
     PayrollRunMapping mapper) : ICommandHandler<ApprovePayrollRunCommand, PayrollRunDto>
 {
+    public const string PolicyAuthorMessage = "You set an overtime policy this payroll uses, so someone else must approve it.";
+
     public async Task<Result<PayrollRunDto>> HandleAsync(ApprovePayrollRunCommand command, CancellationToken cancellationToken)
     {
         var actor = PayrollActors.ActorOf(user);
@@ -106,6 +122,17 @@ internal sealed class ApprovePayrollRunHandler(
         }
 
         var run = loaded.Value;
+        var allowed = run.EnsureCanApprove(actor.Value);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<PayrollRunDto>(allowed.Error);
+        }
+
+        if (await SetAUsedPolicyAsync(run.Id, actor.Value.UserId, cancellationToken))
+        {
+            return Result.Failure<PayrollRunDto>(AppError.Conflict(PolicyAuthorMessage));
+        }
+
         var approved = run.Approve(actor.Value, clock.Today);
         if (approved.IsFailure)
         {
@@ -116,6 +143,16 @@ internal sealed class ApprovePayrollRunHandler(
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         return saved.IsFailure ? Result.Failure<PayrollRunDto>(saved.Error) : Result.Success(mapper.ToDto(run));
     }
+
+    /// <summary>Whether the user created or last changed a policy that a payslip of the run used. The seeded policy has no author.</summary>
+    private async Task<bool> SetAUsedPolicyAsync(int runId, int userId, CancellationToken cancellationToken) =>
+        await read.CountAsync(
+            from row in read.Query<PayslipOvertime>()
+            join payslip in read.Query<Payslip>() on row.PayslipId equals payslip.Id
+            join policy in read.Query<OvertimePolicy>() on row.OvertimePolicyId equals policy.Id
+            where payslip.PayrollRunId == runId && (policy.CreatedByUserId == userId || policy.ModifiedByUserId == userId)
+            select row.Id,
+            cancellationToken) > 0;
 }
 
 /// <summary>Approved to Paid. Sample only: nothing is paid and no bank is contacted.</summary>
@@ -149,11 +186,14 @@ internal sealed class MarkPayrollRunPaidHandler(
 
 /// <summary>
 /// Pending Approval or Approved back to Draft. The run is saved as Draft first and its payslips and warnings are deleted
-/// afterwards, in one transaction (see <see cref="IPayrollRunOutput"/>).
+/// afterwards, in one transaction (see <see cref="IPayrollRunOutput"/>) under the overtime lock. Refused while another run's
+/// payslips hold overtime of this period (a late approval): returning this run would leave that entry on neither.
 /// </summary>
 internal sealed class ReturnPayrollRunToDraftHandler(
     EntityLoader<PayrollRun> loader,
     IPayrollRunOutput output,
+    IReadModel read,
+    IUnitOfWork unitOfWork,
     IActivityRecorder activity,
     PayrollRunMapping mapper) : ICommandHandler<ReturnPayrollRunToDraftCommand, PayrollRunDto>
 {
@@ -170,6 +210,11 @@ internal sealed class ReturnPayrollRunToDraftHandler(
                 $"The reason must be at most {ReasonMaxLength} characters."));
         }
 
+        return await OvertimeLock.RunAsync(unitOfWork, () => ReturnAsync(command, reason, cancellationToken), cancellationToken);
+    }
+
+    private async Task<Result<PayrollRunDto>> ReturnAsync(ReturnPayrollRunToDraftCommand command, string reason, CancellationToken cancellationToken)
+    {
         var loaded = await loader.LoadForChangeAsync(command.Id, command.RowVersion, cancellationToken);
         if (loaded.IsFailure)
         {
@@ -177,6 +222,14 @@ internal sealed class ReturnPayrollRunToDraftHandler(
         }
 
         var run = loaded.Value;
+        if (run.Status is PayrollRunStatus.PendingApproval or PayrollRunStatus.Approved
+            && await OtherRunPayingOvertimeAsync(run, cancellationToken) is { } other)
+        {
+            return Result.Failure<PayrollRunDto>(AppError.Conflict(other.Status == PayrollRunStatus.Paid
+                ? $"{other.PeriodName} is paid and holds overtime of {run.PeriodName}, so {run.PeriodName} cannot return to draft any more."
+                : $"{other.PeriodName} holds overtime of {run.PeriodName}. Return {other.PeriodName} to draft first."));
+        }
+
         var returned = run.ReturnToDraft();
         if (returned.IsFailure)
         {
@@ -189,4 +242,23 @@ internal sealed class ReturnPayrollRunToDraftHandler(
         var saved = await output.SaveAndClearAsync(run.Id, cancellationToken);
         return saved.IsFailure ? Result.Failure<PayrollRunDto>(saved.Error) : Result.Success(mapper.ToDto(run));
     }
+
+    /// <summary>The latest other run whose payslips hold overtime dated inside the period of <paramref name="run"/>.</summary>
+    private Task<OtherRun?> OtherRunPayingOvertimeAsync(PayrollRun run, CancellationToken cancellationToken)
+    {
+        var id = run.Id;
+        var start = run.StartDate;
+        var end = run.EndDate;
+        return read.FirstOrDefaultAsync(
+            from row in read.Query<PayslipOvertime>()
+            where row.Date >= start && row.Date <= end
+            join payslip in read.Query<Payslip>() on row.PayslipId equals payslip.Id
+            join other in read.Query<PayrollRun>() on payslip.PayrollRunId equals other.Id
+            where other.Id != id
+            orderby other.StartDate descending
+            select new OtherRun(other.PeriodName, other.Status),
+            cancellationToken);
+    }
+
+    private sealed record OtherRun(string PeriodName, PayrollRunStatus Status);
 }

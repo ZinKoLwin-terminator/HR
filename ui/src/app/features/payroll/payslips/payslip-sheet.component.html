@@ -79,7 +79,7 @@
             </th>
             <td class="num">{{ p.basicSalary | money: digits() }}</td>
           </tr>
-          @for (line of p.earnings; track line.code) {
+          @for (line of p.earnings; track $index) {
             <tr>
               <th scope="row">
                 {{ line.name }} <span class="basis">{{ line.basis }}</span>

@@ -1,5 +1,4 @@
 using System.Globalization;
-using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Domain.Payroll;
@@ -11,11 +10,6 @@ namespace Apex.Hrms.Domain.Payroll;
 /// </summary>
 public static class PayrollRules
 {
-    /// <summary>Overtime is paid at this multiple of the hourly rate.</summary>
-    public const decimal OvertimeMultiplier = 1.5m;
-
-    public const int HoursPerWorkingDay = 8;
-
     public const string OvertimeCode = "OT";
 
     public const string UnpaidLeaveCode = "UL";
@@ -40,7 +34,7 @@ public static class PayrollRules
 /// <param name="Components">The components of the employee's structure, in display order. Inactive ones are ignored.</param>
 /// <param name="WorkingDays">Working days of the period (weekends and holidays left out).</param>
 /// <param name="UnpaidLeaveDays">Approved unpaid leave inside the period, in days.</param>
-/// <param name="OvertimeMinutes">Approved overtime inside the period.</param>
+/// <param name="OvertimeLines">The overtime lines, already worked out by the overtime policies (see <c>OvertimeCalculator</c>).</param>
 public sealed record PayInput(
     decimal BasicSalary,
     IReadOnlyList<SalaryComponent> Components,
@@ -50,7 +44,7 @@ public sealed record PayInput(
     DateOnly? ExitDate,
     int WorkingDays,
     decimal UnpaidLeaveDays,
-    int OvertimeMinutes);
+    IReadOnlyList<PayLineResult> OvertimeLines);
 
 /// <summary>One line of a payslip as calculated; <see cref="Basis"/> says how the amount was worked out.</summary>
 public sealed record PayLineResult(string Code, string Name, decimal Amount, string Basis);
@@ -69,8 +63,7 @@ public sealed record PayResult(
 /// The demonstration pay calculation for one employee and period:
 /// <list type="number">
 /// <item>Part-month employment (joiners and leavers) prorates basic and fixed components by calendar days.</item>
-/// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic. Approved overtime is added at
-/// hourly rate x 1.5, where hourly = full basic / (working days x 8).</item>
+/// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic, then the overtime lines.</item>
 /// <item>Gross = basic + earnings.</item>
 /// <item>Deductions: fixed amounts (prorated), a percentage of basic or a percentage of gross, plus unpaid leave at the
 /// daily rate (full basic / working days).</item>
@@ -109,18 +102,7 @@ public static class PayCalculator
                 PayrollRules.Describe(component.Calculation, component.Value)));
         }
 
-        if (input.OvertimeMinutes > 0 && input.WorkingDays > 0)
-        {
-            var hours = input.OvertimeMinutes / 60m;
-            var hourly = input.BasicSalary / (input.WorkingDays * PayrollRules.HoursPerWorkingDay);
-            var amount = input.BasicSalary * input.OvertimeMinutes * PayrollRules.OvertimeMultiplier
-                / (input.WorkingDays * PayrollRules.HoursPerWorkingDay * 60m);
-            earnings.Add(new PayLineResult(
-                PayrollRules.OvertimeCode,
-                "Overtime pay",
-                PayrollRules.Round2(amount),
-                $"{PayrollRules.Plain(PayrollRules.Round2(hours))} h × {PayrollRules.Plain(PayrollRules.Round2(hourly))} × {PayrollRules.Plain(PayrollRules.OvertimeMultiplier)}"));
-        }
+        earnings.AddRange(input.OvertimeLines);
 
         var gross = PayrollRules.Round2(basic + earnings.Sum(line => line.Amount));
 
@@ -163,12 +145,12 @@ public static class PayCalculator
     }
 }
 
-/// <summary>Unpaid-leave days and approved overtime of one employee inside a period (collectPayrollAdjustments in the frontend).</summary>
-public sealed record PayrollAdjustments(decimal UnpaidLeaveDays, int OvertimeMinutes)
+/// <summary>Unpaid-leave days of one employee inside a period. Overtime goes through the overtime policies (<c>OvertimeCalculator</c>).</summary>
+public sealed record PayrollAdjustments(decimal UnpaidLeaveDays)
 {
     /// <summary>
     /// Only approved leave of an unpaid type counts, clamped to the period: a half day is 0.5, otherwise the working days
-    /// between the clamped dates (weekends and holidays left out). Only approved overtime dated inside the period counts.
+    /// between the clamped dates (weekends and holidays left out).
     /// </summary>
     public static PayrollAdjustments Collect(
         int employeeId,
@@ -176,7 +158,6 @@ public sealed record PayrollAdjustments(decimal UnpaidLeaveDays, int OvertimeMin
         DateOnly periodEnd,
         IEnumerable<LeaveApplication> leaves,
         IReadOnlySet<int> unpaidLeaveTypeIds,
-        IEnumerable<OvertimeRecord> overtime,
         IReadOnlySet<DateOnly> holidays,
         IReadOnlySet<DayOfWeek> weekendDays)
     {
@@ -200,12 +181,6 @@ public sealed record PayrollAdjustments(decimal UnpaidLeaveDays, int OvertimeMin
             }
         }
 
-        var overtimeMinutes = overtime
-            .Where(entry => entry.EmployeeId == employeeId
-                && entry.Status == ApprovalStatus.Approved
-                && entry.Date >= periodStart
-                && entry.Date <= periodEnd)
-            .Sum(entry => entry.Minutes);
-        return new PayrollAdjustments(unpaidLeaveDays, overtimeMinutes);
+        return new PayrollAdjustments(unpaidLeaveDays);
     }
 }

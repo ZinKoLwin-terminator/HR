@@ -113,7 +113,7 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
           </dt>
           <dd>{{ money(p.basicSalary) }}</dd>
         </div>
-        @for (l of p.earnings; track l.code) {
+        @for (l of p.earnings; track $index) {
           <div class="line">
             <dt>
               {{ l.name }} <span class="basis">{{ l.basis }}</span>

@@ -601,7 +601,10 @@ describe('Payroll HTTP adapters', () => {
       expect(tooLong.code).toBe('Validation');
     });
 
-    it('maps a 409 on approve to Conflict with the server message', async () => {
+    it.each([
+      'You processed this period, so someone else must approve it.',
+      'You set an overtime policy this payroll uses, so someone else must approve it.',
+    ])('maps a 409 on approve to Conflict with the server message: %s', async (detail) => {
       const { http, runs } = setup();
       const seeded = firstValueFrom(runs.getAll());
       http.expectOne('/api/payroll-runs').flush([run]);
@@ -609,13 +612,10 @@ describe('Payroll HTTP adapters', () => {
       const failed = rejection(firstValueFrom(runs.approve(9)));
       http
         .expectOne('/api/payroll-runs/9/approve')
-        .flush(
-          { detail: 'You processed this period, so someone else must approve it.' },
-          { status: 409, statusText: 'Conflict' },
-        );
+        .flush({ detail }, { status: 409, statusText: 'Conflict' });
       const error = await failed;
       expect(error.code).toBe('Conflict');
-      expect(error.message).toBe('You processed this period, so someone else must approve it.');
+      expect(error.message).toBe(detail);
     });
 
     it('reads a run it has never seen before sending a command', async () => {

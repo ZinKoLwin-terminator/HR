@@ -68,7 +68,7 @@ public sealed record ProcessPayrollRunCommand(int Id, string? RowVersion) : IEnt
     public static ProcessPayrollRunCommand From(int id, string? rowVersion) => new(id, rowVersion);
 }
 
-/// <summary>Pending Approval to Approved. The user who processed the run cannot approve it.</summary>
+/// <summary>Pending Approval to Approved. The user who processed the run, or who set an overtime policy it used, cannot approve it.</summary>
 public sealed record ApprovePayrollRunCommand(int Id, string? RowVersion) : IEntityCommand<ApprovePayrollRunCommand>
 {
     public static ApprovePayrollRunCommand From(int id, string? rowVersion) => new(id, rowVersion);

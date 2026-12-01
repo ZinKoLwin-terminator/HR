@@ -638,12 +638,24 @@ test.describe('attendance adjustments', () => {
     await expect.poll(pendingCount).toBe(pending - 2);
 
     // New request: shows the recorded day and starts from its times, needs a change, checks the order
-    const date = localIso(3);
     await page.getByRole('button', { name: 'Add adjustment' }).click();
     await chooseInDialog(page, 'Employee', 'Su Myat Noe (EMP002)');
-    // The label reads "Date *" (required), so not an exact match.
-    await dialog(page).getByLabel('Date').fill(date);
-    await expect(dialog(page).locator('.recorded')).toHaveAttribute('data-state', 'found');
+    // The latest day, from 3 days ago, with both times recorded and no pending request: whatever today
+    // is, weekends, holidays, leave and absences are passed over.
+    const recorded = dialog(page).locator('.recorded');
+    let date = '';
+    for (let daysAgo = 3; daysAgo <= 20 && !date; daysAgo++) {
+      // The label reads "Date *" (required), so not an exact match.
+      await dialog(page).getByLabel('Date').fill('');
+      await expect(recorded).toHaveAttribute('data-state', 'idle'); // not the last day's answer
+      await dialog(page).getByLabel('Date').fill(localIso(daysAgo));
+      await expect(recorded).toHaveAttribute('data-state', /found|none/);
+      const usable =
+        /\d{2}:\d{2} – \d{2}:\d{2}\s*(Present|Late)/.test(await recorded.innerText()) &&
+        (await dialog(page).getByText('A pending request already exists').count()) === 0;
+      if (usable) date = localIso(daysAgo);
+    }
+    expect(date, 'a recorded working day').not.toBe('');
     await dialog(page).getByRole('button', { name: 'Forgot to check in' }).click();
     await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
     await expect(dialog(page)).toContainText('Nothing changes yet');

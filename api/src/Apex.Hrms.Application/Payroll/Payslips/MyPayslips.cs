@@ -17,6 +17,9 @@ public interface IMyPayslipsHandler
     Task<Result<PagedResult<PayslipDto>>> QueryAsync(int pageIndex, int pageSize, CancellationToken cancellationToken);
 
     Task<Result<PayslipDto>> GetAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>The overtime details of one of the caller's own payslips of an Approved or Paid run; anything else is not found.</summary>
+    Task<Result<IReadOnlyList<PayslipOvertimeDto>>> OvertimeAsync(int id, CancellationToken cancellationToken);
 }
 
 internal sealed class MyPayslipsHandler(
@@ -26,6 +29,7 @@ internal sealed class MyPayslipsHandler(
     IUnitOfWork unitOfWork,
     IClock clock,
     ICurrentUser user,
+    PayslipOvertimeReader overtime,
     PayslipMapping mapper) : IMyPayslipsHandler
 {
     public async Task<Result<PagedResult<PayslipDto>>> QueryAsync(int pageIndex, int pageSize, CancellationToken cancellationToken)
@@ -49,23 +53,33 @@ internal sealed class MyPayslipsHandler(
 
     public async Task<Result<PayslipDto>> GetAsync(int id, CancellationToken cancellationToken)
     {
-        if (user.EmployeeId is not { } own)
-        {
-            return Result.Failure<PayslipDto>(NotFoundError.For("Payslip", id));
-        }
-
-        var runIds = await ReleasedRunIdsAsync(cancellationToken);
-        var payslip = await payslips.FindAsync(
-            id,
-            candidate => candidate.EmployeeId == own && runIds.Contains(candidate.PayrollRunId),
-            cancellationToken);
-        if (payslip is null)
+        if (await FindOwnAsync(id, cancellationToken) is not { } payslip)
         {
             return Result.Failure<PayslipDto>(NotFoundError.For("Payslip", id));
         }
 
         await RecordFirstViewAsync(payslip.Id, cancellationToken);
         return Result.Success(mapper.ToDto(payslip));
+    }
+
+    public async Task<Result<IReadOnlyList<PayslipOvertimeDto>>> OvertimeAsync(int id, CancellationToken cancellationToken) =>
+        await FindOwnAsync(id, cancellationToken) is null
+            ? Result.Failure<IReadOnlyList<PayslipOvertimeDto>>(NotFoundError.For("Payslip", id))
+            : Result.Success(await overtime.ReadAsync(id, cancellationToken));
+
+    /// <summary>The caller's own payslip of a released run, or null.</summary>
+    private async Task<Payslip?> FindOwnAsync(int id, CancellationToken cancellationToken)
+    {
+        if (user.EmployeeId is not { } own)
+        {
+            return null;
+        }
+
+        var runIds = await ReleasedRunIdsAsync(cancellationToken);
+        return await payslips.FindAsync(
+            id,
+            candidate => candidate.EmployeeId == own && runIds.Contains(candidate.PayrollRunId),
+            cancellationToken);
     }
 
     /// <summary>

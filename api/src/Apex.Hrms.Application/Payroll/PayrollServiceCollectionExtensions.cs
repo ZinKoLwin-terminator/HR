@@ -1,12 +1,15 @@
 using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.Payroll.Components;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Payslips;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
 using Apex.Hrms.Application.References;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
 using Apex.Hrms.Domain.Payroll;
+using Apex.Hrms.Domain.Payroll.Overtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -17,11 +20,13 @@ internal static class PayrollServiceCollectionExtensions
     public static IServiceCollection AddPayroll(this IServiceCollection services)
     {
         services.AddScoped<PayrollProcessor>();
+        services.AddScoped<PayrollOvertimeLoader>();
 
         return services
             .AddSalaryComponents()
             .AddSalaryStructures()
             .AddSalaryAssignments()
+            .AddOvertimePolicies()
             .AddPayrollRuns()
             .AddPayslips()
             .AddPayrollReferences();
@@ -55,6 +60,31 @@ internal static class PayrollServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Overtime policies are dated versions: they have their own flows, and their responses say whether a payslip used them.</summary>
+    private static IServiceCollection AddOvertimePolicies(this IServiceCollection services)
+    {
+        services.AddScoped<OvertimePolicyMapping>();
+        services.AddScoped<IEntityDescriptor<OvertimePolicy>>(provider => provider.GetRequiredService<OvertimePolicyMapping>());
+        services.AddScoped<IDtoMapper<OvertimePolicy, OvertimePolicy>>(provider => provider.GetRequiredService<OvertimePolicyMapping>());
+        services.AddScoped<IQuerySpecification<OvertimePolicy, OvertimePolicyFilter>, OvertimePolicyQuerySpecification>();
+        services.TryAddScoped<EntityLoader<OvertimePolicy>>();
+        services.AddScoped<OvertimePolicyRules>();
+        services.AddScoped<OvertimePolicyUsage>();
+        services.AddScoped<OvertimePolicyLookup>();
+        services.AddScoped<QueryHandler<OvertimePolicy, OvertimePolicy, OvertimePolicyFilter>>();
+
+        services.AddScoped<IGetAllHandler<OvertimePolicyDto>, OvertimePolicyGetAllHandler>();
+        services.AddScoped<IGetByIdHandler<OvertimePolicyDto>, OvertimePolicyGetHandler>();
+        services.AddScoped<IQueryHandler<OvertimePolicyDto, OvertimePolicyFilter>, OvertimePolicyQueryHandler>();
+        services.AddScoped<ICreateHandler<OvertimePolicyCreateRequest, OvertimePolicyDto>, OvertimePolicyCreateHandler>();
+        services.AddScoped<IUpdateHandler<OvertimePolicyUpdateRequest, OvertimePolicyDto>, OvertimePolicyUpdateHandler>();
+        services.AddScoped<IDeleteHandler<OvertimePolicyDto>, OvertimePolicyDeleteHandler>();
+        services.AddScoped<ICommandHandler<ReviseOvertimePolicyCommand, OvertimePolicyDto>, ReviseOvertimePolicyHandler>();
+        services.AddScoped<ICommandHandler<EndOvertimePolicyCommand, OvertimePolicyDto>, EndOvertimePolicyHandler>();
+        services.AddScoped<IOvertimePreviewHandler, OvertimePreviewHandler>();
+        return services;
+    }
+
     /// <summary>Runs: reads, create, update and delete of drafts, and one command per workflow move.</summary>
     private static IServiceCollection AddPayrollRuns(this IServiceCollection services)
     {
@@ -79,13 +109,18 @@ internal static class PayrollServiceCollectionExtensions
         services.AddScoped<IGetByIdHandler<PayslipDto>, PayslipGetHandler>();
         services.AddScoped<IMyPayslipsHandler, MyPayslipsHandler>();
         services.AddScoped<IPayslipViewsHandler, PayslipViewsHandler>();
+        services.AddScoped<PayslipOvertimeReader>();
+        services.AddScoped<IPayslipOvertimeHandler, PayslipOvertimeHandler>();
         services.AddScoped<IPayslipDocumentsHandler, PayslipDocumentsHandler>();
         services.AddScoped<IQueryHandler<PayslipDto, PayslipFilter>, QueryHandler<Payslip, PayslipDto, PayslipFilter>>();
         return services;
     }
 
-    /// <summary>What payroll records block: deleting a component, a structure or an employee that they point at.</summary>
+    /// <summary>What payroll records block: deleting a component, a structure, an employee, a company or a job grade that they point at.</summary>
     private static IServiceCollection AddPayrollReferences(this IServiceCollection services) => services
+        .AddReference<Company, OvertimePolicy>("overtime policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<JobGrade, OvertimePolicy>("overtime policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.JobGradeId == ownerId)
+        .AddReference<SalaryComponent, OvertimePolicyComponent>("overtime policy(ies)", ReferenceUse.Delete, ownerId => link => link.SalaryComponentId == ownerId)
         .AddReference<SalaryComponent, SalaryStructureComponent>("salary structure(s)", ReferenceUse.Delete, ownerId => link => link.SalaryComponentId == ownerId)
         .AddReference<SalaryStructure, SalaryAssignment>("salary assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.SalaryStructureId == ownerId)
         .AddReference<Employee, SalaryAssignment>("salary assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.EmployeeId == ownerId)

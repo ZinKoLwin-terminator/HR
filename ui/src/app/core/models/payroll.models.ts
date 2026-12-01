@@ -32,7 +32,7 @@ export interface PayrollRun extends Entity {
   totalGross: number;
   totalDeductions: number;
   totalNet: number;
-  /** Notes from processing (e.g. employees skipped for a missing salary). */
+  /** Notes from processing (employees skipped for a missing salary, overtime that was left out). */
   warnings: string[];
   processedOn: string | null;
   /** Who processed the run (API only; the person who processed it cannot approve it). */

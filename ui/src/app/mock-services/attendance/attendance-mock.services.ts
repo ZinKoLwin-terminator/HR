@@ -34,6 +34,7 @@ import {
   CompanyMockService,
   DepartmentMockService,
 } from '../organization/organization-mock.services';
+import { OvertimeContextMockService } from '../payroll/overtime-policy-mock.service';
 
 @Injectable({ providedIn: 'root' })
 export class ShiftMockService extends InMemoryCrudService<Shift> implements ShiftDataService {
@@ -157,6 +158,7 @@ export class AttendanceRecordMockService
   private readonly branches = inject(BranchMockService);
   private readonly shifts = inject(ShiftMockService);
   private readonly holidays = inject(HolidayMockService);
+  private readonly overtimeContext = inject(OvertimeContextMockService);
 
   protected readonly entityLabel = 'Attendance record';
   protected readonly activityCategory = 'attendance';
@@ -324,7 +326,13 @@ export class AttendanceRecordMockService
         if (!shift.isNightShift && request.time <= record.checkIn) {
           throw mockError('Validation', 'The check-out time must be after the check-in time.');
         }
-        const derived = deriveAttendance(shift, record.checkIn, request.time);
+        const derived = deriveAttendance(
+          shift,
+          record.checkIn,
+          request.time,
+          null,
+          this.overtimeContext.policyOn(employee, request.date)?.punchThresholdMinutes,
+        );
         changes = { ...derived, checkOut: request.time };
       }
       if (nonWorking) {

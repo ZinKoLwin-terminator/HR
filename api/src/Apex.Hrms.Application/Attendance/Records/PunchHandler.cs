@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Security;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
@@ -30,6 +31,7 @@ internal sealed class PunchHandler(
     IRepository<LeaveApplication> leave,
     IRepository<AttendanceRecord> records,
     AttendanceLookup lookup,
+    OvertimePolicyLookup policies,
     IClock clock,
     ICurrentUser user,
     SelfService self,
@@ -112,7 +114,8 @@ internal sealed class PunchHandler(
             record = AttendanceRecord.Open(employee.Id, today, shift.Id, calendarDay ?? AttendanceStatus.Absent);
         }
 
-        var punched = record.Punch(kind, now, punchShift.Rules, calendarDay);
+        var rules = await policies.RulesAsync(punchShift, employee, record.Date, cancellationToken);
+        var punched = record.Punch(kind, now, rules, calendarDay);
         if (punched.IsFailure)
         {
             return Result.Failure<AttendanceRecordDto>(punched.Error);

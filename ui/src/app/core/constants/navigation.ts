@@ -359,6 +359,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Setup',
       },
       {
+        label: 'Overtime Policies',
+        icon: 'more_time',
+        route: '/payroll/overtime-policies',
+        group: 'Setup',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',

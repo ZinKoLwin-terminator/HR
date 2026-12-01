@@ -1,17 +1,8 @@
 import { LeaveApplication, LeaveType, hasDates } from '../models/leave.models';
-import { OvertimeRecord } from '../models/attendance.models';
 import { PayLine, SalaryComponent } from '../models/payroll.models';
 import { countWorkingDays, diffInDays } from '../../shared/utilities/date.util';
 
-/**
- * SAMPLE payroll rules. These are demonstration values only — NOT real tax,
- * social-security or labour-law calculations.
- */
-export const PAYROLL_RULES = {
-  /** Overtime is paid at this multiple of the hourly rate. */
-  overtimeMultiplier: 1.5,
-  hoursPerWorkingDay: 8,
-} as const;
+// SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
 
 export const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
 
@@ -99,8 +90,8 @@ export interface PayInput {
   /** Working days in the period (weekends and holidays excluded). */
   workingDays: number;
   unpaidLeaveDays: number;
-  /** Approved overtime within the period. */
-  overtimeMinutes: number;
+  /** Overtime pay, worked out by the overtime policies (see overtime-run.ts). */
+  overtimeLines: readonly PayLine[];
 }
 
 export interface PayResult {
@@ -117,8 +108,7 @@ export interface PayResult {
 /**
  * Sample pay calculation for one employee and period:
  *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days.
- *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic. Approved overtime is added at
- *     hourly rate × 1.5, where hourly = full basic ÷ (working days × 8).
+ *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines.
  *  3. Gross = basic + earnings.
  *  4. Deductions: fixed amounts, a percentage of basic, or a percentage of gross, plus unpaid leave at
  *     the daily rate (full basic ÷ working days).
@@ -146,16 +136,7 @@ export function calculatePay(input: PayInput): PayResult | null {
       basis: describeComponent(c),
     });
   }
-  if (input.overtimeMinutes > 0 && input.workingDays > 0) {
-    const hours = input.overtimeMinutes / 60;
-    const hourly = input.basicSalary / (input.workingDays * PAYROLL_RULES.hoursPerWorkingDay);
-    earnings.push({
-      code: 'OT',
-      name: 'Overtime pay',
-      amount: round2(hours * hourly * PAYROLL_RULES.overtimeMultiplier),
-      basis: `${round2(hours)} h × ${round2(hourly)} × ${PAYROLL_RULES.overtimeMultiplier}`,
-    });
-  }
+  earnings.push(...input.overtimeLines);
   const gross = round2(basic + earnings.reduce((sum, l) => sum + l.amount, 0));
 
   const deductions: PayLine[] = [];
@@ -191,17 +172,16 @@ export function calculatePay(input: PayInput): PayResult | null {
   };
 }
 
-/** Unpaid-leave days and approved overtime of one employee inside a period. */
-export function collectPayrollAdjustments(
+/** Approved unpaid-leave days of one employee inside a period. */
+export function collectUnpaidLeaveDays(
   employeeId: number,
   periodStart: string,
   periodEnd: string,
   leaves: readonly LeaveApplication[],
   leaveTypes: readonly LeaveType[],
-  overtime: readonly OvertimeRecord[],
   holidays: ReadonlySet<string>,
   weekendDays: readonly number[],
-): { unpaidLeaveDays: number; overtimeMinutes: number } {
+): number {
   const unpaidTypes = new Set(leaveTypes.filter((t) => !t.isPaid).map((t) => t.id));
   let unpaidLeaveDays = 0;
   for (const l of leaves) {
@@ -218,16 +198,7 @@ export function collectPayrollAdjustments(
       unpaidLeaveDays += l.halfDay ? 0.5 : countWorkingDays(start, end, weekendDays, holidays);
     }
   }
-  const overtimeMinutes = overtime
-    .filter(
-      (o) =>
-        o.employeeId === employeeId &&
-        o.status === 'Approved' &&
-        o.date >= periodStart &&
-        o.date <= periodEnd,
-    )
-    .reduce((sum, o) => sum + o.minutes, 0);
-  return { unpaidLeaveDays, overtimeMinutes };
+  return unpaidLeaveDays;
 }
 
 /** Working days of a period: Monday–Friday style per the configured weekend, minus holidays. */

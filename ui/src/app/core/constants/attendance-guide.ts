@@ -184,7 +184,7 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
     lines: [
       'Worked      = (check-out − check-in) − break      (night shifts roll into the next day)',
       'Early leave = minutes before the scheduled end',
-      'Overtime    = minutes after the scheduled end, only if more than 30',
+      'Overtime    = minutes after the scheduled end, only if more than the overtime policy allows (30 by default)',
     ],
   },
   {
@@ -204,8 +204,8 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
     type: 'steps',
     items: [
       {
-        en: 'Request overtime for a date with start and end time. It must be 15 minutes to 12 hours and not in the future.',
-        my: 'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပါ။ ၁၅ မိနစ်မှ ၁၂ နာရီအတွင်းဖြစ်ရမည်၊ အနာဂတ်မရ။',
+        en: 'Request overtime for a date with start and end time. The overtime policy of the employee sets how short or long it may be (15 minutes to 12 hours unless it is stricter). It cannot overlap the shift or be in the future.',
+        my: 'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပါ။ အနည်းဆုံး/အများဆုံး ကြာချိန်ကို ဝန်ထမ်း၏ Overtime Policy က သတ်မှတ်သည် (မတင်းကျပ်ထားလျှင် ၁၅ မိနစ်မှ ၁၂ နာရီ)။ Shift နှင့် မထပ်ရ၊ အနာဂတ်မရ။',
       },
       {
         en: 'One request per employee per date.',
@@ -213,16 +213,16 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
       },
       { en: 'Approve or reject it.', my: 'ခွင့်ပြု သို့ ပယ်ချပါ။' },
       {
-        en: 'Only approved requests are paid in Payroll, at 1.5× the hourly rate.',
-        my: 'ခွင့်ပြုပြီး တောင်းခံမှုများကိုသာ Payroll တွင် နာရီစားနှုန်း ၁.၅ ဆဖြင့် ပေးသည်။',
+        en: 'Only approved requests are paid in Payroll, at the rates of the overtime policy (Payroll → Overtime Policies).',
+        my: 'ခွင့်ပြုပြီး တောင်းခံမှုများကိုသာ Payroll တွင် Overtime Policy ၏ နှုန်းဖြင့် ပေးသည် (Payroll → Overtime Policies)။',
       },
     ],
   },
   {
     type: 'paragraph',
     text: {
-      en: 'Approve overtime before processing payroll. Approving later needs the payroll period returned to Draft.',
-      my: 'Payroll Process မလုပ်မီ OT ကို ခွင့်ပြုပါ — နောက်မှခွင့်ပြုလျှင် Payroll Period ကို Draft သို့ပြန်ရမည်။',
+      en: 'Approve overtime before processing payroll. Overtime approved later is left out with a warning, or paid in the next payroll, as the overtime policy says; or return the payroll period to Draft and process again.',
+      my: 'Payroll Process မလုပ်မီ OT ကို ခွင့်ပြုပါ။ နောက်မှခွင့်ပြုသော OT ကို Overtime Policy အတိုင်း သတိပေးချက်နှင့်ချန်ထားသည် သို့မဟုတ် နောက် Payroll တွင် ပေးသည်။ သို့မဟုတ် Period ကို Draft သို့ပြန်ပြီး ပြန် Process လုပ်ပါ။',
     },
   },
 
@@ -267,7 +267,7 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
       'In 09:05, out 18:00  →  Present   (within grace)',
       'In 09:30, out 18:00  →  Late 30 min',
       'In 09:00, out 12:30  →  Half Day  (3 h 30 m − 60 m break = 2 h 30 m, under 4 h)',
-      'In 09:00, out 19:00  →  Present, overtime 60 min  (more than 30 after the end)',
+      'In 09:00, out 19:00  →  Present, overtime 60 min  (more than 30 after the end, the default policy)',
     ],
   },
   {

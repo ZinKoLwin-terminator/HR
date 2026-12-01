@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, finalize, map, of } from 'rxjs';
+import { PayslipOvertimeRow } from '../../../core/models/overtime-policy.models';
 import { PayrollRun, Payslip } from '../../../core/models/payroll.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import {
@@ -18,6 +19,7 @@ import { AvatarComponent } from '../../../shared/components/avatar/avatar.compon
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { amount, compactAmount } from '../employee-salaries/employee-salary-utils';
+import { PayslipOvertimeComponent } from './payslip-overtime.component';
 import { PayslipSheetComponent } from './payslip-sheet.component';
 import {
   dayMonthShort,
@@ -38,6 +40,7 @@ import {
     MatProgressBarModule,
     AvatarComponent,
     EmptyStateComponent,
+    PayslipOvertimeComponent,
     PayslipSheetComponent,
   ],
   templateUrl: './payslip-view.component.html',
@@ -70,6 +73,12 @@ export class PayslipViewComponent {
         catchError(() => of(null as Payslip[] | null)),
       ),
   });
+  private readonly overtimeRows = rxResource({
+    params: () => this.payslip()?.id,
+    stream: ({ params }) =>
+      this.payslipsApi.overtime(params).pipe(catchError(() => of([] as PayslipOvertimeRow[]))),
+  });
+  protected readonly overtime = computed(() => safeValue(this.overtimeRows) ?? []);
   private readonly siblings = rxResource({
     params: () => this.payslip()?.runId,
     stream: ({ params }) =>

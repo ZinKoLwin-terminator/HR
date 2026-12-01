@@ -18,6 +18,7 @@ import {
   ShiftRef,
   WorkSchedule,
 } from '../../models/attendance.models';
+import { OvertimeLimits } from '../../models/overtime-policy.models';
 import { CrudDataService } from './crud-data.service';
 
 export abstract class ShiftDataService extends CrudDataService<Shift> {}
@@ -62,6 +63,8 @@ export abstract class AttendanceAdjustmentDataService extends CrudDataService<At
 }
 
 export abstract class OvertimeDataService extends CrudDataService<OvertimeRecord> {
+  /** Limits of a request of an employee on a date, by the overtime policy of that date. */
+  abstract limits(employeeId: number, date: string): Observable<OvertimeLimits>;
   abstract decide(
     id: number,
     decision: Exclude<ApprovalStatus, 'Pending'>,

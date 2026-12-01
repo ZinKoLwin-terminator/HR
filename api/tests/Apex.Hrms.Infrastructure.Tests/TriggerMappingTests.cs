@@ -26,6 +26,7 @@ public sealed partial class TriggerMappingTests : IDisposable
         ("pay.TR_Payslip_PaidRunIsFinal", "pay.Payslip"),
         ("pay.TR_PayslipLine_PaidRunIsFinal", "pay.PayslipLine"),
         ("pay.TR_PayrollRunWarning_PaidRunIsFinal", "pay.PayrollRunWarning"),
+        ("pay.TR_PayslipOvertime_PaidRunIsFinal", "pay.PayslipOvertime"),
         ("grv.TR_Case_ClosedIsFinal", "grv.Case"),
         ("grv.TR_Case_SubmittedIsFixed", "grv.Case"),
         ("grv.TR_Attachment_Fixed", "grv.Attachment"),

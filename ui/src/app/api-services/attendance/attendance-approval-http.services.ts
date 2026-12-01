@@ -1,3 +1,4 @@
+import { HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, catchError, tap, throwError } from 'rxjs';
 import {
@@ -6,6 +7,7 @@ import {
   OvertimeRecord,
 } from '../../core/models/attendance.models';
 import { CreateModel, Entity } from '../../core/models/common.models';
+import { OvertimeLimits } from '../../core/models/overtime-policy.models';
 import {
   AttendanceAdjustmentDataService,
   OvertimeDataService,
@@ -107,6 +109,14 @@ export class OvertimeHttpService
     'status',
     'requestedOn',
   ] as const;
+
+  limits(employeeId: number, date: string): Observable<OvertimeLimits> {
+    return this.http
+      .get<OvertimeLimits>(`${this.url}/limits`, {
+        params: new HttpParams().set('employeeId', employeeId).set('date', date),
+      })
+      .pipe(catchError((e) => this.fail(e)));
+  }
 
   /** Minutes are derived by the server from the two times, so they are not sent. */
   protected createBody(model: Record<string, unknown>): Record<string, unknown> {

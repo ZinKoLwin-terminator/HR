@@ -206,6 +206,7 @@ BEGIN TRY
     DISABLE TRIGGER [pay].[TR_PayrollRunWarning_PaidRunIsFinal] ON [pay].[PayrollRunWarning];
     DISABLE TRIGGER [pay].[TR_Payslip_PaidRunIsFinal] ON [pay].[Payslip];
     DISABLE TRIGGER [pay].[TR_PayslipLine_PaidRunIsFinal] ON [pay].[PayslipLine];
+    DISABLE TRIGGER [pay].[TR_PayslipOvertime_PaidRunIsFinal] ON [pay].[PayslipOvertime];
     DISABLE TRIGGER [grv].[TR_Attachment_Fixed] ON [grv].[Attachment];
     DISABLE TRIGGER [grv].[TR_Case_ClosedIsFinal] ON [grv].[Case];
     DISABLE TRIGGER [grv].[TR_Case_SubmittedIsFixed] ON [grv].[Case];
@@ -247,6 +248,7 @@ BEGIN TRY
     DELETE FROM [rec].[JobOpening];
     DELETE FROM [rec].[Candidate];
 
+    DELETE FROM [pay].[PayslipOvertime];
     DELETE FROM [pay].[PayslipLine];
     DELETE FROM [pay].[Payslip];
     DELETE FROM [pay].[PayrollRunWarning];
@@ -290,6 +292,7 @@ BEGIN TRY
     (N'pay', N'PayrollRunWarning'),
     (N'pay', N'Payslip'),
     (N'pay', N'PayslipLine'),
+    (N'pay', N'PayslipOvertime'),
     (N'pay', N'SalaryAssignment'),
     (N'rec', N'JobOpening'),
     (N'rec', N'Candidate'),
@@ -6827,6 +6830,7 @@ BEGIN TRY
     ENABLE TRIGGER [pay].[TR_PayrollRunWarning_PaidRunIsFinal] ON [pay].[PayrollRunWarning];
     ENABLE TRIGGER [pay].[TR_Payslip_PaidRunIsFinal] ON [pay].[Payslip];
     ENABLE TRIGGER [pay].[TR_PayslipLine_PaidRunIsFinal] ON [pay].[PayslipLine];
+    ENABLE TRIGGER [pay].[TR_PayslipOvertime_PaidRunIsFinal] ON [pay].[PayslipOvertime];
     ENABLE TRIGGER [grv].[TR_Attachment_Fixed] ON [grv].[Attachment];
     ENABLE TRIGGER [grv].[TR_Case_ClosedIsFinal] ON [grv].[Case];
     ENABLE TRIGGER [grv].[TR_Case_SubmittedIsFixed] ON [grv].[Case];

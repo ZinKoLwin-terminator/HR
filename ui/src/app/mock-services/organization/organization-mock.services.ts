@@ -26,6 +26,7 @@ import { MOCK_SECTIONS } from '../../mock-data/organization/sections.mock';
 // import cycle is safe: classes are only touched inside methods, never at load time.
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
+import { OvertimePolicyMockService } from '../payroll/overtime-policy-mock.service';
 
 /** Anything exposing a live record list (every in-memory mock service does). */
 interface RecordStore<T extends Entity> {
@@ -67,6 +68,10 @@ export class CompanyMockService extends InMemoryCrudService<Company> implements 
       ['branch(es)', countWhere(i, BranchMockService, (b) => b.companyId === entity.id)],
       ['department(s)', countWhere(i, DepartmentMockService, (d) => d.companyId === entity.id)],
       ['employee(s)', countWhere(i, EmployeeMockService, (e) => e.companyId === entity.id)],
+      [
+        'overtime policies',
+        countWhere(i, OvertimePolicyMockService, (p) => p.companyId === entity.id),
+      ],
     ]);
   }
 }
@@ -198,6 +203,10 @@ export class JobGradeMockService
     this.ensureNotReferenced(`${entity.code} ${entity.name}`, [
       ['position(s)', countWhere(i, PositionMockService, (p) => p.jobGradeId === entity.id)],
       ['employee(s)', countWhere(i, EmployeeMockService, (e) => e.jobGradeId === entity.id)],
+      [
+        'overtime policies',
+        countWhere(i, OvertimePolicyMockService, (p) => p.jobGradeId === entity.id),
+      ],
     ]);
   }
 }

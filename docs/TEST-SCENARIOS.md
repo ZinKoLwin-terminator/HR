@@ -147,7 +147,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | ATT-05 | + | Check in 09:00, out 12:30 | Half Day; worked 210; early leave 0 |
 | ATT-06 | B | Net minutes exactly 240 vs 239 | 240 → not half day; 239 → Half Day |
 | ATT-07 | + | Out 17:00 | Early leave 60 |
-| ATT-08 | B | Out 18:30 / 18:31 | OT 0 / OT 31 (only above 30; all minutes counted) |
+| ATT-08 | B | Out 18:30 / 18:31 (Default overtime policy) | OT 0 / OT 31 (only above the punch threshold, 30; all minutes counted; shown, never paid) |
 | ATT-09 | − | Check in twice as Su Myat Noe (reload first if today already has a record) | Conflict "Already checked in at ..." |
 | ATT-10 | − | Check out without check in | Conflict "Check in before checking out" |
 | ATT-11 | − | Check out twice | Conflict "Already checked out" |
@@ -172,12 +172,15 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | ADJ-10 | − | Edit, delete or decide the Approved request of EMP016 or the Rejected request of EMP012 | Conflict |
 | ADJ-11 | G | Requester approves their own adjustment | Allowed (no self-approval check) |
 | OT-01 | + | Create overtime 18:00–20:00 | 120 minutes; Pending |
-| OT-02 | B | Duration 14 min / 15 min / 12 h / 12 h 01 min | Rejected / Accepted / Accepted / Rejected |
+| OT-02 | B | Duration 14 min / 15 min / 12 h (20:00–08:00) / 12 h 01 min (Default overtime policy) | Rejected / Accepted / Accepted / Rejected |
 | OT-03 | − | Future date | Rejected |
 | OT-04 | − | Second entry for same employee and date | Rejected |
 | OT-05 | G | Reject an overtime entry, then create a new one for the same date | Blocked (duplicate check ignores status) |
 | OT-06 | + | Approve / reject | Status, decider and date recorded |
 | OT-07 | G | Requester approves their own overtime | Allowed |
+| OT-08 | − | GEN employee, working day, 17:00–19:00; then a Saturday 10:00–12:00 | "Overtime cannot overlap the shift (09:00 to 18:00)." / Accepted (rest day) |
+| OT-09 | B | Policy with Shortest request 30 and Longest request 240: 29 / 30 / 240 / 241 min | Rejected / Accepted / Accepted / Rejected, "Overtime must be between 30 and 240 minutes." |
+| OT-10 | + | Policy with "Overtime is paid" off | The form says it will not be paid; filing still works |
 
 ## 4. Leave Management
 
@@ -248,6 +251,12 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-S10 | − | Deactivate structure MGMT, then assign it | "Choose an active structure" |
 | PAY-S11 | − | Delete the only assignment of EMP048 Aung Myo Oo | "needs at least one salary assignment" |
 | PAY-S12 | + | EMP005: add an assignment effective `01/11/2026` (raise) | Used for periods whose end date is on/after the effective date |
+| PAY-S13 | + | Overtime policy: Company APEX Technologies, Amount per hour 1700 | Saved; "What it pays" shows 4,250 for 18:00–20:30; list reads "1,700 per hour", Not yet in use |
+| PAY-S14 | − | A second policy for Everyone (dates overlap `Default`) | Rejected on First day ("already applies to this group") |
+| PAY-S15 | − | Range end before its start; a rate left empty; multiple above 100; divisor 0 | Message on the field after Save; nothing saved |
+| PAY-S16 | X | Edit or delete a policy a payslip used | Not offered; Revise (later first day) or End only. End is not offered for Everyone |
+| PAY-S17 | + | Revise a used policy with a first day after the last overtime on a payslip | New version; the old one ends the day before; payslips unchanged |
+| PAY-S18 | − | Delete HOUSING, a company or a grade that an overtime policy uses | Conflict |
 
 ### 5.2 Period and workflow
 
@@ -271,29 +280,39 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-P16 | − | Edit or delete a non-Draft period (e.g. Pending Approval November 2026) | Conflict |
 | PAY-P17 | G | The same user processes, approves and marks paid | Allowed (no segregation of duties) |
 | PAY-P18 | + | Re-process after Return to Draft | Payslips regenerated with current data |
+| PAY-P19 | − | Return a period to draft while another period's payslips hold its overtime (late approval) | Conflict; return the other period first |
+| PAY-P20 | + | Two companies with different overtime policies in one run | Each employee is paid by the policy of their own company; others by `Default` |
 
 ### 5.3 Calculation (use the unit tests too)
 
 | ID | Type | Scenario / Inputs | Expected result |
 |---|---|---|---|
-| PAY-C01 | + | Basic 3000, 22 working days, housing 10% of basic, transport 50, tax 5% of gross, 2 unpaid days, 2 OT hours | Housing 300; OT 51.14; gross 3,401.14; tax 170.06; unpaid 272.73; **net 2,958.35** |
+| PAY-C01 | + | Basic 3000, 22 working days, housing 10% of basic, transport 50, tax 5% of gross, 2 unpaid days, 2 OT hours (Default overtime policy) | Housing 300; OT 51.14; gross 3,401.14; tax 170.06; unpaid 272.73; **net 2,958.35** |
 | PAY-C02 | + | Full month, no leave or overtime | Basic as assigned; net = gross − component deductions |
 | PAY-C03 | + | Joined on the 11th of a 30-day month | Proration 20/30; basic 2000 from 3000; fixed components also prorated |
 | PAY-C04 | + | Exit date on the 20th | Proration 20/30 (exit day included) |
 | PAY-C05 | + | Joined and left inside the same period | Days employed = exit − join + 1 |
 | PAY-C06 | − | Employed zero days in the period | No payslip (calculator returns null) |
-| PAY-C07 | + | OT 90 minutes | 1.5 h × hourly × 1.5; hourly = **full** basic ÷ (working days × 8) |
-| PAY-C08 | + | Only **Approved** OT in the period counts | Pending/Rejected OT and OT dated outside the period ignored |
+| PAY-C07 | + | OT 90 minutes, Default policy | 1.5 h × hourly × 1.5; hourly = **full** basic ÷ (working days × 8) |
+| PAY-C08 | + | Only **Approved** OT in the period counts | Pending/Rejected OT and OT dated outside the period ignored (late approvals: PAY-C25) |
 | PAY-C09 | + | Unpaid leave across the period boundary | Only days inside the period, weekends/holidays excluded |
 | PAY-C10 | + | Half-day unpaid leave | 0.5 day |
 | PAY-C11 | + | Paid leave types (Annual, Medical, ...) | No deduction |
 | PAY-C12 | G | Unpaid leave with a percent-of-gross deduction | Gross is **not** reduced by unpaid leave, so the percent deduction uses the full gross |
-| PAY-C13 | G | Mid-month joiner with unpaid leave or OT | Daily/hourly rate uses the **full** basic, not the prorated basic |
+| PAY-C13 | G | Mid-month joiner with unpaid leave or OT | Daily/hourly rate uses the **full** basic, not the prorated basic (fixed overtime amounts do not use it) |
 | PAY-C14 | + | Salary revised mid-month | Assignment in force at the **period end date** applies to the whole month |
 | PAY-C15 | + | Inactive component in the structure | Ignored in the calculation |
-| PAY-C16 | + | Late arrivals and Absent days in attendance | No effect on pay |
+| PAY-C16 | + | Late arrivals and Absent days in attendance | No effect on pay (punches limit overtime only under a policy with "Approved, at most the punched time") |
 | PAY-C17 | + | Payslip is a snapshot: change a component or department afterwards | Existing payslip unchanged until the period is reprocessed |
 | PAY-C18 | + | Payslip view / print and payroll history chart | Figures match the run totals |
+| PAY-C19 | + | 1,700 per hour: 2 h 30 min | "Overtime pay", "2.5 h × 1700" = 4,250.00, whatever the basic |
+| PAY-C20 | + | Tiers: ×1.5 for 2 h then ×2, basic 900,000 ÷ (26 × 8), rounding Down to 15: 2 h 40 min | 150 min paid; 12,980.77 + 4,326.92 |
+| PAY-C21 | + | Same policy: rest day ×2, 4 h 10 min; public holiday ×3, 3 h | 34,615.38; 38,942.31, each on its own line |
+| PAY-C22 | B | Daily / weekly / monthly cap | Cut in date order; "Over the … cap."; a run warning without amounts |
+| PAY-C23 | + | Night 22:00–06:00 +0.25, entry 20:00–01:00 | 180 min also earn "Overtime night premium" |
+| PAY-C24 | B | Basic exactly at / above "Only up to this basic salary" | Paid / 0 with "Basic salary is above the policy limit." on the payslip details, no run warning |
+| PAY-C25 | + | Late approval with "Not paid, with a warning" / "Paid in the next payroll" | Warning only / paid in the next run at its own month's basic and working days |
+| PAY-C26 | + | All of `docs/test-data/overtime-golden.json` | API and UI unit tests run the same cases |
 
 ## 6. Settings / Users / Roles (supporting)
 
@@ -319,11 +338,11 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | XMOD-02 | X | New employee **without** salary assignment, then process | Warning "no salary assignment ... skipped"; no payslip |
 | XMOD-03 | X | Unpaid Leave (UL) for EMP056, 2 working days in November, approve → process November 2026 | "Unpaid leave" deduction = days × basic ÷ working days |
 | XMOD-04 | X | **Leave to attendance:** annual leave approved over days that already have attendance | Records show On Leave; punch on those days is refused |
-| XMOD-05 | X | **OT to payroll:** create → approve OT → process | "Overtime pay" line; punch-derived OT alone adds nothing |
+| XMOD-05 | X | **OT to payroll:** create → approve OT → process | Paid by the overtime policy of its date ("Overtime pay" under `Default`), with a row in Overtime details; punch-derived OT alone adds nothing |
 | XMOD-06 | X | Resign EMP054 Zarni Tun with exit date 20/11/2026; check pending leave, user account, subordinates, shift | Payroll prorated; **leave, user, reports, shift unchanged** (document as current behavior) |
 | XMOD-07 | X | Move EMP019 Wai Yan Soe from Engineering to Sales (Account Executive) | History "Transfer"; manager, shift, salary unchanged; next payslip shows new department |
 | XMOD-08 | X | **Late approval after processing:** process a period, then approve leave/OT for it | Payslips unchanged (stale). Return to Draft → reprocess → updated |
-| XMOD-09 | X | Same as XMOD-08 after the period is **Paid** | No way to recompute or adjust (Known gap) |
+| XMOD-09 | X | Same as XMOD-08 after the period is **Paid** | Leave: no way to recompute or adjust (Known gap). OT: warned about or paid in the next run, as its overtime policy says (PAY-C25) |
 | XMOD-10 | X | **Attendance edit after payroll:** approve an adjustment for a processed month | No effect on payslips; no lock |
 | XMOD-11 | X | Promotion: change position to a higher grade, then try keeping the old basic salary | Promotion logged; existing assignment is not re-validated against the new band (Known gap) |
 | XMOD-12 | X | Deactivate department Marketing (EMP011 Sophia Bennett, EMP032 Emily Wong and EMP051 Khaing Zar Chi still in it) | Allowed; existing employees stay, no new assignments possible |
@@ -662,7 +681,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | ATT-05 | + | ၀၉:၀၀ ဝင်၊ ၁၂:၃၀ ထွက် | Half Day; worked 210; early leave 0 |
 | ATT-06 | B | Break နုတ်ပြီး ၂၄၀ မိနစ်အတိ / ၂၃၉ မိနစ် | ၂၄၀ → half day မဟုတ်၊ ၂၃၉ → Half Day |
 | ATT-07 | + | ၁၇:၀၀ ထွက် | Early leave ၆၀ |
-| ATT-08 | B | ၁၈:၃၀ ထွက် / ၁၈:၃၁ ထွက် | OT 0 / OT 31 (၃၀ ကျော်မှ၊ မိနစ်အားလုံးတွက်) |
+| ATT-08 | B | ၁၈:၃၀ ထွက် / ၁၈:၃၁ ထွက် (Default overtime policy) | OT 0 / OT 31 (punch threshold ၃၀ ကျော်မှ၊ မိနစ်အားလုံးတွက်၊ ပြရုံသာ မပေး) |
 | ATT-09 | − | Su Myat Noe အဖြစ် check-in နှစ်ကြိမ် (ယနေ့ record ရှိပြီးသားဆိုလျှင် reload အရင်လုပ်) | Conflict "Already checked in at ..." |
 | ATT-10 | − | Check-in မလုပ်ဘဲ check-out | Conflict "Check in before checking out" |
 | ATT-11 | − | Check-out နှစ်ကြိမ် | Conflict "Already checked out" |
@@ -687,12 +706,15 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | ADJ-10 | − | EMP016 ၏ Approved request သို့မဟုတ် EMP012 ၏ Rejected request ကို edit/delete/decide | Conflict |
 | ADJ-11 | G | တောင်းဆိုသူကိုယ်တိုင် ၎င်း adjustment ကို approve | ရသည် (self-approval စစ်ဆေးမှု မရှိ) |
 | OT-01 | + | Overtime ၁၈:၀၀–၂၀:၀၀ ဖန်တီး | ၁၂၀ မိနစ်၊ Pending |
-| OT-02 | B | ၁၄ မိနစ် / ၁၅ မိနစ် / ၁၂ နာရီ / ၁၂ နာရီ ၁ မိနစ် | ငြင်း / လက်ခံ / လက်ခံ / ငြင်း |
+| OT-02 | B | ၁၄ မိနစ် / ၁၅ မိနစ် / ၁၂ နာရီ (၂၀:၀၀–၀၈:၀၀) / ၁၂ နာရီ ၁ မိနစ် (Default overtime policy) | ငြင်း / လက်ခံ / လက်ခံ / ငြင်း |
 | OT-03 | − | အနာဂတ်ရက် | ငြင်း |
 | OT-04 | − | တူညီသော employee နှင့်ရက်အတွက် ဒုတိယတစ်ခု | ငြင်း |
 | OT-05 | G | Overtime ကို reject လုပ်ပြီး ထိုရက်အတွက် အသစ်ပြန်ဖန်တီး | တားမြစ် (duplicate စစ်ဆေးမှုက status မခွဲ) |
 | OT-06 | + | Approve / reject | Status, ဆုံးဖြတ်သူ, ရက်စွဲ မှတ်သားထား |
 | OT-07 | G | တောင်းဆိုသူကိုယ်တိုင် overtime ကို approve | ရသည် |
+| OT-08 | − | GEN employee၊ အလုပ်ရက် ၁၇:၀၀–၁၉:၀၀; ထို့နောက် စနေနေ့ ၁၀:၀၀–၁၂:၀၀ | "Overtime cannot overlap the shift (09:00 to 18:00)." / လက်ခံ (နားရက်) |
+| OT-09 | B | Shortest request 30၊ Longest request 240 ဖြစ်သော policy: ၂၉ / ၃၀ / ၂၄၀ / ၂၄၁ မိနစ် | ငြင်း / လက်ခံ / လက်ခံ / ငြင်း၊ "Overtime must be between 30 and 240 minutes." |
+| OT-10 | + | "Overtime is paid" ပိတ်ထားသော policy | Form က မပေးကြောင်းပြ၊ တင်လို့ရသည် |
 
 ## ၄။ Leave Management
 
@@ -763,6 +785,12 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-S10 | − | Structure MGMT ကို deactivate ပြီး assign | "Choose an active structure" |
 | PAY-S11 | − | EMP048 Aung Myo Oo ၏ တစ်ခုတည်းသော assignment ကို delete | "needs at least one salary assignment" |
 | PAY-S12 | + | EMP005: effective `01/11/2026` assignment ထပ်ထည့် (လစာတိုး) | Period ကုန်ရက်သည် effective date နောက်ဆိုလျှင် သုံး |
+| PAY-S13 | + | Overtime policy: Company APEX Technologies၊ Amount per hour 1700 | သိမ်း; ၁၈:၀၀–၂၀:၃၀ အတွက် "What it pays" 4,250; list တွင် "1,700 per hour"၊ Not yet |
+| PAY-S14 | − | Everyone အတွက် policy ဒုတိယတစ်ခု (`Default` နှင့်ရက်ထပ်) | First day တွင် ငြင်း ("already applies to this group") |
+| PAY-S15 | − | Range ဆုံးက စထက်စော; rate ဗလာ; ဆ ၁၀၀ ကျော်; divisor 0 | Save နှိပ်ပြီးမှ field တွင် message; မသိမ်း |
+| PAY-S16 | X | Payslip သုံးပြီးသား policy ကို edit/delete | မပေး; Revise (နောက်ရက်စွဲ) သို့မဟုတ် End သာ။ Everyone တွင် End မပေး |
+| PAY-S17 | + | သုံးပြီးသား policy ကို payslip ပေါ်က နောက်ဆုံး OT ရက်နောက်မှ Revise | Version အသစ်; အဟောင်းက တစ်ရက်အလိုဆုံး; payslip မပြောင်း |
+| PAY-S18 | − | Overtime policy သုံးနေသော HOUSING၊ company သို့မဟုတ် grade ကို delete | Conflict |
 
 ### ၅.၂ Period နှင့် workflow
 
@@ -786,29 +814,39 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-P16 | − | non-Draft period (ဥပမာ Pending Approval နိုဝင်ဘာ ၂၀၂၆) ကို edit/delete | Conflict |
 | PAY-P17 | G | လူတစ်ယောက်တည်းက process, approve, mark paid အားလုံးလုပ် | ရသည် (တာဝန်ခွဲဝေမှုမရှိ) |
 | PAY-P18 | + | Return to Draft ပြီး ပြန် process | လက်ရှိ data ဖြင့် payslip ပြန်ထွက် |
+| PAY-P19 | − | တခြား period ၏ payslip က ဤ period ၏ overtime (late approval) ကို ကိုင်ထားစဉ် Return to draft | Conflict; ထို period ကို အရင်ပြန်လှည့်ရမည် |
+| PAY-P20 | + | Overtime policy ကွဲသော ကုမ္ပဏီနှစ်ခုကို run တစ်ခုတည်း | ဝန်ထမ်းတစ်ဦးစီကို ကိုယ့်ကုမ္ပဏီ policy ဖြင့်၊ ကျန်သူ `Default` ဖြင့် |
 
 ### ၅.၃ တွက်ချက်မှု (unit test များနှင့်လည်း တွဲကြည့်ပါ)
 
 | ID | Type | Scenario / Input | မျှော်မှန်းရလဒ် |
 |---|---|---|---|
-| PAY-C01 | + | Basic 3000, အလုပ်ရက် 22, housing 10% of basic, transport 50, tax 5% of gross, unpaid 2 ရက်, OT 2 နာရီ | Housing 300; OT 51.14; gross 3,401.14; tax 170.06; unpaid 272.73; **net 2,958.35** |
+| PAY-C01 | + | Basic 3000, အလုပ်ရက် 22, housing 10% of basic, transport 50, tax 5% of gross, unpaid 2 ရက်, OT 2 နာရီ (Default overtime policy) | Housing 300; OT 51.14; gross 3,401.14; tax 170.06; unpaid 272.73; **net 2,958.35** |
 | PAY-C02 | + | တစ်လပြည့်၊ ခွင့်နှင့် OT မပါ | Basic ကိုက်; net = gross − component deduction များ |
 | PAY-C03 | + | ၃၀ ရက်လတွင် ၁၁ ရက်နေ့ဝင် | Proration 20/30; basic 3000 → 2000; fixed component များပါ prorate |
 | PAY-C04 | + | Exit date = ၂၀ ရက်နေ့ | Proration 20/30 (exit ရက်ပါ) |
 | PAY-C05 | + | Period အတွင်း ဝင်လည်းဝင်၊ ထွက်လည်းထွက် | Days employed = exit − join + 1 |
 | PAY-C06 | − | Period တစ်ရက်မှ မအလုပ်လုပ်ခဲ့ | Payslip မထွက် (calculator က null ပြန်) |
-| PAY-C07 | + | OT ၉၀ မိနစ် | 1.5 နာရီ × hourly × 1.5; hourly = **basic အပြည့်** ÷ (အလုပ်ရက် × 8) |
-| PAY-C08 | + | Period အတွင်း **Approved** OT သာတွက် | Pending/Rejected OT နှင့် period ပြင်ပရက်စွဲ OT ကို လျစ်လျူ |
+| PAY-C07 | + | OT ၉၀ မိနစ်၊ Default policy | 1.5 နာရီ × hourly × 1.5; hourly = **basic အပြည့်** ÷ (အလုပ်ရက် × 8) |
+| PAY-C08 | + | Period အတွင်း **Approved** OT သာတွက် | Pending/Rejected OT နှင့် period ပြင်ပရက်စွဲ OT ကို လျစ်လျူ (late approval: PAY-C25) |
 | PAY-C09 | + | Period နယ်စပ်ကျော်သော unpaid leave | Period အတွင်းရက်သာ၊ ပိတ်ရက်/holiday ချန် |
 | PAY-C10 | + | Half-day unpaid leave | 0.5 ရက် |
 | PAY-C11 | + | Paid leave type များ (Annual, Medical စသည်) | Deduction မရှိ |
 | PAY-C12 | G | Unpaid leave ရှိပြီး % of gross deduction ရှိ | Gross ကို unpaid leave က မလျှော့၊ ထို့ကြောင့် % deduction က gross အပြည့်ပေါ်တွက် |
-| PAY-C13 | G | လအလယ်ဝင်သူ၌ unpaid leave သို့မဟုတ် OT | နေ့စား/နာရီနှုန်းက **basic အပြည့်** ကိုသုံး (prorate မလုပ်) |
+| PAY-C13 | G | လအလယ်ဝင်သူ၌ unpaid leave သို့မဟုတ် OT | နေ့စား/နာရီနှုန်းက **basic အပြည့်** ကိုသုံး (prorate မလုပ်၊ ပုံသေငွေ OT က မသုံး) |
 | PAY-C14 | + | လအလယ်မှာ လစာပြင် | **Period ကုန်ရက်** မှာ အသက်ဝင်သော assignment ကို တစ်လလုံးသုံး |
 | PAY-C15 | + | Structure ထဲက inactive component | တွက်ချက်မှုမှ ချန် |
-| PAY-C16 | + | Attendance မှ Late နှင့် Absent ရက်များ | လစာကို မသက်ရောက် |
+| PAY-C16 | + | Attendance မှ Late နှင့် Absent ရက်များ | လစာကို မသက်ရောက် ("Approved, at most the punched time" policy မှသာ punch က OT ကို ကန့်သတ်) |
 | PAY-C17 | + | Payslip က snapshot: နောက်မှ component သို့မဟုတ် department ပြောင်း | ရှိပြီးသား payslip မပြောင်း၊ period ကို ပြန် process မှသာ ပြောင်း |
 | PAY-C18 | + | Payslip ကြည့်/print နှင့် payroll history chart | ကိန်းဂဏန်းများက run စုစုပေါင်းနှင့် ကိုက် |
+| PAY-C19 | + | တစ်နာရီ 1,700: ၂ နာရီ ၃၀ မိနစ် | "Overtime pay"၊ "2.5 h × 1700" = 4,250.00၊ basic နှင့် မသက်ဆိုင် |
+| PAY-C20 | + | Tier: ၂ နာရီအထိ ×1.5 ပြီး ×2၊ basic 900,000 ÷ (26 × 8)၊ Down 15: ၂ နာရီ ၄၀ မိနစ် | ၁၅၀ မိနစ် ပေး; 12,980.77 + 4,326.92 |
+| PAY-C21 | + | အထက် policy: နားရက် ×2 ၄ နာရီ ၁၀ မိနစ်; public holiday ×3 ၃ နာရီ | 34,615.38; 38,942.31 (line ခွဲ) |
+| PAY-C22 | B | တစ်ရက် / အပတ် / လ cap | ရက်အစဉ်အလိုက်ဖြတ်; "Over the … cap."; ငွေမပါသော run warning |
+| PAY-C23 | + | ည ၂၂:၀၀–၀၆:၀၀ +0.25၊ entry ၂၀:၀၀–၀၁:၀၀ | ၁၈၀ မိနစ်အတွက် "Overtime night premium" ထပ်ရ |
+| PAY-C24 | B | Basic က "Only up to this basic salary" အတိအကျ / ကျော် | ပေး / 0၊ payslip details တွင် "Basic salary is above the policy limit."၊ run warning မပြ |
+| PAY-C25 | + | Late approval: "Not paid, with a warning" / "Paid in the next payroll" | Warning သာ / နောက် run တွင် မူလလ၏ basic နှင့်အလုပ်ရက်ဖြင့် ပေး |
+| PAY-C26 | + | `docs/test-data/overtime-golden.json` အားလုံး | API နှင့် UI unit test က case တူတူ run |
 
 ## ၆။ Settings / Users / Roles (ထောက်ကူ)
 
@@ -834,11 +872,11 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | XMOD-02 | X | Salary assignment **မရှိ** သော employee အသစ်ကို process | Warning "no salary assignment ... skipped"; payslip မထွက် |
 | XMOD-03 | X | EMP056 အတွက် နိုဝင်ဘာတွင် အလုပ်ရက် ၂ ရက် Unpaid Leave (UL) approve → နိုဝင်ဘာ ၂၀၂၆ process | "Unpaid leave" deduction = ရက် × basic ÷ အလုပ်ရက် |
 | XMOD-04 | X | **ခွင့်မှ attendance:** attendance ရှိပြီးသားရက်များကို annual leave approve | Record များ On Leave ပြ; ထိုရက်များ punch ကို ငြင်း |
-| XMOD-05 | X | **OT မှ payroll:** ဖန်တီး → approve → process | "Overtime pay" line ပေါ်; punch မှထွက်သော OT တစ်ခုတည်းဆိုလျှင် ဘာမှမထပ်တိုး |
+| XMOD-05 | X | **OT မှ payroll:** ဖန်တီး → approve → process | ထိုရက်၏ overtime policy အတိုင်းပေး (`Default` ဆို "Overtime pay")၊ Overtime details တွင် row ပေါ်; punch မှထွက်သော OT တစ်ခုတည်းဆိုလျှင် ဘာမှမထပ်တိုး |
 | XMOD-06 | X | EMP054 Zarni Tun ကို exit date 20/11/2026 ဖြင့် Resigned; pending leave, user account, လက်အောက်ငယ်သား, shift ကိုစစ် | Payroll ကို prorate; **ခွင့်, user, လက်အောက်ငယ်သား, shift မပြောင်း** (လက်ရှိ ပြုမူပုံအဖြစ် မှတ်ပါ) |
 | XMOD-07 | X | EMP019 Wai Yan Soe ကို Engineering မှ Sales (Account Executive) သို့ပြောင်း | History "Transfer"; manager, shift, salary မပြောင်း; နောက် payslip တွင် department အသစ် |
 | XMOD-08 | X | **Process ပြီးမှ approve:** period ကို process ပြီး ထိုလအတွက် ခွင့်/OT approve | Payslip မပြောင်း (stale)။ Return to Draft → ပြန် process လျှင် update |
-| XMOD-09 | X | XMOD-08 ကို period **Paid** ဖြစ်ပြီးမှ လုပ် | ပြန်တွက်ရန်/ပြင်ရန်နည်းလမ်း မရှိ (Known gap) |
+| XMOD-09 | X | XMOD-08 ကို period **Paid** ဖြစ်ပြီးမှ လုပ် | ခွင့်: ပြန်တွက်ရန်/ပြင်ရန်နည်းလမ်း မရှိ (Known gap)။ OT: overtime policy အတိုင်း နောက် run တွင် warning ပြ သို့မဟုတ် ပေး (PAY-C25) |
 | XMOD-10 | X | **Payroll ပြီးမှ attendance ပြင်:** process လုပ်ပြီးလအတွက် adjustment approve | Payslip အပေါ် သက်ရောက်မှုမရှိ; lock မရှိ |
 | XMOD-11 | X | Promotion: position ကို grade မြင့်သည့်ဆီပြောင်းပြီး basic အဟောင်းကိုထား | Promotion log ကျ; ရှိပြီးသား assignment ကို band အသစ်နှင့် ပြန်မစစ် (Known gap) |
 | XMOD-12 | X | Department Marketing ကို deactivate (EMP011 Sophia Bennett, EMP032 Emily Wong, EMP051 Khaing Zar Chi ကျန်ရှိ) | ရသည်; ရှိပြီးသား employee များ ကျန်; assignment အသစ်မရ |

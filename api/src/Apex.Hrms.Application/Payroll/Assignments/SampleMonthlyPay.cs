@@ -48,7 +48,7 @@ internal sealed class SampleMonthlyPay(
             ExitDate: null,
             WorkingDays.Count(periodStart, periodEnd, week.WeekendDays, holidayDates),
             UnpaidLeaveDays: 0,
-            OvertimeMinutes: 0))!;
+            OvertimeLines: []))!;
         return new MonthlyPay(pay, structureComponents);
     }
 }

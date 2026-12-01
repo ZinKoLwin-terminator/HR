@@ -175,15 +175,19 @@ public sealed class SchemaMappingTests : IDisposable
             typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>), typeof(IdentityUserToken<string>),
             typeof(RoleGrant), typeof(Apex.Hrms.Domain.Excel.ImportIssue),
             typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView),
+            typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicyRate), typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicyComponent), typeof(Apex.Hrms.Domain.Payroll.Overtime.PayslipOvertime),
             typeof(Apex.Hrms.Domain.Performance.ScorecardItem), typeof(Apex.Hrms.Domain.Performance.KpiAttachment),
             typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter), typeof(Apex.Hrms.Domain.Grievances.GrievanceAttachment),
         };
         foreach (var type in context.Model.GetEntityTypes().Where(type => !type.IsOwned()))
         {
-            // A structure component cascades from its structure but not from the component it names (that one blocks deleting the component).
+            // A structure component cascades from its structure but not from the component it names (that one blocks deleting the component);
+            // the components of an overtime policy and the overtime rows of a payslip work the same way.
             Assert.All(type.GetForeignKeys(), key => Assert.Equal(
                 cascading.Contains(type.ClrType)
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.SalaryStructure))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicyComponent) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicy))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.Overtime.PayslipOvertime) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.Payslip))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Performance.ScorecardItem) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Performance.Scorecard))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Grievances.GrievanceCase))
                     && (type.ClrType != typeof(EmployeeShiftAssignment) || key.PrincipalEntityType.ClrType == typeof(Employee))

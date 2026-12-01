@@ -18,6 +18,7 @@ using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
 using Apex.Hrms.Domain.Organization;
 using Apex.Hrms.Domain.Payroll;
+using Apex.Hrms.Domain.Payroll.Overtime;
 using Apex.Hrms.Domain.Performance;
 using Apex.Hrms.Domain.Recruitment;
 using Apex.Hrms.Domain.Security;
@@ -76,6 +77,8 @@ internal sealed class TestHost : IDisposable
         AddCounter<AppAccount>(services);
         AddCounter<SalaryAssignment>(services);
         AddCounter<Payslip>(services);
+        AddCounter<OvertimePolicy>(services);
+        services.AddSingleton<IRecordCounter<OvertimePolicyComponent>>(sp => new PolicyComponentCounter((InMemoryRepository<OvertimePolicy>)sp.GetRequiredService<IRepository<OvertimePolicy>>()));
         AddCounter<KpiTemplate>(services);
         AddCounter<EvaluationPeriod>(services);
         AddCounter<Scorecard>(services);
@@ -113,6 +116,9 @@ internal sealed class TestHost : IDisposable
         services.AddApplication();
         configure?.Invoke(services);
         provider = services.BuildServiceProvider();
+
+        // The database project seeds it, so every host has the policy for everyone (a test of its absence removes it).
+        Repository<OvertimePolicy>().Add(OvertimeFixtures.DefaultPolicy());
     }
 
     public FakeClock Clock { get; } = new(new DateOnly(2026, 11, 9));

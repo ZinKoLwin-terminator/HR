@@ -210,6 +210,13 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
             .HasConstraintName("FK_PayslipLine_Payslip")
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(payslip => payslip.Lines).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+
+        // Saved with the payslip, not loaded with it: the overtime details have their own reads.
+        builder.HasMany(payslip => payslip.Overtime).WithOne()
+            .HasForeignKey(row => row.PayslipId)
+            .HasConstraintName("FK_PayslipOvertime_Payslip")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(payslip => payslip.Overtime).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 

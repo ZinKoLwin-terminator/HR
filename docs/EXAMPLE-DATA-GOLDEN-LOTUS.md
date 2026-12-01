@@ -436,7 +436,7 @@ Period = 2026-10-01 → 2026-10-31 (ရက် 31)။ Working days = Mon–Fri **
 
 ### 10.2 Process → Payslip ၅ စောင်
 
-Input: Kyaw Zin ရဲ့ approved OT = 150 မိနစ်၊ Su Hlaing ရဲ့ approved unpaid leave = 2 ရက်။
+Input: Kyaw Zin ရဲ့ approved OT = 150 မိနစ်၊ Su Hlaing ရဲ့ approved unpaid leave = 2 ရက်။ ဒီဂဏန်းတွေက **Default overtime policy** (Everyone၊ ၁.၅ ဆ) အတိုင်းပါ။ Overtime Policies မှာ တခြား policy ထည့်ရင် OT ပြောင်းပါမယ်။
 
 | Employee | Basic | Housing | Transport | Meal | Perf. | OT | **Gross** | Tax 5% | Social 2% | Unpaid leave | **Deductions** | **Net** |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|

@@ -5,6 +5,7 @@ using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
 using Apex.Hrms.Domain.Organization;
+using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Application.Attendance.Views;
 
@@ -97,7 +98,7 @@ internal sealed class WorkScheduleHandler(
             var cells = days
                 .Select(date =>
                 {
-                    var shift = ShiftOn(employee, timeline, date) is { } id ? shiftById.GetValueOrDefault(id) : null;
+                    var shift = OvertimeDayClassifier.ShiftIdOn(employee.ShiftId, timeline, date) is { } id ? shiftById.GetValueOrDefault(id) : null;
                     return CellFor(employee, shift, date, holidaysByDate, leaves, leaveTypeNames);
                 })
                 .ToList();
@@ -150,10 +151,6 @@ internal sealed class WorkScheduleHandler(
             .ToList();
         return Result.Success(new WorkScheduleDto(weekStart, days, rows, legend, holidayList));
     }
-
-    /// <summary>The shift in force on <paramref name="date"/>: the latest timeline row from that day or earlier, else the current one.</summary>
-    private static int? ShiftOn(Employee employee, List<EmployeeShiftAssignment>? timeline, DateOnly date) =>
-        timeline?.LastOrDefault(row => row.EffectiveFrom <= date) is { } row ? row.ShiftId : employee.ShiftId;
 
     private static ScheduleCellDto CellFor(
         Employee employee,

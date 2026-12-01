@@ -63,6 +63,54 @@ public sealed class SqlConflictsTests
         Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("UQ_OvertimePolicy_Group_EffectiveFrom", "effectiveFrom")]
+    [InlineData("UQ_OvertimePolicyRate_Tier", "rates")]
+    public void The_overtime_policy_keys_are_validation_errors_on_their_field(string constraint, string field)
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", constraint, StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal([field], error.FieldErrors!.Keys);
+        Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_overtime_entry_that_is_already_on_another_payslip_is_a_conflict()
+    {
+        var error = SqlConflicts.Translate(2601, DuplicateIndex.Replace("{0}", "UQ_PayslipOvertime_OvertimeRecordId_EntryRow", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Conflict, error.Type);
+        Assert.Equal("An overtime entry of this run is already on another payslip. Process the run again.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("FK_OvertimePolicy_Company", "overtime policy uses it")]
+    [InlineData("FK_OvertimePolicy_JobGrade", "overtime policy uses it")]
+    [InlineData("FK_OvertimePolicyComponent_SalaryComponent", "overtime policy uses it")]
+    [InlineData("FK_PayslipOvertime_OvertimePolicy", "payslip uses it")]
+    [InlineData("FK_PayslipOvertime_OvertimeRecord", "payslip holds it")]
+    public void The_overtime_references_say_what_is_in_the_way(string constraint, string wording)
+    {
+        var error = SqlConflicts.Translate(547, $"The DELETE statement conflicted with the REFERENCE constraint \"{constraint}\".")!;
+
+        Assert.Equal(ErrorType.Conflict, error.Type);
+        Assert.Contains(wording, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("CK_OvertimePolicy_Divisor", "divisorValue")]
+    [InlineData("CK_OvertimePolicy_Night", "nightRateValue")]
+    [InlineData("CK_OvertimePolicy_HoursPerDay", "hoursPerDay")]
+    [InlineData("CK_OvertimePolicy_WeeklyCapMinutes", "weeklyCapMinutes")]
+    [InlineData("CK_OvertimePolicyRate_Range", "rates")]
+    public void The_overtime_checks_name_their_field(string constraint, string field)
+    {
+        var error = SqlConflicts.Translate(547, $"The INSERT statement conflicted with the CHECK constraint \"{constraint}\".")!;
+
+        Assert.Equal([field], error.FieldErrors!.Keys);
+    }
+
     [Fact]
     public void A_scorecard_whose_reviewer_is_the_employee_is_a_conflict()
     {
@@ -88,6 +136,7 @@ public sealed class SqlConflictsTests
     [InlineData(51002, "Payslips of an approved or paid payroll run are locked.")]
     [InlineData(51003, "Payslip lines of an approved or paid payroll run are locked.")]
     [InlineData(51004, "Warnings of an approved or paid payroll run are locked.")]
+    [InlineData(51005, "Overtime details of an approved or paid payroll run are locked.")]
     public void Payroll_finality_triggers_are_conflicts(int number, string message)
     {
         var error = SqlConflicts.Translate(number, "raw trigger text with PII")!;

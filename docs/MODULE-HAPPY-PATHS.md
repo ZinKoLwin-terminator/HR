@@ -205,7 +205,7 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
 > - Late = ကားထွက်ချိန်ထက် နောက်ကျပြီး ရောက်တာ
 > - Holiday = ကားမပြေးတဲ့ ရက်
 > - Adjustment = ကတ်ပွတ်ဖို့ မေ့သွားလို့ ရုံးမှာ "ဒီနေ့ ၉ နာရီ ရောက်ပါတယ်" လို့ လျှောက်တာ။ တာဝန်ခံ ခွင့်ပြုမှ မှတ်တမ်း ပြောင်းပါတယ်
-> - Overtime = အချိန်ပို ဆင်းတာ။ ခွင့်ပြုချက် ရမှ ငွေရပါတယ်
+> - Overtime = အချိန်ပို ဆင်းတာ။ ခွင့်ပြုချက် ရမှ ငွေရပါတယ်။ ဘယ်လောက်ရမလဲက overtime policy (ခနှုန်းဇယား) အတိုင်းပါ
 
 - [ ] **Attendance > Setup > Shifts > Add** နဲ့ shift ဖန်တီးပါ။ Row မှာ "08:00 – 16:00" ပေါ်ပါမယ် (ATT-01)။
   - Data: Code `TST-DAY`၊ Name `Test Day Shift`၊ `08:00`–`16:00`၊ Break `60`၊ Grace `10`၊ Monday–Friday၊ Active
@@ -220,14 +220,15 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
 - [ ] Su Myat Noe: အဲဒီ request ကို **Approve** လုပ်ပါ။ Record မှာ check-in 09:05၊ source Manual၊ remark "Adjusted (ADJ-NNNN)" ပေါ်ပါမယ် (ATT-25)။
 - [ ] Su Myat Noe: **Overtime > Add** နဲ့ ထည့်ပါ။ 120 minutes, Pending ဖြစ်ပါမယ် (ATT-29)။ ပြီးရင် **Approve** လုပ်ပါ (ATT-33)။
   - Data: Employee EMP006၊ Date = ဒီလထဲက ပြီးခဲ့တဲ့ရက် (ဥပမာ `2026-11-19`)၊ `18:00`–`20:00`
-  - ဒီ overtime ကို section 6 ရဲ့ November payroll မှာ "Overtime pay" အဖြစ် ပြန်တွေ့ရပါမယ်။
+  - ဒီ overtime ကို section 6 ရဲ့ November payroll မှာ "Overtime pay" (Default policy) အဖြစ် ပြန်တွေ့ရပါမယ်။
+  - အချိန်က EMP006 ရဲ့ shift နဲ့ မထပ်ရပါ (ATT-74)။
 - [ ] **Overview**: Scheduled = Present + Late + Half Day + Absent + On Leave ဖြစ်လား စစ်ပါ (ATT-35)။
 
 **နားလည်ရမယ့်အချက်:**
 
 - Real system မှာ check in ကို **ကိုယ့်အတွက်ပဲ** လုပ်လို့ရပါတယ်။
 - ကိုယ့် adjustment နဲ့ overtime ကို ကိုယ် approve လုပ်လို့ မရပါ (ATT-47)။
-- Approve လုပ်ထားတဲ့ overtime ပဲ လစာထဲ ဝင်ပါတယ် (X-09)။
+- Approve လုပ်ထားတဲ့ overtime ပဲ လစာထဲ ဝင်ပါတယ် (X-09)။ နှုန်း၊ ကြာချိန် ကန့်သတ်ချက်၊ cap စတာတွေကို overtime policy က ဆုံးဖြတ်ပါတယ်။
 
 ## 5. Leave (ခွင့်) · ~၃၀ မိနစ်
 
@@ -290,19 +291,23 @@ Daniel ကိုယ်တိုင် ခွင့်တင်ကြည့်ခ
 - [ ] **Employee salaries > Add** နဲ့ grade band အတွင်းက salary ပေးပါ (PAY-08)။
   - Data: Employee EMP056 Sai Htoo Aung (G2, band 600,000–1,000,000)၊ Structure `STAFF`၊ Basic `800000`၊ Effective `2026-12-01`
   - Effective date က December ဖြစ်လို့ November လစာကို မထိခိုက်ပါ။
+- [ ] May Thu Kyaw: **Overtime Policies** မှာ `Default` (Everyone, ×1.5) ကို ဖွင့်ကြည့်ပါ (PAY-44)။ ပြီးရင် **Add policy** နဲ့ အောက်ပါအတိုင်း ဖြည့်ပြီး "What it pays" မှာ **4,250** (2 h 30 min) ပေါ်လား ကြည့်ပါ။ **Create policy** နှိပ်ပါ (PAY-45)။
+  - Data: Company `APEX Logistics`၊ Paid as `Amount per hour`၊ Rate `1700`၊ First day `2027-01-01`
+  - First day က 2027 ဖြစ်လို့ status **Upcoming** ဖြစ်ပြီး November လစာကို မထိပါ။ မလိုတော့ရင် row ကို ဖွင့်ပြီး **Delete** လုပ်ပါ။
 - [ ] **Payroll Processing** မှာ ယခုလ **November 2026** (Draft, seed မှာ ပါပြီးသား) ကို ဖွင့်ပါ (PAY-13)။
 - [ ] May Thu Kyaw: **Process** နှိပ်ပါ။ **Pending Approval** ဖြစ်ပြီး employee count နဲ့ payslip တွေ ထွက်ပါမယ် (PAY-16)။
 - [ ] May Thu Kyaw: **Return to draft** ကို စမ်းပါ။ Payslip တွေ ပျက်ပြီး totals 0 ဖြစ်ပါမယ် (PAY-21)။ ပြီးရင် **Process** ပြန်လုပ်ပါ။
   - Data: Reason `Fictional: recheck overtime` (optional)
   - Return to draft လုပ်ဖို့ `payroll:Approve` permission လိုပါတယ်။ Payroll Officer role မှာ ပါပါတယ်။
 - [ ] Su Myat Noe: **Approve** လုပ်ပါ။ ပြီးရင် **Mark as paid** လုပ်ပါ။ Approved ကနေ Paid ဖြစ်ပါမယ် (PAY-19)။
-- [ ] **Payslips** မှာ EMP006 Hnin Ei Phyu ရဲ့ November payslip ကို ဖွင့်ပါ။ Basic, earnings, deductions, gross, net ပါပြီး section 4 က approve လုပ်ထားတဲ့ **"Overtime pay" 2 hours** ပါရပါမယ် (PAY-25, X-09)။
+- [ ] **Payslips** မှာ EMP006 Hnin Ei Phyu ရဲ့ November payslip ကို ဖွင့်ပါ။ Basic, earnings, deductions, gross, net ပါပြီး section 4 က approve လုပ်ထားတဲ့ **"Overtime pay" 2 hours** ပါရပါမယ် (PAY-25, X-09)။ အောက်က **Overtime details** မှာ policy `Default`၊ approved/paid အချိန်နဲ့ နှုန်း ပေါ်ပါမယ်။
 - [ ] Daniel (`Reset@HRMS2026`): **My Payslips** မှာ ကိုယ့် payslip တွေကိုပဲ မြင်ရပါမယ်။ Approved နဲ့ Paid လတွေပဲ ပေါ်ပါမယ် (PAY-34)။
 
 **နားလည်ရမယ့်အချက်:**
 
 - **တွက်သူနဲ့ ခွင့်ပြုသူ တစ်ယောက်တည်း မဖြစ်ရပါ** (separation of duties)။ ငွေကိစ္စမှာ လူ ၂ ယောက် စစ်ရတာပါ။
-- Unpaid leave ကို ဖြတ်ပြီး approve လုပ်ထားတဲ့ overtime ကို ပေါင်းပါတယ်။
+- Unpaid leave ကို ဖြတ်ပြီး approve လုပ်ထားတဲ့ overtime ကို overtime policy အတိုင်း ပေါင်းပါတယ်။
+- Payslip သုံးပြီးသား overtime policy ကို ပြင်/ဖျက် မရပါ။ Revise ဒါမှမဟုတ် End လုပ်ရပါတယ်။ Policy အားလုံးက နမူနာစည်းမျဉ်းပါ။
 
 ## 7. Recruitment (လူခေါ်ခြင်း) · ~၃၀ မိနစ်
 
