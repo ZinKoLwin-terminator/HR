@@ -105,6 +105,9 @@ test) and the HTML report in `ui/playwright-report/api/`.
   `ui/e2e/`: the mock suite runs in CI, the real-system suite does not, so it falls behind silently.
   The updated mock specs are the best reference for the new markup.
 - Slow-motion runs need more time than the 90 s test timeout; long flows call `test.slow()`.
+- Overtime: the API and the mock run the same golden cases, `docs/test-data/overtime-golden.json`. Change the rules in
+  `docs/modules/overtime-policy.md`, the golden file and both engines together.
+- Do not rely on today's date (a period for this month, "3 days ago"): early in a month or near a weekend it breaks.
 - Google Fonts are aborted here too, so screenshots show icon names as text.
 
 ## Known gaps

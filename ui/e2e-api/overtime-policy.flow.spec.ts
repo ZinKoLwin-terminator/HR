@@ -148,7 +148,7 @@ async function cleanUp(browser: Browser, baseURL: string) {
 /** Whether this run created the period: the safety net touches no other. */
 let createdPeriod = false;
 
-// PAY-44 to PAY-56
+// PAY-45, PAY-54 (a, b), PAY-58
 test(
   'OTP-RS-01: a company pays overtime at 1,700 per hour, from the policy to the payslip',
   flow(

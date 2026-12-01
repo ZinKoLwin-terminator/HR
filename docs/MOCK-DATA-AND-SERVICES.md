@@ -120,10 +120,9 @@ Rules: [modules/overtime-policy.md](modules/overtime-policy.md). Sample rules on
   the mock knows which policy is in use (`lastOvertimeDateOf`) and which entries another run already handled.
 - **Other mocks:** attendance punches and adjustments use the policy's punch threshold; company, job grade and salary
   component deletes are refused while a policy uses them.
-- **Differences from the API:** several messages differ; the policy for everyone can never be moved to another group (the API
-  refuses it only when a date would be left without a policy); returning a run to draft has one message (the API has another
-  when the later run is Paid); a payslip saved in the browser before overtime policies existed has no details, so entries of
-  its period are never late; there is no lock against simultaneous changes; no permission is checked.
+- **Differences from the API:** a payslip saved in the browser before overtime policies existed has no details, so entries of
+  its period are never late; there is no lock against simultaneous changes; no permission is checked; whoever set a policy can
+  approve a run that used it (the API refuses).
 
 ### KPI and performance (demo only)
 

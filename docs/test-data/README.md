@@ -61,7 +61,7 @@ Generate the scripts on the day you run them (dates are relative to today), then
    ```sql
    -- Every trigger enabled: is_disabled = 0 on every row.
    SELECT OBJECT_SCHEMA_NAME(parent_id) AS s, name, is_disabled FROM sys.triggers WHERE parent_class = 1;
-   -- 12 system-versioned tables, each with its history table.
+   -- 14 system-versioned tables, each with its history table.
    SELECT SCHEMA_NAME(schema_id) AS s, name, OBJECT_NAME(history_table_id) AS h FROM sys.tables WHERE temporal_type = 2;
    -- No disabled or untrusted foreign key: no rows.
    SELECT name FROM sys.foreign_keys WHERE is_disabled = 1 OR is_not_trusted = 1;

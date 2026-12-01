@@ -104,7 +104,7 @@
 2. **Employee Salaries** တွင် Basic ကို Job Grade အကွာအဝေးပြင်ပ ထည့်ကြည့်ပြီး Validation ပြ။
 3. **Overtime Policies** → Add policy → Company ရွေး၊ **Amount per hour** 1700 ထည့် → "What it pays" တွင် ၄,၂၅၀ ပြ။
 4. **Payroll Processing** → Period ဖန်တီး → **Process** → Review တွင် ဝန်ထမ်းတစ်ဦး၏ တွက်ချက်ပုံကြည့်။
-5. **Approve** → **Mark as Paid**။
+5. **Approve** → **Mark as Paid**။ Process လုပ်သူ နဲ့ run မှာ သုံးတဲ့ overtime policy ကို ဖန်တီးသူ / နောက်ဆုံးပြင်သူ approve လုပ်လို့ မရပါ (API)။
 6. **Payslips** တွင် စလစ်တစ်ခုဖွင့်ပြီး Overtime details ကြည့်၊ ပရင့်ပြ။
 7. **History** တွင် Chart ပြ။
 
