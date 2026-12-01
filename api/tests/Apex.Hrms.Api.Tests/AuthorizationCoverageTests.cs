@@ -470,10 +470,12 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employee-lookup", PoliciesOf(IsEmployeeRoute)["GET /api/employees/lookup"]);
 
         var mine = PoliciesOf(IsSelfServiceRoute);
-        Assert.Equal(2, mine.Count);
+        Assert.Equal(4, mine.Count);
         Assert.All(mine.Values, policy => Assert.Equal("signed-in", policy));
         Assert.Contains("GET /api/me/payslips/", mine.Keys);
         Assert.Contains("GET /api/me/payslips/{id:int}", mine.Keys);
+        Assert.Contains("GET /api/me/fines/", mine.Keys);
+        Assert.Contains("GET /api/me/fines/totals", mine.Keys);
     }
 
     /// <summary>
@@ -493,6 +495,8 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
 
         Assert.Equal(
             [
+                "GET /api/me/fines/",
+                "GET /api/me/fines/totals",
                 "GET /api/me/payslips/",
                 "GET /api/me/payslips/{id:int}",
                 "GET /api/notifications/query",

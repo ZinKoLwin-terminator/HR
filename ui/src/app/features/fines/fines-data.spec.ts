@@ -11,6 +11,7 @@ import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
+  MyFineDataService,
 } from '../../core/services/data/fine-data.services';
 import { PayrollRunDataService } from '../../core/services/data/payroll-data.services';
 import { round2 } from '../../core/utilities/payroll-calc';
@@ -390,6 +391,46 @@ describe('fines in the demo', () => {
     expect((await failure(firstValueFrom(runs.approve(run.id)))).message).toContain('undecided');
     attendance.patchRecord(record.id, { lateMinutes: 0, status: 'Present' });
     expect((await failure(firstValueFrom(runs.approve(run.id)))).message).toContain('changed');
+  });
+
+  it('shows employees only their own fines, and a period only once it is approved', async () => {
+    const mine = TestBed.inject(MyFineDataService);
+    const own = async () =>
+      (await firstValueFrom(mine.query({ pageIndex: 0, pageSize: 12 }))).items;
+    const fine = await add(3000);
+    await add(1000, false);
+    const rejected = await add(500, false);
+    await firstValueFrom(fines.reject(rejected.id, 'Mistake'));
+    const user = TestBed.inject(CurrentUserService);
+    const asEmployee = () => {
+      const current = user.current();
+      return vi.spyOn(user, 'current').mockReturnValue({ ...current, employeeId });
+    };
+
+    expect(await own()).toEqual([]);
+    let spy = asEmployee();
+    expect((await own()).map((f) => f.state).sort()).toEqual(['Approved', 'Pending']);
+    expect(await firstValueFrom(mine.totals())).toEqual({
+      pending: 1000,
+      toDeduct: 3000,
+      deducted: 0,
+    });
+    spy.mockRestore();
+
+    await process();
+    spy = asEmployee();
+    expect((await own()).find((f) => f.id === fine.id)).toMatchObject({
+      state: 'Approved',
+      deducted: 0,
+    });
+    spy.mockRestore();
+    await firstValueFrom(runs.approve(run.id));
+    asEmployee();
+    expect((await own()).find((f) => f.id === fine.id)).toMatchObject({
+      state: 'In payroll',
+      deducted: 3000,
+      remaining: 0,
+    });
   });
 
   it('sums by state and by employee', async () => {

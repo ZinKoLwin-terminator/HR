@@ -1,5 +1,6 @@
 using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Payroll.Payslips;
 
 namespace Apex.Hrms.Api.Endpoints;
@@ -24,6 +25,19 @@ internal static class SelfServiceEndpoints
             "/{id:int}",
             async (int id, IMyPayslipsHandler handler, CancellationToken cancellationToken) =>
                 (await handler.GetAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(AuthorizationSetup.SignedInPolicy);
+
+        // The caller's own fines. Only HR (fines permissions) sees anybody else's, through /api/fines.
+        var fines = app.MapGroup("/api/me/fines").WithTags("Self service");
+        fines.MapGet(
+            "/",
+            async (int? pageIndex, int? pageSize, IMyFinesHandler handler, CancellationToken cancellationToken) =>
+                (await handler.QueryAsync(pageIndex ?? 0, pageSize ?? 12, cancellationToken)).ToOk())
+            .RequireAuthorization(AuthorizationSetup.SignedInPolicy);
+        fines.MapGet(
+            "/totals",
+            async (IMyFinesHandler handler, CancellationToken cancellationToken) =>
+                (await handler.TotalsAsync(cancellationToken)).ToOk())
             .RequireAuthorization(AuthorizationSetup.SignedInPolicy);
 
         return app;

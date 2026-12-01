@@ -18,11 +18,14 @@ import {
   FineStaffRow,
   FineStateTotal,
   FineType,
+  MyFine,
+  MyFineTotals,
 } from '../../core/models/fine.models';
 import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
+  MyFineDataService,
 } from '../../core/services/data/fine-data.services';
 import { API_BASE_URL } from '../api-base-url';
 import { HttpCrudService } from '../http-crud.service';
@@ -182,6 +185,25 @@ export class FineHttpService extends VersionedHttp implements FineDataService {
       if (value !== null && value !== undefined && value !== '') params = params.set(key, value);
     }
     return params;
+  }
+}
+
+/** "My fines": the server decides which employee is meant, so no employee id is ever sent. */
+@Injectable({ providedIn: 'root' })
+export class MyFineHttpService implements MyFineDataService {
+  private readonly http = inject(HttpClient);
+  private readonly url = `${inject(API_BASE_URL)}/me/fines`;
+
+  query(request: { pageIndex: number; pageSize: number }): Observable<PagedResult<MyFine>> {
+    return this.http
+      .get<PagedResult<MyFine>>(this.url, { params: { ...request } })
+      .pipe(catchError((e) => throwError(() => mapHttpError(e))));
+  }
+
+  totals(): Observable<MyFineTotals> {
+    return this.http
+      .get<MyFineTotals>(`${this.url}/totals`)
+      .pipe(catchError((e) => throwError(() => mapHttpError(e))));
   }
 }
 

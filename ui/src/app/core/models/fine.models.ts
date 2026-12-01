@@ -107,6 +107,30 @@ export interface Fine extends Entity {
   decisionReason: string | null;
 }
 
+/**
+ * A fine as its employee sees it. A payroll period counts only once it is approved: until then the
+ * fine is shown as Approved. Rejected fines are never listed.
+ */
+export interface MyFine extends Entity {
+  typeName: string;
+  date: string;
+  amount: number;
+  reason: string;
+  lateMinutes: number | null;
+  ruleText: string;
+  state: FineState;
+  deducted: number;
+  remaining: number;
+  /** The reason of a waiver. */
+  decisionReason: string | null;
+}
+
+export interface MyFineTotals {
+  pending: number;
+  toDeduct: number;
+  deducted: number;
+}
+
 /** The fields of a fine HR enters. */
 export interface FineInput {
   employeeId: number;

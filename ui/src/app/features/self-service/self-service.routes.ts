@@ -25,4 +25,10 @@ export const SELF_SERVICE_ROUTES: Routes = [
       },
     ],
   },
+  {
+    path: 'fines',
+    title: 'My Fines',
+    data: { breadcrumb: 'My Fines' },
+    loadComponent: () => import('./my-fines/my-fines.component').then((m) => m.MyFinesComponent),
+  },
 ];

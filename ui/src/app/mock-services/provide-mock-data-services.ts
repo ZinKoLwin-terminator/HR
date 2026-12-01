@@ -59,6 +59,7 @@ import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
+  MyFineDataService,
 } from '../core/services/data/fine-data.services';
 import {
   LeaveApplicationDataService,
@@ -177,6 +178,7 @@ import {
   FineMockService,
   FinePolicyMockService,
   FineTypeMockService,
+  MyFineMockService,
 } from './payroll/fine-mock.services';
 import {
   MyPayslipMockService,
@@ -298,6 +300,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(FineTypeDataService, FineTypeMockService),
     bind(FinePolicyDataService, FinePolicyMockService),
     bind(FineDataService, FineMockService),
+    bind(MyFineDataService, MyFineMockService),
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),

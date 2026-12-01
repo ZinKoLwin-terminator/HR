@@ -11,8 +11,19 @@ import {
   FineStaffRow,
   FineStateTotal,
   FineType,
+  MyFine,
+  MyFineTotals,
 } from '../../models/fine.models';
 import { CrudDataService } from './crud-data.service';
+
+/**
+ * Employee self-service: the signed-in user's own fines, newest first (read only). No fines
+ * permission is needed; a user without a linked employee gets an empty page.
+ */
+export abstract class MyFineDataService {
+  abstract query(request: { pageIndex: number; pageSize: number }): Observable<PagedResult<MyFine>>;
+  abstract totals(): Observable<MyFineTotals>;
+}
 
 /** People add manual types; the attendance type is built in and cannot be deleted. */
 export abstract class FineTypeDataService extends CrudDataService<FineType> {}

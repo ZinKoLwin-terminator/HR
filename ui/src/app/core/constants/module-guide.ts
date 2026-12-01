@@ -648,6 +648,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'My Fines',
+        route: '/my/fines',
+        text: {
+          en: 'Every signed-in user sees their own fines, what is waiting, and what was deducted.',
+          my: 'ဝင်ရောက်ထားသူတိုင်း မိမိ၏ Fine များ၊ စောင့်ဆိုင်းနေသည်နှင့် နုတ်ပြီးသည်ကို ကြည့်နိုင်သည်။',
+        },
+      },
+      {
         label: 'My Payslips',
         route: '/my/payslips',
         text: {

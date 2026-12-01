@@ -703,6 +703,16 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Payslip သည် Snapshot — နောက်ပိုင်း လစာ Setup ပြောင်းလည်း မပြောင်းပါ။',
     ),
   ],
+  '/my/fines': [
+    b(
+      'Only your own fines, read only: date, type, why, amount, state and what payroll deducted. Rejected fines are not listed.',
+      'မိမိ၏ Fine များသာ (ကြည့်ရန်သာ) — ရက်စွဲ၊ အမျိုးအစား၊ အကြောင်းရင်း၊ ပမာဏ၊ အခြေအနေနှင့် နုတ်ပြီးငွေ။ Rejected ကို မပြပါ။',
+    ),
+    b(
+      'What a payroll period takes appears once the period is approved. If a late day is wrong, ask for an attendance adjustment.',
+      'Payroll period က နုတ်သည်ကို Approved ဖြစ်မှ ပြသည်။ Late ရက် မှားနေလျှင် Attendance adjustment တောင်းပါ။',
+    ),
+  ],
   '/my/payslips': [
     b(
       'Your own payslips, newest period first (12 per page). Only periods that are approved or paid appear; nothing from a draft or pending period.',

@@ -6,6 +6,7 @@ import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
+  MyFineDataService,
 } from '../../core/services/data/fine-data.services';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import { provideApiDataServices } from '../provide-api-data-services';
@@ -91,6 +92,18 @@ describe('fine HTTP services', () => {
     expect(put.request.body).toEqual({ ...input, rowVersion: 'F2' });
     put.flush({ id: 5 });
     await saved;
+  });
+
+  it('reads my fines without sending an employee', async () => {
+    const mine = TestBed.inject(MyFineDataService);
+    const page = firstValueFrom(mine.query({ pageIndex: 1, pageSize: 12 }));
+    const req = http.expectOne((r) => r.url === '/api/me/fines');
+    expect(req.request.params.toString()).toBe('pageIndex=1&pageSize=12');
+    req.flush({ items: [], total: 0, pageIndex: 0, pageSize: 12 });
+    expect((await page).total).toBe(0);
+    const totals = firstValueFrom(mine.totals());
+    http.expectOne('/api/me/fines/totals').flush({ pending: 0, toDeduct: 0, deducted: 0 });
+    expect(await totals).toEqual({ pending: 0, toDeduct: 0, deducted: 0 });
   });
 
   it('approves by ids, generates by month and keeps field errors', async () => {

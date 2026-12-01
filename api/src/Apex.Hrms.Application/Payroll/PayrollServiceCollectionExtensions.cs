@@ -99,6 +99,7 @@ internal static class PayrollServiceCollectionExtensions
         services.AddScoped<FineIssueFinder>();
         services.AddScoped<IFinePolicyHandler, FinePolicyHandler>();
         services.AddScoped<IFineReadHandler, FineReadHandler>();
+        services.AddScoped<IMyFinesHandler, MyFinesHandler>();
         services.AddScoped<IFineHandler, FineHandler>();
         services.AddScoped<IFineGenerator, FineGenerator>();
         return services;

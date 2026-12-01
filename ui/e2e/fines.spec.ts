@@ -94,6 +94,14 @@ test.describe('fines', () => {
     await page.getByRole('button', { name: 'By staff' }).click();
     await expect(page.getByRole('region', { name: 'Fines by staff' })).toContainText('EMP006');
 
+    // The employee's own view (the demo signs in as one who was late).
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'My Fines' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'My fines' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'My fines' })).toContainText('Pending');
+
     // Payroll deducts the approved fines.
     await openMenuLink(page, 'Payroll', 'Payroll Processing');
     await page.locator('a.period').first().click();

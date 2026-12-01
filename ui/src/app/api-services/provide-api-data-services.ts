@@ -63,6 +63,7 @@ import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
+  MyFineDataService,
 } from '../core/services/data/fine-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
@@ -154,6 +155,7 @@ import {
   FineHttpService,
   FinePolicyHttpService,
   FineTypeHttpService,
+  MyFineHttpService,
 } from './payroll/fine-http.services';
 import { PayrollRunHttpService } from './payroll/payroll-run-http.service';
 import {
@@ -319,6 +321,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(FineTypeDataService, FineTypeHttpService),
     bind(FinePolicyDataService, FinePolicyHttpService),
     bind(FineDataService, FineHttpService),
+    bind(MyFineDataService, MyFineHttpService),
     bind(PayslipDataService, PayslipHttpService),
     // Employee self-service: the caller's own released payslips.
     bind(MyPayslipDataService, MyPayslipHttpService),

@@ -357,6 +357,54 @@ public sealed class FineHandlerTests : IDisposable
         ResultAssert.Failed(await handler.UpdateAsync(shared.Id, Rule(), default), ErrorType.Validation); // no row version
     }
 
+    // ---- My fines ----
+
+    private async Task<IReadOnlyList<MyFineDto>> MineAsync() =>
+        ResultAssert.Succeeded(await host.Get<IMyFinesHandler>().QueryAsync(0, 50, default)).Items;
+
+    [Fact]
+    public async Task Employees_see_only_their_own_fines_and_no_rejected_ones()
+    {
+        var seed = await SeedAsync();
+        var other = await host.CreatePayrollEmployeeAsync(seed.Org, "ben.test@example.test");
+        await AddFine(other.Id, 70m);
+        await AddFine(seed.Employee.Id, 20m);
+        await AddFine(seed.Employee.Id, 30m, Monday.AddDays(-1), approve: false);
+        var rejected = await AddFine(seed.Employee.Id, 40m, approve: false);
+        ResultAssert.Succeeded(await Fines.RejectAsync(rejected.Id, Requests.Version(rejected.RowVersion), "Mistake", default));
+
+        Assert.Empty(await MineAsync()); // the account has no linked employee
+        host.User.EmployeeId = seed.Employee.Id;
+
+        Assert.Equal([("Approved", 20m), ("Pending", 30m)], (await MineAsync()).Select(fine => (fine.State, fine.Amount)));
+        Assert.Equal(new MyFineTotalsDto(30m, 20m, 0m), ResultAssert.Succeeded(await host.Get<IMyFinesHandler>().TotalsAsync(default)));
+    }
+
+    [Fact]
+    public async Task What_an_unapproved_period_takes_is_not_shown_to_the_employee_yet()
+    {
+        var seed = await SeedAsync(carryOver: true);
+        await AddRule(Rule(cap: 10m)); // 100 of the basic of 1000
+        await AddFine(seed.Employee.Id, 250m);
+        var run = await host.ProcessedAsync(await host.CreateRunAsync());
+        var administrator = host.User.EmployeeId;
+
+        async Task<(string State, decimal Deducted, decimal Remaining)> Mine()
+        {
+            host.User.EmployeeId = seed.Employee.Id;
+            var fine = Assert.Single(await MineAsync());
+            host.User.EmployeeId = administrator;
+            return (fine.State, fine.Deducted, fine.Remaining);
+        }
+
+        Assert.Equal(("Approved", 0m, 250m), await Mine());
+        host.User.UserId = 77;
+        var approved = ResultAssert.Succeeded(await host.Approve(run));
+        Assert.Equal(("In payroll", 100m, 150m), await Mine());
+        ResultAssert.Succeeded(await host.MarkPaid(approved));
+        Assert.Equal(("Approved", 100m, 150m), await Mine()); // the rest is carried over
+    }
+
     // ---- The attendance rules behind the fines ----
 
     [Fact]

@@ -147,6 +147,13 @@ public sealed class FineTests : PayrollTestBase
         Assert.Equal("Deducted", Assert.Single(totals, total => total.Count > 0).State);
         var staff = Succeeded(await With<IFineReadHandler, Result<IReadOnlyList<FineStaffRowDto>>>(reader => reader.StaffAsync(filter, null, default)));
         Assert.Equal((20m, 0m), (Assert.Single(staff).Charged, staff[0].Remaining));
+
+        // The employee's own view of the same fine.
+        CurrentEmployeeId = world.Employee.Id;
+        var mine = Succeeded(await With<IMyFinesHandler, Result<PagedResult<MyFineDto>>>(handler => handler.QueryAsync(0, 10, default)));
+        Assert.Equal(("Deducted", 20m, 0m), (Assert.Single(mine.Items).State, mine.Items[0].Deducted, mine.Items[0].Remaining));
+        Assert.Equal(new MyFineTotalsDto(0m, 0m, 20m), Succeeded(await With<IMyFinesHandler, Result<MyFineTotalsDto>>(handler => handler.TotalsAsync(default))));
+        CurrentEmployeeId = null;
         Assert.True((await With<IDeleteHandler<FineTypeDto>, Result>(handler => handler.HandleAsync(type.Id, Requests.Version(type.RowVersion), default))).IsFailure);
     }
 }

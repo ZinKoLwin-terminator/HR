@@ -99,6 +99,8 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
 - **Payroll** deducts approved fines that are due up to the end of the period, one line per type
   (`FINE-<code>`), never above the limit or half of gross in total. Returning the period to draft gives them
   back. A period is not approved while a charged attendance fine is disputed or no longer matches attendance.
+- **My fines** (`/my/fines`): every signed-in user sees their own fines, read only; rejected ones are not
+  listed, and what a payroll period takes appears once the period is approved.
 - **Attendance behind it**: an overnight check-in after midnight belongs to the night it started; an
   adjustment to Present, a day off and approved leave leave no late minutes; after morning leave, late counts
   from the second half of the shift.

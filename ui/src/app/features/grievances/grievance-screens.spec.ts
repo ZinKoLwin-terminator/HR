@@ -91,12 +91,13 @@ describe('grievance routes and navigation', () => {
         i.label,
         ...(i.children ?? []).map((c) => c.label),
       ]);
-    // My Payslips needs no key and is always listed.
+    // My Payslips and My Fines need no key and are always listed.
     expect(labels(['grievance:View'])).toEqual([
       'Grievances',
       'Overview',
       'My Grievances',
       'My Payslips',
+      'My Fines',
     ]);
     expect(labels(['dashboard:View'])).not.toContain('Grievances');
   });

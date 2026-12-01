@@ -438,4 +438,5 @@ export const NAVIGATION: NavItem[] = [
     route: '/my/payslips',
     section: 'MAIN',
   },
+  { label: 'My Fines', icon: 'gavel', route: '/my/fines', section: 'MAIN' },
 ];

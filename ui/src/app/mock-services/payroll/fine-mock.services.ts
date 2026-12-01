@@ -18,6 +18,8 @@ import {
   FineState,
   FineStateTotal,
   FineType,
+  MyFine,
+  MyFineTotals,
 } from '../../core/models/fine.models';
 import { hasDates } from '../../core/models/leave.models';
 import { PayLine, PayrollRun } from '../../core/models/payroll.models';
@@ -26,6 +28,7 @@ import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
+  MyFineDataService,
 } from '../../core/services/data/fine-data.services';
 import { lateMinutesFor } from '../../core/utilities/attendance-calc';
 import {
@@ -664,6 +667,43 @@ export class FineMockService implements FineDataService {
     return this.store().filter((f) => f.fineTypeId === typeId).length;
   }
 
+  // ---- My fines (for the self-service mock only) --------------------------------------------
+
+  /** The employee's own fines, newest first: a period counts only once it is approved or paid. */
+  ownFines(employeeId: number): MyFine[] {
+    const runs = this.injector.get(PayrollRunMockService);
+    return this.store()
+      .filter((f) => f.employeeId === employeeId && f.status !== 'Rejected')
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+      .map((f) => {
+        const statusOf = (c: { runId: number }) => runs.findById(c.runId)?.status;
+        const released = f.charges.filter((c) => ['Approved', 'Paid'].includes(statusOf(c) ?? ''));
+        const deducted = round2(sum(released, (c) => c.amount));
+        const left = round2(f.amount - deducted - sum(released, (c) => c.dropped));
+        const state: FineState =
+          f.status !== 'Approved'
+            ? f.status
+            : released.some((c) => statusOf(c) === 'Approved')
+              ? 'In payroll'
+              : left <= 0
+                ? 'Deducted'
+                : 'Approved';
+        return {
+          id: f.id,
+          typeName: this.types.findById(f.fineTypeId)?.name ?? '—',
+          date: f.date,
+          amount: f.amount,
+          reason: f.reason,
+          lateMinutes: f.lateMinutes,
+          ruleText: f.ruleText,
+          state,
+          deducted,
+          remaining: f.status === 'Waived' ? 0 : left,
+          decisionReason: f.decisionReason,
+        };
+      });
+  }
+
   // ---- Helpers ---------------------------------------------------------------------------
 
   private due(end: string): StoredFine[] {
@@ -829,6 +869,39 @@ export class FineMockService implements FineDataService {
 
   private respond<T>(work: () => T): Observable<T> {
     return mockResponse(work, this.latency);
+  }
+}
+
+/** "My fines" (demo). Same rules as `GET /api/me/fines`. */
+@Injectable({ providedIn: 'root' })
+export class MyFineMockService implements MyFineDataService {
+  private readonly fines = inject(FineMockService);
+  private readonly user = inject(CurrentUserService);
+  private readonly latency = inject(APP_CONFIG).mockLatencyMs;
+
+  query(request: { pageIndex: number; pageSize: number }): Observable<PagedResult<MyFine>> {
+    return mockResponse(
+      () => paginate(this.mine(), request.pageIndex, request.pageSize),
+      this.latency,
+    );
+  }
+
+  totals(): Observable<MyFineTotals> {
+    return mockResponse(() => {
+      const mine = this.mine();
+      const pending = mine.filter((f) => f.state === 'Pending');
+      const due = mine.filter((f) => f.state !== 'Pending' && f.state !== 'Waived');
+      return {
+        pending: round2(sum(pending, (f) => f.amount)),
+        toDeduct: round2(sum(due, (f) => f.remaining)),
+        deducted: round2(sum(mine, (f) => f.deducted)),
+      };
+    }, this.latency);
+  }
+
+  private mine(): MyFine[] {
+    const employeeId = this.user.current().employeeId;
+    return employeeId === null ? [] : this.fines.ownFines(employeeId);
   }
 }
 
