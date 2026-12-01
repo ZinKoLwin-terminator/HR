@@ -143,7 +143,7 @@ test(
       await dialog(page).getByLabel('Code').fill(categoryCode);
       await dialog(page).getByLabel('Category name').fill(`${categoryName} two`);
       await dialog(page).getByRole('button', { name: 'Create category' }).click();
-      await expect(dialog(page).getByText(/code must be unique/)).toBeVisible();
+      await expect(dialog(page).getByText(`${categoryCode} is already used`)).toBeVisible();
       await cancelForm(page);
     });
 

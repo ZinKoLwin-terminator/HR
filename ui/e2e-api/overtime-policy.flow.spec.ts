@@ -27,6 +27,7 @@ import { SESSION_FILE } from './session';
  */
 
 const EMPLOYEE_CODE = 'EMP007';
+const EMPLOYEE_ID = 7;
 const COMPANY = 'APEX Technologies';
 const PERIOD = { year: 2025, month: 'March', name: 'March 2025' };
 const POLICY = `${RUN_ID} 1,700 per hour`;
@@ -227,29 +228,33 @@ test(
       const date = dialog(page).getByRole('textbox', { name: 'Date', exact: true });
       const add = dialog(page).getByRole('button', { name: 'Add overtime entry' });
       await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
-      await date.fill(weekdaysOfPeriod()[0]);
-      await dialog(page).getByLabel('Overtime start').fill('10:00');
-      await dialog(page).getByLabel('Overtime end').fill('12:00');
-      await add.click();
-      await expect(
-        dialog(page)
-          .getByText(/Overtime cannot overlap the shift/)
-          .first(),
-      ).toBeVisible({ timeout: 15_000 });
-
-      await dialog(page).getByLabel('Overtime start').fill('20:00');
-      await dialog(page).getByLabel('Overtime end').fill('22:30');
-      const created = page.getByText(/Overtime entry for .* added \(.*\)\./);
+      const overlap = dialog(page)
+        .getByText(/Overtime cannot overlap the shift/)
+        .first();
       const taken = dialog(page)
         .getByText(/already recorded/)
         .first();
-      for (const day of weekdaysOfPeriod()) {
-        await date.fill(day);
-        await add.click();
-        await expect(created.or(taken)).toBeVisible({ timeout: 15_000 });
-        if (await created.isVisible()) return;
-      }
-      throw new Error(`No free day for overtime found in ${PERIOD.name}.`);
+      // A day without an entry yet: the approved entries of earlier runs stay.
+      const used = await api<{ items: { date: string }[] }>(
+        page,
+        'GET',
+        `/api/overtime-records/query?employeeId=${EMPLOYEE_ID}&dateFrom=2025-03-01&dateTo=2025-03-31&pageSize=100`,
+      );
+      const day = weekdaysOfPeriod().find((d) => !used.json.items.some((o) => o.date === d));
+      expect(day, `a free weekday in ${PERIOD.name}`).toBeTruthy();
+      await date.fill(day!);
+      await dialog(page).getByLabel('Overtime start').fill('10:00');
+      await dialog(page).getByLabel('Overtime end').fill('12:00');
+      await add.click();
+      await expect(overlap.or(taken)).toBeVisible({ timeout: 15_000 });
+      await expect(overlap).toBeVisible();
+
+      await dialog(page).getByLabel('Overtime start').fill('20:00');
+      await dialog(page).getByLabel('Overtime end').fill('22:30');
+      await add.click();
+      await expect(page.getByText(/Overtime entry for .* added (.*)./)).toBeVisible({
+        timeout: 15_000,
+      });
     });
 
     await step(

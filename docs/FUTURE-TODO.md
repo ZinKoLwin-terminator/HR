@@ -241,8 +241,10 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
       full Api run. Causes not investigated (proposed priority).
 - [x] **P1** API-mode end-to-end tests run against the local HR database on 2026-12-01 (read-only and write), with a new
       overtime policy flow (OTP-RS-01).
-- [ ] **P2** Two API-mode flows fail on 2026-12-01: KPI-RS-01 (duplicate category message; the other KPI flows are then skipped)
-      and BLK-RS-04 (marked as an expected failure, but passes now; BLK-RS-05 and 06 are skipped). Causes not investigated (proposed priority).
+- [ ] **P2** The API-mode KPI flows (`performance.flow.spec.ts`, KPI-RS-01 to 05) still describe the screens before the Performance
+      redesign (for example the scoring method is now radio buttons). Rewrite them after `ui/e2e/kpi-*.spec.ts` (proposed priority).
+- [ ] **P2** Two app bugs kept as expected failures in the API-mode flows: EMP-RS-02 (the edit form cannot be saved with the masked bank
+      account) and ORG-RS-05 (the org chart is flat) (proposed priority).
 - [ ] **P2** Integration tests share one database (`HR_IntegrationTests`): never run two suites at once; a failed test
       can leave `TST-` rows that block the next run (drop the database to recover). Consider a per-run database name.
 - [ ] **P3** Known flaky end-to-end tests under load: shift management and the Excel import wizard (timeouts). Stabilise.
