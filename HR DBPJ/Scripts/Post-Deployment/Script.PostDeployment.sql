@@ -227,6 +227,26 @@ BEGIN
         (N'OTHER',            N'Other',                          N'Anything that does not fit another category.',                             1, 30, 10);
 END;
 
+-- ---- Default overtime policy ----------------------------------------------------------------------
+-- Pays exactly what payroll paid before policies existed: basic / (working days x 8) x 1.5, every kind of day.
+-- Inserted when there is no policy for everyone; a policy an administrator revised later is never overwritten.
+IF NOT EXISTS (SELECT 1 FROM [pay].[OvertimePolicy]
+               WHERE [CompanyId] IS NULL AND [JobGradeId] IS NULL AND [EmploymentType] IS NULL)
+BEGIN
+    -- The other columns keep their table defaults: 8 hours a day, 15 to 720 minutes, no rounding, no caps.
+    INSERT INTO [pay].[OvertimePolicy] ([Name], [EffectiveFrom], [DivisorMethod])
+    VALUES (N'Default', '2000-01-01', 'ActualWorkingDays');
+
+    DECLARE @DefaultOvertimePolicyId int = CAST(SCOPE_IDENTITY() AS int);
+
+    INSERT INTO [pay].[OvertimePolicyRate] ([OvertimePolicyId], [DayType], [FromMinutes], [ToMinutes], [RateType], [Value])
+    VALUES
+        (@DefaultOvertimePolicyId, 'Normal',         0, NULL, 'Multiplier', 1.5),
+        (@DefaultOvertimePolicyId, 'RestDay',        0, NULL, 'Multiplier', 1.5),
+        (@DefaultOvertimePolicyId, 'PublicHoliday',  0, NULL, 'Multiplier', 1.5),
+        (@DefaultOvertimePolicyId, 'CompanyHoliday', 0, NULL, 'Multiplier', 1.5);
+END;
+
 -- ---- Shift assignment timeline (one-off data backfill) --------------------------------------------
 -- Gives each employee who has a shift but no att.EmployeeShiftAssignment row one applied row, so the
 -- shift-assignment screen can show "Since". Idempotent: an employee with any row is skipped, so a later

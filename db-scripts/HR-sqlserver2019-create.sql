@@ -1,6 +1,6 @@
 ﻿/*
 APEX HRMS database - CREATE script for SQL Server 2019 (built from HR DBPJ with the Sql150 target).
-Schema + reference data (permission modules, roles, starter grants). No employees, no users, no sample data.
+Schema + reference data (permission modules, roles, starter grants, default overtime policy). No employees, no users, no sample data.
 
 HOW TO RUN (a human runs it; review first):
   1. SSMS: Query > SQLCMD Mode (ON). Or: sqlcmd -S <server> -U <admin> -P <pw> -i HR-sqlserver2019-create.sql
@@ -561,6 +561,212 @@ CREATE NONCLUSTERED INDEX [IX_JobOpening_HiringManagerEmployeeId]
 
 
 GO
+PRINT N'Creating Table [att].[EmployeeShiftAssignment]...';
+
+
+GO
+CREATE TABLE [att].[EmployeeShiftAssignment] (
+    [Id]               INT                                                IDENTITY (1, 1) NOT NULL,
+    [EmployeeId]       INT                                                NOT NULL,
+    [ShiftId]          INT                                                NULL,
+    [EffectiveFrom]    DATE                                               NOT NULL,
+    [AppliedOn]        DATE                                               NULL,
+    [CreatedAtUtc]     DATETIME2 (3)                                      NOT NULL,
+    [CreatedByUserId]  INT                                                NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)                                      NOT NULL,
+    [ModifiedByUserId] INT                                                NULL,
+    [RowVersion]       ROWVERSION                                         NOT NULL,
+    [ValidFromUtc]     DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidToUtc]       DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    CONSTRAINT [PK_EmployeeShiftAssignment] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom] UNIQUE NONCLUSTERED ([EmployeeId] ASC, [EffectiveFrom] ASC),
+    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
+)
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[att].[EmployeeShiftAssignmentHistory], DATA_CONSISTENCY_CHECK=ON));
+
+
+GO
+PRINT N'Creating Index [att].[EmployeeShiftAssignment].[IX_EmployeeShiftAssignment_Due]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_EmployeeShiftAssignment_Due]
+    ON [att].[EmployeeShiftAssignment]([EffectiveFrom] ASC)
+    INCLUDE([EmployeeId], [ShiftId]) WHERE [AppliedOn] IS NULL;
+
+
+GO
+PRINT N'Creating Index [att].[EmployeeShiftAssignment].[IX_EmployeeShiftAssignment_ShiftId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_EmployeeShiftAssignment_ShiftId]
+    ON [att].[EmployeeShiftAssignment]([ShiftId] ASC);
+
+
+GO
+PRINT N'Creating Index [att].[EmployeeShiftAssignment].[UQ_EmployeeShiftAssignment_OnePending]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_EmployeeShiftAssignment_OnePending]
+    ON [att].[EmployeeShiftAssignment]([EmployeeId] ASC) WHERE [AppliedOn] IS NULL;
+
+
+GO
+PRINT N'Creating Table [att].[AttendanceAdjustment]...';
+
+
+GO
+CREATE TABLE [att].[AttendanceAdjustment] (
+    [Id]                INT            IDENTITY (1, 1) NOT NULL,
+    [EmployeeId]        INT            NOT NULL,
+    [Date]              DATE           NOT NULL,
+    [CurrentCheckIn]    TIME (0)       NULL,
+    [CurrentCheckOut]   TIME (0)       NULL,
+    [RequestedCheckIn]  TIME (0)       NULL,
+    [RequestedCheckOut] TIME (0)       NULL,
+    [RequestedStatus]   VARCHAR (30)   NULL,
+    [Reason]            NVARCHAR (250) NOT NULL,
+    [Status]            VARCHAR (30)   NOT NULL,
+    [RequestedOn]       DATE           NOT NULL,
+    [DecidedByUserId]   INT            NULL,
+    [DecidedByName]     NVARCHAR (130) NULL,
+    [DecidedOn]         DATE           NULL,
+    [Remarks]           NVARCHAR (250) NULL,
+    [CreatedAtUtc]      DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]   INT            NULL,
+    [ModifiedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId]  INT            NULL,
+    [RowVersion]        ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_AttendanceAdjustment] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [att].[AttendanceAdjustment].[UQ_AttendanceAdjustment_EmployeeId_Date_Pending]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_AttendanceAdjustment_EmployeeId_Date_Pending]
+    ON [att].[AttendanceAdjustment]([EmployeeId] ASC, [Date] ASC) WHERE [Status] = 'Pending';
+
+
+GO
+PRINT N'Creating Index [att].[AttendanceAdjustment].[IX_AttendanceAdjustment_Status]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_AttendanceAdjustment_Status]
+    ON [att].[AttendanceAdjustment]([Status] ASC)
+    INCLUDE([EmployeeId], [Date]);
+
+
+GO
+PRINT N'Creating Index [att].[AttendanceAdjustment].[IX_AttendanceAdjustment_EmployeeId_Date]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_AttendanceAdjustment_EmployeeId_Date]
+    ON [att].[AttendanceAdjustment]([EmployeeId] ASC, [Date] ASC);
+
+
+GO
+PRINT N'Creating Table [att].[OvertimeRecord]...';
+
+
+GO
+CREATE TABLE [att].[OvertimeRecord] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [EmployeeId]       INT            NOT NULL,
+    [Date]             DATE           NOT NULL,
+    [StartTime]        TIME (0)       NOT NULL,
+    [EndTime]          TIME (0)       NOT NULL,
+    [Minutes]          SMALLINT       NOT NULL,
+    [Reason]           NVARCHAR (120) NOT NULL,
+    [Status]           VARCHAR (30)   NOT NULL,
+    [RequestedOn]      DATE           NOT NULL,
+    [DecidedByUserId]  INT            NULL,
+    [DecidedByName]    NVARCHAR (130) NULL,
+    [DecidedOn]        DATE           NULL,
+    [Remarks]          NVARCHAR (250) NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_OvertimeRecord] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_OvertimeRecord_EmployeeId_Date] UNIQUE NONCLUSTERED ([EmployeeId] ASC, [Date] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [att].[OvertimeRecord].[IX_OvertimeRecord_Status_Date]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_OvertimeRecord_Status_Date]
+    ON [att].[OvertimeRecord]([Status] ASC, [Date] ASC)
+    INCLUDE([EmployeeId], [Minutes]);
+
+
+GO
+PRINT N'Creating Table [att].[Holiday]...';
+
+
+GO
+CREATE TABLE [att].[Holiday] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [Date]             DATE           NOT NULL,
+    [Name]             NVARCHAR (100) NOT NULL,
+    [Type]             VARCHAR (30)   NOT NULL,
+    [CompanyId]        INT            NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Holiday] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [att].[Holiday].[IX_Holiday_Date]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Holiday_Date]
+    ON [att].[Holiday]([Date] ASC)
+    INCLUDE([Name], [Type], [CompanyId]);
+
+
+GO
+PRINT N'Creating Table [att].[Shift]...';
+
+
+GO
+CREATE TABLE [att].[Shift] (
+    [Id]               INT           IDENTITY (1, 1) NOT NULL,
+    [Code]             NVARCHAR (20) NOT NULL,
+    [Name]             NVARCHAR (60) NOT NULL,
+    [StartTime]        TIME (0)      NOT NULL,
+    [EndTime]          TIME (0)      NOT NULL,
+    [BreakMinutes]     SMALLINT      NOT NULL,
+    [GraceMinutes]     SMALLINT      NOT NULL,
+    [IsNightShift]     BIT           NOT NULL,
+    [Color]            VARCHAR (7)   NOT NULL,
+    [Status]           VARCHAR (30)  NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3) NOT NULL,
+    [CreatedByUserId]  INT           NULL,
+    [ModifiedAtUtc]    DATETIME2 (3) NOT NULL,
+    [ModifiedByUserId] INT           NULL,
+    [RowVersion]       ROWVERSION    NOT NULL,
+    CONSTRAINT [PK_Shift] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Shift_Code] UNIQUE NONCLUSTERED ([Code] ASC)
+);
+
+
+GO
 PRINT N'Creating Table [att].[AttendanceRecord]...';
 
 
@@ -609,103 +815,6 @@ CREATE NONCLUSTERED INDEX [IX_AttendanceRecord_ShiftId]
 
 
 GO
-PRINT N'Creating Table [att].[OvertimeRecord]...';
-
-
-GO
-CREATE TABLE [att].[OvertimeRecord] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [EmployeeId]       INT            NOT NULL,
-    [Date]             DATE           NOT NULL,
-    [StartTime]        TIME (0)       NOT NULL,
-    [EndTime]          TIME (0)       NOT NULL,
-    [Minutes]          SMALLINT       NOT NULL,
-    [Reason]           NVARCHAR (120) NOT NULL,
-    [Status]           VARCHAR (30)   NOT NULL,
-    [RequestedOn]      DATE           NOT NULL,
-    [DecidedByUserId]  INT            NULL,
-    [DecidedByName]    NVARCHAR (130) NULL,
-    [DecidedOn]        DATE           NULL,
-    [Remarks]          NVARCHAR (250) NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_OvertimeRecord] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_OvertimeRecord_EmployeeId_Date] UNIQUE NONCLUSTERED ([EmployeeId] ASC, [Date] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [att].[OvertimeRecord].[IX_OvertimeRecord_Status_Date]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_OvertimeRecord_Status_Date]
-    ON [att].[OvertimeRecord]([Status] ASC, [Date] ASC)
-    INCLUDE([EmployeeId], [Minutes]);
-
-
-GO
-PRINT N'Creating Table [att].[AttendanceAdjustment]...';
-
-
-GO
-CREATE TABLE [att].[AttendanceAdjustment] (
-    [Id]                INT            IDENTITY (1, 1) NOT NULL,
-    [EmployeeId]        INT            NOT NULL,
-    [Date]              DATE           NOT NULL,
-    [CurrentCheckIn]    TIME (0)       NULL,
-    [CurrentCheckOut]   TIME (0)       NULL,
-    [RequestedCheckIn]  TIME (0)       NULL,
-    [RequestedCheckOut] TIME (0)       NULL,
-    [RequestedStatus]   VARCHAR (30)   NULL,
-    [Reason]            NVARCHAR (250) NOT NULL,
-    [Status]            VARCHAR (30)   NOT NULL,
-    [RequestedOn]       DATE           NOT NULL,
-    [DecidedByUserId]   INT            NULL,
-    [DecidedByName]     NVARCHAR (130) NULL,
-    [DecidedOn]         DATE           NULL,
-    [Remarks]           NVARCHAR (250) NULL,
-    [CreatedAtUtc]      DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]   INT            NULL,
-    [ModifiedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId]  INT            NULL,
-    [RowVersion]        ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_AttendanceAdjustment] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [att].[AttendanceAdjustment].[IX_AttendanceAdjustment_Status]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_AttendanceAdjustment_Status]
-    ON [att].[AttendanceAdjustment]([Status] ASC)
-    INCLUDE([EmployeeId], [Date]);
-
-
-GO
-PRINT N'Creating Index [att].[AttendanceAdjustment].[IX_AttendanceAdjustment_EmployeeId_Date]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_AttendanceAdjustment_EmployeeId_Date]
-    ON [att].[AttendanceAdjustment]([EmployeeId] ASC, [Date] ASC);
-
-
-GO
-PRINT N'Creating Index [att].[AttendanceAdjustment].[UQ_AttendanceAdjustment_EmployeeId_Date_Pending]...';
-
-
-GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_AttendanceAdjustment_EmployeeId_Date_Pending]
-    ON [att].[AttendanceAdjustment]([EmployeeId] ASC, [Date] ASC) WHERE [Status] = 'Pending';
-
-
-GO
 PRINT N'Creating Table [att].[ShiftWorkDay]...';
 
 
@@ -715,62 +824,6 @@ CREATE TABLE [att].[ShiftWorkDay] (
     [DayOfWeek] TINYINT NOT NULL,
     CONSTRAINT [PK_ShiftWorkDay] PRIMARY KEY CLUSTERED ([ShiftId] ASC, [DayOfWeek] ASC)
 );
-
-
-GO
-PRINT N'Creating Table [att].[Shift]...';
-
-
-GO
-CREATE TABLE [att].[Shift] (
-    [Id]               INT           IDENTITY (1, 1) NOT NULL,
-    [Code]             NVARCHAR (20) NOT NULL,
-    [Name]             NVARCHAR (60) NOT NULL,
-    [StartTime]        TIME (0)      NOT NULL,
-    [EndTime]          TIME (0)      NOT NULL,
-    [BreakMinutes]     SMALLINT      NOT NULL,
-    [GraceMinutes]     SMALLINT      NOT NULL,
-    [IsNightShift]     BIT           NOT NULL,
-    [Color]            VARCHAR (7)   NOT NULL,
-    [Status]           VARCHAR (30)  NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3) NOT NULL,
-    [CreatedByUserId]  INT           NULL,
-    [ModifiedAtUtc]    DATETIME2 (3) NOT NULL,
-    [ModifiedByUserId] INT           NULL,
-    [RowVersion]       ROWVERSION    NOT NULL,
-    CONSTRAINT [PK_Shift] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Shift_Code] UNIQUE NONCLUSTERED ([Code] ASC)
-);
-
-
-GO
-PRINT N'Creating Table [att].[Holiday]...';
-
-
-GO
-CREATE TABLE [att].[Holiday] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [Date]             DATE           NOT NULL,
-    [Name]             NVARCHAR (100) NOT NULL,
-    [Type]             VARCHAR (30)   NOT NULL,
-    [CompanyId]        INT            NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Holiday] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [att].[Holiday].[IX_Holiday_Date]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Holiday_Date]
-    ON [att].[Holiday]([Date] ASC)
-    INCLUDE([Name], [Type], [CompanyId]);
 
 
 GO
@@ -899,28 +952,59 @@ CREATE TABLE [sec].[PermissionModuleAction] (
 
 
 GO
-PRINT N'Creating Table [grv].[Category]...';
+PRINT N'Creating Table [grv].[Attachment]...';
 
 
 GO
-CREATE TABLE [grv].[Category] (
-    [Id]                INT            IDENTITY (1, 1) NOT NULL,
-    [Code]              NVARCHAR (20)  NOT NULL,
-    [Name]              NVARCHAR (100) NOT NULL,
-    [Description]       NVARCHAR (300) NULL,
-    [AllowsAnonymous]   BIT            NOT NULL,
-    [DefaultTargetDays] SMALLINT       NOT NULL,
-    [SortOrder]         SMALLINT       NOT NULL,
-    [Status]            VARCHAR (30)   NOT NULL,
-    [CreatedAtUtc]      DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]   INT            NULL,
-    [ModifiedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId]  INT            NULL,
-    [RowVersion]        ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Category] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Category_Code] UNIQUE NONCLUSTERED ([Code] ASC),
-    CONSTRAINT [UQ_Category_Name] UNIQUE NONCLUSTERED ([Name] ASC)
+CREATE TABLE [grv].[Attachment] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [CaseId]           INT            NOT NULL,
+    [CommunicationId]  INT            NULL,
+    [NoteId]           INT            NULL,
+    [Visibility]       VARCHAR (20)   NOT NULL,
+    [UploadedByRole]   VARCHAR (20)   NOT NULL,
+    [UploadedByUserId] INT            NULL,
+    [FileName]         NVARCHAR (260) NOT NULL,
+    [ContentType]      VARCHAR (100)  NOT NULL,
+    [SizeBytes]        BIGINT         NOT NULL,
+    [StorageKey]       CHAR (32)      NOT NULL,
+    [Sha256]           BINARY (32)    NOT NULL,
+    [UploadedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [RemovedAtUtc]     DATETIME2 (3)  NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Attachment] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Attachment_StorageKey] UNIQUE NONCLUSTERED ([StorageKey] ASC)
 );
+
+
+GO
+PRINT N'Creating Index [grv].[Attachment].[IX_Attachment_NoteId_CaseId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Attachment_NoteId_CaseId]
+    ON [grv].[Attachment]([NoteId] ASC, [CaseId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Attachment].[IX_Attachment_CommunicationId_CaseId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Attachment_CommunicationId_CaseId]
+    ON [grv].[Attachment]([CommunicationId] ASC, [CaseId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Attachment].[IX_Attachment_CaseId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Attachment_CaseId]
+    ON [grv].[Attachment]([CaseId] ASC)
+    INCLUDE([Visibility], [RemovedAtUtc]);
 
 
 GO
@@ -946,6 +1030,15 @@ CREATE TABLE [grv].[StatusHistory] (
 
 
 GO
+PRINT N'Creating Index [grv].[StatusHistory].[IX_StatusHistory_ActorEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_StatusHistory_ActorEmployeeId]
+    ON [grv].[StatusHistory]([ActorEmployeeId] ASC);
+
+
+GO
 PRINT N'Creating Index [grv].[StatusHistory].[IX_StatusHistory_CaseId_OccurredAtUtc]...';
 
 
@@ -955,12 +1048,379 @@ CREATE NONCLUSTERED INDEX [IX_StatusHistory_CaseId_OccurredAtUtc]
 
 
 GO
-PRINT N'Creating Index [grv].[StatusHistory].[IX_StatusHistory_ActorEmployeeId]...';
+PRINT N'Creating Table [grv].[AuditLog]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_StatusHistory_ActorEmployeeId]
-    ON [grv].[StatusHistory]([ActorEmployeeId] ASC);
+CREATE TABLE [grv].[AuditLog] (
+    [Id]            BIGINT         IDENTITY (1, 1) NOT NULL,
+    [CaseId]        INT            NULL,
+    [Action]        VARCHAR (40)   NOT NULL,
+    [ActorUserId]   INT            NULL,
+    [ActorRole]     VARCHAR (20)   NOT NULL,
+    [OccurredAtUtc] DATETIME2 (3)  NOT NULL,
+    [Detail]        NVARCHAR (500) NULL,
+    CONSTRAINT [PK_AuditLog] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [grv].[AuditLog].[IX_AuditLog_CaseId_OccurredAtUtc]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_AuditLog_CaseId_OccurredAtUtc]
+    ON [grv].[AuditLog]([CaseId] ASC, [OccurredAtUtc] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[AuditLog].[IX_AuditLog_ActorUserId_OccurredAtUtc]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_AuditLog_ActorUserId_OccurredAtUtc]
+    ON [grv].[AuditLog]([ActorUserId] ASC, [OccurredAtUtc] ASC);
+
+
+GO
+PRINT N'Creating Table [grv].[ResolutionProposal]...';
+
+
+GO
+CREATE TABLE [grv].[ResolutionProposal] (
+    [Id]                   INT             IDENTITY (1, 1) NOT NULL,
+    [CaseId]               INT             NOT NULL,
+    [Summary]              NVARCHAR (4000) NOT NULL,
+    [ProposedByUserId]     INT             NOT NULL,
+    [ProposedByEmployeeId] INT             NULL,
+    [ProposedAtUtc]        DATETIME2 (3)   NOT NULL,
+    [Decision]             VARCHAR (20)    NOT NULL,
+    [DecidedByUserId]      INT             NULL,
+    [DecidedAtUtc]         DATETIME2 (3)   NULL,
+    [DecisionComment]      NVARCHAR (1000) NULL,
+    CONSTRAINT [PK_ResolutionProposal] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [grv].[ResolutionProposal].[UQ_ResolutionProposal_CaseId_Pending]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_ResolutionProposal_CaseId_Pending]
+    ON [grv].[ResolutionProposal]([CaseId] ASC) WHERE [Decision] = 'Pending';
+
+
+GO
+PRINT N'Creating Index [grv].[ResolutionProposal].[IX_ResolutionProposal_ProposedByEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_ResolutionProposal_ProposedByEmployeeId]
+    ON [grv].[ResolutionProposal]([ProposedByEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[ResolutionProposal].[IX_ResolutionProposal_CaseId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_ResolutionProposal_CaseId]
+    ON [grv].[ResolutionProposal]([CaseId] ASC)
+    INCLUDE([Decision], [DecidedByUserId]);
+
+
+GO
+PRINT N'Creating Index [grv].[ResolutionProposal].[IX_ResolutionProposal_DecidedByUserId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_ResolutionProposal_DecidedByUserId]
+    ON [grv].[ResolutionProposal]([DecidedByUserId] ASC)
+    INCLUDE([CaseId]);
+
+
+GO
+PRINT N'Creating Table [grv].[InvestigationNote]...';
+
+
+GO
+CREATE TABLE [grv].[InvestigationNote] (
+    [Id]               INT             IDENTITY (1, 1) NOT NULL,
+    [CaseId]           INT             NOT NULL,
+    [Kind]             VARCHAR (20)    NOT NULL,
+    [Body]             NVARCHAR (4000) NOT NULL,
+    [InterviewDate]    DATE            NULL,
+    [IntervieweeText]  NVARCHAR (200)  NULL,
+    [AuthorUserId]     INT             NOT NULL,
+    [AuthorEmployeeId] INT             NULL,
+    [AuthorName]       NVARCHAR (130)  NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)   NOT NULL,
+    CONSTRAINT [PK_InvestigationNote] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_InvestigationNote_Id_CaseId] UNIQUE NONCLUSTERED ([Id] ASC, [CaseId] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [grv].[InvestigationNote].[IX_InvestigationNote_AuthorEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_InvestigationNote_AuthorEmployeeId]
+    ON [grv].[InvestigationNote]([AuthorEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[InvestigationNote].[IX_InvestigationNote_CaseId_CreatedAtUtc]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_InvestigationNote_CaseId_CreatedAtUtc]
+    ON [grv].[InvestigationNote]([CaseId] ASC, [CreatedAtUtc] ASC)
+    INCLUDE([Kind]);
+
+
+GO
+PRINT N'Creating Table [grv].[Category]...';
+
+
+GO
+CREATE TABLE [grv].[Category] (
+    [Id]                INT            IDENTITY (1, 1) NOT NULL,
+    [Code]              NVARCHAR (20)  NOT NULL,
+    [Name]              NVARCHAR (100) NOT NULL,
+    [Description]       NVARCHAR (300) NULL,
+    [AllowsAnonymous]   BIT            NOT NULL,
+    [DefaultTargetDays] SMALLINT       NOT NULL,
+    [SortOrder]         SMALLINT       NOT NULL,
+    [Status]            VARCHAR (30)   NOT NULL,
+    [CreatedAtUtc]      DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]   INT            NULL,
+    [ModifiedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId]  INT            NULL,
+    [RowVersion]        ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Category] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Category_Code] UNIQUE NONCLUSTERED ([Code] ASC),
+    CONSTRAINT [UQ_Category_Name] UNIQUE NONCLUSTERED ([Name] ASC)
+);
+
+
+GO
+PRINT N'Creating Table [grv].[Assignment]...';
+
+
+GO
+CREATE TABLE [grv].[Assignment] (
+    [Id]                     INT             IDENTITY (1, 1) NOT NULL,
+    [CaseId]                 INT             NOT NULL,
+    [InvestigatorEmployeeId] INT             NOT NULL,
+    [Role]                   VARCHAR (10)    NOT NULL,
+    [AssignedAtUtc]          DATETIME2 (3)   NOT NULL,
+    [AssignedByUserId]       INT             NOT NULL,
+    [UnassignedAtUtc]        DATETIME2 (3)   NULL,
+    [UnassignedByUserId]     INT             NULL,
+    [Reason]                 NVARCHAR (1000) NULL,
+    CONSTRAINT [PK_Assignment] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [grv].[Assignment].[UQ_Assignment_CaseId_InvestigatorEmployeeId_Active]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_Assignment_CaseId_InvestigatorEmployeeId_Active]
+    ON [grv].[Assignment]([CaseId] ASC, [InvestigatorEmployeeId] ASC) WHERE [UnassignedAtUtc] IS NULL;
+
+
+GO
+PRINT N'Creating Index [grv].[Assignment].[IX_Assignment_InvestigatorEmployeeId_CaseId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Assignment_InvestigatorEmployeeId_CaseId]
+    ON [grv].[Assignment]([InvestigatorEmployeeId] ASC, [CaseId] ASC)
+    INCLUDE([Role], [UnassignedAtUtc]);
+
+
+GO
+PRINT N'Creating Index [grv].[Assignment].[UQ_Assignment_CaseId_ActiveLead]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_Assignment_CaseId_ActiveLead]
+    ON [grv].[Assignment]([CaseId] ASC) WHERE [Role] = 'Lead' AND [UnassignedAtUtc] IS NULL;
+
+
+GO
+PRINT N'Creating Index [grv].[Assignment].[IX_Assignment_CaseId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Assignment_CaseId]
+    ON [grv].[Assignment]([CaseId] ASC)
+    INCLUDE([InvestigatorEmployeeId], [Role], [UnassignedAtUtc]);
+
+
+GO
+PRINT N'Creating Table [grv].[CaseSubmitter]...';
+
+
+GO
+CREATE TABLE [grv].[CaseSubmitter] (
+    [CaseId]             INT           NOT NULL,
+    [EmployeeId]         INT           NULL,
+    [SubmitterPseudonym] BINARY (32)   NULL,
+    [SubmitterSeenAtUtc] DATETIME2 (3) NULL,
+    CONSTRAINT [PK_CaseSubmitter] PRIMARY KEY CLUSTERED ([CaseId] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [grv].[CaseSubmitter].[IX_CaseSubmitter_EmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_CaseSubmitter_EmployeeId]
+    ON [grv].[CaseSubmitter]([EmployeeId] ASC) WHERE [EmployeeId] IS NOT NULL;
+
+
+GO
+PRINT N'Creating Index [grv].[CaseSubmitter].[IX_CaseSubmitter_SubmitterPseudonym]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_CaseSubmitter_SubmitterPseudonym]
+    ON [grv].[CaseSubmitter]([SubmitterPseudonym] ASC) WHERE [SubmitterPseudonym] IS NOT NULL;
+
+
+GO
+PRINT N'Creating Table [grv].[Case]...';
+
+
+GO
+CREATE TABLE [grv].[Case] (
+    [Id]                           INT             IDENTITY (1, 1) NOT NULL,
+    [CaseNo]                       VARCHAR (20)    NULL,
+    [CategoryId]                   INT             NOT NULL,
+    [Subject]                      NVARCHAR (200)  NOT NULL,
+    [Description]                  NVARCHAR (4000) NOT NULL,
+    [IncidentDate]                 DATE            NULL,
+    [Location]                     NVARCHAR (200)  NULL,
+    [InvolvedPersonText]           NVARCHAR (200)  NULL,
+    [InvolvedDepartmentId]         INT             NULL,
+    [SubjectEmployeeId]            INT             NULL,
+    [IsAnonymous]                  BIT             NOT NULL,
+    [Status]                       VARCHAR (30)    NOT NULL,
+    [Priority]                     VARCHAR (10)    NULL,
+    [TargetResolutionDate]         DATE            NULL,
+    [ReturnStatus]                 VARCHAR (30)    NULL,
+    [IsEscalated]                  BIT             NOT NULL,
+    [CompanyId]                    INT             NULL,
+    [BranchId]                     INT             NULL,
+    [DepartmentId]                 INT             NULL,
+    [PositionId]                   INT             NULL,
+    [DeclarationAcceptedAtUtc]     DATETIME2 (3)   NULL,
+    [SubmittedAtUtc]               DATETIME2 (3)   NULL,
+    [AcknowledgedAtUtc]            DATETIME2 (3)   NULL,
+    [ResolvedAtUtc]                DATETIME2 (3)   NULL,
+    [ClosedAtUtc]                  DATETIME2 (3)   NULL,
+    [ResolutionSummary]            NVARCHAR (4000) NULL,
+    [ResolutionVisibleToSubmitter] BIT             NOT NULL,
+    [RejectionReason]              NVARCHAR (1000) NULL,
+    [ArchivedAtUtc]                DATETIME2 (3)   NULL,
+    [RetentionUntil]               DATE            NULL,
+    [LegalHold]                    BIT             NOT NULL,
+    [LastSubmitterUpdateAtUtc]     DATETIME2 (3)   NULL,
+    [CreatedAtUtc]                 DATETIME2 (3)   NOT NULL,
+    [ModifiedAtUtc]                DATETIME2 (3)   NOT NULL,
+    [RowVersion]                   ROWVERSION      NOT NULL,
+    CONSTRAINT [PK_Case] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_InvolvedDepartmentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_InvolvedDepartmentId]
+    ON [grv].[Case]([InvolvedDepartmentId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_TargetResolutionDate_Open]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_TargetResolutionDate_Open]
+    ON [grv].[Case]([TargetResolutionDate] ASC)
+    INCLUDE([Status], [Priority]) WHERE [Status] IN ('Submitted', 'Acknowledged', 'UnderReview', 'Assigned', 'UnderInvestigation',
+                       'AwaitingEmployeeResponse', 'ResolutionProposed', 'Reopened');
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_Status_Priority]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_Status_Priority]
+    ON [grv].[Case]([Status] ASC, [Priority] ASC)
+    INCLUDE([CategoryId], [DepartmentId], [SubmittedAtUtc], [TargetResolutionDate]);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_DepartmentId_SubmittedAtUtc]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_DepartmentId_SubmittedAtUtc]
+    ON [grv].[Case]([DepartmentId] ASC, [SubmittedAtUtc] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_PositionId_DepartmentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_PositionId_DepartmentId]
+    ON [grv].[Case]([PositionId] ASC, [DepartmentId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_CategoryId_SubmittedAtUtc]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_CategoryId_SubmittedAtUtc]
+    ON [grv].[Case]([CategoryId] ASC, [SubmittedAtUtc] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_SubjectEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_SubjectEmployeeId]
+    ON [grv].[Case]([SubjectEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[IX_Case_BranchId_CompanyId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Case_BranchId_CompanyId]
+    ON [grv].[Case]([BranchId] ASC, [CompanyId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Case].[UQ_Case_CaseNo]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_Case_CaseNo]
+    ON [grv].[Case]([CaseNo] ASC) WHERE [CaseNo] IS NOT NULL;
 
 
 GO
@@ -1013,325 +1473,6 @@ CREATE NONCLUSTERED INDEX [IX_Communication_AuthorEmployeeId]
 
 
 GO
-PRINT N'Creating Table [grv].[ResolutionProposal]...';
-
-
-GO
-CREATE TABLE [grv].[ResolutionProposal] (
-    [Id]                   INT             IDENTITY (1, 1) NOT NULL,
-    [CaseId]               INT             NOT NULL,
-    [Summary]              NVARCHAR (4000) NOT NULL,
-    [ProposedByUserId]     INT             NOT NULL,
-    [ProposedByEmployeeId] INT             NULL,
-    [ProposedAtUtc]        DATETIME2 (3)   NOT NULL,
-    [Decision]             VARCHAR (20)    NOT NULL,
-    [DecidedByUserId]      INT             NULL,
-    [DecidedAtUtc]         DATETIME2 (3)   NULL,
-    [DecisionComment]      NVARCHAR (1000) NULL,
-    CONSTRAINT [PK_ResolutionProposal] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [grv].[ResolutionProposal].[UQ_ResolutionProposal_CaseId_Pending]...';
-
-
-GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_ResolutionProposal_CaseId_Pending]
-    ON [grv].[ResolutionProposal]([CaseId] ASC) WHERE [Decision] = 'Pending';
-
-
-GO
-PRINT N'Creating Index [grv].[ResolutionProposal].[IX_ResolutionProposal_ProposedByEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_ResolutionProposal_ProposedByEmployeeId]
-    ON [grv].[ResolutionProposal]([ProposedByEmployeeId] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[ResolutionProposal].[IX_ResolutionProposal_DecidedByUserId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_ResolutionProposal_DecidedByUserId]
-    ON [grv].[ResolutionProposal]([DecidedByUserId] ASC)
-    INCLUDE([CaseId]);
-
-
-GO
-PRINT N'Creating Index [grv].[ResolutionProposal].[IX_ResolutionProposal_CaseId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_ResolutionProposal_CaseId]
-    ON [grv].[ResolutionProposal]([CaseId] ASC)
-    INCLUDE([Decision], [DecidedByUserId]);
-
-
-GO
-PRINT N'Creating Table [grv].[InvestigationNote]...';
-
-
-GO
-CREATE TABLE [grv].[InvestigationNote] (
-    [Id]               INT             IDENTITY (1, 1) NOT NULL,
-    [CaseId]           INT             NOT NULL,
-    [Kind]             VARCHAR (20)    NOT NULL,
-    [Body]             NVARCHAR (4000) NOT NULL,
-    [InterviewDate]    DATE            NULL,
-    [IntervieweeText]  NVARCHAR (200)  NULL,
-    [AuthorUserId]     INT             NOT NULL,
-    [AuthorEmployeeId] INT             NULL,
-    [AuthorName]       NVARCHAR (130)  NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)   NOT NULL,
-    CONSTRAINT [PK_InvestigationNote] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_InvestigationNote_Id_CaseId] UNIQUE NONCLUSTERED ([Id] ASC, [CaseId] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [grv].[InvestigationNote].[IX_InvestigationNote_CaseId_CreatedAtUtc]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_InvestigationNote_CaseId_CreatedAtUtc]
-    ON [grv].[InvestigationNote]([CaseId] ASC, [CreatedAtUtc] ASC)
-    INCLUDE([Kind]);
-
-
-GO
-PRINT N'Creating Index [grv].[InvestigationNote].[IX_InvestigationNote_AuthorEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_InvestigationNote_AuthorEmployeeId]
-    ON [grv].[InvestigationNote]([AuthorEmployeeId] ASC);
-
-
-GO
-PRINT N'Creating Table [grv].[AuditLog]...';
-
-
-GO
-CREATE TABLE [grv].[AuditLog] (
-    [Id]            BIGINT         IDENTITY (1, 1) NOT NULL,
-    [CaseId]        INT            NULL,
-    [Action]        VARCHAR (40)   NOT NULL,
-    [ActorUserId]   INT            NULL,
-    [ActorRole]     VARCHAR (20)   NOT NULL,
-    [OccurredAtUtc] DATETIME2 (3)  NOT NULL,
-    [Detail]        NVARCHAR (500) NULL,
-    CONSTRAINT [PK_AuditLog] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [grv].[AuditLog].[IX_AuditLog_ActorUserId_OccurredAtUtc]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_AuditLog_ActorUserId_OccurredAtUtc]
-    ON [grv].[AuditLog]([ActorUserId] ASC, [OccurredAtUtc] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[AuditLog].[IX_AuditLog_CaseId_OccurredAtUtc]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_AuditLog_CaseId_OccurredAtUtc]
-    ON [grv].[AuditLog]([CaseId] ASC, [OccurredAtUtc] ASC);
-
-
-GO
-PRINT N'Creating Table [grv].[Assignment]...';
-
-
-GO
-CREATE TABLE [grv].[Assignment] (
-    [Id]                     INT             IDENTITY (1, 1) NOT NULL,
-    [CaseId]                 INT             NOT NULL,
-    [InvestigatorEmployeeId] INT             NOT NULL,
-    [Role]                   VARCHAR (10)    NOT NULL,
-    [AssignedAtUtc]          DATETIME2 (3)   NOT NULL,
-    [AssignedByUserId]       INT             NOT NULL,
-    [UnassignedAtUtc]        DATETIME2 (3)   NULL,
-    [UnassignedByUserId]     INT             NULL,
-    [Reason]                 NVARCHAR (1000) NULL,
-    CONSTRAINT [PK_Assignment] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [grv].[Assignment].[IX_Assignment_InvestigatorEmployeeId_CaseId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Assignment_InvestigatorEmployeeId_CaseId]
-    ON [grv].[Assignment]([InvestigatorEmployeeId] ASC, [CaseId] ASC)
-    INCLUDE([Role], [UnassignedAtUtc]);
-
-
-GO
-PRINT N'Creating Index [grv].[Assignment].[IX_Assignment_CaseId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Assignment_CaseId]
-    ON [grv].[Assignment]([CaseId] ASC)
-    INCLUDE([InvestigatorEmployeeId], [Role], [UnassignedAtUtc]);
-
-
-GO
-PRINT N'Creating Index [grv].[Assignment].[UQ_Assignment_CaseId_InvestigatorEmployeeId_Active]...';
-
-
-GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_Assignment_CaseId_InvestigatorEmployeeId_Active]
-    ON [grv].[Assignment]([CaseId] ASC, [InvestigatorEmployeeId] ASC) WHERE [UnassignedAtUtc] IS NULL;
-
-
-GO
-PRINT N'Creating Index [grv].[Assignment].[UQ_Assignment_CaseId_ActiveLead]...';
-
-
-GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_Assignment_CaseId_ActiveLead]
-    ON [grv].[Assignment]([CaseId] ASC) WHERE [Role] = 'Lead' AND [UnassignedAtUtc] IS NULL;
-
-
-GO
-PRINT N'Creating Table [grv].[Case]...';
-
-
-GO
-CREATE TABLE [grv].[Case] (
-    [Id]                           INT             IDENTITY (1, 1) NOT NULL,
-    [CaseNo]                       VARCHAR (20)    NULL,
-    [CategoryId]                   INT             NOT NULL,
-    [Subject]                      NVARCHAR (200)  NOT NULL,
-    [Description]                  NVARCHAR (4000) NOT NULL,
-    [IncidentDate]                 DATE            NULL,
-    [Location]                     NVARCHAR (200)  NULL,
-    [InvolvedPersonText]           NVARCHAR (200)  NULL,
-    [InvolvedDepartmentId]         INT             NULL,
-    [SubjectEmployeeId]            INT             NULL,
-    [IsAnonymous]                  BIT             NOT NULL,
-    [Status]                       VARCHAR (30)    NOT NULL,
-    [Priority]                     VARCHAR (10)    NULL,
-    [TargetResolutionDate]         DATE            NULL,
-    [ReturnStatus]                 VARCHAR (30)    NULL,
-    [IsEscalated]                  BIT             NOT NULL,
-    [CompanyId]                    INT             NULL,
-    [BranchId]                     INT             NULL,
-    [DepartmentId]                 INT             NULL,
-    [PositionId]                   INT             NULL,
-    [DeclarationAcceptedAtUtc]     DATETIME2 (3)   NULL,
-    [SubmittedAtUtc]               DATETIME2 (3)   NULL,
-    [AcknowledgedAtUtc]            DATETIME2 (3)   NULL,
-    [ResolvedAtUtc]                DATETIME2 (3)   NULL,
-    [ClosedAtUtc]                  DATETIME2 (3)   NULL,
-    [ResolutionSummary]            NVARCHAR (4000) NULL,
-    [ResolutionVisibleToSubmitter] BIT             NOT NULL,
-    [RejectionReason]              NVARCHAR (1000) NULL,
-    [ArchivedAtUtc]                DATETIME2 (3)   NULL,
-    [RetentionUntil]               DATE            NULL,
-    [LegalHold]                    BIT             NOT NULL,
-    [LastSubmitterUpdateAtUtc]     DATETIME2 (3)   NULL,
-    [CreatedAtUtc]                 DATETIME2 (3)   NOT NULL,
-    [ModifiedAtUtc]                DATETIME2 (3)   NOT NULL,
-    [RowVersion]                   ROWVERSION      NOT NULL,
-    CONSTRAINT [PK_Case] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_CategoryId_SubmittedAtUtc]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_CategoryId_SubmittedAtUtc]
-    ON [grv].[Case]([CategoryId] ASC, [SubmittedAtUtc] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_BranchId_CompanyId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_BranchId_CompanyId]
-    ON [grv].[Case]([BranchId] ASC, [CompanyId] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_SubjectEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_SubjectEmployeeId]
-    ON [grv].[Case]([SubjectEmployeeId] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_Status_Priority]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_Status_Priority]
-    ON [grv].[Case]([Status] ASC, [Priority] ASC)
-    INCLUDE([CategoryId], [DepartmentId], [SubmittedAtUtc], [TargetResolutionDate]);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_InvolvedDepartmentId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_InvolvedDepartmentId]
-    ON [grv].[Case]([InvolvedDepartmentId] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[UQ_Case_CaseNo]...';
-
-
-GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_Case_CaseNo]
-    ON [grv].[Case]([CaseNo] ASC) WHERE [CaseNo] IS NOT NULL;
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_DepartmentId_SubmittedAtUtc]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_DepartmentId_SubmittedAtUtc]
-    ON [grv].[Case]([DepartmentId] ASC, [SubmittedAtUtc] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_TargetResolutionDate_Open]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_TargetResolutionDate_Open]
-    ON [grv].[Case]([TargetResolutionDate] ASC)
-    INCLUDE([Status], [Priority]) WHERE [Status] IN ('Submitted', 'Acknowledged', 'UnderReview', 'Assigned', 'UnderInvestigation',
-                       'AwaitingEmployeeResponse', 'ResolutionProposed', 'Reopened');
-
-
-GO
-PRINT N'Creating Index [grv].[Case].[IX_Case_PositionId_DepartmentId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Case_PositionId_DepartmentId]
-    ON [grv].[Case]([PositionId] ASC, [DepartmentId] ASC);
-
-
-GO
 PRINT N'Creating Table [grv].[Escalation]...';
 
 
@@ -1350,21 +1491,21 @@ CREATE TABLE [grv].[Escalation] (
 
 
 GO
-PRINT N'Creating Index [grv].[Escalation].[UQ_Escalation_CaseId_Open]...';
-
-
-GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_Escalation_CaseId_Open]
-    ON [grv].[Escalation]([CaseId] ASC) WHERE [ClearedAtUtc] IS NULL;
-
-
-GO
 PRINT N'Creating Index [grv].[Escalation].[IX_Escalation_CaseId]...';
 
 
 GO
 CREATE NONCLUSTERED INDEX [IX_Escalation_CaseId]
     ON [grv].[Escalation]([CaseId] ASC);
+
+
+GO
+PRINT N'Creating Index [grv].[Escalation].[UQ_Escalation_CaseId_Open]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_Escalation_CaseId_Open]
+    ON [grv].[Escalation]([CaseId] ASC) WHERE [ClearedAtUtc] IS NULL;
 
 
 GO
@@ -1400,135 +1541,35 @@ CREATE NONCLUSTERED INDEX [IX_CorrectiveAction_CaseId]
 
 
 GO
-PRINT N'Creating Table [grv].[Attachment]...';
+PRINT N'Creating Table [org].[Company]...';
 
 
 GO
-CREATE TABLE [grv].[Attachment] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [CaseId]           INT            NOT NULL,
-    [CommunicationId]  INT            NULL,
-    [NoteId]           INT            NULL,
-    [Visibility]       VARCHAR (20)   NOT NULL,
-    [UploadedByRole]   VARCHAR (20)   NOT NULL,
-    [UploadedByUserId] INT            NULL,
-    [FileName]         NVARCHAR (260) NOT NULL,
-    [ContentType]      VARCHAR (100)  NOT NULL,
-    [SizeBytes]        BIGINT         NOT NULL,
-    [StorageKey]       CHAR (32)      NOT NULL,
-    [Sha256]           BINARY (32)    NOT NULL,
-    [UploadedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [RemovedAtUtc]     DATETIME2 (3)  NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Attachment] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Attachment_StorageKey] UNIQUE NONCLUSTERED ([StorageKey] ASC)
+CREATE TABLE [org].[Company] (
+    [Id]                 INT            IDENTITY (1, 1) NOT NULL,
+    [Code]               NVARCHAR (20)  NOT NULL,
+    [Name]               NVARCHAR (100) NOT NULL,
+    [LegalName]          NVARCHAR (150) NOT NULL,
+    [RegistrationNumber] NVARCHAR (40)  NULL,
+    [TaxId]              NVARCHAR (40)  NULL,
+    [Industry]           NVARCHAR (80)  NOT NULL,
+    [Email]              NVARCHAR (120) NOT NULL,
+    [Phone]              NVARCHAR (25)  NOT NULL,
+    [Website]            NVARCHAR (150) NULL,
+    [Address]            NVARCHAR (200) NULL,
+    [City]               NVARCHAR (60)  NOT NULL,
+    [Country]            NVARCHAR (60)  NOT NULL,
+    [FoundedDate]        DATE           NOT NULL,
+    [Status]             VARCHAR (30)   NOT NULL,
+    [CreatedAtUtc]       DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]    INT            NULL,
+    [ModifiedAtUtc]      DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId]   INT            NULL,
+    [RowVersion]         ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Company] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Company_Code] UNIQUE NONCLUSTERED ([Code] ASC),
+    CONSTRAINT [UQ_Company_Name] UNIQUE NONCLUSTERED ([Name] ASC)
 );
-
-
-GO
-PRINT N'Creating Index [grv].[Attachment].[IX_Attachment_CaseId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Attachment_CaseId]
-    ON [grv].[Attachment]([CaseId] ASC)
-    INCLUDE([Visibility], [RemovedAtUtc]);
-
-
-GO
-PRINT N'Creating Index [grv].[Attachment].[IX_Attachment_CommunicationId_CaseId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Attachment_CommunicationId_CaseId]
-    ON [grv].[Attachment]([CommunicationId] ASC, [CaseId] ASC);
-
-
-GO
-PRINT N'Creating Index [grv].[Attachment].[IX_Attachment_NoteId_CaseId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Attachment_NoteId_CaseId]
-    ON [grv].[Attachment]([NoteId] ASC, [CaseId] ASC);
-
-
-GO
-PRINT N'Creating Table [grv].[CaseSubmitter]...';
-
-
-GO
-CREATE TABLE [grv].[CaseSubmitter] (
-    [CaseId]             INT           NOT NULL,
-    [EmployeeId]         INT           NULL,
-    [SubmitterPseudonym] BINARY (32)   NULL,
-    [SubmitterSeenAtUtc] DATETIME2 (3) NULL,
-    CONSTRAINT [PK_CaseSubmitter] PRIMARY KEY CLUSTERED ([CaseId] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [grv].[CaseSubmitter].[IX_CaseSubmitter_SubmitterPseudonym]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_CaseSubmitter_SubmitterPseudonym]
-    ON [grv].[CaseSubmitter]([SubmitterPseudonym] ASC) WHERE [SubmitterPseudonym] IS NOT NULL;
-
-
-GO
-PRINT N'Creating Index [grv].[CaseSubmitter].[IX_CaseSubmitter_EmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_CaseSubmitter_EmployeeId]
-    ON [grv].[CaseSubmitter]([EmployeeId] ASC) WHERE [EmployeeId] IS NOT NULL;
-
-
-GO
-PRINT N'Creating Table [org].[Department]...';
-
-
-GO
-CREATE TABLE [org].[Department] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [CompanyId]        INT            NOT NULL,
-    [BranchId]         INT            NOT NULL,
-    [Code]             NVARCHAR (20)  NOT NULL,
-    [Name]             NVARCHAR (100) NOT NULL,
-    [Description]      NVARCHAR (300) NULL,
-    [HeadEmployeeId]   INT            NULL,
-    [CostCenter]       NVARCHAR (20)  NULL,
-    [Status]           VARCHAR (30)   NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Department] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Department_Code] UNIQUE NONCLUSTERED ([Code] ASC),
-    CONSTRAINT [UQ_Department_Id_BranchId] UNIQUE NONCLUSTERED ([Id] ASC, [BranchId] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [org].[Department].[IX_Department_BranchId_CompanyId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Department_BranchId_CompanyId]
-    ON [org].[Department]([BranchId] ASC, [CompanyId] ASC);
-
-
-GO
-PRINT N'Creating Index [org].[Department].[IX_Department_HeadEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Department_HeadEmployeeId]
-    ON [org].[Department]([HeadEmployeeId] ASC);
 
 
 GO
@@ -1568,6 +1609,15 @@ CREATE NONCLUSTERED INDEX [IX_Position_JobGradeId]
 
 
 GO
+PRINT N'Creating Index [org].[Position].[IX_Position_SectionId_DepartmentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Position_SectionId_DepartmentId]
+    ON [org].[Position]([SectionId] ASC, [DepartmentId] ASC);
+
+
+GO
 PRINT N'Creating Index [org].[Position].[IX_Position_DepartmentId]...';
 
 
@@ -1583,81 +1633,6 @@ PRINT N'Creating Index [org].[Position].[IX_Position_ReportsToPositionId]...';
 GO
 CREATE NONCLUSTERED INDEX [IX_Position_ReportsToPositionId]
     ON [org].[Position]([ReportsToPositionId] ASC);
-
-
-GO
-PRINT N'Creating Index [org].[Position].[IX_Position_SectionId_DepartmentId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Position_SectionId_DepartmentId]
-    ON [org].[Position]([SectionId] ASC, [DepartmentId] ASC);
-
-
-GO
-PRINT N'Creating Table [org].[JobGrade]...';
-
-
-GO
-CREATE TABLE [org].[JobGrade] (
-    [Id]               INT             IDENTITY (1, 1) NOT NULL,
-    [Code]             NVARCHAR (20)   NOT NULL,
-    [Name]             NVARCHAR (60)   NOT NULL,
-    [Level]            SMALLINT        NOT NULL,
-    [MinSalary]        DECIMAL (18, 2) NOT NULL,
-    [MaxSalary]        DECIMAL (18, 2) NOT NULL,
-    [Description]      NVARCHAR (300)  NULL,
-    [Status]           VARCHAR (30)    NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)   NOT NULL,
-    [CreatedByUserId]  INT             NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)   NOT NULL,
-    [ModifiedByUserId] INT             NULL,
-    [RowVersion]       ROWVERSION      NOT NULL,
-    CONSTRAINT [PK_JobGrade] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_JobGrade_Code] UNIQUE NONCLUSTERED ([Code] ASC)
-);
-
-
-GO
-PRINT N'Creating Table [org].[Section]...';
-
-
-GO
-CREATE TABLE [org].[Section] (
-    [Id]                   INT            IDENTITY (1, 1) NOT NULL,
-    [DepartmentId]         INT            NOT NULL,
-    [Code]                 NVARCHAR (20)  NOT NULL,
-    [Name]                 NVARCHAR (100) NOT NULL,
-    [Description]          NVARCHAR (300) NULL,
-    [SupervisorEmployeeId] INT            NULL,
-    [Status]               VARCHAR (30)   NOT NULL,
-    [CreatedAtUtc]         DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]      INT            NULL,
-    [ModifiedAtUtc]        DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId]     INT            NULL,
-    [RowVersion]           ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Section] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Section_Code] UNIQUE NONCLUSTERED ([Code] ASC),
-    CONSTRAINT [UQ_Section_Id_DepartmentId] UNIQUE NONCLUSTERED ([Id] ASC, [DepartmentId] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [org].[Section].[IX_Section_DepartmentId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Section_DepartmentId]
-    ON [org].[Section]([DepartmentId] ASC);
-
-
-GO
-PRINT N'Creating Index [org].[Section].[IX_Section_SupervisorEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Section_SupervisorEmployeeId]
-    ON [org].[Section]([SupervisorEmployeeId] ASC);
 
 
 GO
@@ -1709,60 +1684,140 @@ CREATE NONCLUSTERED INDEX [IX_Branch_CompanyId]
 
 
 GO
-PRINT N'Creating Table [org].[Company]...';
+PRINT N'Creating Table [org].[JobGrade]...';
 
 
 GO
-CREATE TABLE [org].[Company] (
-    [Id]                 INT            IDENTITY (1, 1) NOT NULL,
-    [Code]               NVARCHAR (20)  NOT NULL,
-    [Name]               NVARCHAR (100) NOT NULL,
-    [LegalName]          NVARCHAR (150) NOT NULL,
-    [RegistrationNumber] NVARCHAR (40)  NULL,
-    [TaxId]              NVARCHAR (40)  NULL,
-    [Industry]           NVARCHAR (80)  NOT NULL,
-    [Email]              NVARCHAR (120) NOT NULL,
-    [Phone]              NVARCHAR (25)  NOT NULL,
-    [Website]            NVARCHAR (150) NULL,
-    [Address]            NVARCHAR (200) NULL,
-    [City]               NVARCHAR (60)  NOT NULL,
-    [Country]            NVARCHAR (60)  NOT NULL,
-    [FoundedDate]        DATE           NOT NULL,
-    [Status]             VARCHAR (30)   NOT NULL,
-    [CreatedAtUtc]       DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]    INT            NULL,
-    [ModifiedAtUtc]      DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId]   INT            NULL,
-    [RowVersion]         ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Company] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Company_Code] UNIQUE NONCLUSTERED ([Code] ASC),
-    CONSTRAINT [UQ_Company_Name] UNIQUE NONCLUSTERED ([Name] ASC)
+CREATE TABLE [org].[JobGrade] (
+    [Id]               INT             IDENTITY (1, 1) NOT NULL,
+    [Code]             NVARCHAR (20)   NOT NULL,
+    [Name]             NVARCHAR (60)   NOT NULL,
+    [Level]            SMALLINT        NOT NULL,
+    [MinSalary]        DECIMAL (18, 2) NOT NULL,
+    [MaxSalary]        DECIMAL (18, 2) NOT NULL,
+    [Description]      NVARCHAR (300)  NULL,
+    [Status]           VARCHAR (30)    NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)   NOT NULL,
+    [CreatedByUserId]  INT             NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)   NOT NULL,
+    [ModifiedByUserId] INT             NULL,
+    [RowVersion]       ROWVERSION      NOT NULL,
+    CONSTRAINT [PK_JobGrade] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_JobGrade_Code] UNIQUE NONCLUSTERED ([Code] ASC)
 );
 
 
 GO
-PRINT N'Creating Table [app].[ActivityLog]...';
+PRINT N'Creating Table [org].[Department]...';
 
 
 GO
-CREATE TABLE [app].[ActivityLog] (
-    [Id]            BIGINT         IDENTITY (1, 1) NOT NULL,
-    [Category]      VARCHAR (30)   NOT NULL,
-    [Message]       NVARCHAR (500) NOT NULL,
-    [ActorUserId]   INT            NULL,
-    [ActorName]     NVARCHAR (130) NOT NULL,
-    [OccurredAtUtc] DATETIME2 (3)  NOT NULL,
-    CONSTRAINT [PK_ActivityLog] PRIMARY KEY CLUSTERED ([Id] ASC)
+CREATE TABLE [org].[Department] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [CompanyId]        INT            NOT NULL,
+    [BranchId]         INT            NOT NULL,
+    [Code]             NVARCHAR (20)  NOT NULL,
+    [Name]             NVARCHAR (100) NOT NULL,
+    [Description]      NVARCHAR (300) NULL,
+    [HeadEmployeeId]   INT            NULL,
+    [CostCenter]       NVARCHAR (20)  NULL,
+    [Status]           VARCHAR (30)   NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Department] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Department_Code] UNIQUE NONCLUSTERED ([Code] ASC),
+    CONSTRAINT [UQ_Department_Id_BranchId] UNIQUE NONCLUSTERED ([Id] ASC, [BranchId] ASC)
 );
 
 
 GO
-PRINT N'Creating Index [app].[ActivityLog].[IX_ActivityLog_OccurredAtUtc]...';
+PRINT N'Creating Index [org].[Department].[IX_Department_HeadEmployeeId]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_ActivityLog_OccurredAtUtc]
-    ON [app].[ActivityLog]([OccurredAtUtc] DESC);
+CREATE NONCLUSTERED INDEX [IX_Department_HeadEmployeeId]
+    ON [org].[Department]([HeadEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [org].[Department].[IX_Department_BranchId_CompanyId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Department_BranchId_CompanyId]
+    ON [org].[Department]([BranchId] ASC, [CompanyId] ASC);
+
+
+GO
+PRINT N'Creating Table [org].[Section]...';
+
+
+GO
+CREATE TABLE [org].[Section] (
+    [Id]                   INT            IDENTITY (1, 1) NOT NULL,
+    [DepartmentId]         INT            NOT NULL,
+    [Code]                 NVARCHAR (20)  NOT NULL,
+    [Name]                 NVARCHAR (100) NOT NULL,
+    [Description]          NVARCHAR (300) NULL,
+    [SupervisorEmployeeId] INT            NULL,
+    [Status]               VARCHAR (30)   NOT NULL,
+    [CreatedAtUtc]         DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]      INT            NULL,
+    [ModifiedAtUtc]        DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId]     INT            NULL,
+    [RowVersion]           ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Section] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Section_Code] UNIQUE NONCLUSTERED ([Code] ASC),
+    CONSTRAINT [UQ_Section_Id_DepartmentId] UNIQUE NONCLUSTERED ([Id] ASC, [DepartmentId] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [org].[Section].[IX_Section_SupervisorEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Section_SupervisorEmployeeId]
+    ON [org].[Section]([SupervisorEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [org].[Section].[IX_Section_DepartmentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Section_DepartmentId]
+    ON [org].[Section]([DepartmentId] ASC);
+
+
+GO
+PRINT N'Creating Table [app].[ImportIssue]...';
+
+
+GO
+CREATE TABLE [app].[ImportIssue] (
+    [Id]            BIGINT           IDENTITY (1, 1) NOT NULL,
+    [ImportBatchId] UNIQUEIDENTIFIER NOT NULL,
+    [RowNumber]     INT              NOT NULL,
+    [Field]         NVARCHAR (100)   NOT NULL,
+    [Value]         NVARCHAR (100)   NOT NULL,
+    [Message]       NVARCHAR (500)   NOT NULL,
+    [Suggestion]    NVARCHAR (300)   NULL,
+    [Severity]      VARCHAR (30)     NOT NULL,
+    CONSTRAINT [PK_ImportIssue] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [app].[ImportIssue].[IX_ImportIssue_ImportBatchId_RowNumber]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_ImportIssue_ImportBatchId_RowNumber]
+    ON [app].[ImportIssue]([ImportBatchId] ASC, [RowNumber] ASC);
 
 
 GO
@@ -1792,33 +1847,6 @@ GO
 CREATE NONCLUSTERED INDEX [IX_Notification_RecipientUserId_CreatedAtUtc]
     ON [app].[Notification]([RecipientUserId] ASC, [CreatedAtUtc] DESC)
     INCLUDE([IsRead]);
-
-
-GO
-PRINT N'Creating Table [app].[ImportIssue]...';
-
-
-GO
-CREATE TABLE [app].[ImportIssue] (
-    [Id]            BIGINT           IDENTITY (1, 1) NOT NULL,
-    [ImportBatchId] UNIQUEIDENTIFIER NOT NULL,
-    [RowNumber]     INT              NOT NULL,
-    [Field]         NVARCHAR (100)   NOT NULL,
-    [Value]         NVARCHAR (100)   NOT NULL,
-    [Message]       NVARCHAR (500)   NOT NULL,
-    [Suggestion]    NVARCHAR (300)   NULL,
-    [Severity]      VARCHAR (30)     NOT NULL,
-    CONSTRAINT [PK_ImportIssue] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [app].[ImportIssue].[IX_ImportIssue_ImportBatchId_RowNumber]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_ImportIssue_ImportBatchId_RowNumber]
-    ON [app].[ImportIssue]([ImportBatchId] ASC, [RowNumber] ASC);
 
 
 GO
@@ -1861,57 +1889,136 @@ CREATE NONCLUSTERED INDEX [IX_ImportBatch_UploadedAtUtc]
 
 
 GO
-PRINT N'Creating Table [pay].[Payslip]...';
+PRINT N'Creating Table [app].[ActivityLog]...';
 
 
 GO
-CREATE TABLE [pay].[Payslip] (
-    [Id]              INT             IDENTITY (1, 1) NOT NULL,
-    [PayrollRunId]    INT             NOT NULL,
-    [EmployeeId]      INT             NOT NULL,
-    [PeriodName]      NVARCHAR (30)   NOT NULL,
-    [EmployeeCode]    NVARCHAR (12)   NOT NULL,
-    [EmployeeName]    NVARCHAR (130)  NOT NULL,
-    [DepartmentId]    INT             NOT NULL,
-    [DepartmentName]  NVARCHAR (100)  NOT NULL,
-    [PositionTitle]   NVARCHAR (100)  NOT NULL,
-    [CompanyName]     NVARCHAR (100)  NOT NULL,
-    [BankName]        NVARCHAR (60)   NOT NULL,
-    [AccountMasked]   NVARCHAR (9)    NOT NULL,
-    [BasicSalary]     DECIMAL (18, 2) NOT NULL,
-    [GrossSalary]     DECIMAL (18, 2) NOT NULL,
-    [TotalDeductions] DECIMAL (18, 2) NOT NULL,
-    [NetSalary]       DECIMAL (18, 2) NOT NULL,
-    [PeriodDays]      TINYINT         NOT NULL,
-    [DaysEmployed]    TINYINT         NOT NULL,
-    [WorkingDays]     TINYINT         NOT NULL,
-    [UnpaidLeaveDays] DECIMAL (4, 1)  NOT NULL,
-    [OvertimeMinutes] INT             NOT NULL,
-    [GeneratedOn]     DATE            NOT NULL,
-    [CreatedAtUtc]    DATETIME2 (3)   NOT NULL,
-    [CreatedByUserId] INT             NULL,
-    CONSTRAINT [PK_Payslip] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Payslip_PayrollRunId_EmployeeId] UNIQUE NONCLUSTERED ([PayrollRunId] ASC, [EmployeeId] ASC)
+CREATE TABLE [app].[ActivityLog] (
+    [Id]            BIGINT         IDENTITY (1, 1) NOT NULL,
+    [Category]      VARCHAR (30)   NOT NULL,
+    [Message]       NVARCHAR (500) NOT NULL,
+    [ActorUserId]   INT            NULL,
+    [ActorName]     NVARCHAR (130) NOT NULL,
+    [OccurredAtUtc] DATETIME2 (3)  NOT NULL,
+    CONSTRAINT [PK_ActivityLog] PRIMARY KEY CLUSTERED ([Id] ASC)
 );
 
 
 GO
-PRINT N'Creating Index [pay].[Payslip].[IX_Payslip_DepartmentId]...';
+PRINT N'Creating Index [app].[ActivityLog].[IX_ActivityLog_OccurredAtUtc]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_Payslip_DepartmentId]
-    ON [pay].[Payslip]([DepartmentId] ASC);
+CREATE NONCLUSTERED INDEX [IX_ActivityLog_OccurredAtUtc]
+    ON [app].[ActivityLog]([OccurredAtUtc] DESC);
 
 
 GO
-PRINT N'Creating Index [pay].[Payslip].[IX_Payslip_EmployeeId]...';
+PRINT N'Creating Table [pay].[PayrollRunWarning]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_Payslip_EmployeeId]
-    ON [pay].[Payslip]([EmployeeId] ASC)
-    INCLUDE([PayrollRunId]);
+CREATE TABLE [pay].[PayrollRunWarning] (
+    [Id]           INT            IDENTITY (1, 1) NOT NULL,
+    [PayrollRunId] INT            NOT NULL,
+    [Message]      NVARCHAR (400) NOT NULL,
+    [CreatedAtUtc] DATETIME2 (3)  NOT NULL,
+    CONSTRAINT [PK_PayrollRunWarning] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [pay].[PayrollRunWarning].[IX_PayrollRunWarning_PayrollRunId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_PayrollRunWarning_PayrollRunId]
+    ON [pay].[PayrollRunWarning]([PayrollRunId] ASC);
+
+
+GO
+PRINT N'Creating Table [pay].[OvertimePolicyComponent]...';
+
+
+GO
+CREATE TABLE [pay].[OvertimePolicyComponent] (
+    [OvertimePolicyId]  INT                                                NOT NULL,
+    [SalaryComponentId] INT                                                NOT NULL,
+    [ValidFromUtc]      DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidToUtc]        DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    CONSTRAINT [PK_OvertimePolicyComponent] PRIMARY KEY CLUSTERED ([OvertimePolicyId] ASC, [SalaryComponentId] ASC),
+    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
+)
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[pay].[OvertimePolicyComponentHistory], DATA_CONSISTENCY_CHECK=ON));
+
+
+GO
+PRINT N'Creating Index [pay].[OvertimePolicyComponent].[IX_OvertimePolicyComponent_SalaryComponentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_OvertimePolicyComponent_SalaryComponentId]
+    ON [pay].[OvertimePolicyComponent]([SalaryComponentId] ASC);
+
+
+GO
+PRINT N'Creating Table [pay].[OvertimePolicy]...';
+
+
+GO
+CREATE TABLE [pay].[OvertimePolicy] (
+    [Id]                    INT                                                IDENTITY (1, 1) NOT NULL,
+    [Name]                  NVARCHAR (100)                                     NOT NULL,
+    [CompanyId]             INT                                                NULL,
+    [JobGradeId]            INT                                                NULL,
+    [EmploymentType]        VARCHAR (30)                                       NULL,
+    [EffectiveFrom]         DATE                                               NOT NULL,
+    [EffectiveTo]           DATE                                               NULL,
+    [IsEligible]            BIT                                                NOT NULL,
+    [MaxBasicSalary]        DECIMAL (18, 2)                                    NULL,
+    [BaseType]              VARCHAR (30)                                       NOT NULL,
+    [DivisorMethod]         VARCHAR (30)                                       NULL,
+    [DivisorValue]          DECIMAL (9, 4)                                     NULL,
+    [HoursMethod]           VARCHAR (30)                                       NOT NULL,
+    [HoursPerDay]           DECIMAL (5, 2)                                     NOT NULL,
+    [MinutesSource]         VARCHAR (30)                                       NOT NULL,
+    [MinMinutes]            SMALLINT                                           NOT NULL,
+    [MaxMinutes]            SMALLINT                                           NOT NULL,
+    [ThresholdMinutes]      SMALLINT                                           NOT NULL,
+    [ThresholdMode]         VARCHAR (30)                                       NOT NULL,
+    [RoundingMode]          VARCHAR (30)                                       NOT NULL,
+    [RoundingMinutes]       SMALLINT                                           NOT NULL,
+    [DailyCapMinutes]       INT                                                NULL,
+    [WeeklyCapMinutes]      INT                                                NULL,
+    [MonthlyCapMinutes]     INT                                                NULL,
+    [SplitAtMidnight]       BIT                                                NOT NULL,
+    [NightStart]            TIME (0)                                           NULL,
+    [NightEnd]              TIME (0)                                           NULL,
+    [NightRateType]         VARCHAR (30)                                       NULL,
+    [NightRateValue]        DECIMAL (18, 4)                                    NULL,
+    [LateApproval]          VARCHAR (30)                                       NOT NULL,
+    [PunchThresholdMinutes] SMALLINT                                           NOT NULL,
+    [CreatedAtUtc]          DATETIME2 (3)                                      NOT NULL,
+    [CreatedByUserId]       INT                                                NULL,
+    [ModifiedAtUtc]         DATETIME2 (3)                                      NOT NULL,
+    [ModifiedByUserId]      INT                                                NULL,
+    [RowVersion]            ROWVERSION                                         NOT NULL,
+    [ValidFromUtc]          DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidToUtc]            DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    CONSTRAINT [PK_OvertimePolicy] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_OvertimePolicy_Group_EffectiveFrom] UNIQUE NONCLUSTERED ([CompanyId] ASC, [JobGradeId] ASC, [EmploymentType] ASC, [EffectiveFrom] ASC),
+    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
+)
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[pay].[OvertimePolicyHistory], DATA_CONSISTENCY_CHECK=ON));
+
+
+GO
+PRINT N'Creating Index [pay].[OvertimePolicy].[IX_OvertimePolicy_JobGradeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_OvertimePolicy_JobGradeId]
+    ON [pay].[OvertimePolicy]([JobGradeId] ASC);
 
 
 GO
@@ -1939,6 +2046,84 @@ CREATE TABLE [pay].[SalaryComponent] (
 
 
 GO
+PRINT N'Creating Table [pay].[Payslip]...';
+
+
+GO
+CREATE TABLE [pay].[Payslip] (
+    [Id]                  INT             IDENTITY (1, 1) NOT NULL,
+    [PayrollRunId]        INT             NOT NULL,
+    [EmployeeId]          INT             NOT NULL,
+    [PeriodName]          NVARCHAR (30)   NOT NULL,
+    [EmployeeCode]        NVARCHAR (12)   NOT NULL,
+    [EmployeeName]        NVARCHAR (130)  NOT NULL,
+    [DepartmentId]        INT             NOT NULL,
+    [DepartmentName]      NVARCHAR (100)  NOT NULL,
+    [PositionTitle]       NVARCHAR (100)  NOT NULL,
+    [CompanyName]         NVARCHAR (100)  NOT NULL,
+    [CompanyAddress]      NVARCHAR (330)  NULL,
+    [BankName]            NVARCHAR (60)   NOT NULL,
+    [AccountMasked]       NVARCHAR (9)    NOT NULL,
+    [SalaryStructureName] NVARCHAR (60)   NULL,
+    [BasicSalary]         DECIMAL (18, 2) NOT NULL,
+    [GrossSalary]         DECIMAL (18, 2) NOT NULL,
+    [TotalDeductions]     DECIMAL (18, 2) NOT NULL,
+    [NetSalary]           DECIMAL (18, 2) NOT NULL,
+    [PeriodDays]          TINYINT         NOT NULL,
+    [DaysEmployed]        TINYINT         NOT NULL,
+    [WorkingDays]         TINYINT         NOT NULL,
+    [UnpaidLeaveDays]     DECIMAL (4, 1)  NOT NULL,
+    [OvertimeMinutes]     INT             NOT NULL,
+    [GeneratedOn]         DATE            NOT NULL,
+    [CreatedAtUtc]        DATETIME2 (3)   NOT NULL,
+    [CreatedByUserId]     INT             NULL,
+    CONSTRAINT [PK_Payslip] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Payslip_PayrollRunId_EmployeeId] UNIQUE NONCLUSTERED ([PayrollRunId] ASC, [EmployeeId] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [pay].[Payslip].[IX_Payslip_DepartmentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Payslip_DepartmentId]
+    ON [pay].[Payslip]([DepartmentId] ASC);
+
+
+GO
+PRINT N'Creating Index [pay].[Payslip].[IX_Payslip_EmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Payslip_EmployeeId]
+    ON [pay].[Payslip]([EmployeeId] ASC)
+    INCLUDE([PayrollRunId]);
+
+
+GO
+PRINT N'Creating Table [pay].[OvertimePolicyRate]...';
+
+
+GO
+CREATE TABLE [pay].[OvertimePolicyRate] (
+    [Id]               INT                                                IDENTITY (1, 1) NOT NULL,
+    [OvertimePolicyId] INT                                                NOT NULL,
+    [DayType]          VARCHAR (30)                                       NOT NULL,
+    [FromMinutes]      SMALLINT                                           NOT NULL,
+    [ToMinutes]        SMALLINT                                           NULL,
+    [RateType]         VARCHAR (30)                                       NOT NULL,
+    [Value]            DECIMAL (18, 4)                                    NOT NULL,
+    [ValidFromUtc]     DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidToUtc]       DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    CONSTRAINT [PK_OvertimePolicyRate] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_OvertimePolicyRate_Tier] UNIQUE NONCLUSTERED ([OvertimePolicyId] ASC, [DayType] ASC, [FromMinutes] ASC),
+    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
+)
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[pay].[OvertimePolicyRateHistory], DATA_CONSISTENCY_CHECK=ON));
+
+
+GO
 PRINT N'Creating Table [pay].[PayslipLine]...';
 
 
@@ -1955,6 +2140,146 @@ CREATE TABLE [pay].[PayslipLine] (
     CONSTRAINT [PK_PayslipLine] PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [UQ_PayslipLine_PayslipId_LineType_SortOrder] UNIQUE NONCLUSTERED ([PayslipId] ASC, [LineType] ASC, [SortOrder] ASC)
 );
+
+
+GO
+PRINT N'Creating Table [pay].[SalaryStructureComponent]...';
+
+
+GO
+CREATE TABLE [pay].[SalaryStructureComponent] (
+    [SalaryStructureId] INT      NOT NULL,
+    [SalaryComponentId] INT      NOT NULL,
+    [SortOrder]         SMALLINT NOT NULL,
+    CONSTRAINT [PK_SalaryStructureComponent] PRIMARY KEY CLUSTERED ([SalaryStructureId] ASC, [SalaryComponentId] ASC),
+    CONSTRAINT [UQ_SalaryStructureComponent_SortOrder] UNIQUE NONCLUSTERED ([SalaryStructureId] ASC, [SortOrder] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [pay].[SalaryStructureComponent].[IX_SalaryStructureComponent_SalaryComponentId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_SalaryStructureComponent_SalaryComponentId]
+    ON [pay].[SalaryStructureComponent]([SalaryComponentId] ASC);
+
+
+GO
+PRINT N'Creating Table [pay].[PayslipView]...';
+
+
+GO
+CREATE TABLE [pay].[PayslipView] (
+    [Id]               INT           IDENTITY (1, 1) NOT NULL,
+    [PayslipId]        INT           NOT NULL,
+    [FirstViewedAtUtc] DATETIME2 (3) NOT NULL,
+    CONSTRAINT [PK_PayslipView] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_PayslipView_PayslipId] UNIQUE NONCLUSTERED ([PayslipId] ASC)
+);
+
+
+GO
+PRINT N'Creating Table [pay].[SalaryAssignment]...';
+
+
+GO
+CREATE TABLE [pay].[SalaryAssignment] (
+    [Id]                INT                                                IDENTITY (1, 1) NOT NULL,
+    [EmployeeId]        INT                                                NOT NULL,
+    [SalaryStructureId] INT                                                NOT NULL,
+    [BasicSalary]       DECIMAL (18, 2)                                    NOT NULL,
+    [EffectiveFrom]     DATE                                               NOT NULL,
+    [Remarks]           NVARCHAR (120)                                     NULL,
+    [CreatedAtUtc]      DATETIME2 (3)                                      NOT NULL,
+    [CreatedByUserId]   INT                                                NULL,
+    [ModifiedAtUtc]     DATETIME2 (3)                                      NOT NULL,
+    [ModifiedByUserId]  INT                                                NULL,
+    [RowVersion]        ROWVERSION                                         NOT NULL,
+    [ValidFromUtc]      DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidToUtc]        DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    CONSTRAINT [PK_SalaryAssignment] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_SalaryAssignment_EmployeeId_EffectiveFrom] UNIQUE NONCLUSTERED ([EmployeeId] ASC, [EffectiveFrom] ASC),
+    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
+)
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[pay].[SalaryAssignmentHistory], DATA_CONSISTENCY_CHECK=ON));
+
+
+GO
+PRINT N'Creating Index [pay].[SalaryAssignment].[IX_SalaryAssignment_SalaryStructureId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_SalaryAssignment_SalaryStructureId]
+    ON [pay].[SalaryAssignment]([SalaryStructureId] ASC);
+
+
+GO
+PRINT N'Creating Table [pay].[SalaryStructure]...';
+
+
+GO
+CREATE TABLE [pay].[SalaryStructure] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [Code]             NVARCHAR (20)  NOT NULL,
+    [Name]             NVARCHAR (60)  NOT NULL,
+    [Description]      NVARCHAR (250) NULL,
+    [Status]           VARCHAR (30)   NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_SalaryStructure] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_SalaryStructure_Code] UNIQUE NONCLUSTERED ([Code] ASC)
+);
+
+
+GO
+PRINT N'Creating Table [pay].[PayslipOvertime]...';
+
+
+GO
+CREATE TABLE [pay].[PayslipOvertime] (
+    [Id]               INT             IDENTITY (1, 1) NOT NULL,
+    [PayslipId]        INT             NOT NULL,
+    [OvertimeRecordId] INT             NOT NULL,
+    [OvertimePolicyId] INT             NOT NULL,
+    [SortOrder]        SMALLINT        NOT NULL,
+    [EntryRow]         SMALLINT        NOT NULL,
+    [Date]             DATE            NOT NULL,
+    [Kind]             VARCHAR (30)    NOT NULL,
+    [DayType]          VARCHAR (30)    NOT NULL,
+    [ApprovedMinutes]  SMALLINT        NOT NULL,
+    [Minutes]          INT             NOT NULL,
+    [RateType]         VARCHAR (30)    NULL,
+    [RateValue]        DECIMAL (18, 4) NULL,
+    [HourlyRate]       DECIMAL (18, 4) NULL,
+    [Amount]           DECIMAL (18, 4) NOT NULL,
+    [Note]             NVARCHAR (200)  NULL,
+    CONSTRAINT [PK_PayslipOvertime] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_PayslipOvertime_PayslipId_SortOrder] UNIQUE NONCLUSTERED ([PayslipId] ASC, [SortOrder] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [pay].[PayslipOvertime].[UQ_PayslipOvertime_OvertimeRecordId_EntryRow]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_PayslipOvertime_OvertimeRecordId_EntryRow]
+    ON [pay].[PayslipOvertime]([OvertimeRecordId] ASC, [EntryRow] ASC)
+    INCLUDE([PayslipId], [Date], [Minutes], [Kind]);
+
+
+GO
+PRINT N'Creating Index [pay].[PayslipOvertime].[IX_PayslipOvertime_OvertimePolicyId_Date]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_PayslipOvertime_OvertimePolicyId_Date]
+    ON [pay].[PayslipOvertime]([OvertimePolicyId] ASC, [Date] ASC)
+    INCLUDE([PayslipId]);
 
 
 GO
@@ -1996,108 +2321,6 @@ CREATE TABLE [pay].[PayrollRun] (
     PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
 )
 WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[pay].[PayrollRunHistory], DATA_CONSISTENCY_CHECK=ON));
-
-
-GO
-PRINT N'Creating Table [pay].[SalaryStructureComponent]...';
-
-
-GO
-CREATE TABLE [pay].[SalaryStructureComponent] (
-    [SalaryStructureId] INT      NOT NULL,
-    [SalaryComponentId] INT      NOT NULL,
-    [SortOrder]         SMALLINT NOT NULL,
-    CONSTRAINT [PK_SalaryStructureComponent] PRIMARY KEY CLUSTERED ([SalaryStructureId] ASC, [SalaryComponentId] ASC),
-    CONSTRAINT [UQ_SalaryStructureComponent_SortOrder] UNIQUE NONCLUSTERED ([SalaryStructureId] ASC, [SortOrder] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [pay].[SalaryStructureComponent].[IX_SalaryStructureComponent_SalaryComponentId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_SalaryStructureComponent_SalaryComponentId]
-    ON [pay].[SalaryStructureComponent]([SalaryComponentId] ASC);
-
-
-GO
-PRINT N'Creating Table [pay].[PayrollRunWarning]...';
-
-
-GO
-CREATE TABLE [pay].[PayrollRunWarning] (
-    [Id]           INT            IDENTITY (1, 1) NOT NULL,
-    [PayrollRunId] INT            NOT NULL,
-    [Message]      NVARCHAR (400) NOT NULL,
-    [CreatedAtUtc] DATETIME2 (3)  NOT NULL,
-    CONSTRAINT [PK_PayrollRunWarning] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [pay].[PayrollRunWarning].[IX_PayrollRunWarning_PayrollRunId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_PayrollRunWarning_PayrollRunId]
-    ON [pay].[PayrollRunWarning]([PayrollRunId] ASC);
-
-
-GO
-PRINT N'Creating Table [pay].[SalaryStructure]...';
-
-
-GO
-CREATE TABLE [pay].[SalaryStructure] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [Code]             NVARCHAR (20)  NOT NULL,
-    [Name]             NVARCHAR (60)  NOT NULL,
-    [Description]      NVARCHAR (250) NULL,
-    [Status]           VARCHAR (30)   NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_SalaryStructure] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_SalaryStructure_Code] UNIQUE NONCLUSTERED ([Code] ASC)
-);
-
-
-GO
-PRINT N'Creating Table [pay].[SalaryAssignment]...';
-
-
-GO
-CREATE TABLE [pay].[SalaryAssignment] (
-    [Id]                INT                                                IDENTITY (1, 1) NOT NULL,
-    [EmployeeId]        INT                                                NOT NULL,
-    [SalaryStructureId] INT                                                NOT NULL,
-    [BasicSalary]       DECIMAL (18, 2)                                    NOT NULL,
-    [EffectiveFrom]     DATE                                               NOT NULL,
-    [Remarks]           NVARCHAR (120)                                     NULL,
-    [CreatedAtUtc]      DATETIME2 (3)                                      NOT NULL,
-    [CreatedByUserId]   INT                                                NULL,
-    [ModifiedAtUtc]     DATETIME2 (3)                                      NOT NULL,
-    [ModifiedByUserId]  INT                                                NULL,
-    [RowVersion]        ROWVERSION                                         NOT NULL,
-    [ValidFromUtc]      DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
-    [ValidToUtc]        DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
-    CONSTRAINT [PK_SalaryAssignment] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_SalaryAssignment_EmployeeId_EffectiveFrom] UNIQUE NONCLUSTERED ([EmployeeId] ASC, [EffectiveFrom] ASC),
-    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
-)
-WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[pay].[SalaryAssignmentHistory], DATA_CONSISTENCY_CHECK=ON));
-
-
-GO
-PRINT N'Creating Index [pay].[SalaryAssignment].[IX_SalaryAssignment_SalaryStructureId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_SalaryAssignment_SalaryStructureId]
-    ON [pay].[SalaryAssignment]([SalaryStructureId] ASC);
 
 
 GO
@@ -2144,6 +2367,46 @@ CREATE TABLE [kpi].[Category] (
     CONSTRAINT [UQ_Category_Code] UNIQUE NONCLUSTERED ([Code] ASC),
     CONSTRAINT [UQ_Category_Name] UNIQUE NONCLUSTERED ([Name] ASC)
 );
+
+
+GO
+PRINT N'Creating Table [kpi].[ReviewAction]...';
+
+
+GO
+CREATE TABLE [kpi].[ReviewAction] (
+    [Id]              INT             IDENTITY (1, 1) NOT NULL,
+    [ScorecardId]     INT             NOT NULL,
+    [Step]            VARCHAR (30)    NOT NULL,
+    [Action]          VARCHAR (30)    NOT NULL,
+    [FromStatus]      VARCHAR (30)    NOT NULL,
+    [ToStatus]        VARCHAR (30)    NOT NULL,
+    [ActorUserId]     INT             NULL,
+    [ActorEmployeeId] INT             NULL,
+    [ActorName]       NVARCHAR (130)  NOT NULL,
+    [Comment]         NVARCHAR (1000) NULL,
+    [OverallScore]    DECIMAL (8, 2)  NULL,
+    [OccurredAtUtc]   DATETIME2 (3)   NOT NULL,
+    CONSTRAINT [PK_ReviewAction] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [kpi].[ReviewAction].[IX_ReviewAction_ScorecardId_OccurredAtUtc]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_ReviewAction_ScorecardId_OccurredAtUtc]
+    ON [kpi].[ReviewAction]([ScorecardId] ASC, [OccurredAtUtc] ASC);
+
+
+GO
+PRINT N'Creating Index [kpi].[ReviewAction].[IX_ReviewAction_ActorEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_ReviewAction_ActorEmployeeId]
+    ON [kpi].[ReviewAction]([ActorEmployeeId] ASC);
 
 
 GO
@@ -2253,68 +2516,6 @@ CREATE NONCLUSTERED INDEX [IX_EvaluationPeriod_CompanyId_PeriodType_StartDate]
 
 
 GO
-PRINT N'Creating Table [kpi].[ReviewAction]...';
-
-
-GO
-CREATE TABLE [kpi].[ReviewAction] (
-    [Id]              INT             IDENTITY (1, 1) NOT NULL,
-    [ScorecardId]     INT             NOT NULL,
-    [Step]            VARCHAR (30)    NOT NULL,
-    [Action]          VARCHAR (30)    NOT NULL,
-    [FromStatus]      VARCHAR (30)    NOT NULL,
-    [ToStatus]        VARCHAR (30)    NOT NULL,
-    [ActorUserId]     INT             NULL,
-    [ActorEmployeeId] INT             NULL,
-    [ActorName]       NVARCHAR (130)  NOT NULL,
-    [Comment]         NVARCHAR (1000) NULL,
-    [OverallScore]    DECIMAL (8, 2)  NULL,
-    [OccurredAtUtc]   DATETIME2 (3)   NOT NULL,
-    CONSTRAINT [PK_ReviewAction] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [kpi].[ReviewAction].[IX_ReviewAction_ActorEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_ReviewAction_ActorEmployeeId]
-    ON [kpi].[ReviewAction]([ActorEmployeeId] ASC);
-
-
-GO
-PRINT N'Creating Index [kpi].[ReviewAction].[IX_ReviewAction_ScorecardId_OccurredAtUtc]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_ReviewAction_ScorecardId_OccurredAtUtc]
-    ON [kpi].[ReviewAction]([ScorecardId] ASC, [OccurredAtUtc] ASC);
-
-
-GO
-PRINT N'Creating Table [kpi].[RatingBand]...';
-
-
-GO
-CREATE TABLE [kpi].[RatingBand] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [Label]            NVARCHAR (60)  NOT NULL,
-    [MinScore]         DECIMAL (8, 2) NOT NULL,
-    [Description]      NVARCHAR (300) NULL,
-    [Status]           VARCHAR (30)   NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_RatingBand] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_RatingBand_Label] UNIQUE NONCLUSTERED ([Label] ASC),
-    CONSTRAINT [UQ_RatingBand_MinScore] UNIQUE NONCLUSTERED ([MinScore] ASC)
-);
-
-
-GO
 PRINT N'Creating Table [kpi].[Template]...';
 
 
@@ -2371,38 +2572,6 @@ CREATE NONCLUSTERED INDEX [IX_Template_CategoryId]
 
 
 GO
-PRINT N'Creating Table [kpi].[Attachment]...';
-
-
-GO
-CREATE TABLE [kpi].[Attachment] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [ScorecardItemId]  INT            NOT NULL,
-    [FileName]         NVARCHAR (260) NOT NULL,
-    [ContentType]      VARCHAR (100)  NOT NULL,
-    [SizeBytes]        BIGINT         NOT NULL,
-    [StorageKey]       CHAR (32)      NOT NULL,
-    [UploadedOn]       DATE           NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_Attachment] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_Attachment_StorageKey] UNIQUE NONCLUSTERED ([StorageKey] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [kpi].[Attachment].[IX_Attachment_ScorecardItemId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Attachment_ScorecardItemId]
-    ON [kpi].[Attachment]([ScorecardItemId] ASC);
-
-
-GO
 PRINT N'Creating Table [kpi].[Scorecard]...';
 
 
@@ -2444,6 +2613,15 @@ WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[kpi].[ScorecardHistory], DATA_CONSI
 
 
 GO
+PRINT N'Creating Index [kpi].[Scorecard].[IX_Scorecard_BranchId_CompanyId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Scorecard_BranchId_CompanyId]
+    ON [kpi].[Scorecard]([BranchId] ASC, [CompanyId] ASC);
+
+
+GO
 PRINT N'Creating Index [kpi].[Scorecard].[IX_Scorecard_DepartmentId_PeriodId]...';
 
 
@@ -2451,6 +2629,16 @@ GO
 CREATE NONCLUSTERED INDEX [IX_Scorecard_DepartmentId_PeriodId]
     ON [kpi].[Scorecard]([DepartmentId] ASC, [PeriodId] ASC)
     INCLUDE([Status], [OverallScore]);
+
+
+GO
+PRINT N'Creating Index [kpi].[Scorecard].[IX_Scorecard_ReviewerEmployeeId_Status]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Scorecard_ReviewerEmployeeId_Status]
+    ON [kpi].[Scorecard]([ReviewerEmployeeId] ASC, [Status] ASC)
+    INCLUDE([PeriodId], [EmployeeId]);
 
 
 GO
@@ -2482,22 +2670,114 @@ CREATE NONCLUSTERED INDEX [IX_Scorecard_PeriodId_Status]
 
 
 GO
-PRINT N'Creating Index [kpi].[Scorecard].[IX_Scorecard_ReviewerEmployeeId_Status]...';
+PRINT N'Creating Table [kpi].[RatingBand]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_Scorecard_ReviewerEmployeeId_Status]
-    ON [kpi].[Scorecard]([ReviewerEmployeeId] ASC, [Status] ASC)
-    INCLUDE([PeriodId], [EmployeeId]);
+CREATE TABLE [kpi].[RatingBand] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [Label]            NVARCHAR (60)  NOT NULL,
+    [MinScore]         DECIMAL (8, 2) NOT NULL,
+    [Description]      NVARCHAR (300) NULL,
+    [Status]           VARCHAR (30)   NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_RatingBand] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_RatingBand_Label] UNIQUE NONCLUSTERED ([Label] ASC),
+    CONSTRAINT [UQ_RatingBand_MinScore] UNIQUE NONCLUSTERED ([MinScore] ASC)
+);
 
 
 GO
-PRINT N'Creating Index [kpi].[Scorecard].[IX_Scorecard_BranchId_CompanyId]...';
+PRINT N'Creating Table [kpi].[Attachment]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_Scorecard_BranchId_CompanyId]
-    ON [kpi].[Scorecard]([BranchId] ASC, [CompanyId] ASC);
+CREATE TABLE [kpi].[Attachment] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [ScorecardItemId]  INT            NOT NULL,
+    [FileName]         NVARCHAR (260) NOT NULL,
+    [ContentType]      VARCHAR (100)  NOT NULL,
+    [SizeBytes]        BIGINT         NOT NULL,
+    [StorageKey]       CHAR (32)      NOT NULL,
+    [UploadedOn]       DATE           NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Attachment] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Attachment_StorageKey] UNIQUE NONCLUSTERED ([StorageKey] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [kpi].[Attachment].[IX_Attachment_ScorecardItemId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Attachment_ScorecardItemId]
+    ON [kpi].[Attachment]([ScorecardItemId] ASC);
+
+
+GO
+PRINT N'Creating Table [auth].[UserToken]...';
+
+
+GO
+CREATE TABLE [auth].[UserToken] (
+    [UserId]        NVARCHAR (450) NOT NULL,
+    [LoginProvider] NVARCHAR (128) NOT NULL,
+    [Name]          NVARCHAR (128) NOT NULL,
+    [Value]         NVARCHAR (MAX) NULL,
+    CONSTRAINT [PK_UserToken] PRIMARY KEY CLUSTERED ([UserId] ASC, [LoginProvider] ASC, [Name] ASC)
+);
+
+
+GO
+PRINT N'Creating Table [auth].[User]...';
+
+
+GO
+CREATE TABLE [auth].[User] (
+    [Id]                   NVARCHAR (450)     NOT NULL,
+    [UserName]             NVARCHAR (256)     NULL,
+    [NormalizedUserName]   NVARCHAR (256)     NULL,
+    [Email]                NVARCHAR (256)     NULL,
+    [NormalizedEmail]      NVARCHAR (256)     NULL,
+    [EmailConfirmed]       BIT                NOT NULL,
+    [PasswordHash]         NVARCHAR (MAX)     NULL,
+    [SecurityStamp]        NVARCHAR (MAX)     NULL,
+    [ConcurrencyStamp]     NVARCHAR (MAX)     NULL,
+    [PhoneNumber]          NVARCHAR (50)      NULL,
+    [PhoneNumberConfirmed] BIT                NOT NULL,
+    [TwoFactorEnabled]     BIT                NOT NULL,
+    [LockoutEnd]           DATETIMEOFFSET (7) NULL,
+    [LockoutEnabled]       BIT                NOT NULL,
+    [AccessFailedCount]    INT                NOT NULL,
+    CONSTRAINT [PK_User] PRIMARY KEY CLUSTERED ([Id] ASC)
+);
+
+
+GO
+PRINT N'Creating Index [auth].[User].[IX_User_NormalizedEmail]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_User_NormalizedEmail]
+    ON [auth].[User]([NormalizedEmail] ASC);
+
+
+GO
+PRINT N'Creating Index [auth].[User].[UQ_User_NormalizedUserName]...';
+
+
+GO
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_User_NormalizedUserName]
+    ON [auth].[User]([NormalizedUserName] ASC) WHERE [NormalizedUserName] IS NOT NULL;
 
 
 GO
@@ -2547,60 +2827,44 @@ CREATE NONCLUSTERED INDEX [IX_UserClaim_UserId]
 
 
 GO
-PRINT N'Creating Table [auth].[UserToken]...';
+PRINT N'Creating Table [hr].[EmployeeDocument]...';
 
 
 GO
-CREATE TABLE [auth].[UserToken] (
-    [UserId]        NVARCHAR (450) NOT NULL,
-    [LoginProvider] NVARCHAR (128) NOT NULL,
-    [Name]          NVARCHAR (128) NOT NULL,
-    [Value]         NVARCHAR (MAX) NULL,
-    CONSTRAINT [PK_UserToken] PRIMARY KEY CLUSTERED ([UserId] ASC, [LoginProvider] ASC, [Name] ASC)
+CREATE TABLE [hr].[EmployeeDocument] (
+    [Id]               INT            IDENTITY (1, 1) NOT NULL,
+    [EmployeeId]       INT            NOT NULL,
+    [Type]             VARCHAR (30)   NOT NULL,
+    [Title]            NVARCHAR (80)  NOT NULL,
+    [FileName]         NVARCHAR (260) NOT NULL,
+    [UploadedOn]       DATE           NOT NULL,
+    [ExpiryDate]       DATE           NULL,
+    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
+    [CreatedByUserId]  INT            NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
+    [ModifiedByUserId] INT            NULL,
+    [RowVersion]       ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_EmployeeDocument] PRIMARY KEY CLUSTERED ([Id] ASC)
 );
 
 
 GO
-PRINT N'Creating Table [auth].[User]...';
+PRINT N'Creating Index [hr].[EmployeeDocument].[IX_EmployeeDocument_ExpiryDate]...';
 
 
 GO
-CREATE TABLE [auth].[User] (
-    [Id]                   NVARCHAR (450)     NOT NULL,
-    [UserName]             NVARCHAR (256)     NULL,
-    [NormalizedUserName]   NVARCHAR (256)     NULL,
-    [Email]                NVARCHAR (256)     NULL,
-    [NormalizedEmail]      NVARCHAR (256)     NULL,
-    [EmailConfirmed]       BIT                NOT NULL,
-    [PasswordHash]         NVARCHAR (MAX)     NULL,
-    [SecurityStamp]        NVARCHAR (MAX)     NULL,
-    [ConcurrencyStamp]     NVARCHAR (MAX)     NULL,
-    [PhoneNumber]          NVARCHAR (50)      NULL,
-    [PhoneNumberConfirmed] BIT                NOT NULL,
-    [TwoFactorEnabled]     BIT                NOT NULL,
-    [LockoutEnd]           DATETIMEOFFSET (7) NULL,
-    [LockoutEnabled]       BIT                NOT NULL,
-    [AccessFailedCount]    INT                NOT NULL,
-    CONSTRAINT [PK_User] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
+CREATE NONCLUSTERED INDEX [IX_EmployeeDocument_ExpiryDate]
+    ON [hr].[EmployeeDocument]([ExpiryDate] ASC)
+    INCLUDE([EmployeeId], [Type]) WHERE [ExpiryDate] IS NOT NULL;
 
 
 GO
-PRINT N'Creating Index [auth].[User].[UQ_User_NormalizedUserName]...';
+PRINT N'Creating Index [hr].[EmployeeDocument].[IX_EmployeeDocument_EmployeeId]...';
 
 
 GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_User_NormalizedUserName]
-    ON [auth].[User]([NormalizedUserName] ASC) WHERE [NormalizedUserName] IS NOT NULL;
-
-
-GO
-PRINT N'Creating Index [auth].[User].[IX_User_NormalizedEmail]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_User_NormalizedEmail]
-    ON [auth].[User]([NormalizedEmail] ASC);
+CREATE NONCLUSTERED INDEX [IX_EmployeeDocument_EmployeeId]
+    ON [hr].[EmployeeDocument]([EmployeeId] ASC);
 
 
 GO
@@ -2651,6 +2915,32 @@ CREATE NONCLUSTERED INDEX [IX_EmployeeBlacklist_EmployeeId]
 
 
 GO
+PRINT N'Creating Table [hr].[EmployeeBankAccount]...';
+
+
+GO
+CREATE TABLE [hr].[EmployeeBankAccount] (
+    [Id]               INT                                                IDENTITY (1, 1) NOT NULL,
+    [EmployeeId]       INT                                                NOT NULL,
+    [BankName]         NVARCHAR (60)                                      NOT NULL,
+    [BranchName]       NVARCHAR (60)                                      NULL,
+    [AccountName]      NVARCHAR (80)                                      NOT NULL,
+    [AccountNumber]    VARCHAR (20)                                       NOT NULL,
+    [CreatedAtUtc]     DATETIME2 (3)                                      NOT NULL,
+    [CreatedByUserId]  INT                                                NULL,
+    [ModifiedAtUtc]    DATETIME2 (3)                                      NOT NULL,
+    [ModifiedByUserId] INT                                                NULL,
+    [RowVersion]       ROWVERSION                                         NOT NULL,
+    [ValidFromUtc]     DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidToUtc]       DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    CONSTRAINT [PK_EmployeeBankAccount] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_EmployeeBankAccount_EmployeeId] UNIQUE NONCLUSTERED ([EmployeeId] ASC),
+    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
+)
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[hr].[EmployeeBankAccountHistory], DATA_CONSISTENCY_CHECK=ON));
+
+
+GO
 PRINT N'Creating Table [hr].[EmploymentHistory]...';
 
 
@@ -2679,32 +2969,6 @@ PRINT N'Creating Index [hr].[EmploymentHistory].[IX_EmploymentHistory_EmployeeId
 GO
 CREATE NONCLUSTERED INDEX [IX_EmploymentHistory_EmployeeId_Date]
     ON [hr].[EmploymentHistory]([EmployeeId] ASC, [Date] ASC);
-
-
-GO
-PRINT N'Creating Table [hr].[EmployeeBankAccount]...';
-
-
-GO
-CREATE TABLE [hr].[EmployeeBankAccount] (
-    [Id]               INT                                                IDENTITY (1, 1) NOT NULL,
-    [EmployeeId]       INT                                                NOT NULL,
-    [BankName]         NVARCHAR (60)                                      NOT NULL,
-    [BranchName]       NVARCHAR (60)                                      NULL,
-    [AccountName]      NVARCHAR (80)                                      NOT NULL,
-    [AccountNumber]    VARCHAR (20)                                       NOT NULL,
-    [CreatedAtUtc]     DATETIME2 (3)                                      NOT NULL,
-    [CreatedByUserId]  INT                                                NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)                                      NOT NULL,
-    [ModifiedByUserId] INT                                                NULL,
-    [RowVersion]       ROWVERSION                                         NOT NULL,
-    [ValidFromUtc]     DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
-    [ValidToUtc]       DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
-    CONSTRAINT [PK_EmployeeBankAccount] PRIMARY KEY CLUSTERED ([Id] ASC),
-    CONSTRAINT [UQ_EmployeeBankAccount_EmployeeId] UNIQUE NONCLUSTERED ([EmployeeId] ASC),
-    PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc])
-)
-WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[hr].[EmployeeBankAccountHistory], DATA_CONSISTENCY_CHECK=ON));
 
 
 GO
@@ -2765,30 +3029,12 @@ WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[hr].[EmployeeHistory], DATA_CONSIST
 
 
 GO
-PRINT N'Creating Index [hr].[Employee].[IX_Employee_BranchId_CompanyId]...';
+PRINT N'Creating Index [hr].[Employee].[IX_Employee_SectionId_DepartmentId]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_Employee_BranchId_CompanyId]
-    ON [hr].[Employee]([BranchId] ASC, [CompanyId] ASC);
-
-
-GO
-PRINT N'Creating Index [hr].[Employee].[IX_Employee_ShiftId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Employee_ShiftId]
-    ON [hr].[Employee]([ShiftId] ASC);
-
-
-GO
-PRINT N'Creating Index [hr].[Employee].[IX_Employee_DepartmentId_BranchId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Employee_DepartmentId_BranchId]
-    ON [hr].[Employee]([DepartmentId] ASC, [BranchId] ASC);
+CREATE NONCLUSTERED INDEX [IX_Employee_SectionId_DepartmentId]
+    ON [hr].[Employee]([SectionId] ASC, [DepartmentId] ASC);
 
 
 GO
@@ -2801,12 +3047,48 @@ CREATE NONCLUSTERED INDEX [IX_Employee_EmploymentStatus]
 
 
 GO
+PRINT N'Creating Index [hr].[Employee].[IX_Employee_ManagerEmployeeId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Employee_ManagerEmployeeId]
+    ON [hr].[Employee]([ManagerEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [hr].[Employee].[IX_Employee_ShiftId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Employee_ShiftId]
+    ON [hr].[Employee]([ShiftId] ASC);
+
+
+GO
 PRINT N'Creating Index [hr].[Employee].[IX_Employee_PositionId_DepartmentId]...';
 
 
 GO
 CREATE NONCLUSTERED INDEX [IX_Employee_PositionId_DepartmentId]
     ON [hr].[Employee]([PositionId] ASC, [DepartmentId] ASC);
+
+
+GO
+PRINT N'Creating Index [hr].[Employee].[IX_Employee_BranchId_CompanyId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Employee_BranchId_CompanyId]
+    ON [hr].[Employee]([BranchId] ASC, [CompanyId] ASC);
+
+
+GO
+PRINT N'Creating Index [hr].[Employee].[IX_Employee_DepartmentId_BranchId]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_Employee_DepartmentId_BranchId]
+    ON [hr].[Employee]([DepartmentId] ASC, [BranchId] ASC);
 
 
 GO
@@ -2825,65 +3107,6 @@ PRINT N'Creating Index [hr].[Employee].[IX_Employee_JobGradeId]...';
 GO
 CREATE NONCLUSTERED INDEX [IX_Employee_JobGradeId]
     ON [hr].[Employee]([JobGradeId] ASC);
-
-
-GO
-PRINT N'Creating Index [hr].[Employee].[IX_Employee_SectionId_DepartmentId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Employee_SectionId_DepartmentId]
-    ON [hr].[Employee]([SectionId] ASC, [DepartmentId] ASC);
-
-
-GO
-PRINT N'Creating Index [hr].[Employee].[IX_Employee_ManagerEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_Employee_ManagerEmployeeId]
-    ON [hr].[Employee]([ManagerEmployeeId] ASC);
-
-
-GO
-PRINT N'Creating Table [hr].[EmployeeDocument]...';
-
-
-GO
-CREATE TABLE [hr].[EmployeeDocument] (
-    [Id]               INT            IDENTITY (1, 1) NOT NULL,
-    [EmployeeId]       INT            NOT NULL,
-    [Type]             VARCHAR (30)   NOT NULL,
-    [Title]            NVARCHAR (80)  NOT NULL,
-    [FileName]         NVARCHAR (260) NOT NULL,
-    [UploadedOn]       DATE           NOT NULL,
-    [ExpiryDate]       DATE           NULL,
-    [CreatedAtUtc]     DATETIME2 (3)  NOT NULL,
-    [CreatedByUserId]  INT            NULL,
-    [ModifiedAtUtc]    DATETIME2 (3)  NOT NULL,
-    [ModifiedByUserId] INT            NULL,
-    [RowVersion]       ROWVERSION     NOT NULL,
-    CONSTRAINT [PK_EmployeeDocument] PRIMARY KEY CLUSTERED ([Id] ASC)
-);
-
-
-GO
-PRINT N'Creating Index [hr].[EmployeeDocument].[IX_EmployeeDocument_ExpiryDate]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_EmployeeDocument_ExpiryDate]
-    ON [hr].[EmployeeDocument]([ExpiryDate] ASC)
-    INCLUDE([EmployeeId], [Type]) WHERE [ExpiryDate] IS NOT NULL;
-
-
-GO
-PRINT N'Creating Index [hr].[EmployeeDocument].[IX_EmployeeDocument_EmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_EmployeeDocument_EmployeeId]
-    ON [hr].[EmployeeDocument]([EmployeeId] ASC);
 
 
 GO
@@ -2925,11 +3148,12 @@ CREATE TABLE [lve].[LeaveApplication] (
     [ApplicationNo]      NVARCHAR (20)                                      NOT NULL,
     [EmployeeId]         INT                                                NOT NULL,
     [LeaveTypeId]        INT                                                NOT NULL,
-    [StartDate]          DATE                                               NOT NULL,
-    [EndDate]            DATE                                               NOT NULL,
+    [StartDate]          DATE                                               NULL,
+    [EndDate]            DATE                                               NULL,
     [Days]               DECIMAL (4, 1)                                     NOT NULL,
     [HalfDay]            BIT                                                NOT NULL,
-    [Reason]             NVARCHAR (500)                                     NOT NULL,
+    [HalfDayPeriod]      VARCHAR (10)                                       NULL,
+    [Reason]             NVARCHAR (500)                                     NULL,
     [DocumentName]       NVARCHAR (260)                                     NULL,
     [Status]             VARCHAR (30)                                       NOT NULL,
     [AppliedOn]          DATE                                               NOT NULL,
@@ -2953,22 +3177,12 @@ WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE=[lve].[LeaveApplicationHistory], DAT
 
 
 GO
-PRINT N'Creating Index [lve].[LeaveApplication].[IX_LeaveApplication_Status_StartDate]...';
+PRINT N'Creating Index [lve].[LeaveApplication].[IX_LeaveApplication_LeaveTypeId]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_LeaveApplication_Status_StartDate]
-    ON [lve].[LeaveApplication]([Status] ASC, [StartDate] ASC)
-    INCLUDE([EndDate], [EmployeeId], [LeaveTypeId], [HalfDay]);
-
-
-GO
-PRINT N'Creating Index [lve].[LeaveApplication].[IX_LeaveApplication_ApproverEmployeeId]...';
-
-
-GO
-CREATE NONCLUSTERED INDEX [IX_LeaveApplication_ApproverEmployeeId]
-    ON [lve].[LeaveApplication]([ApproverEmployeeId] ASC);
+CREATE NONCLUSTERED INDEX [IX_LeaveApplication_LeaveTypeId]
+    ON [lve].[LeaveApplication]([LeaveTypeId] ASC);
 
 
 GO
@@ -2982,12 +3196,22 @@ CREATE NONCLUSTERED INDEX [IX_LeaveApplication_EmployeeId_StartDate]
 
 
 GO
-PRINT N'Creating Index [lve].[LeaveApplication].[IX_LeaveApplication_LeaveTypeId]...';
+PRINT N'Creating Index [lve].[LeaveApplication].[IX_LeaveApplication_ApproverEmployeeId]...';
 
 
 GO
-CREATE NONCLUSTERED INDEX [IX_LeaveApplication_LeaveTypeId]
-    ON [lve].[LeaveApplication]([LeaveTypeId] ASC);
+CREATE NONCLUSTERED INDEX [IX_LeaveApplication_ApproverEmployeeId]
+    ON [lve].[LeaveApplication]([ApproverEmployeeId] ASC);
+
+
+GO
+PRINT N'Creating Index [lve].[LeaveApplication].[IX_LeaveApplication_Status_StartDate]...';
+
+
+GO
+CREATE NONCLUSTERED INDEX [IX_LeaveApplication_Status_StartDate]
+    ON [lve].[LeaveApplication]([Status] ASC, [StartDate] ASC)
+    INCLUDE([EndDate], [EmployeeId], [LeaveTypeId], [HalfDay]);
 
 
 GO
@@ -3151,57 +3375,48 @@ ALTER TABLE [rec].[JobOpening]
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_OvertimeMinutes]...';
+PRINT N'Creating Default Constraint [att].[DF_EmployeeShiftAssignment_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [DF_AttendanceRecord_OvertimeMinutes] DEFAULT (0) FOR [OvertimeMinutes];
+ALTER TABLE [att].[EmployeeShiftAssignment]
+    ADD CONSTRAINT [DF_EmployeeShiftAssignment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [att].[DF_EmployeeShiftAssignment_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [DF_AttendanceRecord_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [att].[EmployeeShiftAssignment]
+    ADD CONSTRAINT [DF_EmployeeShiftAssignment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_EarlyLeaveMinutes]...';
+PRINT N'Creating Default Constraint [att].[DF_AttendanceAdjustment_Status]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [DF_AttendanceRecord_EarlyLeaveMinutes] DEFAULT (0) FOR [EarlyLeaveMinutes];
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [DF_AttendanceAdjustment_Status] DEFAULT ('Pending') FOR [Status];
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [att].[DF_AttendanceAdjustment_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [DF_AttendanceRecord_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [DF_AttendanceAdjustment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_LateMinutes]...';
+PRINT N'Creating Default Constraint [att].[DF_AttendanceAdjustment_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [DF_AttendanceRecord_LateMinutes] DEFAULT (0) FOR [LateMinutes];
-
-
-GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_WorkedMinutes]...';
-
-
-GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [DF_AttendanceRecord_WorkedMinutes] DEFAULT (0) FOR [WorkedMinutes];
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [DF_AttendanceAdjustment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -3232,48 +3447,21 @@ ALTER TABLE [att].[OvertimeRecord]
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceAdjustment_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [att].[DF_Holiday_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [DF_AttendanceAdjustment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [att].[Holiday]
+    ADD CONSTRAINT [DF_Holiday_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceAdjustment_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [att].[DF_Holiday_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [DF_AttendanceAdjustment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [att].[DF_AttendanceAdjustment_Status]...';
-
-
-GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [DF_AttendanceAdjustment_Status] DEFAULT ('Pending') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [att].[DF_Shift_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [att].[Shift]
-    ADD CONSTRAINT [DF_Shift_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [att].[DF_Shift_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [att].[Shift]
-    ADD CONSTRAINT [DF_Shift_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [att].[Holiday]
+    ADD CONSTRAINT [DF_Holiday_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -3295,21 +3483,75 @@ ALTER TABLE [att].[Shift]
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_Holiday_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [att].[DF_Shift_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[Holiday]
-    ADD CONSTRAINT [DF_Holiday_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [att].[Shift]
+    ADD CONSTRAINT [DF_Shift_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [att].[DF_Holiday_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [att].[DF_Shift_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [att].[Holiday]
-    ADD CONSTRAINT [DF_Holiday_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [att].[Shift]
+    ADD CONSTRAINT [DF_Shift_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_WorkedMinutes]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [DF_AttendanceRecord_WorkedMinutes] DEFAULT (0) FOR [WorkedMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [DF_AttendanceRecord_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_OvertimeMinutes]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [DF_AttendanceRecord_OvertimeMinutes] DEFAULT (0) FOR [OvertimeMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [DF_AttendanceRecord_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_LateMinutes]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [DF_AttendanceRecord_LateMinutes] DEFAULT (0) FOR [LateMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [att].[DF_AttendanceRecord_EarlyLeaveMinutes]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [DF_AttendanceRecord_EarlyLeaveMinutes] DEFAULT (0) FOR [EarlyLeaveMinutes];
 
 
 GO
@@ -3385,21 +3627,84 @@ ALTER TABLE [sec].[Role]
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Category_SortOrder]...';
+PRINT N'Creating Default Constraint [grv].[DF_Attachment_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [DF_Category_SortOrder] DEFAULT (0) FOR [SortOrder];
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [DF_Attachment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Category_DefaultTargetDays]...';
+PRINT N'Creating Default Constraint [grv].[DF_Attachment_UploadedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [DF_Category_DefaultTargetDays] DEFAULT (30) FOR [DefaultTargetDays];
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [DF_Attachment_UploadedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [UploadedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_Attachment_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [DF_Attachment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_StatusHistory_OccurredAtUtc]...';
+
+
+GO
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [DF_StatusHistory_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_StatusHistory_VisibleToSubmitter]...';
+
+
+GO
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [DF_StatusHistory_VisibleToSubmitter] DEFAULT (0) FOR [VisibleToSubmitter];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_AuditLog_OccurredAtUtc]...';
+
+
+GO
+ALTER TABLE [grv].[AuditLog]
+    ADD CONSTRAINT [DF_AuditLog_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_ResolutionProposal_Decision]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [DF_ResolutionProposal_Decision] DEFAULT ('Pending') FOR [Decision];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_ResolutionProposal_ProposedAtUtc]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [DF_ResolutionProposal_ProposedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ProposedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_InvestigationNote_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [grv].[InvestigationNote]
+    ADD CONSTRAINT [DF_InvestigationNote_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -3421,12 +3726,12 @@ ALTER TABLE [grv].[Category]
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Category_AllowsAnonymous]...';
+PRINT N'Creating Default Constraint [grv].[DF_Category_SortOrder]...';
 
 
 GO
 ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [DF_Category_AllowsAnonymous] DEFAULT (1) FOR [AllowsAnonymous];
+    ADD CONSTRAINT [DF_Category_SortOrder] DEFAULT (0) FOR [SortOrder];
 
 
 GO
@@ -3439,66 +3744,21 @@ ALTER TABLE [grv].[Category]
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_StatusHistory_VisibleToSubmitter]...';
+PRINT N'Creating Default Constraint [grv].[DF_Category_AllowsAnonymous]...';
 
 
 GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [DF_StatusHistory_VisibleToSubmitter] DEFAULT (0) FOR [VisibleToSubmitter];
+ALTER TABLE [grv].[Category]
+    ADD CONSTRAINT [DF_Category_AllowsAnonymous] DEFAULT (1) FOR [AllowsAnonymous];
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_StatusHistory_OccurredAtUtc]...';
+PRINT N'Creating Default Constraint [grv].[DF_Category_DefaultTargetDays]...';
 
 
 GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [DF_StatusHistory_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [grv].[DF_Communication_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [DF_Communication_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [grv].[DF_ResolutionProposal_ProposedAtUtc]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [DF_ResolutionProposal_ProposedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ProposedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [grv].[DF_ResolutionProposal_Decision]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [DF_ResolutionProposal_Decision] DEFAULT ('Pending') FOR [Decision];
-
-
-GO
-PRINT N'Creating Default Constraint [grv].[DF_InvestigationNote_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [grv].[InvestigationNote]
-    ADD CONSTRAINT [DF_InvestigationNote_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [grv].[DF_AuditLog_OccurredAtUtc]...';
-
-
-GO
-ALTER TABLE [grv].[AuditLog]
-    ADD CONSTRAINT [DF_AuditLog_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
+ALTER TABLE [grv].[Category]
+    ADD CONSTRAINT [DF_Category_DefaultTargetDays] DEFAULT (30) FOR [DefaultTargetDays];
 
 
 GO
@@ -3511,12 +3771,12 @@ ALTER TABLE [grv].[Assignment]
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Case_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [grv].[DF_Case_ResolutionVisibleToSubmitter]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [DF_Case_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+    ADD CONSTRAINT [DF_Case_ResolutionVisibleToSubmitter] DEFAULT (0) FOR [ResolutionVisibleToSubmitter];
 
 
 GO
@@ -3526,6 +3786,24 @@ PRINT N'Creating Default Constraint [grv].[DF_Case_ModifiedAtUtc]...';
 GO
 ALTER TABLE [grv].[Case]
     ADD CONSTRAINT [DF_Case_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_Case_Status]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [DF_Case_Status] DEFAULT ('Draft') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [grv].[DF_Case_LegalHold]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [DF_Case_LegalHold] DEFAULT (0) FOR [LegalHold];
 
 
 GO
@@ -3547,30 +3825,21 @@ ALTER TABLE [grv].[Case]
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Case_ResolutionVisibleToSubmitter]...';
+PRINT N'Creating Default Constraint [grv].[DF_Case_CreatedAtUtc]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [DF_Case_ResolutionVisibleToSubmitter] DEFAULT (0) FOR [ResolutionVisibleToSubmitter];
+    ADD CONSTRAINT [DF_Case_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Case_LegalHold]...';
+PRINT N'Creating Default Constraint [grv].[DF_Communication_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [DF_Case_LegalHold] DEFAULT (0) FOR [LegalHold];
-
-
-GO
-PRINT N'Creating Default Constraint [grv].[DF_Case_Status]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [DF_Case_Status] DEFAULT ('Draft') FOR [Status];
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [DF_Communication_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -3619,57 +3888,30 @@ ALTER TABLE [grv].[CorrectiveAction]
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Attachment_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [org].[DF_Company_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [DF_Attachment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [org].[Company]
+    ADD CONSTRAINT [DF_Company_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Attachment_UploadedAtUtc]...';
+PRINT N'Creating Default Constraint [org].[DF_Company_Status]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [DF_Attachment_UploadedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [UploadedAtUtc];
+ALTER TABLE [org].[Company]
+    ADD CONSTRAINT [DF_Company_Status] DEFAULT ('Active') FOR [Status];
 
 
 GO
-PRINT N'Creating Default Constraint [grv].[DF_Attachment_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [org].[DF_Company_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [DF_Attachment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Department_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [DF_Department_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Department_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [DF_Department_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Department_Status]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [DF_Department_Status] DEFAULT ('Active') FOR [Status];
+ALTER TABLE [org].[Company]
+    ADD CONSTRAINT [DF_Company_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -3700,6 +3942,33 @@ ALTER TABLE [org].[Position]
 
 
 GO
+PRINT N'Creating Default Constraint [org].[DF_Branch_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [org].[Branch]
+    ADD CONSTRAINT [DF_Branch_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [org].[DF_Branch_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [org].[Branch]
+    ADD CONSTRAINT [DF_Branch_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [org].[DF_Branch_Status]...';
+
+
+GO
+ALTER TABLE [org].[Branch]
+    ADD CONSTRAINT [DF_Branch_Status] DEFAULT ('Active') FOR [Status];
+
+
+GO
 PRINT N'Creating Default Constraint [org].[DF_JobGrade_CreatedAtUtc]...';
 
 
@@ -3727,12 +3996,30 @@ ALTER TABLE [org].[JobGrade]
 
 
 GO
-PRINT N'Creating Default Constraint [org].[DF_Section_Status]...';
+PRINT N'Creating Default Constraint [org].[DF_Department_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [org].[Section]
-    ADD CONSTRAINT [DF_Section_Status] DEFAULT ('Active') FOR [Status];
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [DF_Department_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [org].[DF_Department_Status]...';
+
+
+GO
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [DF_Department_Status] DEFAULT ('Active') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [org].[DF_Department_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [DF_Department_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -3754,66 +4041,12 @@ ALTER TABLE [org].[Section]
 
 
 GO
-PRINT N'Creating Default Constraint [org].[DF_Branch_Status]...';
+PRINT N'Creating Default Constraint [org].[DF_Section_Status]...';
 
 
 GO
-ALTER TABLE [org].[Branch]
-    ADD CONSTRAINT [DF_Branch_Status] DEFAULT ('Active') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Branch_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [org].[Branch]
-    ADD CONSTRAINT [DF_Branch_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Branch_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [org].[Branch]
-    ADD CONSTRAINT [DF_Branch_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Company_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [org].[Company]
-    ADD CONSTRAINT [DF_Company_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Company_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [org].[Company]
-    ADD CONSTRAINT [DF_Company_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [org].[DF_Company_Status]...';
-
-
-GO
-ALTER TABLE [org].[Company]
-    ADD CONSTRAINT [DF_Company_Status] DEFAULT ('Active') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [app].[DF_ActivityLog_OccurredAtUtc]...';
-
-
-GO
-ALTER TABLE [app].[ActivityLog]
-    ADD CONSTRAINT [DF_ActivityLog_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
+ALTER TABLE [org].[Section]
+    ADD CONSTRAINT [DF_Section_Status] DEFAULT ('Active') FOR [Status];
 
 
 GO
@@ -3832,33 +4065,6 @@ PRINT N'Creating Default Constraint [app].[DF_Notification_IsRead]...';
 GO
 ALTER TABLE [app].[Notification]
     ADD CONSTRAINT [DF_Notification_IsRead] DEFAULT (0) FOR [IsRead];
-
-
-GO
-PRINT N'Creating Default Constraint [app].[DF_ImportBatch_FailedRows]...';
-
-
-GO
-ALTER TABLE [app].[ImportBatch]
-    ADD CONSTRAINT [DF_ImportBatch_FailedRows] DEFAULT (0) FOR [FailedRows];
-
-
-GO
-PRINT N'Creating Default Constraint [app].[DF_ImportBatch_Id]...';
-
-
-GO
-ALTER TABLE [app].[ImportBatch]
-    ADD CONSTRAINT [DF_ImportBatch_Id] DEFAULT (NEWSEQUENTIALID()) FOR [Id];
-
-
-GO
-PRINT N'Creating Default Constraint [app].[DF_ImportBatch_Status]...';
-
-
-GO
-ALTER TABLE [app].[ImportBatch]
-    ADD CONSTRAINT [DF_ImportBatch_Status] DEFAULT ('Validated') FOR [Status];
 
 
 GO
@@ -3889,12 +4095,201 @@ ALTER TABLE [app].[ImportBatch]
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_Payslip_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [app].[DF_ImportBatch_FailedRows]...';
 
 
 GO
-ALTER TABLE [pay].[Payslip]
-    ADD CONSTRAINT [DF_Payslip_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [app].[ImportBatch]
+    ADD CONSTRAINT [DF_ImportBatch_FailedRows] DEFAULT (0) FOR [FailedRows];
+
+
+GO
+PRINT N'Creating Default Constraint [app].[DF_ImportBatch_Status]...';
+
+
+GO
+ALTER TABLE [app].[ImportBatch]
+    ADD CONSTRAINT [DF_ImportBatch_Status] DEFAULT ('Validated') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [app].[DF_ImportBatch_Id]...';
+
+
+GO
+ALTER TABLE [app].[ImportBatch]
+    ADD CONSTRAINT [DF_ImportBatch_Id] DEFAULT (NEWSEQUENTIALID()) FOR [Id];
+
+
+GO
+PRINT N'Creating Default Constraint [app].[DF_ActivityLog_OccurredAtUtc]...';
+
+
+GO
+ALTER TABLE [app].[ActivityLog]
+    ADD CONSTRAINT [DF_ActivityLog_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRunWarning_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRunWarning]
+    ADD CONSTRAINT [DF_PayrollRunWarning_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_MinMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_MinMinutes] DEFAULT (15) FOR [MinMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_BaseType]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_BaseType] DEFAULT ('Basic') FOR [BaseType];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_MinutesSource]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_MinutesSource] DEFAULT ('Approved') FOR [MinutesSource];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_SplitAtMidnight]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_SplitAtMidnight] DEFAULT (0) FOR [SplitAtMidnight];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_ThresholdMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_ThresholdMinutes] DEFAULT (0) FOR [ThresholdMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_IsEligible]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_IsEligible] DEFAULT (1) FOR [IsEligible];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_LateApproval]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_LateApproval] DEFAULT ('Exclude') FOR [LateApproval];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_MaxMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_MaxMinutes] DEFAULT (720) FOR [MaxMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_RoundingMode]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_RoundingMode] DEFAULT ('None') FOR [RoundingMode];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_PunchThresholdMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_PunchThresholdMinutes] DEFAULT (30) FOR [PunchThresholdMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_ThresholdMode]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_ThresholdMode] DEFAULT ('CountAll') FOR [ThresholdMode];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_RoundingMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_RoundingMinutes] DEFAULT (1) FOR [RoundingMinutes];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_HoursMethod]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_HoursMethod] DEFAULT ('Fixed') FOR [HoursMethod];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_OvertimePolicy_HoursPerDay]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [DF_OvertimePolicy_HoursPerDay] DEFAULT (8) FOR [HoursPerDay];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_SalaryComponent_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryComponent]
+    ADD CONSTRAINT [DF_SalaryComponent_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -3916,102 +4311,48 @@ ALTER TABLE [pay].[SalaryComponent]
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_SalaryComponent_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_Payslip_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryComponent]
-    ADD CONSTRAINT [DF_SalaryComponent_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [pay].[Payslip]
+    ADD CONSTRAINT [DF_Payslip_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalGross]...';
+PRINT N'Creating Default Constraint [pay].[DF_PayslipView_FirstViewedAtUtc]...';
 
 
 GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_TotalGross] DEFAULT (0) FOR [TotalGross];
+ALTER TABLE [pay].[PayslipView]
+    ADD CONSTRAINT [DF_PayslipView_FirstViewedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [FirstViewedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalNet]...';
+PRINT N'Creating Default Constraint [pay].[DF_SalaryAssignment_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_TotalNet] DEFAULT (0) FOR [TotalNet];
+ALTER TABLE [pay].[SalaryAssignment]
+    ADD CONSTRAINT [DF_SalaryAssignment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_SalaryAssignment_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [pay].[SalaryAssignment]
+    ADD CONSTRAINT [DF_SalaryAssignment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalBasic]...';
+PRINT N'Creating Default Constraint [pay].[DF_SalaryStructure_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_TotalBasic] DEFAULT (0) FOR [TotalBasic];
-
-
-GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalDeductions]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_TotalDeductions] DEFAULT (0) FOR [TotalDeductions];
-
-
-GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_Status]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_Status] DEFAULT ('Draft') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_EmployeeCount]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_EmployeeCount] DEFAULT (0) FOR [EmployeeCount];
-
-
-GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalAllowances]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [DF_PayrollRun_TotalAllowances] DEFAULT (0) FOR [TotalAllowances];
-
-
-GO
-PRINT N'Creating Default Constraint [pay].[DF_PayrollRunWarning_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRunWarning]
-    ADD CONSTRAINT [DF_PayrollRunWarning_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [pay].[SalaryStructure]
+    ADD CONSTRAINT [DF_SalaryStructure_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -4033,48 +4374,84 @@ ALTER TABLE [pay].[SalaryStructure]
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_SalaryStructure_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalDeductions]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryStructure]
-    ADD CONSTRAINT [DF_SalaryStructure_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_TotalDeductions] DEFAULT (0) FOR [TotalDeductions];
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_SalaryAssignment_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalAllowances]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryAssignment]
-    ADD CONSTRAINT [DF_SalaryAssignment_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_TotalAllowances] DEFAULT (0) FOR [TotalAllowances];
 
 
 GO
-PRINT N'Creating Default Constraint [pay].[DF_SalaryAssignment_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalBasic]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryAssignment]
-    ADD CONSTRAINT [DF_SalaryAssignment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_TotalBasic] DEFAULT (0) FOR [TotalBasic];
 
 
 GO
-PRINT N'Creating Default Constraint [cfg].[DF_GeneralSettings_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalGross]...';
 
 
 GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [DF_GeneralSettings_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_TotalGross] DEFAULT (0) FOR [TotalGross];
 
 
 GO
-PRINT N'Creating Default Constraint [cfg].[DF_GeneralSettings_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [DF_GeneralSettings_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_TotalNet]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_TotalNet] DEFAULT (0) FOR [TotalNet];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_Status]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_Status] DEFAULT ('Draft') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [pay].[DF_PayrollRun_EmployeeCount]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [DF_PayrollRun_EmployeeCount] DEFAULT (0) FOR [EmployeeCount];
 
 
 GO
@@ -4087,21 +4464,21 @@ ALTER TABLE [cfg].[GeneralSettings]
 
 
 GO
-PRINT N'Creating Default Constraint [kpi].[DF_Category_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [cfg].[DF_GeneralSettings_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [kpi].[Category]
-    ADD CONSTRAINT [DF_Category_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [DF_GeneralSettings_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [kpi].[DF_Category_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [cfg].[DF_GeneralSettings_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [kpi].[Category]
-    ADD CONSTRAINT [DF_Category_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [DF_GeneralSettings_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -4114,12 +4491,30 @@ ALTER TABLE [kpi].[Category]
 
 
 GO
-PRINT N'Creating Default Constraint [kpi].[DF_ScorecardItem_SortOrder]...';
+PRINT N'Creating Default Constraint [kpi].[DF_Category_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [DF_ScorecardItem_SortOrder] DEFAULT (0) FOR [SortOrder];
+ALTER TABLE [kpi].[Category]
+    ADD CONSTRAINT [DF_Category_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_Category_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[Category]
+    ADD CONSTRAINT [DF_Category_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_ReviewAction_OccurredAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [DF_ReviewAction_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
 
 
 GO
@@ -4141,12 +4536,12 @@ ALTER TABLE [kpi].[ScorecardItem]
 
 
 GO
-PRINT N'Creating Default Constraint [kpi].[DF_EvaluationPeriod_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [kpi].[DF_ScorecardItem_SortOrder]...';
 
 
 GO
-ALTER TABLE [kpi].[EvaluationPeriod]
-    ADD CONSTRAINT [DF_EvaluationPeriod_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [DF_ScorecardItem_SortOrder] DEFAULT (0) FOR [SortOrder];
 
 
 GO
@@ -4168,6 +4563,15 @@ ALTER TABLE [kpi].[EvaluationPeriod]
 
 
 GO
+PRINT N'Creating Default Constraint [kpi].[DF_EvaluationPeriod_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[EvaluationPeriod]
+    ADD CONSTRAINT [DF_EvaluationPeriod_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
 PRINT N'Creating Default Constraint [kpi].[DF_EvaluationPeriod_RequiresHrReview]...';
 
 
@@ -4177,39 +4581,12 @@ ALTER TABLE [kpi].[EvaluationPeriod]
 
 
 GO
-PRINT N'Creating Default Constraint [kpi].[DF_ReviewAction_OccurredAtUtc]...';
+PRINT N'Creating Default Constraint [kpi].[DF_Template_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [DF_ReviewAction_OccurredAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [OccurredAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [kpi].[DF_RatingBand_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [kpi].[RatingBand]
-    ADD CONSTRAINT [DF_RatingBand_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [kpi].[DF_RatingBand_Status]...';
-
-
-GO
-ALTER TABLE [kpi].[RatingBand]
-    ADD CONSTRAINT [DF_RatingBand_Status] DEFAULT ('Active') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [kpi].[DF_RatingBand_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [kpi].[RatingBand]
-    ADD CONSTRAINT [DF_RatingBand_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [DF_Template_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -4231,12 +4608,57 @@ ALTER TABLE [kpi].[Template]
 
 
 GO
-PRINT N'Creating Default Constraint [kpi].[DF_Template_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [kpi].[DF_Scorecard_Status]...';
 
 
 GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [DF_Template_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [DF_Scorecard_Status] DEFAULT ('Planning') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_Scorecard_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [DF_Scorecard_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_Scorecard_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [DF_Scorecard_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_RatingBand_Status]...';
+
+
+GO
+ALTER TABLE [kpi].[RatingBand]
+    ADD CONSTRAINT [DF_RatingBand_Status] DEFAULT ('Active') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_RatingBand_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[RatingBand]
+    ADD CONSTRAINT [DF_RatingBand_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [kpi].[DF_RatingBand_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [kpi].[RatingBand]
+    ADD CONSTRAINT [DF_RatingBand_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -4255,33 +4677,6 @@ PRINT N'Creating Default Constraint [kpi].[DF_Attachment_CreatedAtUtc]...';
 GO
 ALTER TABLE [kpi].[Attachment]
     ADD CONSTRAINT [DF_Attachment_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [kpi].[DF_Scorecard_Status]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [DF_Scorecard_Status] DEFAULT ('Planning') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [kpi].[DF_Scorecard_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [DF_Scorecard_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [kpi].[DF_Scorecard_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [DF_Scorecard_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -4330,6 +4725,24 @@ ALTER TABLE [auth].[User]
 
 
 GO
+PRINT N'Creating Default Constraint [hr].[DF_EmployeeDocument_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [hr].[EmployeeDocument]
+    ADD CONSTRAINT [DF_EmployeeDocument_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [hr].[DF_EmployeeDocument_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [hr].[EmployeeDocument]
+    ADD CONSTRAINT [DF_EmployeeDocument_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
 PRINT N'Creating Default Constraint [hr].[DF_EmployeeBlacklist_CreatedAtUtc]...';
 
 
@@ -4348,21 +4761,12 @@ ALTER TABLE [hr].[EmployeeBlacklist]
 
 
 GO
-PRINT N'Creating Default Constraint [hr].[DF_EmploymentHistory_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [hr].[DF_EmployeeBankAccount_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [hr].[EmploymentHistory]
-    ADD CONSTRAINT [DF_EmploymentHistory_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [hr].[DF_EmploymentHistory_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [hr].[EmploymentHistory]
-    ADD CONSTRAINT [DF_EmploymentHistory_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [hr].[EmployeeBankAccount]
+    ADD CONSTRAINT [DF_EmployeeBankAccount_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -4375,21 +4779,21 @@ ALTER TABLE [hr].[EmployeeBankAccount]
 
 
 GO
-PRINT N'Creating Default Constraint [hr].[DF_EmployeeBankAccount_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [hr].[DF_EmploymentHistory_ModifiedAtUtc]...';
 
 
 GO
-ALTER TABLE [hr].[EmployeeBankAccount]
-    ADD CONSTRAINT [DF_EmployeeBankAccount_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+ALTER TABLE [hr].[EmploymentHistory]
+    ADD CONSTRAINT [DF_EmploymentHistory_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
-PRINT N'Creating Default Constraint [hr].[DF_Employee_CreatedAtUtc]...';
+PRINT N'Creating Default Constraint [hr].[DF_EmploymentHistory_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [DF_Employee_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+ALTER TABLE [hr].[EmploymentHistory]
+    ADD CONSTRAINT [DF_EmploymentHistory_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -4402,57 +4806,12 @@ ALTER TABLE [hr].[Employee]
 
 
 GO
-PRINT N'Creating Default Constraint [hr].[DF_EmployeeDocument_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [hr].[DF_Employee_CreatedAtUtc]...';
 
 
 GO
-ALTER TABLE [hr].[EmployeeDocument]
-    ADD CONSTRAINT [DF_EmployeeDocument_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [hr].[DF_EmployeeDocument_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [hr].[EmployeeDocument]
-    ADD CONSTRAINT [DF_EmployeeDocument_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [lve].[DF_LeaveType_ModifiedAtUtc]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [DF_LeaveType_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [lve].[DF_LeaveType_Status]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [DF_LeaveType_Status] DEFAULT ('Active') FOR [Status];
-
-
-GO
-PRINT N'Creating Default Constraint [lve].[DF_LeaveType_CreatedAtUtc]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [DF_LeaveType_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
-
-
-GO
-PRINT N'Creating Default Constraint [lve].[DF_LeaveType_RequiresDocument]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [DF_LeaveType_RequiresDocument] DEFAULT (0) FOR [RequiresDocument];
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [DF_Employee_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
 
 
 GO
@@ -4474,12 +4833,48 @@ ALTER TABLE [lve].[LeaveType]
 
 
 GO
-PRINT N'Creating Default Constraint [lve].[DF_LeaveApplication_HalfDay]...';
+PRINT N'Creating Default Constraint [lve].[DF_LeaveType_Status]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [DF_LeaveType_Status] DEFAULT ('Active') FOR [Status];
+
+
+GO
+PRINT N'Creating Default Constraint [lve].[DF_LeaveType_RequiresDocument]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [DF_LeaveType_RequiresDocument] DEFAULT (0) FOR [RequiresDocument];
+
+
+GO
+PRINT N'Creating Default Constraint [lve].[DF_LeaveType_ModifiedAtUtc]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [DF_LeaveType_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [lve].[DF_LeaveType_CreatedAtUtc]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [DF_LeaveType_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [lve].[DF_LeaveApplication_ModifiedAtUtc]...';
 
 
 GO
 ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [DF_LeaveApplication_HalfDay] DEFAULT (0) FOR [HalfDay];
+    ADD CONSTRAINT [DF_LeaveApplication_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
 
 
 GO
@@ -4501,21 +4896,21 @@ ALTER TABLE [lve].[LeaveApplication]
 
 
 GO
-PRINT N'Creating Default Constraint [lve].[DF_LeaveApplication_ModifiedAtUtc]...';
+PRINT N'Creating Default Constraint [lve].[DF_LeaveApplication_HalfDay]...';
 
 
 GO
 ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [DF_LeaveApplication_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [ModifiedAtUtc];
+    ADD CONSTRAINT [DF_LeaveApplication_HalfDay] DEFAULT (0) FOR [HalfDay];
 
 
 GO
-PRINT N'Creating Default Constraint [lve].[DF_LeavePolicy_MinServiceMonths]...';
+PRINT N'Creating Default Constraint [lve].[DF_LeavePolicy_Status]...';
 
 
 GO
 ALTER TABLE [lve].[LeavePolicy]
-    ADD CONSTRAINT [DF_LeavePolicy_MinServiceMonths] DEFAULT (0) FOR [MinServiceMonths];
+    ADD CONSTRAINT [DF_LeavePolicy_Status] DEFAULT ('Active') FOR [Status];
 
 
 GO
@@ -4537,12 +4932,12 @@ ALTER TABLE [lve].[LeavePolicy]
 
 
 GO
-PRINT N'Creating Default Constraint [lve].[DF_LeavePolicy_Status]...';
+PRINT N'Creating Default Constraint [lve].[DF_LeavePolicy_MinServiceMonths]...';
 
 
 GO
 ALTER TABLE [lve].[LeavePolicy]
-    ADD CONSTRAINT [DF_LeavePolicy_Status] DEFAULT ('Active') FOR [Status];
+    ADD CONSTRAINT [DF_LeavePolicy_MinServiceMonths] DEFAULT (0) FOR [MinServiceMonths];
 
 
 GO
@@ -4652,30 +5047,21 @@ ALTER TABLE [rec].[JobOpening]
 
 
 GO
-PRINT N'Creating Foreign Key [att].[FK_AttendanceRecord_Employee]...';
+PRINT N'Creating Foreign Key [att].[FK_EmployeeShiftAssignment_Employee]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [FK_AttendanceRecord_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+ALTER TABLE [att].[EmployeeShiftAssignment]
+    ADD CONSTRAINT [FK_EmployeeShiftAssignment_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]) ON DELETE CASCADE;
 
 
 GO
-PRINT N'Creating Foreign Key [att].[FK_AttendanceRecord_Shift]...';
+PRINT N'Creating Foreign Key [att].[FK_EmployeeShiftAssignment_Shift]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [FK_AttendanceRecord_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [att].[FK_OvertimeRecord_Employee]...';
-
-
-GO
-ALTER TABLE [att].[OvertimeRecord]
-    ADD CONSTRAINT [FK_OvertimeRecord_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+ALTER TABLE [att].[EmployeeShiftAssignment]
+    ADD CONSTRAINT [FK_EmployeeShiftAssignment_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]);
 
 
 GO
@@ -4688,12 +5074,12 @@ ALTER TABLE [att].[AttendanceAdjustment]
 
 
 GO
-PRINT N'Creating Foreign Key [att].[FK_ShiftWorkDay_Shift]...';
+PRINT N'Creating Foreign Key [att].[FK_OvertimeRecord_Employee]...';
 
 
 GO
-ALTER TABLE [att].[ShiftWorkDay]
-    ADD CONSTRAINT [FK_ShiftWorkDay_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [att].[OvertimeRecord]
+    ADD CONSTRAINT [FK_OvertimeRecord_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO
@@ -4703,6 +5089,33 @@ PRINT N'Creating Foreign Key [att].[FK_Holiday_Company]...';
 GO
 ALTER TABLE [att].[Holiday]
     ADD CONSTRAINT [FK_Holiday_Company] FOREIGN KEY ([CompanyId]) REFERENCES [org].[Company] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [att].[FK_AttendanceRecord_Shift]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [FK_AttendanceRecord_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [att].[FK_AttendanceRecord_Employee]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [FK_AttendanceRecord_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [att].[FK_ShiftWorkDay_Shift]...';
+
+
+GO
+ALTER TABLE [att].[ShiftWorkDay]
+    ADD CONSTRAINT [FK_ShiftWorkDay_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]) ON DELETE CASCADE;
 
 
 GO
@@ -4769,12 +5182,30 @@ ALTER TABLE [sec].[PermissionModuleAction]
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_StatusHistory_Case]...';
+PRINT N'Creating Foreign Key [grv].[FK_Attachment_Communication]...';
 
 
 GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [FK_StatusHistory_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]);
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [FK_Attachment_Communication] FOREIGN KEY ([CommunicationId], [CaseId]) REFERENCES [grv].[Communication] ([Id], [CaseId]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Attachment_Case]...';
+
+
+GO
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [FK_Attachment_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Attachment_InvestigationNote]...';
+
+
+GO
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [FK_Attachment_InvestigationNote] FOREIGN KEY ([NoteId], [CaseId]) REFERENCES [grv].[InvestigationNote] ([Id], [CaseId]);
 
 
 GO
@@ -4787,30 +5218,12 @@ ALTER TABLE [grv].[StatusHistory]
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_Communication_Case]...';
+PRINT N'Creating Foreign Key [grv].[FK_StatusHistory_Case]...';
 
 
 GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [FK_Communication_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_Communication_Communication_InReplyToId]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [FK_Communication_Communication_InReplyToId] FOREIGN KEY ([InReplyToId], [CaseId]) REFERENCES [grv].[Communication] ([Id], [CaseId]);
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_Communication_Employee_AuthorEmployeeId]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [FK_Communication_Employee_AuthorEmployeeId] FOREIGN KEY ([AuthorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [FK_StatusHistory_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]);
 
 
 GO
@@ -4850,15 +5263,6 @@ ALTER TABLE [grv].[InvestigationNote]
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_Assignment_Employee_InvestigatorEmployeeId]...';
-
-
-GO
-ALTER TABLE [grv].[Assignment]
-    ADD CONSTRAINT [FK_Assignment_Employee_InvestigatorEmployeeId] FOREIGN KEY ([InvestigatorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
-
-
-GO
 PRINT N'Creating Foreign Key [grv].[FK_Assignment_Case]...';
 
 
@@ -4868,39 +5272,30 @@ ALTER TABLE [grv].[Assignment]
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_Case_Employee_SubjectEmployeeId]...';
+PRINT N'Creating Foreign Key [grv].[FK_Assignment_Employee_InvestigatorEmployeeId]...';
 
 
 GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [FK_Case_Employee_SubjectEmployeeId] FOREIGN KEY ([SubjectEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+ALTER TABLE [grv].[Assignment]
+    ADD CONSTRAINT [FK_Assignment_Employee_InvestigatorEmployeeId] FOREIGN KEY ([InvestigatorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_Case_Branch]...';
+PRINT N'Creating Foreign Key [grv].[FK_CaseSubmitter_Case]...';
 
 
 GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [FK_Case_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
+ALTER TABLE [grv].[CaseSubmitter]
+    ADD CONSTRAINT [FK_CaseSubmitter_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]) ON DELETE CASCADE;
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_Case_Position]...';
+PRINT N'Creating Foreign Key [grv].[FK_CaseSubmitter_Employee]...';
 
 
 GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [FK_Case_Position] FOREIGN KEY ([PositionId], [DepartmentId]) REFERENCES [org].[Position] ([Id], [DepartmentId]);
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_Case_Department]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [FK_Case_Department] FOREIGN KEY ([DepartmentId], [BranchId]) REFERENCES [org].[Department] ([Id], [BranchId]);
+ALTER TABLE [grv].[CaseSubmitter]
+    ADD CONSTRAINT [FK_CaseSubmitter_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO
@@ -4913,12 +5308,75 @@ ALTER TABLE [grv].[Case]
 
 
 GO
+PRINT N'Creating Foreign Key [grv].[FK_Case_Department]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [FK_Case_Department] FOREIGN KEY ([DepartmentId], [BranchId]) REFERENCES [org].[Department] ([Id], [BranchId]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Case_Branch]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [FK_Case_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
+
+
+GO
 PRINT N'Creating Foreign Key [grv].[FK_Case_Category]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
     ADD CONSTRAINT [FK_Case_Category] FOREIGN KEY ([CategoryId]) REFERENCES [grv].[Category] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Case_Employee_SubjectEmployeeId]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [FK_Case_Employee_SubjectEmployeeId] FOREIGN KEY ([SubjectEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Case_Position]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [FK_Case_Position] FOREIGN KEY ([PositionId], [DepartmentId]) REFERENCES [org].[Position] ([Id], [DepartmentId]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Communication_Employee_AuthorEmployeeId]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [FK_Communication_Employee_AuthorEmployeeId] FOREIGN KEY ([AuthorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Communication_Case]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [FK_Communication_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [grv].[FK_Communication_Communication_InReplyToId]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [FK_Communication_Communication_InReplyToId] FOREIGN KEY ([InReplyToId], [CaseId]) REFERENCES [grv].[Communication] ([Id], [CaseId]);
 
 
 GO
@@ -4940,84 +5398,12 @@ ALTER TABLE [grv].[CorrectiveAction]
 
 
 GO
-PRINT N'Creating Foreign Key [grv].[FK_Attachment_Case]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [FK_Attachment_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]) ON DELETE CASCADE;
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_Attachment_Communication]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [FK_Attachment_Communication] FOREIGN KEY ([CommunicationId], [CaseId]) REFERENCES [grv].[Communication] ([Id], [CaseId]);
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_Attachment_InvestigationNote]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [FK_Attachment_InvestigationNote] FOREIGN KEY ([NoteId], [CaseId]) REFERENCES [grv].[InvestigationNote] ([Id], [CaseId]);
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_CaseSubmitter_Employee]...';
-
-
-GO
-ALTER TABLE [grv].[CaseSubmitter]
-    ADD CONSTRAINT [FK_CaseSubmitter_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [grv].[FK_CaseSubmitter_Case]...';
-
-
-GO
-ALTER TABLE [grv].[CaseSubmitter]
-    ADD CONSTRAINT [FK_CaseSubmitter_Case] FOREIGN KEY ([CaseId]) REFERENCES [grv].[Case] ([Id]) ON DELETE CASCADE;
-
-
-GO
-PRINT N'Creating Foreign Key [org].[FK_Department_Employee_HeadEmployeeId]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [FK_Department_Employee_HeadEmployeeId] FOREIGN KEY ([HeadEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [org].[FK_Department_Branch]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [FK_Department_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
-
-
-GO
 PRINT N'Creating Foreign Key [org].[FK_Position_Department]...';
 
 
 GO
 ALTER TABLE [org].[Position]
     ADD CONSTRAINT [FK_Position_Department] FOREIGN KEY ([DepartmentId]) REFERENCES [org].[Department] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [org].[FK_Position_Section]...';
-
-
-GO
-ALTER TABLE [org].[Position]
-    ADD CONSTRAINT [FK_Position_Section] FOREIGN KEY ([SectionId], [DepartmentId]) REFERENCES [org].[Section] ([Id], [DepartmentId]);
 
 
 GO
@@ -5030,30 +5416,21 @@ ALTER TABLE [org].[Position]
 
 
 GO
+PRINT N'Creating Foreign Key [org].[FK_Position_Section]...';
+
+
+GO
+ALTER TABLE [org].[Position]
+    ADD CONSTRAINT [FK_Position_Section] FOREIGN KEY ([SectionId], [DepartmentId]) REFERENCES [org].[Section] ([Id], [DepartmentId]);
+
+
+GO
 PRINT N'Creating Foreign Key [org].[FK_Position_JobGrade]...';
 
 
 GO
 ALTER TABLE [org].[Position]
     ADD CONSTRAINT [FK_Position_JobGrade] FOREIGN KEY ([JobGradeId]) REFERENCES [org].[JobGrade] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [org].[FK_Section_Department]...';
-
-
-GO
-ALTER TABLE [org].[Section]
-    ADD CONSTRAINT [FK_Section_Department] FOREIGN KEY ([DepartmentId]) REFERENCES [org].[Department] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [org].[FK_Section_Employee_SupervisorEmployeeId]...';
-
-
-GO
-ALTER TABLE [org].[Section]
-    ADD CONSTRAINT [FK_Section_Employee_SupervisorEmployeeId] FOREIGN KEY ([SupervisorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO
@@ -5075,12 +5452,39 @@ ALTER TABLE [org].[Branch]
 
 
 GO
-PRINT N'Creating Foreign Key [app].[FK_Notification_AppUser_RecipientUserId]...';
+PRINT N'Creating Foreign Key [org].[FK_Department_Employee_HeadEmployeeId]...';
 
 
 GO
-ALTER TABLE [app].[Notification]
-    ADD CONSTRAINT [FK_Notification_AppUser_RecipientUserId] FOREIGN KEY ([RecipientUserId]) REFERENCES [sec].[AppUser] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [FK_Department_Employee_HeadEmployeeId] FOREIGN KEY ([HeadEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [org].[FK_Department_Branch]...';
+
+
+GO
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [FK_Department_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
+
+
+GO
+PRINT N'Creating Foreign Key [org].[FK_Section_Department]...';
+
+
+GO
+ALTER TABLE [org].[Section]
+    ADD CONSTRAINT [FK_Section_Department] FOREIGN KEY ([DepartmentId]) REFERENCES [org].[Department] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [org].[FK_Section_Employee_SupervisorEmployeeId]...';
+
+
+GO
+ALTER TABLE [org].[Section]
+    ADD CONSTRAINT [FK_Section_Employee_SupervisorEmployeeId] FOREIGN KEY ([SupervisorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO
@@ -5090,6 +5494,60 @@ PRINT N'Creating Foreign Key [app].[FK_ImportIssue_ImportBatch]...';
 GO
 ALTER TABLE [app].[ImportIssue]
     ADD CONSTRAINT [FK_ImportIssue_ImportBatch] FOREIGN KEY ([ImportBatchId]) REFERENCES [app].[ImportBatch] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [app].[FK_Notification_AppUser_RecipientUserId]...';
+
+
+GO
+ALTER TABLE [app].[Notification]
+    ADD CONSTRAINT [FK_Notification_AppUser_RecipientUserId] FOREIGN KEY ([RecipientUserId]) REFERENCES [sec].[AppUser] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_PayrollRunWarning_PayrollRun]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRunWarning]
+    ADD CONSTRAINT [FK_PayrollRunWarning_PayrollRun] FOREIGN KEY ([PayrollRunId]) REFERENCES [pay].[PayrollRun] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_OvertimePolicyComponent_OvertimePolicy]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicyComponent]
+    ADD CONSTRAINT [FK_OvertimePolicyComponent_OvertimePolicy] FOREIGN KEY ([OvertimePolicyId]) REFERENCES [pay].[OvertimePolicy] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_OvertimePolicyComponent_SalaryComponent]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicyComponent]
+    ADD CONSTRAINT [FK_OvertimePolicyComponent_SalaryComponent] FOREIGN KEY ([SalaryComponentId]) REFERENCES [pay].[SalaryComponent] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_OvertimePolicy_JobGrade]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [FK_OvertimePolicy_JobGrade] FOREIGN KEY ([JobGradeId]) REFERENCES [org].[JobGrade] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_OvertimePolicy_Company]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [FK_OvertimePolicy_Company] FOREIGN KEY ([CompanyId]) REFERENCES [org].[Company] ([Id]);
 
 
 GO
@@ -5111,21 +5569,21 @@ ALTER TABLE [pay].[Payslip]
 
 
 GO
+PRINT N'Creating Foreign Key [pay].[FK_OvertimePolicyRate_OvertimePolicy]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicyRate]
+    ADD CONSTRAINT [FK_OvertimePolicyRate_OvertimePolicy] FOREIGN KEY ([OvertimePolicyId]) REFERENCES [pay].[OvertimePolicy] ([Id]) ON DELETE CASCADE;
+
+
+GO
 PRINT N'Creating Foreign Key [pay].[FK_PayslipLine_Payslip]...';
 
 
 GO
 ALTER TABLE [pay].[PayslipLine]
     ADD CONSTRAINT [FK_PayslipLine_Payslip] FOREIGN KEY ([PayslipId]) REFERENCES [pay].[Payslip] ([Id]) ON DELETE CASCADE;
-
-
-GO
-PRINT N'Creating Foreign Key [pay].[FK_SalaryStructureComponent_SalaryComponent]...';
-
-
-GO
-ALTER TABLE [pay].[SalaryStructureComponent]
-    ADD CONSTRAINT [FK_SalaryStructureComponent_SalaryComponent] FOREIGN KEY ([SalaryComponentId]) REFERENCES [pay].[SalaryComponent] ([Id]);
 
 
 GO
@@ -5138,12 +5596,21 @@ ALTER TABLE [pay].[SalaryStructureComponent]
 
 
 GO
-PRINT N'Creating Foreign Key [pay].[FK_PayrollRunWarning_PayrollRun]...';
+PRINT N'Creating Foreign Key [pay].[FK_SalaryStructureComponent_SalaryComponent]...';
 
 
 GO
-ALTER TABLE [pay].[PayrollRunWarning]
-    ADD CONSTRAINT [FK_PayrollRunWarning_PayrollRun] FOREIGN KEY ([PayrollRunId]) REFERENCES [pay].[PayrollRun] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [pay].[SalaryStructureComponent]
+    ADD CONSTRAINT [FK_SalaryStructureComponent_SalaryComponent] FOREIGN KEY ([SalaryComponentId]) REFERENCES [pay].[SalaryComponent] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_PayslipView_Payslip]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipView]
+    ADD CONSTRAINT [FK_PayslipView_Payslip] FOREIGN KEY ([PayslipId]) REFERENCES [pay].[Payslip] ([Id]) ON DELETE CASCADE;
 
 
 GO
@@ -5165,12 +5632,48 @@ ALTER TABLE [pay].[SalaryAssignment]
 
 
 GO
-PRINT N'Creating Foreign Key [kpi].[FK_ScorecardItem_Category]...';
+PRINT N'Creating Foreign Key [pay].[FK_PayslipOvertime_OvertimeRecord]...';
 
 
 GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [FK_ScorecardItem_Category] FOREIGN KEY ([CategoryId]) REFERENCES [kpi].[Category] ([Id]);
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [FK_PayslipOvertime_OvertimeRecord] FOREIGN KEY ([OvertimeRecordId]) REFERENCES [att].[OvertimeRecord] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_PayslipOvertime_Payslip]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [FK_PayslipOvertime_Payslip] FOREIGN KEY ([PayslipId]) REFERENCES [pay].[Payslip] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [pay].[FK_PayslipOvertime_OvertimePolicy]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [FK_PayslipOvertime_OvertimePolicy] FOREIGN KEY ([OvertimePolicyId]) REFERENCES [pay].[OvertimePolicy] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [kpi].[FK_ReviewAction_Employee_ActorEmployeeId]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [FK_ReviewAction_Employee_ActorEmployeeId] FOREIGN KEY ([ActorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [kpi].[FK_ReviewAction_Scorecard]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [FK_ReviewAction_Scorecard] FOREIGN KEY ([ScorecardId]) REFERENCES [kpi].[Scorecard] ([Id]);
 
 
 GO
@@ -5192,39 +5695,21 @@ ALTER TABLE [kpi].[ScorecardItem]
 
 
 GO
+PRINT N'Creating Foreign Key [kpi].[FK_ScorecardItem_Category]...';
+
+
+GO
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [FK_ScorecardItem_Category] FOREIGN KEY ([CategoryId]) REFERENCES [kpi].[Category] ([Id]);
+
+
+GO
 PRINT N'Creating Foreign Key [kpi].[FK_EvaluationPeriod_Company]...';
 
 
 GO
 ALTER TABLE [kpi].[EvaluationPeriod]
     ADD CONSTRAINT [FK_EvaluationPeriod_Company] FOREIGN KEY ([CompanyId]) REFERENCES [org].[Company] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [kpi].[FK_ReviewAction_Scorecard]...';
-
-
-GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [FK_ReviewAction_Scorecard] FOREIGN KEY ([ScorecardId]) REFERENCES [kpi].[Scorecard] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [kpi].[FK_ReviewAction_Employee_ActorEmployeeId]...';
-
-
-GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [FK_ReviewAction_Employee_ActorEmployeeId] FOREIGN KEY ([ActorEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [kpi].[FK_Template_Department]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [FK_Template_Department] FOREIGN KEY ([DepartmentId]) REFERENCES [org].[Department] ([Id]);
 
 
 GO
@@ -5237,39 +5722,21 @@ ALTER TABLE [kpi].[Template]
 
 
 GO
-PRINT N'Creating Foreign Key [kpi].[FK_Attachment_ScorecardItem]...';
+PRINT N'Creating Foreign Key [kpi].[FK_Template_Department]...';
 
 
 GO
-ALTER TABLE [kpi].[Attachment]
-    ADD CONSTRAINT [FK_Attachment_ScorecardItem] FOREIGN KEY ([ScorecardItemId]) REFERENCES [kpi].[ScorecardItem] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [FK_Template_Department] FOREIGN KEY ([DepartmentId]) REFERENCES [org].[Department] ([Id]);
 
 
 GO
-PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Position]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [FK_Scorecard_Position] FOREIGN KEY ([PositionId], [DepartmentId]) REFERENCES [org].[Position] ([Id], [DepartmentId]);
-
-
-GO
-PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Department]...';
+PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_EvaluationPeriod]...';
 
 
 GO
 ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [FK_Scorecard_Department] FOREIGN KEY ([DepartmentId], [BranchId]) REFERENCES [org].[Department] ([Id], [BranchId]);
-
-
-GO
-PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Branch]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [FK_Scorecard_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
+    ADD CONSTRAINT [FK_Scorecard_EvaluationPeriod] FOREIGN KEY ([PeriodId], [CompanyId]) REFERENCES [kpi].[EvaluationPeriod] ([Id], [CompanyId]);
 
 
 GO
@@ -5282,6 +5749,15 @@ ALTER TABLE [kpi].[Scorecard]
 
 
 GO
+PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Position]...';
+
+
+GO
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [FK_Scorecard_Position] FOREIGN KEY ([PositionId], [DepartmentId]) REFERENCES [org].[Position] ([Id], [DepartmentId]);
+
+
+GO
 PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Employee_ReviewerEmployeeId]...';
 
 
@@ -5291,12 +5767,39 @@ ALTER TABLE [kpi].[Scorecard]
 
 
 GO
-PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_EvaluationPeriod]...';
+PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Branch]...';
 
 
 GO
 ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [FK_Scorecard_EvaluationPeriod] FOREIGN KEY ([PeriodId], [CompanyId]) REFERENCES [kpi].[EvaluationPeriod] ([Id], [CompanyId]);
+    ADD CONSTRAINT [FK_Scorecard_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
+
+
+GO
+PRINT N'Creating Foreign Key [kpi].[FK_Scorecard_Department]...';
+
+
+GO
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [FK_Scorecard_Department] FOREIGN KEY ([DepartmentId], [BranchId]) REFERENCES [org].[Department] ([Id], [BranchId]);
+
+
+GO
+PRINT N'Creating Foreign Key [kpi].[FK_Attachment_ScorecardItem]...';
+
+
+GO
+ALTER TABLE [kpi].[Attachment]
+    ADD CONSTRAINT [FK_Attachment_ScorecardItem] FOREIGN KEY ([ScorecardItemId]) REFERENCES [kpi].[ScorecardItem] ([Id]) ON DELETE CASCADE;
+
+
+GO
+PRINT N'Creating Foreign Key [auth].[FK_UserToken_User]...';
+
+
+GO
+ALTER TABLE [auth].[UserToken]
+    ADD CONSTRAINT [FK_UserToken_User] FOREIGN KEY ([UserId]) REFERENCES [auth].[User] ([Id]) ON DELETE CASCADE;
 
 
 GO
@@ -5318,12 +5821,12 @@ ALTER TABLE [auth].[UserClaim]
 
 
 GO
-PRINT N'Creating Foreign Key [auth].[FK_UserToken_User]...';
+PRINT N'Creating Foreign Key [hr].[FK_EmployeeDocument_Employee]...';
 
 
 GO
-ALTER TABLE [auth].[UserToken]
-    ADD CONSTRAINT [FK_UserToken_User] FOREIGN KEY ([UserId]) REFERENCES [auth].[User] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [hr].[EmployeeDocument]
+    ADD CONSTRAINT [FK_EmployeeDocument_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]) ON DELETE CASCADE;
 
 
 GO
@@ -5336,15 +5839,6 @@ ALTER TABLE [hr].[EmployeeBlacklist]
 
 
 GO
-PRINT N'Creating Foreign Key [hr].[FK_EmploymentHistory_Employee]...';
-
-
-GO
-ALTER TABLE [hr].[EmploymentHistory]
-    ADD CONSTRAINT [FK_EmploymentHistory_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]) ON DELETE CASCADE;
-
-
-GO
 PRINT N'Creating Foreign Key [hr].[FK_EmployeeBankAccount_Employee]...';
 
 
@@ -5354,57 +5848,12 @@ ALTER TABLE [hr].[EmployeeBankAccount]
 
 
 GO
-PRINT N'Creating Foreign Key [hr].[FK_Employee_Department]...';
+PRINT N'Creating Foreign Key [hr].[FK_EmploymentHistory_Employee]...';
 
 
 GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [FK_Employee_Department] FOREIGN KEY ([DepartmentId], [BranchId]) REFERENCES [org].[Department] ([Id], [BranchId]);
-
-
-GO
-PRINT N'Creating Foreign Key [hr].[FK_Employee_Branch]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [FK_Employee_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
-
-
-GO
-PRINT N'Creating Foreign Key [hr].[FK_Employee_Section]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [FK_Employee_Section] FOREIGN KEY ([SectionId], [DepartmentId]) REFERENCES [org].[Section] ([Id], [DepartmentId]);
-
-
-GO
-PRINT N'Creating Foreign Key [hr].[FK_Employee_Employee_ManagerEmployeeId]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [FK_Employee_Employee_ManagerEmployeeId] FOREIGN KEY ([ManagerEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
-
-
-GO
-PRINT N'Creating Foreign Key [hr].[FK_Employee_Position]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [FK_Employee_Position] FOREIGN KEY ([PositionId], [DepartmentId]) REFERENCES [org].[Position] ([Id], [DepartmentId]);
-
-
-GO
-PRINT N'Creating Foreign Key [hr].[FK_Employee_Shift]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [FK_Employee_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]);
+ALTER TABLE [hr].[EmploymentHistory]
+    ADD CONSTRAINT [FK_EmploymentHistory_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]) ON DELETE CASCADE;
 
 
 GO
@@ -5417,12 +5866,57 @@ ALTER TABLE [hr].[Employee]
 
 
 GO
-PRINT N'Creating Foreign Key [hr].[FK_EmployeeDocument_Employee]...';
+PRINT N'Creating Foreign Key [hr].[FK_Employee_Section]...';
 
 
 GO
-ALTER TABLE [hr].[EmployeeDocument]
-    ADD CONSTRAINT [FK_EmployeeDocument_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [FK_Employee_Section] FOREIGN KEY ([SectionId], [DepartmentId]) REFERENCES [org].[Section] ([Id], [DepartmentId]);
+
+
+GO
+PRINT N'Creating Foreign Key [hr].[FK_Employee_Department]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [FK_Employee_Department] FOREIGN KEY ([DepartmentId], [BranchId]) REFERENCES [org].[Department] ([Id], [BranchId]);
+
+
+GO
+PRINT N'Creating Foreign Key [hr].[FK_Employee_Shift]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [FK_Employee_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [hr].[FK_Employee_Position]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [FK_Employee_Position] FOREIGN KEY ([PositionId], [DepartmentId]) REFERENCES [org].[Position] ([Id], [DepartmentId]);
+
+
+GO
+PRINT N'Creating Foreign Key [hr].[FK_Employee_Branch]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [FK_Employee_Branch] FOREIGN KEY ([BranchId], [CompanyId]) REFERENCES [org].[Branch] ([Id], [CompanyId]);
+
+
+GO
+PRINT N'Creating Foreign Key [hr].[FK_Employee_Employee_ManagerEmployeeId]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [FK_Employee_Employee_ManagerEmployeeId] FOREIGN KEY ([ManagerEmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO
@@ -5453,21 +5947,21 @@ ALTER TABLE [lve].[LeaveApplication]
 
 
 GO
-PRINT N'Creating Foreign Key [lve].[FK_LeavePolicy_LeaveType]...';
-
-
-GO
-ALTER TABLE [lve].[LeavePolicy]
-    ADD CONSTRAINT [FK_LeavePolicy_LeaveType] FOREIGN KEY ([LeaveTypeId]) REFERENCES [lve].[LeaveType] ([Id]);
-
-
-GO
 PRINT N'Creating Foreign Key [lve].[FK_LeavePolicy_JobGrade]...';
 
 
 GO
 ALTER TABLE [lve].[LeavePolicy]
     ADD CONSTRAINT [FK_LeavePolicy_JobGrade] FOREIGN KEY ([JobGradeId]) REFERENCES [org].[JobGrade] ([Id]);
+
+
+GO
+PRINT N'Creating Foreign Key [lve].[FK_LeavePolicy_LeaveType]...';
+
+
+GO
+ALTER TABLE [lve].[LeavePolicy]
+    ADD CONSTRAINT [FK_LeavePolicy_LeaveType] FOREIGN KEY ([LeaveTypeId]) REFERENCES [lve].[LeaveType] ([Id]);
 
 
 GO
@@ -5624,30 +6118,48 @@ ALTER TABLE [rec].[JobOpening]
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceRecord_Status]...';
+PRINT N'Creating Check Constraint [att].[CK_EmployeeShiftAssignment_AppliedOn]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [CK_AttendanceRecord_Status] CHECK ([Status] IN ('Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Holiday', 'Weekend'));
+ALTER TABLE [att].[EmployeeShiftAssignment]
+    ADD CONSTRAINT [CK_EmployeeShiftAssignment_AppliedOn] CHECK ([AppliedOn] IS NULL OR [AppliedOn] >= [EffectiveFrom]);
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceRecord_Minutes]...';
+PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_Status]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [CK_AttendanceRecord_Minutes] CHECK ([WorkedMinutes] >= 0 AND [LateMinutes] >= 0 AND [EarlyLeaveMinutes] >= 0 AND [OvertimeMinutes] >= 0);
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [CK_AttendanceAdjustment_Status] CHECK ([Status] IN ('Pending', 'Approved', 'Rejected'));
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceRecord_Source]...';
+PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_SomethingRequested]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceRecord]
-    ADD CONSTRAINT [CK_AttendanceRecord_Source] CHECK ([Source] IN ('Biometric', 'Web', 'Mobile', 'Manual'));
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [CK_AttendanceAdjustment_SomethingRequested] CHECK ([RequestedCheckIn] IS NOT NULL OR [RequestedCheckOut] IS NOT NULL OR [RequestedStatus] IS NOT NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_Decision]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [CK_AttendanceAdjustment_Decision] CHECK (([Status] = 'Pending' AND [DecidedOn] IS NULL AND [DecidedByName] IS NULL) OR ([Status] <> 'Pending' AND [DecidedOn] IS NOT NULL AND [DecidedByName] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_RequestedStatus]...';
+
+
+GO
+ALTER TABLE [att].[AttendanceAdjustment]
+    ADD CONSTRAINT [CK_AttendanceAdjustment_RequestedStatus] CHECK ([RequestedStatus] IN ('Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Holiday', 'Weekend'));
 
 
 GO
@@ -5678,48 +6190,39 @@ ALTER TABLE [att].[OvertimeRecord]
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_Decision]...';
+PRINT N'Creating Check Constraint [att].[CK_Holiday_Type]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [CK_AttendanceAdjustment_Decision] CHECK (([Status] = 'Pending' AND [DecidedOn] IS NULL AND [DecidedByName] IS NULL) OR ([Status] <> 'Pending' AND [DecidedOn] IS NOT NULL AND [DecidedByName] IS NOT NULL));
+ALTER TABLE [att].[Holiday]
+    ADD CONSTRAINT [CK_Holiday_Type] CHECK ([Type] IN ('Public', 'Company'));
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_RequestedStatus]...';
+PRINT N'Creating Check Constraint [att].[CK_Holiday_CompanyScope]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [CK_AttendanceAdjustment_RequestedStatus] CHECK ([RequestedStatus] IN ('Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Holiday', 'Weekend'));
+ALTER TABLE [att].[Holiday]
+    ADD CONSTRAINT [CK_Holiday_CompanyScope] CHECK ([Type] = 'Company' OR [CompanyId] IS NULL);
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_Status]...';
+PRINT N'Creating Check Constraint [att].[CK_Shift_Code]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [CK_AttendanceAdjustment_Status] CHECK ([Status] IN ('Pending', 'Approved', 'Rejected'));
+ALTER TABLE [att].[Shift]
+    ADD CONSTRAINT [CK_Shift_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_AttendanceAdjustment_SomethingRequested]...';
+PRINT N'Creating Check Constraint [att].[CK_Shift_Color]...';
 
 
 GO
-ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [CK_AttendanceAdjustment_SomethingRequested] CHECK ([RequestedCheckIn] IS NOT NULL OR [RequestedCheckOut] IS NOT NULL OR [RequestedStatus] IS NOT NULL);
-
-
-GO
-PRINT N'Creating Check Constraint [att].[CK_ShiftWorkDay_DayOfWeek]...';
-
-
-GO
-ALTER TABLE [att].[ShiftWorkDay]
-    ADD CONSTRAINT [CK_ShiftWorkDay_DayOfWeek] CHECK ([DayOfWeek] BETWEEN 0 AND 6);
+ALTER TABLE [att].[Shift]
+    ADD CONSTRAINT [CK_Shift_Color] CHECK ([Color] LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2);
 
 
 GO
@@ -5729,6 +6232,15 @@ PRINT N'Creating Check Constraint [att].[CK_Shift_Status]...';
 GO
 ALTER TABLE [att].[Shift]
     ADD CONSTRAINT [CK_Shift_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [att].[CK_Shift_TimeOrder]...';
+
+
+GO
+ALTER TABLE [att].[Shift]
+    ADD CONSTRAINT [CK_Shift_TimeOrder] CHECK ([IsNightShift] = 1 OR [EndTime] > [StartTime]);
 
 
 GO
@@ -5750,48 +6262,39 @@ ALTER TABLE [att].[Shift]
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_Shift_Color]...';
+PRINT N'Creating Check Constraint [att].[CK_AttendanceRecord_Source]...';
 
 
 GO
-ALTER TABLE [att].[Shift]
-    ADD CONSTRAINT [CK_Shift_Color] CHECK ([Color] LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2);
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [CK_AttendanceRecord_Source] CHECK ([Source] IN ('Biometric', 'Web', 'Mobile', 'Manual'));
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_Shift_TimeOrder]...';
+PRINT N'Creating Check Constraint [att].[CK_AttendanceRecord_Minutes]...';
 
 
 GO
-ALTER TABLE [att].[Shift]
-    ADD CONSTRAINT [CK_Shift_TimeOrder] CHECK ([IsNightShift] = 1 OR [EndTime] > [StartTime]);
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [CK_AttendanceRecord_Minutes] CHECK ([WorkedMinutes] >= 0 AND [LateMinutes] >= 0 AND [EarlyLeaveMinutes] >= 0 AND [OvertimeMinutes] >= 0);
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_Shift_Code]...';
+PRINT N'Creating Check Constraint [att].[CK_AttendanceRecord_Status]...';
 
 
 GO
-ALTER TABLE [att].[Shift]
-    ADD CONSTRAINT [CK_Shift_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+ALTER TABLE [att].[AttendanceRecord]
+    ADD CONSTRAINT [CK_AttendanceRecord_Status] CHECK ([Status] IN ('Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Holiday', 'Weekend'));
 
 
 GO
-PRINT N'Creating Check Constraint [att].[CK_Holiday_Type]...';
+PRINT N'Creating Check Constraint [att].[CK_ShiftWorkDay_DayOfWeek]...';
 
 
 GO
-ALTER TABLE [att].[Holiday]
-    ADD CONSTRAINT [CK_Holiday_Type] CHECK ([Type] IN ('Public', 'Company'));
-
-
-GO
-PRINT N'Creating Check Constraint [att].[CK_Holiday_CompanyScope]...';
-
-
-GO
-ALTER TABLE [att].[Holiday]
-    ADD CONSTRAINT [CK_Holiday_CompanyScope] CHECK ([Type] = 'Company' OR [CompanyId] IS NULL);
+ALTER TABLE [att].[ShiftWorkDay]
+    ADD CONSTRAINT [CK_ShiftWorkDay_DayOfWeek] CHECK ([DayOfWeek] BETWEEN 0 AND 6);
 
 
 GO
@@ -5833,67 +6336,84 @@ ALTER TABLE [sec].[PermissionModuleAction]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Category_SortOrder]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_OneParent]...';
 
 
 GO
-ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [CK_Category_SortOrder] CHECK ([SortOrder] >= 0);
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_OneParent] CHECK ([CommunicationId] IS NULL OR [NoteId] IS NULL);
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Category_Status]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_RemovedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [CK_Category_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_RemovedAtUtc] CHECK ([RemovedAtUtc] IS NULL OR [RemovedAtUtc] >= [UploadedAtUtc]);
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Category_Code]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_SubmitterShared]...';
 
 
 GO
-ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [CK_Category_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_SubmitterShared] CHECK ([UploadedByRole] <> 'Submitter' OR [Visibility] = 'Shared');
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Category_DefaultTargetDays]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_StorageKey]...';
 
 
 GO
-ALTER TABLE [grv].[Category]
-    ADD CONSTRAINT [CK_Category_DefaultTargetDays] CHECK ([DefaultTargetDays] >= 1 AND [DefaultTargetDays] <= 365);
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_StorageKey] CHECK ([StorageKey] NOT LIKE '%[^0-9a-f]%' COLLATE Latin1_General_BIN2);
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_Reason]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_SizeBytes]...';
 
 
 GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [CK_StatusHistory_Reason] CHECK ([Action] NOT IN ('Reject', 'Reopen', 'Escalate', 'RejectResolution', 'RequestInfo')
-                                             OR ([Reason] IS NOT NULL AND LEN(LTRIM([Reason])) > 0));
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_SizeBytes] CHECK ([SizeBytes] > 0 AND [SizeBytes] <= 10485760);
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_ActorRole]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_UploadedByRole]...';
 
 
 GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [CK_StatusHistory_ActorRole] CHECK ([ActorRole] IN ('Submitter', 'Management', 'Investigator', 'Reviewer', 'System'));
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_UploadedByRole] CHECK ([UploadedByRole] IN ('Submitter', 'Management', 'Investigator', 'Reviewer', 'System'));
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_Submit]...';
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_Visibility]...';
 
 
 GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [CK_StatusHistory_Submit] CHECK ([Action] <> 'Submit' OR ([FromStatus] = 'Draft' AND [ToStatus] = 'Submitted'));
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_Visibility] CHECK ([Visibility] IN ('Shared', 'CaseTeam', 'Restricted'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_SubmitterUnnamed]...';
+
+
+GO
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_SubmitterUnnamed] CHECK ([UploadedByRole] <> 'Submitter' OR [UploadedByUserId] IS NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Attachment_NoteNotShared]...';
+
+
+GO
+ALTER TABLE [grv].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_NoteNotShared] CHECK ([NoteId] IS NULL OR [Visibility] <> 'Shared');
 
 
 GO
@@ -5908,6 +6428,15 @@ ALTER TABLE [grv].[StatusHistory]
 
 
 GO
+PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_ActorRole]...';
+
+
+GO
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [CK_StatusHistory_ActorRole] CHECK ([ActorRole] IN ('Submitter', 'Management', 'Investigator', 'Reviewer', 'System'));
+
+
+GO
 PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_FromStatus]...';
 
 
@@ -5915,6 +6444,35 @@ GO
 ALTER TABLE [grv].[StatusHistory]
     ADD CONSTRAINT [CK_StatusHistory_FromStatus] CHECK ([FromStatus] IN ('Draft', 'Submitted', 'Acknowledged', 'UnderReview', 'Assigned', 'UnderInvestigation',
                                                                      'AwaitingEmployeeResponse', 'ResolutionProposed', 'Resolved', 'Closed', 'Rejected', 'Reopened'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_ToStatus]...';
+
+
+GO
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [CK_StatusHistory_ToStatus] CHECK ([ToStatus] IN ('Submitted', 'Acknowledged', 'UnderReview', 'Assigned', 'UnderInvestigation',
+                                                                 'AwaitingEmployeeResponse', 'ResolutionProposed', 'Resolved', 'Closed', 'Rejected', 'Reopened'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_Reason]...';
+
+
+GO
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [CK_StatusHistory_Reason] CHECK ([Action] NOT IN ('Reject', 'Reopen', 'Escalate', 'RejectResolution', 'RequestInfo')
+                                             OR ([Reason] IS NOT NULL AND LEN(LTRIM([Reason])) > 0));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_Submit]...';
+
+
+GO
+ALTER TABLE [grv].[StatusHistory]
+    ADD CONSTRAINT [CK_StatusHistory_Submit] CHECK ([Action] <> 'Submit' OR ([FromStatus] = 'Draft' AND [ToStatus] = 'Submitted'));
 
 
 GO
@@ -5935,156 +6493,6 @@ ALTER TABLE [grv].[StatusHistory]
     ADD CONSTRAINT [CK_StatusHistory_Action] CHECK ([Action] IN ('Submit', 'Acknowledge', 'Reject', 'StartReview', 'Assign', 'Unassign', 'StartInvestigation',
                                                              'RequestInfo', 'Respond', 'ProposeResolution', 'ApproveResolution', 'RejectResolution',
                                                              'Close', 'Reopen', 'Escalate', 'Archive'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_StatusHistory_ToStatus]...';
-
-
-GO
-ALTER TABLE [grv].[StatusHistory]
-    ADD CONSTRAINT [CK_StatusHistory_ToStatus] CHECK ([ToStatus] IN ('Submitted', 'Acknowledged', 'UnderReview', 'Assigned', 'UnderInvestigation',
-                                                                 'AwaitingEmployeeResponse', 'ResolutionProposed', 'Resolved', 'Closed', 'Rejected', 'Reopened'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_Body]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_Body] CHECK (LEN(LTRIM([Body])) > 0);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_Kind]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_Kind] CHECK ([Kind] IN ('Message', 'InfoRequest', 'InfoResponse'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_AuthorRole]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_AuthorRole] CHECK ([AuthorRole] IN ('Submitter', 'Management', 'Investigator', 'Reviewer', 'System'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_InReplyTo]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_InReplyTo] CHECK ([InReplyToId] IS NULL OR ([Kind] = 'InfoResponse' AND [InReplyToId] <> [Id]));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_Author]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_Author] CHECK (([Direction] = 'FromSubmitter' AND [AuthorRole] = 'Submitter' AND [Kind] IN ('Message', 'InfoResponse'))
-                                             OR ([Direction] = 'ToSubmitter' AND [AuthorRole] <> 'Submitter' AND [Kind] IN ('Message', 'InfoRequest')));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_Direction]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_Direction] CHECK ([Direction] IN ('ToSubmitter', 'FromSubmitter'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Communication_SubmitterAuthor]...';
-
-
-GO
-ALTER TABLE [grv].[Communication]
-    ADD CONSTRAINT [CK_Communication_SubmitterAuthor] CHECK (([AuthorRole] = 'Submitter' AND [AuthorUserId] IS NULL AND [AuthorEmployeeId] IS NULL
-                                                          AND [AuthorName] IN (N'Submitter', N'Anonymous submitter'))
-                                                      OR ([AuthorRole] <> 'Submitter' AND [AuthorName] NOT IN (N'Submitter', N'Anonymous submitter')));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_Decision]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [CK_ResolutionProposal_Decision] CHECK ([Decision] IN ('Pending', 'Approved', 'Rejected'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_Summary]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [CK_ResolutionProposal_Summary] CHECK (LEN(LTRIM([Summary])) > 0);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_Decided]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [CK_ResolutionProposal_Decided] CHECK (([Decision] = 'Pending' AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL)
-                                                   OR ([Decision] <> 'Pending' AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_NotOwnDecision]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [CK_ResolutionProposal_NotOwnDecision] CHECK ([DecidedByUserId] <> [ProposedByUserId]);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_RejectionReason]...';
-
-
-GO
-ALTER TABLE [grv].[ResolutionProposal]
-    ADD CONSTRAINT [CK_ResolutionProposal_RejectionReason] CHECK ([Decision] <> 'Rejected' OR ([DecisionComment] IS NOT NULL AND LEN(LTRIM([DecisionComment])) > 0));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_InvestigationNote_Body]...';
-
-
-GO
-ALTER TABLE [grv].[InvestigationNote]
-    ADD CONSTRAINT [CK_InvestigationNote_Body] CHECK (LEN(LTRIM([Body])) > 0);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_InvestigationNote_Interview]...';
-
-
-GO
-ALTER TABLE [grv].[InvestigationNote]
-    ADD CONSTRAINT [CK_InvestigationNote_Interview] CHECK (([Kind] = 'Interview' AND [InterviewDate] IS NOT NULL)
-                                                    OR ([Kind] <> 'Interview' AND [InterviewDate] IS NULL AND [IntervieweeText] IS NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_InvestigationNote_Kind]...';
-
-
-GO
-ALTER TABLE [grv].[InvestigationNote]
-    ADD CONSTRAINT [CK_InvestigationNote_Kind] CHECK ([Kind] IN ('Note', 'Interview', 'FollowUp', 'Finding', 'Recommendation'));
 
 
 GO
@@ -6116,6 +6524,116 @@ ALTER TABLE [grv].[AuditLog]
 
 
 GO
+PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_Decided]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [CK_ResolutionProposal_Decided] CHECK (([Decision] = 'Pending' AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL)
+                                                   OR ([Decision] <> 'Pending' AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_NotOwnDecision]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [CK_ResolutionProposal_NotOwnDecision] CHECK ([DecidedByUserId] <> [ProposedByUserId]);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_Summary]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [CK_ResolutionProposal_Summary] CHECK (LEN(LTRIM([Summary])) > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_Decision]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [CK_ResolutionProposal_Decision] CHECK ([Decision] IN ('Pending', 'Approved', 'Rejected'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_ResolutionProposal_RejectionReason]...';
+
+
+GO
+ALTER TABLE [grv].[ResolutionProposal]
+    ADD CONSTRAINT [CK_ResolutionProposal_RejectionReason] CHECK ([Decision] <> 'Rejected' OR ([DecisionComment] IS NOT NULL AND LEN(LTRIM([DecisionComment])) > 0));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_InvestigationNote_Interview]...';
+
+
+GO
+ALTER TABLE [grv].[InvestigationNote]
+    ADD CONSTRAINT [CK_InvestigationNote_Interview] CHECK (([Kind] = 'Interview' AND [InterviewDate] IS NOT NULL)
+                                                    OR ([Kind] <> 'Interview' AND [InterviewDate] IS NULL AND [IntervieweeText] IS NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_InvestigationNote_Kind]...';
+
+
+GO
+ALTER TABLE [grv].[InvestigationNote]
+    ADD CONSTRAINT [CK_InvestigationNote_Kind] CHECK ([Kind] IN ('Note', 'Interview', 'FollowUp', 'Finding', 'Recommendation'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_InvestigationNote_Body]...';
+
+
+GO
+ALTER TABLE [grv].[InvestigationNote]
+    ADD CONSTRAINT [CK_InvestigationNote_Body] CHECK (LEN(LTRIM([Body])) > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Category_Status]...';
+
+
+GO
+ALTER TABLE [grv].[Category]
+    ADD CONSTRAINT [CK_Category_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Category_Code]...';
+
+
+GO
+ALTER TABLE [grv].[Category]
+    ADD CONSTRAINT [CK_Category_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Category_SortOrder]...';
+
+
+GO
+ALTER TABLE [grv].[Category]
+    ADD CONSTRAINT [CK_Category_SortOrder] CHECK ([SortOrder] >= 0);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Category_DefaultTargetDays]...';
+
+
+GO
+ALTER TABLE [grv].[Category]
+    ADD CONSTRAINT [CK_Category_DefaultTargetDays] CHECK ([DefaultTargetDays] >= 1 AND [DefaultTargetDays] <= 365);
+
+
+GO
 PRINT N'Creating Check Constraint [grv].[CK_Assignment_Role]...';
 
 
@@ -6135,49 +6653,22 @@ ALTER TABLE [grv].[Assignment]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_RejectionReason]...';
+PRINT N'Creating Check Constraint [grv].[CK_CaseSubmitter_OneIdentity]...';
+
+
+GO
+ALTER TABLE [grv].[CaseSubmitter]
+    ADD CONSTRAINT [CK_CaseSubmitter_OneIdentity] CHECK (([EmployeeId] IS NOT NULL AND [SubmitterPseudonym] IS NULL)
+                                                  OR ([EmployeeId] IS NULL AND [SubmitterPseudonym] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_DraftUntriaged]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_RejectionReason] CHECK ([Status] <> 'Rejected' OR ([RejectionReason] IS NOT NULL AND LEN(LTRIM([RejectionReason])) > 0));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_DraftPlacement]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_DraftPlacement] CHECK ([Status] <> 'Draft' OR [CompanyId] IS NULL);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_ResolutionSummary]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_ResolutionSummary] CHECK ([Status] NOT IN ('Resolved', 'Closed') OR ([ResolutionSummary] IS NOT NULL AND LEN(LTRIM([ResolutionSummary])) > 0));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_Placement]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_Placement] CHECK (([CompanyId] IS NULL AND [BranchId] IS NULL AND [DepartmentId] IS NULL AND [PositionId] IS NULL)
-                                       OR ([CompanyId] IS NOT NULL AND [BranchId] IS NOT NULL AND [DepartmentId] IS NOT NULL AND [PositionId] IS NOT NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_AnonymousPlacement]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_AnonymousPlacement] CHECK ([IsAnonymous] = 0 OR [CompanyId] IS NULL);
+    ADD CONSTRAINT [CK_Case_DraftUntriaged] CHECK ([Status] <> 'Draft' OR ([Priority] IS NULL AND [IsEscalated] = 0));
 
 
 GO
@@ -6190,30 +6681,21 @@ ALTER TABLE [grv].[Case]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_Archived]...';
+PRINT N'Creating Check Constraint [grv].[CK_Case_ResolutionSummary]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_Archived] CHECK ([ArchivedAtUtc] IS NULL OR [Status] IN ('Closed', 'Rejected'));
+    ADD CONSTRAINT [CK_Case_ResolutionSummary] CHECK ([Status] NOT IN ('Resolved', 'Closed') OR ([ResolutionSummary] IS NOT NULL AND LEN(LTRIM([ResolutionSummary])) > 0));
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_Closed]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_Closed] CHECK ([Status] <> 'Closed' OR [ClosedAtUtc] IS NOT NULL);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_Description]...';
+PRINT N'Creating Check Constraint [grv].[CK_Case_AcknowledgedTriage]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_Description] CHECK ([Status] = 'Draft' OR LEN(LTRIM([Description])) >= 20);
+    ADD CONSTRAINT [CK_Case_AcknowledgedTriage] CHECK ([AcknowledgedAtUtc] IS NULL OR ([Priority] IS NOT NULL AND [TargetResolutionDate] IS NOT NULL));
 
 
 GO
@@ -6226,31 +6708,30 @@ ALTER TABLE [grv].[Case]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_Submitted]...';
+PRINT N'Creating Check Constraint [grv].[CK_Case_RejectionReason]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_Submitted] CHECK (([Status] = 'Draft' AND [CaseNo] IS NULL AND [SubmittedAtUtc] IS NULL)
-                                       OR ([Status] <> 'Draft' AND [CaseNo] IS NOT NULL AND [SubmittedAtUtc] IS NOT NULL AND [DeclarationAcceptedAtUtc] IS NOT NULL));
+    ADD CONSTRAINT [CK_Case_RejectionReason] CHECK ([Status] <> 'Rejected' OR ([RejectionReason] IS NOT NULL AND LEN(LTRIM([RejectionReason])) > 0));
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_Acknowledged]...';
-
-
-GO
-ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_Acknowledged] CHECK ([Status] <> 'Acknowledged' OR [AcknowledgedAtUtc] IS NOT NULL);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_DraftUntriaged]...';
+PRINT N'Creating Check Constraint [grv].[CK_Case_Description]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_DraftUntriaged] CHECK ([Status] <> 'Draft' OR ([Priority] IS NULL AND [IsEscalated] = 0));
+    ADD CONSTRAINT [CK_Case_Description] CHECK ([Status] = 'Draft' OR LEN(LTRIM([Description])) >= 20);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_DraftPlacement]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [CK_Case_DraftPlacement] CHECK ([Status] <> 'Draft' OR [CompanyId] IS NULL);
 
 
 GO
@@ -6264,12 +6745,59 @@ ALTER TABLE [grv].[Case]
 
 
 GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_AnonymousPlacement]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [CK_Case_AnonymousPlacement] CHECK ([IsAnonymous] = 0 OR [CompanyId] IS NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_Placement]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [CK_Case_Placement] CHECK (([CompanyId] IS NULL AND [BranchId] IS NULL AND [DepartmentId] IS NULL AND [PositionId] IS NULL)
+                                       OR ([CompanyId] IS NOT NULL AND [BranchId] IS NOT NULL AND [DepartmentId] IS NOT NULL AND [PositionId] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_Acknowledged]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [CK_Case_Acknowledged] CHECK ([Status] <> 'Acknowledged' OR [AcknowledgedAtUtc] IS NOT NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_Submitted]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [CK_Case_Submitted] CHECK (([Status] = 'Draft' AND [CaseNo] IS NULL AND [SubmittedAtUtc] IS NULL)
+                                       OR ([Status] <> 'Draft' AND [CaseNo] IS NOT NULL AND [SubmittedAtUtc] IS NOT NULL AND [DeclarationAcceptedAtUtc] IS NOT NULL));
+
+
+GO
 PRINT N'Creating Check Constraint [grv].[CK_Case_Subject]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
     ADD CONSTRAINT [CK_Case_Subject] CHECK (LEN(LTRIM([Subject])) > 0 AND ([Status] = 'Draft' OR LEN(LTRIM([Subject])) >= 5));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Case_Archived]...';
+
+
+GO
+ALTER TABLE [grv].[Case]
+    ADD CONSTRAINT [CK_Case_Archived] CHECK ([ArchivedAtUtc] IS NULL OR [Status] IN ('Closed', 'Rejected'));
 
 
 GO
@@ -6283,12 +6811,12 @@ ALTER TABLE [grv].[Case]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Case_AcknowledgedTriage]...';
+PRINT N'Creating Check Constraint [grv].[CK_Case_Closed]...';
 
 
 GO
 ALTER TABLE [grv].[Case]
-    ADD CONSTRAINT [CK_Case_AcknowledgedTriage] CHECK ([AcknowledgedAtUtc] IS NULL OR ([Priority] IS NOT NULL AND [TargetResolutionDate] IS NOT NULL));
+    ADD CONSTRAINT [CK_Case_Closed] CHECK ([Status] <> 'Closed' OR [ClosedAtUtc] IS NOT NULL);
 
 
 GO
@@ -6301,12 +6829,69 @@ ALTER TABLE [grv].[Case]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Escalation_ClearedAtUtc]...';
+PRINT N'Creating Check Constraint [grv].[CK_Communication_Direction]...';
 
 
 GO
-ALTER TABLE [grv].[Escalation]
-    ADD CONSTRAINT [CK_Escalation_ClearedAtUtc] CHECK ([ClearedAtUtc] IS NULL OR [ClearedAtUtc] >= [EscalatedAtUtc]);
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_Direction] CHECK ([Direction] IN ('ToSubmitter', 'FromSubmitter'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Communication_InReplyTo]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_InReplyTo] CHECK ([InReplyToId] IS NULL OR ([Kind] = 'InfoResponse' AND [InReplyToId] <> [Id]));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Communication_Body]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_Body] CHECK (LEN(LTRIM([Body])) > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Communication_AuthorRole]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_AuthorRole] CHECK ([AuthorRole] IN ('Submitter', 'Management', 'Investigator', 'Reviewer', 'System'));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Communication_SubmitterAuthor]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_SubmitterAuthor] CHECK (([AuthorRole] = 'Submitter' AND [AuthorUserId] IS NULL AND [AuthorEmployeeId] IS NULL
+                                                          AND [AuthorName] IN (N'Submitter', N'Anonymous submitter'))
+                                                      OR ([AuthorRole] <> 'Submitter' AND [AuthorName] NOT IN (N'Submitter', N'Anonymous submitter')));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Communication_Author]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_Author] CHECK (([Direction] = 'FromSubmitter' AND [AuthorRole] = 'Submitter' AND [Kind] IN ('Message', 'InfoResponse'))
+                                             OR ([Direction] = 'ToSubmitter' AND [AuthorRole] <> 'Submitter' AND [Kind] IN ('Message', 'InfoRequest')));
+
+
+GO
+PRINT N'Creating Check Constraint [grv].[CK_Communication_Kind]...';
+
+
+GO
+ALTER TABLE [grv].[Communication]
+    ADD CONSTRAINT [CK_Communication_Kind] CHECK ([Kind] IN ('Message', 'InfoRequest', 'InfoResponse'));
 
 
 GO
@@ -6319,12 +6904,12 @@ ALTER TABLE [grv].[Escalation]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_CorrectiveAction_Status]...';
+PRINT N'Creating Check Constraint [grv].[CK_Escalation_ClearedAtUtc]...';
 
 
 GO
-ALTER TABLE [grv].[CorrectiveAction]
-    ADD CONSTRAINT [CK_CorrectiveAction_Status] CHECK ([Status] IN ('Proposed', 'Approved', 'Rejected', 'Implemented'));
+ALTER TABLE [grv].[Escalation]
+    ADD CONSTRAINT [CK_Escalation_ClearedAtUtc] CHECK ([ClearedAtUtc] IS NULL OR [ClearedAtUtc] >= [EscalatedAtUtc]);
 
 
 GO
@@ -6338,15 +6923,6 @@ ALTER TABLE [grv].[CorrectiveAction]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_CorrectiveAction_ActionType]...';
-
-
-GO
-ALTER TABLE [grv].[CorrectiveAction]
-    ADD CONSTRAINT [CK_CorrectiveAction_ActionType] CHECK (LEN(LTRIM([ActionType])) > 0);
-
-
-GO
 PRINT N'Creating Check Constraint [grv].[CK_CorrectiveAction_Description]...';
 
 
@@ -6356,112 +6932,48 @@ ALTER TABLE [grv].[CorrectiveAction]
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_SubmitterShared]...';
+PRINT N'Creating Check Constraint [grv].[CK_CorrectiveAction_ActionType]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_SubmitterShared] CHECK ([UploadedByRole] <> 'Submitter' OR [Visibility] = 'Shared');
+ALTER TABLE [grv].[CorrectiveAction]
+    ADD CONSTRAINT [CK_CorrectiveAction_ActionType] CHECK (LEN(LTRIM([ActionType])) > 0);
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_RemovedAtUtc]...';
+PRINT N'Creating Check Constraint [grv].[CK_CorrectiveAction_Status]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_RemovedAtUtc] CHECK ([RemovedAtUtc] IS NULL OR [RemovedAtUtc] >= [UploadedAtUtc]);
+ALTER TABLE [grv].[CorrectiveAction]
+    ADD CONSTRAINT [CK_CorrectiveAction_Status] CHECK ([Status] IN ('Proposed', 'Approved', 'Rejected', 'Implemented'));
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_OneParent]...';
+PRINT N'Creating Check Constraint [org].[CK_Company_Status]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_OneParent] CHECK ([CommunicationId] IS NULL OR [NoteId] IS NULL);
+ALTER TABLE [org].[Company]
+    ADD CONSTRAINT [CK_Company_Status] CHECK ([Status] IN ('Active', 'Inactive'));
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_StorageKey]...';
+PRINT N'Creating Check Constraint [org].[CK_Company_Code]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_StorageKey] CHECK ([StorageKey] NOT LIKE '%[^0-9a-f]%' COLLATE Latin1_General_BIN2);
+ALTER TABLE [org].[Company]
+    ADD CONSTRAINT [CK_Company_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
 
 
 GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_SubmitterUnnamed]...';
+PRINT N'Creating Check Constraint [org].[CK_Position_Status]...';
 
 
 GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_SubmitterUnnamed] CHECK ([UploadedByRole] <> 'Submitter' OR [UploadedByUserId] IS NULL);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_UploadedByRole]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_UploadedByRole] CHECK ([UploadedByRole] IN ('Submitter', 'Management', 'Investigator', 'Reviewer', 'System'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_Visibility]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_Visibility] CHECK ([Visibility] IN ('Shared', 'CaseTeam', 'Restricted'));
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_NoteNotShared]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_NoteNotShared] CHECK ([NoteId] IS NULL OR [Visibility] <> 'Shared');
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_Attachment_SizeBytes]...';
-
-
-GO
-ALTER TABLE [grv].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_SizeBytes] CHECK ([SizeBytes] > 0 AND [SizeBytes] <= 10485760);
-
-
-GO
-PRINT N'Creating Check Constraint [grv].[CK_CaseSubmitter_OneIdentity]...';
-
-
-GO
-ALTER TABLE [grv].[CaseSubmitter]
-    ADD CONSTRAINT [CK_CaseSubmitter_OneIdentity] CHECK (([EmployeeId] IS NOT NULL AND [SubmitterPseudonym] IS NULL)
-                                                  OR ([EmployeeId] IS NULL AND [SubmitterPseudonym] IS NOT NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_Department_Code]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [CK_Department_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_Department_Status]...';
-
-
-GO
-ALTER TABLE [org].[Department]
-    ADD CONSTRAINT [CK_Department_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+ALTER TABLE [org].[Position]
+    ADD CONSTRAINT [CK_Position_Status] CHECK ([Status] IN ('Active', 'Inactive'));
 
 
 GO
@@ -6492,93 +7004,12 @@ ALTER TABLE [org].[Position]
 
 
 GO
-PRINT N'Creating Check Constraint [org].[CK_Position_Status]...';
-
-
-GO
-ALTER TABLE [org].[Position]
-    ADD CONSTRAINT [CK_Position_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_JobGrade_MinSalary]...';
-
-
-GO
-ALTER TABLE [org].[JobGrade]
-    ADD CONSTRAINT [CK_JobGrade_MinSalary] CHECK ([MinSalary] >= 0);
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_JobGrade_Level]...';
-
-
-GO
-ALTER TABLE [org].[JobGrade]
-    ADD CONSTRAINT [CK_JobGrade_Level] CHECK ([Level] >= 1);
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_JobGrade_Status]...';
-
-
-GO
-ALTER TABLE [org].[JobGrade]
-    ADD CONSTRAINT [CK_JobGrade_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_JobGrade_SalaryBand]...';
-
-
-GO
-ALTER TABLE [org].[JobGrade]
-    ADD CONSTRAINT [CK_JobGrade_SalaryBand] CHECK ([MaxSalary] >= [MinSalary]);
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_JobGrade_Code]...';
-
-
-GO
-ALTER TABLE [org].[JobGrade]
-    ADD CONSTRAINT [CK_JobGrade_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_Section_Code]...';
-
-
-GO
-ALTER TABLE [org].[Section]
-    ADD CONSTRAINT [CK_Section_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_Section_Status]...';
-
-
-GO
-ALTER TABLE [org].[Section]
-    ADD CONSTRAINT [CK_Section_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
 PRINT N'Creating Check Constraint [org].[CK_Branch_Status]...';
 
 
 GO
 ALTER TABLE [org].[Branch]
     ADD CONSTRAINT [CK_Branch_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [org].[CK_Branch_Type]...';
-
-
-GO
-ALTER TABLE [org].[Branch]
-    ADD CONSTRAINT [CK_Branch_Type] CHECK ([Type] IN ('Head Office', 'Branch', 'Regional Office', 'Warehouse'));
 
 
 GO
@@ -6591,39 +7022,93 @@ ALTER TABLE [org].[Branch]
 
 
 GO
-PRINT N'Creating Check Constraint [org].[CK_Company_Status]...';
+PRINT N'Creating Check Constraint [org].[CK_Branch_Type]...';
 
 
 GO
-ALTER TABLE [org].[Company]
-    ADD CONSTRAINT [CK_Company_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+ALTER TABLE [org].[Branch]
+    ADD CONSTRAINT [CK_Branch_Type] CHECK ([Type] IN ('Head Office', 'Branch', 'Regional Office', 'Warehouse'));
 
 
 GO
-PRINT N'Creating Check Constraint [org].[CK_Company_Code]...';
+PRINT N'Creating Check Constraint [org].[CK_JobGrade_Code]...';
 
 
 GO
-ALTER TABLE [org].[Company]
-    ADD CONSTRAINT [CK_Company_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+ALTER TABLE [org].[JobGrade]
+    ADD CONSTRAINT [CK_JobGrade_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
 
 
 GO
-PRINT N'Creating Check Constraint [app].[CK_ActivityLog_Category]...';
+PRINT N'Creating Check Constraint [org].[CK_JobGrade_SalaryBand]...';
 
 
 GO
-ALTER TABLE [app].[ActivityLog]
-    ADD CONSTRAINT [CK_ActivityLog_Category] CHECK ([Category] IN ('employee', 'organization', 'attendance', 'leave', 'payroll', 'recruitment', 'performance', 'system'));
+ALTER TABLE [org].[JobGrade]
+    ADD CONSTRAINT [CK_JobGrade_SalaryBand] CHECK ([MaxSalary] >= [MinSalary]);
 
 
 GO
-PRINT N'Creating Check Constraint [app].[CK_Notification_ReadAt]...';
+PRINT N'Creating Check Constraint [org].[CK_JobGrade_Status]...';
 
 
 GO
-ALTER TABLE [app].[Notification]
-    ADD CONSTRAINT [CK_Notification_ReadAt] CHECK (([IsRead] = 0 AND [ReadAtUtc] IS NULL) OR ([IsRead] = 1 AND [ReadAtUtc] IS NOT NULL));
+ALTER TABLE [org].[JobGrade]
+    ADD CONSTRAINT [CK_JobGrade_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [org].[CK_JobGrade_Level]...';
+
+
+GO
+ALTER TABLE [org].[JobGrade]
+    ADD CONSTRAINT [CK_JobGrade_Level] CHECK ([Level] >= 1);
+
+
+GO
+PRINT N'Creating Check Constraint [org].[CK_JobGrade_MinSalary]...';
+
+
+GO
+ALTER TABLE [org].[JobGrade]
+    ADD CONSTRAINT [CK_JobGrade_MinSalary] CHECK ([MinSalary] >= 0);
+
+
+GO
+PRINT N'Creating Check Constraint [org].[CK_Department_Code]...';
+
+
+GO
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [CK_Department_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [org].[CK_Department_Status]...';
+
+
+GO
+ALTER TABLE [org].[Department]
+    ADD CONSTRAINT [CK_Department_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [org].[CK_Section_Status]...';
+
+
+GO
+ALTER TABLE [org].[Section]
+    ADD CONSTRAINT [CK_Section_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [org].[CK_Section_Code]...';
+
+
+GO
+ALTER TABLE [org].[Section]
+    ADD CONSTRAINT [CK_Section_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
 
 
 GO
@@ -6645,6 +7130,33 @@ ALTER TABLE [app].[ImportIssue]
 
 
 GO
+PRINT N'Creating Check Constraint [app].[CK_Notification_ReadAt]...';
+
+
+GO
+ALTER TABLE [app].[Notification]
+    ADD CONSTRAINT [CK_Notification_ReadAt] CHECK (([IsRead] = 0 AND [ReadAtUtc] IS NULL) OR ([IsRead] = 1 AND [ReadAtUtc] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Strategy]...';
+
+
+GO
+ALTER TABLE [app].[ImportBatch]
+    ADD CONSTRAINT [CK_ImportBatch_Strategy] CHECK ([Strategy] IN ('InsertOnly', 'UpdateOnly', 'InsertOrUpdate'));
+
+
+GO
+PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Counts]...';
+
+
+GO
+ALTER TABLE [app].[ImportBatch]
+    ADD CONSTRAINT [CK_ImportBatch_Counts] CHECK ([TotalRows] >= 0 AND [ValidRows] >= 0 AND [InvalidRows] >= 0 AND [SuccessRows] >= 0 AND [FailedRows] >= 0 AND [SkippedRows] >= 0);
+
+
+GO
 PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Mode]...';
 
 
@@ -6663,15 +7175,6 @@ ALTER TABLE [app].[ImportBatch]
 
 
 GO
-PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Execution]...';
-
-
-GO
-ALTER TABLE [app].[ImportBatch]
-    ADD CONSTRAINT [CK_ImportBatch_Execution] CHECK (([Status] = 'Validated' AND [Mode] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] <> 'Validated' AND [Mode] IS NOT NULL AND [StartedAtUtc] IS NOT NULL));
-
-
-GO
 PRINT N'Creating Check Constraint [app].[CK_ImportBatch_CompletedAfterStart]...';
 
 
@@ -6681,21 +7184,256 @@ ALTER TABLE [app].[ImportBatch]
 
 
 GO
-PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Counts]...';
+PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Execution]...';
 
 
 GO
 ALTER TABLE [app].[ImportBatch]
-    ADD CONSTRAINT [CK_ImportBatch_Counts] CHECK ([TotalRows] >= 0 AND [ValidRows] >= 0 AND [InvalidRows] >= 0 AND [SuccessRows] >= 0 AND [FailedRows] >= 0 AND [SkippedRows] >= 0);
+    ADD CONSTRAINT [CK_ImportBatch_Execution] CHECK (([Status] = 'Validated' AND [Mode] IS NULL AND [CompletedAtUtc] IS NULL) OR ([Status] <> 'Validated' AND [Mode] IS NOT NULL AND [StartedAtUtc] IS NOT NULL));
 
 
 GO
-PRINT N'Creating Check Constraint [app].[CK_ImportBatch_Strategy]...';
+PRINT N'Creating Check Constraint [app].[CK_ActivityLog_Category]...';
 
 
 GO
-ALTER TABLE [app].[ImportBatch]
-    ADD CONSTRAINT [CK_ImportBatch_Strategy] CHECK ([Strategy] IN ('InsertOnly', 'UpdateOnly', 'InsertOrUpdate'));
+ALTER TABLE [app].[ActivityLog]
+    ADD CONSTRAINT [CK_ActivityLog_Category] CHECK ([Category] IN ('employee', 'organization', 'attendance', 'leave', 'payroll', 'recruitment', 'performance', 'system'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_Effective]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_Effective] CHECK ([EffectiveTo] IS NULL OR [EffectiveTo] >= [EffectiveFrom]);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_Divisor]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_Divisor] CHECK (([DivisorMethod] IS NULL AND [DivisorValue] IS NULL)
+     -- IS NOT NULL first: an unknown method must be FALSE, because a CHECK accepts UNKNOWN.
+     OR ([DivisorMethod] IS NOT NULL AND (
+            ([DivisorMethod] = 'ActualWorkingDays' AND [DivisorValue] IS NULL)
+         OR ([DivisorValue] IS NOT NULL AND [DivisorValue] >= 1 AND (
+                ([DivisorMethod] = 'FixedDays' AND [DivisorValue] <= 31)
+             OR ([DivisorMethod] = 'FixedMonthlyHours' AND [DivisorValue] <= 744)
+             OR ([DivisorMethod] = 'AnnualWeekly' AND [DivisorValue] <= 168))))));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_LateApproval]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_LateApproval] CHECK ([LateApproval] IN ('Exclude', 'NextPeriod'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_ThresholdMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_ThresholdMinutes] CHECK ([ThresholdMinutes] BETWEEN 0 AND 720);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_ThresholdMode]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_ThresholdMode] CHECK ([ThresholdMode] IN ('CountAll', 'ExcessOnly'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_WeeklyCapMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_WeeklyCapMinutes] CHECK ([WeeklyCapMinutes] > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_RoundingMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_RoundingMinutes] CHECK ([RoundingMinutes] BETWEEN 1 AND 60);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_HoursMethod]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_HoursMethod] CHECK ([HoursMethod] IN ('Fixed', 'FromShift'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_Name]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_Name] CHECK (LEN(LTRIM([Name])) > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_MinutesSource]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_MinutesSource] CHECK ([MinutesSource] IN ('Approved', 'LowerOfApprovedAndActual'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_MaxBasicSalary]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_MaxBasicSalary] CHECK ([MaxBasicSalary] > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_Night]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_Night] CHECK (([NightStart] IS NULL AND [NightEnd] IS NULL AND [NightRateType] IS NULL AND [NightRateValue] IS NULL)
+     OR ([NightStart] IS NOT NULL AND [NightEnd] IS NOT NULL AND [NightStart] <> [NightEnd]
+         AND [NightRateType] IS NOT NULL AND [NightRateType] IN ('Multiplier', 'FixedPerHour')
+         AND [NightRateValue] IS NOT NULL AND [NightRateValue] > 0));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_PunchThresholdMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_PunchThresholdMinutes] CHECK ([PunchThresholdMinutes] BETWEEN 0 AND 720);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_RoundingMode]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_RoundingMode] CHECK ([RoundingMode] IN ('None', 'Down', 'Nearest', 'Up'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_HoursPerDay]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_HoursPerDay] CHECK ([HoursPerDay] > 0 AND [HoursPerDay] <= 24);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_DailyCapMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_DailyCapMinutes] CHECK ([DailyCapMinutes] > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_MonthlyCapMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_MonthlyCapMinutes] CHECK ([MonthlyCapMinutes] > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_EmploymentType]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_EmploymentType] CHECK ([EmploymentType] IN ('Full-time', 'Part-time', 'Contract', 'Intern'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_BaseType]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_BaseType] CHECK ([BaseType] IN ('Basic', 'BasicPlusComponents'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicy_RequestMinutes]...';
+
+
+GO
+ALTER TABLE [pay].[OvertimePolicy]
+    ADD CONSTRAINT [CK_OvertimePolicy_RequestMinutes] CHECK ([MinMinutes] >= 15 AND [MaxMinutes] <= 720 AND [MinMinutes] <= [MaxMinutes]);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Code]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryComponent]
+    ADD CONSTRAINT [CK_SalaryComponent_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Value]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryComponent]
+    ADD CONSTRAINT [CK_SalaryComponent_Value] CHECK ([Value] > 0 AND ([Calculation] = 'Fixed' OR [Value] <= 100));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Type]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryComponent]
+    ADD CONSTRAINT [CK_SalaryComponent_Type] CHECK ([Type] IN ('Earning', 'Deduction'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Calculation]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryComponent]
+    ADD CONSTRAINT [CK_SalaryComponent_Calculation] CHECK ([Calculation] IN ('Fixed', 'PercentOfBasic', 'PercentOfGross'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Status]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryComponent]
+    ADD CONSTRAINT [CK_SalaryComponent_Status] CHECK ([Status] IN ('Active', 'Inactive'));
 
 
 GO
@@ -6726,57 +7464,39 @@ ALTER TABLE [pay].[Payslip]
 
 
 GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Type]...';
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicyRate_Value]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryComponent]
-    ADD CONSTRAINT [CK_SalaryComponent_Type] CHECK ([Type] IN ('Earning', 'Deduction'));
+ALTER TABLE [pay].[OvertimePolicyRate]
+    ADD CONSTRAINT [CK_OvertimePolicyRate_Value] CHECK ([Value] >= 0);
 
 
 GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Calculation]...';
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicyRate_RateType]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryComponent]
-    ADD CONSTRAINT [CK_SalaryComponent_Calculation] CHECK ([Calculation] IN ('Fixed', 'PercentOfBasic', 'PercentOfGross'));
+ALTER TABLE [pay].[OvertimePolicyRate]
+    ADD CONSTRAINT [CK_OvertimePolicyRate_RateType] CHECK ([RateType] IN ('Multiplier', 'FixedPerHour', 'FixedPerDay'));
 
 
 GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Code]...';
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicyRate_Range]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryComponent]
-    ADD CONSTRAINT [CK_SalaryComponent_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+ALTER TABLE [pay].[OvertimePolicyRate]
+    ADD CONSTRAINT [CK_OvertimePolicyRate_Range] CHECK ([FromMinutes] >= 0 AND ([ToMinutes] IS NULL OR [ToMinutes] > [FromMinutes]));
 
 
 GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Status]...';
+PRINT N'Creating Check Constraint [pay].[CK_OvertimePolicyRate_DayType]...';
 
 
 GO
-ALTER TABLE [pay].[SalaryComponent]
-    ADD CONSTRAINT [CK_SalaryComponent_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryComponent_Value]...';
-
-
-GO
-ALTER TABLE [pay].[SalaryComponent]
-    ADD CONSTRAINT [CK_SalaryComponent_Value] CHECK ([Value] > 0 AND ([Calculation] = 'Fixed' OR [Value] <= 100));
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_PayslipLine_Amount]...';
-
-
-GO
-ALTER TABLE [pay].[PayslipLine]
-    ADD CONSTRAINT [CK_PayslipLine_Amount] CHECK ([Amount] >= 0);
+ALTER TABLE [pay].[OvertimePolicyRate]
+    ADD CONSTRAINT [CK_OvertimePolicyRate_DayType] CHECK ([DayType] IN ('Normal', 'RestDay', 'PublicHoliday', 'CompanyHoliday'));
 
 
 GO
@@ -6789,12 +7509,121 @@ ALTER TABLE [pay].[PayslipLine]
 
 
 GO
-PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_PeriodDates]...';
+PRINT N'Creating Check Constraint [pay].[CK_PayslipLine_Amount]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipLine]
+    ADD CONSTRAINT [CK_PayslipLine_Amount] CHECK ([Amount] >= 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryAssignment_BasicSalary]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryAssignment]
+    ADD CONSTRAINT [CK_SalaryAssignment_BasicSalary] CHECK ([BasicSalary] > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryStructure_Status]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryStructure]
+    ADD CONSTRAINT [CK_SalaryStructure_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_SalaryStructure_Code]...';
+
+
+GO
+ALTER TABLE [pay].[SalaryStructure]
+    ADD CONSTRAINT [CK_SalaryStructure_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_DayType]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_DayType] CHECK ([DayType] IN ('Normal', 'RestDay', 'PublicHoliday', 'CompanyHoliday'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_RateType]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_RateType] CHECK ([RateType] IN ('Multiplier', 'FixedPerHour', 'FixedPerDay'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_NightRateType]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_NightRateType] CHECK ([Kind] <> 'NightPremium' OR [RateType] <> 'FixedPerDay');
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_Kind]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_Kind] CHECK ([Kind] IN ('Overtime', 'NightPremium', 'None'));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_None]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_None] CHECK (([Kind] = 'None' AND [Minutes] = 0 AND [Amount] = 0 AND [RateType] IS NULL AND [RateValue] IS NULL)
+     OR ([Kind] <> 'None' AND [Minutes] > 0 AND [RateType] IS NOT NULL AND [RateValue] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_EntryRow]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_EntryRow] CHECK ([EntryRow] >= 1);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayslipOvertime_Amounts]...';
+
+
+GO
+ALTER TABLE [pay].[PayslipOvertime]
+    ADD CONSTRAINT [CK_PayslipOvertime_Amounts] CHECK ([ApprovedMinutes] > 0 AND [Minutes] >= 0 AND [Amount] >= 0 AND ([RateValue] IS NULL OR [RateValue] >= 0) AND ([HourlyRate] IS NULL OR [HourlyRate] >= 0));
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_Totals]...';
 
 
 GO
 ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [CK_PayrollRun_PeriodDates] CHECK ([StartDate] = DATEFROMPARTS([Year], [Month], 1) AND [EndDate] = EOMONTH([StartDate]));
+    ADD CONSTRAINT [CK_PayrollRun_Totals] CHECK ([EmployeeCount] >= 0 AND [TotalBasic] >= 0 AND [TotalDeductions] >= 0 AND [TotalGross] = [TotalBasic] + [TotalAllowances] AND [TotalNet] = [TotalGross] - [TotalDeductions]);
+
+
+GO
+PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_Status]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [CK_PayrollRun_Status] CHECK ([Status] IN ('Draft', 'Pending Approval', 'Approved', 'Paid'));
 
 
 GO
@@ -6818,21 +7647,12 @@ ALTER TABLE [pay].[PayrollRun]
 
 
 GO
-PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_Month]...';
+PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_PeriodDates]...';
 
 
 GO
 ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [CK_PayrollRun_Month] CHECK ([Month] BETWEEN 1 AND 12);
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_Totals]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [CK_PayrollRun_Totals] CHECK ([EmployeeCount] >= 0 AND [TotalBasic] >= 0 AND [TotalDeductions] >= 0 AND [TotalGross] = [TotalBasic] + [TotalAllowances] AND [TotalNet] = [TotalGross] - [TotalDeductions]);
+    ADD CONSTRAINT [CK_PayrollRun_PeriodDates] CHECK ([StartDate] = DATEFROMPARTS([Year], [Month], 1) AND [EndDate] = EOMONTH([StartDate]));
 
 
 GO
@@ -6845,93 +7665,21 @@ ALTER TABLE [pay].[PayrollRun]
 
 
 GO
+PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_Month]...';
+
+
+GO
+ALTER TABLE [pay].[PayrollRun]
+    ADD CONSTRAINT [CK_PayrollRun_Month] CHECK ([Month] BETWEEN 1 AND 12);
+
+
+GO
 PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_PayDate]...';
 
 
 GO
 ALTER TABLE [pay].[PayrollRun]
     ADD CONSTRAINT [CK_PayrollRun_PayDate] CHECK ([PayDate] >= [StartDate]);
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_PayrollRun_Status]...';
-
-
-GO
-ALTER TABLE [pay].[PayrollRun]
-    ADD CONSTRAINT [CK_PayrollRun_Status] CHECK ([Status] IN ('Draft', 'Pending Approval', 'Approved', 'Paid'));
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryStructure_Status]...';
-
-
-GO
-ALTER TABLE [pay].[SalaryStructure]
-    ADD CONSTRAINT [CK_SalaryStructure_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryStructure_Code]...';
-
-
-GO
-ALTER TABLE [pay].[SalaryStructure]
-    ADD CONSTRAINT [CK_SalaryStructure_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
-
-
-GO
-PRINT N'Creating Check Constraint [pay].[CK_SalaryAssignment_BasicSalary]...';
-
-
-GO
-ALTER TABLE [pay].[SalaryAssignment]
-    ADD CONSTRAINT [CK_SalaryAssignment_BasicSalary] CHECK ([BasicSalary] > 0);
-
-
-GO
-PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_Timezone]...';
-
-
-GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [CK_GeneralSettings_Timezone] CHECK ([Timezone] IN ('Asia/Yangon', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Kolkata', 'Europe/London', 'America/New_York', 'UTC'));
-
-
-GO
-PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_FiscalYearStartMonth]...';
-
-
-GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [CK_GeneralSettings_FiscalYearStartMonth] CHECK ([FiscalYearStartMonth] BETWEEN 1 AND 12);
-
-
-GO
-PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_OrganizationName]...';
-
-
-GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [CK_GeneralSettings_OrganizationName] CHECK (LEN(LTRIM([OrganizationName])) > 0);
-
-
-GO
-PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_DateFormat]...';
-
-
-GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [CK_GeneralSettings_DateFormat] CHECK ([DateFormat] IN ('yyyy-MM-dd', 'dd/MM/yyyy', 'MM/dd/yyyy', 'dd MMM yyyy'));
-
-
-GO
-PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_ContactEmail]...';
-
-
-GO
-ALTER TABLE [cfg].[GeneralSettings]
-    ADD CONSTRAINT [CK_GeneralSettings_ContactEmail] CHECK ([ContactEmail] LIKE N'_%@_%._%' AND [ContactEmail] NOT LIKE N'%@%@%' AND [ContactEmail] NOT LIKE N'% %');
 
 
 GO
@@ -6953,6 +7701,51 @@ ALTER TABLE [cfg].[GeneralSettings]
 
 
 GO
+PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_ContactEmail]...';
+
+
+GO
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [CK_GeneralSettings_ContactEmail] CHECK ([ContactEmail] LIKE N'_%@_%._%' AND [ContactEmail] NOT LIKE N'%@%@%' AND [ContactEmail] NOT LIKE N'% %');
+
+
+GO
+PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_DateFormat]...';
+
+
+GO
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [CK_GeneralSettings_DateFormat] CHECK ([DateFormat] IN ('yyyy-MM-dd', 'dd/MM/yyyy', 'MM/dd/yyyy', 'dd MMM yyyy'));
+
+
+GO
+PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_FiscalYearStartMonth]...';
+
+
+GO
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [CK_GeneralSettings_FiscalYearStartMonth] CHECK ([FiscalYearStartMonth] BETWEEN 1 AND 12);
+
+
+GO
+PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_OrganizationName]...';
+
+
+GO
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [CK_GeneralSettings_OrganizationName] CHECK (LEN(LTRIM([OrganizationName])) > 0);
+
+
+GO
+PRINT N'Creating Check Constraint [cfg].[CK_GeneralSettings_Timezone]...';
+
+
+GO
+ALTER TABLE [cfg].[GeneralSettings]
+    ADD CONSTRAINT [CK_GeneralSettings_Timezone] CHECK ([Timezone] IN ('Asia/Yangon', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Kolkata', 'Europe/London', 'America/New_York', 'UTC'));
+
+
+GO
 PRINT N'Creating Check Constraint [kpi].[CK_Category_Status]...';
 
 
@@ -6971,21 +7764,76 @@ ALTER TABLE [kpi].[Category]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Target]...';
+PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_FromStatus]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [CK_ReviewAction_FromStatus] CHECK ([FromStatus] IN ('Planning', 'Draft', 'Submitted', 'Under Review', 'Returned', 'Resubmitted', 'Approved', 'Rejected', 'Finalized'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_Action]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [CK_ReviewAction_Action] CHECK ([Action] IN ('Finalize Plan', 'Submit', 'Resubmit', 'Start Review', 'Approve', 'Reject', 'Return', 'Finalize'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_Step]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [CK_ReviewAction_Step] CHECK ([Step] IN ('Employee', 'Manager', 'HR'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_Reason]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [CK_ReviewAction_Reason] CHECK ([Action] NOT IN ('Reject', 'Return') OR ([Comment] IS NOT NULL AND LEN(LTRIM([Comment])) > 0));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_ToStatus]...';
+
+
+GO
+ALTER TABLE [kpi].[ReviewAction]
+    ADD CONSTRAINT [CK_ReviewAction_ToStatus] CHECK ([ToStatus] IN ('Planning', 'Draft', 'Submitted', 'Under Review', 'Returned', 'Resubmitted', 'Approved', 'Rejected', 'Finalized'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_DateOrder]...';
 
 
 GO
 ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_Target] CHECK ([Target] >= 0 AND ([Direction] NOT IN ('Higher Is Better', 'Exact Target') OR [Target] > 0));
+    ADD CONSTRAINT [CK_ScorecardItem_DateOrder] CHECK ([EndDate] >= [StartDate]);
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Weight]...';
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_LowerCapped]...';
 
 
 GO
 ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_Weight] CHECK ([Weight] > 0 AND [Weight] <= 100);
+    ADD CONSTRAINT [CK_ScorecardItem_LowerCapped] CHECK ([Direction] <> 'Lower Is Better' OR [MaxAchievementPct] IS NOT NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Boolean]...';
+
+
+GO
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [CK_ScorecardItem_Boolean] CHECK (([ScoringMethod] = 'Boolean' AND [MeasurementType] = 'Boolean')
+                                              OR ([ScoringMethod] <> 'Boolean' AND [MeasurementType] <> 'Boolean'));
 
 
 GO
@@ -7007,12 +7855,21 @@ ALTER TABLE [kpi].[ScorecardItem]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_DateOrder]...';
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Weight]...';
 
 
 GO
 ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_DateOrder] CHECK ([EndDate] >= [StartDate]);
+    ADD CONSTRAINT [CK_ScorecardItem_Weight] CHECK ([Weight] > 0 AND [Weight] <= 100);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Direction]...';
+
+
+GO
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [CK_ScorecardItem_Direction] CHECK ([Direction] IN ('Higher Is Better', 'Lower Is Better', 'Exact Target', 'Range Based'));
 
 
 GO
@@ -7022,6 +7879,15 @@ PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Uncapped]...';
 GO
 ALTER TABLE [kpi].[ScorecardItem]
     ADD CONSTRAINT [CK_ScorecardItem_Uncapped] CHECK ([ScoringMethod] <> 'Direct Percentage' OR [MaxAchievementPct] IS NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Target]...';
+
+
+GO
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [CK_ScorecardItem_Target] CHECK ([Target] >= 0 AND ([Direction] NOT IN ('Higher Is Better', 'Exact Target') OR [Target] > 0));
 
 
 GO
@@ -7035,12 +7901,31 @@ ALTER TABLE [kpi].[ScorecardItem]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_LowerCapped]...';
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_ScoringMethod]...';
 
 
 GO
 ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_LowerCapped] CHECK ([Direction] <> 'Lower Is Better' OR [MaxAchievementPct] IS NOT NULL);
+    ADD CONSTRAINT [CK_ScorecardItem_ScoringMethod] CHECK ([ScoringMethod] IN ('Direct Percentage', 'Capped Percentage', 'Rating Based', 'Boolean', 'Range Based'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_MaxAchievementPct]...';
+
+
+GO
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [CK_ScorecardItem_MaxAchievementPct] CHECK ([MaxAchievementPct] IS NULL OR ([MaxAchievementPct] >= 1 AND [MaxAchievementPct] <= 500));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Range]...';
+
+
+GO
+ALTER TABLE [kpi].[ScorecardItem]
+    ADD CONSTRAINT [CK_ScorecardItem_Range] CHECK (([ScoringMethod] = 'Range Based' AND [Direction] = 'Range Based' AND [RangeMin] IS NOT NULL AND [RangeMax] IS NOT NULL AND [RangeMin] > 0 AND [RangeMax] > [RangeMin])
+                                            OR ([ScoringMethod] <> 'Range Based' AND [Direction] <> 'Range Based' AND [RangeMin] IS NULL AND [RangeMax] IS NULL));
 
 
 GO
@@ -7050,24 +7935,6 @@ PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_ManagerRating]...';
 GO
 ALTER TABLE [kpi].[ScorecardItem]
     ADD CONSTRAINT [CK_ScorecardItem_ManagerRating] CHECK ([ManagerRating] IS NULL OR ([ManagerRating] >= 1 AND [ManagerRating] <= 5));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_MeasurementType]...';
-
-
-GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_MeasurementType] CHECK ([MeasurementType] IN ('Number', 'Percentage', 'Currency', 'Hours', 'Rating', 'Boolean'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_ScoringMethod]...';
-
-
-GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_ScoringMethod] CHECK ([ScoringMethod] IN ('Direct Percentage', 'Capped Percentage', 'Rating Based', 'Boolean', 'Range Based'));
 
 
 GO
@@ -7090,59 +7957,12 @@ ALTER TABLE [kpi].[ScorecardItem]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Direction]...';
+PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_MeasurementType]...';
 
 
 GO
 ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_Direction] CHECK ([Direction] IN ('Higher Is Better', 'Lower Is Better', 'Exact Target', 'Range Based'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_MaxAchievementPct]...';
-
-
-GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_MaxAchievementPct] CHECK ([MaxAchievementPct] IS NULL OR ([MaxAchievementPct] >= 1 AND [MaxAchievementPct] <= 500));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Boolean]...';
-
-
-GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_Boolean] CHECK (([ScoringMethod] = 'Boolean' AND [MeasurementType] = 'Boolean')
-                                              OR ([ScoringMethod] <> 'Boolean' AND [MeasurementType] <> 'Boolean'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ScorecardItem_Range]...';
-
-
-GO
-ALTER TABLE [kpi].[ScorecardItem]
-    ADD CONSTRAINT [CK_ScorecardItem_Range] CHECK (([ScoringMethod] = 'Range Based' AND [Direction] = 'Range Based' AND [RangeMin] IS NOT NULL AND [RangeMax] IS NOT NULL AND [RangeMin] > 0 AND [RangeMax] > [RangeMin])
-                                            OR ([ScoringMethod] <> 'Range Based' AND [Direction] <> 'Range Based' AND [RangeMin] IS NULL AND [RangeMax] IS NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_EvaluationPeriod_DateOrder]...';
-
-
-GO
-ALTER TABLE [kpi].[EvaluationPeriod]
-    ADD CONSTRAINT [CK_EvaluationPeriod_DateOrder] CHECK ([EndDate] > [StartDate]);
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_EvaluationPeriod_SubmissionDueDate]...';
-
-
-GO
-ALTER TABLE [kpi].[EvaluationPeriod]
-    ADD CONSTRAINT [CK_EvaluationPeriod_SubmissionDueDate] CHECK ([SubmissionDueDate] >= [StartDate]);
+    ADD CONSTRAINT [CK_ScorecardItem_MeasurementType] CHECK ([MeasurementType] IN ('Number', 'Percentage', 'Currency', 'Hours', 'Rating', 'Boolean'));
 
 
 GO
@@ -7164,84 +7984,94 @@ ALTER TABLE [kpi].[EvaluationPeriod]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_FromStatus]...';
+PRINT N'Creating Check Constraint [kpi].[CK_EvaluationPeriod_SubmissionDueDate]...';
 
 
 GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [CK_ReviewAction_FromStatus] CHECK ([FromStatus] IN ('Planning', 'Draft', 'Submitted', 'Under Review', 'Returned', 'Resubmitted', 'Approved', 'Rejected', 'Finalized'));
+ALTER TABLE [kpi].[EvaluationPeriod]
+    ADD CONSTRAINT [CK_EvaluationPeriod_SubmissionDueDate] CHECK ([SubmissionDueDate] >= [StartDate]);
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_ToStatus]...';
+PRINT N'Creating Check Constraint [kpi].[CK_EvaluationPeriod_DateOrder]...';
 
 
 GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [CK_ReviewAction_ToStatus] CHECK ([ToStatus] IN ('Planning', 'Draft', 'Submitted', 'Under Review', 'Returned', 'Resubmitted', 'Approved', 'Rejected', 'Finalized'));
+ALTER TABLE [kpi].[EvaluationPeriod]
+    ADD CONSTRAINT [CK_EvaluationPeriod_DateOrder] CHECK ([EndDate] > [StartDate]);
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_Step]...';
-
-
-GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [CK_ReviewAction_Step] CHECK ([Step] IN ('Employee', 'Manager', 'HR'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_Action]...';
-
-
-GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [CK_ReviewAction_Action] CHECK ([Action] IN ('Finalize Plan', 'Submit', 'Resubmit', 'Start Review', 'Approve', 'Reject', 'Return', 'Finalize'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_ReviewAction_Reason]...';
-
-
-GO
-ALTER TABLE [kpi].[ReviewAction]
-    ADD CONSTRAINT [CK_ReviewAction_Reason] CHECK ([Action] NOT IN ('Reject', 'Return') OR ([Comment] IS NOT NULL AND LEN(LTRIM([Comment])) > 0));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_RatingBand_Status]...';
-
-
-GO
-ALTER TABLE [kpi].[RatingBand]
-    ADD CONSTRAINT [CK_RatingBand_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_RatingBand_MinScore]...';
-
-
-GO
-ALTER TABLE [kpi].[RatingBand]
-    ADD CONSTRAINT [CK_RatingBand_MinScore] CHECK ([MinScore] >= 0 AND [MinScore] <= 500);
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Code]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Template_DefaultWeight]...';
 
 
 GO
 ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
+    ADD CONSTRAINT [CK_Template_DefaultWeight] CHECK ([DefaultWeight] > 0 AND [DefaultWeight] <= 100);
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_DefaultTarget]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Uncapped]...';
 
 
 GO
 ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_DefaultTarget] CHECK ([DefaultTarget] >= 0 AND ([Direction] NOT IN ('Higher Is Better', 'Exact Target') OR [DefaultTarget] > 0));
+    ADD CONSTRAINT [CK_Template_Uncapped] CHECK ([ScoringMethod] <> 'Direct Percentage' OR [MaxAchievementPct] IS NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Frequency]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_Frequency] CHECK ([Frequency] IN ('Monthly', 'Quarterly', 'Half-Yearly', 'Yearly', 'Custom'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_MaxAchievementPct]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_MaxAchievementPct] CHECK ([MaxAchievementPct] IS NULL OR ([MaxAchievementPct] >= 1 AND [MaxAchievementPct] <= 500));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Status]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_LowerCapped]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_LowerCapped] CHECK ([Direction] <> 'Lower Is Better' OR [MaxAchievementPct] IS NOT NULL);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Direction]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_Direction] CHECK ([Direction] IN ('Higher Is Better', 'Lower Is Better', 'Exact Target', 'Range Based'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Boolean]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_Boolean] CHECK (([ScoringMethod] = 'Boolean' AND [MeasurementType] = 'Boolean')
+                                         OR ([ScoringMethod] <> 'Boolean' AND [MeasurementType] <> 'Boolean'));
 
 
 GO
@@ -7264,12 +8094,22 @@ ALTER TABLE [kpi].[Template]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_MaxAchievementPct]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Range]...';
 
 
 GO
 ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_MaxAchievementPct] CHECK ([MaxAchievementPct] IS NULL OR ([MaxAchievementPct] >= 1 AND [MaxAchievementPct] <= 500));
+    ADD CONSTRAINT [CK_Template_Range] CHECK (([ScoringMethod] = 'Range Based' AND [Direction] = 'Range Based' AND [RangeMin] IS NOT NULL AND [RangeMax] IS NOT NULL AND [RangeMin] > 0 AND [RangeMax] > [RangeMin])
+                                       OR ([ScoringMethod] <> 'Range Based' AND [Direction] <> 'Range Based' AND [RangeMin] IS NULL AND [RangeMax] IS NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Template_Code]...';
+
+
+GO
+ALTER TABLE [kpi].[Template]
+    ADD CONSTRAINT [CK_Template_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2);
 
 
 GO
@@ -7282,24 +8122,6 @@ ALTER TABLE [kpi].[Template]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Frequency]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Frequency] CHECK ([Frequency] IN ('Monthly', 'Quarterly', 'Half-Yearly', 'Yearly', 'Custom'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_LowerCapped]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_LowerCapped] CHECK ([Direction] <> 'Lower Is Better' OR [MaxAchievementPct] IS NOT NULL);
-
-
-GO
 PRINT N'Creating Check Constraint [kpi].[CK_Template_Capped]...';
 
 
@@ -7309,95 +8131,12 @@ ALTER TABLE [kpi].[Template]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Range]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Template_DefaultTarget]...';
 
 
 GO
 ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Range] CHECK (([ScoringMethod] = 'Range Based' AND [Direction] = 'Range Based' AND [RangeMin] IS NOT NULL AND [RangeMax] IS NOT NULL AND [RangeMin] > 0 AND [RangeMax] > [RangeMin])
-                                       OR ([ScoringMethod] <> 'Range Based' AND [Direction] <> 'Range Based' AND [RangeMin] IS NULL AND [RangeMax] IS NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_DefaultWeight]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_DefaultWeight] CHECK ([DefaultWeight] > 0 AND [DefaultWeight] <= 100);
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Uncapped]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Uncapped] CHECK ([ScoringMethod] <> 'Direct Percentage' OR [MaxAchievementPct] IS NULL);
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Direction]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Direction] CHECK ([Direction] IN ('Higher Is Better', 'Lower Is Better', 'Exact Target', 'Range Based'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Status]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Template_Boolean]...';
-
-
-GO
-ALTER TABLE [kpi].[Template]
-    ADD CONSTRAINT [CK_Template_Boolean] CHECK (([ScoringMethod] = 'Boolean' AND [MeasurementType] = 'Boolean')
-                                         OR ([ScoringMethod] <> 'Boolean' AND [MeasurementType] <> 'Boolean'));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Attachment_StorageKey]...';
-
-
-GO
-ALTER TABLE [kpi].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_StorageKey] CHECK ([StorageKey] NOT LIKE '%[^0-9a-f]%' COLLATE Latin1_General_BIN2);
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Attachment_SizeBytes]...';
-
-
-GO
-ALTER TABLE [kpi].[Attachment]
-    ADD CONSTRAINT [CK_Attachment_SizeBytes] CHECK ([SizeBytes] > 0 AND [SizeBytes] <= 10485760);
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_ManagerRating]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [CK_Scorecard_ManagerRating] CHECK ([ManagerRating] IS NULL OR ([ManagerRating] >= 1 AND [ManagerRating] <= 5));
-
-
-GO
-PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_OverallScore]...';
-
-
-GO
-ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [CK_Scorecard_OverallScore] CHECK ([OverallScore] IS NULL OR [OverallScore] >= 0);
+    ADD CONSTRAINT [CK_Template_DefaultTarget] CHECK ([DefaultTarget] >= 0 AND ([Direction] NOT IN ('Higher Is Better', 'Exact Target') OR [DefaultTarget] > 0));
 
 
 GO
@@ -7410,12 +8149,12 @@ ALTER TABLE [kpi].[Scorecard]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_Scored]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_Status]...';
 
 
 GO
 ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [CK_Scorecard_Scored] CHECK ([Status] NOT IN ('Approved', 'Finalized') OR ([OverallScore] IS NOT NULL AND [CalculationVersion] IS NOT NULL));
+    ADD CONSTRAINT [CK_Scorecard_Status] CHECK ([Status] IN ('Planning', 'Draft', 'Submitted', 'Under Review', 'Returned', 'Resubmitted', 'Approved', 'Rejected', 'Finalized'));
 
 
 GO
@@ -7429,6 +8168,24 @@ ALTER TABLE [kpi].[Scorecard]
 
 
 GO
+PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_NotOwnReviewer]...';
+
+
+GO
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [CK_Scorecard_NotOwnReviewer] CHECK ([ReviewerEmployeeId] <> [EmployeeId]);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_ManagerRating]...';
+
+
+GO
+ALTER TABLE [kpi].[Scorecard]
+    ADD CONSTRAINT [CK_Scorecard_ManagerRating] CHECK ([ManagerRating] IS NULL OR ([ManagerRating] >= 1 AND [ManagerRating] <= 5));
+
+
+GO
 PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_Submitted]...';
 
 
@@ -7438,21 +8195,66 @@ ALTER TABLE [kpi].[Scorecard]
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_Status]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_OverallScore]...';
 
 
 GO
 ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [CK_Scorecard_Status] CHECK ([Status] IN ('Planning', 'Draft', 'Submitted', 'Under Review', 'Returned', 'Resubmitted', 'Approved', 'Rejected', 'Finalized'));
+    ADD CONSTRAINT [CK_Scorecard_OverallScore] CHECK ([OverallScore] IS NULL OR [OverallScore] >= 0);
 
 
 GO
-PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_NotOwnReviewer]...';
+PRINT N'Creating Check Constraint [kpi].[CK_Scorecard_Scored]...';
 
 
 GO
 ALTER TABLE [kpi].[Scorecard]
-    ADD CONSTRAINT [CK_Scorecard_NotOwnReviewer] CHECK ([ReviewerEmployeeId] <> [EmployeeId]);
+    ADD CONSTRAINT [CK_Scorecard_Scored] CHECK ([Status] NOT IN ('Approved', 'Finalized') OR ([OverallScore] IS NOT NULL AND [CalculationVersion] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_RatingBand_Status]...';
+
+
+GO
+ALTER TABLE [kpi].[RatingBand]
+    ADD CONSTRAINT [CK_RatingBand_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_RatingBand_MinScore]...';
+
+
+GO
+ALTER TABLE [kpi].[RatingBand]
+    ADD CONSTRAINT [CK_RatingBand_MinScore] CHECK ([MinScore] >= 0 AND [MinScore] <= 500);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Attachment_SizeBytes]...';
+
+
+GO
+ALTER TABLE [kpi].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_SizeBytes] CHECK ([SizeBytes] > 0 AND [SizeBytes] <= 10485760);
+
+
+GO
+PRINT N'Creating Check Constraint [kpi].[CK_Attachment_StorageKey]...';
+
+
+GO
+ALTER TABLE [kpi].[Attachment]
+    ADD CONSTRAINT [CK_Attachment_StorageKey] CHECK ([StorageKey] NOT LIKE '%[^0-9a-f]%' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [hr].[CK_EmployeeDocument_Type]...';
+
+
+GO
+ALTER TABLE [hr].[EmployeeDocument]
+    ADD CONSTRAINT [CK_EmployeeDocument_Type] CHECK ([Type] IN ('National ID', 'Passport', 'Resume', 'Offer Letter', 'Employment Contract', 'Certificate', 'Work Permit', 'Medical Report', 'Other'));
 
 
 GO
@@ -7484,15 +8286,6 @@ ALTER TABLE [hr].[EmployeeBlacklist]
 
 
 GO
-PRINT N'Creating Check Constraint [hr].[CK_EmploymentHistory_Type]...';
-
-
-GO
-ALTER TABLE [hr].[EmploymentHistory]
-    ADD CONSTRAINT [CK_EmploymentHistory_Type] CHECK ([Type] IN ('Joined', 'Confirmation', 'Promotion', 'Transfer', 'Salary Revision', 'Contract Change', 'Status Change', 'Exit'));
-
-
-GO
 PRINT N'Creating Check Constraint [hr].[CK_EmployeeBankAccount_AccountNumber]...';
 
 
@@ -7502,48 +8295,21 @@ ALTER TABLE [hr].[EmployeeBankAccount]
 
 
 GO
-PRINT N'Creating Check Constraint [hr].[CK_Employee_Gender]...';
+PRINT N'Creating Check Constraint [hr].[CK_EmploymentHistory_Type]...';
+
+
+GO
+ALTER TABLE [hr].[EmploymentHistory]
+    ADD CONSTRAINT [CK_EmploymentHistory_Type] CHECK ([Type] IN ('Joined', 'Confirmation', 'Promotion', 'Transfer', 'Salary Revision', 'Contract Change', 'Status Change', 'Exit'));
+
+
+GO
+PRINT N'Creating Check Constraint [hr].[CK_Employee_ExitDate]...';
 
 
 GO
 ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [CK_Employee_Gender] CHECK ([Gender] IN ('Male', 'Female', 'Other'));
-
-
-GO
-PRINT N'Creating Check Constraint [hr].[CK_Employee_ProbationEndDate]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [CK_Employee_ProbationEndDate] CHECK ([ProbationEndDate] >= [JoiningDate]);
-
-
-GO
-PRINT N'Creating Check Constraint [hr].[CK_Employee_EmploymentType]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [CK_Employee_EmploymentType] CHECK ([EmploymentType] IN ('Full-time', 'Part-time', 'Contract', 'Intern'));
-
-
-GO
-PRINT N'Creating Check Constraint [hr].[CK_Employee_EmergencyContactRelationship]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [CK_Employee_EmergencyContactRelationship] CHECK ([EmergencyContactRelationship] IN ('Spouse', 'Father', 'Mother', 'Sibling', 'Child', 'Friend', 'Other'));
-
-
-GO
-PRINT N'Creating Check Constraint [hr].[CK_Employee_ManagerNotSelf]...';
-
-
-GO
-ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [CK_Employee_ManagerNotSelf] CHECK ([ManagerEmployeeId] <> [Id]);
+    ADD CONSTRAINT [CK_Employee_ExitDate] CHECK ([ExitDate] >= [JoiningDate]);
 
 
 GO
@@ -7565,12 +8331,12 @@ ALTER TABLE [hr].[Employee]
 
 
 GO
-PRINT N'Creating Check Constraint [hr].[CK_Employee_ExitDate]...';
+PRINT N'Creating Check Constraint [hr].[CK_Employee_ManagerNotSelf]...';
 
 
 GO
 ALTER TABLE [hr].[Employee]
-    ADD CONSTRAINT [CK_Employee_ExitDate] CHECK ([ExitDate] >= [JoiningDate]);
+    ADD CONSTRAINT [CK_Employee_ManagerNotSelf] CHECK ([ManagerEmployeeId] <> [Id]);
 
 
 GO
@@ -7583,6 +8349,15 @@ ALTER TABLE [hr].[Employee]
 
 
 GO
+PRINT N'Creating Check Constraint [hr].[CK_Employee_EmploymentType]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [CK_Employee_EmploymentType] CHECK ([EmploymentType] IN ('Full-time', 'Part-time', 'Contract', 'Intern'));
+
+
+GO
 PRINT N'Creating Check Constraint [hr].[CK_Employee_MaritalStatus]...';
 
 
@@ -7592,12 +8367,48 @@ ALTER TABLE [hr].[Employee]
 
 
 GO
-PRINT N'Creating Check Constraint [hr].[CK_EmployeeDocument_Type]...';
+PRINT N'Creating Check Constraint [hr].[CK_Employee_EmergencyContactRelationship]...';
 
 
 GO
-ALTER TABLE [hr].[EmployeeDocument]
-    ADD CONSTRAINT [CK_EmployeeDocument_Type] CHECK ([Type] IN ('National ID', 'Passport', 'Resume', 'Offer Letter', 'Employment Contract', 'Certificate', 'Work Permit', 'Medical Report', 'Other'));
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [CK_Employee_EmergencyContactRelationship] CHECK ([EmergencyContactRelationship] IN ('Spouse', 'Father', 'Mother', 'Sibling', 'Child', 'Friend', 'Other'));
+
+
+GO
+PRINT N'Creating Check Constraint [hr].[CK_Employee_ProbationEndDate]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [CK_Employee_ProbationEndDate] CHECK ([ProbationEndDate] >= [JoiningDate]);
+
+
+GO
+PRINT N'Creating Check Constraint [hr].[CK_Employee_Gender]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [CK_Employee_Gender] CHECK ([Gender] IN ('Male', 'Female', 'Other'));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveType_DefaultDaysPerYear]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [CK_LeaveType_DefaultDaysPerYear] CHECK ([DefaultDaysPerYear] >= 0);
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveType_Status]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [CK_LeaveType_Status] CHECK ([Status] IN ('Active', 'Inactive'));
 
 
 GO
@@ -7610,12 +8421,21 @@ ALTER TABLE [lve].[LeaveType]
 
 
 GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveType_Status]...';
+PRINT N'Creating Check Constraint [lve].[CK_LeaveType_Color]...';
 
 
 GO
 ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [CK_LeaveType_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+    ADD CONSTRAINT [CK_LeaveType_Color] CHECK ([Color] LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveType_MaxConsecutiveDays]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveType]
+    ADD CONSTRAINT [CK_LeaveType_MaxConsecutiveDays] CHECK ([MaxConsecutiveDays] >= 1);
 
 
 GO
@@ -7637,84 +8457,12 @@ ALTER TABLE [lve].[LeaveType]
 
 
 GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveType_MaxConsecutiveDays]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [CK_LeaveType_MaxConsecutiveDays] CHECK ([MaxConsecutiveDays] >= 1);
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveType_Color]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [CK_LeaveType_Color] CHECK ([Color] LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2);
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveType_DefaultDaysPerYear]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveType]
-    ADD CONSTRAINT [CK_LeaveType_DefaultDaysPerYear] CHECK ([DefaultDaysPerYear] >= 0);
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_RejectionReason]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [CK_LeaveApplication_RejectionReason] CHECK ([Status] <> 'Rejected' OR LEN(LTRIM([ApproverRemarks])) > 0);
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_Actioned]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [CK_LeaveApplication_Actioned] CHECK (([Status] IN ('Draft', 'Submitted') AND [ActionedOn] IS NULL) OR ([Status] IN ('Approved', 'Rejected', 'Cancelled') AND [ActionedOn] IS NOT NULL));
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_ApplicationNo]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [CK_LeaveApplication_ApplicationNo] CHECK ([ApplicationNo] LIKE N'LV-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]%' COLLATE Latin1_General_BIN2 AND [ApplicationNo] NOT LIKE N'LV-____-%[^0-9]%' COLLATE Latin1_General_BIN2);
-
-
-GO
 PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_NotOwnApprover]...';
 
 
 GO
 ALTER TABLE [lve].[LeaveApplication]
     ADD CONSTRAINT [CK_LeaveApplication_NotOwnApprover] CHECK ([ApproverEmployeeId] <> [EmployeeId]);
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_HalfDay]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [CK_LeaveApplication_HalfDay] CHECK ([HalfDay] = 0 OR ([StartDate] = [EndDate] AND [Days] = 0.5));
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_Days]...';
-
-
-GO
-ALTER TABLE [lve].[LeaveApplication]
-    ADD CONSTRAINT [CK_LeaveApplication_Days] CHECK ([Days] > 0);
 
 
 GO
@@ -7727,12 +8475,84 @@ ALTER TABLE [lve].[LeaveApplication]
 
 
 GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_HalfDay]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_HalfDay] CHECK ([HalfDay] = 0 OR ([StartDate] IS NOT NULL AND [StartDate] = [EndDate] AND [Days] = 0.5));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_DatesTogether]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_DatesTogether] CHECK (([StartDate] IS NULL AND [EndDate] IS NULL) OR ([StartDate] IS NOT NULL AND [EndDate] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_Days]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_Days] CHECK ([Days] > 0 OR ([Days] = 0 AND [Status] = 'Draft' AND [StartDate] IS NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_ApplicationNo]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_ApplicationNo] CHECK ([ApplicationNo] LIKE N'LV-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]%' COLLATE Latin1_General_BIN2 AND [ApplicationNo] NOT LIKE N'LV-____-%[^0-9]%' COLLATE Latin1_General_BIN2);
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_HalfDayPeriod]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_HalfDayPeriod] CHECK ([HalfDayPeriod] IS NULL OR ([HalfDay] = 1 AND [HalfDayPeriod] IN ('Morning', 'Afternoon')));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_Complete]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_Complete] CHECK ([Status] = 'Draft' OR ([StartDate] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM([Reason])) > 0));
+
+
+GO
 PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_Status]...';
 
 
 GO
 ALTER TABLE [lve].[LeaveApplication]
     ADD CONSTRAINT [CK_LeaveApplication_Status] CHECK ([Status] IN ('Draft', 'Submitted', 'Approved', 'Rejected', 'Cancelled'));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_Actioned]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_Actioned] CHECK (([Status] IN ('Draft', 'Submitted') AND [ActionedOn] IS NULL) OR ([Status] IN ('Approved', 'Rejected', 'Cancelled') AND [ActionedOn] IS NOT NULL));
+
+
+GO
+PRINT N'Creating Check Constraint [lve].[CK_LeaveApplication_RejectionReason]...';
+
+
+GO
+ALTER TABLE [lve].[LeaveApplication]
+    ADD CONSTRAINT [CK_LeaveApplication_RejectionReason] CHECK ([Status] <> 'Rejected' OR LEN(LTRIM([ApproverRemarks])) > 0);
 
 
 GO
@@ -7745,21 +8565,12 @@ ALTER TABLE [lve].[LeavePolicy]
 
 
 GO
-PRINT N'Creating Check Constraint [lve].[CK_LeavePolicy_Status]...';
+PRINT N'Creating Check Constraint [lve].[CK_LeavePolicy_EmploymentType]...';
 
 
 GO
 ALTER TABLE [lve].[LeavePolicy]
-    ADD CONSTRAINT [CK_LeavePolicy_Status] CHECK ([Status] IN ('Active', 'Inactive'));
-
-
-GO
-PRINT N'Creating Check Constraint [lve].[CK_LeavePolicy_DaysPerYear]...';
-
-
-GO
-ALTER TABLE [lve].[LeavePolicy]
-    ADD CONSTRAINT [CK_LeavePolicy_DaysPerYear] CHECK ([DaysPerYear] >= 0);
+    ADD CONSTRAINT [CK_LeavePolicy_EmploymentType] CHECK ([EmploymentType] IN ('Full-time', 'Part-time', 'Contract', 'Intern'));
 
 
 GO
@@ -7772,28 +8583,35 @@ ALTER TABLE [lve].[LeavePolicy]
 
 
 GO
-PRINT N'Creating Check Constraint [lve].[CK_LeavePolicy_EmploymentType]...';
+PRINT N'Creating Check Constraint [lve].[CK_LeavePolicy_DaysPerYear]...';
 
 
 GO
 ALTER TABLE [lve].[LeavePolicy]
-    ADD CONSTRAINT [CK_LeavePolicy_EmploymentType] CHECK ([EmploymentType] IN ('Full-time', 'Part-time', 'Contract', 'Intern'));
+    ADD CONSTRAINT [CK_LeavePolicy_DaysPerYear] CHECK ([DaysPerYear] >= 0);
 
 
 GO
-PRINT N'Creating Trigger [grv].[TR_Case_SubmittedIsFixed]...';
+PRINT N'Creating Check Constraint [lve].[CK_LeavePolicy_Status]...';
 
 
 GO
--- What submission fixes, and what archiving freezes (TR_Case_ClosedIsFinal guards the Closed status itself).
---  * Only a draft is ever deleted (the API removes a submitter's draft); a submitted case is archived instead.
---  * Once submitted, a case keeps its number, its submission and declaration times, whether it is anonymous and the
---    named submitter's placement copied at submission.
---  * A case on legal hold is not archived; an archived case is never un-archived and, apart from its legal hold and
---    retention date (and the modification stamp), never changes.
--- The comparisons use INTERSECT so that NULLs compare as equal.
-CREATE TRIGGER [grv].[TR_Case_SubmittedIsFixed]
-ON [grv].[Case]
+ALTER TABLE [lve].[LeavePolicy]
+    ADD CONSTRAINT [CK_LeavePolicy_Status] CHECK ([Status] IN ('Active', 'Inactive'));
+
+
+GO
+PRINT N'Creating Trigger [grv].[TR_Attachment_Fixed]...';
+
+
+GO
+-- A grievance file's row is fixed once written: who uploaded it, its visibility, its name, type, size, hash, storage key and case never
+-- change (the API never moves a file to another case or another audience; RemovedAtUtc is not used by the API either, so it is fixed
+-- too). Only the modification stamp may move. A file is deleted only with its draft: either explicitly while the case is still a Draft,
+-- or by the ON DELETE CASCADE of a draft that is being deleted (the case row is then already gone when this trigger runs, and
+-- TR_Case_SubmittedIsFixed has made sure only a draft is deleted). THROW 51102.
+CREATE TRIGGER [grv].[TR_Attachment_Fixed]
+ON [grv].[Attachment]
 AFTER UPDATE, DELETE
 AS
 BEGIN
@@ -7803,51 +8621,23 @@ BEGIN
         SELECT 1
         FROM deleted AS d
         LEFT JOIN inserted AS i ON i.[Id] = d.[Id]
-        WHERE d.[Status] <> 'Draft' AND i.[Id] IS NULL)
-        THROW 51101, N'Only a draft grievance can be deleted. Archive a closed or rejected case instead.', 1;
+        JOIN [grv].[Case] AS c ON c.[Id] = d.[CaseId]
+        WHERE i.[Id] IS NULL AND c.[Status] <> 'Draft')
+        THROW 51102, N'A file of a submitted grievance case cannot be deleted.', 1;
 
     IF EXISTS (
         SELECT 1
         FROM inserted AS i
         JOIN deleted AS d ON d.[Id] = i.[Id]
-        WHERE d.[Status] <> 'Draft'
-          AND NOT EXISTS (
-              SELECT i.[CaseNo], i.[SubmittedAtUtc], i.[DeclarationAcceptedAtUtc], i.[IsAnonymous],
-                     i.[CompanyId], i.[BranchId], i.[DepartmentId], i.[PositionId]
-              INTERSECT
-              SELECT d.[CaseNo], d.[SubmittedAtUtc], d.[DeclarationAcceptedAtUtc], d.[IsAnonymous],
-                     d.[CompanyId], d.[BranchId], d.[DepartmentId], d.[PositionId]))
-        THROW 51101, N'A submitted grievance keeps its number, submission, anonymity and placement.', 1;
-
-    IF EXISTS (
-        SELECT 1
-        FROM inserted AS i
-        JOIN deleted AS d ON d.[Id] = i.[Id]
-        WHERE d.[ArchivedAtUtc] IS NULL AND i.[ArchivedAtUtc] IS NOT NULL AND i.[LegalHold] = 1)
-        THROW 51101, N'A grievance case on legal hold cannot be archived.', 1;
-
-    IF EXISTS (
-        SELECT 1
-        FROM inserted AS i
-        JOIN deleted AS d ON d.[Id] = i.[Id]
-        WHERE d.[ArchivedAtUtc] IS NOT NULL
-          AND NOT EXISTS (
-              SELECT i.[CaseNo], i.[CategoryId], i.[Subject], i.[Description], i.[IncidentDate], i.[Location],
-                     i.[InvolvedPersonText], i.[InvolvedDepartmentId], i.[SubjectEmployeeId], i.[IsAnonymous],
-                     i.[Status], i.[Priority], i.[TargetResolutionDate], i.[ReturnStatus], i.[IsEscalated],
-                     i.[CompanyId], i.[BranchId], i.[DepartmentId], i.[PositionId],
-                     i.[DeclarationAcceptedAtUtc], i.[SubmittedAtUtc], i.[AcknowledgedAtUtc], i.[ResolvedAtUtc], i.[ClosedAtUtc],
-                     i.[ResolutionSummary], i.[ResolutionVisibleToSubmitter], i.[RejectionReason], i.[ArchivedAtUtc],
-                     i.[LastSubmitterUpdateAtUtc], i.[CreatedAtUtc]
-              INTERSECT
-              SELECT d.[CaseNo], d.[CategoryId], d.[Subject], d.[Description], d.[IncidentDate], d.[Location],
-                     d.[InvolvedPersonText], d.[InvolvedDepartmentId], d.[SubjectEmployeeId], d.[IsAnonymous],
-                     d.[Status], d.[Priority], d.[TargetResolutionDate], d.[ReturnStatus], d.[IsEscalated],
-                     d.[CompanyId], d.[BranchId], d.[DepartmentId], d.[PositionId],
-                     d.[DeclarationAcceptedAtUtc], d.[SubmittedAtUtc], d.[AcknowledgedAtUtc], d.[ResolvedAtUtc], d.[ClosedAtUtc],
-                     d.[ResolutionSummary], d.[ResolutionVisibleToSubmitter], d.[RejectionReason], d.[ArchivedAtUtc],
-                     d.[LastSubmitterUpdateAtUtc], d.[CreatedAtUtc]))
-        THROW 51101, N'An archived grievance case cannot be changed; only its legal hold and retention date can.', 1;
+        WHERE NOT EXISTS (
+            SELECT i.[CaseId], i.[CommunicationId], i.[NoteId], i.[Visibility], i.[UploadedByRole], i.[UploadedByUserId],
+                   i.[FileName], i.[ContentType], i.[SizeBytes], i.[StorageKey], i.[Sha256], i.[UploadedAtUtc], i.[RemovedAtUtc],
+                   i.[CreatedAtUtc]
+            INTERSECT
+            SELECT d.[CaseId], d.[CommunicationId], d.[NoteId], d.[Visibility], d.[UploadedByRole], d.[UploadedByUserId],
+                   d.[FileName], d.[ContentType], d.[SizeBytes], d.[StorageKey], d.[Sha256], d.[UploadedAtUtc], d.[RemovedAtUtc],
+                   d.[CreatedAtUtc]))
+        THROW 51102, N'A grievance file cannot be changed once it is stored.', 1;
 END;
 GO
 PRINT N'Creating Trigger [grv].[TR_Case_ClosedIsFinal]...';
@@ -7927,17 +8717,19 @@ BEGIN
         THROW 51101, N'A closed grievance case is final. Reopen it to change it.', 1;
 END;
 GO
-PRINT N'Creating Trigger [grv].[TR_Attachment_Fixed]...';
+PRINT N'Creating Trigger [grv].[TR_Case_SubmittedIsFixed]...';
 
 
 GO
--- A grievance file's row is fixed once written: who uploaded it, its visibility, its name, type, size, hash, storage key and case never
--- change (the API never moves a file to another case or another audience; RemovedAtUtc is not used by the API either, so it is fixed
--- too). Only the modification stamp may move. A file is deleted only with its draft: either explicitly while the case is still a Draft,
--- or by the ON DELETE CASCADE of a draft that is being deleted (the case row is then already gone when this trigger runs, and
--- TR_Case_SubmittedIsFixed has made sure only a draft is deleted). THROW 51102.
-CREATE TRIGGER [grv].[TR_Attachment_Fixed]
-ON [grv].[Attachment]
+-- What submission fixes, and what archiving freezes (TR_Case_ClosedIsFinal guards the Closed status itself).
+--  * Only a draft is ever deleted (the API removes a submitter's draft); a submitted case is archived instead.
+--  * Once submitted, a case keeps its number, its submission and declaration times, whether it is anonymous and the
+--    named submitter's placement copied at submission.
+--  * A case on legal hold is not archived; an archived case is never un-archived and, apart from its legal hold and
+--    retention date (and the modification stamp), never changes.
+-- The comparisons use INTERSECT so that NULLs compare as equal.
+CREATE TRIGGER [grv].[TR_Case_SubmittedIsFixed]
+ON [grv].[Case]
 AFTER UPDATE, DELETE
 AS
 BEGIN
@@ -7947,23 +8739,74 @@ BEGIN
         SELECT 1
         FROM deleted AS d
         LEFT JOIN inserted AS i ON i.[Id] = d.[Id]
-        JOIN [grv].[Case] AS c ON c.[Id] = d.[CaseId]
-        WHERE i.[Id] IS NULL AND c.[Status] <> 'Draft')
-        THROW 51102, N'A file of a submitted grievance case cannot be deleted.', 1;
+        WHERE d.[Status] <> 'Draft' AND i.[Id] IS NULL)
+        THROW 51101, N'Only a draft grievance can be deleted. Archive a closed or rejected case instead.', 1;
 
     IF EXISTS (
         SELECT 1
         FROM inserted AS i
         JOIN deleted AS d ON d.[Id] = i.[Id]
-        WHERE NOT EXISTS (
-            SELECT i.[CaseId], i.[CommunicationId], i.[NoteId], i.[Visibility], i.[UploadedByRole], i.[UploadedByUserId],
-                   i.[FileName], i.[ContentType], i.[SizeBytes], i.[StorageKey], i.[Sha256], i.[UploadedAtUtc], i.[RemovedAtUtc],
-                   i.[CreatedAtUtc]
-            INTERSECT
-            SELECT d.[CaseId], d.[CommunicationId], d.[NoteId], d.[Visibility], d.[UploadedByRole], d.[UploadedByUserId],
-                   d.[FileName], d.[ContentType], d.[SizeBytes], d.[StorageKey], d.[Sha256], d.[UploadedAtUtc], d.[RemovedAtUtc],
-                   d.[CreatedAtUtc]))
-        THROW 51102, N'A grievance file cannot be changed once it is stored.', 1;
+        WHERE d.[Status] <> 'Draft'
+          AND NOT EXISTS (
+              SELECT i.[CaseNo], i.[SubmittedAtUtc], i.[DeclarationAcceptedAtUtc], i.[IsAnonymous],
+                     i.[CompanyId], i.[BranchId], i.[DepartmentId], i.[PositionId]
+              INTERSECT
+              SELECT d.[CaseNo], d.[SubmittedAtUtc], d.[DeclarationAcceptedAtUtc], d.[IsAnonymous],
+                     d.[CompanyId], d.[BranchId], d.[DepartmentId], d.[PositionId]))
+        THROW 51101, N'A submitted grievance keeps its number, submission, anonymity and placement.', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted AS d ON d.[Id] = i.[Id]
+        WHERE d.[ArchivedAtUtc] IS NULL AND i.[ArchivedAtUtc] IS NOT NULL AND i.[LegalHold] = 1)
+        THROW 51101, N'A grievance case on legal hold cannot be archived.', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted AS d ON d.[Id] = i.[Id]
+        WHERE d.[ArchivedAtUtc] IS NOT NULL
+          AND NOT EXISTS (
+              SELECT i.[CaseNo], i.[CategoryId], i.[Subject], i.[Description], i.[IncidentDate], i.[Location],
+                     i.[InvolvedPersonText], i.[InvolvedDepartmentId], i.[SubjectEmployeeId], i.[IsAnonymous],
+                     i.[Status], i.[Priority], i.[TargetResolutionDate], i.[ReturnStatus], i.[IsEscalated],
+                     i.[CompanyId], i.[BranchId], i.[DepartmentId], i.[PositionId],
+                     i.[DeclarationAcceptedAtUtc], i.[SubmittedAtUtc], i.[AcknowledgedAtUtc], i.[ResolvedAtUtc], i.[ClosedAtUtc],
+                     i.[ResolutionSummary], i.[ResolutionVisibleToSubmitter], i.[RejectionReason], i.[ArchivedAtUtc],
+                     i.[LastSubmitterUpdateAtUtc], i.[CreatedAtUtc]
+              INTERSECT
+              SELECT d.[CaseNo], d.[CategoryId], d.[Subject], d.[Description], d.[IncidentDate], d.[Location],
+                     d.[InvolvedPersonText], d.[InvolvedDepartmentId], d.[SubjectEmployeeId], d.[IsAnonymous],
+                     d.[Status], d.[Priority], d.[TargetResolutionDate], d.[ReturnStatus], d.[IsEscalated],
+                     d.[CompanyId], d.[BranchId], d.[DepartmentId], d.[PositionId],
+                     d.[DeclarationAcceptedAtUtc], d.[SubmittedAtUtc], d.[AcknowledgedAtUtc], d.[ResolvedAtUtc], d.[ClosedAtUtc],
+                     d.[ResolutionSummary], d.[ResolutionVisibleToSubmitter], d.[RejectionReason], d.[ArchivedAtUtc],
+                     d.[LastSubmitterUpdateAtUtc], d.[CreatedAtUtc]))
+        THROW 51101, N'An archived grievance case cannot be changed; only its legal hold and retention date can.', 1;
+END;
+GO
+PRINT N'Creating Trigger [pay].[TR_PayrollRunWarning_PaidRunIsFinal]...';
+
+
+GO
+-- Processing warnings of an approved or paid run cannot be added, changed or removed (name kept from when only Paid was locked).
+-- Allowed: changes only while the run is Draft or Pending Approval; to return an approved run to draft, set the run to Draft first, then delete its warnings (same transaction).
+CREATE TRIGGER [pay].[TR_PayrollRunWarning_PaidRunIsFinal]
+ON [pay].[PayrollRunWarning]
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+        FROM (SELECT [PayrollRunId] FROM inserted
+              UNION
+              SELECT [PayrollRunId] FROM deleted) AS c
+        JOIN [pay].[PayrollRun] AS r ON r.[Id] = c.[PayrollRunId]
+        WHERE r.[Status] IN ('Approved', 'Paid'))
+        THROW 51004, N'Warnings of an approved or paid payroll run are locked.', 1;
 END;
 GO
 PRINT N'Creating Trigger [pay].[TR_Payslip_PaidRunIsFinal]...';
@@ -8013,6 +8856,30 @@ BEGIN
         JOIN [pay].[PayrollRun] AS r ON r.[Id] = p.[PayrollRunId]
         WHERE r.[Status] IN ('Approved', 'Paid'))
         THROW 51003, N'Payslip lines of an approved or paid payroll run are locked.', 1;
+END;
+GO
+PRINT N'Creating Trigger [pay].[TR_PayslipOvertime_PaidRunIsFinal]...';
+
+
+GO
+-- Overtime details of an approved or paid run cannot be added, changed or removed (named like the other payslip triggers).
+-- Allowed: changes only while the run is Draft or Pending Approval; rows removed by the payslip delete cascade are covered by pay.TR_Payslip_PaidRunIsFinal.
+CREATE TRIGGER [pay].[TR_PayslipOvertime_PaidRunIsFinal]
+ON [pay].[PayslipOvertime]
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+        FROM (SELECT [PayslipId] FROM inserted
+              UNION
+              SELECT [PayslipId] FROM deleted) AS c
+        JOIN [pay].[Payslip] AS p ON p.[Id] = c.[PayslipId]
+        JOIN [pay].[PayrollRun] AS r ON r.[Id] = p.[PayrollRunId]
+        WHERE r.[Status] IN ('Approved', 'Paid'))
+        THROW 51005, N'Overtime details of an approved or paid payroll run are locked.', 1;
 END;
 GO
 PRINT N'Creating Trigger [pay].[TR_PayrollRun_PaidIsFinal]...';
@@ -8070,29 +8937,6 @@ BEGIN
         WHERE (i.[Status] = 'Approved' AND (d.[Id] IS NULL OR d.[Status] <> 'Pending Approval'))
            OR (i.[Status] = 'Paid'     AND (d.[Id] IS NULL OR d.[Status] <> 'Approved')))
         THROW 51001, N'A payroll run is approved only from pending approval and paid only from approved.', 1;
-END;
-GO
-PRINT N'Creating Trigger [pay].[TR_PayrollRunWarning_PaidRunIsFinal]...';
-
-
-GO
--- Processing warnings of an approved or paid run cannot be added, changed or removed (name kept from when only Paid was locked).
--- Allowed: changes only while the run is Draft or Pending Approval; to return an approved run to draft, set the run to Draft first, then delete its warnings (same transaction).
-CREATE TRIGGER [pay].[TR_PayrollRunWarning_PaidRunIsFinal]
-ON [pay].[PayrollRunWarning]
-AFTER INSERT, UPDATE, DELETE
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    IF EXISTS (
-        SELECT 1
-        FROM (SELECT [PayrollRunId] FROM inserted
-              UNION
-              SELECT [PayrollRunId] FROM deleted) AS c
-        JOIN [pay].[PayrollRun] AS r ON r.[Id] = c.[PayrollRunId]
-        WHERE r.[Status] IN ('Approved', 'Paid'))
-        THROW 51004, N'Warnings of an approved or paid payroll run are locked.', 1;
 END;
 GO
 PRINT N'Creating View [hr].[EmployeeOrgLink]...';
@@ -8355,7 +9199,7 @@ PRINT N'Creating Permission Permission...';
 
 GO
 DENY DELETE
-    ON OBJECT::[grv].[Communication] TO [hrms_api] CASCADE;
+    ON OBJECT::[grv].[AuditLog] TO [hrms_api] CASCADE;
 
 
 GO
@@ -8364,7 +9208,7 @@ PRINT N'Creating Permission Permission...';
 
 GO
 DENY UPDATE
-    ON OBJECT::[grv].[Communication] TO [hrms_api] CASCADE;
+    ON OBJECT::[grv].[AuditLog] TO [hrms_api] CASCADE;
 
 
 GO
@@ -8383,24 +9227,6 @@ PRINT N'Creating Permission Permission...';
 GO
 DENY UPDATE
     ON OBJECT::[grv].[InvestigationNote] TO [hrms_api] CASCADE;
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-DENY DELETE
-    ON OBJECT::[grv].[AuditLog] TO [hrms_api] CASCADE;
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-DENY UPDATE
-    ON OBJECT::[grv].[AuditLog] TO [hrms_api] CASCADE;
 
 
 GO
@@ -8410,6 +9236,24 @@ PRINT N'Creating Permission Permission...';
 GO
 GRANT UPDATE
     ON OBJECT::[grv].[CaseNoSeq] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+DENY DELETE
+    ON OBJECT::[grv].[Communication] TO [hrms_api] CASCADE;
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+DENY UPDATE
+    ON OBJECT::[grv].[Communication] TO [hrms_api] CASCADE;
 
 
 GO
@@ -8480,6 +9324,114 @@ PRINT N'Creating Permission Permission...';
 
 
 GO
+GRANT INSERT
+    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT SELECT
+    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT UPDATE
+    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT DELETE
+    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT SELECT
+    ON OBJECT::[app].[Notification] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT DELETE
+    ON OBJECT::[app].[Notification] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT UPDATE
+    ON OBJECT::[app].[Notification] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT INSERT
+    ON OBJECT::[app].[Notification] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT INSERT
+    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT SELECT
+    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT DELETE
+    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT UPDATE
+    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
 GRANT SELECT
     ON OBJECT::[app].[ActivityLog] TO [hrms_api];
 
@@ -8509,114 +9461,6 @@ PRINT N'Creating Permission Permission...';
 GO
 DENY DELETE
     ON OBJECT::[app].[ActivityLog] TO [hrms_api] CASCADE;
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT SELECT
-    ON OBJECT::[app].[Notification] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT DELETE
-    ON OBJECT::[app].[Notification] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT UPDATE
-    ON OBJECT::[app].[Notification] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT INSERT
-    ON OBJECT::[app].[Notification] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT INSERT
-    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT SELECT
-    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT UPDATE
-    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT DELETE
-    ON OBJECT::[app].[ImportIssue] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT INSERT
-    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT SELECT
-    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT DELETE
-    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
-GRANT UPDATE
-    ON OBJECT::[app].[ImportBatch] TO [hrms_api];
 
 
 GO
@@ -8904,7 +9748,7 @@ PRINT N'Creating Permission Permission...';
 
 GO
 GRANT SELECT
-    ON OBJECT::[hr].[EmployeeOrgLink] TO [hrms_api];
+    ON OBJECT::[hr].[EmployeeDocument] TO [hrms_report];
 
 
 GO
@@ -8912,8 +9756,17 @@ PRINT N'Creating Permission Permission...';
 
 
 GO
-GRANT SELECT
-    ON OBJECT::[hr].[EmployeeOrgLink] TO [hrms_report];
+DENY SELECT
+    ON OBJECT::[hr].[EmployeeBankAccount] TO [hrms_report] CASCADE;
+
+
+GO
+PRINT N'Creating Permission Permission...';
+
+
+GO
+GRANT UPDATE
+    ON OBJECT::[hr].[EmployeeCodeSeq] TO [hrms_api];
 
 
 GO
@@ -8948,15 +9801,6 @@ PRINT N'Creating Permission Permission...';
 
 
 GO
-DENY SELECT
-    ON OBJECT::[hr].[EmployeeBankAccount] TO [hrms_report] CASCADE;
-
-
-GO
-PRINT N'Creating Permission Permission...';
-
-
-GO
 GRANT SELECT
     ON OBJECT::[hr].[Employee] TO [hrms_report];
 
@@ -8966,8 +9810,8 @@ PRINT N'Creating Permission Permission...';
 
 
 GO
-GRANT UPDATE
-    ON OBJECT::[hr].[EmployeeCodeSeq] TO [hrms_api];
+GRANT SELECT
+    ON OBJECT::[hr].[EmployeeOrgLink] TO [hrms_api];
 
 
 GO
@@ -8976,7 +9820,7 @@ PRINT N'Creating Permission Permission...';
 
 GO
 GRANT SELECT
-    ON OBJECT::[hr].[EmployeeDocument] TO [hrms_report];
+    ON OBJECT::[hr].[EmployeeOrgLink] TO [hrms_report];
 
 
 GO
@@ -9043,8 +9887,10 @@ GRANT UPDATE
 
 
 GO
--- Reference data only (idempotent). Never put sample HR data here: no employees, no users.
--- Nothing below deletes rows; removing a module, action or role is a deliberate, reviewed migration.
+-- Reference data (idempotent), plus one one-off, idempotent data backfill derived from rows already in
+-- the database (the shift assignment timeline, at the end). Never put sample HR data here: no
+-- employees, no users. Nothing below deletes rows; removing a module, action or role is a deliberate,
+-- reviewed migration.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -9270,9 +10116,87 @@ BEGIN
         (N'OTHER',            N'Other',                          N'Anything that does not fit another category.',                             1, 30, 10);
 END;
 
+-- ---- Default overtime policy ----------------------------------------------------------------------
+-- Pays exactly what payroll paid before policies existed: basic / (working days x 8) x 1.5, every kind of day.
+-- Inserted when there is no policy for everyone; a policy an administrator revised later is never overwritten.
+IF NOT EXISTS (SELECT 1 FROM [pay].[OvertimePolicy]
+               WHERE [CompanyId] IS NULL AND [JobGradeId] IS NULL AND [EmploymentType] IS NULL)
+BEGIN
+    -- The other columns keep their table defaults: 8 hours a day, 15 to 720 minutes, no rounding, no caps.
+    INSERT INTO [pay].[OvertimePolicy] ([Name], [EffectiveFrom], [DivisorMethod])
+    VALUES (N'Default', '2000-01-01', 'ActualWorkingDays');
+
+    DECLARE @DefaultOvertimePolicyId int = CAST(SCOPE_IDENTITY() AS int);
+
+    INSERT INTO [pay].[OvertimePolicyRate] ([OvertimePolicyId], [DayType], [FromMinutes], [ToMinutes], [RateType], [Value])
+    VALUES
+        (@DefaultOvertimePolicyId, 'Normal',         0, NULL, 'Multiplier', 1.5),
+        (@DefaultOvertimePolicyId, 'RestDay',        0, NULL, 'Multiplier', 1.5),
+        (@DefaultOvertimePolicyId, 'PublicHoliday',  0, NULL, 'Multiplier', 1.5),
+        (@DefaultOvertimePolicyId, 'CompanyHoliday', 0, NULL, 'Multiplier', 1.5);
+END;
+
+-- ---- Shift assignment timeline (one-off data backfill) --------------------------------------------
+-- Gives each employee who has a shift but no att.EmployeeShiftAssignment row one applied row, so the
+-- shift-assignment screen can show "Since". Idempotent: an employee with any row is skipped, so a later
+-- deployment adds nothing and never touches rows the API wrote. Nothing is invented: the dates come from
+-- hr.Employee and its temporal history.
+-- Start date: the business date of the last change of hr.Employee.ShiftId (the latest version whose
+-- ShiftId differs from the version before it), else the joining date; never before the joining date.
+-- Exception: a future joiner starts today, as the API's Employee.Create does (min(JoiningDate, today)),
+-- because the API treats every applied row as dated today or earlier.
+-- Business dates use 'Myanmar Standard Time', the Windows name of the API's Business:TimeZone default
+-- Asia/Yangon (BusinessTimeZone.cs in the API). Change both together if that setting changes.
+DECLARE @BusinessToday date = CAST((SYSUTCDATETIME() AT TIME ZONE 'UTC') AT TIME ZONE 'Myanmar Standard Time' AS date);
+
+WITH [EmployeeVersion] AS
+(
+    -- Period columns are always UTC. ValidToUtc breaks ties: several updates in one transaction share a
+    -- ValidFromUtc, and their zero-length versions come before the one that lasts.
+    SELECT e.[Id] AS [EmployeeId],
+           e.[ShiftId],
+           e.[ValidFromUtc],
+           ROW_NUMBER() OVER (PARTITION BY e.[Id] ORDER BY e.[ValidFromUtc], e.[ValidToUtc]) AS [VersionNo],
+           LAG(e.[ShiftId]) OVER (PARTITION BY e.[Id] ORDER BY e.[ValidFromUtc], e.[ValidToUtc]) AS [PreviousShiftId]
+    FROM [hr].[Employee] FOR SYSTEM_TIME ALL AS e
+),
+[LastShiftChange] AS
+(
+    -- The first version is the employee's creation, not a change (and LAG gives NULL there).
+    SELECT v.[EmployeeId],
+           CAST((MAX(v.[ValidFromUtc]) AT TIME ZONE 'UTC') AT TIME ZONE 'Myanmar Standard Time' AS date) AS [ChangedOn]
+    FROM [EmployeeVersion] AS v
+    WHERE v.[VersionNo] > 1
+      AND (v.[ShiftId] <> v.[PreviousShiftId]
+           OR (v.[ShiftId] IS NULL AND v.[PreviousShiftId] IS NOT NULL)
+           OR (v.[ShiftId] IS NOT NULL AND v.[PreviousShiftId] IS NULL))
+    GROUP BY v.[EmployeeId]
+),
+[ShiftStart] AS
+(
+    -- CASE, not GREATEST/LEAST: those need SQL Server 2022 and the project targets 2019.
+    -- No change found (c.[ChangedOn] IS NULL) falls through to the joining date.
+    SELECT e.[Id] AS [EmployeeId],
+           e.[ShiftId],
+           CASE
+               WHEN c.[ChangedOn] > e.[JoiningDate] THEN c.[ChangedOn]
+               WHEN e.[JoiningDate] > @BusinessToday THEN @BusinessToday
+               ELSE e.[JoiningDate]
+           END AS [EffectiveFrom]
+    FROM [hr].[Employee] AS e
+    LEFT JOIN [LastShiftChange] AS c ON c.[EmployeeId] = e.[Id]
+    WHERE e.[ShiftId] IS NOT NULL
+)
+INSERT INTO [att].[EmployeeShiftAssignment] ([EmployeeId], [ShiftId], [EffectiveFrom], [AppliedOn])
+SELECT s.[EmployeeId], s.[ShiftId], s.[EffectiveFrom], s.[EffectiveFrom]
+FROM [ShiftStart] AS s
+-- UPDLOCK, HOLDLOCK: a running API cannot add a first row for the same employee in between.
+WHERE NOT EXISTS (SELECT 1 FROM [att].[EmployeeShiftAssignment] AS a WITH (UPDLOCK, HOLDLOCK)
+                  WHERE a.[EmployeeId] = s.[EmployeeId]);
+
 COMMIT TRANSACTION;
 
-PRINT 'Post-deployment: reference data is up to date.';
+PRINT 'Post-deployment: reference data and the shift assignment backfill are up to date.';
 GO
 
 GO
@@ -9303,243 +10227,4 @@ GO
 PRINT N'Update complete.';
 
 
-GO
-
-GO
-USE [$(DatabaseName)];
-GO
-PRINT N'Loading reference data (post-deployment)...';
-GO
--- Reference data only (idempotent). Never put sample HR data here: no employees, no users.
--- Nothing below deletes rows; removing a module, action or role is a deliberate, reviewed migration.
-SET NOCOUNT ON;
-SET XACT_ABORT ON;
-
-BEGIN TRANSACTION;
-
--- Modules this deployment adds. Their starter grants (below) go to the existing roles too, once: a
--- module that already exists is never re-granted, so an administrator's later changes are kept.
--- (OUTPUT also lists updated rows, so the MERGE action is kept and only inserts count.)
-DECLARE @ModuleChange TABLE ([MergeAction] nvarchar(10) NOT NULL, [ModuleKey] varchar(30) NOT NULL);
-
--- ---- Permission modules (PERMISSION_MODULES in settings.models.ts) -------------------------------
-MERGE [sec].[PermissionModule] WITH (HOLDLOCK) AS t
-USING (VALUES
-    ('dashboard',    N'Dashboard',    1),
-    ('organization', N'Organization', 2),
-    ('employees',    N'Employees',    3),
-    ('attendance',   N'Attendance',   4),
-    ('leave',        N'Leave',        5),
-    ('payroll',      N'Payroll',      6),
-    ('recruitment',  N'Recruitment',  7),
-    ('settings',     N'Settings',     8),
-    ('activity',     N'Activity',     9),
-    ('excel',        N'Excel',        10),
-    -- KPI master data (categories, templates, periods, rating bands) and assignments: HR.
-    ('kpi-setup',    N'KPI Setup',    11),
-    -- Scorecards: Create enters and submits your own results; Approve reviews them (the API scopes
-    -- managers to their direct reports and HR staff to everyone, like leave).
-    ('kpi',          N'Performance',  12),
-    -- Grievances. View/Create: your own grievances (drafts, submit, messages). The case-team modules are scoped by
-    -- the API: investigation to the cases the caller is assigned to, review to escalated cases and pending
-    -- resolutions, management to every submitted case (Delete archives). Nobody on the case team sees a case
-    -- about themselves.
-    ('grievance',               N'Grievances',              13),
-    ('grievance-investigation', N'Grievance Investigation', 14),
-    ('grievance-management',    N'Grievance Management',    15),
-    ('grievance-review',        N'Grievance Review',        16)
-) AS s ([ModuleKey], [Label], [SortOrder])
-    ON t.[ModuleKey] = s.[ModuleKey]
-WHEN MATCHED AND (t.[Label] <> s.[Label] OR t.[SortOrder] <> s.[SortOrder]) THEN
-    UPDATE SET t.[Label] = s.[Label], t.[SortOrder] = s.[SortOrder]
-WHEN NOT MATCHED BY TARGET THEN
-    INSERT ([ModuleKey], [Label], [SortOrder]) VALUES (s.[ModuleKey], s.[Label], s.[SortOrder])
-OUTPUT $action, inserted.[ModuleKey] INTO @ModuleChange ([MergeAction], [ModuleKey]);
-
--- ---- Actions per module (SortOrder follows PERMISSION_ACTIONS) ------------------------------------
--- organization and employees must match PermissionModule.All in the API (Authorization\PermissionModule.cs);
--- the personal-data actions follow the API's Permission enum order (6 to 9).
-MERGE [sec].[PermissionModuleAction] WITH (HOLDLOCK) AS t
-USING (VALUES
-    ('dashboard',    'View',    1),
-    ('organization', 'View',    1), ('organization', 'Create', 2), ('organization', 'Edit', 3), ('organization', 'Delete', 4),
-    ('employees',    'View',    1), ('employees',    'Create', 2), ('employees',    'Edit', 3), ('employees',    'Delete', 4),
-    ('employees',    'ViewSensitive', 6), ('employees', 'EditSensitive', 7), ('employees', 'ViewBank', 8), ('employees', 'EditBank', 9),
-    ('employees',    'ViewBlacklist', 12), ('employees', 'EditBlacklist', 13),
-    ('attendance',   'View',    1), ('attendance',   'Create', 2), ('attendance',   'Edit', 3), ('attendance',   'Delete', 4), ('attendance', 'Approve', 5),
-    ('leave',        'View',    1), ('leave',        'Create', 2), ('leave',        'Edit', 3), ('leave',        'Delete', 4), ('leave', 'Approve', 5),
-    ('payroll',      'View',    1), ('payroll',      'Create', 2), ('payroll',      'Edit', 3), ('payroll',      'Approve', 5),
-    ('recruitment',  'View',    1), ('recruitment',  'Create', 2), ('recruitment',  'Edit', 3), ('recruitment',  'Delete', 4),
-    ('settings',     'View',    1), ('settings',     'Create', 2), ('settings',     'Edit', 3), ('settings',     'Delete', 4),
-    ('activity',     'View',    1),
-    ('excel',        'View',    1), ('excel',        'Import', 10), ('excel',        'Export', 11),
-    ('kpi-setup',    'View',    1), ('kpi-setup',    'Create', 2), ('kpi-setup',    'Edit', 3), ('kpi-setup',    'Delete', 4),
-    ('kpi',          'View',    1), ('kpi',          'Create', 2), ('kpi',          'Approve', 5),
-    ('grievance',               'View', 1), ('grievance',               'Create', 2),
-    ('grievance-investigation', 'View', 1), ('grievance-investigation', 'Edit',   3),
-    ('grievance-management',    'View', 1), ('grievance-management',    'Create', 2), ('grievance-management', 'Edit', 3), ('grievance-management', 'Delete', 4),
-    ('grievance-review',        'View', 1), ('grievance-review',        'Approve', 5)
-) AS s ([ModuleKey], [Action], [SortOrder])
-    ON t.[ModuleKey] = s.[ModuleKey] AND t.[Action] = s.[Action]
-WHEN MATCHED AND t.[SortOrder] <> s.[SortOrder] THEN
-    UPDATE SET t.[SortOrder] = s.[SortOrder]
-WHEN NOT MATCHED BY TARGET THEN
-    INSERT ([ModuleKey], [Action], [SortOrder]) VALUES (s.[ModuleKey], s.[Action], s.[SortOrder]);
-
--- ---- Roles (MOCK_ROLES) -------------------------------------------------------------------------
--- Built-in roles are always ensured. The other starter roles are only seeded into an empty table,
--- so a role an administrator deleted or edited is not brought back by the next deployment.
-DECLARE @IsInitialRoleSeed bit = CASE WHEN EXISTS (SELECT 1 FROM [sec].[Role]) THEN 0 ELSE 1 END;
-
-MERGE [sec].[Role] WITH (HOLDLOCK) AS t
-USING (VALUES
-    (N'HR Administrator',   N'Full access to every module, including settings.',               CAST(1 AS bit), 'Active'),
-    (N'HR Officer',         N'Day-to-day HR operations and payroll approval, without settings.', CAST(0 AS bit), 'Active'),
-    (N'Department Manager', N'Views the team and approves attendance and leave.',             CAST(0 AS bit), 'Active'),
-    (N'Payroll Officer',    N'Prepares and approves payroll.',                                 CAST(0 AS bit), 'Active'),
-    (N'Recruiter',          N'Manages job openings, candidates and interviews.',               CAST(0 AS bit), 'Active'),
-    (N'Employee',           N'Self-service basics for every employee.',                        CAST(1 AS bit), 'Active'),
-    (N'Auditor',            N'Read-only access (not in use yet).',                             CAST(0 AS bit), 'Inactive')
-) AS s ([Name], [Description], [IsSystem], [Status])
-    ON t.[Name] = s.[Name]
-WHEN MATCHED AND s.[IsSystem] = 1 AND (t.[IsSystem] = 0 OR t.[Status] <> 'Active') THEN
-    UPDATE SET t.[IsSystem] = 1, t.[Status] = 'Active', t.[ModifiedAtUtc] = SYSUTCDATETIME()
-WHEN NOT MATCHED BY TARGET AND (s.[IsSystem] = 1 OR @IsInitialRoleSeed = 1) THEN
-    INSERT ([Name], [Description], [IsSystem], [Status]) VALUES (s.[Name], s.[Description], s.[IsSystem], s.[Status]);
-
--- ---- Role permissions (MOCK_ROLE_PERMISSIONS) ---------------------------------------------------
-DECLARE @Grant TABLE ([RoleName] nvarchar(60) NOT NULL, [ModuleKey] varchar(30) NOT NULL, [Action] varchar(30) NOT NULL);
-
--- HR Administrator always has every action of every module (ADMIN_ROLE_NAME rule).
-INSERT INTO @Grant ([RoleName], [ModuleKey], [Action])
-SELECT N'HR Administrator', a.[ModuleKey], a.[Action]
-FROM [sec].[PermissionModuleAction] AS a;
-
--- Starter grants of the other roles: on the first deployment, and for a module this deployment adds
--- (only to roles that still exist). Otherwise grants are an administrator's decision.
-INSERT INTO @Grant ([RoleName], [ModuleKey], [Action])
-SELECT g.[RoleName], g.[ModuleKey], TRIM(x.[value])
-FROM (VALUES
-        (N'HR Officer',         'dashboard',    'View'),
-        (N'HR Officer',         'organization', 'View,Create,Edit'),
-        (N'HR Officer',         'employees',    'View,Create,Edit'),
-        (N'HR Officer',         'attendance',   'View,Create,Edit,Approve'),
-        (N'HR Officer',         'leave',        'View,Create,Edit,Approve'),
-        -- Approve lets HR Officer see every payslip and salary (the API shows others only their own);
-        -- it also approves runs, never one the same person processed.
-        (N'HR Officer',         'payroll',      'View,Approve'),
-        (N'HR Officer',         'recruitment',  'View,Create,Edit'),
-        -- The API scopes a manager to their own record and direct reports (hr.Employee.ManagerEmployeeId).
-        (N'Department Manager', 'dashboard',    'View'),
-        (N'Department Manager', 'employees',    'View'),
-        (N'Department Manager', 'organization', 'View'),
-        (N'Department Manager', 'recruitment',  'View'),
-        (N'Department Manager', 'attendance',   'View,Approve'),
-        (N'Department Manager', 'leave',        'View,Approve'),
-        (N'Payroll Officer',    'dashboard',    'View'),
-        (N'Payroll Officer',    'employees',    'View'),
-        (N'Payroll Officer',    'payroll',      'View,Create,Edit,Approve'),
-        (N'Recruiter',          'dashboard',    'View'),
-        (N'Recruiter',          'recruitment',  'View,Create,Edit,Delete'),
-        (N'Employee',           'dashboard',    'View'),
-        -- Create lets an employee punch and request adjustments or overtime for their own record only
-        -- (the API scopes it); creating shifts and holidays needs attendance:Edit.
-        (N'Employee',           'attendance',   'View,Create'),
-        (N'Employee',           'leave',        'View,Create'),
-        (N'Auditor',            'dashboard',    'View'),
-        (N'Auditor',            'organization', 'View'),
-        (N'Auditor',            'employees',    'View'),
-        (N'Auditor',            'attendance',   'View'),
-        (N'Auditor',            'leave',        'View'),
-        (N'Auditor',            'payroll',      'View'),
-        (N'Auditor',            'recruitment',  'View'),
-        (N'Auditor',            'settings',     'View'),
-        -- KPI: HR Officer runs the KPI setup and, with employees:Edit, reviews every scorecard; a
-        -- Department Manager reviews direct reports; everyone enters and submits their own results.
-        (N'HR Officer',         'kpi-setup',    'View,Create,Edit,Delete'),
-        (N'HR Officer',         'kpi',          'View,Create,Approve'),
-        (N'Department Manager', 'kpi',          'View,Create,Approve'),
-        (N'Payroll Officer',    'kpi',          'View,Create'),
-        (N'Recruiter',          'kpi',          'View,Create'),
-        (N'Employee',           'kpi',          'View,Create'),
-        (N'Auditor',            'kpi-setup',    'View'),
-        (N'Auditor',            'kpi',          'View'),
-        -- Grievances: everyone can raise their own; HR Officer investigates the cases they are assigned to. Management
-        -- and review stay with HR Administrator until an administrator grants them (no starter role gets them).
-        (N'HR Officer',         'grievance',               'View,Create'),
-        (N'HR Officer',         'grievance-investigation', 'View,Edit'),
-        (N'Department Manager', 'grievance',               'View,Create'),
-        (N'Payroll Officer',    'grievance',               'View,Create'),
-        (N'Recruiter',          'grievance',               'View,Create'),
-        (N'Employee',           'grievance',               'View,Create')
-) AS g ([RoleName], [ModuleKey], [Actions])
-CROSS APPLY STRING_SPLIT(g.[Actions], ',') AS x
-WHERE @IsInitialRoleSeed = 1
-   OR g.[ModuleKey] IN (SELECT [ModuleKey] FROM @ModuleChange WHERE [MergeAction] = N'INSERT');
-
--- View grants first: FK_RolePermission_ViewGrant requires them before any other action.
-INSERT INTO [sec].[RolePermission] ([RoleId], [ModuleKey], [Action])
-SELECT r.[Id], g.[ModuleKey], g.[Action]
-FROM @Grant AS g
-JOIN [sec].[Role] AS r ON r.[Name] = g.[RoleName]
-WHERE g.[Action] = 'View'
-  AND NOT EXISTS (SELECT 1 FROM [sec].[RolePermission] AS p
-                  WHERE p.[RoleId] = r.[Id] AND p.[ModuleKey] = g.[ModuleKey] AND p.[Action] = g.[Action]);
-
-INSERT INTO [sec].[RolePermission] ([RoleId], [ModuleKey], [Action])
-SELECT r.[Id], g.[ModuleKey], g.[Action]
-FROM @Grant AS g
-JOIN [sec].[Role] AS r ON r.[Name] = g.[RoleName]
-WHERE g.[Action] <> 'View'
-  AND NOT EXISTS (SELECT 1 FROM [sec].[RolePermission] AS p
-                  WHERE p.[RoleId] = r.[Id] AND p.[ModuleKey] = g.[ModuleKey] AND p.[Action] = g.[Action]);
-
--- ---- General settings singleton (MOCK_GENERAL_SETTINGS; fictional organization) ----------------
--- Inserted once; values an administrator saved later are never overwritten.
-IF NOT EXISTS (SELECT 1 FROM [cfg].[GeneralSettings] WHERE [Id] = 1)
-BEGIN
-    INSERT INTO [cfg].[GeneralSettings]
-        ([Id], [OrganizationName], [ContactEmail], [Timezone], [DateFormat], [CurrencyCode],
-         [FiscalYearStartMonth], [EmailNotifications], [WeeklyDigest])
-    VALUES
-        (1, N'APEX Group', N'hr@apexhorizon.example', 'Asia/Yangon', 'yyyy-MM-dd', 'MMK', 1, 1, 0);
-END;
-
--- ---- KPI rating bands (overall score -> label) ----------------------------------------------------
--- Inserted into an empty table only; bands an administrator changed later are never overwritten.
-IF NOT EXISTS (SELECT 1 FROM [kpi].[RatingBand])
-BEGIN
-    INSERT INTO [kpi].[RatingBand] ([Label], [MinScore], [Description])
-    VALUES
-        (N'Outstanding',          90.00,N'Consistently exceeds every target.'),
-        (N'Exceeds Expectations', 75.00, N'Exceeds most targets.'),
-        (N'Meets Expectations',   60.00, N'Meets the agreed targets.'),
-        (N'Needs Improvement',    40.00, N'Misses several targets; a development plan is expected.'),
-        (N'Unsatisfactory',        0.00, N'Misses most targets.');
-END;
-
--- ---- Grievance categories -------------------------------------------------------------------------
--- Inserted into an empty table only; categories an administrator changed later are never overwritten.
--- Salary and compensation cases need the employee's own pay details, so they cannot be raised anonymously.
-IF NOT EXISTS (SELECT 1 FROM [grv].[Category])
-BEGIN
-    INSERT INTO [grv].[Category] ([Code], [Name], [Description], [AllowsAnonymous], [DefaultTargetDays], [SortOrder])
-    VALUES
-        (N'HARASSMENT',       N'Workplace Harassment',           N'Bullying, intimidation, sexual or other harassment at work.',              1, 14, 1),
-        (N'DISCRIMINATION',   N'Discrimination',                 N'Unequal treatment because of a protected characteristic.',                 1, 14, 2),
-        (N'COMPENSATION',     N'Salary and Compensation Issues', N'Pay, allowances, deductions or benefits.',                                 0, 21, 3),
-        (N'SAFETY',           N'Workplace Safety',               N'Unsafe conditions, equipment or practices.',                               1,  7, 4),
-        (N'RELATIONS',        N'Employee Relations',             N'Conflicts between colleagues or within a team.',                           1, 30, 5),
-        (N'MISCONDUCT',       N'Management Misconduct',          N'Abuse of authority or improper conduct by a manager.',                     1, 21, 6),
-        (N'UNFAIR-TREATMENT', N'Unfair Treatment',               N'Unfair decisions on assignments, appraisals, promotion or discipline.',    1, 30, 7),
-        (N'POLICY',           N'Policy Violations',              N'A company policy or procedure that is not being followed.',                1, 30, 8),
-        (N'CONDITIONS',       N'Working Conditions',             N'Working hours, workload, facilities or the work environment.',             1, 30, 9),
-        (N'OTHER',            N'Other',                          N'Anything that does not fit another category.',                             1, 30, 10);
-END;
-
-COMMIT TRANSACTION;
-
-PRINT 'Post-deployment: reference data is up to date.';
-GO
-PRINT N'Reference data loaded.';
 GO
