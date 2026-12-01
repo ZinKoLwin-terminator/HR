@@ -830,3 +830,15 @@ the limits of §11) and GET `/grievances/my/attachments/{id}`.
 | GET `/team/reviews/{id}` | | `ScorecardDetailDto` |
 | POST `/team/reviews/{id}/{save\|start\|approve\|return\|reject}` | `{ rowVersion, comment, managerRating, managerComment }` | `ScorecardDetailDto`; `comment` is required to return or reject |
 | GET `/team/reviews/attachments/{id}` | | the evidence file |
+
+---
+
+## 14. Fines — the employee's own
+
+> **Implemented** (`MobileSelfServiceEndpoints`), read only, no grant needed. The rules of the web's
+> My Fines: rejected fines are not sent, and what a payroll period takes counts once it is approved.
+
+| Method and path | `data` |
+|---|---|
+| GET `/fines?pageNumber&pageSize` | page of `{ id, typeName, date, amount, reason, lateMinutes, ruleText, state, deducted, remaining, decisionReason }`, newest first; `state` is Pending, Approved, In payroll, Deducted or Waived |
+| GET `/fines/totals` | `{ pending, toDeduct, deducted, currencyCode }` |

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Mobile.Application.Auth;
 using Apex.Hrms.Mobile.Application.SelfService;
@@ -28,6 +29,7 @@ internal static class MobileSelfServiceEndpoints
         MapAttendance(api);
         MapLeave(api);
         MapPayslips(api);
+        MapFines(api);
         MapProfile(api);
         MapNotifications(api);
         return app;
@@ -115,6 +117,17 @@ internal static class MobileSelfServiceEndpoints
                 ? Results.File(document.Value.Content, "application/pdf", document.Value.FileName)
                 : MobileResults.Error(document.Error);
         });
+    }
+
+    private static void MapFines(RouteGroupBuilder api)
+    {
+        var group = api.MapGroup("/fines").WithTags("Fines");
+
+        group.MapGet(string.Empty, async (int? pageNumber, int? pageSize, IUseCase<GetMyFinesQuery, MobilePage<MyFineDto>> fines, CancellationToken cancellationToken) =>
+            (await fines.HandleAsync(new GetMyFinesQuery(MobilePageRequest.From(pageNumber, pageSize)), cancellationToken)).ToEnvelope());
+
+        group.MapGet("/totals", async (IUseCase<GetMyFineTotalsQuery, MobileFineTotalsDto> totals, CancellationToken cancellationToken) =>
+            (await totals.HandleAsync(new GetMyFineTotalsQuery(), cancellationToken)).ToEnvelope());
     }
 
     private static void MapProfile(RouteGroupBuilder api)

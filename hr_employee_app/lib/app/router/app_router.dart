@@ -12,6 +12,7 @@ import 'package:hr_employee_app/features/auth/presentation/screens/login_screen.
 import 'package:hr_employee_app/features/auth/presentation/screens/reset_password_screen.dart';
 import 'package:hr_employee_app/features/auth/presentation/screens/splash_screen.dart';
 import 'package:hr_employee_app/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:hr_employee_app/features/fines/presentation/my_fines_screen.dart';
 import 'package:hr_employee_app/features/grievance/presentation/screens/grievance_detail_screen.dart';
 import 'package:hr_employee_app/features/grievance/presentation/screens/grievance_form_screen.dart';
 import 'package:hr_employee_app/features/grievance/presentation/screens/my_grievances_screen.dart';
@@ -284,6 +285,12 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
               name: RouteNames.documents,
               parentNavigatorKey: _rootNavigatorKey,
               builder: (_, _) => const DocumentsScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.fines,
+              name: RouteNames.fines,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const MyFinesScreen(),
             ),
             GoRoute(
               path: RoutePaths.team,

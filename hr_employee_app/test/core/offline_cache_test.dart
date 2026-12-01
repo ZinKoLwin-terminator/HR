@@ -102,6 +102,8 @@ void main() {
   test('payslips, grievances and team answers are never saved', () async {
     for (final String path in <String>[
       ApiEndpoints.payslips,
+      ApiEndpoints.fines,
+      ApiEndpoints.fineTotals,
       ApiEndpoints.myGrievances,
       ApiEndpoints.teamSummary,
       ApiEndpoints.scorecards,

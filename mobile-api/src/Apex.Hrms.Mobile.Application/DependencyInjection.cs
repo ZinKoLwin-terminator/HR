@@ -1,6 +1,7 @@
 using Apex.Hrms.Application;
 using Apex.Hrms.Application.Attendance.Adjustments;
 using Apex.Hrms.Application.Attendance.Overtime;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Performance.Scorecards;
 using Apex.Hrms.Mobile.Application.Auth;
 using Apex.Hrms.Mobile.Application.SelfService;
@@ -73,6 +74,8 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetPayslipsQuery, MobilePage<MobilePayslipSummaryDto>>, GetPayslipsHandler>()
             .AddScoped<IUseCase<GetPayslipQuery, MobilePayslipDetailDto>, GetPayslipHandler>()
             .AddScoped<IUseCase<GetPayslipPdfQuery, PayslipDocument>, GetPayslipPdfHandler>()
+            .AddScoped<IUseCase<GetMyFinesQuery, MobilePage<MyFineDto>>, GetMyFinesHandler>()
+            .AddScoped<IUseCase<GetMyFineTotalsQuery, MobileFineTotalsDto>, GetMyFineTotalsHandler>()
             .AddScoped<IUseCase<GetMyProfileQuery, MobileProfileDto>, GetMyProfileHandler>()
             .AddScoped<IUseCase<UpdateMyContactCommand, MobileProfileDto>, UpdateMyContactHandler>()
             .AddScoped<IUseCase<UpdateMyEmergencyContactCommand, MobileProfileDto>, UpdateMyEmergencyContactHandler>()

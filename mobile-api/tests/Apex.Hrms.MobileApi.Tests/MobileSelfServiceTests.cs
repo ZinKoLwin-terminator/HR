@@ -1,9 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using Apex.Hrms.Application;
+using Apex.Hrms.Application.Payroll.Fines;
+using Apex.Hrms.Domain.Common;
 using Apex.Hrms.MobileApi.Auth;
 using Apex.Hrms.MobileApi.Endpoints;
 using Apex.Hrms.MobileApi.Tests.Support;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Apex.Hrms.MobileApi.Tests;
 
@@ -41,6 +45,8 @@ public sealed class MobileSelfServiceTests
     [InlineData("POST", "/api/v1/leave/requests")]
     [InlineData("GET", "/api/v1/payslips")]
     [InlineData("GET", "/api/v1/payslips/1/pdf")]
+    [InlineData("GET", "/api/v1/fines")]
+    [InlineData("GET", "/api/v1/fines/totals")]
     [InlineData("GET", "/api/v1/employees/me")]
     [InlineData("PUT", "/api/v1/employees/me/contact")]
     [InlineData("GET", "/api/v1/notifications")]
@@ -206,6 +212,41 @@ public sealed class MobileSelfServiceTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.True((await MobileHost.Json(response)).GetProperty("errors").TryGetProperty("month", out _));
+    }
+
+    [Fact]
+    public async Task The_fines_are_a_page_of_the_shared_handler()
+    {
+        var fines = new OneFine();
+        using var host = new MobileHost(configure: services => services.AddSingleton<IMyFinesHandler>(fines));
+        using var client = await SignedInClientAsync(host);
+
+        using var response = await client.GetAsync("/api/v1/fines?pageNumber=2&pageSize=5&employeeId=999");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal((1, 5), fines.Asked);
+        var data = (await MobileHost.Json(response)).GetProperty("data");
+        Assert.Equal(2, data.GetProperty("pageNumber").GetInt32());
+        Assert.False(data.GetProperty("hasNextPage").GetBoolean());
+        var item = Assert.Single(data.GetProperty("items").EnumerateArray());
+        Assert.Equal("2026-11-09", item.GetProperty("date").GetString());
+        Assert.Equal("In payroll", item.GetProperty("state").GetString());
+        Assert.Equal(1500m, item.GetProperty("remaining").GetDecimal());
+    }
+
+    private sealed class OneFine : IMyFinesHandler
+    {
+        public (int PageIndex, int PageSize) Asked { get; private set; }
+
+        public Task<Result<PagedResult<MyFineDto>>> QueryAsync(int pageIndex, int pageSize, CancellationToken cancellationToken)
+        {
+            Asked = (pageIndex, pageSize);
+            var fine = new MyFineDto(7, "Late arrival", new DateOnly(2026, 11, 9), 2500m, string.Empty, 20, "16-30 min: 2,500", "In payroll", 1000m, 1500m, null);
+            return Task.FromResult(Result.Success(new PagedResult<MyFineDto>([fine], 6, pageIndex, pageSize)));
+        }
+
+        public Task<Result<MyFineTotalsDto>> TotalsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new MyFineTotalsDto(0m, 1500m, 1000m)));
     }
 
     private static async Task<HttpClient> SignedInClientAsync(MobileHost host)

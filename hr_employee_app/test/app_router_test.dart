@@ -84,6 +84,7 @@ void main() {
         RouteNames.profile,
         RouteNames.editProfile,
         RouteNames.changePassword,
+        RouteNames.fines,
         RouteNames.notifications,
       ]) {
         expect(

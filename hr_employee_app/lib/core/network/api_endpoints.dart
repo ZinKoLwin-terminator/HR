@@ -56,6 +56,10 @@ abstract final class ApiEndpoints {
 
   static String payslipPdf(String id) => '/payslips/$id/pdf';
 
+  // --- Fines (the employee's own; api_contracts.md §14) ----------------
+  static const String fines = '/fines';
+  static const String fineTotals = '/fines/totals';
+
   // --- Profile --------------------------------------------------------
   static const String myProfile = '/employees/me';
   static const String myContact = '/employees/me/contact';

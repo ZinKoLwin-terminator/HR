@@ -31,6 +31,7 @@ abstract final class RouteNames {
   static const String grievanceDetail = 'grievanceDetail';
   static const String editGrievance = 'editGrievance';
 
+  static const String fines = 'fines';
   static const String scorecards = 'scorecards';
   static const String workRequests = 'workRequests';
   static const String schedule = 'schedule';
@@ -97,6 +98,7 @@ abstract final class RoutePaths {
   static const String workRequests = 'requests';
   static const String schedule = 'schedule';
   static const String documents = 'documents';
+  static const String fines = 'fines';
   static const String team = 'team';
 
   /// Relative to [team].

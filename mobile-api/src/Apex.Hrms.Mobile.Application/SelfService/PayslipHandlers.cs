@@ -63,7 +63,7 @@ internal sealed class MobilePayslipReader(IReadModel read, IMyPayslipsHandler pa
             NetSalary = payslip.NetSalary,
         };
 
-    private async Task<string> CurrencyAsync(CancellationToken cancellationToken) =>
+    public async Task<string> CurrencyAsync(CancellationToken cancellationToken) =>
         await read.FirstOrDefaultAsync(
             read.Query<GeneralSettings>().OrderBy(settings => settings.Id).Select(settings => settings.CurrencyCode),
             cancellationToken) is { Length: > 0 } code

@@ -25,7 +25,7 @@ final NotifierProvider<OfflineNotice, bool> offlineNoticeProvider =
 
 /// The last answers of a few reads, kept encrypted on the device.
 ///
-/// Only what [maxAgeOf] lists is ever kept: never payslips, grievances,
+/// Only what [maxAgeOf] lists is ever kept: never payslips, fines, grievances,
 /// scorecards, documents, profile details or anything about the team.
 class OfflineCache {
   OfflineCache(this._storage, {this._now = DateTime.now});

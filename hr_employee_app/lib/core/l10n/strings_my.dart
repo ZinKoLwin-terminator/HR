@@ -13,6 +13,7 @@ const Map<String, String> stringsMy = <String, String>{
   'My KPIs': 'ကျွန်ုပ်၏ KPI',
   'My grievances': 'ကျွန်ုပ်၏တိုင်ကြားချက်',
   'My documents': 'ကျွန်ုပ်၏စာရွက်စာတမ်း',
+  'My fines': 'ကျွန်ုပ်၏ဒဏ်ငွေ',
   'My team': 'ကျွန်ုပ်၏အဖွဲ့',
   'Requests': 'တောင်းဆိုချက်များ',
   'Schedule and holidays': 'အလုပ်ချိန်နှင့် အားလပ်ရက်',
@@ -120,6 +121,23 @@ const Map<String, String> stringsMy = <String, String>{
   // Grievance files
   'Add a file': 'ဖိုင်ထည့်ရန်',
   'Your file was added.': 'ဖိုင်ထည့်ပြီးပါပြီ။',
+
+  // Fines
+  'Payroll deducts approved fines': 'ခွင့်ပြုပြီးသော ဒဏ်ငွေကို လစာမှ နုတ်သည်',
+  'No fines': 'ဒဏ်ငွေ မရှိပါ',
+  'Fines appear here when HR adds one.':
+      'HR က ဒဏ်ငွေ ထည့်လျှင် ဤနေရာတွင် ပေါ်မည်။',
+  'Waiting for approval': 'ခွင့်ပြုရန် စောင့်ဆိုင်းဆဲ',
+  'Still to deduct': 'နုတ်ရန် ကျန်ငွေ',
+  'Deducted so far': 'နုတ်ပြီးငွေ',
+  'Is a late day wrong? Ask for a correction before the fine is approved.':
+      'နောက်ကျသည့်ရက် မှားနေပါသလား။ ဒဏ်ငွေ ခွင့်မပြုမီ ပြင်ဆင်ရန် '
+      'တောင်းဆိုပါ။',
+  '{0} min late': '{0} မိနစ် နောက်ကျ',
+  'Deducted {0}, still to deduct {1}': '{0} နုတ်ပြီး၊ {1} ကျန်',
+  'In payroll': 'လစာစာရင်းတွင်',
+  'Deducted': 'နုတ်ပြီး',
+  'Waived': 'ကင်းလွတ်ခွင့်ပြု',
 
   // KPI
   'Score history': 'အမှတ် မှတ်တမ်း',

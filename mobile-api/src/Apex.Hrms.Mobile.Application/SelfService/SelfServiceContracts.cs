@@ -216,6 +216,14 @@ public sealed record MobilePayslipDetailDto(
 /// <summary>A rendered payslip document.</summary>
 public sealed record PayslipDocument(string FileName, byte[] Content);
 
+// ---- Fines (§14) ----
+
+public sealed record GetMyFinesQuery(MobilePageRequest Page);
+
+public sealed record GetMyFineTotalsQuery;
+
+public sealed record MobileFineTotalsDto(decimal Pending, decimal ToDeduct, decimal Deducted, string CurrencyCode);
+
 // ---- Profile (§7) ----
 
 public sealed record GetMyProfileQuery;

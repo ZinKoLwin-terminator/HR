@@ -265,6 +265,7 @@ test/                        unit, provider and widget tests
 | **Attendance** | Check in/out with optional or mandatory location, monthly summary, paginated history, per-day detail |
 | **Leave** | Balances, apply with attachments and upload progress, paginated requests with status filter, detail, withdraw |
 | **Payslip** | Monthly list, full earnings/deductions breakdown, PDF download to app-private storage, masked amounts |
+| **Fines** | The employee's own fines (read only), their totals, and a way to ask for a correction of a late day. Opened from Profile → My fines |
 | **Profile** | Full employee record, self-editable contact and emergency contact, photo upload, change password |
 | **Notifications** | Inbox with unread filter, mark one/all read, deep links into leave, attendance and payslips |
 | **Grievances** | The employee's own grievances only (HR's case screens stay on the web): list with status filter and unread dot, new/edit draft with category rules and an honest anonymity explanation, submit with a declaration, detail with status history (HR's reasons included), message thread and "Respond" when HR asks a question, delete a draft. Opened from Profile → My grievances. Written against the real API, see `docs/api_contracts.md` §10 |

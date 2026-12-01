@@ -53,6 +53,8 @@ are under [Team](#team-13)): no request carries an employee id. The host never f
 | `GET /api/v1/payslips?pageNumber&pageSize&year` | | a page of payslips of Approved or Paid runs |
 | `GET /api/v1/payslips/{id}` | | one payslip with its lines (basic salary as the first earning) |
 | `GET /api/v1/payslips/{id}/pdf` | | `application/pdf`, rendered on request and never stored |
+| `GET /api/v1/fines?pageNumber&pageSize` | | a page of the caller's fines, newest first, by the rules of the web's My Fines (no rejected ones) |
+| `GET /api/v1/fines/totals` | | `{ pending, toDeduct, deducted, currencyCode }` |
 | `GET /api/v1/employees/me` | | the caller's employee record |
 | `PUT /api/v1/employees/me/contact` | | the record; changes mobile number and address |
 | `PUT /api/v1/employees/me/emergency-contact` | | the record; changes name, relationship and phone |
