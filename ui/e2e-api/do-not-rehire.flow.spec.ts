@@ -377,12 +377,6 @@ test(
   ),
   async ({ page }) => {
     // BLK-02 (the UI side; the server also refuses with 409)
-    // APP BUG (real system only): the choice is empty. The page builds it from
-    // EmployeeDataService.getAll(), whose HTTP adapter (EmployeeHttpService.fromListItem) sets
-    // exitDate to null because GET /api/employees/query returns no exit date, so no employee
-    // counts as "former". HR can list people only from their profile. Remove test.fail() once
-    // the picker gets exit dates.
-    test.fail(true, 'Real-system do-not-rehire Add form offers no former employees');
     await step('HR opens the Add form on the do-not-rehire list', async () => {
       await page.goto(LIST);
       await openDialog(page, 'Add do-not-rehire entry');
