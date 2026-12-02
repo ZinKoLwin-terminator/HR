@@ -510,7 +510,7 @@ Confirm codes and names against `ui/src/app/mock-data/` before you hard-code the
 
 | ID | Type | Scenario and steps | Example data | Expected result | Status |
 |---|---|---|---|---|---|
-| ORG-E21 | + | Chart, expand, collapse, search | Search `Thura` | Chart renders; search highlights Thura Aung (CEO) | Automated: *shows the chart, expands, collapses and searches* |
+| ORG-E21 | + | Chart, expand, collapse, search | Search `Thura` | Chart renders; search highlights Thura Aung (CEO). API: the reporting lines come from `managerId` of the employee list (`GET /api/employees/query`), so the chart is not flat | Automated: *shows the chart, expands, collapses and searches*; API mode: ORG-RS-05 |
 
 ---
 
@@ -562,6 +562,7 @@ Confirm codes and names against `ui/src/app/mock-data/` before you hard-code the
 | EMP-E30 | − | **API**. Document rules on the server. Send these through the API (or the browser console, with the session cookie and `X-XSRF-TOKEN`) against a document of EMP002: (a) `POST` with `fileName` `..\secret.pdf`; (b) `POST` with `uploadedOn` tomorrow; (c) `PUT` with another `employeeId`; (d) `PUT` with a stale `rowVersion` | A document of EMP002 | (a) 400 on `fileName`: "File name must be a plain file name without folders or control characters." (b) 400 on `uploadedOn`: "Uploaded on cannot be in the future." (c) 400 on `employeeId`: "The employee of a document cannot be changed." (d) 409 Conflict. Nothing is changed | Manual (API) |
 | EMP-E31 | − | **API**. Documents need the sensitive permissions. Set up two roles: `Test Team Viewer` (`employees:View` only) and `Test Sensitive Reader` (`employees:View,ViewSensitive`, no `EditSensitive`). Call `GET /api/employee-documents/query` with each, then `POST` with the second | Each role, any employee | `Test Team Viewer` gets 403 on the list. `Test Sensitive Reader` lists the documents, and its `POST` answers 403 because `EditSensitive` is missing | Manual (API) |
 | EMP-E32 | − | **API**. A profile outside the team. With `Test Team Viewer` linked to EMP001 (EMP-E26), open the profile and the history of a direct report, then the profile and history of EMP002, then `GET /api/employees/{id}/personal` for the direct report | A direct report of EMP001; EMP002 | The direct report's profile and history open. EMP002 answers 404 on the profile and on the history, and the screen shows its not-found message. `/personal` answers 403, because `employees:ViewSensitive` is missing | Manual (API). `api/README.md`, "Row-level scoping" |
+| EMP-E33 | + | **API**. Edit without retyping the bank account. As an HR Administrator (`employees:ViewBank`, `EditBank`), open the edit form of an employee with a bank account, change only the mobile phone and save. Open the form again, then type `1234abcd5678` into Account number and save | Any employee with a bank account (EMP-RS-02 hires its own) | Account number loads masked (stars and the last four digits) and the form saves with it unchanged: no bank request is sent and the stored number stays. A changed number is checked again: "Account number has an invalid format." A masked value other than the loaded one is refused too | Automated (API mode): EMP-RS-02. Unit tests: `employee-screens.spec.ts`, `employee-http.spec.ts`, `EmployeeSensitiveAndCommandTests` |
 
 ---
 

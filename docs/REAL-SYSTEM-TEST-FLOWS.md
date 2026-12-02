@@ -69,6 +69,10 @@ Seed structure (AHT, AHL, AHV) ကို ဖတ်ရုံပဲ ဖတ်ပ�
 
 **ကျန်:** `app.ActivityLog` သာ။ Org record တွေ အကုန် ပြန်ဖျက်တယ် (afterAll safety net ပါ)။
 
+**ဒီ test က တွေ့ပြီး ပြင်ခဲ့တဲ့ app bug (ORG-RS-05, 2026-12-02):** API mode မှာ org chart က ပြားနေခဲ့ပါတယ် (manager မရှိ၊ "People managers 0")။
+`/api/employees/query` ရဲ့ list item (`EmployeeListItemDto`) ထဲမှာ manager မပါလို့ UI က `managerId: null` လို့ ယူခဲ့တာပါ။ အခု list item မှာ
+`ManagerId` ပါလာပြီ (`GET /api/employees/{id}` နဲ့ permission၊ row scope တူတူပဲ)။
+
 ---
 
 ## 3. Employees (`employees.flow.spec.ts`)
@@ -89,6 +93,11 @@ Seed structure (AHT, AHL, AHV) ကို ဖတ်ရုံပဲ ဖတ်ပ�
 | EMP-RS-09 | မရှိတဲ့ employee number link ကို ဖွင့်ရင် ရှင်းပြတဲ့ page ပေါ်                                                  | —                                                                                                    | `hr.Employee`                                    |
 
 **ကျန်:** `app.ActivityLog` နဲ့ temporal history (`hr.EmployeeHistory`, `hr.EmployeeBankAccountHistory`) ထဲက ဖျက်ပြီးသား row တွေ။
+
+**ဒီ test က တွေ့ပြီး ပြင်ခဲ့တဲ့ app bug (EMP-RS-02, 2026-12-02):** API mode မှာ edit form က masked account number (`********9012`) ကို
+load လုပ်ပြီး digits-only rule နဲ့ ပြန် refuse လုပ်ခဲ့လို့ ဘာပြင်ပြင် account number အပြည့်ကို ပြန်ရိုက်မှ save လို့ရခဲ့ပါတယ်။ အခု masked value ကို
+မပြောင်းဘဲ ထားရင် save ရပြီး stored number မပြောင်းပါ (bank PUT မပို့၊ bank field တခြားကို ပြင်ရင် full number ကို ပြန်ဖတ်ပြီး ပို့)။
+ပြောင်းထားတဲ့ number ကိုတော့ digits rule နဲ့ ဆက်စစ်ပါတယ်။ `openEdit` က account number ကို ပြန်မရိုက်တော့ပါ။
 
 ---
 

@@ -12,6 +12,8 @@ namespace Apex.Hrms.Application.Employees;
 /// One row of the employee list. Mirrors the list item of employee.models.ts; names of the organization records are resolved
 /// by the client from their own endpoints. <see cref="ShiftSince"/> is the start of the current shift (the latest applied row
 /// of the shift timeline); <see cref="NextShiftId"/> and <see cref="NextShiftFrom"/> describe a scheduled move (null when none).
+/// <see cref="ManagerId"/> is the reporting line (org placement, not personal data; <see cref="EmployeeDto"/> has it too), so the
+/// reporting structure can be drawn from the list.
 /// </summary>
 public sealed record EmployeeListItemDto(
     int Id,
@@ -26,6 +28,7 @@ public sealed record EmployeeListItemDto(
     int BranchId,
     int DepartmentId,
     int PositionId,
+    int? ManagerId,
     string EmploymentType,
     string EmploymentStatus,
     DateOnly JoiningDate,

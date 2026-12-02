@@ -76,6 +76,9 @@ async function openAddForm(page: Page): Promise<string> {
   return code.inputValue();
 }
 
+/** The account number every hire of these tests gets (fictional). */
+const ACCOUNT_NUMBER = '123456789012';
+
 /** Fills every required field of the add-employee form with fictional data. */
 async function fillHire(page: Page, h: Hire) {
   await page.getByLabel('First name').fill(h.first);
@@ -102,7 +105,7 @@ async function fillHire(page: Page, h: Hire) {
   if (h.manager) await choose(page, 'Reports to', h.manager);
   await page.getByLabel('Bank name').fill('KBZ Bank');
   await page.getByLabel('Account holder name').fill(`${h.first} ${h.last}`.toUpperCase());
-  await page.getByLabel('Account number').fill('123456789012');
+  await page.getByLabel('Account number').fill(ACCOUNT_NUMBER);
 }
 
 const created: number[] = [];
@@ -127,22 +130,16 @@ async function hire(page: Page, h: Hire): Promise<Hired> {
   return saveHire(page, h, code);
 }
 
-/** The account number every hire of these tests gets (fictional). */
-const ACCOUNT_NUMBER = '123456789012';
-
 /**
- * Opens the edit form. Workaround for the bug that EMP-RS-02 reports: the form loads the masked
- * account number ("********9012") and refuses to save it ("Account number has an invalid
- * format."), so HR has to type the full number again before any other change can be saved.
- * Pass `retypeAccount: false` to see the form as it loads.
+ * Opens the edit form. The account number loads masked ("********9012"); left as it is, a save
+ * keeps the stored number (EMP-RS-02), so the edits below never retype it.
  */
-async function openEdit(page: Page, who: Hired, { retypeAccount = true } = {}) {
+async function openEdit(page: Page, who: Hired) {
   await page.goto(`/employees/${who.id}/edit`);
   await expect(page.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
   await expect(page.getByLabel('First name')).toHaveValue(who.name.split(' ')[0], {
     timeout: 15_000,
   });
-  if (retypeAccount) await page.getByLabel('Account number').fill(ACCOUNT_NUMBER);
 }
 
 async function saveEdit(page: Page, who: Hired) {
@@ -343,17 +340,11 @@ test(
       'the full account number; the system keeps the stored number as it is.',
   ),
   async ({ page }) => {
-    // APP BUG (real system only): the edit form cannot be saved. It loads the masked account
-    // number ("********9012") into "Account number", whose digits-only rule (pattern 'digits' in
-    // shared/forms/form-builder.ts) refuses it: "Account number has an invalid format." and
-    // "1 field needs your attention". The HTTP adapter would accept the masked value
-    // (EmployeeHttpService.saveBank reads the full number again when isMasked), but the request
-    // is never sent. Every edit in API mode (EMP-E18, exits, EMP-E24) needs the full account
-    // number typed again. Remove test.fail() once an unchanged masked number can be saved.
-    test.fail(true, 'Edit employee refuses the masked bank account number it loaded itself');
     await step('HR opens the employee’s record for editing', async () => {
-      await openEdit(page, hired, { retypeAccount: false });
-      await expect(page.getByLabel('Account number')).toHaveValue(/^\*+\d{4}$/);
+      await openEdit(page, hired);
+      await expect(page.getByLabel('Account number')).toHaveValue(
+        new RegExp(`^\\*+${ACCOUNT_NUMBER.slice(-4)}$`),
+      );
     });
     await step('HR changes only the mobile phone and saves', async () => {
       await page.getByLabel('Mobile phone').fill('+95 9 555 000 111');
@@ -362,6 +353,18 @@ test(
       await expect(toast(page, `Employee "${hired.name}" updated successfully.`)).toBeVisible({
         timeout: 15_000,
       });
+    });
+    await step('The phone is saved and the account number is still the stored one', async () => {
+      await openEdit(page, hired);
+      await expect(page.getByLabel('Mobile phone')).toHaveValue('+95 9 555 000 111');
+      await expect(page.getByLabel('Account number')).toHaveValue(
+        new RegExp(`^\\*{${ACCOUNT_NUMBER.length - 4}}${ACCOUNT_NUMBER.slice(-4)}$`),
+      );
+    });
+    await step('A changed account number is still checked: letters are refused', async () => {
+      await page.getByLabel('Account number').fill('1234abcd5678');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByText('Account number has an invalid format.')).toBeVisible();
     });
   },
 );
