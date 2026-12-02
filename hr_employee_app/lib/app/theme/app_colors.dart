@@ -148,6 +148,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.textTertiary,
     required this.border,
     required this.surfaceMuted,
+    required this.surface,
+    required this.cloud,
+    required this.divider,
+    required this.primarySurface,
+    required this.brandInk,
     required this.brandGradient,
   });
 
@@ -165,6 +170,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textTertiary: AppColors.textTertiary,
     border: AppColors.border,
     surfaceMuted: AppColors.surfaceMuted,
+    surface: AppColors.surface,
+    cloud: AppColors.cloud,
+    divider: AppColors.divider,
+    primarySurface: AppColors.primarySurface,
+    brandInk: AppColors.apexNavy,
     brandGradient: AppColors.brandGradient,
   );
 
@@ -182,6 +192,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textTertiary: AppColors.darkTextTertiary,
     border: AppColors.darkBorder,
     surfaceMuted: AppColors.darkSurfaceMuted,
+    surface: AppColors.darkSurface,
+    cloud: AppColors.darkSurfaceMuted,
+    divider: AppColors.darkBorder,
+    primarySurface: Color(0xFF16304D),
+    brandInk: Color(0xFFBFD4EC),
     brandGradient: AppColors.darkBrandGradient,
   );
 
@@ -198,6 +213,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color textTertiary;
   final Color border;
   final Color surfaceMuted;
+
+  /// Cards and sheets.
+  final Color surface;
+
+  /// A quiet fill on a card.
+  final Color cloud;
+  final Color divider;
+  final Color primarySurface;
+
+  /// The brand navy as ink: text and icons on a card.
+  final Color brandInk;
 
   /// Stops of the brand gradient, from the top of the band to its bottom.
   final List<Color> brandGradient;
@@ -217,6 +243,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? textTertiary,
     Color? border,
     Color? surfaceMuted,
+    Color? surface,
+    Color? cloud,
+    Color? divider,
+    Color? primarySurface,
+    Color? brandInk,
     List<Color>? brandGradient,
   }) {
     return AppPalette(
@@ -233,6 +264,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
       textTertiary: textTertiary ?? this.textTertiary,
       border: border ?? this.border,
       surfaceMuted: surfaceMuted ?? this.surfaceMuted,
+      surface: surface ?? this.surface,
+      cloud: cloud ?? this.cloud,
+      divider: divider ?? this.divider,
+      primarySurface: primarySurface ?? this.primarySurface,
+      brandInk: brandInk ?? this.brandInk,
       brandGradient: brandGradient ?? this.brandGradient,
     );
   }
@@ -256,6 +292,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
       textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
       border: Color.lerp(border, other.border, t)!,
       surfaceMuted: Color.lerp(surfaceMuted, other.surfaceMuted, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      cloud: Color.lerp(cloud, other.cloud, t)!,
+      divider: Color.lerp(divider, other.divider, t)!,
+      primarySurface: Color.lerp(primarySurface, other.primarySurface, t)!,
+      brandInk: Color.lerp(brandInk, other.brandInk, t)!,
       brandGradient: _lerpGradient(brandGradient, other.brandGradient, t),
     );
   }

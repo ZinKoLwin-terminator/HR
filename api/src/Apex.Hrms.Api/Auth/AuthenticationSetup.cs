@@ -110,6 +110,7 @@ internal static class AuthenticationSetup
             // Per signed-in account (the rate limiter runs after authentication for this).
             EvidenceUploadRateLimit.Add(options, configuration);
             GrievanceUploadRateLimit.Add(options, configuration);
+            AnnouncementUploadRateLimit.Add(options, configuration);
 
             options.OnRejected = async (context, cancellationToken) =>
             {
@@ -127,6 +128,7 @@ internal static class AuthenticationSetup
                     {
                         EvidenceUploadRateLimit.Policy => EvidenceUploadRateLimit.RejectedMessage,
                         GrievanceUploadRateLimit.Policy => GrievanceUploadRateLimit.RejectedMessage,
+                        AnnouncementUploadRateLimit.Policy => AnnouncementUploadRateLimit.RejectedMessage,
                         _ => "Too many attempts. Wait a minute and try again.",
                     },
                 };

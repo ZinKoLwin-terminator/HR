@@ -1,11 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { EMPTY, of } from 'rxjs';
+import { PunchLocationPolicy } from '../../../core/models/attendance.models';
+import { AttendanceRecordDataService } from '../../../core/services/data/attendance-data.services';
+import { GeolocationService } from '../../../core/services/geolocation.service';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { CheckInComponent, describeWorkDays } from './check-in.component';
 
 /** Renders the screen for Su Myat Noe (General Shift, Monday–Friday) on a fixed date. */
-async function renderOn(isoDateTime: string) {
+async function renderOn(
+  isoDateTime: string,
+  policy: PunchLocationPolicy = { mode: 'Off', webCheckInAllowed: true },
+) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(isoDateTime));
   TestBed.configureTestingModule({
@@ -15,6 +22,9 @@ async function renderOn(isoDateTime: string) {
       { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
     ],
   });
+  vi.spyOn(TestBed.inject(AttendanceRecordDataService), 'punchLocationPolicy').mockReturnValue(
+    of(policy),
+  );
   const fixture = TestBed.createComponent(CheckInComponent);
   await fixture.whenStable();
   fixture.detectChanges();
@@ -49,6 +59,32 @@ describe('CheckInComponent', () => {
     expect(notice(el)).toBeNull();
     expect(el.querySelectorAll('button.big')).toHaveLength(1);
     expect(button(el)?.textContent).toMatch(/Check in|Check out|Done for today/);
+  });
+
+  it('sends the position where the branch checks it, and nowhere else', async () => {
+    const position = { latitude: 16.91, longitude: 96.08, accuracyMeters: 12 };
+    for (const mode of ['Monitor', 'Off'] as const) {
+      TestBed.resetTestingModule();
+      const el = await renderOn('2026-11-28T10:00:00', { mode, webCheckInAllowed: true });
+      const read = vi.spyOn(TestBed.inject(GeolocationService), 'current');
+      read.mockResolvedValue(position);
+      const punch = vi.spyOn(TestBed.inject(AttendanceRecordDataService), 'punch');
+      punch.mockReturnValue(EMPTY);
+      button(el)!.click();
+      await Promise.resolve();
+      await vi.waitFor(() => expect(punch).toHaveBeenCalled());
+      expect(read).toHaveBeenCalledTimes(mode === 'Monitor' ? 1 : 0);
+      expect(punch.mock.calls[0][0].location).toEqual(mode === 'Monitor' ? position : null);
+    }
+  });
+
+  it('offers no web check-in where the branch needs the mobile app', async () => {
+    const el = await renderOn('2026-11-28T10:00:00', {
+      mode: 'Enforce',
+      webCheckInAllowed: false,
+    });
+    expect(button(el)?.disabled).toBe(true);
+    expect(hint(el)).toContain('needs the mobile app');
   });
 
   it('shows the four steps of the day', async () => {

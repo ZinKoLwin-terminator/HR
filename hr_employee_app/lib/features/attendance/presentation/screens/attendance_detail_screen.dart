@@ -6,8 +6,8 @@ import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
-import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/attendance/data/models/attendance_status_mapper.dart';
@@ -17,6 +17,8 @@ import 'package:hr_employee_app/features/attendance/domain/entities/attendance_t
 import 'package:hr_employee_app/features/attendance/domain/entities/geo_location.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_controllers.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/attendance_status_chip.dart';
+import 'package:hr_employee_app/features/workday/domain/workday.dart';
+import 'package:hr_employee_app/features/workday/presentation/work_requests_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -89,7 +91,7 @@ class AttendanceDetailScreen extends ConsumerWidget {
                       Gap.md,
                     ],
                     Gap.xs,
-                    const _CorrectionButton(),
+                    _CorrectionButton(date: data.attendanceDate),
                   ],
                 ),
               ),
@@ -699,7 +701,7 @@ class _ActivityCard extends StatelessWidget {
           title: 'Checked out',
           time: record.checkOutAt!,
           location: record.checkOutLocation,
-          colour: AppColors.apexNavy,
+          colour: context.palette.brandInk,
         ),
     ];
 
@@ -882,12 +884,11 @@ class _NoPunchesCard extends StatelessWidget {
   }
 }
 
-/// Asks the manager to fix a wrong time.
-///
-/// There is no correction endpoint yet (`docs/api_contracts.md` has none),
-/// so this says so rather than pretending to submit.
+/// Opens the correction form for this day.
 class _CorrectionButton extends StatelessWidget {
-  const _CorrectionButton();
+  const _CorrectionButton({required this.date});
+
+  final DateTime date;
 
   @override
   Widget build(BuildContext context) {
@@ -897,13 +898,13 @@ class _CorrectionButton extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         OutlinedButton.icon(
-          onPressed: () => AppSnackBar.info(
+          onPressed: () => WorkRequestForm.show(
             context,
-            'Corrections are not available in the app yet. Please ask your '
-            'manager or HR to fix this day.',
+            WorkRequestKind.correction,
+            date: date,
           ),
           icon: const Icon(Icons.edit_outlined, size: 18),
-          label: const Text('Request a correction'),
+          label: Text(context.tr('Ask for a correction')),
           style: OutlinedButton.styleFrom(
             minimumSize: Size.fromHeight(AppSizes.buttonHeight),
             backgroundColor: Theme.of(context).colorScheme.surface,

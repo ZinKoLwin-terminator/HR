@@ -32,6 +32,9 @@ abstract interface class LocationService {
 
   /// Opens the OS settings page, for a permanently denied permission.
   Future<void> openSettings();
+
+  /// Opens the device's location settings, for switched-off services.
+  Future<void> openLocationSettings();
 }
 
 /// Permission state, reduced to the three cases the app acts on.
@@ -90,6 +93,7 @@ class GeolocatorLocationService implements LocationService {
       return const Result<GeoLocation>.failure(
         LocationFailure(
           'Location services are switched off. Turn them on and try again.',
+          isServiceOff: true,
         ),
       );
     }
@@ -130,6 +134,11 @@ class GeolocatorLocationService implements LocationService {
   @override
   Future<void> openSettings() async {
     await Geolocator.openAppSettings();
+  }
+
+  @override
+  Future<void> openLocationSettings() async {
+    await Geolocator.openLocationSettings();
   }
 
   static LocationAuthorizationState _map(LocationPermission permission) {

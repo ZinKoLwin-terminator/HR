@@ -25,4 +25,33 @@ export const SELF_SERVICE_ROUTES: Routes = [
       },
     ],
   },
+  {
+    path: 'fines',
+    title: 'My Fines',
+    data: { breadcrumb: 'My Fines' },
+    loadComponent: () => import('./my-fines/my-fines.component').then((m) => m.MyFinesComponent),
+  },
+  {
+    path: 'announcements',
+    data: { breadcrumb: 'Announcements' },
+    children: [
+      {
+        path: '',
+        title: 'Announcements',
+        loadComponent: () =>
+          import('./my-announcements/my-announcements.component').then(
+            (m) => m.MyAnnouncementsComponent,
+          ),
+      },
+      {
+        path: ':id',
+        title: 'Announcement',
+        data: { breadcrumb: 'Announcement' },
+        loadComponent: () =>
+          import('./my-announcements/my-announcement-view.component').then(
+            (m) => m.MyAnnouncementViewComponent,
+          ),
+      },
+    ],
+  },
 ];

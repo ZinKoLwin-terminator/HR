@@ -313,7 +313,7 @@ class AttendanceStatTiles extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(

@@ -35,7 +35,30 @@ internal static class EvidenceUploadRateLimit
 }
 
 /// <summary>
-/// The limiter shared by the KPI evidence and grievance uploads: a fixed window of a minute per signed-in account (the account id of the
+/// The rate limit of the announcement uploads (<c>POST /api/announcements/{id}/files</c>): the same rule as the KPI evidence upload, with
+/// its own counter and setting <see cref="PermitsPerMinuteKey"/>.
+/// </summary>
+internal static class AnnouncementUploadRateLimit
+{
+    public const string Policy = "announcement-file-upload";
+
+    public const int DefaultPermitsPerMinute = 10;
+
+    public const string PermitsPerMinuteKey = "Announcement:FileUploadsPerMinute";
+
+    public const string RejectedMessage = "Too many file uploads. Wait a minute and try again.";
+
+    public static int PermitsPerMinute(IConfiguration configuration) =>
+        int.TryParse(configuration[PermitsPerMinuteKey], NumberStyles.None, CultureInfo.InvariantCulture, out var configured) && configured > 0
+            ? configured
+            : DefaultPermitsPerMinute;
+
+    public static void Add(RateLimiterOptions options, IConfiguration configuration) =>
+        PerAccountUploadLimit.Add(options, Policy, PermitsPerMinute(configuration));
+}
+
+/// <summary>
+/// The limiter shared by the KPI evidence, grievance and announcement uploads: a fixed window of a minute per signed-in account (the account id of the
 /// session; a request without one falls back to its client IP and is refused by authorization anyway), no queue. Each policy has its
 /// own counters.
 /// </summary>

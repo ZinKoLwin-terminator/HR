@@ -7,6 +7,8 @@ namespace Apex.Hrms.MobileApi;
 
 internal static class MobileApiExtensions
 {
+    private const string WebPreviewCorsPolicy = "WebPreview";
+
     public static IServiceCollection AddMobileApi(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOpenApi();
@@ -16,6 +18,12 @@ internal static class MobileApiExtensions
         services.AddExceptionHandler<MobileExceptionHandler>();
         services.AddProblemDetails();
 
+        // Used in Development only (see the pipeline): the Flutter web preview runs on an origin of its own.
+        var origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        services.AddCors(options => options.AddPolicy(
+            WebPreviewCorsPolicy,
+            policy => policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+
         services.AddMobileAuthentication(configuration);
         services.AddMobileForwardedHeaders(configuration);
         services.AddMobileHealthChecks();
@@ -24,7 +32,8 @@ internal static class MobileApiExtensions
 
     /// <summary>
     /// The request pipeline in order: forwarded headers (only when enabled), response headers, error handling (every error in
-    /// the envelope shape), transport security (outside Development), authentication (bearer token), rate limiting, authorization.
+    /// the envelope shape), transport security (outside Development) or CORS for the
+    /// web preview (in Development), authentication (bearer token), rate limiting, authorization.
     /// </summary>
     public static WebApplication UseMobileApiPipeline(this WebApplication app)
     {
@@ -42,6 +51,10 @@ internal static class MobileApiExtensions
         {
             app.UseHsts();
             app.UseHttpsRedirection();
+        }
+        else
+        {
+            app.UseCors(WebPreviewCorsPolicy);
         }
 
         app.UseAuthentication();

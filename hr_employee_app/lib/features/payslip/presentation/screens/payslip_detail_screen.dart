@@ -372,7 +372,7 @@ class _DownloadBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         border: Border(top: BorderSide(color: context.palette.border)),
       ),
       child: SafeArea(

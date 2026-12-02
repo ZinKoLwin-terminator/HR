@@ -1,9 +1,13 @@
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
 /// Reads and records attendance.
 abstract interface class AttendanceRepository {
+  /// What a punch at the caller's branch needs.
+  Future<Result<AttendanceLocationRules>> getLocationRules();
+
   /// Today's record, or a success carrying null when nothing is recorded yet.
   Future<Result<AttendanceRecord?>> getToday();
 

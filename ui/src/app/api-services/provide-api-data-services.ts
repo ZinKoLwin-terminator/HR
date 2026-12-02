@@ -15,6 +15,7 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  PunchLocationDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
@@ -58,7 +59,19 @@ import {
   GrievanceInsightDataService,
   MyGrievanceDataService,
 } from '../core/services/data/grievance-data.services';
+import {
+  FineDataService,
+  FinePolicyDataService,
+  FineTypeDataService,
+  MyFineDataService,
+} from '../core/services/data/fine-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
+import {
+  ANNOUNCEMENT_METHODS,
+  AnnouncementDataService,
+  MY_ANNOUNCEMENT_METHODS,
+  MyAnnouncementDataService,
+} from '../core/services/data/announcement-data.services';
 import {
   LeaveApplicationDataService,
   LeaveBalanceDataService,
@@ -146,6 +159,12 @@ import {
 } from './settings/settings-config-http.services';
 import { RoleHttpService, UserHttpService } from './settings/user-role-http.services';
 import { OvertimePolicyHttpService } from './payroll/overtime-policy-http.service';
+import {
+  FineHttpService,
+  FinePolicyHttpService,
+  FineTypeHttpService,
+  MyFineHttpService,
+} from './payroll/fine-http.services';
 import { PayrollRunHttpService } from './payroll/payroll-run-http.service';
 import {
   SalaryComponentHttpService,
@@ -166,6 +185,7 @@ import {
   SectionHttpService,
 } from './organization/organization-http.services';
 import { OrganizationLookupHttpService } from './organization/organization-lookup-http.service';
+import { PunchLocationHttpService } from './attendance/punch-location-http.service';
 
 export interface ApiDataOptions {
   /** Master switch. When false nothing is registered and the mocks stay in charge. */
@@ -280,6 +300,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentHttpService),
     bind(OvertimeDataService, OvertimeHttpService),
     bind(AttendanceOverviewDataService, AttendanceOverviewHttpService),
+    bind(PunchLocationDataService, PunchLocationHttpService),
     bind(WorkScheduleDataService, WorkScheduleHttpService),
     // Recruitment: job openings (status commands), candidates, applications (stage command), interviews (outcome and cancel commands).
     bind(JobOpeningDataService, JobOpeningHttpService),
@@ -306,6 +327,30 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(SalaryAssignmentDataService, SalaryAssignmentHttpService),
     bind(OvertimePolicyDataService, OvertimePolicyHttpService),
     bind(PayrollRunDataService, PayrollRunHttpService),
+    bind(FineTypeDataService, FineTypeHttpService),
+    bind(FinePolicyDataService, FinePolicyHttpService),
+    bind(FineDataService, FineHttpService),
+    bind(MyFineDataService, MyFineHttpService),
+    {
+      provide: AnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-http.services').then(
+            (m) => m.AnnouncementHttpService,
+          ),
+        ANNOUNCEMENT_METHODS,
+      ),
+    },
+    {
+      provide: MyAnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-http.services').then(
+            (m) => m.MyAnnouncementHttpService,
+          ),
+        MY_ANNOUNCEMENT_METHODS,
+      ),
+    },
     bind(PayslipDataService, PayslipHttpService),
     // Employee self-service: the caller's own released payslips.
     bind(MyPayslipDataService, MyPayslipHttpService),

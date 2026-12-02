@@ -74,7 +74,7 @@ class DashboardBento extends StatelessWidget {
                     // Opaque: a translucent wash goes grey over the page.
                     surface: Color.alphaBlend(
                       AppColors.summitTeal.withValues(alpha: 0.10),
-                      AppColors.surface,
+                      context.palette.surface,
                     ),
                     headline: 'Payslips',
                     caption: 'View & download',
@@ -108,7 +108,7 @@ class _LeaveLeftCard extends StatelessWidget {
     final AppPalette palette = context.palette;
 
     return _CardSurface(
-      color: AppColors.surface,
+      color: context.palette.surface,
       onTap: onTap,
       semanticsLabel:
           '${DayCountFormatter.format(totalRemainingDays)} of leave left',
@@ -156,10 +156,7 @@ class _LeaveLeftCard extends StatelessWidget {
           const Spacer(),
           Gap.md,
           if (balances.isEmpty)
-            Text(
-              'No leave types set up yet.',
-              style: textStyles.bodySmall,
-            )
+            Text('No leave types set up yet.', style: textStyles.bodySmall)
           else
             for (int i = 0; i < balances.length; i++) ...<Widget>[
               _BalanceBar(balance: balances[i]),
@@ -274,7 +271,7 @@ class _TintTile extends StatelessWidget {
             height: 32,
             width: 32,
             decoration: BoxDecoration(
-              color: AppColors.surface.withValues(alpha: 0.75),
+              color: context.palette.surface.withValues(alpha: 0.75),
               borderRadius: BorderRadius.circular(AppRadius.sm + 2),
             ),
             child: Icon(icon, size: AppSizes.iconSm + 2, color: tint),

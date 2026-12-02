@@ -26,6 +26,7 @@ import { downloadDashboardReport } from './dashboard-report';
 import { attentionItems, holidaysOn } from './dashboard-utils';
 import { ActivityFeedCardComponent } from './widgets/activity-feed-card.component';
 import { AttendanceCardComponent } from './widgets/attendance-card.component';
+import { AnnouncementsCardComponent } from './widgets/announcements-card.component';
 import { AttentionCardComponent } from './widgets/attention-card.component';
 import { DepartmentChartComponent } from './widgets/department-chart.component';
 import { HeadcountGrowthChartComponent } from './widgets/headcount-growth-chart.component';
@@ -50,6 +51,7 @@ import { UpcomingEventsCardComponent } from './widgets/upcoming-events-card.comp
     MatProgressBarModule,
     EmptyStateComponent,
     ActivityFeedCardComponent,
+    AnnouncementsCardComponent,
     AttendanceCardComponent,
     AttentionCardComponent,
     DepartmentChartComponent,

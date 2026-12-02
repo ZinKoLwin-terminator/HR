@@ -194,6 +194,16 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ခွင့်ပြုပြီးနေ့တွင် မရ၊ Check-in နှစ်ကြိမ်မရ၊ Check-out ရန် Check-in လို။ စနေ/တနင်္ဂနွေ/အားလပ်ရက် Punch သည် မှတ်ချက်နှင့် Present ဖြစ်သည်။',
     ),
   ],
+  '/attendance/punch-locations': [
+    b(
+      'The location check of each punch at branches whose location check is Monitor or Enforce. HR staff only; rows are removed after 90 days by default.',
+      'Location check ကို Monitor သို့ Enforce ထားသော Branch များ၏ Punch တစ်ခုစီ တည်နေရာစစ်ဆေးချက်။ HR သာကြည့်နိုင်ပြီး ၉၀ ရက်ကျော်လျှင် ဖျက်သည်။',
+    ),
+    b(
+      'Enforce refuses a check-in outside the radius, with a simulated or imprecise position, or from the web. A check-out is never refused.',
+      'Enforce သည် Radius အပြင်၊ Fake GPS၊ မတိကျသောတည်နေရာ သို့ Web မှ Check-in ကို ပယ်သည်။ Check-out ကို မပယ်ပါ။',
+    ),
+  ],
   '/attendance/records': [
     b(
       'Daily records with check-in/out, worked time, late and early minutes and status (Present, Late, Half Day, Absent, On Leave).',
@@ -711,6 +721,32 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Payslip သည် Snapshot — နောက်ပိုင်း လစာ Setup ပြောင်းလည်း မပြောင်းပါ။',
     ),
   ],
+  '/announcements': [
+    b(
+      'Only a draft can be changed or deleted. Publish now, or schedule it: it goes out at that time and everybody it is for gets a notification.',
+      'Draft ကိုသာ ပြင်/ဖျက်နိုင်သည်။ ယခု Publish လုပ် သို့ အချိန်သတ်မှတ်ပါ — ထိုအချိန်တွင် သက်ဆိုင်သူအားလုံး Notification ရသည်။',
+    ),
+    b(
+      'Who it is for is worked out when people read it: someone who moves into the department later sees it too. Withdraw hides it from everybody.',
+      'ဖတ်ချိန်တွင် သက်ဆိုင်သူကို တွက်သည် — နောက်မှ Department ထဲရောက်လာသူလည်း မြင်ရသည်။ Withdraw လုပ်လျှင် မည်သူမျှ မမြင်တော့ပါ။',
+    ),
+  ],
+  '/my/announcements': [
+    b(
+      'The announcements for you: for everybody, your company, branch, department, or you. Opening one counts as read.',
+      'သင့်အတွက် ကြေညာချက်များ — အားလုံး၊ သင့် Company၊ Branch၊ Department သို့ သင့်ကိုယ်တိုင်။ ဖွင့်ကြည့်လျှင် ဖတ်ပြီးဟု မှတ်သည်။',
+    ),
+  ],
+  '/my/fines': [
+    b(
+      'Only your own fines, read only: date, type, why, amount, state and what payroll deducted. Rejected fines are not listed.',
+      'မိမိ၏ Fine များသာ (ကြည့်ရန်သာ) — ရက်စွဲ၊ အမျိုးအစား၊ အကြောင်းရင်း၊ ပမာဏ၊ အခြေအနေနှင့် နုတ်ပြီးငွေ။ Rejected ကို မပြပါ။',
+    ),
+    b(
+      'What a payroll period takes appears once the period is approved. If a late day is wrong, ask for an attendance adjustment.',
+      'Payroll period က နုတ်သည်ကို Approved ဖြစ်မှ ပြသည်။ Late ရက် မှားနေလျှင် Attendance adjustment တောင်းပါ။',
+    ),
+  ],
   '/my/payslips': [
     b(
       'Your own payslips, newest period first (12 per page). Only periods that are approved or paid appear; nothing from a draft or pending period.',
@@ -819,6 +855,40 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'Saved in memory; other screens do not read these values yet.',
       'Memory ထဲတွင်သာသိမ်းသည် — အခြားစာမျက်နှာများက ဤတန်ဖိုးများကို မဖတ်သေးပါ။',
+    ),
+  ],
+  '/fines/types': [
+    b(
+      'The attendance type is built in; add others (for example Uniform). Code and name appear on the payslip.',
+      'Attendance type သည် ပါပြီးသား၊ အခြားအမျိုးအစား (ဥပမာ Uniform) ထည့်နိုင်သည်။ Code နှင့် အမည်သည် Payslip တွင် ပေါ်သည်။',
+    ),
+    b(
+      'Without an approval number and date a type is never deducted. Above the monthly limit, the rest is dropped or carried over, by type.',
+      'ခွင့်ပြုချက်နံပါတ်နှင့် ရက်စွဲမရှိလျှင် မနုတ်ပါ။ တစ်လအများဆုံးကျော်သောအပိုင်းကို အမျိုးအစားအလိုက် ဖြတ်ချ သို့ နောက်လသယ်သည်။',
+    ),
+  ],
+  '/fines/attendance-policy': [
+    b(
+      'Off makes no fines, Preview only shows them, On makes pending fines. A company can have its own rule.',
+      'Off ဆိုလျှင် မထုတ်၊ Preview ဆိုလျှင် ပြရုံသာ၊ On ဆိုလျှင် Pending fine ထုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
+    ),
+    b(
+      'The monthly limit (at most 50% of basic) counts for fines of every type together. All deductions together never pass 50% of gross because of fines.',
+      'တစ်လအများဆုံး (Basic ၏ 50% အထိ) သည် Fine အားလုံးပေါင်းအတွက်ဖြစ်သည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်ပါ။',
+    ),
+  ],
+  '/fines/staff': [
+    b(
+      'Generate attendance fines for a month (shown first, saved when confirmed). Running it again updates pending fines and never doubles them.',
+      'လတစ်လအတွက် Attendance fine ထုတ်သည် (အရင်ပြ၊ အတည်ပြုမှ သိမ်း)။ ထပ်ထုတ်လျှင် Pending ကို update လုပ်ပြီး မပွားပါ။',
+    ),
+    b(
+      'Approve one, the selected ones or all pending. Not fined: approved leave, days off, days approved as Present. Nobody decides their own fines.',
+      'တစ်ခုချင်း၊ ရွေးထားသည်များ သို့ Pending အားလုံးကို Approve လုပ်နိုင်သည်။ ခွင့်ရက်၊ နားရက်၊ Present ဟုခွင့်ပြုပြီးရက် မပါ။ ကိုယ့် Fine ကို ကိုယ်တိုင် မဆုံးဖြတ်နိုင်ပါ။',
+    ),
+    b(
+      'A fine in a payroll period cannot be waived: return the period to draft first.',
+      'Payroll period ထဲရောက်ပြီး Fine ကို Waive မရပါ၊ Period ကို Draft ပြန်ချပါ။',
     ),
   ],
   '/settings/users': [

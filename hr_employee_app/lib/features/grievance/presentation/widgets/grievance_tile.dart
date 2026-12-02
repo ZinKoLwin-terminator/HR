@@ -46,7 +46,7 @@ class GrievanceTile extends StatelessWidget {
               ],
             ),
             child: Material(
-              color: AppColors.surface,
+              color: context.palette.surface,
               borderRadius: radius,
               clipBehavior: Clip.antiAlias,
               child: InkWell(

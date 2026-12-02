@@ -1,11 +1,16 @@
 import 'package:hr_employee_app/core/network/api_client.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/features/attendance/data/models/attendance_location_rules_model.dart';
 import 'package:hr_employee_app/features/attendance/data/models/attendance_models.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
 /// Reads and records attendance over HTTP.
 abstract interface class AttendanceRemoteDataSource {
+  /// What a punch at the caller's branch needs.
+  Future<AttendanceLocationRules> getLocationRules();
+
   Future<AttendanceRecordModel?> getToday();
 
   Future<AttendanceRecordModel> checkIn(AttendancePunchRequestModel request);
@@ -31,6 +36,15 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   const AttendanceRemoteDataSourceImpl(this._client);
 
   final ApiClient _client;
+
+  @override
+  Future<AttendanceLocationRules> getLocationRules() {
+    return _client.get<AttendanceLocationRules>(
+      ApiEndpoints.attendanceLocationPolicy,
+      decode: (Object? data) =>
+          AttendanceLocationRulesModel.fromJson(Decode.object(data)),
+    );
+  }
 
   @override
   Future<AttendanceRecordModel?> getToday() {

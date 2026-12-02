@@ -7,7 +7,7 @@ namespace Apex.Hrms.IntegrationTests.Support;
 /// tagged employees, like the other rows. A payroll run has no code: the tests create theirs in the reserved test year
 /// <see cref="PayrollTestYear"/>, long before any real period, and that year is what the cleanup and the leftover check look for.
 /// The pay triggers lock an approved run, its payslips, lines and warnings, and make a paid run final, so a test that approved or paid
-/// a run could never be cleaned up through the API. When such a run exists, the cleanup disables the five pay triggers for the time
+/// a run could never be cleaned up through the API. When such a run exists, the cleanup disables the pay triggers for the time
 /// of its own tagged deletes (in this throwaway test database only, and always enabling them again, even when a delete fails).
 /// </summary>
 internal static partial class TestRows
@@ -22,6 +22,7 @@ internal static partial class TestRows
         "pay.TR_Payslip_PaidRunIsFinal ON pay.Payslip",
         "pay.TR_PayslipLine_PaidRunIsFinal ON pay.PayslipLine",
         "pay.TR_PayrollRunWarning_PaidRunIsFinal ON pay.PayrollRunWarning",
+        "pay.TR_FineCharge_PaidRunIsFinal ON pay.FineCharge",
     ];
 
     private const string TaggedRuns =
@@ -57,6 +58,7 @@ internal static partial class TestRows
             }
 
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayslipOvertime WHERE {TaggedPayslipOvertime}");
+            await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.FineCharge WHERE PayslipId IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayslipLine WHERE PayslipId IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.Payslip WHERE Id IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayrollRunWarning WHERE PayrollRunId IN ({TaggedRuns})");
@@ -70,6 +72,9 @@ internal static partial class TestRows
             }
         }
 
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.Fine WHERE EmployeeId IN ({TaggedEmployees})");
+        await ExecuteAsync(connection, pattern, "DELETE FROM pay.FineType WHERE Code LIKE @pattern");
+        await ExecuteAsync(connection, pattern, "DELETE FROM pay.FinePolicy WHERE CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)");
         await ExecuteAsync(
             connection,
             pattern,

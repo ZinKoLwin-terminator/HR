@@ -189,8 +189,8 @@ describe('navigation entries', () => {
     expect(labels(['employees:View', 'employees:ViewBlacklist'])).toContain('Do-not-rehire list');
   });
 
-  it('shows My Payslips to every signed-in user, even with no permissions', () => {
-    expect(labels([])).toEqual(['My Payslips']);
+  it('shows My Payslips and My Fines to every signed-in user, even with no permissions', () => {
+    expect(labels([])).toEqual(['My Payslips', 'My Fines', 'My Announcements']);
     expect(labels(['employees:View'])).toContain('My Payslips');
   });
 });

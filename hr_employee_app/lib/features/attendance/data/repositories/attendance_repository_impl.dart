@@ -3,6 +3,7 @@ import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
 import 'package:hr_employee_app/features/attendance/data/datasources/attendance_remote_datasource.dart';
 import 'package:hr_employee_app/features/attendance/data/models/attendance_models.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/repositories/attendance_repository.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
@@ -24,6 +25,11 @@ class AttendanceRepositoryImpl
 
   @override
   final AppLogger logger;
+
+  @override
+  Future<Result<AttendanceLocationRules>> getLocationRules() {
+    return guard(operation: 'getLocationRules', _remote.getLocationRules);
+  }
 
   @override
   Future<Result<AttendanceRecord?>> getToday() {

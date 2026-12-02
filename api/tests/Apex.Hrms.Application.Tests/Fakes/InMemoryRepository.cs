@@ -70,6 +70,15 @@ internal sealed class InMemoryRepository<TEntity> : IRepository<TEntity>, IRecor
     public void Add(TEntity entity)
     {
         IdProperty.SetValue(entity, ++lastId);
+        if (entity is Apex.Hrms.Domain.Payroll.Payslip payslip)
+        {
+            // Like the database: the charges made with the payslip point at it.
+            foreach (var charge in payslip.FineCharges)
+            {
+                typeof(Apex.Hrms.Domain.Payroll.FineCharge).GetProperty("PayslipId")!.SetValue(charge, payslip.Id);
+            }
+        }
+
         if (entity is AuditedEntity)
         {
             RowVersionProperty.SetValue(entity, database.NextRowVersion());

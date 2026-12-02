@@ -24,6 +24,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[kpi] TO [hrms_api];
 GO
 GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[grv] TO [hrms_api];
 GO
+GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[ann] TO [hrms_api];
+GO
 -- ASP.NET Core Identity store (credentials). Only the API reads or writes it.
 GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[auth] TO [hrms_api];
 GO
@@ -100,6 +102,8 @@ GO
 DENY ALTER ON SCHEMA::[kpi] TO [hrms_api];
 GO
 DENY ALTER ON SCHEMA::[grv] TO [hrms_api];
+GO
+DENY ALTER ON SCHEMA::[ann] TO [hrms_api];
 GO
 DENY ALTER ON SCHEMA::[app] TO [hrms_api];
 GO

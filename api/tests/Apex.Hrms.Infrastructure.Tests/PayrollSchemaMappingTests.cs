@@ -36,6 +36,11 @@ public sealed class PayrollSchemaMappingTests : IDisposable
     [InlineData(typeof(PayrollRunWarning), "PayrollRunWarning")]
     [InlineData(typeof(Payslip), "Payslip")]
     [InlineData(typeof(PayslipLine), "PayslipLine")]
+    [InlineData(typeof(FinePolicy), "FinePolicy")]
+    [InlineData(typeof(FinePolicyTier), "FinePolicyTier")]
+    [InlineData(typeof(FineType), "FineType")]
+    [InlineData(typeof(Fine), "Fine")]
+    [InlineData(typeof(FineCharge), "FineCharge")]
     public void Tables_map_to_the_pay_schema(Type entity, string table)
     {
         var type = context.Model.FindEntityType(entity)!;
@@ -75,6 +80,10 @@ public sealed class PayrollSchemaMappingTests : IDisposable
             (Entity<PayrollRun>(), ["TotalBasic", "TotalAllowances", "TotalGross", "TotalDeductions", "TotalNet"]),
             (Entity<Payslip>(), ["BasicSalary", "GrossSalary", "TotalDeductions", "NetSalary"]),
             (Entity<PayslipLine>(), ["Amount"]),
+            (Entity<FinePolicyTier>(), ["Value"]),
+            (Entity<FineType>(), ["DefaultAmount"]),
+            (Entity<Fine>(), ["Amount"]),
+            (Entity<FineCharge>(), ["Amount", "DroppedAmount"]),
         })
         {
             foreach (var property in properties)

@@ -4,6 +4,9 @@ import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
+import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
@@ -12,10 +15,13 @@ import 'package:hr_employee_app/core/widgets/confirm_dialog.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance_status.dart';
 import 'package:hr_employee_app/features/grievance/presentation/providers/grievance_controllers.dart';
+import 'package:hr_employee_app/features/grievance/presentation/providers/grievance_providers.dart';
 import 'package:hr_employee_app/features/grievance/presentation/widgets/grievance_header.dart';
 import 'package:hr_employee_app/features/grievance/presentation/widgets/grievance_message_thread.dart';
 import 'package:hr_employee_app/features/grievance/presentation/widgets/grievance_status_chip.dart';
 import 'package:hr_employee_app/features/grievance/presentation/widgets/grievance_timeline.dart';
+import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
+import 'package:hr_employee_app/features/performance/domain/scorecard_rules.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -98,6 +104,46 @@ class _GrievanceDetailScreenState extends ConsumerState<GrievanceDetailScreen> {
     }
     _showFailure();
     return false;
+  }
+
+  Future<void> _addFile(GrievanceDetail grievance) async {
+    final Result<List<PickedFile>> picked = await ref
+        .read(filePickerServiceProvider)
+        .pickFiles(
+          allowedExtensions: ScorecardRules.fileExtensions,
+          maxSizeBytes: ScorecardRules.maxFileBytes,
+        );
+    if (!mounted) {
+      return;
+    }
+    if (picked.failureOrNull case final Failure refused) {
+      AppSnackBar.failure(context, refused);
+      return;
+    }
+    final PickedFile? file = picked.valueOrNull?.firstOrNull;
+    if (file == null) {
+      return;
+    }
+    final bool added = await ref
+        .read(grievanceActionsControllerProvider.notifier)
+        .addFile(grievance, file);
+    if (!mounted) {
+      return;
+    }
+    if (added) {
+      AppSnackBar.success(context, context.tr('Your file was added.'));
+    } else {
+      _showFailure();
+    }
+  }
+
+  Future<void> _openFile(GrievanceAttachment file) async {
+    final Result<void> result = await ref
+        .read(grievanceRepositoryProvider)
+        .openFile(file);
+    if (result.failureOrNull case final Failure failure when mounted) {
+      AppSnackBar.failure(context, failure);
+    }
   }
 
   void _showFailure() {
@@ -246,14 +292,24 @@ class _GrievanceDetailScreenState extends ConsumerState<GrievanceDetailScreen> {
                         title: 'What you reported',
                         child: _Facts(grievance: g),
                       ),
-                      if (g.attachments.isNotEmpty) ...<Widget>[
+                      if (g.attachments.isNotEmpty ||
+                          g.isDraft ||
+                          g.canMessage) ...<Widget>[
                         Gap.md,
                         _Section(
                           title: 'Files',
                           trailing: g.attachments.length == 1
                               ? '1 file'
                               : '${g.attachments.length} files',
-                          child: _Attachments(files: g.attachments),
+                          child: _Attachments(
+                            files: g.attachments,
+                            onOpen: _openFile,
+                            onAdd:
+                                (g.isDraft || g.canMessage) &&
+                                    !actions.isSubmitting
+                                ? () => _addFile(g)
+                                : null,
+                          ),
                         ),
                       ],
                       Gap.md,
@@ -353,7 +409,7 @@ class _SummaryCard extends StatelessWidget {
           else
             _Stepper(status: g.status),
           Gap.md,
-          const Divider(height: 1, color: AppColors.divider),
+          Divider(height: 1, color: context.palette.divider),
           Gap.md,
           LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
@@ -436,7 +492,7 @@ class _Stepper extends StatelessWidget {
         }
         return isDone ? palette.success : AppColors.summitTeal;
       }
-      return AppColors.apexNavy;
+      return context.palette.brandInk;
     }
 
     return Row(
@@ -496,7 +552,7 @@ class _Callout extends StatelessWidget {
       decoration: BoxDecoration(
         color: Color.alphaBlend(
           tone.withValues(alpha: 0.10),
-          AppColors.surface,
+          context.palette.surface,
         ),
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: tone.withValues(alpha: 0.30)),
@@ -593,7 +649,7 @@ class _Facts extends StatelessWidget {
                   ),
                 ),
                 if (i < rows.length - 1)
-                  const Divider(height: 1, color: AppColors.divider),
+                  Divider(height: 1, color: context.palette.divider),
               ],
             ],
           ),
@@ -625,7 +681,7 @@ class _Card extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: <BoxShadow>[
           BoxShadow(color: shadow, blurRadius: 16, offset: const Offset(0, 4)),
@@ -678,12 +734,16 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// The files shared on the case. Listed only: adding and downloading files
-/// is done on the web app for now.
+/// The files of the case: tap one to open it, and add one while the case
+/// takes files. The server has the last word on what it accepts.
 class _Attachments extends StatelessWidget {
-  const _Attachments({required this.files});
+  const _Attachments({required this.files, required this.onOpen, this.onAdd});
 
   final List<GrievanceAttachment> files;
+  final ValueChanged<GrievanceAttachment> onOpen;
+
+  /// Null when nothing can be added.
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -694,37 +754,42 @@ class _Attachments extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (final GrievanceAttachment file in files)
-          Padding(
-            padding: EdgeInsets.only(bottom: AppSpacing.xs),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  Icons.insert_drive_file_outlined,
-                  size: AppSizes.iconMd,
-                  color: palette.textTertiary,
-                ),
-                Gap.wSm,
-                Expanded(
-                  child: Text(
-                    file.fileName,
-                    style: textStyles.bodyMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Text(
-                  file.uploadedBy,
-                  style: textStyles.bodySmall?.copyWith(
+          InkWell(
+            onTap: () => onOpen(file),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.insert_drive_file_outlined,
+                    size: AppSizes.iconMd,
                     color: palette.textTertiary,
                   ),
-                ),
-              ],
+                  Gap.wSm,
+                  Expanded(
+                    child: Text(
+                      file.fileName,
+                      style: textStyles.bodyMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    file.uploadedBy,
+                    style: textStyles.bodySmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        Text(
-          'Open the grievance on the web app to add or download files.',
-          style: textStyles.bodySmall?.copyWith(color: palette.textSecondary),
-        ),
+        if (onAdd != null)
+          AppButton.secondary(
+            label: context.tr('Add a file'),
+            icon: Icons.attach_file_rounded,
+            onPressed: onAdd,
+          ),
       ],
     );
   }

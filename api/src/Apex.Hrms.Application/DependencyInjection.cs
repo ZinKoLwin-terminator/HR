@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
+using Apex.Hrms.Application.Announcements;
 using Apex.Hrms.Application.Attendance;
 using Apex.Hrms.Application.Employees;
 using Apex.Hrms.Application.Excel;
@@ -32,6 +33,6 @@ public static class DependencyInjection
         services.AddSecurityScoping().AddOwnRecordScopes();
         services.TryAddSingleton(provider => new RoleGrantCache(provider.GetService<TimeProvider>() ?? TimeProvider.System));
         services.TryAddSingleton<IRoleGrantInvalidator>(provider => provider.GetRequiredService<RoleGrantCache>());
-        return services.AddOrganization().AddEmployees().AddLeave().AddPerformance().AddPayroll().AddAttendance().AddRecruitment().AddGrievances().AddSettings().AddActivityAndDashboard().AddExcel();
+        return services.AddOrganization().AddEmployees().AddLeave().AddPerformance().AddPayroll().AddAttendance().AddRecruitment().AddGrievances().AddAnnouncements().AddSettings().AddActivityAndDashboard().AddExcel();
     }
 }

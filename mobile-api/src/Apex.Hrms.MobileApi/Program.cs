@@ -26,13 +26,14 @@ public sealed partial class Program
         // Clean Architecture: Mobile.Domain (session rules) <- Mobile.Application (use cases, ports; builds on the shared HRMS use
         // cases of api/src) <- Mobile.Infrastructure (EF, Identity, JWT and PDF adapters; the shared HRMS infrastructure) <- this
         // host (HTTP only). The shared file stores and grievance pseudonyms need the content root, so they are added here, with the
-        // same configuration keys as the web API (Kpi:EvidenceFolder, Grievance:FileFolder, Grievance:PseudonymKey): both hosts
+        // same configuration keys as the web API (Kpi:EvidenceFolder, Grievance:FileFolder, Announcement:FileFolder, Grievance:PseudonymKey): both hosts
         // must point at the same folders and use the same pseudonym key.
         builder.Services
             .AddMobileApplication()
             .AddMobileInfrastructure(builder.Configuration)
             .AddEvidenceStorage(builder.Configuration, builder.Environment.ContentRootPath)
             .AddGrievanceFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
+            .AddAnnouncementFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
             .AddGrievancePseudonyms(builder.Configuration)
             .AddMobileApi(builder.Configuration);
 
@@ -44,6 +45,10 @@ public sealed partial class Program
         app.MapMobileAuthEndpoints();
         app.MapMobileSelfServiceEndpoints();
         app.MapMobileGrievanceEndpoints();
+        app.MapMobileAnnouncementEndpoints();
+        app.MapMobilePerformanceEndpoints();
+        app.MapMobileRequestEndpoints();
+        app.MapMobileTeamEndpoints();
 
         await app.RunAsync();
     }

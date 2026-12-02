@@ -1,6 +1,7 @@
 using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Payroll;
@@ -99,6 +100,7 @@ internal sealed class ProcessPayrollRunHandler(
 internal sealed class ApprovePayrollRunHandler(
     EntityLoader<PayrollRun> loader,
     IReadModel read,
+    FineIssueFinder fineIssues,
     ICurrentUser user,
     IClock clock,
     IActivityRecorder activity,
@@ -131,6 +133,13 @@ internal sealed class ApprovePayrollRunHandler(
         if (await SetAUsedPolicyAsync(run.Id, actor.Value.UserId, cancellationToken))
         {
             return Result.Failure<PayrollRunDto>(AppError.Conflict(PolicyAuthorMessage));
+        }
+
+        // Nobody is charged a late fine that is being disputed, or that the attendance no longer supports.
+        var issues = await fineIssues.OfAsync(run, cancellationToken);
+        if (issues.Count > 0)
+        {
+            return Result.Failure<PayrollRunDto>(FineIssueFinder.Refusal(issues));
         }
 
         var approved = run.Approve(actor.Value, clock.Today);

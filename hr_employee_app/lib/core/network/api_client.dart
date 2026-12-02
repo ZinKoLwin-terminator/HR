@@ -116,6 +116,20 @@ class ApiClient {
     );
   }
 
+  /// For a delete that carries a body (a row version) and answers something.
+  Future<T> delete<T>(
+    String path, {
+    required T Function(Object? data) decode,
+    Object? body,
+    CancelToken? cancelToken,
+  }) {
+    return _send<T>(
+      decode: decode,
+      request: () =>
+          _dio.delete<dynamic>(path, data: body, cancelToken: cancelToken),
+    );
+  }
+
   Future<void> deleteVoid(String path, {CancelToken? cancelToken}) {
     return _sendVoid(
       request: () => _dio.delete<dynamic>(path, cancelToken: cancelToken),

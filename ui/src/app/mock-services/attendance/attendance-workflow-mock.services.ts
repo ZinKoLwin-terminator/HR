@@ -160,8 +160,19 @@ export class AttendanceAdjustmentMockService
       checkIn,
       checkOut,
       adjustment.requestedStatus,
+      this.attendance.leaveHalfOn(record.employeeId, record.date),
       (employee && this.overtimeContext.policyOn(employee, adjustment.date))?.punchThresholdMinutes,
     );
+    // Same rule as a punch: a day off worked is Present, and never late or early.
+    const dayOff =
+      record.status === 'Weekend' || record.status === 'Holiday'
+        ? record.status
+        : this.attendance.dayOffOf(record);
+    if (dayOff) {
+      derived.lateMinutes = 0;
+      derived.earlyLeaveMinutes = 0;
+      derived.status = adjustment.requestedStatus ?? (checkIn ? 'Present' : dayOff);
+    }
     this.attendance.patchRecord(record.id, {
       ...derived,
       checkIn,

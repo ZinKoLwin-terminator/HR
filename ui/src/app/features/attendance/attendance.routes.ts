@@ -38,6 +38,14 @@ export const ATTENDANCE_ROUTES: Routes = [
       ),
   },
   {
+    path: 'punch-locations',
+    title: 'Location log',
+    data: { breadcrumb: 'Location log', permission: 'employees:Edit' },
+    canActivate: [permissionGuard],
+    loadComponent: () =>
+      import('./punch-locations/punch-locations.component').then((m) => m.PunchLocationsComponent),
+  },
+  {
     path: 'shifts',
     title: 'Shift Management',
     data: { breadcrumb: 'Shift Management' },

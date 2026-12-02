@@ -137,7 +137,7 @@ class _Body extends StatelessWidget {
         Container(
           padding: EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.palette.surface,
             borderRadius: BorderRadius.circular(AppRadius.xl),
             boxShadow: const <BoxShadow>[
               BoxShadow(
@@ -186,7 +186,7 @@ class _Body extends StatelessWidget {
                 ],
               ),
               Gap.md,
-              const Divider(height: 1, color: AppColors.divider),
+              Divider(height: 1, color: context.palette.divider),
               Gap.md,
               Text(
                 notification.body,
@@ -203,7 +203,7 @@ class _Body extends StatelessWidget {
           Container(
             padding: EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: AppColors.primarySurface,
+              color: context.palette.primarySurface,
               borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             child: Row(
@@ -212,7 +212,7 @@ class _Body extends StatelessWidget {
                 Icon(
                   Icons.info_outline_rounded,
                   size: AppSizes.iconMd,
-                  color: AppColors.apexNavy,
+                  color: context.palette.brandInk,
                 ),
                 Gap.wSm,
                 Expanded(
@@ -314,7 +314,7 @@ class _ActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         border: Border(top: BorderSide(color: context.palette.border)),
       ),
       child: SafeArea(

@@ -1,4 +1,5 @@
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance_status.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
@@ -47,6 +48,12 @@ abstract interface class GrievanceRepository {
     required String body,
     int? inReplyToId,
   });
+
+  /// Adds a file to a draft or an open case.
+  Future<Result<void>> addFile(int id, String rowVersion, PickedFile file);
+
+  /// Downloads a file of the case and opens it in a viewer.
+  Future<Result<void>> openFile(GrievanceAttachment file);
 
   /// Clears the unread badge. Idempotent.
   Future<Result<void>> markSeen(int id);

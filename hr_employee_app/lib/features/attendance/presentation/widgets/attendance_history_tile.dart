@@ -45,7 +45,7 @@ class AttendanceHistoryTile extends StatelessWidget {
               ],
       ),
       child: Material(
-        color: isQuiet ? palette.surfaceMuted : AppColors.surface,
+        color: isQuiet ? palette.surfaceMuted : context.palette.surface,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: isToday
@@ -172,7 +172,7 @@ class _DateBlock extends StatelessWidget {
       AttendanceStatus.halfDay => (palette.successSurface, palette.textPrimary),
       AttendanceStatus.absent => (palette.dangerSurface, palette.danger),
       AttendanceStatus.onLeave => (palette.infoSurface, palette.info),
-      _ => (AppColors.surface, palette.textSecondary),
+      _ => (context.palette.surface, palette.textSecondary),
     };
 
     return Container(

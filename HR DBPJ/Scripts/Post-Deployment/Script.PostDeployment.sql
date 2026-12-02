@@ -37,7 +37,11 @@ USING (VALUES
     ('grievance',               N'Grievances',              13),
     ('grievance-investigation', N'Grievance Investigation', 14),
     ('grievance-management',    N'Grievance Management',    15),
-    ('grievance-review',        N'Grievance Review',        16)
+    ('grievance-review',        N'Grievance Review',        16),
+    -- Fines: types, attendance rules and the fines of every employee. Approve decides and waives them (never one's own).
+    ('fines',                   N'Fines',                   17),
+    -- Announcements: writing and managing them. Approve publishes, schedules, pins and withdraws. Reading one's own needs no grant.
+    ('announcements',           N'Announcements',           18)
 ) AS s ([ModuleKey], [Label], [SortOrder])
     ON t.[ModuleKey] = s.[ModuleKey]
 WHEN MATCHED AND (t.[Label] <> s.[Label] OR t.[SortOrder] <> s.[SortOrder]) THEN
@@ -68,7 +72,9 @@ USING (VALUES
     ('grievance',               'View', 1), ('grievance',               'Create', 2),
     ('grievance-investigation', 'View', 1), ('grievance-investigation', 'Edit',   3),
     ('grievance-management',    'View', 1), ('grievance-management',    'Create', 2), ('grievance-management', 'Edit', 3), ('grievance-management', 'Delete', 4),
-    ('grievance-review',        'View', 1), ('grievance-review',        'Approve', 5)
+    ('grievance-review',        'View', 1), ('grievance-review',        'Approve', 5),
+    ('fines',        'View',    1), ('fines',        'Create', 2), ('fines',        'Edit', 3), ('fines',        'Approve', 5),
+    ('announcements', 'View',   1), ('announcements', 'Create', 2), ('announcements', 'Edit', 3), ('announcements', 'Delete', 4), ('announcements', 'Approve', 5)
 ) AS s ([ModuleKey], [Action], [SortOrder])
     ON t.[ModuleKey] = s.[ModuleKey] AND t.[Action] = s.[Action]
 WHEN MATCHED AND t.[SortOrder] <> s.[SortOrder] THEN
@@ -118,6 +124,9 @@ FROM (VALUES
         -- Approve lets HR Officer see every payslip and salary (the API shows others only their own);
         -- it also approves runs, never one the same person processed.
         (N'HR Officer',         'payroll',      'View,Approve'),
+        (N'HR Officer',         'fines',        'View,Create,Edit,Approve'),
+        (N'Payroll Officer',    'fines',        'View'),
+        (N'HR Officer',         'announcements', 'View,Create,Edit,Delete,Approve'),
         (N'HR Officer',         'recruitment',  'View,Create,Edit'),
         -- The API scopes a manager to their own record and direct reports (hr.Employee.ManagerEmployeeId).
         (N'Department Manager', 'dashboard',    'View'),
@@ -304,6 +313,27 @@ FROM [ShiftStart] AS s
 -- UPDLOCK, HOLDLOCK: a running API cannot add a first row for the same employee in between.
 WHERE NOT EXISTS (SELECT 1 FROM [att].[EmployeeShiftAssignment] AS a WITH (UPDLOCK, HOLDLOCK)
                   WHERE a.[EmployeeId] = s.[EmployeeId]);
+
+-- ---- Fines (MOCK_FINE_TYPES) ------------------------------------------------------------------------
+-- The attendance type, not deducted until somebody enters its approval. Only when it does not exist.
+IF NOT EXISTS (SELECT 1 FROM [pay].[FineType] WITH (UPDLOCK, HOLDLOCK) WHERE [Kind] = 'Attendance')
+    INSERT INTO [pay].[FineType] ([Code], [Name], [Kind], [Description])
+    VALUES (N'LATE', N'Late fine', 'Attendance', N'Late arrivals, by the attendance rules.');
+
+-- ---- Attendance fine rule (MOCK_LATE_FINE_POLICIES) ---------------------------------------------------------
+-- The rule for every company, Off, with sample tiers. Only when it does not exist: what an administrator saved is kept.
+IF NOT EXISTS (SELECT 1 FROM [pay].[FinePolicy] WITH (UPDLOCK, HOLDLOCK) WHERE [CompanyId] IS NULL)
+BEGIN
+    INSERT INTO [pay].[FinePolicy] ([CompanyId], [Mode], [EffectiveFrom])
+    VALUES (NULL, 'Off', DATEADD(DAY, 1, EOMONTH(@BusinessToday)));
+
+    INSERT INTO [pay].[FinePolicyTier] ([FinePolicyId], [FromMinutes], [Method], [Value])
+    SELECT p.[Id], t.[FromMinutes], t.[Method], t.[Value]
+    FROM [pay].[FinePolicy] AS p
+    CROSS JOIN (VALUES (1, 'Fixed', 1000), (16, 'Fixed', 2000), (31, 'Fixed', 5000), (61, 'PercentOfDailyRate', 50))
+        AS t ([FromMinutes], [Method], [Value])
+    WHERE p.[CompanyId] IS NULL;
+END;
 
 COMMIT TRANSACTION;
 

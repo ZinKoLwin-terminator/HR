@@ -17,7 +17,8 @@ public sealed record ShiftDto(
     bool IsNightShift,
     string Color,
     string Status,
-    byte[] RowVersion) : IIdentified;
+    byte[] RowVersion,
+    TimeOnly? SecondHalfStart = null) : IIdentified;
 
 internal interface IShiftFields
 {
@@ -38,6 +39,8 @@ internal interface IShiftFields
     bool IsNightShift { get; }
 
     string Color { get; }
+
+    TimeOnly? SecondHalfStart { get; }
 }
 
 /// <summary>POST body. Status is the status the new shift starts with.</summary>
@@ -51,7 +54,8 @@ public sealed record ShiftCreateRequest(
     IReadOnlyList<int>? WorkDays,
     bool IsNightShift,
     string Color,
-    string Status) : IShiftFields, ICreateRequest<ShiftDetails>
+    string Status,
+    TimeOnly? SecondHalfStart = null) : IShiftFields, ICreateRequest<ShiftDetails>
 {
     public ShiftDetails ToDetails() => ShiftDetailsFactory.From(this);
 
@@ -69,7 +73,8 @@ public sealed record ShiftUpdateRequest(
     IReadOnlyList<int>? WorkDays,
     bool IsNightShift,
     string Color,
-    string? RowVersion) : IShiftFields, IDetailsRequest<ShiftDetails>, IVersionedRequest
+    string? RowVersion,
+    TimeOnly? SecondHalfStart = null) : IShiftFields, IDetailsRequest<ShiftDetails>, IVersionedRequest
 {
     public ShiftDetails ToDetails() => ShiftDetailsFactory.From(this);
 }
@@ -85,7 +90,8 @@ internal static class ShiftDetailsFactory
         fields.GraceMinutes,
         fields.WorkDays ?? [],
         fields.IsNightShift,
-        fields.Color).Normalized();
+        fields.Color,
+        fields.SecondHalfStart).Normalized();
 }
 
 public sealed record ShiftFilter(string? Status = null);
