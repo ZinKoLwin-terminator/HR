@@ -62,6 +62,7 @@ internal sealed class EmployeeMapping :
         entity.BranchId,
         entity.DepartmentId,
         entity.PositionId,
+        entity.ManagerEmployeeId,
         EmploymentTypeText.ToText(entity.EmploymentType),
         EmploymentStatusText.ToText(entity.Status),
         entity.JoiningDate,

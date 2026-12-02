@@ -212,7 +212,7 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 
 | Route | Policy | Body | Returns |
 | --- | --- | --- | --- |
-| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId` (see "Shift assignments (effective-dated)") |
+| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200, scoped like `GET /{id}`. Each item has `managerId` (the reporting line, as in `EmployeeDto`; the reporting structure is drawn from it) and `exitDate`. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId` (see "Shift assignments (effective-dated)") |
 | `GET /api/employees/{id}` | `employees:View` | none | `EmployeeDto` |
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
@@ -236,7 +236,9 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 * **Bank account:** a separate row (`hr.EmployeeBankAccount`, one per employee). `EmployeeDto.bankAccountMasked` shows
   only the last four digits (`******7890`); the full number is only in `BankAccountDto`. `rowVersion` of the PUT is the
   one of the account row and is required to change an existing account (`400` when missing, `409` when stale); the first
-  account of an employee needs none. The number is 8 to 20 digits.
+  account of an employee needs none. The number is 8 to 20 digits, so a masked value sent back is refused (`400` on
+  `accountNumber`) and never stored. The UI's edit form accepts the masked value unchanged: it then sends no bank PUT, or
+  (when another bank field changed) reads the full number with `employees:ViewBank` and sends that.
 * **Employee code:** optional on create. Without one the server takes the next number of `hr.EmployeeCodeSeq`, formats it
   `EMP` + at least 3 digits and skips codes already in use. An explicit code is trimmed and stored upper case; at most 12
   characters of `A-Z`, `0-9` and `-`. The work email is trimmed and stored lower case. Both are unique (`400` on

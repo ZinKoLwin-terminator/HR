@@ -27,6 +27,8 @@ export interface EmployeeListItemApi {
   branchId: number;
   departmentId: number;
   positionId: number;
+  /** The reporting line, so the reporting structure can be drawn from the list. */
+  managerId?: number | null;
   employmentType: EmploymentType;
   employmentStatus: EmploymentStatus;
   joiningDate: string;
@@ -44,7 +46,6 @@ export interface EmployeeListItemApi {
 export interface EmployeeApi extends EmployeeListItemApi {
   sectionId?: number | null;
   jobGradeId: number;
-  managerId?: number | null;
   probationEndDate?: string | null;
   bankAccountMasked?: string | null;
 }

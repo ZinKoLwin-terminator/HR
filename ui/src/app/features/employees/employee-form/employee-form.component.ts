@@ -38,6 +38,7 @@ import {
   FieldFormGroup,
   buildFormGroup,
   normalizeValues,
+  validatorsFor,
   wireDependentFields,
 } from '../../../shared/forms/form-builder';
 import { todayIso } from '../../../shared/utilities/date.util';
@@ -293,6 +294,9 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       initialValue: null,
     });
     wireDependentFields(this.allFields, this.form, (field) => this.optionsFor(field));
+    if (employee) {
+      this.acceptMaskedAccount(employee);
+    }
 
     // Choosing a position suggests its job grade.
     this.form.controls['positionId'].valueChanges.subscribe((positionId) => {
@@ -346,6 +350,24 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       this.pendingDocuments().length > 0 ||
       this.createAccount()
     );
+  }
+
+  /**
+   * The API build loads the account number masked ("********9012"): the full number is shown
+   * nowhere. Saved unchanged, that masked value keeps the stored number (the HTTP adapter sends
+   * nothing for an unchanged account, or re-reads the stored number when another bank field
+   * changed). Any other value is a new number and must pass the digits rules. The mock build
+   * loads the full number, so nothing changes there.
+   */
+  private acceptMaskedAccount(employee: Employee): void {
+    const masked = employee.bank.accountNumber.trim();
+    const field = this.allFields.find((f) => f.key === 'bankAccountNumber');
+    if (!field || !masked.includes('*')) {
+      return;
+    }
+    const control = this.form.controls[field.key];
+    control.setValidators(HrmsValidators.keptOr(masked, validatorsFor(field)));
+    control.updateValueAndValidity({ emitEvent: false });
   }
 
   /** The account section: shown when adding and the signed-in user is an HR Administrator. */

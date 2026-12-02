@@ -634,14 +634,7 @@ test(
       'unfolding it shows everyone again.',
   ),
   async ({ page }) => {
-    // ORG-E21
-    // APP BUG (real system only): the chart is flat. The screen builds the tree from
-    // EmployeeDataService.getAll(), whose HTTP adapter (EmployeeHttpService.fromListItem) sets
-    // managerId to null because GET /api/employees/query returns no manager; every employee
-    // becomes a top-level node ("People managers 0", "Average span of control 0"), although
-    // GET /api/employees/{id} has the manager (EMP005 Daniel Carter → managerId 3). Remove
-    // test.fail() once the chart gets the managers.
-    test.fail(true, 'Real-system org chart has no reporting lines (managerId missing)');
+    // ORG-E21. The managers come from the employee list (GET /api/employees/query, managerId).
     const chart = page.getByRole('region', { name: 'Organization chart' });
     await step('HR opens the reporting structure', async () => {
       await page.goto('/organization/reporting-structure');
