@@ -45,6 +45,12 @@ internal static class ApiServiceCollectionExtensions
             services.AddHostedService<ShiftAssignmentActivator>();
         }
 
+        // Publishes scheduled announcements. The web host only, too.
+        if (configuration.GetValue(AnnouncementPublisher.EnabledKey, true))
+        {
+            services.AddHostedService<AnnouncementPublisher>();
+        }
+
         // Removes punch locations past the retention period. The web host only, too.
         if (configuration.GetValue(PunchLocationCleaner.EnabledKey, true))
         {

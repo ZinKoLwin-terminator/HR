@@ -26,6 +26,7 @@ builder.Services
     .AddExcelUploadFolder(builder.Configuration, builder.Environment.ContentRootPath)
     .AddEvidenceStorage(builder.Configuration, builder.Environment.ContentRootPath)
     .AddGrievanceFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
+    .AddAnnouncementFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
     .AddGrievancePseudonyms(builder.Configuration)
     .AddHrmsDataProtection(builder.Configuration, builder.Environment.ContentRootPath)
     .AddHrmsForwardedHeaders(builder.Configuration)
@@ -49,6 +50,7 @@ app.MapGrievanceEndpoints();
 app.MapAttendanceEndpoints();
 app.MapPayrollEndpoints();
 app.MapFineEndpoints();
+app.MapAnnouncementEndpoints();
 app.MapEmployeeDocumentEndpoints();
 app.MapBlacklistEndpoints();
 app.MapSelfServiceEndpoints();

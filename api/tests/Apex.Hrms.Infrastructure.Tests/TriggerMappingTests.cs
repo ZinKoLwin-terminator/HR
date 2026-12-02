@@ -22,6 +22,7 @@ public sealed partial class TriggerMappingTests : IDisposable
 
     private static readonly (string Trigger, string Table)[] Known =
     [
+        ("pay.TR_FineCharge_PaidRunIsFinal", "pay.FineCharge"),
         ("pay.TR_PayrollRun_PaidIsFinal", "pay.PayrollRun"),
         ("pay.TR_Payslip_PaidRunIsFinal", "pay.Payslip"),
         ("pay.TR_PayslipLine_PaidRunIsFinal", "pay.PayslipLine"),

@@ -56,6 +56,14 @@ abstract final class ApiEndpoints {
 
   static String payslipPdf(String id) => '/payslips/$id/pdf';
 
+  // --- Announcements (for the caller; api_contracts.md §15) -------------
+  static const String announcements = '/announcements';
+  static String announcement(int id) => '/announcements/$id';
+  static String announcementRead(int id) => '/announcements/$id/read';
+  static String announcementAcknowledge(int id) =>
+      '/announcements/$id/acknowledge';
+  static String announcementFile(int fileId) => '/announcements/files/$fileId';
+
   // --- Fines (the employee's own; api_contracts.md §14) ----------------
   static const String fines = '/fines';
   static const String fineTotals = '/fines/totals';

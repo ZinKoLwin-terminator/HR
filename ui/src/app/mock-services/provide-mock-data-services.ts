@@ -56,6 +56,12 @@ import {
 } from '../core/services/data/grievance-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
+  ANNOUNCEMENT_METHODS,
+  AnnouncementDataService,
+  MY_ANNOUNCEMENT_METHODS,
+  MyAnnouncementDataService,
+} from '../core/services/data/announcement-data.services';
+import {
   FineDataService,
   FinePolicyDataService,
   FineTypeDataService,
@@ -294,6 +300,27 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
             (m) => m.GrievanceInsightMockService,
           ),
         GRIEVANCE_INSIGHT_METHODS,
+      ),
+    },
+    // Announcements: loaded on first use (the dashboard card asks for the caller's).
+    {
+      provide: AnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-mock.services').then(
+            (m) => m.AnnouncementMockService,
+          ),
+        ANNOUNCEMENT_METHODS,
+      ),
+    },
+    {
+      provide: MyAnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-mock.services').then(
+            (m) => m.MyAnnouncementMockService,
+          ),
+        MY_ANNOUNCEMENT_METHODS,
       ),
     },
     bind(PayrollRunDataService, PayrollRunMockService),

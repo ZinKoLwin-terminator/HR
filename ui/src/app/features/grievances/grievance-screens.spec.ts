@@ -98,6 +98,7 @@ describe('grievance routes and navigation', () => {
       'My Grievances',
       'My Payslips',
       'My Fines',
+      'My Announcements',
     ]);
     expect(labels(['dashboard:View'])).not.toContain('Grievances');
   });

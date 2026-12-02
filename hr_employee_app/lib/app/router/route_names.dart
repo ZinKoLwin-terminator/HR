@@ -32,6 +32,8 @@ abstract final class RouteNames {
   static const String editGrievance = 'editGrievance';
 
   static const String fines = 'fines';
+  static const String announcements = 'announcements';
+  static const String announcementDetail = 'announcementDetail';
   static const String scorecards = 'scorecards';
   static const String workRequests = 'workRequests';
   static const String schedule = 'schedule';
@@ -99,6 +101,10 @@ abstract final class RoutePaths {
   static const String schedule = 'schedule';
   static const String documents = 'documents';
   static const String fines = 'fines';
+  static const String announcements = 'announcements';
+
+  /// Relative to [announcements].
+  static const String announcementDetail = ':announcementId';
   static const String team = 'team';
 
   /// Relative to [team].
@@ -137,6 +143,7 @@ abstract final class RouteParams {
   /// Query parameter preselecting a leave type on the apply form.
   static const String leaveTypeId = 'type';
   static const String payslipId = 'payslipId';
+  static const String announcementId = 'announcementId';
   static const String notificationId = 'notificationId';
   static const String grievanceId = 'grievanceId';
   static const String scorecardId = 'scorecardId';

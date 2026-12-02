@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Apex.Hrms.Application;
+using Apex.Hrms.Application.Announcements;
 using Apex.Hrms.Application.Payroll.Fines;
+using Apex.Hrms.Application.Performance.Scorecards;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.MobileApi.Auth;
 using Apex.Hrms.MobileApi.Endpoints;
@@ -47,6 +49,10 @@ public sealed class MobileSelfServiceTests
     [InlineData("GET", "/api/v1/payslips/1/pdf")]
     [InlineData("GET", "/api/v1/fines")]
     [InlineData("GET", "/api/v1/fines/totals")]
+    [InlineData("GET", "/api/v1/announcements")]
+    [InlineData("GET", "/api/v1/announcements/1")]
+    [InlineData("POST", "/api/v1/announcements/1/read")]
+    [InlineData("GET", "/api/v1/announcements/files/1")]
     [InlineData("GET", "/api/v1/employees/me")]
     [InlineData("PUT", "/api/v1/employees/me/contact")]
     [InlineData("GET", "/api/v1/notifications")]
@@ -247,6 +253,55 @@ public sealed class MobileSelfServiceTests
 
         public Task<Result<MyFineTotalsDto>> TotalsAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Result.Success(new MyFineTotalsDto(0m, 1500m, 1000m)));
+    }
+
+    [Fact]
+    public async Task The_announcements_come_from_the_shared_self_service()
+    {
+        var mine = new OneAnnouncement();
+        using var host = new MobileHost(configure: services => services.AddSingleton<IMyAnnouncements>(mine));
+        using var client = await SignedInClientAsync(host);
+
+        using var page = await client.GetAsync("/api/v1/announcements?pageNumber=1&pageSize=5&onlyUnread=true");
+        Assert.Equal((0, 5, true), mine.Asked);
+        var item = Assert.Single((await MobileHost.Json(page)).GetProperty("data").GetProperty("items").EnumerateArray());
+        Assert.Equal("Office closed", item.GetProperty("title").GetString());
+        Assert.True(item.GetProperty("requiresAck").GetBoolean());
+
+        using var count = await client.GetAsync("/api/v1/announcements/unread-count");
+        Assert.Equal(1, (await MobileHost.Json(count)).GetProperty("data").GetProperty("count").GetInt32());
+        using var read = await client.PostAsync("/api/v1/announcements/7/read", null);
+        Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
+        using var other = await client.GetAsync("/api/v1/announcements/8");
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+        using var file = await client.GetAsync("/api/v1/announcements/files/3");
+        Assert.Equal("application/pdf", file.Content.Headers.ContentType!.MediaType);
+    }
+
+    private sealed class OneAnnouncement : IMyAnnouncements
+    {
+        private static readonly MyAnnouncementDto Item = new(
+            7, "Office closed", "Closed on Friday.", string.Empty, "Holiday", "Urgent", true, true, DateTimeOffset.UnixEpoch, "HR", null, null, []);
+
+        public (int PageIndex, int PageSize, bool UnreadOnly) Asked { get; private set; }
+
+        public Task<Result<PagedResult<MyAnnouncementDto>>> QueryAsync(int pageIndex, int pageSize, bool unreadOnly, CancellationToken cancellationToken)
+        {
+            Asked = (pageIndex, pageSize, unreadOnly);
+            return Task.FromResult(Result.Success(new PagedResult<MyAnnouncementDto>([Item], 1, pageIndex, pageSize)));
+        }
+
+        public Task<Result<int>> UnreadCountAsync(CancellationToken cancellationToken) => Task.FromResult(Result.Success(1));
+
+        public Task<Result<MyAnnouncementDto>> GetAsync(int id, CancellationToken cancellationToken) => Task.FromResult(
+            id == Item.Id ? Result.Success(Item) : Result.Failure<MyAnnouncementDto>(AppError.NotFound("Announcement #8 was not found.")));
+
+        public Task<Result> MarkReadAsync(int id, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+
+        public Task<Result> AcknowledgeAsync(int id, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+
+        public Task<Result<EvidenceDownload>> DownloadAsync(int fileId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new EvidenceDownload("a.pdf", "application/pdf", new MemoryStream([1, 2, 3]))));
     }
 
     private static async Task<HttpClient> SignedInClientAsync(MobileHost host)

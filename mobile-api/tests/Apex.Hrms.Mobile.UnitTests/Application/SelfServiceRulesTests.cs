@@ -104,6 +104,7 @@ public sealed class SelfServiceRulesTests
 
     [Theory]
     [InlineData("/grievances/my/12", "hrapp://grievance/12")]
+    [InlineData("/my/announcements/7", "hrapp://announcement/7")]
     [InlineData("/leave/applications/5", "hrapp://leave/5")]
     [InlineData("/attendance/9", "hrapp://attendance/9")]
     [InlineData("/me/payslips/3", "hrapp://payslip/3")]
@@ -122,6 +123,7 @@ public sealed class SelfServiceRulesTests
     [InlineData("payments", "Payroll draft ready", "/payroll/processing", "General")]
     [InlineData("receipt_long", "Your payslip is ready", "/me/payslips/3", "Payslip")]
     [InlineData("campaign", "Office closed on Friday", null, "Announcement")]
+    [InlineData("campaign", "Leave policy approved", "/my/announcements/7", "Announcement")]
     public void The_notification_type_comes_from_its_wording_route_and_icon(string icon, string title, string? link, string expected) =>
         Assert.Equal(expected, MobileNotifications.TypeOf(new NotificationDto(1, title, "Message", icon, link, DateTimeOffset.UnixEpoch, false)));
 

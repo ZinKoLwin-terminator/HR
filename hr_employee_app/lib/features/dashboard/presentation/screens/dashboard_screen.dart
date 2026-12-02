@@ -9,6 +9,7 @@ import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/widgets/app_loading_indicator.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
+import 'package:hr_employee_app/features/announcements/presentation/latest_announcements_card.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_controllers.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/punch_problem_dialog.dart';
@@ -179,6 +180,7 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
                             ],
                           ),
                           SizedBox(height: AppSpacing.cardGap),
+                          const LatestAnnouncementsCard(),
                           RecentNotificationsList(
                             notifications: summary.recentNotifications,
                             onSeeAll: () =>

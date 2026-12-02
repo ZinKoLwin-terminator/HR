@@ -202,6 +202,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   context.pushNamed(RouteNames.documents),
                             ),
                             _ActionRow(
+                              icon: Icons.campaign_outlined,
+                              label: context.tr('Announcements'),
+                              onTap: () =>
+                                  context.pushNamed(RouteNames.announcements),
+                            ),
+                            _ActionRow(
                               icon: Icons.gavel_outlined,
                               label: context.tr('My fines'),
                               onTap: () => context.pushNamed(RouteNames.fines),

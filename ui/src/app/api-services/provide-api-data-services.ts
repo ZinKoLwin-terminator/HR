@@ -67,6 +67,12 @@ import {
 } from '../core/services/data/fine-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
+  ANNOUNCEMENT_METHODS,
+  AnnouncementDataService,
+  MY_ANNOUNCEMENT_METHODS,
+  MyAnnouncementDataService,
+} from '../core/services/data/announcement-data.services';
+import {
   LeaveApplicationDataService,
   LeaveBalanceDataService,
   LeaveCalendarDataService,
@@ -322,6 +328,26 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(FinePolicyDataService, FinePolicyHttpService),
     bind(FineDataService, FineHttpService),
     bind(MyFineDataService, MyFineHttpService),
+    {
+      provide: AnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-http.services').then(
+            (m) => m.AnnouncementHttpService,
+          ),
+        ANNOUNCEMENT_METHODS,
+      ),
+    },
+    {
+      provide: MyAnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-http.services').then(
+            (m) => m.MyAnnouncementHttpService,
+          ),
+        MY_ANNOUNCEMENT_METHODS,
+      ),
+    },
     bind(PayslipDataService, PayslipHttpService),
     // Employee self-service: the caller's own released payslips.
     bind(MyPayslipDataService, MyPayslipHttpService),

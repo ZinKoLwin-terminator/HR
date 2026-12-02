@@ -842,3 +842,22 @@ the limits of §11) and GET `/grievances/my/attachments/{id}`.
 |---|---|
 | GET `/fines?pageNumber&pageSize` | page of `{ id, typeName, date, amount, reason, lateMinutes, ruleText, state, deducted, remaining, decisionReason }`, newest first; `state` is Pending, Approved, In payroll, Deducted or Waived |
 | GET `/fines/totals` | `{ pending, toDeduct, deducted, currencyCode }` |
+
+## 15. Announcements — the ones for the employee
+
+> **Implemented** (`MobileAnnouncementEndpoints`), no grant needed. The same rules as the web's
+> `/api/me/announcements`: published, not expired, and for everybody or for the caller's company,
+> branch, department or the caller. Anything else is `404`. Publishing sends a notification whose
+> `deepLink` is `hrapp://announcement/{id}`.
+
+| Method and path | `data` |
+|---|---|
+| GET `/announcements?pageNumber&pageSize&onlyUnread` | page of `{ id, title, summary, body, category, priority, isPinned, requiresAck, publishedAt, publishedBy, readAt, acknowledgedAt, files }`, pinned first then newest; `body` is empty in the list |
+| GET `/announcements/unread-count` | `{ count }` |
+| GET `/announcements/{id}` | one announcement with its `body` (plain text) |
+| POST `/announcements/{id}/read` | `204`; records the first read (idempotent) |
+| POST `/announcements/{id}/acknowledge` | `204`; only when `requiresAck` (otherwise `409`) |
+| GET `/announcements/files/{fileId}` | the file itself (PDF, PNG or JPEG), not enveloped |
+
+`category`: General · Policy · Event · Holiday · Safety. `priority`: Normal · Important · Urgent.
+A file is `{ id, fileName, contentType, sizeBytes, isCover }`; the cover is a picture shown on top.

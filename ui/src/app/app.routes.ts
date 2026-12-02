@@ -98,6 +98,15 @@ export const routes: Routes = [
           import('./features/grievances/grievance.routes').then((m) => m.GRIEVANCE_ROUTES),
       },
       {
+        path: 'announcements',
+        data: { breadcrumb: 'Announcements', permission: 'announcements:View' },
+        canActivate: [permissionGuard],
+        loadChildren: () =>
+          import('./features/announcements/announcements.routes').then(
+            (m) => m.ANNOUNCEMENT_ROUTES,
+          ),
+      },
+      {
         path: 'fines',
         data: { breadcrumb: 'Fines', permission: 'fines:View' },
         canActivate: [permissionGuard],

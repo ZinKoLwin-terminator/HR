@@ -648,6 +648,22 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Announcements',
+        route: '/announcements',
+        text: {
+          en: 'HR writes a draft, chooses who it is for (everybody, a company, branch, department or person), then publishes it now or at a set time. People are notified and their reads and confirmations are counted.',
+          my: 'HR က Draft ရေး၊ ဘယ်သူ့အတွက်လဲ (အားလုံး၊ Company၊ Branch၊ Department သို့ လူတစ်ဦး) ရွေး၊ ယခု သို့ သတ်မှတ်ချိန်တွင် Publish လုပ်သည်။ Notification ပို့ပြီး ဖတ်/အတည်ပြုသူကို ရေတွက်သည်။',
+        },
+      },
+      {
+        label: 'My Announcements',
+        route: '/my/announcements',
+        text: {
+          en: 'Every signed-in user reads the announcements for them and confirms the ones HR asks about.',
+          my: 'ဝင်ရောက်ထားသူတိုင်း မိမိအတွက် ကြေညာချက်များကို ဖတ်ပြီး HR တောင်းသည့်အခါ ဖတ်ပြီးကြောင်း အတည်ပြုသည်။',
+        },
+      },
+      {
         label: 'My Fines',
         route: '/my/fines',
         text: {

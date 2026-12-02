@@ -122,6 +122,33 @@ const Map<String, String> stringsMy = <String, String>{
   'Add a file': 'ဖိုင်ထည့်ရန်',
   'Your file was added.': 'ဖိုင်ထည့်ပြီးပါပြီ။',
 
+  // Announcements
+  'Announcements': 'ကြေညာချက်များ',
+  'Announcement': 'ကြေညာချက်',
+  'What HR has told you': 'HR မှ အသိပေးချက်များ',
+  'No announcements': 'ကြေညာချက် မရှိပါ',
+  'Announcements from HR appear here.': 'HR ၏ ကြေညာချက်များ ဤနေရာတွင် ပေါ်မည်။',
+  'New': 'အသစ်',
+  'Pinned': 'ထိပ်တွင်ထားသည်',
+  'Please confirm': 'အတည်ပြုပေးပါ',
+  'HR asks you to confirm that you have read this.':
+      'ဤကြေညာချက်ကို ဖတ်ပြီးကြောင်း အတည်ပြုရန် HR က တောင်းဆိုထားသည်။',
+  'I have read it': 'ဖတ်ပြီးပါပြီ',
+  'You confirmed it on {0}.': '{0} တွင် အတည်ပြုခဲ့သည်။',
+  'Thank you. Your confirmation was recorded.':
+      'ကျေးဇူးတင်ပါသည်။ အတည်ပြုချက်ကို မှတ်တမ်းတင်ပြီးပါပြီ။',
+  'No app on this device can open this file.':
+      'ဤဖိုင်ကို ဖွင့်နိုင်သော App မရှိပါ။',
+  'Read announcement': 'ကြေညာချက် ဖတ်ရန်',
+  'See all': 'အားလုံးကြည့်ရန်',
+  'General': 'အထွေထွေ',
+  'Policy': 'မူဝါဒ',
+  'Event': 'ပွဲ',
+  'Holiday': 'အားလပ်ရက်',
+  'Safety': 'ဘေးကင်းရေး',
+  'Important': 'အရေးကြီး',
+  'Urgent': 'အရေးပေါ်',
+
   // Fines
   'Payroll deducts approved fines': 'ခွင့်ပြုပြီးသော ဒဏ်ငွေကို လစာမှ နုတ်သည်',
   'No fines': 'ဒဏ်ငွေ မရှိပါ',

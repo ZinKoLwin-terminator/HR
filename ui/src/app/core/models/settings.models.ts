@@ -58,6 +58,13 @@ export const PERMISSION_MODULES: readonly PermissionModule[] = [
     actions: ['View', 'Create', 'Edit', 'Delete'],
   },
   { key: 'grievance-review', label: 'Grievance Review', actions: ['View', 'Approve'] },
+  // Writing and managing announcements; Approve publishes, schedules, pins and withdraws them.
+  // Reading one's own needs no key.
+  {
+    key: 'announcements',
+    label: 'Announcements',
+    actions: ['View', 'Create', 'Edit', 'Delete', 'Approve'],
+  },
 ];
 
 /** The four grievance module keys (confidential: never granted by a blanket "view everything"). */

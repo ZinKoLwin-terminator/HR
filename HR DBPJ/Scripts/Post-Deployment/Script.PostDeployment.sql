@@ -39,7 +39,9 @@ USING (VALUES
     ('grievance-management',    N'Grievance Management',    15),
     ('grievance-review',        N'Grievance Review',        16),
     -- Fines: types, attendance rules and the fines of every employee. Approve decides and waives them (never one's own).
-    ('fines',                   N'Fines',                   17)
+    ('fines',                   N'Fines',                   17),
+    -- Announcements: writing and managing them. Approve publishes, schedules, pins and withdraws. Reading one's own needs no grant.
+    ('announcements',           N'Announcements',           18)
 ) AS s ([ModuleKey], [Label], [SortOrder])
     ON t.[ModuleKey] = s.[ModuleKey]
 WHEN MATCHED AND (t.[Label] <> s.[Label] OR t.[SortOrder] <> s.[SortOrder]) THEN
@@ -71,7 +73,8 @@ USING (VALUES
     ('grievance-investigation', 'View', 1), ('grievance-investigation', 'Edit',   3),
     ('grievance-management',    'View', 1), ('grievance-management',    'Create', 2), ('grievance-management', 'Edit', 3), ('grievance-management', 'Delete', 4),
     ('grievance-review',        'View', 1), ('grievance-review',        'Approve', 5),
-    ('fines',        'View',    1), ('fines',        'Create', 2), ('fines',        'Edit', 3), ('fines',        'Approve', 5)
+    ('fines',        'View',    1), ('fines',        'Create', 2), ('fines',        'Edit', 3), ('fines',        'Approve', 5),
+    ('announcements', 'View',   1), ('announcements', 'Create', 2), ('announcements', 'Edit', 3), ('announcements', 'Delete', 4), ('announcements', 'Approve', 5)
 ) AS s ([ModuleKey], [Action], [SortOrder])
     ON t.[ModuleKey] = s.[ModuleKey] AND t.[Action] = s.[Action]
 WHEN MATCHED AND t.[SortOrder] <> s.[SortOrder] THEN
@@ -123,6 +126,7 @@ FROM (VALUES
         (N'HR Officer',         'payroll',      'View,Approve'),
         (N'HR Officer',         'fines',        'View,Create,Edit,Approve'),
         (N'Payroll Officer',    'fines',        'View'),
+        (N'HR Officer',         'announcements', 'View,Create,Edit,Delete,Approve'),
         (N'HR Officer',         'recruitment',  'View,Create,Edit'),
         -- The API scopes a manager to their own record and direct reports (hr.Employee.ManagerEmployeeId).
         (N'Department Manager', 'dashboard',    'View'),

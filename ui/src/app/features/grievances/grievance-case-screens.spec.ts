@@ -105,6 +105,7 @@ describe('grievance case-team navigation and routes', () => {
       'Investigations',
       'My Payslips',
       'My Fines',
+      'My Announcements',
     ]);
     expect(labels(['grievance-review:View'])).toEqual([
       'Grievances',
@@ -112,6 +113,7 @@ describe('grievance case-team navigation and routes', () => {
       'Review Summary',
       'My Payslips',
       'My Fines',
+      'My Announcements',
     ]);
   });
 

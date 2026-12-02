@@ -703,6 +703,22 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Payslip သည် Snapshot — နောက်ပိုင်း လစာ Setup ပြောင်းလည်း မပြောင်းပါ။',
     ),
   ],
+  '/announcements': [
+    b(
+      'Only a draft can be changed or deleted. Publish now, or schedule it: it goes out at that time and everybody it is for gets a notification.',
+      'Draft ကိုသာ ပြင်/ဖျက်နိုင်သည်။ ယခု Publish လုပ် သို့ အချိန်သတ်မှတ်ပါ — ထိုအချိန်တွင် သက်ဆိုင်သူအားလုံး Notification ရသည်။',
+    ),
+    b(
+      'Who it is for is worked out when people read it: someone who moves into the department later sees it too. Withdraw hides it from everybody.',
+      'ဖတ်ချိန်တွင် သက်ဆိုင်သူကို တွက်သည် — နောက်မှ Department ထဲရောက်လာသူလည်း မြင်ရသည်။ Withdraw လုပ်လျှင် မည်သူမျှ မမြင်တော့ပါ။',
+    ),
+  ],
+  '/my/announcements': [
+    b(
+      'The announcements for you: for everybody, your company, branch, department, or you. Opening one counts as read.',
+      'သင့်အတွက် ကြေညာချက်များ — အားလုံး၊ သင့် Company၊ Branch၊ Department သို့ သင့်ကိုယ်တိုင်။ ဖွင့်ကြည့်လျှင် ဖတ်ပြီးဟု မှတ်သည်။',
+    ),
+  ],
   '/my/fines': [
     b(
       'Only your own fines, read only: date, type, why, amount, state and what payroll deducted. Rejected fines are not listed.',

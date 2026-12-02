@@ -105,6 +105,21 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   adjustment to Present, a day off and approved leave leave no late minutes; after morning leave, late counts
   from the second half of the shift.
 
+## Announcements
+
+- **Announcements** (`/announcements`, announcements permissions): HR writes a plain-text draft (title,
+  summary, message, category, priority, pin, "ask people to confirm", expiry) for everybody or for chosen
+  companies, branches, departments and people, with up to 5 files (PDF, PNG, JPEG; one picture as the cover).
+  Only a draft can be changed or deleted. Approve publishes now or at a set time (the API's publisher runs
+  every minute), pins, takes a scheduled one back to a draft, and withdraws. Publishing sends one notification
+  to every account the announcement is for, with the status, in one save.
+- **Who read it**: per person, when they first opened it and when they confirmed it, with read and confirmed
+  counts. The audience is worked out when people read: someone who joins a department later sees it too.
+- **My announcements** (`/my/announcements`, the dashboard card and the mobile app): every signed-in user
+  reads the ones for them; opening one marks its notification read; "I have read it" confirms it.
+- Not yet: push notifications to phones (no push provider is chosen), translations of the text, malware
+  scanning of the files (see `MALWARE-SCAN-PLAN.md`).
+
 ## Recruitment
 
 - **Job openings**: created as Draft; actions Publish, Put on hold, Resume, Close, Reopen. Closed and

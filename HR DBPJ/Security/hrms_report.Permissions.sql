@@ -1,5 +1,5 @@
 -- Read-only reporting (security H1). SELECT only; no write, DDL or EXECUTE permission is granted.
--- Not granted: sec (accounts and permissions), app (activity, notifications, imports), auth (credentials) and grv (grievances).
+-- Not granted: sec (accounts and permissions), app (activity, notifications, imports), auth (credentials), grv (grievances) and ann (announcements and who read them).
 
 GRANT SELECT ON SCHEMA::[org] TO [hrms_report];
 GO

@@ -78,6 +78,7 @@ internal sealed class TestHost : IDisposable
         AddCounter<Payslip>(services);
         AddCounter<Fine>(services);
         AddCounter<FinePolicy>(services);
+        AddCounter<Apex.Hrms.Domain.Announcements.AnnouncementAudience>(services);
         AddCounter<KpiTemplate>(services);
         AddCounter<EvaluationPeriod>(services);
         AddCounter<Scorecard>(services);
@@ -109,6 +110,8 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<IGrievanceCaseNumberSequence, FakeGrievanceCaseNumbers>();
         services.AddSingleton<IGrievanceFileStorage, FakeGrievanceFileStorage>();
         services.AddSingleton<IPermissionHolders, FakePermissionHolders>();
+        services.AddSingleton<FakeAnnouncementFileStorage>();
+        services.AddSingleton<IAnnouncementFileStorage>(sp => sp.GetRequiredService<FakeAnnouncementFileStorage>());
         services.AddSingleton<INotificationRecipients, FakeNotificationRecipients>();
         services.AddSingleton<FakeNotificationWriter>();
         services.AddSingleton<INotificationWriter>(sp => sp.GetRequiredService<FakeNotificationWriter>());

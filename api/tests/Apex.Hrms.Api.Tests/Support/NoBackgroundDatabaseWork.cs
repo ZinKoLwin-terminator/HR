@@ -16,7 +16,7 @@ internal static class NoBackgroundDatabaseWork
 #pragma warning restore CA2255
     internal static void SwitchOffTheBackgroundServices()
     {
-        foreach (var key in new[] { ShiftAssignmentActivator.EnabledKey, PunchLocationCleaner.EnabledKey })
+        foreach (var key in new[] { ShiftAssignmentActivator.EnabledKey, PunchLocationCleaner.EnabledKey, AnnouncementPublisher.EnabledKey })
         {
             Environment.SetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal), "false");
         }

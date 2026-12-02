@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
+import 'package:hr_employee_app/features/announcements/presentation/announcement_detail_screen.dart';
+import 'package:hr_employee_app/features/announcements/presentation/announcements_screen.dart';
 import 'package:hr_employee_app/features/attendance/presentation/screens/attendance_detail_screen.dart';
 import 'package:hr_employee_app/features/attendance/presentation/screens/attendance_screen.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_controller.dart';
@@ -291,6 +293,29 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
               name: RouteNames.fines,
               parentNavigatorKey: _rootNavigatorKey,
               builder: (_, _) => const MyFinesScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.announcements,
+              name: RouteNames.announcements,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const AnnouncementsScreen(),
+              routes: <RouteBase>[
+                GoRoute(
+                  path: RoutePaths.announcementDetail,
+                  name: RouteNames.announcementDetail,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (BuildContext context, GoRouterState state) =>
+                      AnnouncementDetailScreen(
+                        announcementId:
+                            int.tryParse(
+                              state.pathParameters[RouteParams
+                                      .announcementId] ??
+                                  '',
+                            ) ??
+                            0,
+                      ),
+                ),
+              ],
             ),
             GoRoute(
               path: RoutePaths.team,

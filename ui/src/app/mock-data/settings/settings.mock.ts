@@ -70,6 +70,7 @@ const GRANT_SEED: PermissionGrants[] = [
     settings: [],
     payroll: ['View', 'Approve'],
     fines: ['View', 'Create', 'Edit', 'Approve'],
+    announcements: ['View', 'Create', 'Edit', 'Delete', 'Approve'],
     'kpi-setup': ['View', 'Create', 'Edit', 'Delete'],
     kpi: ['View', 'Create', 'Approve'],
     ...ownGrievances(),

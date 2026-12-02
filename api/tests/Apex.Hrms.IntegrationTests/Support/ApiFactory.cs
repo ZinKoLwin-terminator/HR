@@ -62,6 +62,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         // tests' clock); ShiftAssignmentTests drive its batch directly instead.
         builder.UseSetting(Apex.Hrms.Api.Hosting.ShiftAssignmentActivator.EnabledKey, "false");
         builder.UseSetting(Apex.Hrms.Api.Hosting.PunchLocationCleaner.EnabledKey, "false");
+        builder.UseSetting(Apex.Hrms.Api.Hosting.AnnouncementPublisher.EnabledKey, "false");
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?> { [Key] = SqlServerEnvironment.ConnectionString }));
     }

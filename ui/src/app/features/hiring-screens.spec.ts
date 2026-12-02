@@ -190,7 +190,7 @@ describe('navigation entries', () => {
   });
 
   it('shows My Payslips and My Fines to every signed-in user, even with no permissions', () => {
-    expect(labels([])).toEqual(['My Payslips', 'My Fines']);
+    expect(labels([])).toEqual(['My Payslips', 'My Fines', 'My Announcements']);
     expect(labels(['employees:View'])).toContain('My Payslips');
   });
 });

@@ -177,6 +177,7 @@ public sealed class SchemaMappingTests : IDisposable
             typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView), typeof(Apex.Hrms.Domain.Payroll.FinePolicyTier), typeof(Apex.Hrms.Domain.Payroll.FineCharge),
             typeof(Apex.Hrms.Domain.Performance.ScorecardItem), typeof(Apex.Hrms.Domain.Performance.KpiAttachment),
             typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter), typeof(Apex.Hrms.Domain.Grievances.GrievanceAttachment),
+            typeof(Apex.Hrms.Domain.Announcements.AnnouncementAudience), typeof(Apex.Hrms.Domain.Announcements.AnnouncementAttachment),
         };
         foreach (var type in context.Model.GetEntityTypes().Where(type => !type.IsOwned()))
         {
@@ -187,6 +188,7 @@ public sealed class SchemaMappingTests : IDisposable
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Performance.ScorecardItem) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Performance.Scorecard))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Grievances.GrievanceCase))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.FineCharge) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.Payslip))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Announcements.AnnouncementAudience) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Announcements.Announcement))
                     && (type.ClrType != typeof(EmployeeShiftAssignment) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.PunchLocation) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     ? DeleteBehavior.Cascade

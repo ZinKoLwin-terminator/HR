@@ -376,6 +376,13 @@ export const NAVIGATION: NavItem[] = [
     ],
   },
   {
+    label: 'Announcements',
+    permission: 'announcements:View',
+    icon: 'campaign',
+    route: '/announcements',
+    section: 'OPERATIONS',
+  },
+  {
     label: 'Fines',
     permission: 'fines:View',
     icon: 'gavel',
@@ -439,4 +446,5 @@ export const NAVIGATION: NavItem[] = [
     section: 'MAIN',
   },
   { label: 'My Fines', icon: 'gavel', route: '/my/fines', section: 'MAIN' },
+  { label: 'My Announcements', icon: 'campaign', route: '/my/announcements', section: 'MAIN' },
 ];
