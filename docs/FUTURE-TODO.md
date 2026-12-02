@@ -236,9 +236,11 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
       push and pull request. The SQL Server integration tests stay out of CI.
 - [ ] **P2** Linux run of the API CI job not verified yet (the job targets `ubuntu-latest`).
 - [x] **P1** Overtime policy integration tests (`OvertimePolicyTests`, `PayrollTests`) run against LocalDB on 2026-12-01: all passed.
-- [ ] **P2** Three integration tests fail on 2026-12-01 without the overtime policies too (base b26cc43): two `ShiftAssignmentTests`
+- [x] **P2** Three integration tests fail on 2026-12-01 without the overtime policies too (base b26cc43): two `ShiftAssignmentTests`
       activator entries and `LeaveHttpTests.The_balance_endpoint_...`; likewise `HealthEndpointTests.Readiness_gives_up_...` in a
-      full Api run. Causes not investigated (proposed priority).
+      full Api run. Fixed 2026-12-02, all test bugs: the activator entry names employees by code, which lacks the `TST-` prefix the
+      query looked for; the balance test put its second application in the next year when run in late December; the health test
+      timed the start-up of a fresh host as well as the readiness call.
 - [x] **P1** API-mode end-to-end tests run against the local HR database on 2026-12-01 (read-only and write), with a new
       overtime policy flow (OTP-RS-01).
 - [x] **P2** The API-mode KPI flows (`performance.flow.spec.ts`, KPI-RS-01 to 05) were rewritten for the redesigned Performance
