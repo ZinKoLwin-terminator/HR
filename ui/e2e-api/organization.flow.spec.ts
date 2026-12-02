@@ -629,7 +629,7 @@ test(
   flow(
     'ORG-RS-05',
     'The reporting structure is drawn from each employee’s manager. HR opens the chart and ' +
-      'searches for the CEO by name. Thura Aung is at the top and the directors, such as Su Myat ' +
+      'searches for an engineer by name: her line of managers up to the CEO stays on screen. Thura Aung is at the top and the directors, such as Su Myat ' +
       'Noe, report to him, so folding the chart leaves only the top of the tree on screen and ' +
       'unfolding it shows everyone again.',
   ),
@@ -641,13 +641,18 @@ test(
       await loaded(page);
       await expect(chart.getByText('Thura Aung')).toBeVisible({ timeout: 15_000 });
     });
-    await step('HR searches for "Thura" and finds the CEO', async () => {
-      const find = page.getByRole('searchbox', { name: 'Find a person' });
-      await find.fill('Thura');
-      await expect(chart.getByText('Thura Aung')).toBeVisible();
-      await expect(chart.getByText('Zaw Lin Oo')).toBeHidden();
-      await find.fill('');
-    });
+    await step(
+      'HR searches for Ingyin Thwe: her managers stay on screen, others are hidden',
+      async () => {
+        // A match keeps its own reports and its line of managers, so searching the CEO would keep everyone.
+        const find = page.getByRole('searchbox', { name: 'Find a person' });
+        await find.fill('Ingyin');
+        await expect(chart.getByText('Ingyin Thwe')).toBeVisible();
+        await expect(chart.getByText('Thura Aung')).toBeVisible();
+        await expect(chart.getByText('Zaw Lin Oo')).toBeHidden();
+        await find.fill('');
+      },
+    );
     await step('The CEO has people reporting to him', async () => {
       const card = page.locator('app-stat-card').filter({ hasText: 'People managers' });
       const managers = Number(/\d+/.exec(await card.innerText())?.[0]);
