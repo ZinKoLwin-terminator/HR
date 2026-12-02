@@ -333,12 +333,16 @@ export const FLOW_DB = {
   // Performance / KPI
   'KPI-RS-01': {
     writes: ['kpi.Category', 'kpi.Template', ACTIVITY],
-    reads: [],
-    stays: 'app.ActivityLog and template history; both are deleted',
+    // The template form offers a department ("for") besides the category.
+    reads: ['org.Department'],
+    stays:
+      'app.ActivityLog and template history; the category and both templates are deleted ' +
+      '(only when the test reaches its last step)',
   },
   'KPI-RS-02': {
     writes: ['kpi.EvaluationPeriod', ACTIVITY],
-    reads: ['org.Company'],
+    // The periods screen shows each period's scorecard progress.
+    reads: ['org.Company', 'kpi.Scorecard'],
     stays: 'the Active far-future period (used by KPI-RS-03)',
   },
   'KPI-RS-03': {
@@ -349,8 +353,10 @@ export const FLOW_DB = {
       'kpi.EvaluationPeriod',
       ACTIVITY,
     ],
-    reads: ['kpi.Template', 'kpi.Category', 'hr.Employee'],
-    stays: 'the Closed period with its finalized scorecard (final)',
+    reads: ['kpi.Template', 'kpi.Category', 'kpi.RatingBand', 'hr.Employee'],
+    stays:
+      'the Closed far-future period with the EMP006 scorecard (plan finalized, status Draft), its ' +
+      'three items and the review action; Closed is final, so none of it can be deleted',
   },
   'KPI-RS-04': {
     writes: [],
