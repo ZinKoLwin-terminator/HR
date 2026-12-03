@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>APEX HRMS Schema Map</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
+<style>
+@page { size: A4 landscape; margin: 12mm 12mm 14mm; }
+:root {
+  --sheet: #eef1f4; --card: #fff; --fg: #16202a; --muted: #5a6875; --line: #c6cfd8; --rule: #e6ebef;
+  --edge: #8493a1; --accent: #0e6b70; --pk: #9a5b06;
+  --font-ui: "IBM Plex Sans", "Segoe UI", sans-serif; --font-mono: "IBM Plex Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; color: var(--fg); font: 10.5px/1.4 var(--font-ui); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1 { font-size: 26px; margin: 0 0 4px; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 18px; margin: 0 0 2px; font-weight: 600; }
+h3 { font-size: 12.5px; margin: 0; font-weight: 600; }
+p { margin: 0; }
+code, .mono { font-family: var(--font-mono); }
+.muted { color: var(--muted); }
+.page { break-after: page; }
+.page:last-child { break-after: auto; }
+.eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 500; }
+.sw { width: 10px; height: 10px; border-radius: 2px; background: oklch(0.8 0.08 var(--h)); display: inline-block; }
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; border-bottom: 1.5px solid var(--fg); padding-bottom: 6px; margin-bottom: 8px; }
+.diagram { height: 158mm; display: flex; align-items: center; justify-content: center; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); }
+.diagram svg { width: 100%; height: 100%; }
+.cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; margin-top: 14px; }
+.legend { display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; align-items: center; margin-top: 10px; }
+.legend svg { width: 64px; height: 18px; }
+table { width: 100%; border-collapse: collapse; }
+.mods td, .mods th { padding: 5px 6px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.mods th { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); }
+.tables { columns: 2; column-gap: 8mm; }
+.tcard { break-inside: avoid; border: 1px solid var(--line); border-radius: 4px; margin: 0 0 4mm; overflow: hidden; }
+.tcard .th { padding: 5px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; background: oklch(0.93 0.05 var(--h)); }
+.tcard .th .s { font: 400 10.5px var(--font-mono); color: var(--muted); }
+.tcard .th .n { font: 600 11.5px var(--font-ui); }
+.tag { font: 400 8.5px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; background: #fff; }
+.cols td { padding: 2px 8px; border-top: 1px solid var(--rule); font: 400 9.5px var(--font-mono); vertical-align: top; }
+.cols td.k { width: 22px; font-weight: 500; font-size: 8.5px; padding-right: 0; }
+.cols td.t { color: var(--muted); white-space: nowrap; }
+.cols td.r { color: var(--accent); font-size: 8.5px; }
+.k.pk { color: var(--pk); } .k.fk { color: var(--accent); } .k.uq { color: var(--muted); }
+.extra { padding: 4px 8px; border-top: 1px solid var(--rule); font-size: 9px; color: var(--muted); }
+.extra code { color: var(--fg); }
+/* SVG */
+.card { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.ghost .card { fill: var(--sheet); stroke-dasharray: 4 3; }
+.tname { font: 600 13px var(--font-ui); fill: var(--fg); }
+.tschema { font: 400 12px var(--font-mono); fill: var(--muted); }
+.ttag { font: 400 10px var(--font-mono); fill: var(--muted); }
+.rowline { stroke: var(--rule); stroke-width: 1; }
+.cname { font: 400 12px var(--font-mono); fill: var(--fg); }
+.ctype { font: 400 11px var(--font-mono); fill: var(--muted); }
+.more { font: italic 400 11px var(--font-ui); fill: var(--muted); }
+.badge { font: 500 10px var(--font-mono); }
+.badge.pk { fill: var(--pk); } .badge.fk { fill: var(--accent); } .badge.uq { fill: var(--muted); }
+.rel path { fill: none; stroke: var(--edge); stroke-width: 1.3; }
+.rel circle { fill: var(--sheet); stroke: var(--edge); stroke-width: 1.3; }
+.mcode { font: 500 12px var(--font-mono); fill: var(--muted); }
+.mname { font: 600 14px var(--font-ui); fill: var(--fg); }
+.mstat { font: 400 12px var(--font-ui); fill: var(--muted); }
+.medge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.arrowhead { fill: var(--edge); }
+.mlabel rect { fill: var(--card); stroke: var(--line); }
+.mlabel text { font: 500 11px var(--font-mono); fill: var(--fg); }
+</style>
+</head>
+<body>
+<div id="doc"></div>
+<script id="data" type="application/json">/*__DATA__*/</script>
+<script>
+(async () => {
+  const MODULES = {
+    org:  { name: 'Organization', hue: 250, note: 'Companies, branches, departments, sections, positions and job grades. Almost every other module points here.' },
+    hr:   { name: 'Employees', hue: 215, note: 'The employee record and its bank accounts, documents, employment history and blacklist.' },
+    att:  { name: 'Attendance', hue: 180, note: 'Shifts and work days, shift assignments, punches with location, daily records, adjustments, overtime and holidays.' },
+    lve:  { name: 'Leave', hue: 150, note: 'Leave types, leave policies and leave applications.' },
+    pay:  { name: 'Payroll & fines', hue: 110, note: 'Salary components and structures, salary assignments, payroll runs, payslips, overtime policies and fines.' },
+    rec:  { name: 'Recruitment', hue: 80, note: 'Job openings, candidates, applications and interviews.' },
+    kpi:  { name: 'Performance (KPI)', hue: 50, note: 'Evaluation periods, templates, scorecards and their items, rating bands, review actions and attachments.' },
+    grv:  { name: 'Grievances', hue: 20, note: 'Grievance cases with submitters, assignments, escalations, investigation notes, resolution proposals, corrective actions and an audit log.' },
+    ann:  { name: 'Announcements', hue: 350, note: 'Announcements, who they are for, attachments and read receipts.' },
+    app:  { name: 'Activity, imports & notifications', hue: 320, note: 'Activity log, Excel import batches and their issues, and in-app notifications.' },
+    sec:  { name: 'Roles & permissions', hue: 290, note: 'Application users, roles, permission modules and actions, and the role-permission grid.' },
+    auth: { name: 'Sign-in (Identity)', hue: 270, note: 'ASP.NET Core Identity users, claims, logins and tokens.' },
+    cfg:  { name: 'Settings', hue: 200, note: 'General system settings (a single row).' },
+  };
+  const ORDER = ['org', 'hr', 'att', 'lve', 'pay', 'rec', 'kpi', 'grv', 'ann', 'app', 'sec', 'auth', 'cfg'];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  await document.fonts.ready;
+  try { await Promise.all([document.fonts.load('600 13px "IBM Plex Sans"'), document.fonts.load('400 12px "IBM Plex Mono"'), document.fonts.load('500 10px "IBM Plex Mono"'), document.fonts.load('italic 400 11px "IBM Plex Sans"')]); } catch {}
+
+  const list = JSON.parse(document.getElementById('data').textContent);
+  const T = new Map(list.map((t) => [t.id, t]));
+  for (const t of list) {
+    t.colMap = new Map(t.cols.map((c) => [c.n, c]));
+    t.pkSet = new Set(t.pk); t.uqSet = new Set(t.uq.flat()); t.fkCol = new Map(); t.incoming = [];
+  }
+  for (const t of list) for (const fk of t.fks) {
+    fk.from = t.id;
+    fk.nullable = fk.cols.some((c) => t.colMap.get(c)?.null);
+    const key = [...fk.cols].sort().join(',');
+    fk.single = [t.pk, ...t.uq].some((u) => [...u].sort().join(',') === key);
+    for (const c of fk.cols) if (!t.fkCol.has(c)) t.fkCol.set(c, fk);
+    T.get(fk.to)?.incoming.push(fk);
+  }
+  const tablesOf = (m) => list.filter((t) => t.s === m);
+  const isKey = (t, c) => t.pkSet.has(c.n) || t.fkCol.has(c.n) || t.uqSet.has(c.n);
+  const typeLabel = (c) => c.t + (c.null ? '?' : '');
+
+  const ctx = document.createElement('canvas').getContext('2d');
+  const FONT = { name: '600 13px "IBM Plex Sans"', schema: '400 12px "IBM Plex Mono"', col: '400 12px "IBM Plex Mono"', type: '400 11px "IBM Plex Mono"', tag: '400 10px "IBM Plex Mono"', more: 'italic 400 11px "IBM Plex Sans"', mname: '600 14px "IBM Plex Sans"' };
+  const tw = (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
+  const PADX = 12, HEAD = 34, ROW = 22, BADGE = 26;
+  const PAGE_RATIO = 273 / 158; // diagram box, mm
+
+  function tableBox(t, ghost) {
+    const headW = PADX + tw(t.s + '.', FONT.schema) + tw(t.n, FONT.name) + (t.temporal && !ghost ? 14 + tw('temporal', FONT.tag) : 0) + PADX;
+    if (ghost) return { w: Math.max(150, headW), h: HEAD, rows: [] };
+    const shown = t.cols.filter((c) => isKey(t, c));
+    const rows = shown.map((c) => ({ c }));
+    const hidden = t.cols.length - shown.length;
+    if (hidden > 0) rows.push({ more: hidden });
+    let w = headW;
+    for (const r of rows) {
+      const rw = r.more ? PADX + tw(`+ ${r.more} more columns`, FONT.more) + PADX : PADX + BADGE + tw(r.c.n, FONT.col) + 22 + tw(typeLabel(r.c), FONT.type) + PADX;
+      w = Math.max(w, rw);
+    }
+    return { w: Math.max(190, Math.ceil(w)), h: HEAD + rows.length * ROW + 4, rows };
+  }
+
+  function layoutModule(m, rankdir) {
+    const g = new dagre.graphlib.Graph({ multigraph: true });
+    g.setGraph({ rankdir, nodesep: 26, ranksep: rankdir === 'LR' ? 110 : 70, edgesep: 14, marginx: 30, marginy: 30 });
+    g.setDefaultEdgeLabel(() => ({}));
+    const boxes = new Map(), rels = [];
+    for (const t of tablesOf(m)) { const b = tableBox(t, false); boxes.set(t.id, { ...b, t, ghost: false }); g.setNode(t.id, { width: b.w, height: b.h }); }
+    for (const t of tablesOf(m)) for (const fk of t.fks) {
+      if (!boxes.has(fk.to)) { const p = T.get(fk.to); const b = tableBox(p, true); boxes.set(p.id, { ...b, t: p, ghost: true }); g.setNode(p.id, { width: b.w, height: b.h }); }
+      rels.push(fk);
+      if (fk.to !== t.id) g.setEdge(fk.to, t.id, { minlen: 1 }, fk.from + ':' + fk.cols.join(','));
+    }
+    dagre.layout(g);
+    for (const [id, b] of boxes) { const n = g.node(id); b.x = n.x - b.w / 2; b.y = n.y - b.h / 2; }
+    const gr = g.graph();
+    return { boxes, rels, width: gr.width, height: gr.height };
+  }
+  // Pick the orientation that shows the diagram largest on the page.
+  const fitScale = (L) => Math.min(PAGE_RATIO * 1000 / L.width, 1000 / L.height);
+  const bestLayout = (m) => { const a = layoutModule(m, 'LR'), b = layoutModule(m, 'TB'); return fitScale(a) >= fitScale(b) * 0.98 ? a : b; };
+
+  function rowY(b, colName) {
+    if (b.ghost) return b.y + HEAD / 2;
+    const i = b.rows.findIndex((r) => r.c && r.c.n === colName);
+    return i < 0 ? b.y + HEAD / 2 : b.y + HEAD + i * ROW + ROW / 2;
+  }
+  function endSymbols(x, y, d, near, far) {
+    let s = '', c = '';
+    if (near === 'one') s += `M${x + d * 8},${y - 6}V${y + 6}`;
+    if (near === 'many') s += `M${x + d * 12},${y}L${x},${y - 7}M${x + d * 12},${y}L${x},${y + 7}`;
+    if (far === 'one') s += `M${x + d * 14},${y - 6}V${y + 6}`;
+    if (far === 'zero') c = `<circle cx="${x + d * 18}" cy="${y}" r="4"></circle>`;
+    return `<path d="${s}"></path>${c}`;
+  }
+  function moduleSvg(m) {
+    const L = bestLayout(m);
+    let edges = '', nodes = '';
+    for (const fk of L.rels) {
+      const child = L.boxes.get(fk.from), parent = L.boxes.get(fk.to);
+      const cy = rowY(child, fk.cols[0]), py = rowY(parent, parent.t.pk[0]);
+      const parentFar = fk.nullable ? 'zero' : 'one', childNear = fk.single ? 'one' : 'many';
+      let d, sym;
+      if (fk.from === fk.to) {
+        const x = child.x + child.w, k = 46;
+        d = `M${x},${cy} C${x + k},${cy} ${x + k},${py} ${x},${py}`;
+        sym = endSymbols(x, py, 1, 'one', parentFar) + endSymbols(x, cy, 1, childNear, 'zero');
+      } else {
+        const pRight = parent.x + parent.w / 2 <= child.x + child.w / 2;
+        const px = pRight ? parent.x + parent.w : parent.x, pd = pRight ? 1 : -1;
+        const cx = pRight ? child.x : child.x + child.w, cd = pRight ? -1 : 1;
+        const k = Math.max(50, Math.abs(cx - px) * 0.45);
+        d = `M${px},${py} C${px + pd * k},${py} ${cx + cd * k},${cy} ${cx},${cy}`;
+        sym = endSymbols(px, py, pd, 'one', parentFar) + endSymbols(cx, cy, cd, childNear, 'zero');
+      }
+      edges += `<g class="rel"><path d="${d}"></path>${sym}</g>`;
+    }
+    for (const [id, b] of L.boxes) {
+      const t = b.t, h = MODULES[t.s]?.hue ?? 220, r = 6;
+      const head = `M0,${HEAD}V${r}Q0,0 ${r},0H${b.w - r}Q${b.w},0 ${b.w},${r}V${HEAD}Z`;
+      let s = `<g class="tbl${b.ghost ? ' ghost' : ''}" transform="translate(${b.x},${b.y})">`;
+      s += `<rect class="card" width="${b.w}" height="${b.h}" rx="${r}"></rect><path d="${head}" style="fill: oklch(0.93 0.05 ${h})"></path>`;
+      if (!b.ghost) s += `<line class="rowline" x1="0" x2="${b.w}" y1="${HEAD}" y2="${HEAD}"></line>`;
+      s += `<text x="${PADX}" y="${HEAD / 2 + 4.5}"><tspan class="tschema">${esc(t.s)}.</tspan><tspan class="tname">${esc(t.n)}</tspan></text>`;
+      if (t.temporal && !b.ghost) s += `<text class="ttag" x="${b.w - PADX}" y="${HEAD / 2 + 4}" text-anchor="end">temporal</text>`;
+      b.rows.forEach((row, i) => {
+        const y = HEAD + i * ROW;
+        if (i > 0) s += `<line class="rowline" x1="${PADX}" x2="${b.w - PADX}" y1="${y}" y2="${y}"></line>`;
+        if (row.more) { s += `<text class="more" x="${PADX}" y="${y + 15}">+ ${row.more} more columns</text>`; return; }
+        const c = row.c, badge = t.pkSet.has(c.n) ? 'pk' : t.fkCol.has(c.n) ? 'fk' : t.uqSet.has(c.n) ? 'uq' : '';
+        if (badge) s += `<text class="badge ${badge}" x="${PADX}" y="${y + 15}">${badge.toUpperCase()}</text>`;
+        s += `<text class="cname" x="${PADX + BADGE}" y="${y + 15}">${esc(c.n)}</text><text class="ctype" x="${b.w - PADX}" y="${y + 15}" text-anchor="end">${esc(typeLabel(c))}</text>`;
+      });
+      nodes += s + '</g>';
+    }
+    return `<svg viewBox="0 0 ${L.width} ${L.height}" preserveAspectRatio="xMidYMid meet">${edges}${nodes}</svg>`;
+  }
+
+  function basis(p) {
+    const n = p.length;
+    if (n < 3) return 'M' + p.map((q) => q.x + ',' + q.y).join('L');
+    let d = `M${p[0].x},${p[0].y}L${(5 * p[0].x + p[1].x) / 6},${(5 * p[0].y + p[1].y) / 6}`;
+    for (let i = 1; i < n - 1; i++) {
+      const a = p[i - 1], b = p[i], c = p[i + 1];
+      d += `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3} ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3} ${(a.x + 4 * b.x + c.x) / 6},${(a.y + 4 * b.y + c.y) / 6}`;
+    }
+    const a = p[n - 2], b = p[n - 1];
+    return d + `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3} ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3} ${b.x},${b.y}`;
+  }
+  function overviewSvg() {
+    const g = new dagre.graphlib.Graph();
+    g.setGraph({ rankdir: 'LR', nodesep: 30, ranksep: 120, marginx: 30, marginy: 30 });
+    g.setDefaultEdgeLabel(() => ({}));
+    const W = 236, H = 92, pairs = new Map();
+    for (const m of ORDER) g.setNode(m, { width: W, height: H });
+    for (const t of list) for (const fk of t.fks) { const a = t.s, b = fk.to.split('.')[0]; if (a !== b) pairs.set(b + '>' + a, (pairs.get(b + '>' + a) || 0) + 1); }
+    for (const [k, n] of pairs) { const [b, a] = k.split('>'); g.setEdge(b, a, { width: 30, height: 18, labelpos: 'c', n }); }
+    dagre.layout(g);
+    let edges = '', nodes = '';
+    for (const e of g.edges()) {
+      const ed = g.edge(e);
+      edges += `<g class="medge"><path d="${basis(ed.points)}" marker-start="url(#arr)"></path><g class="mlabel"><rect x="${ed.x - 13}" y="${ed.y - 9}" width="26" height="18" rx="9"></rect><text x="${ed.x}" y="${ed.y + 4}" text-anchor="middle">${ed.n}</text></g></g>`;
+    }
+    for (const m of ORDER) {
+      const n = g.node(m), x = n.x - W / 2, y = n.y - H / 2, M = MODULES[m], own = tablesOf(m);
+      const inner = own.reduce((a, t) => a + t.fks.filter((f) => f.to.startsWith(m + '.')).length, 0);
+      const temporal = own.filter((t) => t.temporal).length;
+      let name = M.name; while (tw(name, FONT.mname) > W - 60 && name.length > 4) name = name.slice(0, -2);
+      if (name !== M.name) name = name.trimEnd() + '…';
+      nodes += `<g transform="translate(${x},${y})"><rect class="card" width="${W}" height="${H}" rx="6"></rect>`
+        + `<path d="M0,34V6Q0,0 6,0H${W - 6}Q${W},0 ${W},6V34Z" style="fill: oklch(0.93 0.05 ${M.hue})"></path>`
+        + `<text class="mname" x="12" y="22">${esc(name)}</text><text class="mcode" x="${W - 12}" y="22" text-anchor="end">${m}</text>`
+        + `<text class="mstat" x="12" y="58">${own.length} table${own.length > 1 ? 's' : ''} · ${inner} link${inner === 1 ? '' : 's'} inside</text>`
+        + `<text class="mstat" x="12" y="77">${temporal ? temporal + ' temporal (with history)' : 'no history tables'}</text></g>`;
+    }
+    const gr = g.graph();
+    return `<svg viewBox="0 0 ${gr.width} ${gr.height}" preserveAspectRatio="xMidYMid meet"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="arrowhead"></path></marker></defs>${edges}${nodes}</svg>`;
+  }
+
+  function tableCard(t) {
+    const h = MODULES[t.s].hue;
+    const rows = t.cols.map((c) => {
+      const k = t.pkSet.has(c.n) ? 'pk' : t.fkCol.has(c.n) ? 'fk' : t.uqSet.has(c.n) ? 'uq' : '';
+      const fk = t.fkCol.get(c.n);
+      const ref = fk ? '→ ' + esc(fk.to) + (fk.cascade ? ' (cascade)' : '') : c.comp ? 'computed' : '';
+      return `<tr><td class="k ${k}">${k.toUpperCase()}</td><td>${esc(c.n)}</td><td class="t">${esc(typeLabel(c))}</td><td class="r">${ref}</td></tr>`;
+    }).join('');
+    const extra = [];
+    if (t.uq.length) extra.push('Unique: ' + t.uq.map((u) => `<code>(${esc(u.join(', '))})</code>`).join(' '));
+    if (t.incoming.length) extra.push('Referenced by: ' + [...new Set(t.incoming.map((f) => f.from))].map((x) => `<code>${esc(x)}</code>`).join(', '));
+    return `<div class="tcard" style="--h:${h}"><div class="th"><span><span class="s">${esc(t.s)}.</span><span class="n">${esc(t.n)}</span></span>`
+      + `<span>${t.temporal ? '<span class="tag">temporal</span> ' : ''}<span class="tag">${t.cols.length} cols</span></span></div>`
+      + `<table class="cols">${rows}</table>${extra.map((e) => `<div class="extra">${e}</div>`).join('')}</div>`;
+  }
+
+  const fkCount = list.reduce((a, t) => a + t.fks.length, 0);
+  const colCount = list.reduce((a, t) => a + t.cols.length, 0);
+  const temporalCount = list.filter((t) => t.temporal).length;
+  const relSvg = (inner) => `<svg viewBox="0 0 64 18"><g class="rel">${inner}</g></svg>`;
+
+  let html = `<section class="page">
+    <div class="head"><div><h1>APEX HRMS Schema Map</h1>
+      <p class="muted">SQL Server database: ${ORDER.length} modules (schemas), ${list.length} tables, ${colCount} columns, ${fkCount} foreign keys, ${temporalCount} temporal tables.</p></div>
+      <span class="muted mono">Module overview</span></div>
+    <div class="diagram">${overviewSvg()}</div></section>
+    <section class="page"><div class="head"><div><h2>Modules and notation</h2></div></div>
+    <div class="cover-grid">
+      <table class="mods"><thead><tr><th>Schema</th><th>Module</th><th>Tables</th></tr></thead><tbody>
+        ${ORDER.map((m) => `<tr><td class="mono">${m}</td><td><span class="eyebrow" style="--h:${MODULES[m].hue};text-transform:none;letter-spacing:0;font-size:10.5px;color:var(--fg)"><span class="sw"></span>${esc(MODULES[m].name)}</span></td><td class="mono">${tablesOf(m).length}</td></tr>`).join('')}
+      </tbody></table>
+      <div><h3>How to read the diagrams</h3>
+        <p class="muted">Arrows on the overview point from a module to the module it references; the number is the count of foreign keys. Module diagrams show key columns only; every column is listed after each diagram.</p>
+        <div class="legend">
+          ${relSvg('<path d="M4,9H60"></path><path d="M10,3V15M16,3V15"></path>')}<span>exactly one (required foreign key)</span>
+          ${relSvg('<path d="M4,9H60"></path><path d="M10,3V15"></path><circle cx="20" cy="9" r="4"></circle>')}<span>zero or one (nullable foreign key)</span>
+          ${relSvg('<path d="M4,9H60"></path><path d="M16,9L4,2M16,9L4,16"></path><circle cx="22" cy="9" r="4"></circle>')}<span>zero or many</span>
+          <span class="mono"><b style="color:var(--pk)">PK</b> <b style="color:var(--accent)">FK</b> <b style="color:var(--muted)">UQ</b></span><span>primary key, foreign key, unique</span>
+          <span class="mono">int?</span><span>nullable column</span>
+          <svg viewBox="0 0 64 18"><rect x="4" y="3" width="56" height="12" rx="3" class="card" style="fill:var(--sheet);stroke-dasharray:4 3"></rect></svg><span>table in another module</span>
+          <span class="mono">temporal</span><span>system-versioned table that keeps row history</span>
+        </div></div>
+    </div></section>`;
+
+  for (const m of ORDER) {
+    const M = MODULES[m], own = tablesOf(m);
+    html += `<section class="page"><div class="head"><div><span class="eyebrow" style="--h:${M.hue}"><span class="sw"></span>Schema <code>${m}</code></span><h2>${esc(M.name)}</h2><p class="muted">${esc(M.note)}</p></div>
+      <span class="muted mono">${own.length} table${own.length > 1 ? 's' : ''}</span></div>
+      <div class="diagram">${moduleSvg(m)}</div></section>
+      <section class="page"><div class="head"><div><span class="eyebrow" style="--h:${M.hue}"><span class="sw"></span>Schema <code>${m}</code></span><h2>${esc(M.name)}: tables and columns</h2></div></div>
+      <div class="tables">${own.map(tableCard).join('')}</div></section>`;
+  }
+  document.getElementById('doc').innerHTML = html;
+  await document.fonts.ready;
+  window.__done = true;
+})().catch((e) => { document.body.textContent = 'Error: ' + e.message; window.__done = 'error: ' + e.message; });
+</script>
+</body>
+</html>
