@@ -163,6 +163,35 @@ describe('navigation', () => {
     expect(labels).not.toContain('Settings');
     expect(labels).not.toContain('Payroll');
   });
+
+  it('shows the Location Log only with attendance:Approve and employees:Edit, as the API', () => {
+    const labels = (held: string[]) =>
+      visibleNavigation(NAVIGATION, (k) => held.includes(k)).flatMap((i) =>
+        (i.children ?? []).map((c) => c.label),
+      );
+    expect(labels(['attendance:View', 'attendance:Approve'])).not.toContain('Location Log');
+    expect(labels(['attendance:View', 'employees:Edit'])).not.toContain('Location Log');
+    expect(labels(['attendance:View', 'attendance:Approve', 'employees:Edit'])).toContain(
+      'Location Log',
+    );
+  });
+
+  it('guards a route that needs several keys', () => {
+    withUser(signal(user(['attendance:Approve'])));
+    const guard = (url: string) =>
+      TestBed.runInInjectionContext(() =>
+        permissionGuard(
+          {
+            data: { permission: 'attendance:Approve', alsoRequires: ['employees:Edit'] },
+          } as unknown as ActivatedRouteSnapshot,
+          { url } as RouterStateSnapshot,
+        ),
+      );
+    expect(guard('/attendance/punch-locations')).not.toBe(true);
+    TestBed.resetTestingModule();
+    withUser(signal(user(['attendance:Approve', 'employees:Edit'])));
+    expect(guard('/attendance/punch-locations')).toBe(true);
+  });
 });
 
 describe('screens', () => {

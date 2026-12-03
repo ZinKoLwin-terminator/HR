@@ -40,7 +40,12 @@ export const ATTENDANCE_ROUTES: Routes = [
   {
     path: 'punch-locations',
     title: 'Location log',
-    data: { breadcrumb: 'Location log', permission: 'employees:Edit' },
+    // HR tier only, as the API: attendance:Approve with employees:Edit.
+    data: {
+      breadcrumb: 'Location log',
+      permission: 'attendance:Approve',
+      alsoRequires: ['employees:Edit'],
+    },
     canActivate: [permissionGuard],
     loadComponent: () =>
       import('./punch-locations/punch-locations.component').then((m) => m.PunchLocationsComponent),

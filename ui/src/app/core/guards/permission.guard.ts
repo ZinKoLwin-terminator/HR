@@ -5,6 +5,8 @@ import { PermissionService } from '../services/permission.service';
 
 /** Route `data` key that holds the permission the route needs (`module:Action`). */
 export const PERMISSION_DATA_KEY = 'permission';
+/** Route `data` key for further keys the route needs as well (all of them). */
+export const ALSO_REQUIRES_DATA_KEY = 'alsoRequires';
 
 /**
  * UX only: sends users without the route's permission to the "no access" page instead of a screen
@@ -13,8 +15,9 @@ export const PERMISSION_DATA_KEY = 'permission';
  */
 export const permissionGuard: CanActivateFn = (route, state) => {
   const permission = route.data[PERMISSION_DATA_KEY] as string | undefined;
+  const also = (route.data[ALSO_REQUIRES_DATA_KEY] as readonly string[] | undefined) ?? [];
   const permissions = inject(PermissionService);
-  if (!permission || permissions.can(permission)) {
+  if ((!permission || permissions.can(permission)) && also.every((key) => permissions.can(key))) {
     return true;
   }
   const router = inject(Router);
