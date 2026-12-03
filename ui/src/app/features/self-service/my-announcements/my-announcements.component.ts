@@ -70,7 +70,9 @@ const PAGE_SIZE = 12;
           <li class="card item" [class.unseen]="!a.readAt">
             <a class="link" [routerLink]="[a.id]">
               @if (a.isPinned) {
-                <mat-icon class="pin" aria-label="Pinned">push_pin</mat-icon>
+                <mat-icon class="pin" role="img" aria-hidden="false" aria-label="Pinned"
+                  >push_pin</mat-icon
+                >
               }
               {{ a.title }}
             </a>
