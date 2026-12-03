@@ -41,6 +41,24 @@ role/permission editing), unsaved-changes prompts and a mobile check per module.
 checks: no console/runtime errors, exactly one `h1`, every visible button/link has an accessible
 name, every form field is labelled, images have alt text, no horizontal page scroll, page language set.
 
+**Fines, announcements and check-in location** — where their tests live (rules:
+[modules/fines.md](modules/fines.md), [modules/announcements.md](modules/announcements.md),
+[modules/geofence.md](modules/geofence.md)):
+
+| Layer | Fines | Announcements | Check-in location |
+| --- | --- | --- | --- |
+| UI unit (Vitest) | `core/utilities/fines.spec.ts`, `features/fines/fines-data.spec.ts`, `api-services/payroll/fine-http.spec.ts` | `features/announcements/announcements-data.spec.ts` | `features/attendance/check-in/check-in.component.spec.ts` (sends a position only where the branch checks it; no web check-in under Enforce) |
+| E2E (Playwright, mock) | `ui/e2e/fines.spec.ts`: rule, types, generate, add, bulk approve, waive, My Fines, payroll deduction | None | None (the mock never reads a position) |
+| E2E (Playwright, real system) | `ui/e2e-api/fines.flow.spec.ts` (FIN-RS-01 to 06) | `ui/e2e-api/announcements.flow.spec.ts` (ANN-RS-01 to 05) | `ui/e2e-api/attendance.flow.spec.ts` (ATT-RS-13 to 15) |
+| API domain (xUnit) | `Apex.Hrms.Domain.Tests/Payroll/LateFineTests.cs` | | `Apex.Hrms.Domain.Tests/Attendance/GeofenceTests.cs` |
+| API application (xUnit) | `Apex.Hrms.Application.Tests/Payroll/FineHandlerTests.cs` | `Apex.Hrms.Application.Tests/Announcements/AnnouncementTests.cs` | `Apex.Hrms.Application.Tests/Attendance/PunchGeofenceTests.cs` |
+| API mapping (xUnit) | | `Apex.Hrms.Infrastructure.Tests/AnnouncementSchemaMappingTests.cs` | |
+| API integration (xUnit, local SQL Server) | `Apex.Hrms.IntegrationTests/FineTests.cs` | `Apex.Hrms.IntegrationTests/AnnouncementTests.cs` | `Apex.Hrms.IntegrationTests/PunchLocationTests.cs` |
+| Mobile API (xUnit) | | | `mobile-api/tests/Apex.Hrms.MobileApi.Tests/MobilePunchLocationTests.cs` |
+
+The API test projects are under `api/tests/`; `dotnet test Apex.Hrms.slnx` runs them (the integration tests need a local
+SQL Server).
+
 **Excel import/export** — unit tests build real `.xlsx` files with ExcelJS (valid, corrupt, renamed,
 macro/link markers, formulas, wrong types, duplicates, limits), read generated templates, exports and
 reports back, and check sheet names, headers, types, formats, drop-downs, the frozen header, formula
@@ -115,6 +133,10 @@ test) and the HTML report in `ui/playwright-report/api/`.
 Be aware of these before relying on the test suite as proof of quality:
 
 - The real-system suite (`ui/e2e-api/`) is not run in CI; run it by hand before a release.
+- Announcements and the check-in location check have no mock Playwright test. The location check cannot be tested in the
+  demo build at all (it never reads a position); the real-system flows in `ui/e2e-api/` (see
+  [REAL-SYSTEM-TEST-FLOWS.md](REAL-SYSTEM-TEST-FLOWS.md)) and the API and mobile API tests cover it. Its refusal and
+  punch branches (ATT-RS-13, ATT-RS-14) run only on a day the signed-in user has not checked in and out yet.
 
 - Excel files are tested up to 5,000 rows only; there is no concurrency or memory testing of large imports.
 - No component-level unit tests for Payroll, Recruitment and Settings screens (they have data-service

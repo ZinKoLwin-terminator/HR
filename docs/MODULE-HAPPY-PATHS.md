@@ -1,6 +1,6 @@
 # Module happy path checklist (UI → API → DB)
 
-Module ၁၄ ခုလုံးရဲ့ **happy path** (အရာအားလုံး မှန်ကန်တဲ့အခါ စနစ်က ဘယ်လို အလုပ်လုပ်သလဲ) ကို
+Module ၁၆ ခုလုံးရဲ့ **happy path** (အရာအားလုံး မှန်ကန်တဲ့အခါ စနစ်က ဘယ်လို အလုပ်လုပ်သလဲ) ကို
 manual စစ်ပြီး business flow နားလည်ဖို့ checklist ပါ။
 
 - **Setup:** [LOCAL-DEV-SETUP.md](LOCAL-DEV-SETUP.md) step 1–10 ကို အရင် ပြီးအောင် လုပ်ပါ။
@@ -8,7 +8,7 @@ manual စစ်ပြီး business flow နားလည်ဖို့ checkl
 - **Flow ၈ ခုရဲ့ click-by-click အသေးစိတ်:** [BUSINESS-FLOW-LEARNING-GUIDE.md](BUSINESS-FLOW-LEARNING-GUIDE.md)
 - **ဖောင်တစ်ခုချင်းရဲ့ business logic (Save လုပ်ရင် ဘာစစ်လဲ၊ ဘာပြောင်းလဲ):** [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md)။ Section တိုင်းရဲ့ အစမှာ link ပါပါတယ်။
 - **Result မှတ်ရန်:** [E2E-API-TEST-ASSIGNMENT.xlsx](E2E-API-TEST-ASSIGNMENT.xlsx)
-- **ကြာချိန်:** ~၆ နာရီ (တစ်ရက်)
+- **ကြာချိန်:** ~၇ နာရီ (တစ်ရက်)
 
 စစ်ပြီးတဲ့ step ကို `[ ]` ကနေ `[x]` ပြောင်းပါ။ Data အားလုံး စိတ်ကူးယဉ် (fictional) ပါ။
 
@@ -28,6 +28,8 @@ Organization  →  Employees  →  Attendance + Leave  →  Payroll  →  Paysli
 
 Settings (user/role/permission) ── module အားလုံးကို ဘယ်သူ ဘာလုပ်ခွင့်ရှိလဲ ထိန်းတယ်
 Dashboard / Excel / Printing ──── module အားလုံးရဲ့ data ကို ပြ/ထုတ်/ပရင့်ထုတ်တယ်
+Fines ──────────────────────────── Attendance (နောက်ကျ) + HR ထည့်တဲ့ ဒဏ်ကြေး → Payroll က နုတ်
+Announcements ──────────────────── HR က ဝန်ထမ်းတွေကို ကြေညာ၊ ဘယ်သူ ဖတ်ပြီးလဲ ကြည့်
 ```
 
 > **ဥပမာ: စားသောက်ဆိုင်တစ်ဆိုင်**
@@ -213,8 +215,12 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
   - Data: EMP046 Hein Thant Zin နဲ့ EMP056 Sai Htoo Aung (Daniel နဲ့ EMP006 ကို မပြောင်းပါနဲ့)
 - [ ] **Holiday Calendar > Add holiday** နဲ့ ထည့်ပါ။ Work Schedules မှာ အဲဒီရက်ကို Holiday အဖြစ် ပြပါမယ် (ATT-09)။
   - Data: Date `2027-03-20`၊ Name `Test Holiday`၊ Type Company
+- [ ] **Location check (optional, Daniel check in မလုပ်ခင်):** Su Myat Noe: Daniel ရဲ့ branch (EMP005 profile > Employment မှာ ကြည့်ပါ) ကို **Organization > Branches** မှာ Edit လုပ်ပြီး "Attendance location" ကို ဖြည့်ပါ။ Branch detail မှာ "Monitor · 150 m" ပေါ်ပါမယ်။ ([modules/geofence.md](modules/geofence.md))
+  - Data: Location check `Monitor`၊ Allowed radius `150`၊ Latitude `16.910000`၊ Longitude `96.080000` (စိတ်ကူးယဉ် တည်နေရာ)
 - [ ] Daniel (`Reset@HRMS2026`): **Check In / Out** မှာ **Check In** နှိပ်ပါ။ Toast "checked in at HH:MM" ပေါ်ပါမယ် (ATT-11)။ နောက်မှ **Check Out** နှိပ်ပါ။
   - ကြားရက်ဆိုရင် status Present ဒါမှမဟုတ် Late ဖြစ်ပါမယ်။ စနေ/တနင်္ဂနွေဆိုရင် Present နဲ့ remark "Worked on a weekend" ဖြစ်ပါမယ်။
+  - Location check ကို Monitor ထားရင် browser က location ခွင့် မေးပါမယ်။ ခွင့်ပြုသည်ဖြစ်စေ မပြုသည်ဖြစ်စေ punch ကို လက်ခံပါတယ်။
+- [ ] Location check စမ်းခဲ့ရင်: Su Myat Noe: **Attendance > Location Log** မှာ Daniel ရဲ့ Check in / Check out row ၂ ခု ပေါ်ပါမယ်။ Result က Inside / Outside / No location / Low accuracy တစ်ခုခုဖြစ်ပြီး "Refused" မပါပါ (DB: `att.PunchLocation`)။ ပြီးရင် branch ရဲ့ Location check ကို **`Off`** ပြန်ထားပါ။
 - [ ] Su Myat Noe: **Attendance Adjustments > Add** နဲ့ request တင်ပါ။ Pending ဖြစ်ပါမယ် (ATT-21)။
   - Data: Employee EMP006 Hnin Ei Phyu၊ Date = record ရှိတဲ့ ပြီးခဲ့တဲ့ ကြားရက် (ဥပမာ `2026-11-18`)၊ Requested check-in `09:05`၊ Reason `Fictional: forgot to punch`
 - [ ] Su Myat Noe: အဲဒီ request ကို **Approve** လုပ်ပါ။ Record မှာ check-in 09:05၊ source Manual၊ remark "Adjusted (ADJ-NNNN)" ပေါ်ပါမယ် (ATT-25)။
@@ -227,6 +233,7 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
 **နားလည်ရမယ့်အချက်:**
 
 - Real system မှာ check in ကို **ကိုယ့်အတွက်ပဲ** လုပ်လို့ရပါတယ်။
+- Branch ကို **Enforce** ထားရင် check in ကို mobile app ကနေ radius အတွင်းမှာပဲ လုပ်လို့ရပါတယ်။ Web မှာ Check in ခလုတ် မပေါ်ပါ။ Check out ကိုတော့ ဘယ်တော့မှ မငြင်းပါ။
 - ကိုယ့် adjustment နဲ့ overtime ကို ကိုယ် approve လုပ်လို့ မရပါ (ATT-47)။
 - Approve လုပ်ထားတဲ့ overtime ပဲ လစာထဲ ဝင်ပါတယ် (X-09)။ နှုန်း၊ ကြာချိန် ကန့်သတ်ချက်၊ cap စတာတွေကို overtime policy က ဆုံးဖြတ်ပါတယ်။
 
@@ -282,7 +289,7 @@ Daniel ကိုယ်တိုင် ခွင့်တင်ကြည့်ခ
 > - Mark as paid = ငွေချေပြီးကြောင်း တံဆိပ်တုံးထုတာ
 > - My Payslips = ဖောက်သည်က ကိုယ့် bill ကိုပဲ မြင်ရတာ
 
-> **အရင်လုပ်ပါ:** Leave နဲ့ overtime ကို process မလုပ်ခင် approve လုပ်ထားပါ (X-07, X-09)။
+> **အရင်လုပ်ပါ:** Leave နဲ့ overtime ကို process မလုပ်ခင် approve လုပ်ထားပါ (X-07, X-09)။ Fines ကို စမ်းမယ်ဆိုရင် section 15 ကိုလည်း Process မတိုင်ခင် လုပ်ပါ။
 
 - [ ] May Thu Kyaw: **Payroll > Salary components > Add**။ List မှာ basis "Fixed 25000" ပေါ်ပါမယ် (PAY-01)။
   - Data: Code `TST-ALW`၊ Name `Test Allowance`၊ Type Earning၊ Fixed `25000`၊ Active
@@ -601,6 +608,75 @@ Daniel ကိုယ်တိုင် ခွင့်တင်ကြည့်ခ
 
 **နားလည်ရမယ့်အချက်:** Activity log ကို ပြင်လို့၊ ဖျက်လို့ မရပါ။ Audit အတွက်ပါ။
 
+## 15. Fines (ဒဏ်ကြေး) · ~၂၅ မိနစ်
+
+**ဘာအတွက်လဲ:** နောက်ကျတဲ့ရက် (attendance) နဲ့ HR ထည့်တဲ့ ဒဏ်ကြေးကို ခွင့်ပြုပြီးမှ လစာက နုတ်ပါတယ်။ **နမူနာ စည်းမျဉ်းသာ ဖြစ်ပြီး ဥပဒေအကြံဉာဏ် မဟုတ်ပါ။**  
+**Form logic:** [MODULE-FORM-LOGIC.md § 15](MODULE-FORM-LOGIC.md#15-fines)  
+**ဘယ်သူ:** Su Myat Noe (setup နဲ့ ခွင့်ပြုသူ)၊ May Thu Kyaw (ကြည့်ရုံ)၊ Daniel (My Fines)
+
+> **Section 6 Payroll ရဲ့ Process မလုပ်ခင်** ဒီ section ကို လုပ်ပါ။ November ကို Paid လုပ်ပြီးရင် ဒီလရဲ့ fine တွေကို နုတ်လို့ မရတော့ပါ။
+
+> **ဥပမာ: ဘောလုံးပွဲရဲ့ ဒိုင်လူကြီး**
+>
+> - Attendance policy = ပွဲစည်းမျဉ်း စာအုပ် (ဘယ်လောက် နောက်ကျရင် ဘယ်လောက် ဒဏ်)
+> - Fine type ရဲ့ approval number = အသင်းချုပ်က အတည်ပြုထားတဲ့ စည်းမျဉ်း။ မအတည်ပြုရသေးရင် ဒဏ်ငွေ မကောက်ရ
+> - Generate = ပွဲပြီးမှ video ပြန်ကြည့်ပြီး ဒဏ်စာရင်း ပြုစုတာ။ ထပ်ကြည့်လည်း ဒဏ်ကို နှစ်ခါ မပေးပါ
+> - Approve = ဒိုင်က အတည်ပြုတာ။ **ကိုယ့်ဒဏ်ကို ကိုယ် မဆုံးဖြတ်ရ**
+> - Monthly limit = တစ်လ ဒဏ်ငွေ အများဆုံး ကန့်သတ်ချက်
+
+- [ ] Su Myat Noe: **Fines > Attendance Policy** (Applies to `All companies`) ကို ဖွင့်ပါ။ Mode က seed မှာ **Off** ပါ။ "Try it" မှာ Minutes late `45` ထည့်ရင် "5,000 (31–60 min: 5,000)" ပေါ်ပါမယ်။
+- [ ] Mode ကို `On` ပြောင်းပြီး **Save rule** နှိပ်ပါ။ "Required before fines can be made." ပေါ်ပါမယ်။ ပြီးရင် ဖြည့်ပြီး Save → **Turn on** → "Attendance policy saved." ပေါ်ပါမယ်။
+  - Data: Effective from `2026-11-01`၊ Monthly limit (% of basic) `20`
+- [ ] **Fines > Fine Types** မှာ Late fine ရဲ့ Approval က "Missing: not deducted" ဖြစ်နေပါမယ်။ Edit လုပ်ပြီး approval ထည့်ပါ။ ပြီးရင် type အသစ် **Add** ပါ။
+  - Data: Late fine → Approval number `LD-2026-001`၊ Approval date `2026-11-01`
+  - Data: Code `UNIFORM`၊ Fine name `Uniform`၊ Default amount `3000`၊ Approval number `LD-2026-002`၊ Approval date `2026-11-01`
+- [ ] **Fines > Staff Fines** (month November 2026) မှာ **Generate attendance fines** နှိပ်ပါ။ Dialog က "… Fines start as Pending …" နဲ့ late ရက်တွေကို အရင်ပြပါမယ်။ **Save fines** နှိပ်ပါ။ Toast "N attendance fine(s) updated." ပေါ်ပါမယ်။
+  - Late record မရှိရင် "No late days to fine." ပေါ်ပါမယ်။ ဒါဆို နောက် step ကို ဆက်လုပ်ပါ။
+  - **ထပ် Generate** လုပ်ကြည့်ပါ။ Result တွေ "Unchanged" ဖြစ်ပြီး Save fines နှိပ်လို့ မရပါ (fine ထပ်မဖြစ်ပါ)။
+- [ ] **Add fine** နှိပ်ပြီး ဖြည့်ပါ။ Fine type ရွေးရင် Amount `3000` အလိုလို ဖြည့်ပါမယ်။ Toast "Fine added. Approve it to deduct it." ပေါ်ပါမယ်။
+  - Data: Employee EMP006 Hnin Ei Phyu၊ Fine type `Uniform`၊ Date `2026-11-20`၊ Reason `Fictional: no uniform`
+- [ ] **Approve all pending** နှိပ်ပြီး confirm လုပ်ပါ။ Su Myat Noe (EMP002) ကိုယ်တိုင်ရဲ့ fine ရှိရင် "left out … Your own fine." နဲ့ Pending အတိုင်း ကျန်ပါမယ်။
+- [ ] Approved fine တစ်ခုကို row menu > **Waive** လုပ်ပါ။ Toast "Fine waived." ပေါ်ပါမယ်။ **By staff** view မှာ EMP006 ပေါ်ပါမယ်။
+  - Data: Reason `Fictional: road closed`
+- [ ] May Thu Kyaw: **Fines > Staff Fines** ကို ဖွင့်ပါ။ စာရင်း မြင်ရပေမယ့် Generate၊ Add fine နဲ့ Approve ခလုတ် မပေါ်ပါ (`fines:View` ပဲ ရှိလို့)။
+- [ ] Section 6 မှာ November ကို **Process** လုပ်ပြီးရင် EMP006 ရဲ့ payslip မှာ deduction **"Uniform" 3,000** (code `FINE-UNIFORM`) ပါပါမယ်။ Staff Fines မှာ အဲဒီ fine က **In payroll** ဖြစ်ပြီး Paid ပြီးရင် **Deducted** ဖြစ်ပါမယ်။
+- [ ] Daniel: **My Fines** မှာ ကိုယ့် fine ပဲ ပေါ်ပါမယ် (မရှိရင် "No fines")။ Rejected fine မပေါ်ပါ။
+
+**နားလည်ရမယ့်အချက်:**
+
+- Fine type မှာ approval number မရှိရင် approve လုပ်ထားလည်း payroll က **မနုတ်ပါ**။ Run warning ပေါ်ပါတယ်။
+- တစ်လ နုတ်တာက limit ကို မကျော်ပါ (basic ရဲ့ %၊ deduction အားလုံး gross ရဲ့ ထက်ဝက် မကျော်)။ ကျော်တာကို type အလိုက် နောက်လ ရွှေ့ ဒါမှမဟုတ် ဖြတ်ပါတယ်။
+- Adjustment မဆုံးဖြတ်ရသေးတဲ့ရက်ရဲ့ fine ကို approve မလုပ်ရပါ။ Payroll run ကိုလည်း approve လုပ်ခွင့် မပေးပါ။
+
+## 16. Announcements (ကြေညာချက်) · ~၂၀ မိနစ်
+
+**ဘာအတွက်လဲ:** HR က ဝန်ထမ်းအားလုံး ဒါမှမဟုတ် ရွေးထားတဲ့ company / branch / department / လူကို ကြေညာပြီး ဘယ်သူ ဖတ်ပြီးလဲ ကြည့်ပါတယ်။  
+**Form logic:** [MODULE-FORM-LOGIC.md § 16](MODULE-FORM-LOGIC.md#16-announcements)  
+**ဘယ်သူ:** Su Myat Noe (ရေး၊ publish)၊ Daniel (ဖတ်)
+
+> **ဥပမာ: ရုံးက ကြော်ငြာဘုတ်**
+>
+> - Draft = စာရေးပြီး ဘုတ်မှာ မကပ်ရသေးတာ။ ပြင်လို့ရတယ်
+> - Publish = ဘုတ်မှာ ကပ်ပြီး လူတိုင်းကို ဖုန်းဆက် (notification) ပြောတာ။ ကပ်ပြီးရင် စာကို မပြင်ရ၊ ဖြုတ် (withdraw) ပဲ ရ
+> - Schedule = "တနင်္လာနေ့ မနက်မှ ကပ်ပါ" လို့ မှာထားတာ
+> - Ask to confirm = "ဖတ်ပြီးကြောင်း လက်မှတ်ထိုးပါ" စာရွက်
+
+- [ ] Su Myat Noe: **Announcements > New announcement** မှာ ဖြည့်ပြီး Save လုပ်ပါ။ **Draft** ဖြစ်ပါမယ်။
+  - Data: Title `Fictional: office maintenance on Saturday`၊ Summary `The office is closed for maintenance on Saturday.`၊ Message `Fictional sample text.`၊ Category `Event`၊ Priority `Important`၊ **Ask people to confirm they read it** ✓၊ Who is it for `Everybody`
+- [ ] **Edit** မှာ **Add file** နဲ့ `fictional-lift-notice.pdf` ကို ထည့်ပါ (file က draft save ပြီးမှ ထည့်လို့ရ)။
+- [ ] Detail မှာ **Publish now** → confirm ("N people will see it …")။ Toast "Published. People have been notified." ပေါ်ပါမယ် (DB: `ann.Announcement` Status `Published`၊ `app.Notification` row တွေ)။
+- [ ] Daniel: Bell မှာ notification ပေါ်ပါမယ်။ **My Announcements** မှာ ဖွင့်ပြီး **I have read it** နှိပ်ပါ။ "You confirmed it on …" ပေါ်ပါမယ်။
+- [ ] Su Myat Noe: Detail မှာ "1 of N read" နဲ့ "1 confirmed" ပေါ်ပါမယ်။ Show ကို `Confirmed` ရွေးရင် Daniel ပေါ်ပါမယ် (DB: `ann.Receipt`)။
+- [ ] Draft နောက်တစ်ခု ဖန်တီးပြီး "Or publish later" မှာ ၂ မိနစ်နောက် အချိန်ထည့်ကာ **Schedule** နှိပ်ပါ။ **Scheduled** ဖြစ်ပါမယ်။ ၂–၃ မိနစ် စောင့်ပြီး reload လုပ်ရင် **Published** ဖြစ်ပါမယ် (server publisher)။
+  - Data: Title `Fictional: scheduled notice`၊ Summary/Message စိတ်ကြိုက်၊ Who is it for `Chosen groups or people` > Department `Human Resources`
+- [ ] ပထမ announcement ကို **Withdraw** လုပ်ပါ။ Daniel ရဲ့ My Announcements မှာ မပေါ်တော့ပါ။
+
+**နားလည်ရမယ့်အချက်:**
+
+- Publish ပြီးရင် စာကို ပြင်လို့ မရပါ။ Pin / Unpin နဲ့ Withdraw ပဲ ရပါတယ်။
+- Department ကို နောက်မှ ပြောင်းဝင်လာတဲ့သူလည်း ဖတ်လို့ရပါတယ်။ Notification ကတော့ publish တဲ့အချိန်က လူတွေကိုပဲ ပို့ပါတယ်။
+- Demo (mock) မှာ scheduled announcement အတွက် notification မပို့ပါ။
+
 ---
 
 ## လေ့လာရမယ့် အစဉ်နဲ့ အချိန်
@@ -609,10 +685,11 @@ Daniel ကိုယ်တိုင် ခွင့်တင်ကြည့်ခ
 | --- | --- | --- |
 | 1 | Sign-in, Organization, Employees (exit မပါ) | ~၁ နာရီ |
 | 2 | Attendance, Leave | ~၁ နာရီ |
-| 3 | Payroll (leave/overtime approve ပြီးမှ) | ~၄၅ မိနစ် |
+| 3 | Fines, Payroll (leave/overtime/fines approve ပြီးမှ) | ~၁ နာရီ ၁၀ မိနစ် |
 | 4 | Recruitment, Do-not-rehire | ~၄၅ မိနစ် |
 | 5 | KPI, Grievance | ~၁ နာရီ ၂၀ မိနစ် |
-| 6 | Settings, Excel, Printing, Dashboard, Employees exit | ~၁ နာရီ ၁၀ မိနစ် |
+| 6 | Announcements | ~၂၀ မိနစ် |
+| 7 | Settings, Excel, Printing, Dashboard, Employees exit | ~၁ နာရီ ၁၀ မိနစ် |
 
 ## မှတ်ထားရမယ့် အချက် ၃ ချက်
 

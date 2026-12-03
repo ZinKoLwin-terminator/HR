@@ -65,10 +65,11 @@ jobs:
   # Builds and tests the API. Nothing is deployed. Runs on every push and pull request (not only
   # when api/** changes) so the deploy job's `needs` is always satisfied.
   # The SQL Server integration tests (Category=Integration) are excluded: they need LocalDB and the
-  # dacpac from the separate database repository. To run them in CI later: add a
-  # mcr.microsoft.com/mssql/server service container, publish the dacpac as an artifact from the DB
-  # repo, and point tests/Apex.Hrms.IntegrationTests/Support/SqlServerEnvironment.cs at them
-  # (it currently targets LocalDB only, on Windows). Never point it at a real database.
+  # dacpac built from this repository's `HR DBPJ/` project. To run them in CI later: add a
+  # mcr.microsoft.com/mssql/server service container, build the `HR DBPJ` dacpac in a job step
+  # (or pass its path through HRMS_DACPAC), and point
+  # tests/Apex.Hrms.IntegrationTests/Support/SqlServerEnvironment.cs at the container (it currently
+  # targets LocalDB only, on Windows). Never point it at a real database.
   api:
     runs-on: ubuntu-latest
     timeout-minutes: 25

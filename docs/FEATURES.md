@@ -23,9 +23,15 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
 
 ## Attendance
 
-Overview dashboard, check in/out (simulated), records, late & early exceptions, shifts, shift
+Overview dashboard, check in/out (simulated in the demo build), records, late & early exceptions, shifts, shift
 assignment, work schedules (weekly grid), overtime requests and attendance adjustments with an
 approval workflow. Daily status is derived from shift rules, holidays and approved leave.
+
+**Check-in location (API only).** A branch can turn on a location check (`Off`, `Monitor` or `Enforce`) with its
+coordinates and an allowed radius (30 to 5,000 metres). With `Monitor`, punches are checked against the employee's own
+branch and the other checking branches of the same company and logged; with `Enforce`, a check-in outside every site is
+refused and needs the mobile app. HR sees the **Location log** (`/attendance/punch-locations`); positions are removed after
+the retention period. The demo build never reads a position. Reference: [modules/geofence.md](modules/geofence.md).
 
 **Overtime requests.** One per employee and date, not in the future. How short or long a request may be comes from the
 employee's overtime policy of that date (15 minutes to 12 hours in the Default policy; a policy can only be stricter), and it

@@ -37,6 +37,7 @@
    - ကိုယ့် salary
    - ကိုယ့် exit
    - ကိုယ့် role
+   - ကိုယ့် fine (ထည့်၊ ပြင်၊ ဆုံးဖြတ် မရ)
 4. **လူ ၂ ယောက် စည်းမျဉ်း (separation of duties):**
    - Payroll: process လုပ်သူ ≠ approve လုပ်သူ၊ run မှာ သုံးတဲ့ overtime policy ဖန်တီးသူ / နောက်ဆုံးပြင်သူ ≠ approve လုပ်သူ
    - KPI: manager approve လုပ်သူ ≠ HR final လုပ်သူ
@@ -149,6 +150,10 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 
 - Company ရွေးရပါမယ်။ Company က active ဖြစ်ရပါမယ်။
 - Opened date က အနာဂတ် မဖြစ်ရပါ။
+- **Attendance location (geofence):** Location check `Off` (default) / `Monitor` / `Enforce`၊ Allowed radius 30–5000 m (default 150)၊ Latitude/Longitude။
+  - Latitude နဲ့ Longitude ကို နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံး မထည့်ရ။ Monitor/Enforce ဆိုရင် မဖြစ်မနေ လိုပါတယ်: "Latitude is required."
+  - Location field မပါတဲ့ update က သိမ်းထားတာကို မပြောင်းပါ။
+  - Check in မှာ ဘာဖြစ်လဲ: section 4 "Check In / Out" နဲ့ [modules/geofence.md](modules/geofence.md)။
 
 ### Department
 
@@ -387,6 +392,14 @@ overtime minutes = shift end ကျော်တဲ့ မိနစ် (ထို
 - **"Weekend" ဆိုတာ:** စနေ/တနင်္ဂနွေ မဟုတ်ပါ။ **ဝန်ထမ်းရဲ့ shift working days အပြင်က ရက်**ပါ။ အဲဒီရက် ဆင်းရင် Present + "Worked on a weekend" ဖြစ်ပါတယ်။
 - **Night shift:** ဒီနေ့ record မရှိဘဲ check out လုပ်ရင် မနေ့က ဖွင့်ထားတဲ့ night shift record ကို ပိတ်ပါတယ်။
 - **Absent နဲ့ On Leave:** Check in က ဒီ status ၂ ခုကို ဘယ်တော့မှ မရေးပါ။ Overview က record မရှိတဲ့ ရက်တွေအတွက် ပြတဲ့အချိန်မှာ တွက်ပြတာပါ။
+- **Location check (geofence):** ဝန်ထမ်းရဲ့ **ကိုယ်ပိုင် branch** က ဆုံးဖြတ်ပါတယ် (reference: [modules/geofence.md](modules/geofence.md))။
+  - `Off`: position ကို မဖတ်၊ မသိမ်းပါ။ Screen က browser ကို location မမေးပါ။
+  - `Monitor`: position ကို စစ်ပြီး log ရေးပါတယ်။ ဘယ်သူ့ကိုမှ မငြင်းပါ။
+  - `Enforce`: Check in ကို **mobile app** ကနေပဲ၊ site တစ်ခုရဲ့ radius အတွင်းမှာပဲ လက်ခံပါတယ်။ Web က check in ဆိုရင် "Check-in at your branch needs the mobile app." (screen မှာ Check in ခလုတ် မပေါ်ပါ)။ Radius အပြင်: "You are about 420 m from Yangon Head Office. Check-in is allowed within 150 m."။ Accuracy 100 m ထက် ဆိုးရင်၊ simulated location ဆိုရင်လည်း ငြင်းပါတယ်။
+  - Site = ကိုယ့် branch + company တူတဲ့ active branch တွေထဲက check ဖွင့်ထားတာ။
+  - **Check out ကို ဘယ်တော့မှ မငြင်းပါ** (log ပဲ ရေး)။ ငြင်းခံရတဲ့ check in ကိုလည်း log ရေးပါတယ်၊ record မပြောင်းပါ။
+  - Log (`att.PunchLocation`) ကို **Attendance > Location Log** မှာ HR (`attendance:Approve` + `employees:Edit`) ပဲ ကြည့်လို့ရပါတယ်။ ရက် ၉၀ ကျော်ရင် server က ဖျက်ပါတယ်။
+  - Mock (demo) က position ကို ဘယ်တော့မှ မဖတ်ပါ။ Policy က အမြဲ Off ပါ။
 
 ### Attendance adjustment ဖောင်
 
@@ -1221,6 +1234,97 @@ Template download → Excel ဖြည့် → Upload (Validate) → Preview �
 - **Thura Aung (Department Manager):**
   - `payroll:View` နဲ့ `activity:View` မရှိလို့ **Payroll card နဲ့ Recent activity ကို မမြင်ရပါ**။
   - Total employees က သူ + direct reports ပဲ ဖြစ်ပါတယ်။
+
+---
+
+## 15. Fines
+
+Reference အပြည့်: [modules/fines.md](modules/fines.md)။ **နမူနာ စည်းမျဉ်းသာ ဖြစ်ပြီး ဥပဒေအကြံဉာဏ် မဟုတ်ပါ။**
+
+- **Permission:** `fines:View` / `Create` / `Edit` / `Approve`။ **Delete မရှိပါ** (ဖျက်ရင် `fines:Edit`)။ `fines:View` ရှိရင် ဝန်ထမ်း **အားလုံး**ရဲ့ fine ကို မြင်ပါတယ် (row scope မရှိ)။ Starter: HR Officer အကုန်၊ Payroll Officer View။
+- **ကိုယ့် fine:** ကိုယ့် employee record ရဲ့ fine ကို ထည့်၊ ပြင်၊ ဆုံးဖြတ် မရပါ: "You cannot change or decide your own fines."။ ထည့်တဲ့သူနဲ့ approve လုပ်သူ တစ်ယောက်တည်း ဖြစ်လို့ ရပါတယ်။
+
+### Fine type ဖောင်
+
+- Code ≤ 14 (code ပုံစံ၊ unique)။ Payslip line က `FINE-<code>` ဖြစ်ပါတယ်။
+- **Approval number + date** (နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံးမထည့်)။ **မရှိရင် approved fine ကို payroll က မနုတ်ပါ**။ List မှာ "Missing: not deducted" ပေါ်ပါတယ်။
+- Above the monthly limit: **Drop the rest** ဒါမှမဟုတ် **Carry over to later months**။
+- Seed ထဲက `LATE` (Attendance type) ကို ဖျက်မရ: "The attendance fine type cannot be deleted. Deactivate it instead."။ Deactivate လုပ်ရင် generate လုပ်လို့ မရတော့ပါ။
+
+### Attendance policy ဖောင်
+
+```
+Applies to: All companies ဒါမှမဟုတ် company တစ်ခု  (company ရဲ့ ကိုယ်ပိုင် rule ရှိရင် Off ဖြစ်နေရင်တောင် အဲဒါ သုံး)
+Mode: Off (ဘာမှမတွက်) / Preview (ပြရုံ) / On (Pending fine ဖန်တီး)
+```
+
+- **On** ဆိုရင် Monthly limit (% of basic, >0 ≤ 50) လိုပါတယ်: "Required before fines can be made."။ Turn on လုပ်ရင် confirm မေးပါတယ်။
+- Tier: ပထမ tier က minute 1 ကစရပါမယ်: "The first tier starts at 1 minute."။ နောက် tier က အပေါ်ကထက် နောက်ကျရပါမယ်: "Must be later than the tier above."။
+- Fine ပုံစံ ၄ မျိုး: Fixed amount / Amount per minute / % of daily pay (≤ 100) / Pay for the minutes missed။ **Daily pay = လရဲ့ full basic ÷ လရဲ့ working days**။
+- Free late days a month (0–31): လတစ်လရဲ့ အစောဆုံး late ရက်တွေကို မဒဏ်ပါ။
+- **Try it:** basic, working days, minutes late ထည့်ရင် fine ကို ချက်ချင်းပြပါတယ် (free day နဲ့ limit မတွက်ခင်)။
+- All companies rule ကို ဖျက်မရ ("Turn it off instead.")။ Company rule ကို ဖျက်ရင် All companies rule ကို ပြန်လိုက်ပါတယ်။
+
+### Staff fines
+
+```
+Generate (ပြပြီးမှ Save) ──► Pending ──Approve──► Approved ──Process payroll──► In payroll ──Paid──► Deducted
+                                │                     └──Waive (reason)──► Waived
+                                ├──Reject (reason)──► Rejected
+                                └──Waive (reason)──► Waived
+Approved / Rejected / Waived ──Back to pending──► Pending   (payroll period မကိုင်ထားမှ)
+```
+
+- **Generate attendance fines:** ယခုလ ဒါမှမဟုတ် အရင်လ၊ ဒီနေ့အထိ။ Late ဒါမှမဟုတ် Half Day record ကနေ တွက်ပါတယ်။ Holiday၊ shift နားရက်၊ approved whole-day leave ရက်ကို မဒဏ်ပါ။ Morning leave ပြီးရင် shift ရဲ့ second half ကစ တွက်ပါတယ်။ **ထပ် run လည်း ထပ်မဖြစ်ပါ** (ရက်တစ်ရက် attendance fine တစ်ခု)။ Result: New / Updated / Unchanged / Removed / Differs (approve ပြီးသား၊ ပြင်ချင်ရင် Back to pending) / Free day / Preview only။
+- **Add fine:** Employee၊ active manual type၊ date (အနာဂတ် မရ)၊ amount > 0၊ reason (1–200)။ Type ရွေးရင် default amount ဖြည့်ပေးပါတယ်။ Pending manual fine ကိုပဲ Edit / Delete လုပ်လို့ရပါတယ်။
+- **Approve:** တစ်ခု၊ ရွေးထားတာ၊ ဒါမှမဟုတ် "Approve all pending" (filter အတိုင်း ၁၀၀၀ အထိ)။ ကိုယ့် fine နဲ့ adjustment မဆုံးဖြတ်ရသေးတဲ့ရက်ကို ချန်ပြီး အကြောင်းပြပါတယ်: "Your own fine." / "An attendance adjustment of the day is undecided."။
+- **Waive / Back to pending:** Payroll period က ကိုင်ထားရင် မရ: "This fine is in a payroll period. Return the period to draft first."
+
+### Payroll နဲ့ ချိတ်ပုံ
+
+- Process လုပ်ရင် **Approved**၊ period end မတိုင်ခင် ရက်၊ ကျန်ငွေရှိ၊ type မှာ approval ရှိတဲ့ fine ကို နုတ်ပါတယ်။ Type တစ်ခု line တစ်ကြောင်း (`FINE-LATE`)။
+- **Limit** = min(prorated basic × limit %, gross ရဲ့ 50% − တခြား deductions)။ Limit မရှိတဲ့ rule ဆိုရင် 50%။ ကျော်တာကို type အလိုက် carry over ဒါမှမဟုတ် drop လုပ်ပါတယ်။
+- Run warning: "{n} fine(s) of this period are still pending and were not deducted."၊ "{n} approved fine(s) of type LATE were not deducted: the type has no approval number."
+- **Approve run:** နုတ်ထားတဲ့ attendance fine ရဲ့ ရက်မှာ adjustment မဆုံးဖြတ်ရသေးရင်၊ ဒါမှမဟုတ် attendance ပြောင်းသွားရင် ငြင်းပါတယ်: "… Return the period to draft, settle the fine and process again (1 to settle)."။ Payroll Review မှာ "Settle these fines before approving" box ပေါ်ပါတယ်။
+- **Return to draft** လုပ်ရင် fine တွေ ပြန်နုတ်ရမယ့် အခြေအနေ ဖြစ်ပါတယ်။ Approved / Paid run ရဲ့ charge တွေကို database က lock လုပ်ပါတယ်။
+
+### My Fines
+
+- Permission မလိုပါ။ **ကိုယ့် fine ပဲ**၊ Rejected မပါပါ။ Read only။
+- Payroll period က **Approved / Paid** ဖြစ်မှ ပြပါတယ် (My Payslips လိုပါပဲ): Approved ဆို "In payroll"၊ Paid ပြီး ကျန်ငွေမရှိရင် "Deducted"။ Pending Approval period မှာတော့ "Approved" အတိုင်း ပြပါတယ်။
+- Totals: Waiting for approval / Still to deduct / Deducted so far။
+
+---
+
+## 16. Announcements
+
+Reference အပြည့်: [modules/announcements.md](modules/announcements.md)။
+
+- **Permission:** View (list/detail/readers)၊ Create (draft)၊ Edit (draft ပြင်၊ file)၊ Delete (draft ဖျက်)၊ **Approve** (publish၊ schedule၊ back to draft၊ pin၊ withdraw)။ ကိုယ့်အတွက် announcement ကို ဖတ်ဖို့ permission မလိုပါ။
+
+```
+Draft ──Publish now──► Published ──Withdraw──► Withdrawn (final)
+  │                        ▲
+  └──Schedule (နောက်အချိန်)──► Scheduled ──(server publisher, ၁ မိနစ်တစ်ကြိမ်)
+                              └──Back to draft──► Draft
+Published + Expires ကျော် = Expired (status မဟုတ်၊ ဝန်ထမ်းကို မပြတော့)
+```
+
+### Announcement ဖောင်
+
+- Title ≤ 120၊ Summary ≤ 300 (list နဲ့ notification မှာ ပြ)၊ Message ≤ 10,000 (plain text)၊ သုံးခုလုံး required။
+- Category: General / Policy / Event / Holiday / Safety။ Priority: Normal / Important / Urgent။ Pin on top၊ Ask people to confirm they read it၊ Expires (မထည့်ရင် မကုန်)။
+- **Who is it for:** Everybody ဒါမှမဟုတ် company / branch / department / person (target ၁–၂၀၀)။ မရွေးရင်: "Choose who the announcement is for."
+- **Files:** Draft ကို တစ်ကြိမ် save ပြီးမှ (Edit page) ထည့်လို့ရပါတယ်။ ၅ ဖိုင်အထိ၊ PDF/PNG/JPEG၊ ≤ 10 MB၊ cover picture တစ်ခု (PNG/JPEG)။ API က file content ကို စစ်ပါတယ်။
+- **Draft မှပဲ** ပြင်/ဖျက်/file ထည့်လို့ရပါတယ်: "Only a draft can be changed."
+
+### Publish နဲ့ ဖတ်ခြင်း
+
+- **Publish now:** status နဲ့ notification (bell) ကို တစ်ခါတည်း save လုပ်ပါတယ်။ Notification က account active၊ role active၊ exit date မရှိတဲ့သူတွေကိုပဲ ပို့ပါတယ်။
+- **Schedule:** အနာဂတ်အချိန် (browser time zone)။ Server publisher က အချိန်ရောက်ရင် publish လုပ်ပြီး notification ပို့ပါတယ်။ Expires က publish အချိန်ထက် နောက်ကျရပါမယ်: "The announcement would already have expired. Change its expiry first."
+- **ဝန်ထမ်း (My Announcements):** ဖွင့်လိုက်တာနဲ့ read မှတ်ပြီး notification ကို read လုပ်ပါတယ်။ "I have read it" က confirm ပါ (ask to confirm ဖွင့်ထားမှ)။ Department ကို နောက်မှ ပြောင်းဝင်လာတဲ့သူလည်း ဖတ်လို့ရပါတယ် (notification တော့ မရပါ)။
+- **HR detail:** "{read} of {recipients} read"၊ confirmed အရေအတွက်၊ ဖတ်သူစာရင်း (Read / Not read / Confirmed / Not confirmed)။
+- **Mock:** Scheduled ကို အချိန်ရောက်ရင် published အဖြစ် ပြပေမယ့် notification **မပို့ပါ**။ File ကို memory ထဲမှာပဲ ထားလို့ reload ရင် download မရတော့ပါ။
 
 ---
 

@@ -22,11 +22,13 @@
 | --- | --- | --- |
 | UI | `ui/` (Angular, Material/CDK) | Demo build on GitHub Pages (deployed on every push to `main`); API build for local work |
 | API | `api/` (.NET 10, Clean Architecture: Domain, Application, Infrastructure, Api) | Minimal API endpoints, use-case handlers, FluentValidation, `Result`/`AppError`; ASP.NET Core Identity cookie sessions, `module:Action` permissions checked on every request, row scope in the queries. See `api/README.md` |
-| Database | SSDT project in the `HR DBPJ/` folder (`HR DBPJ.sqlproj`), one schema per module | Published by a human, to a local database only for now. EF Core maps onto it and never migrates. See [DEPLOYMENT.md](DEPLOYMENT.md) |
+| Database | SSDT project in the `HR DBPJ/` folder (`HR DBPJ.sqlproj`), one schema per module | Published by a human, to a local database only for now. EF Core maps onto it and never migrates. Announcements have their own schema `ann`; fines live in `pay` (`pay.Fine*`) and the check-in location log in `att` (`att.PunchLocation`, settings on `org.Branch`). See [DEPLOYMENT.md](DEPLOYMENT.md); ER diagrams per module in [DATABASE-ER-DIAGRAM.md](DATABASE-ER-DIAGRAM.md) |
 
 Integration branches: every module before KPI on `integrate/all-features`; KPI on `feature/api-kpi`; grievances on
-`feature/grievance` (UI) and `feature/api-grievance` (API). None is on `main` yet (see
-[API-INTEGRATION-PLAN.md](API-INTEGRATION-PLAN.md)).
+`feature/grievance` (UI) and `feature/api-grievance` (API). Fines, announcements and the check-in location check are on
+`integrate/all-features` (references: [modules/fines.md](modules/fines.md),
+[modules/announcements.md](modules/announcements.md), [modules/geofence.md](modules/geofence.md)). None is on `main` yet
+(see [API-INTEGRATION-PLAN.md](API-INTEGRATION-PLAN.md)).
 
 ## Layers
 
@@ -48,7 +50,8 @@ Integration branches: every module before KPI on `integrate/all-features`; KPI o
   `ApplicationDataService.moveStage`).
 - `core/utilities` — pure logic with unit tests: `payroll-calc`, `leave-balance`,
   `attendance-calc`, `kpi-calculation`, `grievance-workflow` (the grievance state machine the screens use to decide
-  which actions to offer; the API decides).
+  which actions to offer; the API decides), `fines` (the late-fine arithmetic, monthly limit and settlement, the twin of
+  the API's `LateFineRules`), `announcements` (form and file checks).
 - `mock-services` — `InMemoryCrudService` plus one subclass per entity; registered by
   `provideMockDataServices()` in `app.config.ts`. Some contracts (KPI insights, the four grievance contracts) and the
   KPI and grievance Excel modules are bound lazily, so their code loads on first use.
