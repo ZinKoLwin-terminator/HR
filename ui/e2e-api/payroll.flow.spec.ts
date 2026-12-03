@@ -1,4 +1,5 @@
 import { Browser, expect, Locator, Page, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import {
   alertDialog,
   blockWebFonts,
@@ -28,6 +29,9 @@ import { SESSION_FILE } from './session';
  *    itself, processes, returns to draft and deletes. Approval is attempted only to show that the
  *    person who processed a run cannot approve it (separation of duties); a second account would
  *    be needed to approve, and an approved period could only be returned to draft again.
+ *    PAY-RS-07 does the same with April 2025 (March 2025 belongs to the overtime-policy flows).
+ *  - No salary of a seed employee is changed or deleted: refusals are tried only where the system
+ *    refuses before it changes anything (her own salary, outside her band).
  * A safety net (afterAll) removes this run's periods, salary assignment, structure and component
  * if a test stopped half-way: a forgotten Draft period would block processing of every later month.
  *
@@ -50,6 +54,8 @@ const TAX = /Sample income tax/;
 /** Two months of 2025: the payroll screen offers the current and earlier years. */
 const EARLIER = { year: 2025, month: 'January', name: 'January 2025' };
 const LATER = { year: 2025, month: 'February', name: 'February 2025' };
+/** The period of PAY-RS-07 (March 2025 belongs to the overtime-policy flows). */
+const APRIL = { year: 2025, month: 'April', name: 'April 2025' };
 /** Periods this run created; only these are touched by the safety net. */
 const createdPeriods = new Set<string>();
 
@@ -231,6 +237,76 @@ async function lines(table: Locator): Promise<{ items: number; total: number }> 
     items += amount(await cell.innerText());
   }
   return { items, total: amount(await body.last().locator('td.num').innerText()) };
+}
+
+/**
+ * Sends a request the screens do not offer (an approval of a draft, a change of a processed
+ * period) to show that the API refuses it; returns the status and the answer's text (the message).
+ */
+async function refusal(
+  page: Page,
+  method: string,
+  path: string,
+  body: unknown,
+): Promise<{ status: number; text: string }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const xsrf = decodeURIComponent(
+        /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1] ?? '',
+      );
+      const response = await fetch(path, {
+        method,
+        headers: { 'content-type': 'application/json', 'X-XSRF-TOKEN': xsrf },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, text: await response.text() };
+    },
+    { method, path, body },
+  );
+}
+
+/** Processes the draft open on its review page, through the confirmation dialog. */
+async function processPeriod(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Process payroll' }).first().click();
+  await expect(dialog(page)).toContainText(`Process ${name} payroll?`);
+  await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+  await expect(page.getByText(`${name} processed. Review the payslips, then approve.`)).toBeVisible(
+    {
+      timeout: 30_000,
+    },
+  );
+  await expect(runStatus(page)).toContainText(/Pending approval/i);
+}
+
+/** Replaces the browser print dialog with a counter (from the next page load on). */
+async function countPrints(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __printCalls: number; print: () => void };
+    w.__printCalls = 0;
+    w.print = () => {
+      w.__printCalls++;
+    };
+  });
+}
+
+const printCalls = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls);
+
+/** The salary assignment of an employee that applies on a day (the latest one starting by then). */
+async function salaryOn(page: Page, employeeId: number, day: string): Promise<number> {
+  const all = await api<{ items: { basicSalary: number; effectiveFrom: string }[] }>(
+    page,
+    'GET',
+    `/api/salary-assignments/query?employeeId=${employeeId}&pageSize=50`,
+  );
+  const applying = (all.json?.items ?? [])
+    .filter((a) => a.effectiveFrom <= day)
+    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
+  expect(
+    applying.length,
+    `a salary assignment of employee ${employeeId} on ${day}`,
+  ).toBeGreaterThan(0);
+  return applying[0].basicSalary;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -905,6 +981,403 @@ test(
         .locator('xpath=following-sibling::dd');
       await expect(bank).toHaveText(/[•*]{4,}\s?\d{4}$/);
       await expect(page.getByRole('button', { name: /Print payslip/ })).toBeVisible();
+    });
+  },
+);
+
+// PAY-13, PAY-18, PAY-23, PAY-26, PAY-29, PAY-41, PAY-42, PAY-43, PRN-05, PAY-21
+test(
+  'PAY-RS-07: a processed period is locked and not yet released; payslips print and download; Undo keeps a draft',
+  flow(
+    'PAY-RS-07',
+    'A period can be approved only once it has been processed (PAY-18). Once processed it is ' +
+      'locked: it cannot be changed, processed again or deleted until it is returned to draft ' +
+      '(PAY-23). Its payslips are not released: the Payslips screen marks the period "Pending ' +
+      'approval", warns that the payslips can change and employees cannot see them, and every ' +
+      'payslip reads "Not released" (PAY-41, PAY-42). Only people employed in the month get a ' +
+      'payslip: whoever joined after April 2025 has none (PAY-29), and a mid-month joiner is paid ' +
+      'for her calendar days only (PAY-26). Payroll can print all payslips, one per page in ' +
+      'employee-code order (PRN-05), and download one as a PDF or several as a ZIP (PAY-43). ' +
+      'Returning to draft asks first; Cancel keeps the run as it is, and a reason is optional ' +
+      '(PAY-21). Deleting a draft can be undone. The test runs on April 2025, which it creates ' +
+      'and deletes; it never approves or pays it.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    let runId = 0;
+    let count = 0;
+    const runPath = () => `/api/payroll-runs/${runId}`;
+    const current = async () =>
+      (
+        await api<Run & { payDate: string; employeeCount: number; totalNet: number }>(
+          page,
+          'GET',
+          runPath(),
+        )
+      ).json;
+    const payslipSearch = page.getByRole('searchbox', { name: 'Employee name or code' });
+    /** Searches the payslips of the period and waits for the server's answer. */
+    const searchPayslips = async (text: string) => {
+      const answered = page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === '/api/payslips/query' &&
+          new URL(r.url()).searchParams.get('search') === text,
+      );
+      await payslipSearch.fill(text);
+      expect((await answered).ok()).toBe(true);
+      await loaded(page);
+    };
+
+    await step(`Payroll creates the period ${APRIL.name}`, async () => {
+      await page.goto('/payroll/processing');
+      await listLoaded(page);
+      const existing = (await api<Run[]>(page, 'GET', '/api/payroll-runs')).json.map(
+        (r) => r.periodName,
+      );
+      expect(
+        existing,
+        `${APRIL.name} must not exist yet (a leftover of an earlier run? delete it first)`,
+      ).not.toContain(APRIL.name);
+      await createPeriod(page, APRIL);
+      await openRun(page, APRIL.name, 'Process');
+      runId = Number(/\/payroll\/processing\/(\d+)$/.exec(page.url())![1]);
+    });
+
+    await step(
+      'PAY-18: a draft cannot be approved (not offered, and the API refuses)',
+      async () => {
+        await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Approve payroll' })).toHaveCount(0);
+        const run = await current();
+        const refused = await refusal(page, 'POST', `${runPath()}/approve`, {
+          rowVersion: run.rowVersion,
+        });
+        expect(refused.status, refused.text).toBe(409);
+        expect(refused.text).toContain(
+          'Only a period pending approval can be approved (this one is Draft).',
+        );
+        expect((await current()).status).toBe('Draft');
+      },
+    );
+
+    await step(`Payroll processes ${APRIL.name}; it waits for approval`, async () => {
+      await processPeriod(page, APRIL.name);
+      count = (await current()).employeeCount;
+      expect(count, 'payslips in the run').toBeGreaterThan(0);
+    });
+
+    await step(
+      'PAY-23: the processed period cannot be changed, reprocessed or deleted',
+      async () => {
+        const run = await current();
+        const change = await refusal(page, 'PUT', runPath(), {
+          year: APRIL.year,
+          month: 4,
+          payDate: run.payDate,
+          rowVersion: run.rowVersion,
+        });
+        expect(change.status, change.text).toBe(409);
+        expect(change.text).toContain(
+          'Only a draft period can be changed. Return it to draft first.',
+        );
+        const again = await refusal(page, 'POST', `${runPath()}/process`, {
+          rowVersion: run.rowVersion,
+        });
+        expect(again.status, again.text).toBe(409);
+        expect(again.text).toContain(
+          'Only a draft period can be processed (this one is Pending Approval).',
+        );
+        const removed = await refusal(page, 'DELETE', runPath(), { rowVersion: run.rowVersion });
+        expect(removed.status, removed.text).toBe(409);
+        expect(removed.text).toContain('Only a draft period can be deleted.');
+        const after = await current();
+        expect(after.status).toBe('Pending Approval');
+        expect(after.employeeCount).toBe(count);
+      },
+    );
+
+    await step(
+      'PRN-05: Print payslips prints one payslip per employee, in employee-code order',
+      async () => {
+        await countPrints(page);
+        await page.reload();
+        await expect(runStatus(page)).toContainText(/Pending approval/i, { timeout: 15_000 });
+        await loaded(page);
+        const print = page.getByRole('button', { name: 'Print payslips' });
+        await expect(print).toBeEnabled({ timeout: 15_000 });
+        await print.click();
+        await expect.poll(() => printCalls(page)).toBe(1);
+        const sheets = page.locator('app-payslip-sheet.print-only article.payslip');
+        await expect(sheets).toHaveCount(count);
+        const labels = await sheets.evaluateAll((all) =>
+          all.map((e) => e.getAttribute('aria-label') ?? ''),
+        );
+        expect(labels.every((label) => label.endsWith(`, ${APRIL.name}`))).toBe(true);
+        const codes = await sheets.evaluateAll((all) =>
+          all.map((e) => /EMP\d{3}/.exec(e.textContent ?? '')?.[0] ?? ''),
+        );
+        expect(new Set(codes).size, 'one payslip per employee').toBe(count);
+        expect(codes).toEqual([...codes].sort());
+      },
+    );
+
+    await step(
+      'PAY-41, PAY-42: Payslips shows the period as pending and not released',
+      async () => {
+        await page.goto(`/payroll/payslips?run=${runId}`);
+        await loaded(page);
+        const card = page.getByRole('radio', { checked: true });
+        await expect(card).toContainText('Apr 2025', { timeout: 15_000 });
+        await expect(card).toContainText('Pending approval');
+        const banner = page.getByRole('status').filter({ hasText: 'pending approval' });
+        await expect(banner).toContainText(
+          `${APRIL.name} is pending approval. These payslips can change and employees can’t see them yet.`,
+        );
+        await expect(banner.getByRole('link', { name: 'Open payroll run' })).toHaveAttribute(
+          'href',
+          `/payroll/processing/${runId}`,
+        );
+        const totals = page.getByRole('region', { name: 'Period totals (sample)' });
+        await expect(
+          totals.locator('.total').filter({ hasText: 'Payslips' }).locator('.total__value'),
+        ).toHaveText(String(count));
+        await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
+        const shown = await rows(page).count();
+        await expect(rows(page).filter({ hasText: 'Not released' })).toHaveCount(shown);
+        await expect(rows(page).filter({ hasText: /Released|Viewed by employee/ })).toHaveCount(0);
+      },
+    );
+
+    await step('PAY-43: three selected payslips download as one ZIP of three PDFs', async () => {
+      const codes: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        codes.push(/EMP\d{3}/.exec(await rows(page).nth(i).innerText())![0]);
+        await rows(page).nth(i).getByRole('checkbox').check();
+      }
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download 3 PDFs' }).click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe('payslips-2025-04.zip');
+      const bytes = await readFile(await file.path());
+      expect(bytes.subarray(0, 2).toString('latin1'), 'a ZIP archive').toBe('PK');
+      const names = new Set(bytes.toString('latin1').match(/payslip-2025-04-EMP\d{3}\.pdf/g));
+      expect([...names].sort()).toEqual(codes.map((c) => `payslip-2025-04-${c}.pdf`).sort());
+    });
+
+    await step('PAY-29: people who joined after April 2025 have no payslip in it', async () => {
+      // EMP052 joined on 2 June 2025, EMP056 on 12 January 2026.
+      for (const code of ['EMP052', 'EMP056']) {
+        await searchPayslips(code);
+        await expect(rows(page)).toHaveCount(0);
+        await expect(page.getByText('No payslips found')).toBeVisible();
+      }
+    });
+
+    await step('PAY-26: Khaing Zar Chi, who joined on 7 April, is paid 24 of 30 days', async () => {
+      await searchPayslips('EMP051');
+      await expect(rows(page)).toHaveCount(1);
+      await rows(page).first().click();
+      await expect(page).toHaveURL(/\/payroll\/payslips\/\d+$/);
+      const payslipId = Number(/(\d+)$/.exec(page.url())![1]);
+      const payslip = await api<{ employeeId: number; employeeCode: string }>(
+        page,
+        'GET',
+        `/api/payslips/${payslipId}`,
+      );
+      expect(payslip.json.employeeCode).toBe('EMP051');
+      const monthly = await salaryOn(page, payslip.json.employeeId, '2025-04-30');
+      const sheet = page.getByRole('article', { name: `Payslip, Khaing Zar Chi, ${APRIL.name}` });
+      await expect(sheet).toBeVisible({ timeout: 15_000 });
+      await expect(
+        sheet.locator('dt', { hasText: 'Days paid' }).locator('xpath=following-sibling::dd'),
+      ).toHaveText('24 / 30');
+      const basic = sheet.getByRole('table', { name: 'Earnings' }).locator('tbody tr').first();
+      await expect(basic).toContainText('Prorated, 24 of 30 days');
+      expect(
+        Math.abs(amount(await basic.locator('td.num').innerText()) - (monthly * 24) / 30),
+        'basic = monthly basic × 24 / 30',
+      ).toBeLessThan(0.01);
+    });
+
+    await step('PAY-43: her payslip downloads as a PDF named by period and code', async () => {
+      const download = page.waitForEvent('download');
+      await page
+        .getByRole('button', { name: 'Download PDF of the payslip for Khaing Zar Chi' })
+        .click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe('payslip-2025-04-EMP051.pdf');
+      const bytes = await readFile(await file.path());
+      expect(bytes.subarray(0, 5).toString('latin1'), 'a PDF document').toBe('%PDF-');
+    });
+
+    await step('Payroll starts Return to draft and cancels: nothing changes', async () => {
+      await page.goto(`/payroll/processing/${runId}`);
+      await expect(runStatus(page)).toContainText(/Pending approval/i, { timeout: 15_000 });
+      await page.getByRole('button', { name: 'Return to draft' }).click();
+      await dialogFocused(page);
+      await expect(alertDialog(page)).toContainText(
+        `The payslips for ${APRIL.name} will be removed`,
+      );
+      await alertDialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(alertDialog(page)).toHaveCount(0);
+      await expect(runStatus(page)).toContainText(/Pending approval/i);
+      const run = await current();
+      expect(run.status).toBe('Pending Approval');
+      expect(run.employeeCount).toBe(count);
+    });
+
+    await step(
+      'PAY-21: Payroll returns it to draft without a reason; totals go to zero',
+      async () => {
+        await page.getByRole('button', { name: 'Return to draft' }).click();
+        await dialogFocused(page);
+        await alertDialog(page).getByRole('button', { name: 'Return to draft' }).click();
+        await expect(page.getByText(`${APRIL.name} returned to draft.`)).toBeVisible();
+        await expect(runStatus(page)).toContainText('Draft');
+        const run = await current();
+        expect(run.status).toBe('Draft');
+        expect(run.employeeCount).toBe(0);
+        expect(run.totalNet).toBe(0);
+      },
+    );
+
+    await step('Payroll deletes the draft, then presses Undo: the period stays', async () => {
+      const row = await periodRow(page, APRIL.name);
+      await row.getByRole('button', { name: `Delete ${APRIL.name}` }).click();
+      await expect(periodRows(page).filter({ hasText: APRIL.name })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(periodRows(page).filter({ hasText: APRIL.name })).toHaveCount(1);
+      expect((await current()).status, 'the period still exists').toBe('Draft');
+    });
+
+    await step(`Clean-up: Payroll deletes the draft ${APRIL.name}`, async () => {
+      await deletePeriod(page, APRIL.name);
+      const gone = await refusal(page, 'GET', runPath(), undefined);
+      expect(gone.status).toBe(404);
+    });
+  },
+);
+
+// PAY-38, PAY-39, PAY-12, PAY-28
+test(
+  'PAY-RS-08: nobody sets their own salary; a single salary row cannot be deleted; the profile shows the salary',
+  flow(
+    'PAY-RS-08',
+    'Nobody changes their own salary, whatever their rights: Su Myat Noe (HR Administrator) ' +
+      'cannot give herself a salary. The system says so before it looks at the amount, so even ' +
+      'a basic far above her band is answered with "You cannot change your own salary." ' +
+      '(PAY-38, PAY-39). An employee needs at least one salary: Sai Htoo Aung, who has a single ' +
+      'salary row, is offered Edit but not Delete, while Hnin Ei Phyu with two rows is offered ' +
+      'both (PAY-12). The Salary tab of her profile shows the current salary from the server: ' +
+      'gross = basic + allowances, net = gross − deductions, and her place in the G6 band ' +
+      '(PAY-28). Nothing is saved; no seed salary is changed.',
+  ),
+  async ({ page }) => {
+    const remarks = `${RUN_ID} own salary`;
+
+    await step(
+      'Su Myat Noe tries to give herself 99,000,000: refused as her own salary',
+      async () => {
+        await page.goto('/payroll/employee-salaries');
+        await loaded(page);
+        const option = page.getByRole('option', { name: 'Su Myat Noe · EMP002' });
+        await expect(async () => {
+          if (await page.getByRole('listbox').isVisible()) await page.keyboard.press('Escape');
+          if (await dialog(page).isVisible()) {
+            await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+            await expect(dialog(page)).toHaveCount(0);
+          }
+          await page.getByRole('button', { name: 'Assign salary', exact: true }).click();
+          await expect(dialog(page)).toBeVisible({ timeout: 3_000 });
+          await dialogFocused(page);
+          await openSelect(dialog(page).getByRole('combobox', { name: 'Employee' }));
+          await expect(option).toBeVisible({ timeout: 3_000 });
+        }).toPass({ timeout: 30_000 });
+        await option.click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+        await dialog(page)
+          .getByRole('radiogroup', { name: 'Salary structure' })
+          .getByRole('radio')
+          .first()
+          .check();
+        await dialog(page).getByLabel('Monthly basic salary').fill('99000000');
+        await dialog(page).getByLabel('Effective from').fill(futureWeekdays(1)[0]);
+        await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(remarks);
+        const sent = page.waitForResponse(
+          (r) =>
+            r.request().method() === 'POST' &&
+            new URL(r.url()).pathname === '/api/salary-assignments',
+        );
+        await dialog(page).getByRole('button', { name: 'Save salary' }).click();
+        const answer = await sent;
+        expect(answer.status(), 'refused before the band rule (409, not 400)').toBe(409);
+        const banner = dialog(page).locator('.banner');
+        await expect(banner).toContainText('You cannot change your own salary.');
+        await expect(banner).not.toContainText('band');
+        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+      },
+    );
+
+    await step('Nothing was saved', async () => {
+      const saved = await api<{ items: unknown[] }>(
+        page,
+        'GET',
+        `/api/salary-assignments/query?search=${RUN_ID}&pageSize=50`,
+      );
+      expect(saved.json.items).toHaveLength(0);
+    });
+
+    await step(
+      'PAY-12: Sai Htoo Aung has one salary row: Edit is offered, Delete is not',
+      async () => {
+        await page.goto('/payroll/employee-salaries');
+        await listLoaded(page);
+        await openDetails(page, await searchRow(page, SEARCH_SALARY, 'EMP056'));
+        await expect(dialog(page)).toContainText('Sai Htoo Aung');
+        await expect(dialog(page).getByRole('button', { name: 'Edit this row' })).toBeVisible();
+        await expect(dialog(page).getByRole('button', { name: 'Delete this row' })).toHaveCount(0);
+        await dialog(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+        await expect(dialog(page)).toHaveCount(0);
+      },
+    );
+
+    await step('Hnin Ei Phyu, with two salary rows, is offered Delete (not used)', async () => {
+      await openDetails(page, await searchRow(page, SEARCH_SALARY, EMPLOYEE_CODE));
+      await expect(dialog(page)).toContainText(PERSON);
+      await expect(dialog(page).getByRole('button', { name: 'Delete this row' })).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step("PAY-28: Hnin Ei Phyu's profile shows her current salary", async () => {
+      const found = await api<{ items: { id: number; employeeCode: string }[] }>(
+        page,
+        'GET',
+        `/api/employees/query?search=${EMPLOYEE_CODE}&pageSize=10`,
+      );
+      const id = found.json.items.find((e) => e.employeeCode === EMPLOYEE_CODE)!.id;
+      const today = new Date().toISOString().slice(0, 10);
+      const basic = await salaryOn(page, id, today);
+
+      await page.goto(`/employees/${id}`);
+      await expect(page.getByText(EMPLOYEE_CODE).first()).toBeVisible({ timeout: 15_000 });
+      await page.getByRole('tab', { name: 'Salary' }).click();
+      await expect(page.getByText('sample data').first()).toBeVisible({ timeout: 15_000 });
+      const table = page.getByRole('table', { name: 'Monthly salary breakdown' });
+      const value = async (name: RegExp) =>
+        amount(await table.getByRole('row', { name }).locator('td').innerText());
+      const shownBasic = await value(/^Basic salary/);
+      const allowances = await value(/^Allowances/);
+      const gross = await value(/^Gross salary/);
+      const deductions = await value(/Tax and contributions/);
+      const net = await value(/Net salary/);
+      expect(shownBasic, 'basic = her current salary assignment').toBeCloseTo(basic, 2);
+      expect(Math.abs(shownBasic + allowances - gross), 'gross = basic + allowances').toBeLessThan(
+        0.02,
+      );
+      expect(Math.abs(gross - deductions - net), 'net = gross − deductions').toBeLessThan(0.02);
+      await expect(page.getByText(/through the G6 band/)).toBeVisible();
     });
   },
 );

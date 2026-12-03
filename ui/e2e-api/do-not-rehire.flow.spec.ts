@@ -1,7 +1,8 @@
-import { APIRequestContext, expect, Locator, Page, test } from '@playwright/test';
+import { APIRequestContext, expect, Locator, Page, Response, test } from '@playwright/test';
 import {
   alertDialog,
   blockWebFonts,
+  chooseInDialog,
   dialog,
   dialogFocused,
   flow,
@@ -25,7 +26,7 @@ import { SESSION_FILE } from './session';
  *
  * The list keeps its history by design: entries are lifted, never deleted, and an employee with
  * entries can never be deleted. Each run therefore leaves ONE fictional terminated employee
- * ("Kyaw Kyaw <run id>") with two lifted entries in the database. Nothing stays in force, so no
+ * ("Kyaw Kyaw <run id>") with three lifted entries in the database. Nothing stays in force, so no
  * real candidate is ever flagged by these tests.
  *
  * Scenario ids follow docs/E2E-TEST-SCENARIOS.md section 16. The business flows are explained in
@@ -36,6 +37,9 @@ const runMail = RUN_ID.toLowerCase();
 const LIST = '/employees/do-not-rehire';
 const LIST_SEARCH = /Search by employee code or name/;
 const MATCH = 'Matches do-not-rehire list — contact HR';
+const CANDIDATE_SEARCH = /Search by name, email or employer/;
+/** The national ID of the fictional hire (fictional, in the seed's format). */
+const NATIONAL_ID = '9/MaHtaNa(N)654321';
 /** The account number of the fictional hire (see the edit workaround below). */
 const ACCOUNT_NUMBER = '123456789012';
 
@@ -55,6 +59,21 @@ interface Former {
 const toast = (page: Page, text: string | RegExp) => page.getByText(text).first();
 const section = (page: Page) => page.getByRole('region', { name: 'Do-not-rehire list' });
 const addButton = (page: Page) => page.getByRole('button', { name: /to the do-not-rehire list$/ });
+
+const activityCard = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent activity' }) });
+
+/** The newest line of the dashboard's "Recent activity" card about this employee. */
+async function latestActivityOf(page: Page, who: Former): Promise<Locator> {
+  await page.goto('/dashboard');
+  await loaded(page);
+  const line = activityCard(page)
+    .locator('li')
+    .filter({ hasText: `Employee ${who.code} ` })
+    .first();
+  await expect(line).toBeVisible({ timeout: 15_000 });
+  return line;
+}
 
 async function choose(page: Page, name: string, option: string) {
   await openSelect(page.getByRole('combobox', { name: new RegExp(`^${name}`) }));
@@ -107,7 +126,7 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
     .click();
   await page.getByLabel('Date of birth').fill('1990-08-20');
   await choose(page, 'Marital status', 'Married');
-  await page.getByLabel('National ID').fill('9/MaHtaNa(N)654321');
+  await page.getByLabel('National ID').fill(NATIONAL_ID);
   await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Mobile phone').fill('+95 9 450 000 321');
   await page.getByLabel('Address line 1').fill('No. 12, Strand Road');
@@ -531,6 +550,249 @@ test(
       const entries = await entriesOf(page, former!);
       await expect(entries.filter({ hasText: 'In force' })).toHaveCount(0);
       await expect(entries.filter({ hasText: 'Lifted' })).toHaveCount(2);
+    });
+    leftovers = false;
+  },
+);
+
+const RELIST_REASON = `${RUN_ID} fictional test reason: listed again from the list screen`;
+
+test(
+  'BLK-RS-07: HR lists a former employee from the list screen; a second entry in force is refused',
+  flow(
+    'BLK-RS-07',
+    'HR can also put a former employee on the list from the do-not-rehire list screen, choosing ' +
+      'them in the Add form and giving a reason. A person can have only one entry in force: a ' +
+      'second one would make it unclear which reason and date count, so the system refuses it ' +
+      '(BLK-03). The reason stays sensitive: the profile shows it on screen but leaves it out ' +
+      'when printed, and the activity feed names the employee by code only (BLK-01, BLK-08).',
+  ),
+  async ({ page }) => {
+    // BLK-01 (from the list screen, with its activity line), BLK-03, BLK-08 (print, activity)
+    leftovers = true;
+    const label = `${former!.name} (${former!.code})`;
+
+    await step('HR adds the former employee on the list screen, with a reason', async () => {
+      await page.goto(LIST);
+      await openDialog(page, 'Add do-not-rehire entry');
+      await chooseInDialog(page, 'Former employee', label);
+      await dialog(page).getByLabel('Reason').fill(RELIST_REASON);
+      await dialog(page).getByRole('button', { name: 'Create do-not-rehire entry' }).click();
+      await expect(toast(page, `"${label}" created successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(dialog(page)).toBeHidden();
+    });
+
+    await step('The list shows the new entry in force, next to the two lifted ones', async () => {
+      const entries = await entriesOf(page, former!);
+      await expect(entries).toHaveCount(3);
+      await expect(entries.filter({ hasText: 'In force' })).toHaveCount(1);
+    });
+
+    await step('HR tries to add the same person again and is refused', async () => {
+      await openDialog(page, 'Add do-not-rehire entry');
+      await chooseInDialog(page, 'Former employee', label);
+      await dialog(page).getByLabel('Reason').fill(`${RUN_ID} fictional second reason`);
+      await dialog(page).getByRole('button', { name: 'Create do-not-rehire entry' }).click();
+      await expect(dialog(page).getByRole('alert')).toContainText(
+        'This employee is already on the do-not-rehire list.',
+        { timeout: 15_000 },
+      );
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toBeHidden();
+    });
+
+    await step('Still exactly one entry is in force', async () => {
+      const entries = await entriesOf(page, former!);
+      await expect(entries).toHaveCount(3);
+      await expect(entries.filter({ hasText: 'In force' })).toHaveCount(1);
+    });
+
+    await step('The profile shows the reason on screen, but not when printed', async () => {
+      await openProfile(page, former!);
+      await expect(section(page)).toContainText(RELIST_REASON);
+      await page.emulateMedia({ media: 'print' });
+      await expect(section(page)).toBeHidden();
+      await expect(page.getByText(RELIST_REASON)).toBeHidden();
+      await page.emulateMedia({ media: 'screen' });
+      await expect(section(page)).toBeVisible();
+    });
+
+    await step('The activity feed names the employee by code, without the reason', async () => {
+      const line = await latestActivityOf(page, former!);
+      await expect(line).toContainText(`Employee ${former!.code} added to the do-not-rehire list`);
+      await expect(line).toContainText('Su Myat Noe');
+      await expect(activityCard(page)).not.toContainText(RELIST_REASON);
+    });
+  },
+);
+
+test(
+  'BLK-RS-08: a candidate with the listed person’s national ID is flagged; the ID is never shown',
+  flow(
+    'BLK-RS-08',
+    'A listed person may apply again with a new e-mail address and phone number. Recruitment can ' +
+      'still notice them by their national ID, whatever the capitals (BLK-12). The national ID ' +
+      'is sensitive, so it is write-only: the system uses it only for this check and never ' +
+      'shows it again. The edit form starts blank, and leaving it blank keeps the stored ID ' +
+      '(BLK-14). At the end the recruiter deletes the test candidate.',
+  ),
+  async ({ page }) => {
+    // BLK-12 (by national ID), BLK-14
+    const first = 'Nid';
+    const last = `Check ${RUN_ID}`;
+    const name = `${first} ${last}`;
+    const isSave = (r: Response) =>
+      r.request().method() === 'PUT' && /\/api\/candidates\/\d+$/.test(new URL(r.url()).pathname);
+
+    /** Edits the candidate through the form; returns what the API answered to the save. */
+    async function edit(fill: () => Promise<void>) {
+      await rowMenu(await findOne(page, CANDIDATE_SEARCH, last), 'Edit');
+      await expect(dialog(page)).toBeVisible();
+      await dialogFocused(page);
+      await fill();
+      const saved = page.waitForResponse(isSave, { timeout: 15_000 });
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      const response = await saved;
+      expect(response.ok(), `saving the candidate answered ${response.status()}`).toBe(true);
+      await expect(toast(page, `Candidate "${name}" updated successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      return (await response.json()) as Record<string, unknown>;
+    }
+
+    await step('A recruiter registers the candidate with new contact details only', async () => {
+      candidate = name;
+      await page.goto('/recruitment/candidates');
+      await openDialog(page, 'Add candidate');
+      await dialog(page).getByLabel('First name').fill(first);
+      await dialog(page).getByLabel('Last name').fill(last);
+      await dialog(page).getByLabel('Email').fill(`nid.${runMail}@candidate.example`);
+      await dialog(page).getByLabel('Phone').fill('+95 9 777 000 456');
+      await dialog(page).getByRole('button', { name: 'Create candidate' }).click();
+      await expect(toast(page, `Candidate "${name}" created successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(await findOne(page, CANDIDATE_SEARCH, last)).not.toContainText(MATCH);
+    });
+
+    await step(
+      'The recruiter adds the national ID in small letters: the flag appears',
+      async () => {
+        const body = await edit(() =>
+          dialog(page).getByLabel('National ID (optional)').fill(NATIONAL_ID.toLowerCase()),
+        );
+        expect(body, 'the API never returns the national ID').not.toHaveProperty('nationalId');
+        expect(body['blacklistMatch']).toBe(true);
+        await expect(await findOne(page, CANDIDATE_SEARCH, last)).toContainText(MATCH);
+      },
+    );
+
+    await step('Editing again, the ID field starts blank; saving keeps the stored ID', async () => {
+      const body = await edit(async () => {
+        await expect(dialog(page).getByLabel('National ID (optional)')).toHaveValue('');
+        await dialog(page).getByLabel('Current employer').fill(`Fictional Trading ${RUN_ID}`);
+      });
+      expect(body).not.toHaveProperty('nationalId');
+      expect(body['blacklistMatch'], 'the stored national ID still matches').toBe(true);
+      await expect(await findOne(page, CANDIDATE_SEARCH, last)).toContainText(MATCH);
+    });
+
+    await step('The candidate screen never names the employee or shows a reason', async () => {
+      await expect(page.getByText(former!.name)).toHaveCount(0);
+      await expect(page.getByText(RELIST_REASON)).toHaveCount(0);
+    });
+
+    await step('The recruiter deletes the test candidate again', async () => {
+      await rowMenu(await findOne(page, CANDIDATE_SEARCH, last), 'Delete');
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(toast(page, `Candidate "${name}" deleted.`)).toBeVisible({ timeout: 15_000 });
+      candidate = undefined;
+    });
+  },
+);
+
+test(
+  'BLK-RS-09: a lift from an out-of-date screen is refused; the entry is lifted only once',
+  flow(
+    'BLK-RS-09',
+    'Two HR officers may look at the same entry. Opening "Lift entry" and pressing Cancel changes ' +
+      'nothing (BLK-11). If a colleague lifts the entry in another tab while HR still has the old ' +
+      'screen open, HR’s lift is refused with a request to reload, so the entry is not lifted ' +
+      'twice and the colleague’s reason is kept (BLK-06). The activity feed records the lift by ' +
+      'employee code, without the reason (BLK-05). Nothing of the run stays in force.',
+  ),
+  async ({ page }) => {
+    // BLK-06 (stale row version), BLK-11 (Cancel on Lift), BLK-04 (lift reason limit), BLK-05
+    const colleagueReason = `${RUN_ID} fictional lift reason: lifted in another tab`;
+    const staleReason = `${RUN_ID} fictional lift reason: from the out-of-date screen`;
+    const inForce = async () => (await entriesOf(page, former!)).filter({ hasText: 'In force' });
+
+    await step(
+      'HR opens "Lift entry" on the list and cancels: the entry stays in force',
+      async () => {
+        await rowMenu(await inForce(), 'Lift entry');
+        await dialogFocused(page);
+        await expect(dialog(page)).toContainText('Lift do-not-rehire entry?');
+        await expect(dialog(page).getByLabel('Reason for lifting')).toHaveAttribute(
+          'maxlength',
+          '500',
+        );
+        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog(page)).toBeHidden();
+        await expect(await inForce()).toHaveCount(1);
+      },
+    );
+
+    await step('HR starts lifting it again and types a reason', async () => {
+      await rowMenu(await inForce(), 'Lift entry');
+      await dialogFocused(page);
+      await dialog(page).getByLabel('Reason for lifting').fill(staleReason);
+    });
+
+    await step('Meanwhile a colleague lifts the same entry from the profile', async () => {
+      const other = await page.context().newPage();
+      await blockWebFonts(other);
+      await liftFromProfile(other, former!, colleagueReason);
+      await other.close();
+    });
+
+    await step('HR confirms on the out-of-date screen and is asked to reload', async () => {
+      await page.bringToFront();
+      await dialog(page).getByRole('button', { name: 'Lift entry' }).click();
+      await expect(toast(page, /changed or deleted by someone else/)).toBeVisible({
+        timeout: 15_000,
+      });
+    });
+
+    await step('The entry was lifted once, with the colleague’s reason', async () => {
+      const entries = await entriesOf(page, former!);
+      await expect(entries).toHaveCount(3);
+      await expect(entries.filter({ hasText: 'In force' })).toHaveCount(0);
+      const details: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        await entries.nth(i).getByRole('cell').first().click();
+        await expect(dialog(page)).toContainText('do-not-rehire entry details');
+        details.push(await dialog(page).innerText());
+        await dialog(page)
+          .locator('mat-dialog-actions')
+          .getByRole('button', { name: 'Close' })
+          .click();
+        await expect(dialog(page)).toBeHidden();
+      }
+      const relisted = details.filter((text) => text.includes(RELIST_REASON));
+      expect(relisted).toHaveLength(1);
+      expect(relisted[0]).toContain(colleagueReason);
+      expect(details.join('\n')).not.toContain(staleReason);
+    });
+
+    await step('The activity feed records the lift by code, without the reason', async () => {
+      const line = await latestActivityOf(page, former!);
+      await expect(line).toContainText(
+        `Employee ${former!.code} removed from the do-not-rehire list`,
+      );
+      await expect(activityCard(page)).not.toContainText(colleagueReason);
     });
     leftovers = false;
   },

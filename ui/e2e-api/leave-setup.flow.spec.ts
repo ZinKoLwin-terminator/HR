@@ -3,6 +3,7 @@ import {
   alertDialog,
   blockWebFonts,
   chooseInDialog,
+  commandSent,
   dialog,
   dialogFocused,
   flow,
@@ -346,6 +347,126 @@ test(
     await step(`Now nothing uses "${PLAN.name}", so HR deletes it`, async () => {
       await deleteType(page, PLAN.name);
       await expect(page.getByText(`Leave type "${PLAN.name}" deleted.`)).toBeVisible();
+      leftovers = false;
+    });
+  },
+);
+
+test(
+  'LVS-RS-03: a request must allow at least one day; a policy is edited, switched off and still holds its group',
+  flow(
+    'LVS-RS-03',
+    'A leave type must let employees take at least one day in a single request (LV-E04): a ' +
+      'longest request of 0 days is refused before anything is sent. HR then gives one job grade ' +
+      'its own policy, earned monthly after some months of service, and later raises its days ' +
+      'and switches it off. The change is saved (an inactive policy is skipped when working out ' +
+      'entitlement) and the policy keeps its name. Even switched off it still holds its group: a ' +
+      'new policy for the same group is refused and names it. HR deletes the policy and the type.',
+  ),
+  async ({ page }) => {
+    const SHORT = { code: code('X'), name: `RS Short ${RUN_ID}` };
+    const policy = `${SHORT.name} — professionals`;
+
+    // LV-E04
+    await step('A longest single request of 0 days is refused and nothing is sent', async () => {
+      const sent: string[] = [];
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/leave-types') {
+          sent.push(r.url());
+        }
+      });
+      await openTypes(page);
+      await openDialog(page, 'Add leave type');
+      await dialog(page).getByLabel('Code').fill(SHORT.code);
+      await dialog(page).getByLabel('Leave type name').fill(SHORT.name);
+      await dialog(page).getByLabel('Days per year').fill('10');
+      await dialog(page).getByLabel('Longest single request').fill('0');
+      await dialog(page).getByRole('button', { name: 'Create leave type' }).click();
+      await expect(
+        dialog(page).getByText('Longest single request must be between 1 and 365.'),
+      ).toBeVisible();
+      await expect(dialog(page)).toBeVisible();
+      expect(sent).toHaveLength(0);
+    });
+
+    await step(`With 1 day "${SHORT.name}" is created (set-up)`, async () => {
+      await dialog(page).getByLabel('Longest single request').fill('1');
+      await expect(dialog(page).locator('.preview')).toContainText('Up to 1 day at a time');
+      leftovers = true;
+      await dialog(page).getByRole('button', { name: 'Create leave type' }).click();
+      await expect(
+        page.getByText(`Leave type "${SHORT.name}" created successfully.`),
+      ).toBeVisible();
+      await expect(await typeRow(page, SHORT.name)).toContainText('Up to 1 day at a time');
+    });
+
+    await step('HR gives G3 professionals 12 days, earned monthly after 3 months', async () => {
+      await openPolicies(page);
+      await openDialog(page, 'Add leave policy');
+      await dialog(page).getByRole('radio', { name: SHORT.name }).click();
+      await dialog(page).getByLabel('Days per year').fill('12');
+      await chooseInDialog(page, 'Job grade', 'G3 · Professional');
+      await dialog(page).getByLabel('Minimum service').fill('3');
+      await dialog(page)
+        .getByRole('radio', { name: /^Monthly/ })
+        .click();
+      await expect(dialog(page).locator('.summary')).toContainText(policy);
+      await expect(dialog(page).locator('.summary')).toContainText(
+        'Specific policy · 12 days a year · earned monthly · after 3 months of service.',
+      );
+      await dialog(page).getByRole('button', { name: 'Create policy' }).click();
+      await expect(page.getByText(`Leave policy "${policy}" created successfully.`)).toBeVisible();
+      const row = await policyRow(page, policy);
+      await expect(row).toContainText('1 day a month');
+      await expect(row).toContainText('3 months');
+      await expect(row.locator('.status')).toHaveText('Active');
+    });
+
+    await step('HR raises it to 18 days and switches it off; both are saved', async () => {
+      await openDetails(page, await policyRow(page, policy));
+      await dialog(page).getByRole('button', { name: 'Edit policy' }).click();
+      await dialogFocused(page);
+      await dialog(page).getByLabel('Days per year').fill('18');
+      await dialog(page).getByRole('switch', { name: 'Active' }).click();
+      await expect(dialog(page).locator('.summary')).toContainText(policy);
+      await expect(dialog(page).locator('.summary')).toContainText('inactive.');
+      const switchedOff = commandSent(page, 'deactivate');
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      expect((await switchedOff).ok()).toBe(true);
+      await expect(page.getByText(`Leave policy "${policy}" updated successfully.`)).toBeVisible();
+      // Read it back from the API, not from the screen's memory.
+      await openPolicies(page);
+      const row = await policyRow(page, policy);
+      await expect(row.locator('.days')).toHaveText('18');
+      await expect(row).toContainText('1.5 days a month');
+      await expect(row.locator('.status')).toHaveText('Inactive');
+    });
+
+    await step('A new policy for the same group is refused, naming the inactive one', async () => {
+      await page.getByRole('searchbox', { name: POLICY_SEARCH }).fill('');
+      await openDialog(page, 'Add leave policy');
+      await dialog(page).getByRole('radio', { name: SHORT.name }).click();
+      await dialog(page).getByLabel('Days per year').fill('20');
+      await chooseInDialog(page, 'Job grade', 'G3 · Professional');
+      await expect(
+        dialog(page).getByText(
+          `A policy for exactly this group already exists: ${policy} (18 days, inactive).`,
+        ),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Create policy' }).click();
+      await expect(dialog(page)).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('HR deletes the policy, then the type, each after confirming', async () => {
+      await openDetails(page, await policyRow(page, policy));
+      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByText(`Leave policy "${policy}" deleted.`)).toBeVisible();
+      await expect(policyRows(page).filter({ hasText: policy })).toHaveCount(0);
+      await deleteType(page, SHORT.name);
+      await expect(page.getByText(`Leave type "${SHORT.name}" deleted.`)).toBeVisible();
       leftovers = false;
     });
   },

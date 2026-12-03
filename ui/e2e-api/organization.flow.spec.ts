@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { APIRequestContext, expect, Locator, Page, test } from '@playwright/test';
+import { closeFilters, openFilters } from '../e2e/filters';
 import {
   alertDialog,
   blockWebFonts,
@@ -666,6 +668,385 @@ test(
     await step('HR unfolds the chart: the directors are visible again', async () => {
       await page.getByRole('button', { name: 'Expand all' }).click();
       await expect(chart.getByText('Su Myat Noe')).toBeVisible();
+    });
+  },
+);
+
+// ---- Lists, details and seeded records in use ---------------------------------------------
+
+/** The number shown on a summary card or a status tab ("Total companies 3", "Active 2"). */
+async function countIn(locator: Locator): Promise<number> {
+  await expect(locator).toHaveText(/\d/, { timeout: 15_000 });
+  return Number(/\d+/.exec(await locator.innerText())?.[0]);
+}
+
+const statusTab = (page: Page, name: 'All' | 'Active' | 'Inactive') =>
+  page.getByRole('group', { name: 'Status' }).getByRole('button', { name: new RegExp(`^${name}`) });
+const summaryCard = (page: Page, label: string) =>
+  page
+    .getByRole('region', { name: /summary$/ })
+    .locator('app-stat-card')
+    // The card's text starts with its label ("Active3Operating now"), so "Active" skips "Inactive".
+    .filter({ hasText: new RegExp(`^\\s*${label}`) });
+/** The codes in the Code column of the rows on screen. */
+const codesOnScreen = async (page: Page) =>
+  (await rows(page).locator('.code-tag').allInnerTexts()).map((c) => c.trim());
+
+/** Records every call that would change data, so a test can prove that nothing was saved. */
+function watchWrites(page: Page): string[] {
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/') && r.method() !== 'GET') writes.push(`${r.method()} ${r.url()}`);
+  });
+  return writes;
+}
+
+test(
+  'ORG-RS-06: the company list counts by status, searches on the server and opens a company',
+  flow(
+    'ORG-RS-06',
+    'HR looks over the legal entities of the group. The summary cards and the All / Active / ' +
+      'Inactive tabs count the companies in the database, and the numbers agree with each other. ' +
+      'The Inactive tab lists only dormant companies such as APEX Ventures. A search narrows the ' +
+      'list and the tab counts, while the cards keep counting the whole group. Opening APEX ' +
+      'Logistics shows its registration details; HR starts an edit, changes their mind and ' +
+      'discards it, so nothing is saved (ORG-E01, ORG-E22, ORG-E23, ORG-E08).',
+  ),
+  async ({ page }) => {
+    // ORG-E01, ORG-E22, ORG-E23, ORG-E08. Read-only. The database may hold more companies than the
+    // mock build, so the counts are compared with each other rather than with fixed numbers.
+    const writes = watchWrites(page);
+    let total = 0;
+    let inactive = 0;
+
+    await step('HR opens the companies; cards, tabs and pager agree', async () => {
+      await openList(page, SCREENS.companies);
+      total = await countIn(summaryCard(page, 'Total companies'));
+      const active = await countIn(summaryCard(page, 'Active'));
+      inactive = await countIn(summaryCard(page, 'Inactive'));
+      expect(total, 'every company is either active or inactive').toBe(active + inactive);
+      expect(await countIn(statusTab(page, 'All'))).toBe(total);
+      expect(await countIn(statusTab(page, 'Active'))).toBe(active);
+      expect(await countIn(statusTab(page, 'Inactive'))).toBe(inactive);
+      await expect(page.getByText(new RegExp(`of\\s*${total}\\s*companies`))).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+
+    await step(
+      'The Inactive tab lists only dormant companies, APEX Ventures among them',
+      async () => {
+        await statusTab(page, 'Inactive').click();
+        await expect(statusTab(page, 'Inactive')).toHaveAttribute('aria-pressed', 'true');
+        await expect(rows(page).filter({ hasText: 'APEX Ventures' })).toHaveCount(1, {
+          timeout: 15_000,
+        });
+        await expect(rows(page).filter({ hasNotText: 'Inactive' })).toHaveCount(0);
+        await expect(rows(page)).toHaveCount(Math.min(inactive, 10));
+      },
+    );
+
+    await step('A search for "logistics" narrows the list and the tab counts', async () => {
+      await statusTab(page, 'All').click();
+      await page.getByRole('searchbox', { name: SEARCH }).fill('logistics');
+      await expect(rows(page).filter({ hasText: 'APEX Logistics' })).toHaveCount(1, {
+        timeout: 15_000,
+      });
+      await expect(rows(page).filter({ hasNotText: /logistics/i })).toHaveCount(0);
+      const shown = await rows(page).count();
+      await expect(statusTab(page, 'All')).toHaveText(new RegExp(`All\\s*${shown}\\b`));
+      await expect(statusTab(page, 'Inactive')).toHaveText(/Inactive\s*0\b/);
+      expect(await countIn(summaryCard(page, 'Total companies')), 'the cards count all').toBe(
+        total,
+      );
+    });
+
+    await step('HR opens APEX Logistics and sees its registration details', async () => {
+      await rows(page)
+        .filter({ hasText: 'APEX Logistics' })
+        .getByText('APEX Logistics', { exact: true })
+        .first()
+        .click();
+      await expect(page).toHaveURL(/\/organization\/companies\/\d+$/);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('APEX Logistics');
+      await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
+        'APEX Logistics',
+      );
+      await expect(page.getByText('REG-2018-004410')).toBeVisible({ timeout: 15_000 });
+    });
+
+    await step('HR starts an edit, then discards it; nothing is saved', async () => {
+      await page.getByRole('link', { name: 'Edit company' }).click();
+      await expect(page).toHaveURL(/\/organization\/companies\/\d+\/edit$/);
+      await expect(saveBar(page)).toBeVisible({ timeout: 15_000 });
+      await field(page, 'Industry').fill('Changed by a test');
+      await discard(page);
+      await expect(page).toHaveURL(/\/organization\/companies\/\d+$/);
+      await expect(page.getByText('Logistics & Supply Chain').first()).toBeVisible();
+      expect(writes, 'nothing is sent to the API').toEqual([]);
+    });
+  },
+);
+
+test(
+  'ORG-RS-07: the department list pages, sorts by code and filters by company on the server',
+  flow(
+    'ORG-RS-07',
+    'HR browses the departments of the whole group, more than fit on one page. The pager moves ' +
+      'to the next page, sorting by code puts the codes in order and the reverse order on a ' +
+      'second click, and filtering by APEX Logistics leaves only the departments in its two ' +
+      'warehouses (Warehouse Operations and Fleet & Logistics). Nothing is changed (ORG-E12, ' +
+      'ORG-E13).',
+  ),
+  async ({ page }) => {
+    // ORG-E12, ORG-E13. Only the seeded codes (letters only) are compared for the order: codes
+    // with dashes may sort differently in SQL Server and in JavaScript.
+    const writes = watchWrites(page);
+    const seeded = ['CS', 'ENG', 'EXEC', 'FIN', 'HR', 'IT', 'LOG', 'MKT', 'OPS', 'PRD', 'SAL'];
+    const seededOnScreen = async () =>
+      (await codesOnScreen(page)).filter((code) => seeded.includes(code));
+    const inOrder = (codes: string[], descending: boolean) => {
+      const sorted = [...codes].sort();
+      if (descending) sorted.reverse();
+      return codes.length > 1 && codes.join() === sorted.join();
+    };
+    const range = page.getByText(/Showing\s*\d+\s*–\s*\d+\s*of\s*\d+\s*departments/);
+
+    await step('HR opens the departments: more than one page of them', async () => {
+      await openList(page, SCREENS.departments);
+      await expect(range).toBeVisible({ timeout: 15_000 });
+      const [, end, total] = /–\s*(\d+)\s*of\s*(\d+)/.exec(await range.innerText()) ?? [];
+      expect(Number(total), 'at least the 11 seeded departments').toBeGreaterThanOrEqual(11);
+      expect(Number(end)).toBeLessThan(Number(total));
+    });
+
+    await step('HR moves to the next page and back', async () => {
+      await page.getByRole('button', { name: 'Next page' }).click();
+      await expect(range).toHaveText(/Showing\s*11\s*–/, { timeout: 15_000 });
+      await expect(page.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await page.getByRole('button', { name: 'Previous page' }).click();
+      await expect(range).toHaveText(/Showing\s*1\s*–/, { timeout: 15_000 });
+    });
+
+    await step('Sorting by code puts the codes in order, a second click reverses it', async () => {
+      const code = page.getByRole('columnheader', { name: 'Code' });
+      await code.click();
+      await expect
+        .poll(async () => inOrder(await seededOnScreen(), false), { timeout: 15_000 })
+        .toBe(true);
+      expect((await seededOnScreen())[0], 'the first seeded code comes first').toBe('CS');
+      await code.click();
+      await expect
+        .poll(async () => inOrder(await seededOnScreen(), true), { timeout: 15_000 })
+        .toBe(true);
+      expect((await seededOnScreen())[0], 'the last seeded code comes first').toBe('SAL');
+    });
+
+    await step(
+      'HR filters by APEX Logistics: only its warehouse departments are left',
+      async () => {
+        await openFilters(page);
+        await openSelect(
+          page.getByRole('dialog', { name: 'Filters' }).getByRole('combobox', { name: 'Company' }),
+        );
+        await page.getByRole('option', { name: 'APEX Logistics', exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+        await closeFilters(page);
+        await expect(rows(page).filter({ hasText: 'Warehouse Operations' })).toHaveCount(1, {
+          timeout: 15_000,
+        });
+        await expect(rows(page).filter({ hasText: 'Fleet & Logistics' })).toHaveCount(1);
+        await expect(
+          rows(page).filter({ hasNotText: /Mandalay Distribution Center|Yangon Logistics Hub/ }),
+          'every department left sits in an APEX Logistics warehouse',
+        ).toHaveCount(0);
+        const shown = await rows(page).count();
+        await expect(statusTab(page, 'All')).toHaveText(new RegExp(`All\\s*${shown}\\b`));
+        expect(writes, 'nothing is sent to the API').toEqual([]);
+      },
+    );
+  },
+);
+
+test(
+  'ORG-RS-08: a department and a company that employees work in cannot be deleted',
+  flow(
+    'ORG-RS-08',
+    'People are placed in a company, a branch, a department and a position. Deleting the ' +
+      'Human Resources department or the company APEX Technologies would leave those employees ' +
+      'without a place, so the server refuses even after HR confirms the delete. The message ' +
+      'names what still uses the record, employees included, and suggests deactivating it ' +
+      'instead. Both records stay as they were (ORG-E15, ORG-E07 with the seeded records).',
+  ),
+  async ({ page }) => {
+    // ORG-E15, ORG-E07. The employees are counted through the view hr.EmployeeOrgLink. Nothing
+    // can be lost: the refusal comes first, and the database foreign keys would stop it anyway.
+    const refusal = toast(page, /cannot be deleted because it is used by/);
+
+    await step('HR tries to delete the Human Resources department and is refused', async () => {
+      await openList(page, SCREENS.departments);
+      await expectDeleteRefused(page, 'Human Resources', /\d+ employee\(s\)/);
+      await expect(refusal).toContainText(/\d+ section\(s\)/);
+      await expect(refusal).toContainText(/\d+ position\(s\)/);
+    });
+
+    await step('The department is still there and still active', async () => {
+      await openList(page, SCREENS.departments);
+      const row = await findOne(page, 'Human Resources');
+      await expect(row).toContainText('Active');
+      await expect(row).not.toContainText('Inactive');
+    });
+
+    await step('HR tries to delete the company APEX Technologies and is refused', async () => {
+      await openList(page, SCREENS.companies);
+      await expectDeleteRefused(page, 'APEX Technologies', /\d+ employee\(s\)/);
+      await expect(refusal).toContainText(/\d+ branch\(es\)/);
+      await expect(refusal).toContainText(/\d+ department\(s\)/);
+    });
+
+    await step('The company is still there and still active', async () => {
+      await openList(page, SCREENS.companies);
+      const row = await findOne(page, 'APEX Technologies');
+      await expect(row).toContainText('Active');
+      await expect(row).not.toContainText('Inactive');
+    });
+  },
+);
+
+test(
+  'ORG-RS-09: HR exports two selected companies, then deactivates and reactivates them together',
+  flow(
+    'ORG-RS-09',
+    'HR registers two companies and works on both at once from the list. Exporting the selection ' +
+      'downloads a CSV with every detail of exactly those two companies. Deactivating the ' +
+      'selection asks first and then marks both inactive; with both inactive only Activate is ' +
+      'offered, which brings them back. HR finally deletes both after confirming (ORG-E24, ' +
+      'ORG-E25).',
+  ),
+  async ({ page }) => {
+    // ORG-E24, ORG-E25 (with our own companies instead of AHL and AHT)
+    test.setTimeout(180_000);
+    leftovers = true;
+    const prefix = `Bulk Co ${RUN_ID}`;
+    const first = { code: `CC-${TAG}`, name: `${prefix} C` };
+    const second = { code: `CD-${TAG}`, name: `${prefix} D` };
+    const bar = page.getByRole('toolbar', { name: 'Actions for the selected rows' });
+    const selectBoth = async () => {
+      for (const c of [first, second]) {
+        await page.getByRole('checkbox', { name: `Select ${c.name}` }).check();
+      }
+      await expect(bar).toContainText('2 selected');
+    };
+
+    await step('HR registers two companies', async () => {
+      await createCompany(page, first);
+      await createCompany(page, second);
+    });
+
+    await step('HR finds both and selects them', async () => {
+      await openList(page, SCREENS.companies);
+      await page.getByRole('searchbox', { name: SEARCH }).fill(prefix);
+      await expect(rows(page)).toHaveCount(2, { timeout: 15_000 });
+      await selectBoth();
+    });
+
+    await step('Export downloads a CSV of exactly the two selected companies', async () => {
+      const downloading = page.waitForEvent('download');
+      await bar.getByRole('button', { name: 'Export' }).click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toMatch(/^companies-selected-\d{4}-\d{2}-\d{2}\.csv$/);
+      const csv = readFileSync((await download.path())!, 'utf-8');
+      expect(csv).toContain('Company code,Company name,Legal name');
+      expect(csv).toContain(`${first.code},${first.name},"${first.name} Co., Ltd."`);
+      expect(csv).toContain(`${second.code},${second.name},"${second.name} Co., Ltd."`);
+      expect(csv).not.toContain('APEX Technologies');
+      expect(csv.trim().split(/\r?\n/), 'a header and two rows').toHaveLength(3);
+      await expect(toast(page, 'Exported 2 companies.')).toBeVisible();
+    });
+
+    await step('HR deactivates both after confirming', async () => {
+      await expect(bar.getByRole('button', { name: 'Activate', exact: true })).toHaveCount(0);
+      await bar.getByRole('button', { name: 'Deactivate' }).click();
+      await expect(alertDialog(page)).toContainText('Deactivate 2 companies?');
+      await alertDialog(page).getByRole('button', { name: 'Deactivate' }).click();
+      await expect(toast(page, '2 companies deactivated.')).toBeVisible({ timeout: 15_000 });
+      await expect(bar).toBeHidden();
+      await expect(rows(page).filter({ hasText: 'Inactive' })).toHaveCount(2, { timeout: 15_000 });
+      await expect(statusTab(page, 'Inactive')).toHaveText(/Inactive\s*2\b/);
+      await expect(statusTab(page, 'Active')).toHaveText(/Active\s*0\b/);
+    });
+
+    await step('With both inactive only Activate is offered; HR reactivates them', async () => {
+      await selectBoth();
+      await expect(bar.getByRole('button', { name: 'Deactivate' })).toHaveCount(0);
+      await bar.getByRole('button', { name: 'Activate', exact: true }).click();
+      // Activating is not destructive, so its confirmation is a plain dialog, not an alertdialog.
+      const confirm = page.getByRole('dialog', { name: 'Activate 2 companies?' });
+      await expect(confirm).toBeVisible();
+      await confirm.getByRole('button', { name: 'Activate' }).click();
+      await expect(toast(page, '2 companies activated.')).toBeVisible({ timeout: 15_000 });
+      await expect(rows(page).filter({ hasText: 'Inactive' })).toHaveCount(0, { timeout: 15_000 });
+      await expect(statusTab(page, 'Active')).toHaveText(/Active\s*2\b/);
+    });
+
+    await step('HR deletes both companies after confirming', async () => {
+      await deleteRow(page, first.code, `Company "${first.name}" deleted.`);
+      await deleteRow(page, second.code, `Company "${second.name}" deleted.`);
+    });
+    leftovers = false;
+  },
+);
+
+test(
+  'ORG-RS-10: the position form offers only the sections of the chosen department',
+  flow(
+    'ORG-RS-10',
+    'A position sits in a department and, optionally, in one of that department’s sections. ' +
+      'When HR adds a position, the Section list follows the Department choice: Engineering ' +
+      'offers its Frontend, Backend and Quality Assurance teams but not Tier 1 Support of ' +
+      'Customer Support, and switching the department clears the section. HR cancels, so ' +
+      'nothing is saved (ORG-E20).',
+  ),
+  async ({ page }) => {
+    // ORG-E20, the form side (the server rule itself is covered by the xUnit tests)
+    const writes = watchWrites(page);
+    const sectionSelect = form(page).getByRole('combobox', { name: 'Section' });
+
+    await step('HR opens the add-position form and picks Engineering', async () => {
+      await openAddPage(page, SCREENS.positions, 'Add position');
+      await choose(page, 'Department', 'Engineering');
+    });
+
+    await step('Only the Engineering sections are offered', async () => {
+      const choices = await optionsOf(page, sectionSelect);
+      expect(choices).toEqual(
+        expect.arrayContaining([
+          'Backend Development',
+          'Frontend Development',
+          'Quality Assurance',
+        ]),
+      );
+      expect(choices).not.toContain('Tier 1 Support');
+      expect(choices).not.toContain('Employee Relations');
+      await choose(page, 'Section', 'Backend Development');
+    });
+
+    await step('Switching to Customer Support clears the section and offers its team', async () => {
+      await choose(page, 'Department', 'Customer Support');
+      await expect(sectionSelect).not.toContainText('Backend Development');
+      const choices = await optionsOf(page, sectionSelect);
+      expect(choices).toContain('Tier 1 Support');
+      expect(choices).not.toContain('Backend Development');
+    });
+
+    await step('HR cancels, discards the typing and nothing is saved', async () => {
+      await discard(page);
+      expect(writes, 'nothing is sent to the API').toEqual([]);
     });
   },
 );

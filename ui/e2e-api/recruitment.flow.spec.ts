@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { Browser, expect, Locator, Page, test } from '@playwright/test';
 import {
   alertDialog,
   blockWebFonts,
@@ -17,6 +17,7 @@ import {
   RUN_ID,
   step,
 } from './helpers';
+import { SESSION_FILE } from './session';
 
 /**
  * Recruitment flows on the real system (UI → API → local database), signed in as an HR
@@ -29,6 +30,12 @@ import {
  * employee (HR adds the new hire under Employees, scenario X-08). So these flows end at Selected.
  *
  * Scenario ids follow docs/E2E-TEST-SCENARIOS.md section 10 (REC-..) where one exists.
+ *
+ * A vacancy with applications cannot be deleted, and an application past Applied cannot be
+ * removed, so REC-RS-01, 02 and 05 end with a Closed vacancy. A safety net (afterAll) finishes the
+ * clean-up of this run through the API when a test stopped half-way: it removes applications
+ * still at Applied, rejects the others (which cancels their booked interviews), deletes the
+ * vacancies and candidates left without applications and closes the remaining vacancies.
  */
 
 const SEARCH_OPENING = /Search by code or title/;
@@ -75,7 +82,12 @@ const column = (page: Page, stage: string) =>
 const card = (page: Page, stage: string, name: string) =>
   column(page, stage).getByRole('listitem').filter({ hasText: name });
 
-async function createOpening(page: Page, title: string, vacancies = 1): Promise<Opening> {
+async function createOpening(
+  page: Page,
+  title: string,
+  vacancies = 1,
+  closingDate = `${NEXT_YEAR}-03-31`,
+): Promise<Opening> {
   return step(`The recruiter drafts the vacancy "${title}"`, async () => {
     await page.goto('/recruitment/job-openings');
     await openDialog(page, 'Add job opening');
@@ -83,7 +95,7 @@ async function createOpening(page: Page, title: string, vacancies = 1): Promise<
     await chooseInDialog(page, 'Department', DEPARTMENT);
     await chooseInDialog(page, 'Hiring manager', HIRING_MANAGER);
     await dialog(page).getByLabel('Vacancies').fill(String(vacancies));
-    await dialog(page).getByLabel('Closing date').fill(`${NEXT_YEAR}-03-31`);
+    await dialog(page).getByLabel('Closing date').fill(closingDate);
     await dialog(page).getByLabel('Description').fill(`Fictional vacancy for test run ${RUN_ID}.`);
     await dialog(page).getByRole('button', { name: 'Create job opening' }).click();
     await expect(page.getByText(`Job opening "${title}" created successfully.`)).toBeVisible();
@@ -189,12 +201,13 @@ async function scheduleInterview(
   opening: Opening,
   candidate: Candidate,
   date: string,
+  round = 'Technical',
 ): Promise<string> {
   return step(`The recruiter books an interview for ${candidate.name} on ${date}`, async () => {
     await page.goto('/recruitment/interviews');
     await openDialog(page, 'Add interview');
     await chooseInDialog(page, 'Application', `${candidate.name} — ${opening.title}`);
-    await chooseInDialog(page, 'Round', 'Technical');
+    await chooseInDialog(page, 'Round', round);
     await chooseInDialog(page, 'Interviewer', INTERVIEWER);
     await dialog(page).getByLabel('Date').fill(date);
     await dialog(page).getByLabel('Duration (minutes)').fill('30');
@@ -220,7 +233,13 @@ async function scheduleInterview(
 async function interviewRow(page: Page, candidate: Candidate): Promise<Locator> {
   await page.goto('/recruitment/interviews');
   await listLoaded(page);
-  return rows(page).filter({ hasText: candidate.name }).first();
+  // Earlier runs leave interviews behind and the list is paged: narrow it to this run's rooms.
+  await page
+    .getByRole('searchbox', { name: /Search location or feedback/ })
+    .fill(`Fictional room ${RUN_ID}`);
+  const row = rows(page).filter({ hasText: candidate.name }).first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  return row;
 }
 
 async function closeOpening(page: Page, opening: Opening) {
@@ -236,6 +255,125 @@ async function closeOpening(page: Page, opening: Opening) {
       await expect(row).toContainText('Closed');
     },
   );
+}
+
+/** One interview row of this run on the Interviews screen, found by candidate and round. */
+async function interviewOf(page: Page, candidate: Candidate, round: string): Promise<Locator> {
+  await page.goto('/recruitment/interviews');
+  await listLoaded(page);
+  // Every interview of this run has the run id in its room, so the search keeps them on page one.
+  await page
+    .getByRole('searchbox', { name: /Search location or feedback/ })
+    .fill(`Fictional room ${RUN_ID}`);
+  const row = rows(page).filter({ hasText: candidate.name }).filter({ hasText: round });
+  await expect(row).toHaveCount(1, { timeout: 15_000 });
+  return row;
+}
+
+// ---- Safety net ----------------------------------------------------------------------------
+
+/** Calls the API from inside the signed-in page (cookie session, XSRF header). */
+async function api<T = unknown>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: T }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const xsrf = decodeURIComponent(
+        /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1] ?? '',
+      );
+      const response = await fetch(path, {
+        method,
+        headers: { 'content-type': 'application/json', 'X-XSRF-TOKEN': xsrf },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await response.text();
+      return {
+        status: response.status,
+        json: (response.ok && text ? JSON.parse(text) : null) as never,
+      };
+    },
+    { method, path, body },
+  );
+}
+
+interface Versioned {
+  id: number;
+  rowVersion: string;
+}
+interface JobRow extends Versioned {
+  title: string;
+  status: string;
+}
+interface ApplicationRow extends Versioned {
+  jobOpeningId: number;
+  candidateId: number;
+  stage: string;
+}
+interface CandidateRow extends Versioned {
+  lastName: string;
+}
+
+test.afterAll(async ({ browser }, testInfo) => {
+  if (process.env['HRMS_E2E_ALLOW_WRITES'] !== '1') return;
+  await cleanUp(browser, String(testInfo.project.use.baseURL));
+});
+
+/**
+ * Finishes the clean-up of this run's records (titles and candidate names carry the run id). After
+ * a full run there is nothing left to do: the vacancies with applications are already Closed.
+ */
+async function cleanUp(browser: Browser, baseURL: string) {
+  const context = await browser.newContext({ storageState: SESSION_FILE, baseURL });
+  const page = await context.newPage();
+  try {
+    await blockWebFonts(page);
+    await page.goto('/recruitment/job-openings');
+    await loaded(page);
+    const ourJobs = async () =>
+      ((await api<JobRow[]>(page, 'GET', '/api/job-openings')).json ?? []).filter((j) =>
+        j.title.includes(RUN_ID),
+      );
+    const ourApplications = async (jobIds: Set<number>) =>
+      ((await api<ApplicationRow[]>(page, 'GET', '/api/applications')).json ?? []).filter((a) =>
+        jobIds.has(a.jobOpeningId),
+      );
+
+    const jobs = await ourJobs();
+    for (const a of await ourApplications(new Set(jobs.map((j) => j.id)))) {
+      if (a.stage === 'Applied') {
+        await api(page, 'DELETE', `/api/applications/${a.id}`, { rowVersion: a.rowVersion });
+      } else if (a.stage !== 'Rejected') {
+        // Rejecting also cancels the interviews still booked for the application.
+        await api(page, 'POST', `/api/applications/${a.id}/stage`, {
+          rowVersion: a.rowVersion,
+          stage: 'Rejected',
+          reason: `${RUN_ID} clean-up after a stopped test`,
+        });
+      }
+    }
+
+    const left = await ourJobs();
+    const applications = await ourApplications(new Set(left.map((j) => j.id)));
+    for (const j of left) {
+      if (!applications.some((a) => a.jobOpeningId === j.id)) {
+        await api(page, 'DELETE', `/api/job-openings/${j.id}`, { rowVersion: j.rowVersion });
+      } else if (['Draft', 'Open', 'On Hold'].includes(j.status)) {
+        await api(page, 'POST', `/api/job-openings/${j.id}/close`, { rowVersion: j.rowVersion });
+      }
+    }
+
+    const candidates = (await api<CandidateRow[]>(page, 'GET', '/api/candidates')).json ?? [];
+    for (const c of candidates.filter((c) => c.lastName.includes(RUN_ID))) {
+      if (!applications.some((a) => a.candidateId === c.id)) {
+        await api(page, 'DELETE', `/api/candidates/${c.id}`, { rowVersion: c.rowVersion });
+      }
+    }
+  } finally {
+    await context.close();
+  }
 }
 
 test(
@@ -562,5 +700,269 @@ test(
       await expect(page.getByText(`Job opening "${opening.title}" deleted.`)).toBeVisible();
       await expect(rows(page).filter({ hasText: opening.title })).toHaveCount(0);
     });
+  },
+);
+
+test(
+  'REC-RS-04: a vacancy on its last day is published, closed, reopened, held, closed and deleted',
+  flow(
+    'REC-RS-04',
+    'The recruiter drafts a vacancy whose closing date is today and publishes it: on its last day ' +
+      'it still accepts applications (REC-03). She starts to close it, changes her mind at the ' +
+      'confirmation and the vacancy stays open. Then she closes it for real (REC-05). A closed ' +
+      'vacancy cannot be edited, only reopened (REC-08), and it can be reopened while its closing ' +
+      'date has not passed (REC-05). She puts it on hold and closes it from there (REC-06). As ' +
+      'nobody applied, she finally deletes it after confirming, leaving nothing behind.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const opening = await createOpening(page, `RS Test Clerk ${RUN_ID}`, 1, isoDay());
+    await publish(page, opening); // REC-03: the closing date is today
+
+    await step(
+      'The recruiter dismisses the close confirmation; the vacancy stays open',
+      async () => {
+        const row = await findOne(page, SEARCH_OPENING, opening.title);
+        await rowMenu(row, 'Close opening');
+        await expect(alertDialog(page)).toContainText(
+          `"${opening.title}" will stop accepting applications.`,
+        );
+        await alertDialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(alertDialog(page)).toHaveCount(0);
+        await expect(row).toContainText('Open');
+      },
+    );
+
+    // REC-05: close.
+    await step('The recruiter closes the vacancy after confirming', async () => {
+      const row = await findOne(page, SEARCH_OPENING, opening.title);
+      await rowMenu(row, 'Close opening');
+      await alertDialog(page).getByRole('button', { name: 'Close opening' }).click();
+      await expect(page.getByText(`"${opening.title}" is now closed.`).first()).toBeVisible();
+      await expect(row).toContainText('Closed');
+    });
+
+    // REC-08: a closed vacancy cannot be edited.
+    await step('A closed vacancy offers no Edit, only Reopen', async () => {
+      const row = await findOne(page, SEARCH_OPENING, opening.title);
+      await row.getByRole('button', { name: /^Actions for/ }).click();
+      await expect(page.getByRole('menuitem', { name: 'Reopen', exact: true })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toHaveCount(0);
+    });
+
+    // REC-05: reopen while the closing date (today) has not passed.
+    await step('The recruiter reopens the vacancy on its closing day', async () => {
+      const row = await findOne(page, SEARCH_OPENING, opening.title);
+      await rowMenu(row, 'Reopen');
+      await expect(page.getByText(`"${opening.title}" is now open.`).first()).toBeVisible();
+      await expect(row).toContainText('Open');
+    });
+
+    // REC-06: Open → On Hold → Closed.
+    await step('The recruiter puts the vacancy on hold, then closes it from there', async () => {
+      const row = await findOne(page, SEARCH_OPENING, opening.title);
+      await rowMenu(row, 'Put on hold');
+      await expect(page.getByText(`"${opening.title}" is now on hold.`)).toBeVisible();
+      await expect(row).toContainText('On Hold');
+      await rowMenu(row, 'Close opening');
+      await alertDialog(page).getByRole('button', { name: 'Close opening' }).click();
+      await expect(page.getByText(`"${opening.title}" is now closed.`).first()).toBeVisible();
+      await expect(row).toContainText('Closed');
+    });
+
+    await step('With no applicants, the vacancy is deleted after confirmation', async () => {
+      const row = await findOne(page, SEARCH_OPENING, opening.title);
+      await rowMenu(row, 'Delete');
+      await expect(alertDialog(page)).toContainText(
+        `"${opening.title}" will be permanently removed.`,
+      );
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByText(`Job opening "${opening.title}" deleted.`)).toBeVisible();
+      await expect(rows(page).filter({ hasText: opening.title })).toHaveCount(0);
+    });
+  },
+);
+
+test(
+  'REC-RS-05: interview rules — no past or double booking, no early result, cancel and remove',
+  flow(
+    'REC-RS-05',
+    'A screened candidate is to be interviewed. An interview cannot be booked for a day that has ' +
+      'passed (REC-24), and the interviewer cannot be booked twice at the same time (REC-27). The ' +
+      'recruiter books one interview today and one next week. The result of next week’s ' +
+      'interview cannot be recorded before it took place (REC-31). A result needs a score ' +
+      '(REC-29). Today’s interview ends with score 2 and "No hire", and with only a "No hire" ' +
+      'result the candidate cannot be selected (REC-18). The recruiter cancels next week’s ' +
+      'interview after confirming. The hiring record is protected: a cancelled interview cannot ' +
+      'be edited and a completed one cannot be deleted (REC-33), but the cancelled one can be ' +
+      'removed. Finally the application is rejected with a reason and the vacancy closed.',
+  ),
+  async ({ page }) => {
+    // A long flow with its own clean-up: under slow-mo it needs more than the 90 s default.
+    test.slow();
+    const opening = await createOpening(page, `RS Test Planner ${RUN_ID}`);
+    await publish(page, opening);
+    const candidate = await createCandidate(page, 'Hla');
+    await addApplication(page, opening, candidate);
+    await moveTo(page, opening, candidate, 'Applied', 'Screening');
+    const application = `${candidate.name} — ${opening.title}`;
+    const nextWeek = isoDay(7);
+
+    /** Fills and sends the Add interview form for this application with the interviewer. */
+    const fillBooking = async (round: string, date: string, time: string) => {
+      await page.goto('/recruitment/interviews');
+      await openDialog(page, 'Add interview');
+      await chooseInDialog(page, 'Application', application);
+      await chooseInDialog(page, 'Round', round);
+      await chooseInDialog(page, 'Interviewer', INTERVIEWER);
+      await dialog(page).getByLabel('Date').fill(date);
+      await dialog(page).getByLabel('Start time').fill(time);
+      await dialog(page).getByLabel('Duration (minutes)').fill('30');
+      await dialog(page).getByLabel('Room or link').fill(`Fictional room ${RUN_ID}`);
+      await dialog(page).getByRole('button', { name: 'Create interview' }).click();
+    };
+    const closeForm = async () => {
+      await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    };
+
+    // REC-24
+    await step('An interview cannot be booked for yesterday', async () => {
+      await fillBooking('Technical', isoDay(-1), '10:00');
+      await expect(
+        dialog(page).getByText('A scheduled interview cannot be in the past.'),
+      ).toBeVisible();
+      await expect(dialog(page).getByText('Choose today or a later date.')).toBeVisible();
+      await closeForm();
+    });
+
+    const time = await scheduleInterview(page, opening, candidate, isoDay(), 'Technical');
+
+    // REC-27
+    await step(`The interviewer cannot be booked a second time at ${time} today`, async () => {
+      await fillBooking('HR', isoDay(), time);
+      await expect(
+        dialog(page).getByText(`The interviewer already has an interview at ${time} on that day.`),
+      ).toBeVisible();
+      await expect(dialog(page).getByText(`Interviewer is busy from ${time}.`)).toBeVisible();
+      await closeForm();
+    });
+
+    await scheduleInterview(page, opening, candidate, nextWeek, 'Phone screen');
+
+    // REC-31
+    await step('The result of next week’s interview cannot be recorded in advance', async () => {
+      const row = await interviewOf(page, candidate, 'Phone screen');
+      await expect(row).toContainText('Scheduled');
+      await rowMenu(row, 'Edit');
+      await dialogFocused(page);
+      await chooseInDialog(page, 'Status', 'Completed');
+      await dialog(page).getByLabel('Score (1–5)').fill('4');
+      await chooseInDialog(page, 'Recommendation', 'Hire');
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      await expect(
+        dialog(page).getByText('A future interview cannot be marked completed.'),
+      ).toBeVisible();
+      await expect(dialog(page).getByText('The interview date is in the future.')).toBeVisible();
+      await closeForm();
+      await expect(row).toContainText('Scheduled');
+    });
+
+    // REC-29
+    await step('Today’s result without a score is refused', async () => {
+      const row = await interviewOf(page, candidate, 'Technical');
+      await rowMenu(row, 'Edit');
+      await dialogFocused(page);
+      await chooseInDialog(page, 'Status', 'Completed');
+      await chooseInDialog(page, 'Recommendation', 'No hire');
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      await expect(
+        dialog(page).getByText('A completed interview needs a score from 1 to 5.'),
+      ).toBeVisible();
+    });
+
+    await step('With score 2 and "No hire" the result of today’s interview is kept', async () => {
+      await dialog(page).getByLabel('Score (1–5)').fill('2');
+      await dialog(page)
+        .getByLabel('Feedback')
+        .fill(`Fictional: not enough planning experience (${RUN_ID}).`);
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByText(/Interview ".*" updated successfully\./)).toBeVisible();
+      const row = await interviewOf(page, candidate, 'Technical');
+      await expect(row).toContainText('Completed');
+      await expect(row).toContainText('2 / 5');
+    });
+
+    // REC-18 (second half): a completed "No hire" interview does not allow a selection.
+    await step('With only a "No hire" result the candidate cannot be selected', async () => {
+      await openPipeline(page, opening);
+      await expect(card(page, 'Interview', candidate.name)).toContainText(`on ${nextWeek}`);
+      await cardAction(page, 'Interview', candidate.name, 'Move to Selected');
+      await expect(
+        page.getByText(
+          /Selecting a candidate needs a completed interview with a "Hire" recommendation/,
+        ),
+      ).toBeVisible();
+      await expect(card(page, 'Interview', candidate.name)).toBeVisible();
+    });
+
+    await step('The recruiter cancels next week’s interview after confirming', async () => {
+      const row = await interviewOf(page, candidate, 'Phone screen');
+      await rowMenu(row, 'Cancel interview');
+      await expect(alertDialog(page)).toContainText(
+        `The phone screen interview on ${nextWeek} will be cancelled.`,
+      );
+      await alertDialog(page).getByRole('button', { name: 'Cancel interview' }).click();
+      await expect(page.getByText('Interview cancelled.')).toBeVisible();
+      await expect(row).toContainText('Cancelled');
+    });
+
+    // REC-33
+    await step(
+      'A cancelled interview cannot be edited and a completed one cannot be deleted',
+      async () => {
+        const cancelled = await interviewOf(page, candidate, 'Phone screen');
+        await cancelled.getByRole('button', { name: /^Actions for/ }).click();
+        await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('menuitem', { name: 'Cancel interview' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menu')).toHaveCount(0);
+
+        const completed = await interviewOf(page, candidate, 'Technical');
+        await completed.getByRole('button', { name: /^Actions for/ }).click();
+        await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('menuitem', { name: 'Cancel interview' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menu')).toHaveCount(0);
+      },
+    );
+
+    await step('The cancelled interview is removed after confirmation', async () => {
+      const row = await interviewOf(page, candidate, 'Phone screen');
+      await rowMenu(row, 'Delete');
+      await expect(alertDialog(page)).toContainText('permanently removed');
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByText(`Interview "${application}" deleted.`)).toBeVisible();
+      await expect(row).toHaveCount(0);
+    });
+
+    await step(
+      'The recruiter rejects the application, giving the interview as reason',
+      async () => {
+        await openPipeline(page, opening);
+        await cardAction(page, 'Interview', candidate.name, /Reject/);
+        await dialogFocused(page);
+        await alertDialog(page).getByLabel('Reason').fill(`${RUN_ID} interviewer advised no hire`);
+        await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
+        await expect(page.getByText(`${candidate.name} rejected.`)).toBeVisible();
+        await expect(card(page, 'Rejected', candidate.name)).toContainText('advised no hire');
+      },
+    );
+
+    await closeOpening(page, opening);
   },
 );
