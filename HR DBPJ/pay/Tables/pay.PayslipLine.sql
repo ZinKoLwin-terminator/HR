@@ -5,7 +5,7 @@ CREATE TABLE [pay].[PayslipLine]
     [PayslipId] int            NOT NULL,
     [LineType]  varchar(30)    NOT NULL,
     [SortOrder] smallint       NOT NULL,
-    -- Component code, or a calculated line such as OT (overtime) or UL (unpaid leave).
+    -- Component code, or a calculated line such as OT (overtime), UL (unpaid leave) or FINE-... (fines).
     [Code]      nvarchar(20)   NOT NULL,
     [Name]      nvarchar(60)   NOT NULL,
     [Amount]    decimal(18, 2) NOT NULL,

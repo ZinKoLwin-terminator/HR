@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/paginated_list_notifier.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_providers.dart';
@@ -35,6 +36,15 @@ final AsyncNotifierProvider<TodayAttendanceController, AttendanceRecord?>
 todayAttendanceControllerProvider =
     AsyncNotifierProvider<TodayAttendanceController, AttendanceRecord?>(
       TodayAttendanceController.new,
+    );
+
+/// What a punch at the employee's branch needs, for the notice on the screen.
+/// Null when the server gives no answer; a punch asks again on its own.
+final FutureProvider<AttendanceLocationRules?> attendanceLocationRulesProvider =
+    FutureProvider<AttendanceLocationRules?>(
+      (Ref ref) async =>
+          (await ref.watch(attendanceRepositoryProvider).getLocationRules())
+              .valueOrNull,
     );
 
 /// Records a check-in or check-out.

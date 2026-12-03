@@ -133,6 +133,7 @@
         >
       </p>
     }
+    <app-fine-issues [run]="r" />
     @if (r.warnings.length) {
       <details class="banner banner--warn">
         <summary>
@@ -259,7 +260,7 @@
         <div class="total">
           <span class="total__label">Deductions</span>
           <strong class="total__value minus">− {{ money(r.totalDeductions) }}</strong>
-          <span class="total__hint">tax, social, unpaid leave</span>
+          <span class="total__hint">tax, social, unpaid leave, fines</span>
         </div>
         <div class="total total--net">
           <span class="total__label">Net pay</span>

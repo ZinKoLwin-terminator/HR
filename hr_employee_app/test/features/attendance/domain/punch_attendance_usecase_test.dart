@@ -3,6 +3,7 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/services/location_service.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_policy.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/geo_location.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
@@ -33,10 +34,14 @@ void main() {
   });
 
   PunchAttendanceUseCase build(AttendanceLocationPolicy policy) {
+    when(() => repository.getLocationRules()).thenAnswer(
+      (_) async => Result<AttendanceLocationRules>.success(
+        AttendanceLocationRules(policy: policy),
+      ),
+    );
     return PunchAttendanceUseCase(
       repository: repository,
       locationService: locationService,
-      policy: policy,
     );
   }
 
@@ -178,7 +183,75 @@ void main() {
     });
   });
 
+  group('policy: unknown', () {
+    test('collects a position when the policy cannot be read', () async {
+      grantPermission();
+      stubLocation(const Result<GeoLocation>.success(TestData.location));
+      final PunchAttendanceUseCase useCase = build(
+        AttendanceLocationPolicy.disabled,
+      );
+      when(() => repository.getLocationRules()).thenAnswer(
+        (_) async => const Result<AttendanceLocationRules>.failure(
+          NotFoundFailure('Not found'),
+        ),
+      );
+
+      await useCase(direction: PunchDirection.checkIn);
+
+      expect(capturedPunch().location, TestData.location);
+    });
+  });
+
+  group('accuracy', () {
+    GeoLocation fix(double accuracy) =>
+        GeoLocation(latitude: 1, longitude: 2, accuracyMeters: accuracy);
+
+    void stubFixes(List<GeoLocation> fixes) {
+      int next = 0;
+      when(() => locationService.getCurrentLocation()).thenAnswer(
+        (_) async => Result<GeoLocation>.success(fixes[next++]),
+      );
+    }
+
+    test('a vague position is read once more and the better one sent', () async {
+      grantPermission();
+      stubFixes(<GeoLocation>[fix(400), fix(15)]);
+
+      await build(AttendanceLocationPolicy.required)(
+        direction: PunchDirection.checkIn,
+      );
+
+      expect(capturedPunch().location?.accuracyMeters, 15);
+    });
+
+    test('a position that stays vague is sent as it is', () async {
+      grantPermission();
+      stubFixes(<GeoLocation>[fix(400), fix(900)]);
+
+      await build(AttendanceLocationPolicy.required)(
+        direction: PunchDirection.checkIn,
+      );
+
+      expect(capturedPunch().location?.accuracyMeters, 400);
+      verify(() => locationService.getCurrentLocation()).called(2);
+    });
+  });
+
   group('direction', () {
+    test('a required position never holds back a check-out', () async {
+      grantPermission();
+      stubLocation(
+        const Result<GeoLocation>.failure(LocationFailure('No signal')),
+      );
+
+      final Result<AttendanceRecord> result = await build(
+        AttendanceLocationPolicy.required,
+      )(direction: PunchDirection.checkOut);
+
+      expect(result.isSuccess, isTrue);
+      verify(() => repository.checkOut(any())).called(1);
+    });
+
     test('check-out calls checkOut, not checkIn', () async {
       final Result<AttendanceRecord> result = await build(
         AttendanceLocationPolicy.disabled,

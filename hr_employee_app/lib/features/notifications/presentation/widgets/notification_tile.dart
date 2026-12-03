@@ -174,9 +174,9 @@ class _InboxRow extends StatelessWidget {
         color: isUnread
             ? Color.alphaBlend(
                 AppColors.summitTeal.withValues(alpha: 0.05),
-                AppColors.surface,
+                context.palette.surface,
               )
-            : AppColors.surface,
+            : context.palette.surface,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -314,8 +314,8 @@ class _InboxRow extends StatelessWidget {
     ),
     NotificationType.payslip => (
       Icons.receipt_long_rounded,
-      AppColors.apexNavy,
-      AppColors.primarySurface,
+      palette.brandInk,
+      palette.primarySurface,
     ),
     NotificationType.announcement => (
       Icons.campaign_rounded,

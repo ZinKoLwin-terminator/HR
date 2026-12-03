@@ -79,6 +79,9 @@ internal sealed class TestHost : IDisposable
         AddCounter<Payslip>(services);
         AddCounter<OvertimePolicy>(services);
         services.AddSingleton<IRecordCounter<OvertimePolicyComponent>>(sp => new PolicyComponentCounter((InMemoryRepository<OvertimePolicy>)sp.GetRequiredService<IRepository<OvertimePolicy>>()));
+        AddCounter<Fine>(services);
+        AddCounter<FinePolicy>(services);
+        AddCounter<Apex.Hrms.Domain.Announcements.AnnouncementAudience>(services);
         AddCounter<KpiTemplate>(services);
         AddCounter<EvaluationPeriod>(services);
         AddCounter<Scorecard>(services);
@@ -88,7 +91,8 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<IPayrollRunOutput>(sp => new FakePayrollRunOutput(
             sp.GetRequiredService<IUnitOfWork>(),
             (InMemoryRepository<Payslip>)sp.GetRequiredService<IRepository<Payslip>>(),
-            (InMemoryRepository<PayrollRun>)sp.GetRequiredService<IRepository<PayrollRun>>()));
+            (InMemoryRepository<PayrollRun>)sp.GetRequiredService<IRepository<PayrollRun>>(),
+            (InMemoryRepository<Fine>)sp.GetRequiredService<IRepository<Fine>>()));
         services.AddSingleton<Apex.Hrms.Application.Payroll.Payslips.IPayslipDocumentRenderer>(PayslipRenderer);
         services.AddSingleton<IEmployeeCodeSequence>(CodeSequence);
         services.AddSingleton<ILeaveApplicationNumberSequence>(LeaveNumbers);
@@ -109,6 +113,8 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<IGrievanceCaseNumberSequence, FakeGrievanceCaseNumbers>();
         services.AddSingleton<IGrievanceFileStorage, FakeGrievanceFileStorage>();
         services.AddSingleton<IPermissionHolders, FakePermissionHolders>();
+        services.AddSingleton<FakeAnnouncementFileStorage>();
+        services.AddSingleton<IAnnouncementFileStorage>(sp => sp.GetRequiredService<FakeAnnouncementFileStorage>());
         services.AddSingleton<INotificationRecipients, FakeNotificationRecipients>();
         services.AddSingleton<FakeNotificationWriter>();
         services.AddSingleton<INotificationWriter>(sp => sp.GetRequiredService<FakeNotificationWriter>());

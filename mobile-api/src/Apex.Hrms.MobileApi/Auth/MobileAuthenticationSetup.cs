@@ -92,6 +92,8 @@ internal static class MobileAuthenticationSetup
                     QueueLimit = 0,
                 }));
 
+            MobileUploadRateLimit.Add(options, configuration);
+
             options.OnRejected = async (context, cancellationToken) =>
             {
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))

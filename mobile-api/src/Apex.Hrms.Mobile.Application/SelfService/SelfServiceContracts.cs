@@ -1,3 +1,5 @@
+using Apex.Hrms.Application.Attendance.Records;
+
 namespace Apex.Hrms.Mobile.Application.SelfService;
 
 // The requests and answers of the employee self-service use cases, in the wire shape of hr_employee_app/docs/api_contracts.md
@@ -40,8 +42,8 @@ public sealed record MobilePageRequest(int PageNumber, int PageSize)
 
 /// <summary>
 /// One day of attendance. <c>Status</c> is Present, Absent, OnLeave, Holiday, WeeklyOff or HalfDay (a late day is Present with
-/// <c>IsLateArrival</c>). <c>WorkedMinutes</c> is null until the check-out. The HRMS stores no punch location, so the location
-/// fields of the contract are never sent.
+/// <c>IsLateArrival</c>). <c>WorkedMinutes</c> is null until the check-out. Punch locations are kept
+/// for HR staff only, so the location fields of the contract are never sent.
 /// </summary>
 public sealed record MobileAttendanceRecordDto(
     string Id,
@@ -65,10 +67,21 @@ public sealed record TodayAttendance(MobileAttendanceRecordDto? Record);
 public sealed record GetTodayAttendanceQuery;
 
 /// <summary>
-/// A check-in or check-out. The server stamps the date and the time (never the client's <c>capturedAt</c>). The location and the
-/// remark are accepted for the contract but not stored: the HRMS has no column for them and no geofence.
+/// A check-in or check-out. The server stamps the date and the time (never the client's <c>capturedAt</c>). The location is
+/// checked where the employee's branch asks for it and dropped elsewhere; the remark is accepted but not stored.
 /// </summary>
-public sealed record PunchAttendanceCommand(bool IsCheckIn);
+public sealed record PunchAttendanceCommand(bool IsCheckIn, PunchPosition? Location = null);
+
+/// <summary>The part of the check-in and check-out body that is read.</summary>
+public sealed record MobilePunchBody(PunchPosition? Location);
+
+public sealed record GetPunchLocationPolicyQuery;
+
+/// <summary>
+/// <c>Policy</c> is the app's location policy: disabled, optional or required. <c>Sites</c> names the places a check-in is
+/// accepted at (never their coordinates).
+/// </summary>
+public sealed record MobileLocationPolicyDto(string Policy, int MaxAccuracyMeters, IReadOnlyList<PunchSiteDto> Sites);
 
 public sealed record GetAttendanceHistoryQuery(MobilePageRequest Page, DateOnly? FromDate, DateOnly? ToDate);
 
@@ -202,6 +215,14 @@ public sealed record MobilePayslipDetailDto(
 
 /// <summary>A rendered payslip document.</summary>
 public sealed record PayslipDocument(string FileName, byte[] Content);
+
+// ---- Fines (§14) ----
+
+public sealed record GetMyFinesQuery(MobilePageRequest Page);
+
+public sealed record GetMyFineTotalsQuery;
+
+public sealed record MobileFineTotalsDto(decimal Pending, decimal ToDeduct, decimal Deducted, string CurrencyCode);
 
 // ---- Profile (§7) ----
 

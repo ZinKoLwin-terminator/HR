@@ -53,6 +53,23 @@ public sealed class MobileHostingTests
     }
 
     [Theory]
+    [InlineData("http://localhost:5080", true)]
+    [InlineData("http://elsewhere.example.test", false)]
+    public async Task In_development_only_the_web_preview_origin_passes_a_preflight(string origin, bool allowed)
+    {
+        using var host = new MobileHost();
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/auth/login");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type,x-device-id");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(allowed, response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("not base64 !")]
     [InlineData("c2hvcnQga2V5")]

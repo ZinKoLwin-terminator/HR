@@ -1,5 +1,6 @@
 using System.Globalization;
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Domain.Attendance;
 
@@ -40,6 +41,9 @@ public sealed class AttendanceRecord : AuditedEntity
 
     public string? Remarks { get; private set; }
 
+    /// <summary>False when a check-in would be refused whatever the time.</summary>
+    public bool CanCheckIn => CheckIn is null && Status != AttendanceStatus.OnLeave;
+
     /// <summary>
     /// Starts the record of a day before its first punch. <paramref name="initialStatus"/> is Absent on a working day,
     /// Weekend or Holiday on a day off.
@@ -58,8 +62,15 @@ public sealed class AttendanceRecord : AuditedEntity
     /// Records a check-in or a check-out at <paramref name="time"/> (the server's time of day, to the minute).
     /// <paramref name="calendarDay"/> is Weekend or Holiday when the calendar says the day is not a working day for
     /// the employee, otherwise null; working on such a day makes the record Present with no late or early minutes.
+    /// <paramref name="leaveHalf"/> is the half of the day on approved leave, when there is any.
     /// </summary>
-    public Result Punch(PunchKind kind, TimeOnly time, ShiftRules shift, AttendanceStatus? calendarDay)
+    public Result Punch(
+        PunchKind kind,
+        TimeOnly time,
+        ShiftRules shift,
+        AttendanceStatus? calendarDay,
+        AttendanceSource source = AttendanceSource.Web,
+        HalfDayPeriod? leaveHalf = null)
     {
         if (Status == AttendanceStatus.OnLeave)
         {
@@ -75,10 +86,10 @@ public sealed class AttendanceRecord : AuditedEntity
                 return Result.Failure(AppError.Conflict($"Already checked in at {Format(already)}."));
             }
 
-            var derived = AttendanceRules.Derive(shift, minute, null);
+            var derived = AttendanceRules.Derive(shift, minute, null, null, leaveHalf);
             Apply(derived);
             CheckIn = minute;
-            Source = AttendanceSource.Web;
+            Source = source;
             Remarks = dayOff is { } off
                 ? $"Worked on a {AttendanceStatusText.ToText(off).ToLowerInvariant()}"
                 : derived.Status == AttendanceStatus.Late ? "Late arrival" : null;
@@ -100,7 +111,7 @@ public sealed class AttendanceRecord : AuditedEntity
                 return Result.Failure(AppError.Validation("The check-out time must be after the check-in time."));
             }
 
-            Apply(AttendanceRules.Derive(shift, arrival, minute));
+            Apply(AttendanceRules.Derive(shift, arrival, minute, null, leaveHalf));
             CheckOut = minute;
         }
 
@@ -116,24 +127,47 @@ public sealed class AttendanceRecord : AuditedEntity
 
     /// <summary>
     /// Applies an approved adjustment: a requested time replaces the stored one, then the minutes and the status are
-    /// derived again (a requested status wins over the derived one). The record becomes Manual.
+    /// derived again (a requested status wins over the derived one). The record becomes Manual. As for a punch, a day off
+    /// (<paramref name="calendarDay"/>) that was worked is Present, and never late or early.
     /// </summary>
     public Result ApplyAdjustment(
         TimeOnly? requestedCheckIn,
         TimeOnly? requestedCheckOut,
         AttendanceStatus? requestedStatus,
         ShiftRules shift,
-        string label)
+        string label,
+        AttendanceStatus? calendarDay = null,
+        HalfDayPeriod? leaveHalf = null)
     {
         var checkIn = requestedCheckIn ?? CheckIn;
         var checkOut = requestedCheckOut ?? CheckOut;
-        Apply(AttendanceRules.Derive(shift, checkIn, checkOut, requestedStatus));
+        var dayOff = Status is AttendanceStatus.Weekend or AttendanceStatus.Holiday ? Status : calendarDay;
+        Apply(AttendanceRules.Derive(shift, checkIn, checkOut, requestedStatus, leaveHalf));
+        if (dayOff is { } off)
+        {
+            Status = requestedStatus ?? (checkIn is null ? off : AttendanceStatus.Present);
+            LateMinutes = 0;
+            EarlyLeaveMinutes = 0;
+        }
+
         CheckIn = checkIn;
         CheckOut = checkOut;
         Source = AttendanceSource.Manual;
         var remarks = $"Adjusted ({label})";
         Remarks = remarks.Length > RemarksMaxLength ? remarks[..RemarksMaxLength] : remarks;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Works the minutes and the status out again because half-day leave on the day was approved after the punches. A record
+    /// an adjustment changed, or one without a check-in, keeps what it has.
+    /// </summary>
+    public void Rederive(ShiftRules shift, HalfDayPeriod? leaveHalf)
+    {
+        if (CheckIn is { } arrival && Source != AttendanceSource.Manual)
+        {
+            Apply(AttendanceRules.Derive(shift, arrival, CheckOut, null, leaveHalf));
+        }
     }
 
     public static string Format(TimeOnly time) => time.ToString("HH':'mm", CultureInfo.InvariantCulture);

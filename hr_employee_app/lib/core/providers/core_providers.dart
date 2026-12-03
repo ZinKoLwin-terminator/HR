@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/config/app_config.dart';
 import 'package:hr_employee_app/core/network/api_client.dart';
 import 'package:hr_employee_app/core/network/dio_factory.dart';
+import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/services/device_info_service.dart';
 import 'package:hr_employee_app/core/services/session_event_bus.dart';
 import 'package:hr_employee_app/core/storage/preferences_service.dart';
@@ -65,6 +66,10 @@ final Provider<SessionEventBus> sessionEventBusProvider =
       return bus;
     });
 
+final Provider<OfflineCache> offlineCacheProvider = Provider<OfflineCache>(
+  (Ref ref) => OfflineCache(ref.watch(secureStorageServiceProvider)),
+);
+
 /// The configured Dio instance, with headers, auth and logging attached.
 final Provider<Dio> dioProvider = Provider<Dio>((Ref ref) {
   final DeviceInfo device = ref.watch(deviceInfoProvider);
@@ -76,6 +81,10 @@ final Provider<Dio> dioProvider = Provider<Dio>((Ref ref) {
     logger: ref.watch(appLoggerProvider),
     appVersion: device.appVersion,
     deviceId: device.deviceId,
+    offlineCache: OfflineCacheInterceptor(
+      ref.watch(offlineCacheProvider),
+      onOffline: ref.watch(offlineNoticeProvider.notifier).show,
+    ),
   );
 
   // Cancels in-flight requests if the container is torn down.

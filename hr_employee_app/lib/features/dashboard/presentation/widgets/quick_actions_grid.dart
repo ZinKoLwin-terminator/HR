@@ -74,7 +74,7 @@ class _QuickActionTile extends StatelessWidget {
             ],
           ),
           child: Material(
-            color: AppColors.surface,
+            color: context.palette.surface,
             borderRadius: radius,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -88,11 +88,10 @@ class _QuickActionTile extends StatelessWidget {
                     Gap.md,
                     Text(
                       action.label,
-                      style: Theme.of(context).textTheme.labelMedium
-                          ?.copyWith(
-                            color: palette.textPrimary,
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),

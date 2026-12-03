@@ -42,6 +42,7 @@ import {
   DepartmentMockService,
   PositionMockService,
 } from '../organization/organization-mock.services';
+import { FineMockService } from './fine-mock.services';
 import {
   NO_POLICY_FOR_EVERYONE,
   OvertimeContextMockService,
@@ -232,6 +233,7 @@ export class PayrollRunMockService
   private readonly attendance = inject(AttendanceRecordMockService);
   private readonly overtimePolicies = inject(OvertimePolicyMockService);
   private readonly overtimeContext = inject(OvertimeContextMockService);
+  private readonly fines = inject(FineMockService);
   private readonly holidays = inject(HolidayMockService);
   private readonly user = inject(CurrentUserService);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
@@ -339,7 +341,7 @@ export class PayrollRunMockService
       }
       const createdAt = new Date().toISOString();
       const drafts: PayslipDraft[] = [];
-      const warnings: string[] = [];
+      const warnings = this.fines.payrollWarnings(run);
 
       for (const e of this.employees.records()) {
         const holidaySet = holidayDates(e.companyId);
@@ -388,6 +390,11 @@ export class PayrollRunMockService
         });
         if (!pay) continue;
         warnings.push(...overtime.warnings);
+        // Approved fines, within the limit of the month, come last.
+        const fineLines = this.fines.charge(run, e, pay);
+        const totalDeductions = round2(
+          fineLines.reduce((sum, l) => sum + l.amount, pay.totalDeductions),
+        );
         drafts.push({
           runId: id,
           periodName: run.periodName,
@@ -402,10 +409,10 @@ export class PayrollRunMockService
           accountMasked: `•••• ${e.bank.accountNumber.slice(-4)}`,
           basicSalary: pay.basic,
           earnings: pay.earnings,
-          deductions: pay.deductions,
+          deductions: [...pay.deductions, ...fineLines],
           grossSalary: pay.gross,
-          totalDeductions: pay.totalDeductions,
-          netSalary: pay.net,
+          totalDeductions,
+          netSalary: round2(pay.gross - totalDeductions),
           periodDays: pay.periodDays,
           daysEmployed: pay.daysEmployed,
           workingDays,
@@ -511,6 +518,16 @@ export class PayrollRunMockService
           `Only a period pending approval can be approved (this one is ${run.status}).`,
         );
       }
+      const [issue, ...others] = this.fines.issuesNow(run);
+      if (issue) {
+        const problem =
+          issue.kind === 'Pending'
+            ? `The attendance adjustment of ${issue.employeeCode} on ${issue.date} is undecided.`
+            : `The attendance of ${issue.employeeCode} on ${issue.date} changed after the fine was made.`;
+        this.conflictError(
+          `${problem} Return the period to draft, settle the fine and process again (${others.length + 1} to settle).`,
+        );
+      }
       const approved = this.change(id, {
         status: 'Approved',
         approvedBy: this.user.current().displayName,
@@ -561,6 +578,7 @@ export class PayrollRunMockService
         );
       }
       this.payslips.removeForRun(id);
+      this.fines.releaseCharges(id);
       const draft = this.change(id, {
         status: 'Draft',
         employeeCount: 0,

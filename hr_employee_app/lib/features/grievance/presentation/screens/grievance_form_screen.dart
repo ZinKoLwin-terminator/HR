@@ -235,7 +235,7 @@ class _GrievanceFormScreenState extends ConsumerState<GrievanceFormScreen> {
           context: context,
           isScrollControlled: true,
           showDragHandle: true,
-          backgroundColor: AppColors.surface,
+          backgroundColor: context.palette.surface,
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.8,
           ),
@@ -268,7 +268,7 @@ class _GrievanceFormScreenState extends ConsumerState<GrievanceFormScreen> {
           context: context,
           showDragHandle: true,
           isScrollControlled: true,
-          backgroundColor: AppColors.surface,
+          backgroundColor: context.palette.surface,
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.7,
           ),
@@ -727,7 +727,7 @@ class _PrivacyNote extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.primarySurface,
+        color: context.palette.primarySurface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
@@ -736,7 +736,7 @@ class _PrivacyNote extends StatelessWidget {
           Icon(
             Icons.shield_outlined,
             size: AppSizes.iconMd,
-            color: AppColors.apexNavy,
+            color: context.palette.brandInk,
           ),
           Gap.wSm,
           Expanded(
@@ -769,7 +769,7 @@ class _ActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         border: Border(top: BorderSide(color: context.palette.border)),
       ),
       child: SafeArea(

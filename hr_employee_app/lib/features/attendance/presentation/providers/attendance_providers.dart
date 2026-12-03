@@ -5,7 +5,6 @@ import 'package:hr_employee_app/core/services/location_service.dart';
 import 'package:hr_employee_app/features/attendance/data/datasources/attendance_mock_datasource.dart';
 import 'package:hr_employee_app/features/attendance/data/datasources/attendance_remote_datasource.dart';
 import 'package:hr_employee_app/features/attendance/data/repositories/attendance_repository_impl.dart';
-import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_policy.dart';
 import 'package:hr_employee_app/features/attendance/domain/repositories/attendance_repository.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/attendance_usecases.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
@@ -14,23 +13,6 @@ import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attend
 
 final Provider<LocationService> locationServiceProvider =
     Provider<LocationService>((Ref ref) => const GeolocatorLocationService());
-
-/// Whether a position is collected, and whether it is mandatory.
-///
-/// ---------------------------------------------------------------------------
-/// PLACEHOLDER. This is tenant configuration and belongs on the server; there
-/// is no endpoint for it yet (`docs/api_contracts.md` §9, question 3). It is
-/// read from a `--dart-define` so the behaviour can be exercised, and this is
-/// the single line to change once tenant settings exist.
-/// ---------------------------------------------------------------------------
-final Provider<AttendanceLocationPolicy> attendanceLocationPolicyProvider =
-    Provider<AttendanceLocationPolicy>((Ref ref) {
-      const String configured = String.fromEnvironment(
-        'ATTENDANCE_LOCATION_POLICY',
-        defaultValue: 'optional',
-      );
-      return AttendanceLocationPolicy.fromName(configured);
-    });
 
 final Provider<AttendanceRemoteDataSource> attendanceRemoteDataSourceProvider =
     Provider<AttendanceRemoteDataSource>((Ref ref) {
@@ -55,7 +37,6 @@ final Provider<PunchAttendanceUseCase> punchAttendanceUseCaseProvider =
       (Ref ref) => PunchAttendanceUseCase(
         repository: ref.watch(attendanceRepositoryProvider),
         locationService: ref.watch(locationServiceProvider),
-        policy: ref.watch(attendanceLocationPolicyProvider),
       ),
     );
 

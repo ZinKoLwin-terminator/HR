@@ -58,6 +58,7 @@ import {
   PayrollStepsComponent,
 } from '../payroll-processing/payroll-steps.component';
 import { PayslipSheetComponent } from '../payslips/payslip-sheet.component';
+import { FineIssuesComponent } from './fine-issues.component';
 import {
   PayslipDrawerComponent,
   PayslipDrawerData,
@@ -91,6 +92,7 @@ const PAGE = 10;
     PayrollStatusComponent,
     PayrollStepsComponent,
     PayslipSheetComponent,
+    FineIssuesComponent,
   ],
   templateUrl: './payroll-review.component.html',
   styleUrl: './payroll-review.component.scss',
@@ -230,6 +232,10 @@ export class PayrollReviewComponent {
         tags.push({ text: `Overtime ${formatDuration(p.overtimeMinutes)}`, tone: 'neutral' });
       if (p.unpaidLeaveDays)
         tags.push({ text: `Unpaid leave ${p.unpaidLeaveDays}d`, tone: 'danger' });
+      const fined = p.deductions
+        .filter((l) => l.code.startsWith('FINE-'))
+        .reduce((sum, l) => sum + l.amount, 0);
+      if (fined) tags.push({ text: `Fines ${amount(fined)}`, tone: 'danger' });
       const flags = payslipFlags(p, prevIds, prevEnd);
       if (flags.includes('noBank')) tags.push({ text: 'No bank account', tone: 'danger' });
       return {

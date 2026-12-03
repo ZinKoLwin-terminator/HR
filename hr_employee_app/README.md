@@ -75,7 +75,6 @@ flutter build apk --release \
 | `APP_ENV` | `development` · `staging` · `production` | `development` |
 | `API_BASE_URL` | full API root | per-environment placeholder |
 | `USE_MOCK_DATA` | `true` · `false` | `true` (forced to `false` in production) |
-| `ATTENDANCE_LOCATION_POLICY` | `disabled` · `optional` · `required` | `optional` |
 
 `AppConfig.validate()` runs at start-up and throws if a production build has
 no `API_BASE_URL`, or if it is not HTTPS. A misconfigured release fails
@@ -266,6 +265,7 @@ test/                        unit, provider and widget tests
 | **Attendance** | Check in/out with optional or mandatory location, monthly summary, paginated history, per-day detail |
 | **Leave** | Balances, apply with attachments and upload progress, paginated requests with status filter, detail, withdraw |
 | **Payslip** | Monthly list, full earnings/deductions breakdown, PDF download to app-private storage, masked amounts |
+| **Fines** | The employee's own fines (read only), their totals, and a way to ask for a correction of a late day. Opened from Profile → My fines |
 | **Profile** | Full employee record, self-editable contact and emergency contact, photo upload, change password |
 | **Notifications** | Inbox with unread filter, mark one/all read, deep links into leave, attendance and payslips |
 | **Grievances** | The employee's own grievances only (HR's case screens stay on the web): list with status filter and unread dot, new/edit draft with category rules and an honest anonymity explanation, submit with a declaration, detail with status history (HR's reasons included), message thread and "Respond" when HR asks a question, delete a draft. Opened from Profile → My grievances. Written against the real API, see `docs/api_contracts.md` §10 |
@@ -345,16 +345,16 @@ is what ships. To enable push:
 ## Known gaps
 
 * **No backend.** The contract is a proposal; mock mode is on by default.
-* **Attendance location policy is a build-time flag.** It is tenant
-  configuration and belongs on the server (contract question 3).
 * **Leave attachments cannot be downloaded** from the detail screen. The
   contract exposes `downloadUrl` but the endpoint is unconfirmed, and an
   action that might fail is worse than one that is plainly absent.
-* **Grievance files are web-only.** The mobile detail lists a case's shared
-  files but cannot add or download them yet (`POST /grievances/my/{id}/attachments`
-  and `GET /grievances/my/attachments/{id}` are not wired).
-* **No localisation.** Strings are inline English. The app is structured so a
-  `flutter_localizations` pass is mechanical.
+* **The Myanmar translation is partial.** Menus, requests, schedule, team and
+  check-in problems are translated (`lib/core/l10n/strings_my.dart`); other
+  screens, dates and server messages stay in English.
+* **Leave files are names only**: the API has no storage for them yet.
+* **No push.** No provider is chosen (contract question 6).
+* **Offline is read-only**: the dashboard, attendance, leave balances, schedule
+  and holidays last seen. A check-in always needs the server.
 * **Launcher icons and the logo are placeholders.** `AppLogo` draws the mark
   in code; point it at an asset when branding is supplied.
 * **Android/iOS builds are unverified.** The toolchains are not installed on

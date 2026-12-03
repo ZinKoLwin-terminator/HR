@@ -1,6 +1,7 @@
 using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.Payroll.Components;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Payroll.Payslips;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
@@ -29,6 +30,7 @@ internal static class PayrollServiceCollectionExtensions
             .AddOvertimePolicies()
             .AddPayrollRuns()
             .AddPayslips()
+            .AddFines()
             .AddPayrollReferences();
     }
 
@@ -116,6 +118,24 @@ internal static class PayrollServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Fine types, the attendance rules and the fines of the employees.</summary>
+    private static IServiceCollection AddFines(this IServiceCollection services)
+    {
+        services.AddCrudResource<FineType, FineTypeDetails, FineTypeCreateRequest, FineTypeUpdateRequest, FineTypeDto, FineTypeFilter, FineTypeMapping, FineTypeRules, FineTypeQuerySpecification>();
+        // The attendance type cannot be deleted: this registration replaces the shared one.
+        services.TryAddScoped<DeleteHandler<FineType, FineTypeDto>>();
+        services.AddScoped<IDeleteHandler<FineTypeDto>, FineTypeDeleteHandler>();
+        services.AddScoped<LateFineCollector>();
+        services.AddScoped<DueFines>();
+        services.AddScoped<FineIssueFinder>();
+        services.AddScoped<IFinePolicyHandler, FinePolicyHandler>();
+        services.AddScoped<IFineReadHandler, FineReadHandler>();
+        services.AddScoped<IMyFinesHandler, MyFinesHandler>();
+        services.AddScoped<IFineHandler, FineHandler>();
+        services.AddScoped<IFineGenerator, FineGenerator>();
+        return services;
+    }
+
     /// <summary>What payroll records block: deleting a component, a structure, an employee, a company or a job grade that they point at.</summary>
     private static IServiceCollection AddPayrollReferences(this IServiceCollection services) => services
         .AddReference<Company, OvertimePolicy>("overtime policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
@@ -124,5 +144,8 @@ internal static class PayrollServiceCollectionExtensions
         .AddReference<SalaryComponent, SalaryStructureComponent>("salary structure(s)", ReferenceUse.Delete, ownerId => link => link.SalaryComponentId == ownerId)
         .AddReference<SalaryStructure, SalaryAssignment>("salary assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.SalaryStructureId == ownerId)
         .AddReference<Employee, SalaryAssignment>("salary assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.EmployeeId == ownerId)
+        .AddReference<FineType, Fine>("fine(s)", ReferenceUse.Delete, ownerId => fine => fine.FineTypeId == ownerId)
+        .AddReference<Employee, Fine>("fine(s)", ReferenceUse.Delete, ownerId => fine => fine.EmployeeId == ownerId)
+        .AddReference<Company, FinePolicy>("attendance fine rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
         .AddReference<Employee, Payslip>("payslip(s)", ReferenceUse.Delete, ownerId => payslip => payslip.EmployeeId == ownerId);
 }

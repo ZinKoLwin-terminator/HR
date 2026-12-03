@@ -34,6 +34,7 @@ abstract final class DioFactory {
     required AppLogger logger,
     required String appVersion,
     required String deviceId,
+    Interceptor? offlineCache,
   }) {
     final Dio refreshClient = createRefreshClient(config);
     final Dio dio = Dio(_baseOptions(config));
@@ -51,6 +52,8 @@ abstract final class DioFactory {
         logger: logger,
         logBodies: config.enableVerboseLogging,
       ),
+      // Last, so an expired token is still recovered first.
+      ?offlineCache,
     ]);
 
     return dio;

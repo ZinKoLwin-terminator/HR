@@ -23,6 +23,9 @@ internal sealed class BranchConfiguration() : CodedRecordConfiguration<Branch>("
         builder.Property(b => b.City).HasMaxLength(60);
         builder.Property(b => b.Country).HasMaxLength(60);
         builder.Property(b => b.OpenedDate).HasColumnType("date");
+        builder.Property(b => b.GeofenceMode).HasTextConversion(GeofenceModeText.Map);
+        builder.Property(b => b.Latitude).HasPrecision(9, 6);
+        builder.Property(b => b.Longitude).HasPrecision(9, 6);
     }
 
     protected override void ConfigureRelationships(EntityTypeBuilder<Branch> builder)

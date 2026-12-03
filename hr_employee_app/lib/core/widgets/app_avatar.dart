@@ -1,6 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:hr_employee_app/app/theme/app_colors.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
+import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,7 +38,7 @@ class AppAvatar extends StatelessWidget {
       width: dimension,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.primarySurface,
+        color: context.palette.primarySurface,
         border: borderColor == null
             ? null
             : Border.all(color: borderColor!, width: 2),
@@ -84,7 +84,7 @@ class _InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: AppColors.primarySurface,
+      color: context.palette.primarySurface,
       child: Center(
         child: Text(
           name.initials,
@@ -92,7 +92,7 @@ class _InitialsAvatar extends StatelessWidget {
             // Scales with the avatar so one widget serves every size.
             fontSize: dimension * 0.38,
             fontWeight: FontWeight.w700,
-            color: AppColors.primary,
+            color: context.palette.brandInk,
             height: 1,
           ),
         ),

@@ -29,7 +29,8 @@ internal sealed class StructureComponentCounter(InMemoryRepository<SalaryStructu
 internal sealed class FakePayrollRunOutput(
     IUnitOfWork unitOfWork,
     InMemoryRepository<Payslip> payslips,
-    InMemoryRepository<PayrollRun> runs) : IPayrollRunOutput
+    InMemoryRepository<PayrollRun> runs,
+    InMemoryRepository<Fine> fines) : IPayrollRunOutput
 {
     public List<string> Steps { get; } = [];
 
@@ -46,6 +47,13 @@ internal sealed class FakePayrollRunOutput(
         foreach (var payslip in payslips.Items.Where(payslip => payslip.PayrollRunId == runId).ToList())
         {
             payslips.Remove(payslip);
+
+            // Like ON DELETE CASCADE: the charges of the payslip go with it.
+            foreach (var fine in fines.Items)
+            {
+                var charges = (List<FineCharge>)typeof(Fine).GetField("charges", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(fine)!;
+                charges.RemoveAll(charge => charge.PayslipId == payslip.Id);
+            }
         }
 
         Steps.Add($"delete payslips (run is {status})");

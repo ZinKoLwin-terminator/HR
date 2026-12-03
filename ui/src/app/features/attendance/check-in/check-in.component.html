@@ -103,6 +103,11 @@
           >{{ action().label }}
         </button>
         <p class="hint" aria-live="polite">{{ hint() }}</p>
+        @if (locationMode() !== 'Off') {
+          <p class="hint" role="note">
+            Your branch records your location when you check in and out.
+          </p>
+        }
       </div>
     </section>
 

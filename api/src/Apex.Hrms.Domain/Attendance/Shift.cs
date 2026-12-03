@@ -15,7 +15,8 @@ public sealed record ShiftDetails(
     int GraceMinutes,
     IReadOnlyList<int> WorkDays,
     bool IsNightShift,
-    string Color)
+    string Color,
+    TimeOnly? SecondHalfStart = null)
 {
     /// <summary>Trims text, drops the seconds of the times and sorts the working days. Idempotent.</summary>
     public ShiftDetails Normalized() => this with
@@ -25,6 +26,7 @@ public sealed record ShiftDetails(
         Color = TextNormalization.Clean(Color),
         StartTime = AttendanceRules.Truncate(StartTime),
         EndTime = AttendanceRules.Truncate(EndTime),
+        SecondHalfStart = SecondHalfStart is { } second ? AttendanceRules.Truncate(second) : null,
         WorkDays = [.. (WorkDays ?? []).Distinct().Order()],
     };
 }
@@ -70,12 +72,15 @@ public sealed class Shift : CodedRecord
 
     public bool IsNightShift { get; private set; }
 
+    /// <summary>When the second half starts; null is the middle of the shift. Late counts from it after morning leave.</summary>
+    public TimeOnly? SecondHalfStart { get; private set; }
+
     /// <summary>"#rrggbb".</summary>
     public string Color { get; private set; } = string.Empty;
 
     public IReadOnlyCollection<ShiftWorkDay> WorkDays => workDays;
 
-    public ShiftRules Rules => new(StartTime, EndTime, BreakMinutes, GraceMinutes, IsNightShift);
+    public ShiftRules Rules => new(StartTime, EndTime, BreakMinutes, GraceMinutes, IsNightShift, SecondHalfStart);
 
     /// <summary>The working weekdays, 0 = Sunday ... 6 = Saturday, ascending.</summary>
     public IReadOnlyList<int> WorkDayNumbers => [.. workDays.Select(day => (int)day.DayOfWeek).Order()];
@@ -119,6 +124,14 @@ public sealed class Shift : CodedRecord
                 "The end time must be after the start time for a day shift.");
         }
 
+        if (normalized.SecondHalfStart is { } second && !IsInside(second, normalized))
+        {
+            violations.Add(
+                "secondHalfStart",
+                "Must be between the start and the end time.",
+                "The second half must start inside the shift.");
+        }
+
         if (normalized.WorkDays.Count == 0)
         {
             violations.Add("workDays", "Choose at least one day.", "Choose at least one working day.");
@@ -130,6 +143,10 @@ public sealed class Shift : CodedRecord
 
         return violations.ToResult();
     }
+
+    private static bool IsInside(TimeOnly time, ShiftDetails shift) => shift.EndTime > shift.StartTime
+        ? time > shift.StartTime && time < shift.EndTime
+        : time > shift.StartTime || time < shift.EndTime;
 
     /// <summary>Applies the details, or changes nothing when any rule is violated. Status is left untouched.</summary>
     public Result Update(ShiftDetails details)
@@ -149,6 +166,7 @@ public sealed class Shift : CodedRecord
         GraceMinutes = normalized.GraceMinutes;
         IsNightShift = normalized.IsNightShift;
         Color = normalized.Color;
+        SecondHalfStart = normalized.SecondHalfStart;
 
         workDays.RemoveAll(day => !normalized.WorkDays.Contains(day.DayOfWeek));
         foreach (var number in normalized.WorkDays.Where(number => workDays.All(day => day.DayOfWeek != number)))

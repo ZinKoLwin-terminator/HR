@@ -137,6 +137,7 @@ public sealed class SqlConflictsTests
     [InlineData(51003, "Payslip lines of an approved or paid payroll run are locked.")]
     [InlineData(51004, "Warnings of an approved or paid payroll run are locked.")]
     [InlineData(51005, "Overtime details of an approved or paid payroll run are locked.")]
+    [InlineData(51006, "Fines of an approved or paid payroll run are locked.")]
     public void Payroll_finality_triggers_are_conflicts(int number, string message)
     {
         var error = SqlConflicts.Translate(number, "raw trigger text with PII")!;

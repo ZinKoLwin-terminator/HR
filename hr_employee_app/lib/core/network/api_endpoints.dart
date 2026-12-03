@@ -34,6 +34,7 @@ abstract final class ApiEndpoints {
   static const String attendanceToday = '/attendance/today';
   static const String attendanceCheckIn = '/attendance/check-in';
   static const String attendanceCheckOut = '/attendance/check-out';
+  static const String attendanceLocationPolicy = '/attendance/location-policy';
   static const String attendanceHistory = '/attendance/history';
   static const String attendanceSummary = '/attendance/summary';
 
@@ -55,6 +56,18 @@ abstract final class ApiEndpoints {
 
   static String payslipPdf(String id) => '/payslips/$id/pdf';
 
+  // --- Announcements (for the caller; api_contracts.md §15) -------------
+  static const String announcements = '/announcements';
+  static String announcement(int id) => '/announcements/$id';
+  static String announcementRead(int id) => '/announcements/$id/read';
+  static String announcementAcknowledge(int id) =>
+      '/announcements/$id/acknowledge';
+  static String announcementFile(int fileId) => '/announcements/files/$fileId';
+
+  // --- Fines (the employee's own; api_contracts.md §14) ----------------
+  static const String fines = '/fines';
+  static const String fineTotals = '/fines/totals';
+
   // --- Profile --------------------------------------------------------
   static const String myProfile = '/employees/me';
   static const String myContact = '/employees/me/contact';
@@ -72,6 +85,52 @@ abstract final class ApiEndpoints {
   static String myGrievanceMessages(int id) => '/grievances/my/$id/messages';
 
   static String markMyGrievanceSeen(int id) => '/grievances/my/$id/seen';
+
+  // --- Requests, roster and documents (api_contracts.md §12) ------------
+  static const String attendanceAdjustments = '/attendance-adjustments';
+  static const String overtime = '/overtime';
+  static const String schedule = '/schedule';
+  static const String holidays = '/holidays';
+  static const String myDocuments = '/employees/me/documents';
+
+  static String myGrievanceAttachments(int id) =>
+      '/grievances/my/$id/attachments';
+
+  static String myGrievanceAttachment(int id) =>
+      '/grievances/my/attachments/$id';
+
+  // --- Team, for managers (api_contracts.md §13) -------------------------
+  static const String teamSummary = '/team/summary';
+  static const String teamAttendance = '/team/attendance';
+  static const String teamLeave = '/team/leave';
+  static const String teamReviews = '/team/reviews';
+
+  static String teamRequests(String kind) => '/team/requests/$kind';
+
+  static String teamDecision(String kind, int id, String decision) =>
+      '/team/requests/$kind/$id/$decision';
+
+  static String teamReview(int id) => '/team/reviews/$id';
+
+  static String teamReviewStep(int id, String step) =>
+      '/team/reviews/$id/$step';
+
+  static String teamEvidence(int id) => '/team/reviews/attachments/$id';
+
+  // --- Performance (the employee's own KPIs; see api_contracts.md §11) -
+  static const String scorecards = '/performance/scorecards';
+
+  static String scorecardById(int id) => '/performance/scorecards/$id';
+
+  static String scorecardResults(int id) =>
+      '/performance/scorecards/$id/results';
+
+  static String submitScorecard(int id) => '/performance/scorecards/$id/submit';
+
+  static String kpiItemAttachments(int itemId) =>
+      '/performance/scorecard-items/$itemId/attachments';
+
+  static String kpiAttachment(int id) => '/performance/attachments/$id';
 
   // --- Notifications --------------------------------------------------
   static const String notifications = '/notifications';

@@ -50,6 +50,7 @@ internal static partial class TestRows
         await connection.OpenAsync();
         await DeleteImportsAsync(connection, tag);
         await DeleteActivityAndNotificationsAsync(connection, tag, pattern);
+        await DeleteAnnouncementsAsync(connection, tag);
         await DeleteAccountsAsync(connection, pattern);
         await DeletePayrollAsync(connection, pattern);
         await DeleteLeaveAsync(connection, pattern);
@@ -79,6 +80,7 @@ internal static partial class TestRows
         await CountInto(counts, connection, "sec.Role", "Name LIKE @pattern", pattern);
         await CountInto(counts, connection, "app.ActivityLog", $"ActorName LIKE @pattern OR Message LIKE '%' + @pattern OR ActorUserId IN ({TaggedAppUsers})", pattern);
         await CountInto(counts, connection, "app.Notification", $"Title LIKE @pattern OR RecipientUserId IN ({TaggedAppUsers})", pattern);
+        await CountInto(counts, connection, "ann.Announcement", "Title LIKE @pattern", pattern);
         await CountInto(counts, connection, "app.ImportBatch", "FileName LIKE @pattern", pattern);
         await CountInto(counts, connection, "hr.Employee", "LOWER(WorkEmail) LIKE LOWER(@pattern)", pattern);
         await CountInto(counts, connection, "hr.EmployeeBlacklist", $"EmployeeId IN ({TaggedEmployees})", pattern);
@@ -133,6 +135,14 @@ internal static partial class TestRows
         activity.Parameters.AddWithValue("@codeMessage", "%\"" + code + "-%");
         activity.Parameters.AddWithValue("@pattern", pattern);
         await activity.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The announcements a test wrote (the title starts with the tag): the receipts first; the audience and files cascade.</summary>
+    private static async Task DeleteAnnouncementsAsync(SqlConnection connection, string tag)
+    {
+        var pattern = tag + "%";
+        await ExecuteAsync(connection, pattern, "DELETE FROM ann.Receipt WHERE AnnouncementId IN (SELECT Id FROM ann.Announcement WHERE Title LIKE @pattern)");
+        await ExecuteAsync(connection, pattern, "DELETE FROM ann.Announcement WHERE Title LIKE @pattern");
     }
 
     /// <summary>

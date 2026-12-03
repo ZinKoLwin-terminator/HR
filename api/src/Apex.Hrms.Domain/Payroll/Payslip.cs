@@ -43,7 +43,7 @@ public sealed class PayslipLine : Entity
 
     public short SortOrder { get; private set; }
 
-    /// <summary>The component code, or OT (overtime) or UL (unpaid leave).</summary>
+    /// <summary>The component code, or OT (overtime), UL (unpaid leave) or FINE-... (fines).</summary>
     public string Code { get; private set; } = string.Empty;
 
     public string Name { get; private set; } = string.Empty;
@@ -66,6 +66,7 @@ public sealed class Payslip : Entity
     private readonly List<PayslipLine> lines = [];
 
     private readonly List<PayslipOvertime> overtime = [];
+    private readonly List<FineCharge> fineCharges = [];
 
     private Payslip()
     {
@@ -126,6 +127,9 @@ public sealed class Payslip : Entity
 
     public int? CreatedByUserId { get; private set; }
 
+    /// <summary>What this payslip took of the employee's fines.</summary>
+    public IReadOnlyCollection<FineCharge> FineCharges => fineCharges;
+
     public IReadOnlyCollection<PayslipLine> Lines => lines;
 
     /// <summary>How each overtime entry was worked out. Saved with the payslip and not loaded with it: the details have their own reads.</summary>
@@ -157,7 +161,8 @@ public sealed class Payslip : Entity
         OvertimeResult overtimeResult,
         DateOnly today,
         DateTime nowUtc,
-        int? createdByUserId)
+        int? createdByUserId,
+        IReadOnlyList<FineCharge>? charges = null)
     {
         var payslip = new Payslip
         {
@@ -202,6 +207,7 @@ public sealed class Payslip : Entity
             payslip.overtime.Add(new PayslipOvertime((short)(index + 1), overtimeResult.Details[index]));
         }
 
+        payslip.fineCharges.AddRange(charges ?? []);
         return payslip;
     }
 

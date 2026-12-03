@@ -4,7 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/app_router.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/app/theme/theme_mode_controller.dart';
 import 'package:hr_employee_app/core/constants/app_constants.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/network/offline_cache.dart';
+import 'package:hr_employee_app/features/app_lock/app_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The application widget.
@@ -31,17 +35,59 @@ class HrEmployeeApp extends ConsumerWidget {
           routerConfig: router,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
-          // Pinned to light rather than following the system setting: the
-          // brief specifies the light palette, and a phone left on the
-          // system-wide dark setting would otherwise show an app nobody
-          // signed off. The dark theme is still built and kept in step, so
-          // an in-app appearance toggle is a one-line change here.
-          themeMode: ThemeMode.light,
+          themeMode: ref.watch(themeModeProvider),
           builder: (BuildContext context, Widget? routedChild) {
-            return _TextScaleGuard(child: routedChild ?? const SizedBox());
+            return AppLanguageScope(
+              language: ref.watch(appLanguageProvider),
+              child: _TextScaleGuard(
+                child: AppLockGate(
+                  child: _OfflineBar(child: routedChild ?? const SizedBox()),
+                ),
+              ),
+            );
           },
         );
       },
+    );
+  }
+}
+
+/// A line under the app while saved answers stand in for the server's.
+class _OfflineBar extends ConsumerWidget {
+  const _OfflineBar({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool isOffline = ref.watch(offlineNoticeProvider);
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: isOffline,
+            child: child,
+          ),
+        ),
+        if (isOffline)
+          Material(
+            color: context.palette.warningSurface,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.sm),
+                child: Center(
+                  heightFactor: 1,
+                  child: Text(
+                    context.tr('Offline. Showing what was saved earlier.'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

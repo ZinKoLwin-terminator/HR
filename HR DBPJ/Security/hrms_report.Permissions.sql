@@ -1,5 +1,5 @@
 -- Read-only reporting (security H1). SELECT only; no write, DDL or EXECUTE permission is granted.
--- Not granted: sec (accounts and permissions), app (activity, notifications, imports), auth (credentials) and grv (grievances).
+-- Not granted: sec (accounts and permissions), app (activity, notifications, imports), auth (credentials), grv (grievances) and ann (announcements and who read them).
 
 GRANT SELECT ON SCHEMA::[org] TO [hrms_report];
 GO
@@ -31,6 +31,10 @@ GO
 
 -- Bank details stay out of reporting even if a broader grant is added later.
 DENY SELECT ON OBJECT::[hr].[EmployeeBankAccount] TO [hrms_report];
+GO
+
+-- Where people punched from is for HR staff only, through the API.
+DENY SELECT ON OBJECT::[att].[PunchLocation] TO [hrms_report];
 GO
 
 -- Credentials (password hashes, security stamps, reset and authenticator tokens) are never reported on.

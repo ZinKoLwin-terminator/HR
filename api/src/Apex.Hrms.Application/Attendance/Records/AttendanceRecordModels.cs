@@ -100,7 +100,13 @@ public sealed record AttendanceRecordSummaryDto(
 /// POST /api/attendance/punches body. There is no date and no time: the server stamps the punch with today's date and
 /// the time of day now in the business time zone. <c>kind</c> is <c>CheckIn</c> or <c>CheckOut</c>.
 /// </summary>
-public sealed record PunchRequest(int EmployeeId, string? Kind);
+public sealed record PunchRequest(int EmployeeId, string? Kind, PunchPosition? Location = null);
+
+/// <summary>
+/// The position the device measured, used only where the employee's branch checks it. <c>AccuracyMeters</c> is the radius of
+/// confidence. <c>IsMocked</c> is the platform's "simulated position" flag (the mobile app; a browser cannot tell).
+/// </summary>
+public sealed record PunchPosition(double? Latitude, double? Longitude, double? AccuracyMeters = null, bool IsMocked = false);
 
 internal sealed class AttendanceRecordMapping :
     IEntityDescriptor<AttendanceRecord>,

@@ -272,6 +272,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
           my: 'မှားယွင်းသောမှတ်တမ်းကို ပြင်ရန်တောင်းဆိုခြင်း (ခွင့်ပြုချက်လို)။',
         },
       },
+      {
+        label: 'Location Log',
+        route: '/attendance/punch-locations',
+        text: {
+          en: 'Where people checked in and out (HR only).',
+          my: 'ဝန်ထမ်းများ ဝင်/ထွက် လုပ်သည့်နေရာ (HR သာ)။',
+        },
+      },
     ],
     rules: [
       {
@@ -616,11 +624,59 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Fine Types',
+        route: '/fines/types',
+        text: {
+          en: 'Kinds of fines (attendance and others). A type is deducted only once it has an approval number.',
+          my: 'Fine အမျိုးအစားများ (Attendance နှင့် အခြား)။ ခွင့်ပြုချက်နံပါတ်ရှိမှ နုတ်သည်။',
+        },
+      },
+      {
+        label: 'Attendance Policy',
+        route: '/fines/attendance-policy',
+        text: {
+          en: 'How much each late day costs, free days and the monthly limit for all fines.',
+          my: 'နောက်ကျမိနစ်အလိုက် Fine ပမာဏ၊ ခွင့်လွှတ်ရက်နှင့် Fine အားလုံးအတွက် တစ်လအများဆုံး။',
+        },
+      },
+      {
+        label: 'Staff Fines',
+        route: '/fines/staff',
+        text: {
+          en: 'Generate attendance fines, add others, approve one or many, waive. Payroll deducts approved fines.',
+          my: 'Attendance fine ထုတ်ရန်၊ အခြား fine ထည့်ရန်၊ တစ်ခုချင်း/အားလုံး Approve၊ Waive လုပ်ရန်။ Payroll က Approved ကိုသာ နုတ်သည်။',
+        },
+      },
+      {
         label: 'Payslips',
         route: '/payroll/payslips',
         text: {
           en: 'View and print payslips; print all payslips of a period from Payroll Review.',
           my: 'စလစ်ကြည့်ရန်၊ ပရင့်ထုတ်ရန်၊ Payroll Review မှ Period တစ်ခုလုံး၏ စလစ်အားလုံး ပရင့်ထုတ်ရန်။',
+        },
+      },
+      {
+        label: 'Announcements',
+        route: '/announcements',
+        text: {
+          en: 'HR writes a draft, chooses who it is for (everybody, a company, branch, department or person), then publishes it now or at a set time. People are notified and their reads and confirmations are counted.',
+          my: 'HR က Draft ရေး၊ ဘယ်သူ့အတွက်လဲ (အားလုံး၊ Company၊ Branch၊ Department သို့ လူတစ်ဦး) ရွေး၊ ယခု သို့ သတ်မှတ်ချိန်တွင် Publish လုပ်သည်။ Notification ပို့ပြီး ဖတ်/အတည်ပြုသူကို ရေတွက်သည်။',
+        },
+      },
+      {
+        label: 'My Announcements',
+        route: '/my/announcements',
+        text: {
+          en: 'Every signed-in user reads the announcements for them and confirms the ones HR asks about.',
+          my: 'ဝင်ရောက်ထားသူတိုင်း မိမိအတွက် ကြေညာချက်များကို ဖတ်ပြီး HR တောင်းသည့်အခါ ဖတ်ပြီးကြောင်း အတည်ပြုသည်။',
+        },
+      },
+      {
+        label: 'My Fines',
+        route: '/my/fines',
+        text: {
+          en: 'Every signed-in user sees their own fines, what is waiting, and what was deducted.',
+          my: 'ဝင်ရောက်ထားသူတိုင်း မိမိ၏ Fine များ၊ စောင့်ဆိုင်းနေသည်နှင့် နုတ်ပြီးသည်ကို ကြည့်နိုင်သည်။',
         },
       },
       {

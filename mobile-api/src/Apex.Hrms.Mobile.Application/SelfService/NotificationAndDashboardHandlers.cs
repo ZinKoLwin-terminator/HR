@@ -59,7 +59,7 @@ internal static partial class MobileNotifications
     }
 
     /// <summary>
-    /// The web route as a link the app can open: the employee's own grievance (<c>/grievances/my/{id}</c>), leave request, attendance
+    /// The web route as a link the app can open: the employee's own grievance (<c>/grievances/my/{id}</c>), an announcement, leave request, attendance
     /// record or payslip. Anything else (a case-team route, a web-only screen) has no link in the app.
     /// </summary>
     public static string? DeepLinkOf(string? link)
@@ -78,6 +78,7 @@ internal static partial class MobileNotifications
         var area = match.Groups["area"].Value.ToUpperInvariant() switch
         {
             "GRIEVANCES/MY" => "grievance",
+            "MY/ANNOUNCEMENTS" => "announcement",
             "LEAVE" or "LEAVE/APPLICATIONS" or "LEAVE/REQUESTS" => "leave",
             "ATTENDANCE" or "ATTENDANCE/RECORDS" => "attendance",
             "ME/PAYSLIPS" or "PAYSLIPS" => "payslip",
@@ -86,7 +87,7 @@ internal static partial class MobileNotifications
         return area is null ? null : $"hrapp://{area}/{match.Groups["id"].Value}";
     }
 
-    [GeneratedRegex(@"^/(?<area>grievances/my|leave/applications|leave/requests|leave|attendance/records|attendance|me/payslips|payslips)/(?<id>\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    [GeneratedRegex(@"^/(?<area>grievances/my|my/announcements|leave/applications|leave/requests|leave|attendance/records|attendance|me/payslips|payslips)/(?<id>\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex KnownRoute();
 }
 

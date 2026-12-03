@@ -31,15 +31,16 @@ Dependencies point inwards only; `tests/Apex.Hrms.Mobile.UnitTests/Architecture`
 
 ### Employee self-service (§3 to §8)
 
-Every endpoint needs a valid access token and acts for **the caller's own employee only**: no request carries an employee
-id. The host never fills the shared `CallerPermissions`, so the shared row scopes (`SelfService`) also put every caller in the
+Every endpoint here needs a valid access token and acts for **the caller's own employee only** (a manager's direct reports
+are under [Team](#team-13)): no request carries an employee id. The host never fills the shared `CallerPermissions`, so the shared row scopes (`SelfService`) also put every caller in the
 "own records" tier, whatever the role may see on the web. Writes need the grant the web API asks for, read live from the role.
 
 | Method and path | Grant | Answer |
 | --- | --- | --- |
 | `GET /api/v1/dashboard/summary` | | profile headline, today's attendance, this year's balances, the 5 newest notifications, unread count |
 | `GET /api/v1/attendance/today` | | today's record (or yesterday's open night shift), or `data: null` |
-| `POST /api/v1/attendance/check-in`, `/check-out` | attendance:Create | the record, by the HRMS punch rules (server time, once a day, 409 on a repeat, none on approved leave) |
+| `GET /api/v1/attendance/location-policy` | attendance:Create | `{ policy: disabled\|optional\|required, maxAccuracyMeters, sites: [{ name, radiusMeters }] }` of the caller's branch |
+| `POST /api/v1/attendance/check-in`, `/check-out` | attendance:Create | the record, by the HRMS punch rules (server time, once a day, 409 on a repeat, none on approved leave; `location` checked where the branch asks for it, 400 with the reason when refused) |
 | `GET /api/v1/attendance/history?pageNumber&pageSize&fromDate&toDate` | | a page of records, newest first |
 | `GET /api/v1/attendance/summary?year&month` | | the month in figures |
 | `GET /api/v1/attendance/{id}` | | one record |
@@ -52,6 +53,13 @@ id. The host never fills the shared `CallerPermissions`, so the shared row scope
 | `GET /api/v1/payslips?pageNumber&pageSize&year` | | a page of payslips of Approved or Paid runs |
 | `GET /api/v1/payslips/{id}` | | one payslip with its lines (basic salary as the first earning) |
 | `GET /api/v1/payslips/{id}/pdf` | | `application/pdf`, rendered on request and never stored |
+| `GET /api/v1/fines?pageNumber&pageSize` | | a page of the caller's fines, newest first, by the rules of the web's My Fines (no rejected ones) |
+| `GET /api/v1/fines/totals` | | `{ pending, toDeduct, deducted, currencyCode }` |
+| `GET /api/v1/announcements?pageNumber&pageSize&onlyUnread` | | a page of the announcements for the caller, pinned first, then newest (`body` empty) |
+| `GET /api/v1/announcements/unread-count` | | `{ count }` |
+| `GET /api/v1/announcements/{id}` | | one announcement with its text and files |
+| `POST /api/v1/announcements/{id}/read`, `/acknowledge` | | 204; records the first read, or the confirmation it asks for |
+| `GET /api/v1/announcements/files/{fileId}` | | the file (PDF, PNG or JPEG) |
 | `GET /api/v1/employees/me` | | the caller's employee record |
 | `PUT /api/v1/employees/me/contact` | | the record; changes mobile number and address |
 | `PUT /api/v1/employees/me/emergency-contact` | | the record; changes name, relationship and phone |
@@ -59,6 +67,29 @@ id. The host never fills the shared `CallerPermissions`, so the shared row scope
 | `GET /api/v1/notifications?pageNumber&pageSize&onlyUnread` | | a page of the caller's notifications and the broadcasts |
 | `GET /api/v1/notifications/unread-count` | | `{ count }` |
 | `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | | 204 |
+
+### Requests, roster and documents (§12)
+
+| Method and path | Grant | Answer |
+| --- | --- | --- |
+| `GET`, `POST /api/v1/attendance-adjustments` | POST attendance:Create | the caller's attendance corrections |
+| `GET`, `POST /api/v1/overtime` | POST attendance:Create | the caller's overtime requests |
+| `DELETE /api/v1/attendance-adjustments/{id}`, `/api/v1/overtime/{id}` | attendance:Delete | 204, while pending |
+| `GET /api/v1/holidays?year`, `GET /api/v1/schedule?weekStart` | | the year's holidays; the week's roster |
+| `GET /api/v1/employees/me/documents` | | what HR registered (no file is stored) |
+
+### Team (§13)
+
+The one part that reaches other people's records. `MobileTeam` gives the shared scopes `{module}:Approve` and the caller's
+direct reports, and nothing else of the role: HR's wider reach stays on the web, and nobody decides their own request.
+
+| Method and path | Grant | Answer |
+| --- | --- | --- |
+| `GET /api/v1/team/summary` | | what the caller may do and how much waits |
+| `GET /api/v1/team/requests/{kind}`, `POST .../{id}/approve\|reject` | leave:Approve or attendance:Approve | requests waiting; 204 |
+| `GET /api/v1/team/attendance?date` | attendance:Approve | who came in |
+| `GET /api/v1/team/leave?from&to` | leave:Approve | submitted and approved leave, at most 62 days |
+| `GET /api/v1/team/reviews[/{id}]`, `POST .../{id}/{step}`, `GET .../attachments/{id}` | kpi:Approve | the manager stage of a KPI review |
 
 ### Grievances (§10)
 
@@ -69,13 +100,20 @@ inside the envelope. Reads need grievance:View, writes grievance:Create. Attachm
 ### What the HRMS does not keep
 
 The contract asks for a few things the database has no column for. They are accepted and dropped, never faked: the punch
-location, remark and `Idempotency-Key` (a retried check-in answers 409 "Already checked in at ..."); `contactDuringLeave`;
+remark (its location is kept for HR staff only, see `api/README.md`) and `Idempotency-Key` (a retried check-in answers 409 "Already checked in at ..."); `contactDuringLeave`;
 leave attachment files (only their names are kept, in `DocumentName`, as on the web); which half of a half day (read back as
 `HalfDay`); the emergency contact's alternate number and address; the blood group; the time a notification was read. The app
 edits the address as one text and the HRMS keeps it in parts: a changed text becomes line 1, and the city and country stay.
 
 Sessions are rows of the existing `auth.UserToken` table (`LoginProvider = 'hrms-mobile'`, `Name` = device id). Only
 SHA-256 hashes of refresh tokens are stored. No schema change was needed.
+
+### Performance
+
+`/api/v1/performance/...` (`MobilePerformanceEndpoints`): the caller's own KPI scorecards, through the shared KPI use cases
+(results, evidence, submit); see `hr_employee_app/docs/api_contracts.md` §11. The evidence upload reader is the web API's own
+source file, linked into this host. `Kpi:EvidenceUploadsPerMinute` (10) limits uploads per account; the counters are per host,
+so the web API's do not count here.
 
 ## Run
 
@@ -99,7 +137,7 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 | `MobileAuth:RateLimit:PermitsPerMinute` | Per client IP for login, refresh and change-password; 20 by default. |
 | `Business:TimeZone`, `Business:WeekendDays` | As in the web API (punch times, today, working days); the two hosts must agree. |
 | `Grievance:PseudonymKey` | **Required.** The web API's key, the very same one, or anonymous grievances lose their submitter. Development has the labelled development value, accepted only with a local database; anywhere else set it with user-secrets or `Grievance__PseudonymKey`. |
-| `Grievance:FileFolder`, `Kpi:EvidenceFolder` | The web API's folders. |
+| `Grievance:FileFolder`, `Kpi:EvidenceFolder`, `Announcement:FileFolder` | The web API's folders. |
 | `Hosting:ForwardedHeaders` | As in the web API; enable behind a load balancer or every caller shares one rate-limit bucket. |
 | `AllowedHosts` | Exact host names outside Development; wildcards refuse to start. |
 
@@ -110,4 +148,5 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 - The database-backed self-service paths were checked by a manual read-only run against a local database, not by automated
   integration tests (the test projects need no database). Punch, apply, cancel and the profile updates write through the
   shared HRMS use cases and have not been run against a database from this host yet.
-- A Flutter web build would need CORS.
+- CORS is on in Development only, for the Flutter web preview (`Cors:AllowedOrigins`, port 5080 of this machine); a deployed
+  web build would need it outside Development too.

@@ -133,7 +133,7 @@ class _CheckInOutPanelState extends State<CheckInOutPanel> {
           Container(
             padding: EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: AppColors.cloud,
+              color: context.palette.cloud,
               borderRadius: AppRadius.field,
               border: Border.all(color: palette.border),
             ),
@@ -211,7 +211,7 @@ class _CardShell extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(

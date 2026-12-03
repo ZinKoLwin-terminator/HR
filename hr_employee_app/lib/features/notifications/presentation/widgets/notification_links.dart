@@ -60,6 +60,11 @@ NotificationDestination? notificationDestination(AppNotification notification) {
       params: <String, String>{RouteParams.grievanceId: id},
       label: 'Open grievance',
     ),
+    'announcement' when int.tryParse(id) != null => (
+      name: RouteNames.announcementDetail,
+      params: <String, String>{RouteParams.announcementId: id},
+      label: 'Read announcement',
+    ),
     _ => null,
   };
 }

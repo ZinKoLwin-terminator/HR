@@ -179,6 +179,9 @@ Permission: `organization:Create` / `Edit` / `Delete`။ Row scoping မရှ�
 | Address / City / Country | လိပ်စာ | – / * / * | Address ≤ 200 |
 | Branch manager | ဌာနခွဲမန်နေဂျာ | | ဝန်ထမ်းထဲက (အလွတ်ထားလို့ရ) |
 | Opened date | ဖွင့်သည့်ရက် | * | not in future |
+| Location check | တည်နေရာစစ်ဆေးမှု | * | Off (မဖတ်) / Monitor (မှတ်ရုံ) / Enforce (Radius အပြင် check-in ပယ်၊ mobile app သာ)။ Default `Off` |
+| Allowed radius (metres) | ခွင့်ပြုအကွာအဝေး | * | 30 - 5000၊ ကိန်းပြည့်။ Default 150 |
+| Latitude / Longitude | လတ္တီတွဒ် / လောင်ဂျီတွဒ် | | နှစ်ခုလုံး သို့ နှစ်ခုလုံးမထည့်။ Monitor / Enforce ဆို လိုအပ် |
 | Status | Active / Inactive | * | |
 
 ### Department

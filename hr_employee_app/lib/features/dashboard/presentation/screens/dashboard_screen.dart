@@ -5,11 +5,14 @@ import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/widgets/app_loading_indicator.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
+import 'package:hr_employee_app/features/announcements/presentation/latest_announcements_card.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_controllers.dart';
+import 'package:hr_employee_app/features/attendance/presentation/widgets/punch_problem_dialog.dart';
 import 'package:hr_employee_app/features/dashboard/domain/entities/dashboard_summary.dart';
 import 'package:hr_employee_app/features/dashboard/domain/usecases/get_dashboard_summary_usecase.dart';
 import 'package:hr_employee_app/features/dashboard/presentation/providers/dashboard_controller.dart';
@@ -80,7 +83,12 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
 
     final Failure? failure = ref.read(punchControllerProvider).failureOrNull;
     if (failure != null) {
-      AppSnackBar.failure(context, failure);
+      await PunchProblemDialog.handle(
+        context,
+        ref,
+        failure,
+        retry: () => _punch(direction),
+      );
     }
   }
 
@@ -151,19 +159,19 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
                           QuickActionsGrid(
                             actions: <QuickAction>[
                               QuickAction(
-                                label: 'Apply leave',
+                                label: context.tr('Apply leave'),
                                 icon: Icons.post_add_rounded,
                                 onTap: () =>
                                     context.pushNamed(RouteNames.applyLeave),
                               ),
                               QuickAction(
-                                label: 'My leave',
+                                label: context.tr('My leave'),
                                 icon: Icons.event_available_rounded,
                                 tint: colors.secondary,
                                 onTap: () => context.goNamed(RouteNames.leave),
                               ),
                               QuickAction(
-                                label: 'Attendance',
+                                label: context.tr('Attendance'),
                                 icon: Icons.history_rounded,
                                 tint: palette.warning,
                                 onTap: () =>
@@ -172,6 +180,7 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
                             ],
                           ),
                           SizedBox(height: AppSpacing.cardGap),
+                          const LatestAnnouncementsCard(),
                           RecentNotificationsList(
                             notifications: summary.recentNotifications,
                             onSeeAll: () =>

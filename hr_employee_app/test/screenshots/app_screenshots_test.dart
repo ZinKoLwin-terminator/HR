@@ -412,4 +412,7 @@ class _FixedLocationService implements LocationService {
 
   @override
   Future<void> openSettings() async {}
+
+  @override
+  Future<void> openLocationSettings() async {}
 }

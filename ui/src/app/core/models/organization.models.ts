@@ -21,6 +21,9 @@ export interface Company extends Entity {
 
 export type BranchType = 'Head Office' | 'Branch' | 'Regional Office' | 'Warehouse';
 
+/** Off: not checked. Monitor: checked and logged only. Enforce: a check-in outside is refused. */
+export type GeofenceMode = 'Off' | 'Monitor' | 'Enforce';
+
 export interface Branch extends Entity {
   companyId: number;
   code: string;
@@ -34,6 +37,12 @@ export interface Branch extends Entity {
   managerEmployeeId: number | null;
   openedDate: string;
   status: RecordStatus;
+  /** Location check of attendance punches (absent in older sample data: Off). */
+  geofenceMode?: GeofenceMode;
+  latitude?: number | null;
+  longitude?: number | null;
+  /** How far from the branch a check-in is accepted. */
+  geofenceRadiusMeters?: number;
   /** Concurrency token (base64) issued by the API. The mock leaves it undefined. */
   rowVersion?: string;
 }
