@@ -100,6 +100,52 @@ export const FLOW_DB = {
     stays: 'app.ActivityLog only; the grade is deleted',
   },
   'ORG-RS-05': { writes: [], reads: ['org.Position', 'hr.Employee', 'org.Department'] },
+  'ORG-RS-06': {
+    writes: [],
+    reads: ['org.Company'],
+    stays: 'nothing (read-only; the edit is discarded)',
+  },
+  'ORG-RS-07': {
+    writes: [],
+    reads: ['org.Department', 'org.Company', 'org.Branch', 'hr.Employee'],
+    stays: 'nothing (read-only)',
+  },
+  'ORG-RS-08': {
+    writes: [],
+    reads: [
+      'org.Department',
+      'org.Section',
+      'org.Position',
+      'kpi.Template',
+      'kpi.Scorecard',
+      'rec.JobOpening',
+      'org.Company',
+      'org.Branch',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'kpi.EvaluationPeriod',
+    ],
+    views: [ORG_LINK],
+    stays: 'nothing (both deletes are refused)',
+  },
+  'ORG-RS-09': {
+    writes: ['org.Company', ACTIVITY],
+    reads: [
+      'org.Branch',
+      'org.Department',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'kpi.EvaluationPeriod',
+      'kpi.Scorecard',
+    ],
+    views: [ORG_LINK],
+    stays: 'app.ActivityLog only; both companies are deleted',
+  },
+  'ORG-RS-10': {
+    writes: [],
+    reads: ['org.Department', 'org.Section', 'org.JobGrade', 'org.Position'],
+    stays: 'nothing (the form is cancelled)',
+  },
 
   // Employees
   'EMP-RS-01': {
@@ -144,6 +190,46 @@ export const FLOW_DB = {
     stays: 'app.ActivityLog only; the department and position are deleted',
   },
   'EMP-RS-09': { writes: [], reads: ['hr.Employee'] },
+  'EMP-RS-10': {
+    writes: [],
+    reads: ['hr.Employee', 'org.Company', 'org.Branch', 'org.Department', 'org.Position'],
+    stays: READ_ONLY,
+  },
+  'EMP-RS-11': {
+    writes: [],
+    reads: [
+      'hr.Employee',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'org.JobGrade',
+      'att.Holiday',
+    ],
+    stays: READ_ONLY,
+  },
+  'EMP-RS-12': {
+    writes: ['hr.EmployeeDocument (insert, update, delete; metadata only)', ACTIVITY],
+    reads: ['hr.Employee'],
+    stays: 'app.ActivityLog only; the document is deleted and the refused requests save nothing',
+  },
+  'EMP-RS-13': {
+    writes: [...NEW_HIRE, 'hr.EmployeeBankAccount', ACTIVITY],
+    reads: ['org.Company', 'org.Branch', 'org.Department', 'org.Position', 'org.JobGrade'],
+    stays: 'the hire, for EMP-RS-14 (which deletes it); the refused save changes nothing',
+  },
+  'EMP-RS-14': {
+    writes: [
+      'sec.AppUser (insert, deactivated by the exit, delete)',
+      'auth.User (insert, security stamp, delete)',
+      'hr.Employee (exit, then delete)',
+      'hr.EmploymentHistory',
+      'hr.EmployeeBankAccount (deleted with the employee)',
+      ACTIVITY,
+    ],
+    reads: ['sec.Role', 'hr.Employee'],
+    stays: 'app.ActivityLog and history rows; the account and the former employee are deleted',
+  },
 
   // Attendance
   'ATT-RS-01': {
@@ -205,6 +291,51 @@ export const FLOW_DB = {
     writes: [],
     reads: ['att.AttendanceRecord', 'att.Shift', 'lve.LeaveApplication', 'hr.Employee'],
   },
+  'ATT-RS-09': {
+    writes: [
+      'att.AttendanceAdjustment (insert, then delete)',
+      'att.OvertimeRecord (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'att.AttendanceRecord',
+      'hr.Employee',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+    ],
+    stays: 'app.ActivityLog only; both of her own requests are withdrawn (the approvals refused)',
+  },
+  'ATT-RS-10': {
+    writes: ['att.AttendanceAdjustment (insert, then delete)', ACTIVITY],
+    reads: ['att.AttendanceRecord', 'hr.Employee', 'att.Shift'],
+    stays: 'app.ActivityLog only; the undone approval was never sent and the request is withdrawn',
+  },
+  'ATT-RS-11': {
+    writes: ['att.OvertimeRecord (insert, then delete)', ACTIVITY],
+    reads: [
+      'hr.Employee',
+      'pay.OvertimePolicy',
+      'att.EmployeeShiftAssignment',
+      'att.Shift',
+      'att.Holiday',
+    ],
+    stays:
+      'app.ActivityLog only; the refused entries were never saved, the Saturday one is deleted',
+  },
+  'ATT-RS-12': {
+    writes: [
+      'att.Shift',
+      'att.ShiftWorkDay',
+      'att.EmployeeShiftAssignment (scheduled row inserted, then deleted)',
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee', 'att.Holiday', 'lve.LeaveApplication', 'lve.LeaveType'],
+    stays:
+      'app.ActivityLog and att.EmployeeShiftAssignmentHistory; the move is cancelled (Hnin Ei ' +
+      'Phyu stays on General Shift since the same date) and the shift is deleted',
+  },
 
   // Leave
   'LV-RS-01': {
@@ -227,6 +358,33 @@ export const FLOW_DB = {
     reads: ['lve.LeaveType'],
     stays: 'nothing (refused by the form)',
   },
+  'LV-RS-05': {
+    writes: [],
+    // The form reads the employee's balances (policies, applications) and the holidays.
+    reads: [
+      'hr.Employee',
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'lve.LeaveApplication',
+      'att.Holiday',
+    ],
+    stays: 'nothing (refused by the form, which is then cancelled)',
+  },
+  'LV-RS-06': {
+    writes: ['lve.LeaveApplication (insert, submit, cancel)', ACTIVITY],
+    reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee'],
+    stays: 'the withdrawn (Cancelled) application; the overlapping one was refused and never saved',
+  },
+  'LV-RS-07': {
+    writes: ['lve.LeaveApplication (insert, submit, approve, cancel)', ACTIVITY],
+    reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee', 'org.Department'],
+    stays: 'the Cancelled application (both years of the balance are back where they started)',
+  },
+  'LV-RS-08': {
+    writes: ['lve.LeaveApplication (insert, submit, cancel; the approval is refused)', ACTIVITY],
+    reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee'],
+    stays: "Su Myat Noe's withdrawn (Cancelled) application",
+  },
 
   // Recruitment
   'REC-RS-01': {
@@ -243,6 +401,23 @@ export const FLOW_DB = {
     writes: ['rec.JobOpening', 'rec.Candidate', 'rec.Application (insert, then delete)', ACTIVITY],
     reads: ['org.Department'],
     stays: 'app.ActivityLog only; everything is deleted',
+  },
+  'REC-RS-04': {
+    writes: ['rec.JobOpening (insert, status changes, then delete)', ACTIVITY],
+    reads: ['org.Department', 'hr.Employee', 'rec.Application'],
+    stays: 'app.ActivityLog only; the vacancy is deleted',
+  },
+  'REC-RS-05': {
+    writes: [
+      'rec.JobOpening',
+      'rec.Candidate',
+      'rec.Application',
+      'rec.Interview (two inserts, one deleted)',
+      ACTIVITY,
+    ],
+    reads: ['org.Department', 'hr.Employee', 'hr.EmployeeBlacklist'],
+    stays:
+      'the Closed vacancy with its candidate, the rejected application and the completed "No hire" interview (the cancelled interview is deleted)',
   },
 
   // Do-not-rehire
@@ -267,6 +442,21 @@ export const FLOW_DB = {
     writes: ['hr.EmployeeBlacklist', ACTIVITY],
     reads: ['hr.Employee'],
     stays: 'two lifted entries; nothing in force',
+  },
+  'BLK-RS-07': {
+    writes: ['hr.EmployeeBlacklist', ACTIVITY],
+    reads: ['hr.Employee', 'hr.EmployeeBlacklist', 'app.ActivityLog'],
+    stays: 'a third entry, in force until BLK-RS-09 lifts it (the second add is refused)',
+  },
+  'BLK-RS-08': {
+    writes: ['rec.Candidate (insert, update, then delete)', ACTIVITY],
+    reads: ['hr.EmployeeBlacklist', 'hr.Employee', 'rec.Application'],
+    stays: 'app.ActivityLog only; the candidate is deleted',
+  },
+  'BLK-RS-09': {
+    writes: ['hr.EmployeeBlacklist (lift)', ACTIVITY],
+    reads: ['hr.EmployeeBlacklist', 'hr.Employee', 'app.ActivityLog'],
+    stays: 'three lifted entries; nothing in force (the out-of-date lift is refused)',
   },
 
   // Grievances (cases write grv.AuditLog, not app.ActivityLog)
@@ -329,6 +519,67 @@ export const FLOW_DB = {
     reads: ['grv.Case'],
     stays: 'app.ActivityLog only; the unused category is deleted',
   },
+  'GRV-RS-07': {
+    writes: [
+      'grv.Case (insert, acknowledge, triage: subject employee, Critical)',
+      'grv.CaseSubmitter',
+      'grv.StatusHistory',
+      'grv.Escalation',
+      // Includes the refused assignment ("assign:conflict"); no grv.Assignment row is written.
+      'grv.AuditLog',
+      'app.Notification',
+    ],
+    // The investigator picker lists the employees whose role holds grievance-investigation Edit.
+    reads: ['grv.Category', 'hr.Employee', 'grv.Assignment', 'sec.RolePermission', 'sec.AppUser'],
+    stays: 'the escalated case (archived by GRV-RS-08)',
+  },
+  'GRV-RS-08': {
+    writes: [
+      'grv.Case (RejectionReason, LegalHold on and off, ArchivedAtUtc)',
+      'grv.StatusHistory',
+      'grv.AuditLog',
+      'app.Notification',
+    ],
+    reads: ['grv.Case', 'grv.Category', 'grv.Assignment'],
+    stays:
+      'the Rejected, archived case of GRV-RS-07 (or its own, when run alone) with its history ' +
+      'and audit; the out-of-date reject writes nothing',
+  },
+  'GRV-RS-09': {
+    writes: [
+      'grv.Case (insert, update, then delete)',
+      'grv.CaseSubmitter',
+      'grv.Attachment (insert, deleted with the draft)',
+      'grv.AuditLog',
+    ],
+    reads: ['grv.Category', 'hr.Employee'],
+    stays:
+      'grv.AuditLog only (the upload entry; its CaseId is no foreign key); the draft, its ' +
+      'attachment row and the stored file are deleted',
+  },
+  'GRV-RS-10': {
+    writes: ['grv.Case (insert, then delete)', 'grv.CaseSubmitter'],
+    reads: ['grv.Case', 'grv.CaseSubmitter', 'grv.Category', 'hr.Employee'],
+    stays: 'nothing (every draft of the test is deleted; afterAll deletes leftovers of the run)',
+  },
+  'GRV-RS-11': {
+    // Opening her own grievance marks an unread update as seen (only if it has one).
+    writes: ['grv.CaseSubmitter (SubmitterSeenAtUtc, only with an unread update)'],
+    reads: ['grv.Case', 'grv.CaseSubmitter', 'grv.Category', 'hr.Employee', 'org.Department'],
+    stays: 'nothing new (no case is opened in the case-team workspace; her own one is not found)',
+  },
+  'GRV-RS-12': {
+    writes: ['grv.AuditLog (Export)'],
+    reads: [
+      'grv.Case',
+      'grv.Category',
+      'grv.Assignment',
+      'org.Department',
+      'hr.Employee',
+      'grv.AuditLog',
+    ],
+    stays: 'one Export entry in grv.AuditLog',
+  },
 
   // Performance / KPI
   'KPI-RS-01': {
@@ -367,6 +618,47 @@ export const FLOW_DB = {
     writes: [],
     reads: ['kpi.RatingBand', 'kpi.Scorecard', 'kpi.ScorecardItem', 'kpi.EvaluationPeriod'],
     stays: 'nothing (the duplicate band is refused)',
+  },
+  'KPI-RS-06': {
+    // The out-of-date save of the second screen is refused (409) and writes nothing.
+    writes: ['kpi.Category (insert, update, deactivate, delete)', ACTIVITY],
+    // The list counts each category's templates; delete checks templates and assigned KPIs.
+    reads: ['kpi.Category', 'kpi.Template', 'kpi.ScorecardItem'],
+    stays: 'app.ActivityLog only; the category is deleted',
+  },
+  'KPI-RS-07': {
+    writes: ['kpi.EvaluationPeriod (two inserts, two deletes)', ACTIVITY],
+    // Overlap and name checks read the company's periods; delete checks for scorecards.
+    reads: ['org.Company', 'kpi.EvaluationPeriod', 'kpi.Scorecard'],
+    stays: 'app.ActivityLog and period history only; both Draft periods are deleted',
+  },
+  'KPI-RS-08': {
+    writes: [
+      'kpi.EvaluationPeriod (insert, delete)',
+      'kpi.Template (insert, update, delete)',
+      'kpi.Scorecard (insert, delete)',
+      'kpi.ScorecardItem (insert, weight update, delete)',
+      ACTIVITY,
+    ],
+    // The employee picker, the company rule, the plan's reviewer preview and the delete checks.
+    reads: [
+      'kpi.Category',
+      'org.Company',
+      'org.Department',
+      'hr.Employee',
+      'kpi.ReviewAction',
+      'kpi.EvaluationPeriod',
+    ],
+    stays:
+      'app.ActivityLog and temporal history only; the plan, its items, the template and the ' +
+      'Draft quarter are deleted (afterAll deletes them through the API after a failure)',
+  },
+  'KPI-RS-09': {
+    // Every request is refused (409): renaming a Closed period, approving a Draft scorecard and
+    // approving her own.
+    writes: [],
+    reads: ['kpi.EvaluationPeriod', 'kpi.Scorecard', 'kpi.ScorecardItem', 'kpi.ReviewAction'],
+    stays: 'nothing (every request is refused)',
   },
 
   // Payroll
@@ -436,6 +728,58 @@ export const FLOW_DB = {
     ],
     stays: 'one pay.PayslipView row, written the first time the payslip is opened',
   },
+  'PAY-RS-07': {
+    // The approve of the draft, the change, second process and delete of the processed period are
+    // refused (409) and write nothing. The print, the PDF and the ZIP are made in the browser or
+    // generated on request, never stored.
+    writes: [
+      'pay.PayrollRun (insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayslipView',
+      'lve.LeaveApplication',
+      'lve.LeaveType',
+      'att.OvertimeRecord',
+      'att.EmployeeShiftAssignment',
+      'att.Shift',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'pay.OvertimePolicyRate',
+      'pay.OvertimePolicyComponent',
+      'cfg.GeneralSettings',
+    ],
+    stays:
+      'pay.PayrollRunHistory rows and app.ActivityLog entries of the deleted April 2025 period ' +
+      '(afterAll returns it to draft and deletes it after a failure)',
+  },
+  'PAY-RS-08': {
+    // Her own salary is refused (409) before any rule runs, so nothing is written.
+    writes: [],
+    reads: [
+      'hr.Employee',
+      'org.JobGrade',
+      'org.Position',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+    ],
+    stays: 'nothing (the own-salary request is refused; the other steps only read)',
+  },
 
   'OTP-RS-01': {
     writes: [
@@ -457,6 +801,49 @@ export const FLOW_DB = {
     ],
     stays: 'one approved att.OvertimeRecord of EMP007 in March 2025; history and activity rows',
   },
+  'OTP-RS-02': {
+    writes: [
+      'pay.OvertimePolicy (insert, end, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      ACTIVITY,
+    ],
+    reads: ['pay.PayslipOvertime', 'org.Company', 'org.JobGrade', 'pay.SalaryComponent'],
+    stays: 'app.ActivityLog and history rows only; the policy is deleted',
+  },
+  'OTP-RS-03': {
+    writes: [
+      'pay.OvertimePolicy (insert, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.OvertimeRecord (insert, delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'pay.PayslipOvertime',
+    ],
+    stays: 'app.ActivityLog and history rows only; the entries and the policy are deleted',
+  },
+  'OTP-RS-04': {
+    writes: [
+      'pay.OvertimePolicy (insert, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.OvertimeRecord (insert, delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'pay.PayslipOvertime',
+    ],
+    stays: 'app.ActivityLog and history rows only; the entry and both policies are deleted',
+  },
 
   // Leave setup
   'LVS-RS-01': {
@@ -472,6 +859,15 @@ export const FLOW_DB = {
     ],
     reads: ['org.JobGrade', 'lve.LeaveApplication'],
     stays: 'app.ActivityLog only; the type and its two policies are deleted',
+  },
+  'LVS-RS-03': {
+    writes: [
+      'lve.LeaveType (insert, then delete)',
+      'lve.LeavePolicy (insert, update, deactivate, delete)',
+      ACTIVITY,
+    ],
+    reads: ['org.JobGrade', 'hr.Employee', 'lve.LeaveApplication'],
+    stays: 'app.ActivityLog only; the type and its policy are deleted',
   },
 
   // Excel import and export
@@ -493,6 +889,41 @@ export const FLOW_DB = {
     stays:
       'nothing (files are refused before a batch exists; Check file stores the upload on the API disk only)',
   },
+  'XLS-RS-03': {
+    writes: [],
+    reads: [],
+    stays: 'nothing (every file is refused at Check file, before a batch or an upload exists)',
+  },
+  'XLS-RS-04': {
+    writes: [
+      'app.ImportBatch (2 batches: written by Validate, updated by Import)',
+      'app.ImportIssue',
+      'org.JobGrade (insert, update, deactivate, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['org.JobGrade', 'org.Position'],
+    views: [ORG_LINK],
+    stays:
+      'the two import batches with one problem each (the history keeps every batch) and app.ActivityLog; the grade is deleted',
+  },
+  'XLS-RS-05': {
+    writes: [ACTIVITY],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Branch',
+      'org.Department',
+      'org.Section',
+      'org.Position',
+      'org.JobGrade',
+      'att.Shift',
+      'lve.LeaveApplication (screen only)',
+      'lve.LeavePolicy (screen only)',
+      'att.AttendanceRecord (screen only)',
+    ],
+    stays: 'the two "Exported … Employees record(s) to Excel" entries in app.ActivityLog',
+  },
 
   // Dashboard, activity and notifications
   'DSH-RS-01': {
@@ -511,6 +942,29 @@ export const FLOW_DB = {
     reads: ['app.ActivityLog', 'app.Notification'],
     stays: 'the two app.ActivityLog entries (created, deleted): the feed is append-only',
   },
+  'DSH-RS-03': {
+    writes: ['lve.LeaveApplication (insert, submit, withdraw)', ACTIVITY],
+    reads: [
+      'lve.LeaveApplication',
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'hr.Employee',
+      'app.ActivityLog',
+    ],
+    stays:
+      'the withdrawn (Cancelled) application and its three app.ActivityLog entries (created, submitted, cancelled)',
+  },
+  'DSH-RS-04': {
+    writes: [],
+    reads: ['app.Notification'],
+    stays: READ_ONLY,
+  },
+  'DSH-RS-05': {
+    writes: [],
+    reads: ['app.ActivityLog'],
+    stays: READ_ONLY,
+  },
 
   // Cross-module
   'X-RS-01': {
@@ -528,6 +982,39 @@ export const FLOW_DB = {
     ],
     reads: ['hr.Employee', 'rec.JobOpening', 'sec.RolePermission'],
     stays: 'app.ActivityLog only; the account, its sign-in and the role are deleted',
+  },
+  'X-RS-03': {
+    writes: [
+      'sec.Role (insert, grants changed, then delete)',
+      'sec.RolePermission (insert, then cascade-deleted)',
+      'sec.AppUser (insert, sign-in time, delete)',
+      'auth.User (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'hr.EmploymentHistory',
+      'hr.EmployeeDocument',
+      'pay.SalaryAssignment',
+      'sec.RolePermission',
+    ],
+    stays: 'app.ActivityLog only; the account, its sign-in and the role are deleted',
+  },
+  'X-RS-04': {
+    writes: [
+      ...NEW_HIRE,
+      'hr.EmployeeBankAccount',
+      'hr.EmployeeBlacklist (insert, then lift)',
+      'rec.JobOpening (insert, publish, filled, reopened, closed)',
+      'rec.Candidate',
+      'rec.Application (with the approval reason)',
+      'rec.Interview',
+      ACTIVITY,
+    ],
+    reads: ['org.Department', 'org.Position', 'sec.AppUser', 'sec.Role', 'hr.EmployeeBlacklist'],
+    stays:
+      'the terminated employee "Thiha Gate RS-..." with one lifted entry, and the Closed vacancy ' +
+      'with its candidate, rejected application (holding the approval reason) and completed interview',
   },
 
   // Settings
@@ -550,6 +1037,35 @@ export const FLOW_DB = {
     ],
     reads: ['hr.Employee', 'sec.Role'],
     stays: 'app.ActivityLog only; the account, its sign-in and the role are deleted',
+  },
+  'SET-RS-04': {
+    writes: [
+      'sec.Role (insert, switched off, then delete)',
+      'sec.RolePermission (insert, cascade-deleted)',
+      'sec.AppUser (insert, last sign-in, switched off, then delete)',
+      'auth.User (insert, security stamp rotated, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee', 'sec.PermissionModule', 'sec.PermissionModuleAction'],
+    stays: 'app.ActivityLog only; the account, its sign-in, the role and its grants are deleted',
+  },
+  'SET-RS-05': {
+    writes: [
+      'sec.Role (insert, then delete)',
+      'sec.RolePermission (insert, cascade-deleted)',
+      'sec.AppUser (insert, last sign-in, then delete)',
+      'auth.User (insert, failed sign-ins and lockout, unlock, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee', 'sec.PermissionModule', 'sec.PermissionModuleAction'],
+    stays:
+      'app.ActivityLog only (the account, its sign-in and the role are deleted); outside the ' +
+      'database, one mail file in the API folder App_Data/dev-mail',
+  },
+  'SET-RS-06': {
+    writes: ['cfg.GeneralSettings (date format changed, then put back)', ACTIVITY],
+    reads: ['sec.AppUser', 'sec.Role', 'hr.Employee'],
+    stays: 'app.ActivityLog only; the settings keep their old values (a new row version)',
   },
 } as const satisfies Record<string, DbUse>;
 

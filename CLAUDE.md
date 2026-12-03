@@ -117,3 +117,8 @@ Never weaken these controls without the user asking.
 - Business rules belong in mock services and `core/utilities`, not components.
 - Report failures through the existing `AppError` types.
 - Update the relevant file in `docs/` when behaviour changes.
+
+## Reading large files
+
+- Never read `docs/LEAVE-TYPE-SETUP.pdf` whole. Search it, or read only the lines you need (for this
+  PDF: search with `pdftotext`, or read single pages with the Read tool's `pages`).

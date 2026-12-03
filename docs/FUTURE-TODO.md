@@ -249,7 +249,7 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 - [x] **P2** Two app bugs kept as expected failures in the API-mode flows, fixed on `fix/emp-bank-org-chart` (2026-12-02): EMP-RS-02
       (the edit form accepts the masked bank account unchanged and keeps the stored number; a changed number is still checked)
       and ORG-RS-05 (the employee list now carries `managerId`, so the org chart has its reporting lines). The `test.fail`
-      markers are removed; the API-mode flows still have to be run to confirm.
+      markers are removed; both flows passed in API mode on 2026-12-02.
 - [ ] **P2** Integration tests share one database (`HR_IntegrationTests`): never run two suites at once; a failed test
       can leave `TST-` rows that block the next run (drop the database to recover). Consider a per-run database name.
 - [ ] **P3** Known flaky end-to-end tests under load: shift management and the Excel import wizard (timeouts). Stabilise.

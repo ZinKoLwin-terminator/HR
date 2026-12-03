@@ -1,4 +1,6 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { APIRequestContext, expect, Locator, Page, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { SESSION_FILE } from './session';
 import {
   alertDialog,
   blockWebFonts,
@@ -141,6 +143,64 @@ async function recordOnBehalf(page: Page, subject: string): Promise<string> {
     },
   );
 }
+
+const triagePanel = (page: Page) => card(page, 'Triage');
+const filesOfDraft = (page: Page) => page.getByRole('group', { name: 'Files of this grievance' });
+const fileInput = (page: Page) => page.getByTestId('grievance-file-input');
+const MY_SEARCH = /Search by subject or case number/;
+
+/** A small fictional PDF (only its first bytes make it one), padded to `size` bytes. */
+function pdf(name: string, size = 4096) {
+  const head = Buffer.from('%PDF-1.4\n% fictional grievance evidence\n');
+  return {
+    name,
+    mimeType: 'application/pdf',
+    buffer: Buffer.concat([head, Buffer.alloc(Math.max(0, size - head.length), 0x20)]),
+  };
+}
+
+/** The anti-forgery header the API wants on a write (from the session's XSRF cookie). */
+async function xsrfHeaders(api: APIRequestContext) {
+  const xsrf = (await api.storageState()).cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
+  return { 'X-XSRF-TOKEN': decodeURIComponent(xsrf ?? '') };
+}
+
+// ---- Safety net ----------------------------------------------------------------------------
+
+/**
+ * Deletes the drafts of this run (their subject holds the run id) that a failed test left behind.
+ * Five open drafts block every new grievance of Su Myat Noe, so they must not survive a run.
+ */
+async function deleteRunDrafts(api: APIRequestContext): Promise<string[]> {
+  const headers = await xsrfHeaders(api);
+  const found = await api.get('/api/grievances/my', {
+    params: { search: RUN_ID, status: 'Draft', pageIndex: 0, pageSize: 50 },
+  });
+  if (!found.ok()) return [`drafts could not be listed (${found.status()})`];
+  const left: string[] = [];
+  const { items } = (await found.json()) as {
+    items: { id: number; subject: string; rowVersion: string }[];
+  };
+  for (const d of items) {
+    if (!d.subject.includes(RUN_ID)) continue;
+    const deleted = await api.delete(`/api/grievances/my/${d.id}`, {
+      data: { rowVersion: d.rowVersion },
+      headers,
+    });
+    if (!deleted.ok()) left.push(`draft "${d.subject}"`);
+  }
+  return left;
+}
+
+test.afterAll(async ({ playwright }, testInfo) => {
+  const api = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    storageState: SESSION_FILE,
+  });
+  const left = await deleteRunDrafts(api);
+  await api.dispose();
+  if (left.length) console.warn(`Grievance drafts of ${RUN_ID} left behind:`, left);
+});
 
 async function acknowledge(page: Page, caseNo: string) {
   await step(
@@ -662,6 +722,556 @@ test(
         ),
       ).toBeVisible();
       await expect(row).toContainText('Active');
+    });
+  },
+);
+
+/** The case of GRV-RS-07, taken on by GRV-RS-08 (which records its own when run alone). */
+let triagedCase = '';
+
+test(
+  'GRV-RS-07: triage names who the grievance is about — that person cannot investigate; Critical escalates at once',
+  flow(
+    'GRV-RS-07',
+    `${EMPLOYEE_NAME} tells HR in person about a problem, and HR records and acknowledges it. ` +
+      'In triage the case manager notes which employee the grievance is about (here, for the ' +
+      'test only, Ye Yint Naing). That person must never investigate it: assigning him is ' +
+      'refused with one neutral "conflict of interest" message that does not say why, and nobody ' +
+      'is assigned (GRV-E2E-35). HR then raises the priority to Critical; a Critical case goes to ' +
+      'the reviewers at once, so saving the triage escalates it, and a case is escalated only ' +
+      'once. The case stays open for GRV-RS-08.',
+  ),
+  async ({ page }) => {
+    const caseNo = await recordOnBehalf(page, `RS triage ${RUN_ID}`);
+    triagedCase = caseNo;
+    await openCase(page, caseNo);
+    await acknowledge(page, caseNo);
+
+    await step('In triage HR names Ye Yint Naing as the employee the case is about', async () => {
+      const panel = triagePanel(page);
+      await panel.getByRole('combobox', { name: 'Subject employee' }).fill('Ye Yint');
+      await page.getByRole('option', { name: /Ye Yint Naing \(EMP009\)/ }).click();
+      await panel.getByRole('button', { name: 'Save triage' }).click();
+      await expect(toast(page, 'Triage saved.')).toBeVisible();
+      await expect(card(page, 'Facts')).toContainText('Ye Yint Naing');
+    });
+
+    // GRV-E2E-35
+    await step(
+      'Assigning him as investigator is refused as a conflict of interest, without saying why',
+      async () => {
+        await action(page, 'Assign investigator').click();
+        await expect(
+          dialog(page).getByRole('heading', { name: 'Assign an investigator' }),
+        ).toBeVisible();
+        await dialogFocused(page);
+        await choose(dialog(page), page, 'Investigator', INVESTIGATOR);
+        await dialog(page).getByRole('button', { name: 'Assign' }).click();
+        await expect(dialog(page)).toContainText(
+          'This person has a conflict of interest with this case. Choose another investigator.',
+        );
+        await expect(dialog(page)).not.toContainText('subject');
+        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(caseStatus(page)).toHaveText('Acknowledged');
+        await expect(card(page, 'Investigators')).toContainText('Nobody is assigned yet.');
+      },
+    );
+
+    await step(
+      'HR raises the priority to Critical: saving escalates the case at once',
+      async () => {
+        const panel = triagePanel(page);
+        await expect(page.getByLabel('Case summary')).not.toContainText('Escalated');
+        await choose(panel, page, 'Priority', 'Critical');
+        await expect(panel).toContainText('Saving escalates the case to the reviewers at once.');
+        await panel.getByRole('button', { name: 'Save triage' }).click();
+        await expect(
+          toast(page, 'Triage saved. The case was escalated as Critical.'),
+        ).toBeVisible();
+        await expect(page.getByLabel('Case summary')).toContainText('Critical');
+        await expect(page.getByLabel('Case summary')).toContainText('Escalated');
+      },
+    );
+
+    await step('The escalation is recorded, and the case cannot be escalated again', async () => {
+      await expect(action(page, 'Escalate')).toHaveCount(0);
+      await openTab(page, 'Proposal and escalations');
+      await expect(page.getByRole('tabpanel')).toContainText('Immediate');
+      await expect(page.getByRole('tabpanel')).toContainText(
+        'Critical priority: escalated at triage.',
+      );
+    });
+  },
+);
+
+test(
+  'GRV-RS-08: an out-of-date screen is refused → reject → legal hold blocks the archive → hold lifted → archive',
+  flow(
+    'GRV-RS-08',
+    'Two HR screens show the same case. On one, HR rejects it with a reason the employee sees. ' +
+      'The other screen is now out of date: its reject is refused because someone else changed ' +
+      'the case, and it offers to reload. A rejected case keeps its triage; only the legal hold ' +
+      'can still change. HR puts the case on legal hold (for example for a pending lawsuit): a ' +
+      'case on hold cannot be archived, neither from the screen nor by a direct request to the ' +
+      'server. When the hold is lifted, HR archives the case; it becomes read-only.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    let caseNo = triagedCase;
+    if (!caseNo) {
+      caseNo = await recordOnBehalf(page, `RS legal hold ${RUN_ID}`);
+      await openCase(page, caseNo);
+      await acknowledge(page, caseNo);
+    }
+    await openCase(page, caseNo);
+    const caseId = /\/grievances\/cases\/(\d+)$/.exec(page.url())![1];
+
+    const other = await page.context().newPage();
+    await blockWebFonts(other);
+    await step('A second HR screen opens the same case', async () => {
+      await openCase(other, caseNo);
+      await expect(action(other, 'Reject')).toBeVisible();
+    });
+
+    await step('On the first screen HR rejects the case with a reason', async () => {
+      await page.bringToFront();
+      await action(page, 'Reject').click();
+      await dialogFocused(page);
+      await alertDialog(page)
+        .getByLabel('Reason (shown to the employee)')
+        .fill(`Fictional (${RUN_ID}): handled by the building owner instead.`);
+      await alertDialog(page).getByRole('button', { name: 'Reject' }).click();
+      await expect(toast(page, 'Reject: done.')).toBeVisible();
+      await expect(caseStatus(page)).toHaveText('Rejected');
+    });
+
+    await step(
+      'The out-of-date screen tries to reject too and is refused; it reloads the case',
+      async () => {
+        await other.bringToFront();
+        await action(other, 'Reject').click();
+        await dialogFocused(other);
+        await alertDialog(other)
+          .getByLabel('Reason (shown to the employee)')
+          .fill(`Fictional (${RUN_ID}): a second decision from an old screen.`);
+        await alertDialog(other).getByRole('button', { name: 'Reject' }).click();
+        await expect(alertDialog(other)).toContainText('changed or deleted by someone else');
+        await alertDialog(other).getByRole('button', { name: 'Reload the case' }).click();
+        await expect(alertDialog(other)).toHaveCount(0);
+        await expect(caseStatus(other)).toHaveText('Rejected');
+        await expect(action(other, 'Reject')).toHaveCount(0);
+        await openTab(other, 'History');
+        await expect(other.getByRole('list', { name: 'Case history' })).not.toContainText(
+          'a second decision from an old screen',
+        );
+        await other.close();
+      },
+    );
+
+    await step('The rejected case keeps its triage: only the legal hold can change', async () => {
+      const panel = triagePanel(page);
+      await expect(panel).toContainText(
+        'This case is no longer open: only the legal hold can change.',
+      );
+      await expect(panel.getByRole('combobox', { name: 'Priority' })).toBeDisabled();
+      await expect(panel.getByRole('combobox', { name: 'Subject employee' })).toBeDisabled();
+    });
+
+    const holdSwitch = triagePanel(page).getByRole('switch', { name: /Legal hold/ });
+    await step('HR puts the case on legal hold: Archive is no longer offered', async () => {
+      await holdSwitch.click();
+      await triagePanel(page).getByRole('button', { name: 'Save triage' }).click();
+      await expect(toast(page, 'Triage saved.')).toBeVisible();
+      await expect(page.getByLabel('Case summary')).toContainText('Legal hold');
+      await expect(action(page, 'Archive')).toBeDisabled();
+      await expect(
+        page.getByText(
+          'Under legal hold: the case cannot be archived until the hold is lifted in Triage.',
+        ),
+      ).toBeVisible();
+    });
+
+    await step('The server refuses a direct request to archive the case on hold', async () => {
+      const current = await page.request.get(`/api/grievances/cases/${caseId}`);
+      expect(current.ok()).toBe(true);
+      const { rowVersion } = (await current.json()) as { rowVersion: string };
+      const refused = await page.request.post(`/api/grievances/cases/${caseId}/archive`, {
+        data: { rowVersion },
+        headers: await xsrfHeaders(page.request),
+      });
+      expect(refused.status()).toBe(409);
+      expect(await refused.text()).toContain('This case is on legal hold and cannot be archived.');
+    });
+
+    await step('HR lifts the hold and archives the case after confirming', async () => {
+      await page.reload();
+      await expect(page.getByRole('heading', { name: caseNo, level: 1 })).toBeVisible();
+      await loaded(page);
+      await expect(holdSwitch).toBeChecked();
+      await holdSwitch.click();
+      await triagePanel(page).getByRole('button', { name: 'Save triage' }).click();
+      await expect(toast(page, 'Triage saved.')).toBeVisible();
+      await expect(page.getByLabel('Case summary')).not.toContainText('Legal hold');
+      await expect(action(page, 'Archive')).toBeEnabled();
+      await action(page, 'Archive').click();
+      await expect(alertDialog(page)).toContainText('Archive the case?');
+      await expect(alertDialog(page)).toContainText('read-only');
+      await dialogFocused(page);
+      await alertDialog(page).getByRole('button', { name: 'Archive' }).click();
+      await expect(toast(page, 'Archive: done.')).toBeVisible();
+      await expect(page.getByLabel('Case summary')).toContainText('Archived');
+      await expect(triagePanel(page)).toHaveCount(0);
+      await expect(action(page, 'Archive')).toHaveCount(0);
+    });
+  },
+);
+
+test(
+  'GRV-RS-09: draft files — a PDF is uploaded on save; wrong, oversized and renamed files are refused; unsaved edits ask first',
+  flow(
+    'GRV-RS-09',
+    'An employee (Su Myat Noe for herself) adds evidence to a draft grievance. Files are kept ' +
+      'until the draft is saved and then uploaded. Only PDF, PNG, JPEG, Word and Excel files up to ' +
+      '10 MB are accepted: the screen refuses a program file and an oversized file at once ' +
+      '(GRV-E2E-04), and the server checks the content itself, so a text file renamed to .pdf is ' +
+      'refused on upload. Leaving the form with unsaved edits asks first (GRV-E2E-02). The ' +
+      'employee finally deletes the draft after confirming, and its file goes with it.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    const subject = `RS files ${RUN_ID}`;
+
+    await step('She saves a short draft about working conditions', async () => {
+      await page.goto('/grievances/my/new');
+      await expect(page.getByRole('heading', { name: 'New grievance', level: 1 })).toBeVisible();
+      await loaded(page);
+      await choose(page, page, 'Category', 'Working Conditions');
+      await page.getByLabel('Subject', { exact: true }).fill(subject);
+      await page.getByRole('button', { name: 'Save draft' }).click();
+      await expect(toast(page, 'Draft saved. Nothing has been sent to HR yet.')).toBeVisible();
+      await expect(page).toHaveURL(/\/grievances\/my\/\d+\/edit$/);
+      await expect(
+        page.getByRole('heading', { name: 'Edit grievance draft', level: 1 }),
+      ).toBeVisible();
+    });
+
+    // GRV-E2E-02
+    await step('Leaving with unsaved edits asks first; she keeps editing', async () => {
+      await page.getByLabel('Description').fill('Fictional: the lift in block B');
+      await page.getByRole('link', { name: 'Back' }).click();
+      await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+      await alertDialog(page).getByRole('button', { name: 'Keep editing' }).click();
+      await expect(alertDialog(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/edit$/);
+    });
+
+    // GRV-E2E-03
+    await step('A PDF waits in the list until the draft is saved', async () => {
+      await fileInput(page).setInputFiles(pdf('fictional-lift-notice.pdf'));
+      await expect(filesOfDraft(page)).toContainText('fictional-lift-notice.pdf');
+      await expect(filesOfDraft(page)).toContainText('uploaded when you save');
+    });
+
+    // GRV-E2E-04
+    await step('A program file and a file over 10 MB are refused by the screen', async () => {
+      await fileInput(page).setInputFiles({
+        name: 'fictional-tool.exe',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('MZ fictional'),
+      });
+      await expect(filesOfDraft(page).getByRole('alert')).toContainText(
+        '"fictional-tool.exe" is not an allowed file type.',
+      );
+      await fileInput(page).setInputFiles(pdf('fictional-big.pdf', 10 * 1024 * 1024 + 1));
+      await expect(filesOfDraft(page).getByRole('alert')).toHaveText(
+        '"fictional-big.pdf" is larger than 10 MB.',
+      );
+      await expect(filesOfDraft(page).locator('li')).toHaveCount(1);
+    });
+
+    await step(
+      'A text file renamed to .pdf passes the screen but the server refuses its content',
+      async () => {
+        await fileInput(page).setInputFiles({
+          name: 'fictional-renamed.pdf',
+          mimeType: 'application/pdf',
+          buffer: Buffer.from(`Fictional plain text, not a PDF (${RUN_ID}).`),
+        });
+        await expect(filesOfDraft(page).locator('li')).toHaveCount(2);
+        await page.getByRole('button', { name: 'Save draft' }).click();
+        await expect(filesOfDraft(page).getByRole('alert')).toContainText(
+          'Allowed evidence files are PDF, PNG, JPEG, Word (.docx) and Excel (.xlsx), up to 10 MB.',
+        );
+        await expect(
+          filesOfDraft(page).getByRole('button', { name: 'Download fictional-lift-notice.pdf' }),
+        ).toBeVisible();
+        await expect(
+          filesOfDraft(page).getByRole('button', { name: 'Download fictional-renamed.pdf' }),
+        ).toHaveCount(0);
+      },
+    );
+
+    await step('She removes the refused file and saves; only the real PDF is kept', async () => {
+      await filesOfDraft(page)
+        .getByRole('button', { name: 'Remove fictional-renamed.pdf' })
+        .click();
+      await page.getByRole('button', { name: 'Save draft' }).click();
+      await expect(toast(page, 'Draft saved. Nothing has been sent to HR yet.')).toBeVisible();
+      await page.reload();
+      await loaded(page);
+      await expect(
+        filesOfDraft(page).getByRole('button', { name: 'Download fictional-lift-notice.pdf' }),
+      ).toBeVisible();
+      await expect(filesOfDraft(page).locator('li')).toHaveCount(1);
+      await expect(filesOfDraft(page)).not.toContainText('uploaded when you save');
+    });
+
+    await step('She deletes the draft after confirming; its file goes with it', async () => {
+      await page.goto('/grievances/my');
+      await listLoaded(page);
+      await page.getByRole('searchbox', { name: MY_SEARCH }).fill(subject);
+      await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
+      await page.getByRole('link', { name: `Open grievance ${subject}` }).click();
+      await expect(page.getByRole('heading', { name: subject, level: 1 })).toBeVisible();
+      await page.getByRole('button', { name: 'Delete draft' }).click();
+      await expect(alertDialog(page)).toContainText('Nothing was sent to HR.');
+      await alertDialog(page).getByRole('button', { name: 'Delete draft' }).click();
+      await expect(toast(page, 'Draft deleted.')).toBeVisible();
+      await expect(page).toHaveURL(/\/grievances\/my$/);
+      await expect(page.getByRole('row').filter({ hasText: subject })).toHaveCount(0);
+    });
+  },
+);
+
+/** Shows only the drafts under My Grievances and returns how many there are. */
+async function countMyDrafts(page: Page): Promise<number> {
+  await page.goto('/grievances/my');
+  await loaded(page);
+  const answer = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/grievances/my' && r.url().includes('Draft'),
+  );
+  await choose(page, page, 'Status', 'Draft');
+  await answer;
+  await loaded(page);
+  return rows(page).count();
+}
+
+test(
+  'GRV-RS-10: an employee may keep at most five unfinished drafts',
+  flow(
+    'GRV-RS-10',
+    'Drafts are private and never reach HR, so the system limits them: an employee may keep at ' +
+      'most five unfinished drafts. Su Myat Noe saves drafts until she has five; the sixth is ' +
+      'refused with a clear message (a rule only the server keeps). She then deletes the drafts ' +
+      'of this test one by one, each after confirming, and is back where she started.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(240_000);
+    const prefix = `RS quota ${RUN_ID}`;
+
+    const existing = await step('She checks how many drafts she already has', () =>
+      countMyDrafts(page),
+    );
+    expect(existing).toBeLessThanOrEqual(5);
+
+    const newDraft = async (n: number) => {
+      await page.goto('/grievances/my/new');
+      await expect(page.getByRole('heading', { name: 'New grievance', level: 1 })).toBeVisible();
+      await loaded(page);
+      await choose(page, page, 'Category', 'Working Conditions');
+      await page.getByLabel('Subject', { exact: true }).fill(`${prefix} ${n}`);
+      await page.getByRole('button', { name: 'Save draft' }).click();
+    };
+
+    await step(`She saves drafts until she has five (${5 - existing} new)`, async () => {
+      for (let n = 1; n <= 5 - existing; n++) {
+        await newDraft(n);
+        await expect(toast(page, 'Draft saved. Nothing has been sent to HR yet.')).toBeVisible();
+        await expect(page).toHaveURL(/\/grievances\/my\/\d+\/edit$/);
+      }
+    });
+
+    await step('A sixth draft is refused', async () => {
+      await newDraft(6);
+      await expect(formError(page)).toHaveText(
+        'You already have 5 unfinished drafts. Submit or delete one before you start another.',
+      );
+      await expect(page).toHaveURL(/\/grievances\/my\/new$/);
+    });
+
+    await step('She leaves the refused form and discards it after confirming', async () => {
+      await page.getByRole('link', { name: 'Back' }).click();
+      await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+      await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page).toHaveURL(/\/grievances\/my$/);
+    });
+
+    await step('She deletes the drafts of this test, each after confirming', async () => {
+      for (let n = 5 - existing; n >= 1; n--) {
+        await listLoaded(page);
+        await page.getByRole('searchbox', { name: MY_SEARCH }).fill(prefix);
+        await expect(rows(page)).toHaveCount(n, { timeout: 15_000 });
+        await rows(page).first().getByRole('link').first().click();
+        await expect(page.getByRole('heading', { name: prefix, level: 1 })).toBeVisible();
+        await page.getByRole('button', { name: 'Delete draft' }).click();
+        await alertDialog(page).getByRole('button', { name: 'Delete draft' }).click();
+        await expect(toast(page, 'Draft deleted.')).toBeVisible();
+        await expect(page).toHaveURL(/\/grievances\/my$/);
+      }
+    });
+
+    await step('She has as many drafts as before the test', async () => {
+      expect(await countMyDrafts(page)).toBe(existing);
+    });
+  },
+);
+
+test(
+  'GRV-RS-11: the case team never sees who reported anonymously, nor its own grievance by address',
+  flow(
+    'GRV-RS-11',
+    'Confidentiality is kept by the server. In Case Management the anonymous sample case ' +
+      'GRV-2026-00015 shows "Anonymous" and "Not disclosed" instead of a name and a department ' +
+      '(GRV-E2E-31; the list only, so no case is opened). Su Myat Noe, who is a case manager and ' +
+      'also an employee with grievances of her own, cannot open her own grievance in the case ' +
+      'team workspace even by typing its address: the server answers as if it did not exist ' +
+      '(GRV-E2E-39).',
+  ),
+  async ({ page }) => {
+    // GRV-E2E-31
+    await step('The anonymous sample case shows no name and no department', async () => {
+      await page.goto('/grievances/cases');
+      await listLoaded(page);
+      await page.getByRole('searchbox', { name: SEARCH_CASES }).fill('GRV-2026-00015');
+      await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
+      const row = rows(page).first();
+      await expect(row).toContainText('GRV-2026-00015');
+      await expect(row).toContainText('Anonymous');
+      await expect(row).toContainText('Not disclosed');
+      await expect(row).not.toContainText('Daniel Carter');
+      await expect(row).not.toContainText('EMP005');
+    });
+
+    const ownId = await step(
+      'Under My Grievances she opens one of her own submitted grievances',
+      async () => {
+        await page.goto('/grievances/my');
+        await listLoaded(page);
+        await page.getByRole('searchbox', { name: MY_SEARCH }).fill('RS own grievance');
+        const submitted = rows(page).filter({ hasText: 'Submitted' }).first();
+        await expect(submitted).toBeVisible({ timeout: 15_000 });
+        await submitted.getByRole('link').first().click();
+        await expect(page).toHaveURL(/\/grievances\/my\/\d+$/);
+        await expect(myStatus(page)).toHaveText('Submitted');
+        return /\/grievances\/my\/(\d+)$/.exec(page.url())![1];
+      },
+    );
+
+    // GRV-E2E-39
+    await step('Typing its address in Case Management does not open it', async () => {
+      await page.goto(`/grievances/cases/${ownId}`);
+      await expect(page.getByText('This case could not be opened')).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByText(`Grievance case #${ownId} was not found.`)).toBeVisible();
+      await expect(page.getByLabel('Case summary')).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Case actions' })).toHaveCount(0);
+    });
+  },
+);
+
+test(
+  'GRV-RS-12: the report and its Excel export show case numbers only; the access log records the export',
+  flow(
+    'GRV-RS-12',
+    'HR management reports on grievances by category, status and dates, and may export the ' +
+      'rows to Excel. Because grievances are confidential, the report and the file hold case ' +
+      'numbers, categories, statuses and dates, never a subject, a description or the name of ' +
+      'the employee who raised it (GRV-E2E-42/43). Every export is written to the grievance ' +
+      'access log, which the HR Administrator can read (GRV-E2E-47).',
+  ),
+  async ({ page }) => {
+    const total = async () => {
+      const text = await page.locator('mat-paginator .mat-mdc-paginator-range-label').innerText();
+      return Number(/of (\d+)/.exec(text)?.[1] ?? 0);
+    };
+    const secrets = ['RS own grievance', 'RS projector', EMPLOYEE_NAME, EMPLOYEE_CODE, 'Fictional'];
+    let count = 0;
+
+    // GRV-E2E-42
+    await step('HR filters the report to Working Conditions', async () => {
+      await page.goto('/grievances/reports');
+      await expect(
+        page.getByRole('heading', { name: 'Grievance reports', level: 1 }),
+      ).toBeVisible();
+      await listLoaded(page);
+      await page.getByRole('button', { name: 'Toggle filters' }).click();
+      const filters = page.getByRole('dialog', { name: 'Filters' });
+      await choose(filters, page, 'Category', 'Working Conditions');
+      await filters.getByRole('button', { name: 'Done' }).click();
+      await expect(filters).toHaveCount(0);
+      await loaded(page);
+      await expect(rows(page).first()).toContainText('Working Conditions', { timeout: 15_000 });
+      await expect(rows(page).filter({ hasNotText: 'Working Conditions' })).toHaveCount(0);
+      count = await total();
+      expect(count).toBeGreaterThan(0);
+    });
+
+    await step('The report shows no subject and no employee name', async () => {
+      const main = page.getByRole('main');
+      for (const secret of secrets) {
+        await expect(main).not.toContainText(secret);
+      }
+    });
+
+    // GRV-E2E-43
+    await step('HR exports the filtered rows to Excel: case numbers only', async () => {
+      await page.getByRole('button', { name: 'Export' }).click();
+      await expect(
+        dialog(page).getByRole('heading', { name: 'Export Grievance cases to Excel' }),
+      ).toBeVisible();
+      const downloading = page.waitForEvent('download');
+      await dialog(page).getByRole('button', { name: 'Export to Excel' }).click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toMatch(/^grievance-cases-export-.*\.xlsx$/);
+      // The API writes the file with the Open XML SDK, so its parts are read as plain XML.
+      const JSZip = (await import('jszip')).default;
+      const zip = await JSZip.loadAsync(await readFile(await download.path()));
+      let text = '';
+      let rowsInFile = 0;
+      for (const name of Object.keys(zip.files).filter((n) => n.startsWith('xl/'))) {
+        const xml = (await zip.file(name)?.async('string')) ?? '';
+        if (/worksheets\/sheet\d*\.xml$/.test(name)) {
+          rowsInFile += (xml.match(/<(?:\w+:)?row[\s>]/g) ?? []).length;
+        }
+        text += ` ${xml}`;
+      }
+      for (const header of ['Case No', 'Category', 'Status', 'Department', 'Lead Investigator']) {
+        expect(text).toContain(header);
+      }
+      expect(text).toMatch(CASE_NO);
+      expect(text).toContain('Working Conditions');
+      for (const secret of [...secrets, 'Subject', 'Description', 'Submitter']) {
+        expect(text).not.toContain(secret);
+      }
+      // The header and one row per case of the report.
+      expect(rowsInFile).toBe(count + 1);
+    });
+
+    // GRV-E2E-47
+    await step('The access log lists the export, by Su Myat Noe, first', async () => {
+      await page.getByRole('link', { name: 'Access log' }).click();
+      await expect(page).toHaveURL(/\/grievances\/access-log$/);
+      await expect(
+        page.getByRole('heading', { name: 'Grievance access log', level: 1 }),
+      ).toBeVisible();
+      await listLoaded(page);
+      await choose(page, page, 'Action', 'Export');
+      await expect(rows(page).first()).toContainText('Export', { timeout: 15_000 });
+      await expect(rows(page).filter({ hasNotText: 'Export' })).toHaveCount(0);
+      await expect(rows(page).first()).toContainText('Su Myat Noe');
+      await expect(rows(page).first()).toContainText(`rows:${count}`);
     });
   },
 );

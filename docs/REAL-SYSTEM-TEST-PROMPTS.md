@@ -35,31 +35,65 @@ Run the real-system E2E tests (ui/playwright.api.config.ts) against my local HRM
 5. Open the HTML report (playwright-report/api) on 127.0.0.1.
 ```
 
-## Prompt 2: Module အသစ်အတွက် flow test ရေးရန်
+## Prompt 2: Module အားလုံးအတွက် flow test စစ်ပြီး ဖြည့်ရန်
 
-`<MODULE>` နေရာမှာ module နာမည် ထည့်ပါ (Employees, Attendance, Recruitment, Payroll ...)။
-Payroll ကို နောက်ဆုံးမှ လုပ်ပါ။ Paid ဖြစ်သွားရင် ပြန်ပြင်လို့ မရလို့ run တိုင်း seed ပြန် run ရပါမယ်။
+Prompt တစ်ခုတည်းနဲ့ module အားလုံးကို အစဉ်လိုက် လုပ်ခိုင်းတာပါ။ Module တချို့ပဲ လုပ်ချင်ရင် `Only do:` စာကြောင်းမှာ
+module နာမည်တွေ ရေးပါ (ဥပမာ `Only do: Employees, Attendance`)။ Module အသစ် ထပ်လာရင် table ထဲ တစ်ကြောင်း ထပ်ထည့်ပါ။
+Payroll နဲ့ Overtime policies ကို နောက်ဆုံးမှ လုပ်ပါ။ Paid ဖြစ်သွားရင် ပြန်ပြင်လို့ မရလို့ run တိုင်း seed ပြန် run ရပါမယ်။
 
 ```text
-Write real-system flow tests for the <MODULE> module, like ui/e2e-api/leave.flow.spec.ts.
+Review and extend the real-system flow tests for every module below, one module at a time,
+in this order. ui/e2e-api/leave.flow.spec.ts is the reference style.
 
-Rules:
-- File: ui/e2e-api/<module>.flow.spec.ts (project real-system-write). Reuse ui/e2e-api/helpers.ts.
-- Call requireWrites(); runs only with HRMS_E2E_ALLOW_WRITES=1, local URL only.
-- Pass each test's scenario id to flow('<ID>', '...') and list its tables and views under that
-  id in ui/e2e-api/db-tables.ts (FLOW_DB), so the HTML report shows them.
-- Sign in once as HR Administrator using the saved session. Never ask for passwords.
-- Base selectors and messages on ui/e2e/<module>.spec.ts and the feature code,
-  and scenario ids on docs/E2E-TEST-SCENARIOS.md.
-- Each test creates its own data (mark it with RUN_ID), cleans up after itself
-  (cancel/delete), and can run again without reseeding. Tell me what stays in the database.
-- Cover: happy path, one rejection/validation rule, and delete-after-confirmation.
-- Wait for API data before clicking (use openDialog/listLoaded).
+Only do: all modules
 
-Then run it headed with HRMS_E2E_SLOWMO=300 (--no-deps), fix test bugs until it passes,
-report app bugs to me instead of hiding them, and summarise in Burmese.
-Add the new tests to docs/REAL-SYSTEM-TEST-FLOWS.md: business flow, tables written/read,
-and what stays in the database.
+| #  | Module              | Flow spec (ui/e2e-api/)     | Mock spec (ui/e2e/)                     | Scenarios (docs/E2E-TEST-SCENARIOS.md) |
+| -- | ------------------- | --------------------------- | --------------------------------------- | -------------------------------------- |
+| 1  | Organization        | organization.flow.spec.ts   | organization, companies-workspace       | 2                                      |
+| 2  | Employees           | employees.flow.spec.ts      | employees                               | 3                                      |
+| 3  | Attendance          | attendance.flow.spec.ts     | attendance                              | 9                                      |
+| 4  | Leave setup         | leave-setup.flow.spec.ts    | leave                                   | 4.1                                    |
+| 5  | Leave               | leave.flow.spec.ts          | leave                                   | 4.2-4.4                                |
+| 6  | Recruitment         | recruitment.flow.spec.ts    | recruitment                             | 10                                     |
+| 7  | Do-not-rehire       | do-not-rehire.flow.spec.ts  | (feature code only)                     | 16                                     |
+| 8  | Grievances          | grievances.flow.spec.ts     | grievance-*                             | 18                                     |
+| 9  | Performance / KPI   | performance.flow.spec.ts    | kpi-setup, kpi-workflow, kpi-insights   | 17                                     |
+| 10 | Settings            | settings.flow.spec.ts       | settings                                | 11                                     |
+| 11 | Excel               | excel.flow.spec.ts          | excel                                   | 13                                     |
+| 12 | Dashboard           | dashboard.flow.spec.ts      | dashboard                               | 12                                     |
+| 13 | Cross-module        | cross-module.flow.spec.ts   | (feature code only)                     | 5                                      |
+| 14 | Overtime policies   | overtime-policy.flow.spec.ts | overtime-policy                         | 14                                     |
+| 15 | Payroll (last)      | payroll.flow.spec.ts        | payroll                                 | 14                                     |
+
+Before the first write run, remind me to back up the local HR database and wait for my OK.
+Start the API (5045) and UI in API mode (4201) if they are not running, as in Prompt 1.
+
+For each module:
+1. Read its flow spec, mock spec, feature code and scenario section. Tell me which scenario
+   ids the flow spec already covers and which are missing.
+2. Make sure it covers at least: happy path, one rejection/validation rule, and
+   delete-or-cancel after confirmation. Add only the missing tests; do not rewrite passing
+   ones. If the flow spec does not exist yet, create it.
+3. Rules for every test:
+   - Project real-system-write. Reuse ui/e2e-api/helpers.ts.
+   - Call requireWrites(); runs only with HRMS_E2E_ALLOW_WRITES=1, local URL only.
+   - Pass the scenario id to flow('<ID>', '...') and list its tables and views under that
+     id in ui/e2e-api/db-tables.ts (FLOW_DB), so the HTML report shows them.
+   - Sign in once as HR Administrator using the saved session. Never ask for passwords.
+   - Base selectors and messages on the mock spec and the feature code.
+   - Create its own data (mark it with RUN_ID), clean up after itself (cancel/delete),
+     and be able to run again without reseeding.
+   - Wait for API data before clicking (use openDialog/listLoaded).
+4. Run that spec alone, headed, with HRMS_E2E_SLOWMO=300 and --no-deps. Fix test bugs until
+   it passes. Report app bugs to me with evidence instead of hiding them (no skips, no
+   loosened assertions without telling me).
+5. Update the module's section in docs/REAL-SYSTEM-TEST-FLOWS.md: business flow,
+   tables written/read, and what stays in the database.
+6. Move on to the next module.
+
+When all modules are done, run the whole real-system-write project once (--no-deps) and
+give me one Burmese summary: per module, the scenario ids added, pass/fail, app bugs with
+evidence, and what stays in the database.
 Do not commit unless I ask.
 ```
 
