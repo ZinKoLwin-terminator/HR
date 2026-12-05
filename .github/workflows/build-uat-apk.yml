@@ -39,6 +39,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Caches Gradle's downloads between runs, so Maven Central is asked less often (it answers 429 when rate limited).
+      - uses: gradle/actions/setup-gradle@v4
+
       # The same Flutter as the developers' machines (3.50, Dart 3.14 or newer as pubspec.yaml requires).
       - uses: subosito/flutter-action@v2
         with:
@@ -62,16 +65,24 @@ jobs:
       - name: Build the release APK
         run: |
           set -o pipefail
-          # On failure the key lines become an annotation, readable without opening the log.
-          if ! flutter build apk --release \
-            --dart-define=APP_ENV=staging \
-            --dart-define=USE_MOCK_DATA=false \
-            --dart-define=API_BASE_URL="$API_BASE_URL" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
-            lines=$(grep -E -A6 "What went wrong|FAILURE|Error:|error:|Exception|BUILD FAILED" "$RUNNER_TEMP/build.log" \
-              | head -40 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=flutter build apk::$lines"
-            exit 1
-          fi
+          # Maven Central sometimes answers 429 (rate limit) to shared runners: try up to 3 times, a minute apart.
+          # On final failure the key lines become an annotation, readable without opening the log.
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --dart-define=APP_ENV=staging \
+              --dart-define=USE_MOCK_DATA=false \
+              --dart-define=API_BASE_URL="$API_BASE_URL" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              lines=$(grep -E -A6 "What went wrong|FAILURE|Error:|error:|Exception|BUILD FAILED" "$RUNNER_TEMP/build.log" \
+                | head -40 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=flutter build apk::$lines"
+              exit 1
+            fi
+            echo "::warning::flutter build apk attempt $attempt failed; retrying in 60 seconds."
+            sleep 60
+          done
           cp build/app/outputs/flutter-apk/app-release.apk "hr-employee-app-uat-${GITHUB_SHA::7}.apk"
 
       - uses: actions/upload-artifact@v4
