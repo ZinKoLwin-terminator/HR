@@ -378,6 +378,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Operations',
       },
       {
+        label: 'Attendance Bonus',
+        icon: 'emoji_events',
+        route: '/payroll/attendance-bonus',
+        group: 'Operations',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',

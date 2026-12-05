@@ -21,11 +21,19 @@ Monthly pay items (payroll, full contract in `api/README.md`, "HTTP contract (pa
 | --- | --- |
 | `PayItemDataService.query`, `create`, `update`, `delete` | `GET /api/pay-items/query?pageIndex&pageSize&sort&search&year&month&employeeId&componentId&departmentId`, `POST /api/pay-items` (201), `PUT /api/pay-items/{id}`, `DELETE /api/pay-items/{id}` (body `{ rowVersion }`, 204) |
 | `PayItemDataService.summary` | `GET /api/pay-items/summary?year&month` |
+| `PayItemDataService.generateAttendanceBonus` | `POST /api/pay-items/generate-attendance-bonus` body `{ year, month, save }` → `AttendanceBonusGeneration` |
+| `AttendanceBonusPolicyDataService.getAll`, `create`, `update`, `delete` | `GET /api/bonus-policies`, `POST /api/bonus-policies` (201), `PUT /api/bonus-policies/{id}`, `DELETE /api/bonus-policies/{id}` (body `{ rowVersion }`, 204) |
 
 `PayItemDto`: `id, employeeId, employeeCode, employeeName, departmentId, year, month, componentId, componentCode, componentName,
-componentType, amount, note, locked, rowVersion`. A locked month answers `409`; a second item of a component in a month `400` on
-`componentId`; another employee's item without `payroll:Approve` `404`. The `pay-items` Excel module goes through the shared
-Excel adapter.
+componentType, amount, note, locked, source, countedDays, rowVersion` (`source` "Manual" or "AttendanceBonus"; `countedDays` null
+for Manual). A locked month answers `409`; a second item of a component in a month `400` on `componentId`; another employee's item
+without `payroll:Approve` `404`. The `pay-items` Excel module goes through the shared Excel adapter (its rows are always Manual).
+
+Attendance bonus: `AttendanceBonusPolicyDto` `id, companyId, isActive, effectiveFrom, salaryComponentId, tiers[{ fromDays, amount }],
+excludedJobGradeIds, rowVersion`; the request has the same fields (all but `rowVersion` optional on the wire; PUT keeps the
+company). `AttendanceBonusGenerationDto` `saved, provisional, rows[], notes[]`; a row is `employeeId, code, name, leave, absent,
+notEmployed, count, amount, action (New|Updated|Removed|Unchanged|KeptManual|Excluded|Own), disputed`. Generating needs
+`payroll:Approve` (`403`); a future month `400` on `month`; saving a locked month `409`.
 
 KPI endpoint families (full contract in `api/README.md`, "HTTP contract (KPI ...)"):
 

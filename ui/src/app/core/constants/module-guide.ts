@@ -624,6 +624,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Attendance Bonus',
+        route: '/payroll/attendance-bonus',
+        text: {
+          en: 'The monthly bonus by days of leave and absence. Generate it on Pay Items.',
+          my: 'ခွင့်ရက်နှင့် ပျက်ကွက်ရက်အလိုက် လစဉ် တက်ရောက်မှုဆုကြေး — Pay Items တွင် Generate လုပ်ပါ။',
+        },
+      },
+      {
         label: 'Payroll Processing',
         route: '/payroll/processing',
         text: {

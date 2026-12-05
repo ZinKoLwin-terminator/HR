@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 
 export const PAYROLL_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'processing' },
@@ -44,6 +45,16 @@ export const PAYROLL_ROUTES: Routes = [
     data: { breadcrumb: 'Pay Items' },
     loadComponent: () =>
       import('./pay-items/pay-items-page.component').then((m) => m.PayItemsPageComponent),
+  },
+  {
+    path: 'attendance-bonus',
+    title: 'Attendance Bonus',
+    data: { breadcrumb: 'Attendance Bonus' },
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./attendance-bonus/attendance-bonus-policy-page.component').then(
+        (m) => m.AttendanceBonusPolicyPageComponent,
+      ),
   },
   {
     path: 'processing',

@@ -1,7 +1,9 @@
 import { Observable } from 'rxjs';
-import { PagedResult, PageRequest } from '../../models/common.models';
+import { CreateModel, PagedResult, PageRequest, UpdateModel } from '../../models/common.models';
 import { PayslipOvertimeRow } from '../../models/overtime-policy.models';
 import {
+  AttendanceBonusGeneration,
+  AttendanceBonusPolicy,
   PayItem,
   PayItemFilter,
   PayItemInput,
@@ -51,6 +53,31 @@ export abstract class PayItemDataService {
   abstract delete(id: number): Observable<void>;
   /** Totals per component of a month, with the status of its payroll period. */
   abstract summary(year: number, month: number): Observable<PayItemSummary>;
+  /**
+   * Works out the attendance bonus of a month (not a future one) for everyone a rule covers.
+   * `save` false only shows it; true writes the generated items (only while the month is open)
+   * and leaves Manual items and the caller's own alone. Needs `payroll:Create` and `payroll:Approve`.
+   */
+  abstract generateAttendanceBonus(
+    year: number,
+    month: number,
+    save: boolean,
+  ): Observable<AttendanceBonusGeneration>;
+}
+
+/**
+ * Attendance bonus rules (`/api/bonus-policies`): one for every company, plus one per company that
+ * has its own. Needs `payroll:View` to read and `payroll:Edit` to change.
+ */
+export abstract class AttendanceBonusPolicyDataService {
+  abstract getAll(): Observable<AttendanceBonusPolicy[]>;
+  abstract create(model: CreateModel<AttendanceBonusPolicy>): Observable<AttendanceBonusPolicy>;
+  abstract update(
+    id: number,
+    changes: UpdateModel<AttendanceBonusPolicy>,
+  ): Observable<AttendanceBonusPolicy>;
+  /** Only a company's own rule: it then follows the one for every company again. */
+  abstract delete(id: number): Observable<void>;
 }
 
 /** Payroll periods and their Draft → Pending Approval → Approved → Paid workflow. */

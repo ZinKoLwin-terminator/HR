@@ -2,7 +2,13 @@ import { Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { APP_CONFIG } from '../../core/configuration/app-config';
 import { AppError, PagedResult, PageRequest, isAppError } from '../../core/models/common.models';
+import { Employee, fullName } from '../../core/models/employee.models';
+import { hasDates } from '../../core/models/leave.models';
 import {
+  AttendanceBonusAction,
+  AttendanceBonusGeneration,
+  AttendanceBonusPolicy,
+  AttendanceBonusRow,
   PAY_ITEM_MAX_AMOUNT,
   PAY_ITEM_NOTE_MAX_LENGTH,
   PayItem,
@@ -14,16 +20,25 @@ import {
 } from '../../core/models/payroll.models';
 import { CurrentUserService } from '../../core/services/current-user.service';
 import { PayItemDataService } from '../../core/services/data/payroll-data.services';
+import { bonusAmountFor, countBonusDays } from '../../core/utilities/attendance-bonus';
 import { payItemLines, round2 } from '../../core/utilities/payroll-calc';
 import { monthName } from '../../core/utilities/payroll-period';
 import { MOCK_PAY_ITEMS, StoredPayItem } from '../../mock-data/payroll/pay-items.mock';
-import { endOfMonth } from '../../shared/utilities/date.util';
+import { addDays, endOfMonth, todayIso } from '../../shared/utilities/date.util';
 import { paginate } from '../../shared/utilities/query.util';
 import { ActivityMockService } from '../activity/activity-mock.service';
+import {
+  AttendanceRecordMockService,
+  HolidayMockService,
+  ShiftMockService,
+} from '../attendance/attendance-mock.services';
+import { AttendanceAdjustmentMockService } from '../attendance/attendance-workflow-mock.services';
 import { EmployeeMockService } from '../employees/employee-mock.service';
+import { LeaveApplicationMockService } from '../leave/leave-mock.services';
 import { mockError, mockResponse } from '../mock-response';
 import { persistedSignal } from '../persistence';
 import { initialRecords } from '../seed-mode';
+import { AttendanceBonusPolicyMockService } from './attendance-bonus-mock.service';
 import { PayrollRunMockService } from './payroll-mock.services';
 import { SalaryComponentMockService } from './payroll-setup-mock.services';
 
@@ -43,6 +58,7 @@ export class PayItemMockService implements PayItemDataService {
   private readonly user = inject(CurrentUserService);
   private readonly activity = inject(ActivityMockService);
   private readonly latency = inject(APP_CONFIG).mockLatencyMs;
+  private readonly weekendDays = inject(APP_CONFIG).weekendDays;
   private readonly store = persistedSignal<StoredPayItem[]>(
     'pay_items',
     () => structuredClone(initialRecords(MOCK_PAY_ITEMS)) as StoredPayItem[],
@@ -187,6 +203,163 @@ export class PayItemMockService implements PayItemDataService {
     return () => this.store.set(structuredClone(saved));
   }
 
+  // ---- Attendance bonus ------------------------------------------------------------------
+
+  /**
+   * The API's AttendanceBonusGenerator. Demo simplification: the employee's current shift is used
+   * for every day of the month (the API follows the shift assignments day by day).
+   */
+  generateAttendanceBonus(
+    year: number,
+    month: number,
+    save: boolean,
+  ): Observable<AttendanceBonusGeneration> {
+    return this.respond(() => {
+      const start = `${year}-${pad(month)}-01`;
+      const today = todayIso();
+      if (!Number.isInteger(month) || month < 1 || month > 12 || start > today) {
+        throw mockError('Validation', 'Choose the current or an earlier month.', {
+          month: 'Choose the current or an earlier month.',
+        });
+      }
+      if (save) this.ensureOpen(year, month);
+      const end = endOfMonth(start);
+      const provisional = end >= today;
+      const lastCountedDay = provisional ? addDays(today, -1) : end;
+      const policies = this.injector.get(AttendanceBonusPolicyMockService);
+      const rows: AttendanceBonusRow[] = [];
+      const notes: string[] = [];
+      const ownId = this.user.current().employeeId;
+      let changed = 0;
+      const staff = this.employees
+        .records()
+        .filter((e) => e.joiningDate <= end && (!e.exitDate || e.exitDate >= start))
+        .sort((a, b) => a.employeeCode.localeCompare(b.employeeCode));
+      for (const e of staff) {
+        const policy = policies.forCompany(e.companyId);
+        if (!policy?.isActive || policy.effectiveFrom > start) continue;
+        this.ensureBonusComponent(policy);
+        const days = this.bonusDays(e, start, end, lastCountedDay);
+        const amount = round2(bonusAmountFor(policy.tiers, days.count));
+        const existing = this.store().find(
+          (i) =>
+            i.employeeId === e.id &&
+            i.year === year &&
+            i.month === month &&
+            i.componentId === policy.salaryComponentId,
+        );
+        const generated = existing && (existing.source ?? 'Manual') === 'AttendanceBonus';
+        const excluded = policy.excludedJobGradeIds.includes(e.jobGradeId);
+        let action: AttendanceBonusAction;
+        if (e.id === ownId) action = 'Own';
+        else if (existing && !generated) action = 'KeptManual';
+        else if (excluded) action = 'Excluded';
+        else if (amount > 0 && !existing) action = 'New';
+        else if (amount > 0) {
+          action =
+            existing!.amount === amount && existing!.countedDays === days.count
+              ? 'Unchanged'
+              : 'Updated';
+        } else action = existing ? 'Removed' : 'Unchanged';
+        rows.push({
+          employeeId: e.id,
+          code: e.employeeCode,
+          name: fullName(e),
+          leave: days.leave,
+          absent: days.absent,
+          notEmployed: days.notEmployed,
+          count: days.count,
+          amount: excluded ? 0 : amount,
+          action,
+          disputed: days.disputed,
+        });
+        if (!save) continue;
+        const note = `Attendance bonus: ${days.count} day(s)`;
+        const removeGenerated = action === 'Removed' || (action === 'Excluded' && generated);
+        if (removeGenerated) {
+          this.store.update((items) => items.filter((i) => i.id !== existing!.id));
+          changed++;
+        } else if (action === 'New') {
+          const item: StoredPayItem = {
+            id: this.nextId(),
+            employeeId: e.id,
+            year,
+            month,
+            componentId: policy.salaryComponentId,
+            amount,
+            note,
+            source: 'AttendanceBonus',
+            countedDays: days.count,
+          };
+          this.store.update((items) => [...items, item]);
+          changed++;
+        } else if (action === 'Updated') {
+          const item = { ...existing!, amount, countedDays: days.count, note };
+          this.store.update((items) => items.map((i) => (i.id === item.id ? item : i)));
+          changed++;
+        }
+      }
+      if (!rows.length) {
+        notes.push(`No active attendance bonus rule covers ${monthName(year, month)}.`);
+      }
+      if (provisional) {
+        notes.push(
+          `${monthName(year, month)} is not over: days are counted up to ${lastCountedDay}, later ones only when on approved leave. The figures are provisional.`,
+        );
+      }
+      if (save && changed) this.log(`Attendance bonus of ${year}-${pad(month)} generated`);
+      return { saved: save, provisional, rows, notes };
+    });
+  }
+
+  private bonusDays(employee: Employee, start: string, end: string, lastCountedDay: string) {
+    const records = this.injector.get(AttendanceRecordMockService).records();
+    const leaves = this.injector.get(LeaveApplicationMockService).records();
+    const adjustments = this.injector.get(AttendanceAdjustmentMockService).records();
+    const employeeId = employee.id;
+    const shift = this.injector.get(ShiftMockService).findById(employee.shiftId ?? -1) ?? null;
+    const mine = leaves.filter(
+      (l) => l.employeeId === employeeId && hasDates(l) && l.startDate <= end && l.endDate >= start,
+    );
+    const disputedDates = new Set<string>(
+      adjustments
+        .filter((a) => a.employeeId === employeeId && a.status === 'Pending')
+        .map((a) => a.date),
+    );
+    for (const l of mine) {
+      if (l.status !== 'Submitted') continue;
+      for (let d = l.startDate!; d <= l.endDate!; d = addDays(d, 1)) disputedDates.add(d);
+    }
+    return countBonusDays({
+      from: start,
+      to: end,
+      lastCountedDay,
+      joiningDate: employee.joiningDate,
+      exitDate: employee.exitDate,
+      companyId: employee.companyId,
+      shiftOn: () => shift,
+      holidays: this.injector.get(HolidayMockService).records(),
+      weekendDays: this.weekendDays,
+      leaves: mine
+        .filter((l) => l.status === 'Approved')
+        .map((l) => ({ startDate: l.startDate!, endDate: l.endDate!, halfDay: l.halfDay })),
+      records: records.filter(
+        (r) => r.employeeId === employeeId && r.date >= start && r.date <= end,
+      ),
+      disputedDates,
+    });
+  }
+
+  private ensureBonusComponent(policy: AttendanceBonusPolicy): void {
+    const component = this.components.findById(policy.salaryComponentId);
+    if (!component || component.status !== 'Active' || component.type !== 'Earning') {
+      throw mockError(
+        'Conflict',
+        `The attendance bonus component ${component?.code ?? `#${policy.salaryComponentId}`} is not an active earning.`,
+      );
+    }
+  }
+
   // ---- Payroll ---------------------------------------------------------------------------
 
   /** The month's items by employee. */
@@ -214,6 +387,9 @@ export class PayItemMockService implements PayItemDataService {
       componentId: Number(input.componentId),
       amount: Number(input.amount),
       note: (input.note ?? '').trim(),
+      // Anything HR saves is Manual: the generator leaves it alone from then on.
+      source: 'Manual',
+      countedDays: null,
     };
   }
 
@@ -294,6 +470,8 @@ export class PayItemMockService implements PayItemDataService {
       ...item,
       componentType: this.components.findById(item.componentId)?.type ?? 'Earning',
       locked: !!run && run.status !== 'Draft',
+      source: item.source ?? 'Manual',
+      countedDays: item.countedDays ?? null,
     };
   }
 

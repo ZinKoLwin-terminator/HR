@@ -115,6 +115,10 @@ internal static partial class SqlConflicts
             "An attendance fine rule already exists for this scope.",
             "companyId",
             "A rule already exists."),
+        ["UQ_AttendanceBonusPolicy_CompanyId"] = AppError.Validation(
+            "An attendance bonus rule already exists for this scope.",
+            "companyId",
+            "A rule already exists."),
         ["UQ_Fine_EmployeeId_Date_Attendance"] = AppError.Conflict("Attendance fines were just generated. Reload and try again."),
         ["CK_PayrollRun_ApproverNotProcessor"] = AppError.Conflict(
             "You processed this payroll period, so you cannot approve it. Another approver must do it."),

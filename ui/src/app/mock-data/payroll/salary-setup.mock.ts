@@ -102,6 +102,16 @@ const COMPONENT_SEED: ComponentSeed[] = [
     description: 'Sample monthly pay item: an amount to take back, entered on Pay Items.',
     status: 'Active',
   },
+  // Paid only by the attendance bonus generator (Pay Items), by the attendance bonus rule.
+  {
+    code: 'ATT-BONUS',
+    name: 'Attendance bonus',
+    type: 'Earning',
+    calculation: 'Fixed',
+    value: 0,
+    description: 'Sample monthly pay item made by the attendance bonus rule.',
+    status: 'Active',
+  },
 ];
 
 /** SAMPLE DATA — demonstration components. */

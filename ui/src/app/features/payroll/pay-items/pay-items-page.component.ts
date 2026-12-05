@@ -29,6 +29,10 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
 import { addMonths, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
+import {
+  GenerateAttendanceBonusData,
+  GenerateAttendanceBonusDialogComponent,
+} from './generate-attendance-bonus-dialog.component';
 import { PayItemFormData, PayItemFormDialogComponent } from './pay-item-form-dialog.component';
 
 const PAGE_SIZE = 20;
@@ -74,6 +78,10 @@ export class PayItemsPageComponent {
   /** UX only (the server enforces). Deleting needs payroll:Edit, as for salaries. */
   protected readonly canCreate = computed(() => this.permissions.can('payroll:Create'));
   protected readonly canEdit = computed(() => this.permissions.can('payroll:Edit'));
+  /** The generator reads salary-related attendance for everyone: Create and Approve. */
+  protected readonly canGenerate = computed(
+    () => this.canCreate() && this.permissions.can('payroll:Approve'),
+  );
 
   // ---- Filters ---------------------------------------------------------------------------
 
@@ -257,6 +265,23 @@ export class PayItemsPageComponent {
       .afterClosed()
       .pipe(filter(Boolean))
       .subscribe(() => this.done(item ? 'Pay item saved.' : 'Pay item added.'));
+  }
+
+  protected generateBonus(): void {
+    this.dialog
+      .open<GenerateAttendanceBonusDialogComponent, GenerateAttendanceBonusData, number>(
+        GenerateAttendanceBonusDialogComponent,
+        {
+          data: { month: this.month(), currency: this.currency() },
+          width: '960px',
+          maxWidth: '96vw',
+        },
+      )
+      .afterClosed()
+      .pipe(filter((changes) => changes !== undefined))
+      .subscribe((changes) =>
+        this.done(`Attendance bonus saved: ${changes} change${changes === 1 ? '' : 's'}.`),
+      );
   }
 
   protected remove(item: PayItem): void {

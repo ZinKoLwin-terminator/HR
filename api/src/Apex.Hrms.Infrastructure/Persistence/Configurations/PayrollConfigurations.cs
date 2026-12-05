@@ -119,7 +119,10 @@ internal sealed class PayItemConfiguration : IEntityTypeConfiguration<PayItem>
         builder.Property(item => item.Month).HasColumnType("tinyint").HasConversion<byte>();
         builder.Property(item => item.Amount).HasColumnType("decimal(18,2)");
         builder.Property(item => item.Note).HasMaxLength(PayItem.NoteMaxLength);
+        builder.Property(item => item.Source).HasTextConversion(PayItemSourceText.Map);
+        builder.Property(item => item.CountedDays).HasColumnType("decimal(4,1)");
         builder.Ignore(item => item.MonthStart);
+        builder.Ignore(item => item.IsGenerated);
 
         builder.HasIndex(item => new { item.EmployeeId, item.Year, item.Month, item.SalaryComponentId })
             .IsUnique()
@@ -291,6 +294,71 @@ internal sealed class FinePolicyConfiguration : IEntityTypeConfiguration<FinePol
             .HasConstraintName("FK_FinePolicyTier_FinePolicy")
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(policy => policy.Tiers).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+/// <summary>Maps pay.AttendanceBonusPolicy with its tiers and excluded job grades (owned by the rule: the database removes them with it).</summary>
+internal sealed class AttendanceBonusPolicyConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicy>
+{
+    public void Configure(EntityTypeBuilder<AttendanceBonusPolicy> builder)
+    {
+        builder.ToTable("AttendanceBonusPolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_AttendanceBonusPolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_AttendanceBonusPolicy_CompanyId");
+        builder.HasIndex(policy => policy.SalaryComponentId).HasDatabaseName("IX_AttendanceBonusPolicy_SalaryComponentId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_AttendanceBonusPolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<SalaryComponent>().WithMany()
+            .HasForeignKey(policy => policy.SalaryComponentId)
+            .HasConstraintName("FK_AttendanceBonusPolicy_SalaryComponent")
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.Ignore(policy => policy.OrderedTiers);
+        builder.Ignore(policy => policy.ExcludedJobGradeIds);
+        builder.HasMany(policy => policy.Tiers).WithOne()
+            .HasForeignKey(tier => tier.AttendanceBonusPolicyId)
+            .HasConstraintName("FK_AttendanceBonusPolicyTier_AttendanceBonusPolicy")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(policy => policy.Tiers).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+        builder.HasMany(policy => policy.ExcludedGrades).WithOne()
+            .HasForeignKey(grade => grade.AttendanceBonusPolicyId)
+            .HasConstraintName("FK_AttendanceBonusPolicyExcludedGrade_AttendanceBonusPolicy")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(policy => policy.ExcludedGrades).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+internal sealed class AttendanceBonusPolicyTierConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicyTier>
+{
+    public void Configure(EntityTypeBuilder<AttendanceBonusPolicyTier> builder)
+    {
+        builder.ToTable("AttendanceBonusPolicyTier", "pay");
+        builder.HasKey(tier => new { tier.AttendanceBonusPolicyId, tier.FromDays }).HasName("PK_AttendanceBonusPolicyTier");
+        builder.Property(tier => tier.FromDays).HasColumnType("decimal(4,1)").ValueGeneratedNever();
+        builder.Property(tier => tier.Amount).HasColumnType("decimal(18,2)");
+        builder.Ignore(tier => tier.Details);
+    }
+}
+
+internal sealed class AttendanceBonusPolicyExcludedGradeConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicyExcludedGrade>
+{
+    public void Configure(EntityTypeBuilder<AttendanceBonusPolicyExcludedGrade> builder)
+    {
+        builder.ToTable("AttendanceBonusPolicyExcludedGrade", "pay");
+        builder.HasKey(grade => new { grade.AttendanceBonusPolicyId, grade.JobGradeId }).HasName("PK_AttendanceBonusPolicyExcludedGrade");
+        builder.HasIndex(grade => grade.JobGradeId).HasDatabaseName("IX_AttendanceBonusPolicyExcludedGrade_JobGradeId");
+        builder.HasOne<Domain.Organization.JobGrade>().WithMany()
+            .HasForeignKey(grade => grade.JobGradeId)
+            .HasConstraintName("FK_AttendanceBonusPolicyExcludedGrade_JobGrade")
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }
 
