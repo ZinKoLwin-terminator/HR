@@ -7,6 +7,7 @@ name: Deploy UAT Mobile API
 # The server keeps its own configuration (/etc/hrms/hrms.env, shared with the web API, and /etc/hrms/hrms-mobile.env with
 # the token signing key). The release counts as deployed only when /health/ready answers 200; otherwise the server puts
 # the previous release back and this workflow fails. nginx serves it under https://<API host>/api/v1/.
+# A push that changes only the server set-up or tests deploys nothing: run it by hand (workflow_dispatch) then.
 #
 # AWS access: the same OIDC role as the web API (apex-hrms-uat-api-deploy), which may also upload under mobile-api/ and
 # run the SSM document HRMS-DeployMobileApi (/usr/local/sbin/hrms-deploy-mobile-api). See deploy/uat/README.md.
