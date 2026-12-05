@@ -130,3 +130,23 @@ API deploy မှာ ဖြစ်တဲ့ အဆင့်တွေ:
 - Developer တိုင်းကို login သီးသန့် ပေးပါ။ RDS master login (`<RDS_ADMIN_LOGIN>`) password ကို မဝေပါနဲ့
 - UAT ပြီးရင် RDS public access ကို ပြန်ပိတ်ပါ:
   `aws rds modify-db-instance --region ap-southeast-1 --db-instance-identifier core-uat-db --no-publicly-accessible --apply-immediately`
+
+## Mobile API (CI/CD)
+
+Mobile API (`mobile-api/`) ကို web API နဲ့ server တစ်ခုတည်းမှာ `127.0.0.1:5001` (systemd `hrms-mobile-api`) နဲ့ run ပါတယ်။
+Phone app က `https://<API_HOST_SSLIP>/api/v1` ကို ချိတ်ပါတယ် (Let's Encrypt cert, CloudFront header မလိုပါ)။
+
+**တစ်ကြိမ်ပဲ (ကိုယ့် PC ကနေ, `aws login` ဝင်ပြီး):**
+```powershell
+cd C:\ApexCore\Apex_HRMS\HR\deploy\uat
+powershell -ExecutionPolicy Bypass -File .\5-setup-mobile-api.ps1
+```
+Script က:
+1. Deploy role `apex-hrms-uat-api-deploy` ကို `mobile-api/` upload နဲ့ SSM document `HRMS-DeployMobileApi` run ခွင့် ထပ်ပေးပါမယ် (`server/iam-uat-api-deploy-policy.json`)
+2. SSM document `HRMS-DeployMobileApi` ကို ဆောက်ပါမယ်
+3. Server ပေါ်မှာ `server/setup-mobile-api.sh` ကို run ပါမယ်: `/opt/hrms/mobile-api`၊ `/etc/hrms/hrms-mobile.env` (port နဲ့ token signing key ကို server ပေါ်မှာပဲ ထုတ်ပြီး ဘယ်မှာမှ မပြပါ)၊ systemd unit၊ `/var/lib/hrms/announcement-files`၊ `/usr/local/sbin/hrms-deploy-mobile-api`
+4. `server/nginx-mobile-api.py` နဲ့ `/api/v1/` ကို mobile API ဆီ ပို့ပါမယ် (backup ယူပြီး `nginx -t` မအောင်ရင် ပြန်ထားပါမယ်)
+
+**နောက်ပိုင်း:** `uat_deploy_ui` ကို push လုပ်ပြီး `mobile-api/` သို့မဟုတ် `api/src/` ပြောင်းရင် `.github/workflows/deploy-uat-mobile-api.yml` က build၊ test၊ deploy လုပ်ပါမယ်။ `/health/ready` က 200 မဖြစ်ရင် release အဟောင်းကို ပြန်ထည့်ပါမယ်။
+
+Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Grievance__PseudonymKey`၊ file folder တွေ၊ `AllowedHosts`) ကို မျှသုံးပါတယ်။ Signing key ကို ပြောင်းရင် app ထဲက login အားလုံး ပြန်ဝင်ရပါမယ်။

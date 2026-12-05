@@ -1,0 +1,36 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ArtifactsWriteAndPresign",
+            "Effect": "Allow",
+            "Action": [
+                "s3:PutObject",
+                "s3:GetObject"
+            ],
+            "Resource": [
+                "arn:aws:s3:::apex-hrms-api-artifacts-306855880046-ap-southeast-1/api/*",
+                "arn:aws:s3:::apex-hrms-api-artifacts-306855880046-ap-southeast-1/mobile-api/*"
+            ]
+        },
+        {
+            "Sid": "RunOnlyTheDeployDocumentsOnTheUatApi",
+            "Effect": "Allow",
+            "Action": "ssm:SendCommand",
+            "Resource": [
+                "arn:aws:ssm:ap-southeast-1:306855880046:document/HRMS-DeployApi",
+                "arn:aws:ssm:ap-southeast-1:306855880046:document/HRMS-DeployMobileApi",
+                "arn:aws:ec2:ap-southeast-1:306855880046:instance/i-05c31f0b585a64cef"
+            ]
+        },
+        {
+            "Sid": "ReadCommandResults",
+            "Effect": "Allow",
+            "Action": [
+                "ssm:GetCommandInvocation",
+                "ssm:ListCommandInvocations"
+            ],
+            "Resource": "*"
+        }
+    ]
+}
