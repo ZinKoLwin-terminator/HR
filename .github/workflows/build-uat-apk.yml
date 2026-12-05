@@ -135,4 +135,5 @@ jobs:
           rm -f "$RUNNER_TEMP/firebase-sa.json"
 
       - name: Summary
-        run: echo "APK build #$GITHUB_RUN_NUMBER for ${GITHUB_SHA::7} (API $API_BASE_URL) is the artifact hr-employee-app-uat of this run." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "APK build #$GITHUB_RUN_NUMBER for ${GITHUB_SHA::7} (API $API_BASE_URL) is the artifact hr-employee-app-uat of this run." >> "$GITHUB_STEP_SUMMARY"

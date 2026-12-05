@@ -25,8 +25,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.hr_employee_app"
+        // Registered in Firebase (project apex-hrms-9862d) for App Distribution. The Kotlin namespace above is separate.
+        applicationId = "com.apexcore.hr_employee_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

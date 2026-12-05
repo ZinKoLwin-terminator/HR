@@ -164,7 +164,7 @@ Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Gri
    - `ANDROID_KEYSTORE_PASSWORD`: keystore နဲ့ key password (တူတူပါ)
    - `ANDROID_KEY_ALIAS`: `hrms`
 2. **Firebase project:** https://console.firebase.google.com → **Add project** (Google Analytics မလိုပါ)
-3. Project ထဲမှာ **Add app → Android**၊ package name `com.example.hr_employee_app` ထည့်ပါ။ `google-services.json` download မလိုပါ။ **Project settings → General** က **App ID** (`1:…:android:…`) ကို secret `FIREBASE_APP_ID` အဖြစ် ထည့်ပါ
+3. Project ထဲမှာ **Add app → Android**၊ package name `com.apexcore.hr_employee_app` ထည့်ပါ (app ရဲ့ applicationId)။ `google-services.json` download မလိုပါ။ **Project settings → General** က **App ID** (`1:…:android:…`) ကို secret `FIREBASE_APP_ID` အဖြစ် ထည့်ပါ
 4. **Release & Monitor → App Distribution → Get started**၊ ပြီးရင် **Testers & Groups** မှာ group `uat-testers` (alias အတိအကျ) ဆောက်ပြီး tester တွေရဲ့ email ထည့်ပါ
 5. **Service account:** **Project settings → Service accounts → Manage service account permissions** (Google Cloud console) → **Create service account** → role **Firebase App Distribution Admin** → **Keys → Add key → JSON**။ Download လုပ်ထားတဲ့ JSON ဖိုင်ရဲ့ အကြောင်းအရာ အားလုံးကို secret `FIREBASE_SERVICE_ACCOUNT_JSON` အဖြစ် ထည့်ပါ။ ပြီးရင် ဖိုင်ကို ဖျက်ပါ
 6. Secret တွေ ထည့်နည်း: GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**
