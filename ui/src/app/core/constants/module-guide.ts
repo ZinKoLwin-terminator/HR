@@ -616,6 +616,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Pay Items',
+        route: '/payroll/pay-items',
+        text: {
+          en: 'One-off earnings and deductions of a month per employee, added by payroll as entered.',
+          my: 'ဝန်ထမ်းတစ်ဦးချင်း လအလိုက် တစ်ကြိမ်သာ ဝင်ငွေ/နုတ်ငွေများ — Payroll က ထည့်သွင်းထားသည့်အတိုင်း ပေါင်း/နုတ်သည်။',
+        },
+      },
+      {
         label: 'Payroll Processing',
         route: '/payroll/processing',
         text: {

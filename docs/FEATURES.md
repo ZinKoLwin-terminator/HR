@@ -103,9 +103,22 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   - **Screen:** tabs All, Current, Upcoming and Ended with counts, search, details in plain words; the form has a live
     example ("What it pays", saves nothing). A policy a payslip used shows as locked and can only be revised from a later
     date or ended. Print prints the list.
+- **Pay items** (`/payroll/pay-items`, `payroll:View`; Add needs `payroll:Create`; Edit and Delete need `payroll:Edit`):
+  one-off amounts of a month per employee (a difference, an extra allowance, a recovery). An item is employee + year +
+  month + salary component + amount (> 0, at most 2 decimals, at most 1,000,000,000) + an internal note (at most 200
+  characters, never on the payslip). The component's type gives the sign (Earning adds, Deduction takes off); its own fixed
+  or percent value is not used. A difference up or down is two components. One item per employee, month and component
+  (enter the sum); the component must be active and the employee employed in that month; nobody changes their own items.
+  **Lock:** once the month's payroll period is past Draft its items cannot be added, changed or deleted (return the period
+  to draft first; the database refuses changes for Approved and Paid periods too). The screen has a month picker,
+  department, component and employee filters, totals per component and a lock banner; Excel module `pay-items`.
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
   leavers; allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
   days × 8)); unpaid-leave deduction at the daily rate; deductions on basic or gross; net = gross − deductions.
+  Pay item earnings are added after overtime and before gross (so they raise percent-of-gross deductions); pay item
+  deductions come after unpaid leave. Items are not prorated or capped: the run warns when an employee's deductions are
+  more than half of gross or net is below zero, and about items of employees who get no payslip. Payslip lines show the
+  component's code and name with the basis "Monthly item".
 - **Overtime in a run:** approved entries of the period and, when their policy pays them, late approvals of earlier Approved
   or Paid periods (at most 12 months back). An entry is paid on one payslip only. What is not paid (over a cap, not eligible,
   no matching punches, outside the employment, a month without working days, late) is a run warning without amounts.
@@ -531,7 +544,7 @@ review View) has no department filter. Excel: export-only `grievance-cases` (see
 
 Import wizard (template → upload → columns → review → confirm → result), import history with problem
 details and a downloadable validation report, and an Export dialog on lists. **Implemented for**
-employees, companies, branches, departments, job grades, positions, leave balances, shift assignments
-and salary assignments, in the demo build and in the API. The KPI reports offer three export-only modules (`kpi-scorecards`,
+employees, companies, branches, departments, job grades, positions, leave balances, shift assignments,
+salary assignments and monthly pay items, in the demo build and in the API. The KPI reports offer three export-only modules (`kpi-scorecards`,
 `kpi-ranking`, `kpi-target-vs-actual`), and the grievance report one (`grievance-cases`), in the demo build too. See [EXCEL-IMPORT-EXPORT.md](EXCEL-IMPORT-EXPORT.md) for the
 rules (strategies, all-or-nothing vs partial, formula safety, limits).

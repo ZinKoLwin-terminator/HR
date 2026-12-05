@@ -129,7 +129,7 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
 
       <h3 class="section section--deduct">Deductions</h3>
       <dl class="lines">
-        @for (l of p.deductions; track l.code) {
+        @for (l of p.deductions; track $index) {
           <div class="line">
             <dt>
               {{ l.name }} <span class="basis">{{ l.basis }}</span>

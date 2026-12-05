@@ -693,6 +693,24 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Payslip တွင် သုံးပြီးသော Policy ကို ပြင်/ဖျက်၍မရ — နောက်ရက်စွဲမှ Revise (Version အသစ်) လုပ်ပါ သို့မဟုတ် End လုပ်ပါ။ နမူနာစည်းမျဉ်းများသာ၊ ဥပဒေအရ တွက်ချက်မှုမဟုတ်ပါ။',
     ),
   ],
+  '/payroll/pay-items': [
+    b(
+      'Enter one-off amounts of a month per employee: a difference, an extra allowance or a recovery. Each item uses a salary component; an Earning is added to gross pay and a Deduction is taken off. The component’s own fixed or percent value is not used.',
+      'ဝန်ထမ်းတစ်ဦးချင်း လအလိုက် တစ်ကြိမ်သာ ပမာဏများ (ကွာခြားငွေ၊ ထပ်ဆောင်းခံစားခွင့်၊ ပြန်ဖြတ်ငွေ) ကို ထည့်သည်။ Item တိုင်းသည် Salary Component တစ်ခုကို သုံးသည် — Earning ကို Gross ထဲ ပေါင်းပြီး Deduction ကို နုတ်သည်။ Component ၏ ပုံသေ/ရာခိုင်နှုန်း တန်ဖိုးကို မသုံးပါ။',
+    ),
+    b(
+      'One item per employee, month and component: enter the sum when there are two. Amounts are always positive; use an earning and a deduction component for a difference up or down. The note is internal and never printed on the payslip.',
+      'ဝန်ထမ်း၊ လ နှင့် Component တစ်ခုလျှင် Item တစ်ခုသာ — နှစ်ခုရှိလျှင် ပေါင်းလဒ်ကို ထည့်ပါ။ ပမာဏသည် အပေါင်းကိန်းသာ — အတိုး/အလျော့ ကွာခြားငွေအတွက် Earning နှင့် Deduction Component နှစ်ခု သုံးပါ။ Note သည် အတွင်းသုံးသာဖြစ်ပြီး Payslip တွင် မပါပါ။',
+    ),
+    b(
+      'Items are not prorated or capped; payroll warns when deductions pass half of gross pay or net pay is below zero. Once the month’s payroll period is past Draft its items are locked: return the period to draft first. Nobody changes their own items.',
+      'Item များကို ရက်အချိုးမချ၊ ကန့်သတ်မထားပါ — နုတ်ငွေက Gross ၏ တစ်ဝက်ကျော်လျှင် သို့မဟုတ် Net သုညအောက်ရောက်လျှင် Payroll က သတိပေးသည်။ ထိုလ၏ Payroll Period သည် Draft မဟုတ်တော့လျှင် Item များ Lock ဖြစ်သည် — Period ကို Draft ပြန်ချပါ။ ကိုယ့် Item ကို ကိုယ်တိုင် မပြင်ရပါ။',
+    ),
+    b(
+      'Export the items to Excel, or import a file with Employee Code, Year, Month, Component Code, Amount and Note (Data Exchange → Import). The amount is hidden in the import preview. Sample figures only.',
+      'Item များကို Excel ထုတ်နိုင်သည်၊ သို့မဟုတ် Employee Code၊ Year၊ Month၊ Component Code၊ Amount နှင့် Note ပါသော ဖိုင်ကို Import လုပ်နိုင်သည် (Data Exchange → Import)။ Import Preview တွင် Amount ကို ဖျောက်ထားသည်။ နမူနာ ကိန်းဂဏန်းများသာ။',
+    ),
+  ],
   '/payroll/processing': [
     b(
       'Create a monthly period (not in the future, one per month), then Process → Approve → Mark as paid.',

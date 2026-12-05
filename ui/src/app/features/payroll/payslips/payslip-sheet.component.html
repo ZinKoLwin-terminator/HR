@@ -102,7 +102,7 @@
           Deductions
         </caption>
         <tbody>
-          @for (line of p.deductions; track line.code) {
+          @for (line of p.deductions; track $index) {
             <tr>
               <th scope="row">
                 {{ line.name }} <span class="basis">{{ line.basis }}</span>

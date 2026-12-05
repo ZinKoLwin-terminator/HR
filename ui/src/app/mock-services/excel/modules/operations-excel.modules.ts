@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { ExcelColumn, ExcelModuleInfo, ImportIssue } from '../../../core/models/excel.models';
 import { fullName } from '../../../core/models/employee.models';
-import { SalaryAssignment } from '../../../core/models/payroll.models';
+import { PayItemInput, SalaryAssignment } from '../../../core/models/payroll.models';
 import { isDateInRange } from '../../../shared/utilities/date.util';
 import {
   AttendanceRecordMockService,
@@ -18,8 +18,10 @@ import {
   DepartmentMockService,
   JobGradeMockService,
 } from '../../organization/organization-mock.services';
+import { PayItemMockService } from '../../payroll/pay-item-mock.service';
 import {
   SalaryAssignmentMockService,
+  SalaryComponentMockService,
   SalaryStructureMockService,
 } from '../../payroll/payroll-setup-mock.services';
 import { mockError } from '../../mock-response';
@@ -42,8 +44,8 @@ import {
 
 /**
  * Excel modules of the leave, attendance and payroll data, mirroring the API's modules:
- * leave applications, leave balances and attendance records are export only; shift assignments and
- * salary assignments can also be imported, through the mock services' own rules. The figures are
+ * leave applications, leave balances and attendance records are export only; shift assignments,
+ * salary assignments and monthly pay items can also be imported, through the mock services' own rules. The figures are
  * demonstration figures.
  */
 
@@ -599,10 +601,187 @@ export function salaryAssignmentExcelRegistration(): ExcelModuleRegistration {
   return { info: SALARY_ASSIGNMENT_MODULE_INFO, importAdapter, exportAdapter, referenceSheets };
 }
 
+// ---- Monthly pay items --------------------------------------------------------------------
+
+const PAY_ITEM_COLUMNS: readonly ExcelColumn[] = [
+  employeeCodeColumn('Code of the employee. Part of the key that matches an existing item.'),
+  column('year', 'Year', 'Year of the pay month. Part of the matching key.', 2026, {
+    required: true,
+    type: 'integer',
+    min: 2000,
+    max: 2100,
+  }),
+  column('month', 'Month', 'Month number, 1 to 12. Part of the matching key.', 3, {
+    required: true,
+    type: 'integer',
+    min: 1,
+    max: 12,
+  }),
+  referenceColumn(
+    'componentCode',
+    'Component Code',
+    'Code of an active salary component (see the "Component codes" sheet). Its type gives the sign. Part of the matching key.',
+    'DIFF-PLUS',
+  ),
+  column(
+    'amount',
+    'Amount',
+    'Amount of the month (sample data), greater than 0. Enter the sum when there are two.',
+    25000,
+    {
+      required: true,
+      type: 'decimal',
+      min: 0.01,
+      max: 1_000_000_000,
+      decimals: 2,
+      sensitive: true,
+    },
+  ),
+  column('note', 'Note', 'Internal note, never on the payslip (optional).', 'Last month', {
+    maxLength: 200,
+  }),
+];
+
+export const PAY_ITEM_MODULE_INFO: ExcelModuleInfo = {
+  code: 'pay-items',
+  label: 'Pay items',
+  sheetName: 'Pay items',
+  description:
+    'Import and export monthly pay items: one-off earnings and deductions per employee and month, one per salary component. Months whose payroll period is past draft are locked. Figures are demonstration figures.',
+  columns: PAY_ITEM_COLUMNS,
+  exportColumns: [
+    outColumn('employeeCode', 'Employee Code', 'text', 14),
+    outColumn('employeeName', 'Employee Name', 'text', 26),
+    outColumn('year', 'Year', 'integer'),
+    outColumn('month', 'Month', 'integer'),
+    outColumn('componentCode', 'Component Code', 'text', 16),
+    outColumn('component', 'Component', 'text', 24),
+    outColumn('type', 'Type'),
+    outColumn('amount', 'Amount', 'decimal'),
+    outColumn('note', 'Note', 'text', 30),
+  ],
+  matchKey: ['employeeCode', 'year', 'month', 'componentCode'],
+  matchKeyLabel: 'Employee Code + Year + Month + Component Code',
+  canImport: true,
+  canExport: true,
+};
+
+export function payItemExcelRegistration(): ExcelModuleRegistration {
+  const items = inject(PayItemMockService);
+  const components = inject(SalaryComponentMockService);
+  const employees = inject(EmployeeMockService);
+
+  const employeeByCode = (value: unknown) =>
+    employees.records().find((e) => lower(e.employeeCode) === lower(value));
+  const componentByCode = (value: unknown) =>
+    components.records().find((c) => lower(c.code) === lower(value));
+  const headerOf = (key: string) => PAY_ITEM_COLUMNS.find((c) => c.key === key)?.header ?? key;
+
+  const importAdapter: ExcelImportAdapter = {
+    findExisting: (row) => {
+      const employee = employeeByCode(row['employeeCode']);
+      const component = componentByCode(row['componentCode']);
+      if (!employee || !component) return null;
+      return (
+        items
+          .records()
+          .find(
+            (i) =>
+              i.employeeId === employee.id &&
+              i.componentId === component.id &&
+              i.year === Number(row['year']) &&
+              i.month === Number(row['month']),
+          )?.id ?? null
+      );
+    },
+    columnForField: (field) =>
+      ({ employeeId: 'employeeCode', componentId: 'componentCode' })[field] ?? field,
+    toModel: (row, existingId) => {
+      const issues: ImportIssue[] = [];
+      const problem = (key: string, message: string) =>
+        issues.push({
+          field: headerOf(key),
+          value: String(row[key] ?? ''),
+          message,
+          severity: 'Error',
+        });
+      const employee = employeeByCode(row['employeeCode']);
+      if (!employee) problem('employeeCode', `Employee "${row['employeeCode']}" does not exist.`);
+      const component = componentByCode(row['componentCode']);
+      if (!component) {
+        problem('componentCode', `Salary component "${row['componentCode']}" does not exist.`);
+      }
+      if (!employee || !component) return { model: null, issues };
+      const current = items.records().find((i) => i.id === existingId);
+      const model: PayItemInput = {
+        employeeId: employee.id,
+        year: Number(row['year']),
+        month: Number(row['month']),
+        componentId: component.id,
+        amount: Number(row['amount']),
+        // A blank note keeps the current one.
+        note: present(row['note']) ? String(row['note']) : (current?.note ?? ''),
+      };
+      return { model: model as unknown as Record<string, unknown>, issues: [] };
+    },
+    dryRun: (model, existingId) => items.dryRun(model as unknown as PayItemInput, existingId),
+    // Saved without an activity entry: amounts never go to the activity feed.
+    apply: (model, existingId) => {
+      if (existingId === null) items.createNow(model as unknown as PayItemInput, false);
+      else items.updateNow(existingId, model as unknown as PayItemInput, false);
+    },
+    snapshot: () => items.snapshot(),
+  };
+
+  const exportAdapter: ExcelExportAdapter = {
+    rows: (request, limit) => {
+      const filtered = request.scope === 'filtered';
+      let rows = items.filterNow(filtered ? (request.filters ?? {}) : {});
+      if (request.scope === 'selected') {
+        const ids = new Set(request.selectedIds ?? []);
+        rows = rows.filter((i) => ids.has(i.id));
+      }
+      return rows.slice(0, limit + 1).map((i): ExportRecord => {
+        const person = employees.findById(i.employeeId);
+        const component = components.findById(i.componentId);
+        return {
+          employeeCode: person?.employeeCode ?? '',
+          employeeName: person ? fullName(person) : '',
+          year: i.year,
+          month: i.month,
+          componentCode: component?.code ?? '',
+          component: component?.name ?? '',
+          type: i.componentType,
+          amount: i.amount,
+          note: i.note,
+        };
+      });
+    },
+  };
+
+  const referenceSheets = (): ExportSheet[] => [
+    {
+      name: 'Component codes',
+      columns: [
+        sheetColumn('code', 'Component Code', 18),
+        sheetColumn('name', 'Component', 28),
+        sheetColumn('type', 'Type', 12),
+      ],
+      rows: components
+        .records()
+        .filter((c) => c.status === 'Active')
+        .map((c) => ({ code: c.code, name: c.name, type: c.type })),
+    },
+  ];
+
+  return { info: PAY_ITEM_MODULE_INFO, importAdapter, exportAdapter, referenceSheets };
+}
+
 export const OPERATIONS_EXCEL_REGISTRATIONS: readonly (() => ExcelModuleRegistration)[] = [
   leaveApplicationExcelRegistration,
   leaveBalanceExcelRegistration,
   attendanceRecordExcelRegistration,
   shiftAssignmentExcelRegistration,
   salaryAssignmentExcelRegistration,
+  payItemExcelRegistration,
 ];

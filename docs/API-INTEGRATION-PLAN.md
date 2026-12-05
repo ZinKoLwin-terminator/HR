@@ -15,6 +15,18 @@
 | Grievances | `grievance-data.services.ts`: `GrievanceCategoryDataService`, `MyGrievanceDataService`, `GrievanceCaseDataService`, `GrievanceInsightDataService` | `grievance/grievance-category-http.service.ts`, `grievance/my-grievance-http.service.ts`, `grievance/grievance-case-http.service.ts`, `grievance/grievance-insight-http.service.ts` (all four lazy-loaded), `grievance/grievance-http.support.ts` | **API on `feature/api-grievance`, adapters and screens on `feature/grievance`**, not merged with each other or `main`. Needs the database branch `feature/schema-grievance` published to a local database by a human, and a `Grievance:PseudonymKey` (see [DEPLOYMENT.md](DEPLOYMENT.md)). The `grievance-cases` Excel export goes through the shared Excel adapter. E2E against the API: not written yet |
 | Every other module | as listed in `provide-api-data-services.ts` | as listed there | Done on `integrate/all-features`. Only the demo-data contract stays on the mock |
 
+Monthly pay items (payroll, full contract in `api/README.md`, "HTTP contract (payroll module)"):
+
+| Contract | HTTP shape |
+| --- | --- |
+| `PayItemDataService.query`, `create`, `update`, `delete` | `GET /api/pay-items/query?pageIndex&pageSize&sort&search&year&month&employeeId&componentId&departmentId`, `POST /api/pay-items` (201), `PUT /api/pay-items/{id}`, `DELETE /api/pay-items/{id}` (body `{ rowVersion }`, 204) |
+| `PayItemDataService.summary` | `GET /api/pay-items/summary?year&month` |
+
+`PayItemDto`: `id, employeeId, employeeCode, employeeName, departmentId, year, month, componentId, componentCode, componentName,
+componentType, amount, note, locked, rowVersion`. A locked month answers `409`; a second item of a component in a month `400` on
+`componentId`; another employee's item without `payroll:Approve` `404`. The `pay-items` Excel module goes through the shared
+Excel adapter.
+
 KPI endpoint families (full contract in `api/README.md`, "HTTP contract (KPI ...)"):
 
 | Contract | HTTP shape |

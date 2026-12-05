@@ -284,4 +284,38 @@ public sealed class TeamAndSalaryScopingHttpTests : PayrollTestBase, IDisposable
         Assert.Equal("You cannot change your own salary.", (await ReadAsync(create)).GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.NotFound, outOfBand.StatusCode);
     }
+
+    [IntegrationFact]
+    public async Task Pay_items_follow_the_salary_scope_and_nobody_changes_their_own()
+    {
+        var world = await SeedPayrollAsync("ada", "1");
+        var ben = await SeedSecondEmployeeAsync(world);
+        var bonus = await CreateComponentAsync("BON", "Bonus", "Earning", "Fixed", 1m);
+        var admin = await SignedInAsync(TestAdministrator.Account);
+        var adaItem = await admin.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 3, componentId = bonus.Id, amount = 200m, note = "Project bonus" });
+        var benItem = await admin.PostAsJsonAsync("/api/pay-items", new { employeeId = ben.Id, year = Year, month = 3, componentId = bonus.Id, amount = 300m });
+        Assert.Equal(HttpStatusCode.Created, adaItem.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, benItem.StatusCode);
+        var ada = await ReadAsync(adaItem);
+        var viewer = await SignedInAsRoleAsync("ItemsView", ben.Id, PayrollViewGrants);
+        var approver = await SignedInAsRoleAsync("ItemsApprove", null, PayrollApproveGrants);
+        var own = await SignedInAsRoleAsync("ItemsSelf", world.Employee.Id, PayrollApproveGrants);
+        var creator = await SignedInAsRoleAsync("ItemsCreator", ben.Id, "dashboard:View", "payroll:View", "payroll:Create", "payroll:Edit");
+
+        var viewerItems = await EmployeeIdsAsync(viewer, $"/api/pay-items/query?year={Year}&month=3&pageSize=200");
+        var approverItems = await EmployeeIdsAsync(approver, $"/api/pay-items/query?year={Year}&month=3&pageSize=200");
+        var viewerAda = await viewer.GetAsync($"/api/pay-items/{ada.GetProperty("id").GetInt32()}");
+        var ownUpdate = await own.PutAsJsonAsync(
+            $"/api/pay-items/{ada.GetProperty("id").GetInt32()}",
+            new { employeeId = world.Employee.Id, year = Year, month = 3, componentId = bonus.Id, amount = 999m, rowVersion = ada.GetProperty("rowVersion").GetString() });
+        var creatorForAda = await creator.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 3, componentId = bonus.Id, amount = 1m });
+
+        Assert.Equal([ben.Id], viewerItems);
+        Assert.Contains(world.Employee.Id, approverItems);
+        Assert.Contains(ben.Id, approverItems);
+        Assert.Equal(HttpStatusCode.NotFound, viewerAda.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, ownUpdate.StatusCode);
+        Assert.Equal("You cannot change your own pay items.", (await ReadAsync(ownUpdate)).GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, creatorForAda.StatusCode);
+    }
 }

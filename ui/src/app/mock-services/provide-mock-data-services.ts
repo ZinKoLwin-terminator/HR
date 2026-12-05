@@ -85,6 +85,7 @@ import {
 } from '../core/services/data/organization-data.services';
 import {
   MyPayslipDataService,
+  PayItemDataService,
   PayrollRunDataService,
   PayslipDataService,
   SalaryAssignmentDataService,
@@ -188,6 +189,7 @@ import {
   FineTypeMockService,
   MyFineMockService,
 } from './payroll/fine-mock.services';
+import { PayItemMockService } from './payroll/pay-item-mock.service';
 import {
   MyPayslipMockService,
   PayrollRunMockService,
@@ -331,6 +333,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(FinePolicyDataService, FinePolicyMockService),
     bind(FineDataService, FineMockService),
     bind(MyFineDataService, MyFineMockService),
+    bind(PayItemDataService, PayItemMockService),
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),

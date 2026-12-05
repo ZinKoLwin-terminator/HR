@@ -17,6 +17,8 @@ import {
   PositionDataService,
 } from '../../../core/services/data/organization-data.services';
 import {
+  PayItemDataService,
+  PayrollRunDataService,
   SalaryAssignmentDataService,
   SalaryStructureDataService,
 } from '../../../core/services/data/payroll-data.services';
@@ -32,6 +34,7 @@ const IMPORTABLE = [
   'job-grades',
   'shift-assignments',
   'salary-assignments',
+  'pay-items',
 ];
 const EXPORT_ONLY = ['leave-applications', 'leave-balances', 'attendance-records'];
 
@@ -452,6 +455,97 @@ describe(
         ]);
         expect(messages(checked)).toBe('');
         expect(checked.rows[0]).toMatchObject({ status: 'Valid', action: 'Update' });
+      });
+    });
+
+    describe('pay items', () => {
+      /** A current employee of the draft month and that month. */
+      async function draftMonth() {
+        const s = await sample();
+        const run = (await firstValueFrom(TestBed.inject(PayrollRunDataService).getAll())).find(
+          (r) => r.status === 'Draft',
+        )!;
+        const employee = s.employees.find(
+          (e) =>
+            e.id > 20 &&
+            e.employmentStatus === 'Active' &&
+            !e.exitDate &&
+            e.joiningDate < run.startDate,
+        )!;
+        return { run, employee };
+      }
+
+      it('is keyed on employee, year, month and component, with a hidden amount', () => {
+        expect(infos.get('pay-items')!.matchKey).toEqual([
+          'employeeCode',
+          'year',
+          'month',
+          'componentCode',
+        ]);
+        expect(infos.get('pay-items')!.columns.find((c) => c.key === 'amount')).toMatchObject({
+          sensitive: true,
+          type: 'decimal',
+        });
+      });
+
+      it('adds an item, then updates the same one and keeps a blank note', async () => {
+        const { run, employee } = await draftMonth();
+        const values = {
+          'Employee Code': employee.employeeCode,
+          Year: run.year,
+          Month: run.month,
+          'Component Code': 'DIFF-PLUS',
+          Amount: 2500,
+          Note: 'Excel test',
+        };
+        const checked = await preview('pay-items', [rowOf('pay-items', values)]);
+        expect(messages(checked)).toBe('');
+        expect(checked.rows[0]).toMatchObject({ status: 'Valid', action: 'Insert' });
+        expect(checked.rows[0].values['amount']).not.toContain('2500');
+        expect(
+          (await firstValueFrom(imports.execute(checked.batchId, 'AllOrNothing'))).inserted,
+        ).toBe(1);
+
+        const again = await importNow('pay-items', [
+          rowOf('pay-items', { ...values, Amount: 3000, Note: '' }),
+        ]);
+        expect(again.updated).toBe(1);
+        const page = await firstValueFrom(
+          TestBed.inject(PayItemDataService).query({
+            pageIndex: 0,
+            pageSize: 10,
+            filters: { year: run.year, month: run.month, employeeId: employee.id },
+          }),
+        );
+        expect(page.items).toEqual([
+          expect.objectContaining({ amount: 3000, note: 'Excel test', componentType: 'Earning' }),
+        ]);
+      });
+
+      it('rejects an unknown component and a locked month', async () => {
+        const { employee } = await draftMonth();
+        const paid = (await firstValueFrom(TestBed.inject(PayrollRunDataService).getAll())).find(
+          (r) => r.status === 'Paid' && r.startDate > employee.joiningDate,
+        )!;
+        const result = await preview('pay-items', [
+          rowOf('pay-items', {
+            'Employee Code': employee.employeeCode,
+            Year: paid.year,
+            Month: paid.month,
+            'Component Code': 'NOPE',
+            Amount: 10,
+          }),
+          rowOf('pay-items', {
+            'Employee Code': employee.employeeCode,
+            Year: paid.year,
+            Month: paid.month,
+            'Component Code': 'DIFF-MINUS',
+            Amount: 10,
+          }),
+        ]);
+        expect(messages(result, 0)).toContain('Salary component "NOPE" does not exist.');
+        expect(result.rows[1].status).toBe('Invalid');
+        expect(messages(result, 1)).toContain('locked (Paid)');
       });
     });
 

@@ -39,6 +39,13 @@ export const PAYROLL_ROUTES: Routes = [
       ),
   },
   {
+    path: 'pay-items',
+    title: 'Pay Items',
+    data: { breadcrumb: 'Pay Items' },
+    loadComponent: () =>
+      import('./pay-items/pay-items-page.component').then((m) => m.PayItemsPageComponent),
+  },
+  {
     path: 'processing',
     data: { breadcrumb: 'Payroll Processing' },
     children: [

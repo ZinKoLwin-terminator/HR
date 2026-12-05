@@ -8,6 +8,7 @@ import {
   componentAmount,
   componentTotals,
   describeComponent,
+  payItemLines,
   sampleGross,
   PayInput,
 } from './payroll-calc';
@@ -158,6 +159,51 @@ describe('calculatePay', () => {
     expect(r.deductions).toEqual([
       { code: 'PENSION', name: 'Pension', amount: 30, basis: '3% of basic' },
     ]);
+  });
+
+  describe('monthly pay items', () => {
+    const PLUS = comp({ id: 9, code: 'DIFF-PLUS', name: 'Difference +' });
+    const MINUS = comp({ id: 10, code: 'DIFF-MINUS', name: 'Difference -', type: 'Deduction' });
+    const lines = payItemLines(
+      [
+        { componentId: 9, amount: 200 },
+        { componentId: 10, amount: 40.555 },
+        { componentId: 99, amount: 1 },
+      ],
+      (id) => [PLUS, MINUS].find((c) => c.id === id),
+    );
+
+    it('makes payslip lines from the component, split by type, leaving unknown components out', () => {
+      expect(lines.earnings).toEqual([
+        { code: 'DIFF-PLUS', name: 'Difference +', amount: 200, basis: 'Monthly item' },
+      ]);
+      expect(lines.deductions).toEqual([
+        { code: 'DIFF-MINUS', name: 'Difference -', amount: 40.56, basis: 'Monthly item' },
+      ]);
+    });
+
+    it('adds earnings before gross, so percent-of-gross deductions grow', () => {
+      const r = pay({ itemEarnings: lines.earnings })!;
+      expect(r.earnings.at(-1)?.code).toBe('DIFF-PLUS');
+      expect(r.gross).toBe(1350);
+      expect(r.deductions.find((l) => l.code === 'TAX')?.amount).toBe(67.5);
+    });
+
+    it('appends deductions after unpaid leave, as entered (not prorated)', () => {
+      const r = pay({
+        joiningDate: '2026-11-16',
+        unpaidLeaveDays: 1,
+        itemDeductions: lines.deductions,
+      })!;
+      expect(r.deductions.map((l) => l.code)).toEqual(['TAX', 'SOCIAL', 'UL', 'DIFF-MINUS']);
+      expect(r.deductions.at(-1)?.amount).toBe(40.56);
+      expect(r.net).toBeCloseTo(r.gross - r.totalDeductions, 2);
+    });
+
+    it('allows deductions above gross (payroll warns, it does not cap)', () => {
+      const r = pay({ itemDeductions: [{ ...lines.deductions[0], amount: 5000 }] })!;
+      expect(r.net).toBeLessThan(0);
+    });
   });
 
   it('describes components', () => {

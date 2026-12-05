@@ -10,7 +10,7 @@ All sample data is centralized here; no screen contains business data.
 | `employees/`    | 60 fictional employees (one CEO with no manager), documents, employment history                    |
 | `attendance/`   | Shifts, holidays, generated attendance records, overtime, adjustments, schedules                   |
 | `leave/`        | Leave types, policies, applications                                                                |
-| `payroll/`      | Salary components/structures/assignments, two overtime policies (`overtime-policies.mock.ts`: `Default` for everyone from 2000-01-01, seeded in empty-data mode too, and the ended `Contract staff 2020` at 1,500 per hour), six paid payroll periods + one draft, generated payslips with their overtime details |
+| `payroll/`      | Salary components/structures/assignments, two overtime policies (`overtime-policies.mock.ts`: `Default` for everyone from 2000-01-01, seeded in empty-data mode too, and the ended `Contract staff 2020` at 1,500 per hour), six paid payroll periods + one draft, generated payslips with their overtime details, two components used only as monthly pay items (`DIFF-PLUS` earning, `DIFF-MINUS` deduction, in no structure) and four fictional pay items in the current draft month (`pay-items.mock.ts`; none in empty-data mode) |
 | `recruitment/`  | 8 job openings, 22 candidates, 22 applications, 14 interviews                                      |
 | `settings/`     | 7 roles, permission grants, 11 users, general settings                                             |
 | `activity/`     | Activity feed and notifications                                                                    |
@@ -61,6 +61,7 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 | `OvertimePolicyMockService`               | Versions per group: create, update, `revise`, `end`, delete, `preview` (see below)     |
 | `OvertimeContextMockService`              | Not a contract: policy, shift and kind of day of an employee's date, for the other mocks |
 | `PayslipMockService`                      | Read-only; replaced/removed by payroll processing; `overtime` (details of one payslip) |
+| `PayItemMockService`                      | Monthly pay items: one per employee, month and component; active component (an update may keep a component deactivated later); employed in the month; locked once the month's period is past Draft; never your own; the employee of an item cannot change; amounts never in the activity feed; `summary` (totals per component, period status). `PayrollRunMockService.process` puts the items on the payslip (`payItemLines`), warns when deductions pass half of gross or net is negative, and about items of employees without a payslip |
 | `Salary*MockService`                      | Band, effective-date and reference rules                                               |
 | `JobOpeningMockService`                   | `changeStatus`; auto Filled/reopen                                                     |
 | `ApplicationMockService`                  | `moveStage` with transition and selection rules                                        |
