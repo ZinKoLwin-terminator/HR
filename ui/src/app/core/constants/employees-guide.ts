@@ -74,7 +74,7 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
       [
         { en: 'Date of birth', my: 'မွေးသက္ကရာဇ်' },
         {
-          en: 'Not in the future; the employee must be at least 18.',
+          en: 'Not in the future; the employee must be at least 16.',
           my: 'အနာဂတ်မရ၊ အသက် ၁၈ နှစ်နှင့်အထက်ဖြစ်ရမည်။',
         },
       ],
