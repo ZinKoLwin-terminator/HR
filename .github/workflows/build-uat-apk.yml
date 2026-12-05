@@ -74,7 +74,8 @@ jobs:
           cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
           def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
           beforeSettings { settings ->
-              settings.pluginManagement.repositories { maven { url = mirror } }
+              // Declaring any repository drops the implicit Plugin Portal, which Flutter's own Gradle build relies on.
+              settings.pluginManagement.repositories { maven { url = mirror }; gradlePluginPortal() }
           }
           allprojects {
               buildscript.repositories { maven { url = mirror } }
