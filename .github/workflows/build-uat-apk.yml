@@ -44,7 +44,7 @@ jobs:
           java-version: '21'
 
       # Caches Gradle's downloads between runs, so Maven Central is asked less often (it answers 429 when rate limited).
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       # The same Flutter as the developers' machines (3.50, Dart 3.14 or newer as pubspec.yaml requires).
       - uses: subosito/flutter-action@v2
@@ -110,7 +110,7 @@ jobs:
           done
           cp build/app/outputs/flutter-apk/app-release.apk "hr-employee-app-uat-${GITHUB_SHA::7}.apk"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: hr-employee-app-uat
           path: hr_employee_app/hr-employee-app-uat-*.apk
