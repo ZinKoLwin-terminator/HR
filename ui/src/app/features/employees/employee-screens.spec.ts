@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../core/configuration/app-config';
 import { ADMIN_ROLE_NAME } from '../../core/models/settings.models';
 import { CurrentUser, CurrentUserService } from '../../core/services/current-user.service';
@@ -247,6 +247,38 @@ describe('employee form', () => {
     });
     const { el } = await openForm();
     expect(el.querySelector('#sec-account')).toBeNull();
+  });
+
+  it('saves an edit with the masked account number it loaded, but checks a changed number', async () => {
+    // API mode loads the account number masked; the mock loads the full number.
+    const api = TestBed.inject(EmployeeDataService);
+    const stored = await firstValueFrom(api.getById(2));
+    const masked = `********${stored.bank.accountNumber.slice(-4)}`;
+    vi.spyOn(api, 'getById').mockReturnValue(
+      of({ ...stored, bank: { ...stored.bank, accountNumber: masked } }),
+    );
+    const update = vi.spyOn(api, 'update').mockReturnValue(of(stored));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const { fixture, instance } = await openForm('2');
+    const form = internals(instance).form;
+    const account = form.controls['bankAccountNumber'];
+    expect(account.value).toBe(masked);
+    expect(account.errors).toBeNull();
+
+    account.setValue('********1234'); // another masked value is not the stored number
+    expect(account.errors).toHaveProperty('pattern');
+    account.setValue('12ab');
+    expect(account.errors).toBeTruthy();
+    account.setValue(masked);
+    expect(account.errors).toBeNull();
+
+    form.patchValue({ phone: '+95 9 555 000 111' });
+    internals(instance).submit();
+    await settle(fixture);
+    expect(update).toHaveBeenCalledTimes(1);
+    const sent = update.mock.calls[0][1];
+    expect(sent.phone).toBe('+95 9 555 000 111');
+    expect(sent.bank?.accountNumber).toBe(masked);
   });
 
   it('offers no user account section when editing', async () => {

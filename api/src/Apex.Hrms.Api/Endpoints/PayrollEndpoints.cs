@@ -2,6 +2,7 @@ using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
 using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.Payroll.Components;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Payslips;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
@@ -15,7 +16,7 @@ namespace Apex.Hrms.Api.Endpoints;
 /// amounts and payslips are personal data: every route needs a payroll permission, the lists of salaries and payslips are
 /// paged only, and no response carries more than the masked bank account.
 /// The database seed has no payroll Delete (only View, Create, Edit and Approve), so deleting a component, a structure,
-/// a salary assignment or a draft period needs payroll:Edit.
+/// a salary assignment, an overtime policy or a draft period needs payroll:Edit.
 /// </summary>
 internal static class PayrollEndpoints
 {
@@ -42,6 +43,7 @@ internal static class PayrollEndpoints
             .RequireAuthorization(Module.PolicyName(Permission.View));
 
         MapAssignments(app);
+        MapOvertimePolicies(app);
         MapRuns(app);
         MapPayslips(app);
         return app;
@@ -80,6 +82,34 @@ internal static class PayrollEndpoints
                 async ([FromBody] SalaryPreviewRequest? request, ISalaryPreviewHandler handler, CancellationToken cancellationToken) =>
                     (await handler.HandleAsync(request ?? new SalaryPreviewRequest(0, 0, 0, default), cancellationToken)).ToOk())
             .RequireAuthorization(view);
+    }
+
+    /// <summary>
+    /// Overtime policies are dated versions: a version a payslip used is never edited or deleted, only revised (a new version from a
+    /// later date) or ended. The preview works out one entry and saves nothing.
+    /// </summary>
+    private static void MapOvertimePolicies(IEndpointRouteBuilder app)
+    {
+        var group = app.MapCrud<OvertimePolicyDto, OvertimePolicyCreateRequest, OvertimePolicyUpdateRequest, OvertimePolicyFilter>(
+            "/api/overtime-policies",
+            Tag,
+            Module,
+            ReadCreateUpdate);
+        MapDeleteWithEdit<OvertimePolicyDto>(group);
+        group
+            .MapCommand<OvertimePolicyDto, OvertimePolicyReviseRequest, ReviseOvertimePolicyCommand>(
+                "revise",
+                Module,
+                (id, body) => new ReviseOvertimePolicyCommand(id, body))
+            .MapCommand<OvertimePolicyDto, EndOvertimePolicyBody, EndOvertimePolicyCommand>(
+                "end",
+                Module,
+                (id, body) => new EndOvertimePolicyCommand(id, body?.RowVersion, body?.EffectiveTo));
+        group.MapPost(
+                "/preview",
+                async ([FromBody] OvertimePreviewRequest? request, IOvertimePreviewHandler handler, CancellationToken cancellationToken) =>
+                    (await handler.HandleAsync(request ?? new OvertimePreviewRequest(), cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
     }
 
     /// <summary>
@@ -128,6 +158,11 @@ internal static class PayrollEndpoints
             (await handler.HandleAsync(id, cancellationToken)).ToOk())
             .RequireAuthorization(view);
 
+        // How each overtime entry of the payslip was worked out.
+        group.MapGet("/{id:int}/overtime", async (int id, IPayslipOvertimeHandler handler, CancellationToken cancellationToken) =>
+            (await handler.HandleAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+
         // Which payslips of a run their employees have opened in self-service.
         group.MapGet("/views", async (int runId, IPayslipViewsHandler handler, CancellationToken cancellationToken) =>
             (await handler.ForRunAsync(runId, cancellationToken)).ToOk())
@@ -164,6 +199,9 @@ internal static class PayrollEndpoints
             async (int id, [FromBody] VersionedBody? body, IDeleteHandler<TDto> handler, CancellationToken cancellationToken) =>
                 (await handler.HandleAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
+
+    /// <summary>Body of end: <c>{ "effectiveTo": "yyyy-MM-dd", "rowVersion": "..." }</c>.</summary>
+    private sealed record EndOvertimePolicyBody(DateOnly? EffectiveTo, string? RowVersion);
 
     /// <summary>Body of return-to-draft: <c>{ "rowVersion": "...", "reason": "..." }</c>. The reason is optional.</summary>
     private sealed record ReturnToDraftBody(string? RowVersion, string? Reason);

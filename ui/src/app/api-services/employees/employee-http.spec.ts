@@ -202,6 +202,48 @@ describe('EmployeeHttpService', () => {
       http.verify();
     });
 
+    it('getAll keeps the exit date of a list row, so pickers can leave out leavers', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.getAll());
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            { ...listItem, employmentStatus: 'Terminated', exitDate: '2026-06-15' },
+            { ...listItem, id: 6 },
+          ],
+          total: 2,
+          pageIndex: 0,
+          pageSize: 200,
+        });
+      const [left, current] = await promise;
+      expect(left.exitDate).toBe('2026-06-15');
+      expect(current.exitDate).toBeNull();
+      http.verify();
+    });
+
+    it('getAll keeps the manager of a list row, so the reporting structure has its lines', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.getAll());
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            { ...listItem, id: 3, managerId: null },
+            { ...listItem, managerId: 3 },
+            { ...listItem, id: 6 }, // an older server without the field
+          ],
+          total: 3,
+          pageIndex: 0,
+          pageSize: 200,
+        });
+      const [boss, report, older] = await promise;
+      expect(boss.managerId).toBeNull();
+      expect(report.managerId).toBe(3);
+      expect(older.managerId).toBeNull();
+      http.verify();
+    });
+
     it('sends withoutShift as a query parameter and leaves out an empty shift filter', async () => {
       const { http, service } = setup();
       const promise = firstValueFrom(
@@ -382,6 +424,46 @@ describe('EmployeeHttpService', () => {
       expect(put.request.body.accountNumber).toBe('12345677890');
       put.flush({ ...bank, bankName: 'Renamed Bank' });
       await promise;
+    });
+
+    it('keeps the stored account when the masked number comes back unchanged with another edit', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      expect(employee.bank.accountNumber).toBe('******7890');
+      const promise = firstValueFrom(
+        service.update(5, { ...employee, phone: '+95 9 333 333 333' }),
+      );
+      await tick();
+      http
+        .expectOne({ method: 'PUT', url: `${BASE}/5/personal` })
+        .flush({ ...personal, phone: '+95 9 333 333 333', rowVersion: 'AAAAP2' });
+      const saved = await promise;
+      expect(saved.bank.accountNumber).toBe('******7890');
+      http.verify(); // no bank-account read or write
+    });
+
+    it('sends a masked number other than the loaded one as typed, so the server refuses it', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const promise = firstValueFrom(
+        service.update(5, { bank: { ...employee.bank, accountNumber: '******1111' } }),
+      );
+      await tick();
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5/bank-account` });
+      expect(put.request.body.accountNumber).toBe('******1111');
+      expect(put.request.body.rowVersion).toBe('AAAAB1');
+      put.flush(
+        {
+          code: 'Validation',
+          detail: 'Invalid.',
+          errors: { accountNumber: ['Account number must be 8 to 20 digits.'] },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      const error = await rejection(promise);
+      expect(error.message).toContain('Bank account not saved');
+      expect(error.fieldErrors?.['bankAccountNumber']).toBeTruthy();
+      http.verify(); // the stored full number was never read
     });
 
     it('a partial change (shift only) sends the whole employment record', async () => {

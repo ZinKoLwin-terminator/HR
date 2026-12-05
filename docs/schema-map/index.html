@@ -1,0 +1,667 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>APEX HRMS Schema Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a drafting-table app. Toolbar and module tabs on top, a pan/zoom sheet in the middle,
+   a detail drawer on the right that stacks under the sheet on phones. */
+:root {
+  --bg: #f3f5f7;
+  --sheet: #eaeef2;
+  --dot: #d3dae1;
+  --card: #ffffff;
+  --fg: #16202a;
+  --muted: #5a6875;
+  --line: #c6cfd8;
+  --rule: #e6ebef;
+  --edge: #8493a1;
+  --accent: #0e6b70;
+  --accent-soft: #d5ebea;
+  --pk: #9a5b06;
+  --head-l: 0.93;
+  --head-c: 0.05;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1317; --sheet: #121a20; --dot: #1f2a32; --card: #172027;
+    --fg: #e2e9ee; --muted: #90a0ac; --line: #2c3842; --rule: #222c34; --edge: #6e8090;
+    --accent: #5ec4c6; --accent-soft: #143a3c; --pk: #e3a94f; --head-l: 0.32; --head-c: 0.05;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1317; --sheet: #121a20; --dot: #1f2a32; --card: #172027;
+  --fg: #e2e9ee; --muted: #90a0ac; --line: #2c3842; --rule: #222c34; --edge: #6e8090;
+  --accent: #5ec4c6; --accent-soft: #143a3c; --pk: #e3a94f; --head-l: 0.32; --head-c: 0.05;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 14px; }
+* { box-sizing: border-box; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+.bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.brand { min-width: 0; }
+.brand h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+.brand p { margin: 3px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.brand code { font-family: var(--font-mono); font-size: 12px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.search input {
+  width: min(260px, 100%); height: 34px; padding: 0 12px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--card); font-family: var(--font-mono); font-size: 12.5px;
+}
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card); }
+.seg button { height: 32px; padding: 0 12px; border: 0; background: transparent; cursor: pointer; font-size: 13px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 500; }
+
+.modules { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.chip {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px;
+  border: 1px solid var(--line); border-radius: 15px; background: var(--card); cursor: pointer; font-size: 13px; white-space: nowrap;
+}
+.chip .sw { width: 9px; height: 9px; border-radius: 2px; background: oklch(0.62 0.12 var(--h)); }
+.chip .ct { font-family: var(--font-mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip[aria-current="page"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; min-height: 0; }
+.canvas {
+  position: relative; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background-color: var(--sheet);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+.canvas svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.canvas svg.dragging { cursor: grabbing; }
+
+.zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card); }
+.zoom button { width: 34px; height: 32px; border: 0; background: transparent; cursor: pointer; font-size: 16px; }
+.zoom button + button { border-top: 1px solid var(--line); }
+.zoom button.fit { font-size: 11px; font-family: var(--font-mono); }
+
+.legend { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); background: var(--card); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.legend summary { cursor: pointer; padding: 6px 10px; color: var(--muted); font-weight: 500; }
+.legend .body { padding: 2px 12px 10px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; }
+.legend svg { width: 64px; height: 18px; display: block; }
+.legend .k { font-family: var(--font-mono); font-size: 11px; }
+
+.panel { min-width: 0; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 16px 16px 20px; }
+.panel h2 { margin: 2px 0 6px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
+.panel h2 .sch { font-family: var(--font-mono); font-weight: 400; color: var(--muted); font-size: 14px; }
+.panel h3 { margin: 18px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.panel p { margin: 0 0 8px; line-height: 1.5; color: var(--muted); }
+.eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.eyebrow .sw { width: 9px; height: 9px; border-radius: 2px; background: oklch(0.62 0.12 var(--h)); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 4px; }
+.tag { font-size: 11px; font-family: var(--font-mono); padding: 2px 7px; border-radius: 4px; background: var(--sheet); color: var(--muted); }
+.tag.t { background: var(--accent-soft); color: var(--fg); }
+
+.cols { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; }
+.cols td { padding: 4px 4px; border-top: 1px solid var(--rule); vertical-align: top; }
+.cols td.b { width: 26px; font-size: 10px; font-weight: 500; }
+.cols td.ty { color: var(--muted); text-align: right; white-space: nowrap; }
+.cols td.nm { overflow-wrap: anywhere; }
+.b .pk { color: var(--pk); } .b .fk { color: var(--accent); } .b .uq { color: var(--muted); }
+
+.links { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.links li { font-size: 12.5px; line-height: 1.45; }
+.linkbtn {
+  border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent); font-family: var(--font-mono); font-size: 12.5px;
+  text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 2px;
+}
+.links .via { color: var(--muted); font-family: var(--font-mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.links .cas { color: var(--pk); font-size: 11px; }
+.tlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.tlist li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--rule); font-size: 12.5px; }
+.tlist .n { color: var(--muted); font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.note { font-size: 12.5px; }
+.status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
+
+/* SVG */
+.card { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.tbl { cursor: pointer; }
+.tbl.sel .card { stroke: var(--accent); stroke-width: 2; }
+.ghost .card { fill: var(--sheet); stroke-dasharray: 4 3; }
+.tname { font: 600 13px var(--font-ui); fill: var(--fg); }
+.tschema { font: 400 12px var(--font-mono); fill: var(--muted); }
+.ttag { font: 400 10px var(--font-mono); fill: var(--muted); }
+.rowline { stroke: var(--rule); stroke-width: 1; }
+.cname { font: 400 12px var(--font-mono); fill: var(--fg); }
+.ctype { font: 400 11px var(--font-mono); fill: var(--muted); }
+.more { font: italic 400 11px var(--font-ui); fill: var(--muted); }
+.badge { font: 500 10px var(--font-mono); }
+.badge.pk { fill: var(--pk); } .badge.fk { fill: var(--accent); } .badge.uq { fill: var(--muted); }
+.rel path { fill: none; stroke: var(--edge); stroke-width: 1.3; }
+.rel circle { fill: var(--sheet); stroke: var(--edge); stroke-width: 1.3; }
+.rel.on path { stroke: var(--accent); stroke-width: 2; }
+.rel.on circle { stroke: var(--accent); stroke-width: 1.6; }
+svg.focus .tbl:not(.on) { opacity: 0.25; }
+svg.focus .rel:not(.on) { opacity: 0.1; }
+.mod .card { stroke-width: 1.2; }
+.mod:hover .card { stroke: var(--accent); }
+.mcode { font: 500 12px var(--font-mono); fill: var(--muted); }
+.mname { font: 600 14px var(--font-ui); fill: var(--fg); }
+.mstat { font: 400 12px var(--font-ui); fill: var(--muted); }
+.medge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.arrowhead { fill: var(--edge); }
+.mlabel rect { fill: var(--card); stroke: var(--line); }
+.mlabel text { font: 500 11px var(--font-mono); fill: var(--fg); }
+svg.focus .mod:not(.on) { opacity: 0.3; }
+svg.focus .medge:not(.on) { opacity: 0.12; }
+.medge.on path { stroke: var(--accent); stroke-width: 2; }
+
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  .app { height: auto; }
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .canvas { height: 64vh; min-height: 340px; }
+  .panel { overflow: visible; }
+  .search input { width: 100%; }
+  .search { flex: 1 1 200px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tbl, .rel, .mod, .medge { transition: opacity 0.15s; }
+}
+</style>
+
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <h1>APEX HRMS Schema Map</h1>
+      <p id="stats">Reading the schema&hellip;</p>
+    </div>
+    <div class="tools">
+      <label class="search" for="q">
+        <input id="q" list="tablelist" placeholder="Find a table, e.g. Payslip" autocomplete="off" aria-label="Find a table">
+        <datalist id="tablelist"></datalist>
+      </label>
+      <div class="seg" role="group" aria-label="Columns shown on each table">
+        <button id="mode-keys" type="button" aria-pressed="true">Keys only</button>
+        <button id="mode-all" type="button" aria-pressed="false">All columns</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="modules" id="modules" aria-label="Modules"></nav>
+
+  <main class="stage">
+    <div class="canvas" id="canvas">
+      <svg id="svg" aria-label="Entity relationship diagram">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M0,1 L10,5 L0,9 z" class="arrowhead"></path>
+          </marker>
+        </defs>
+        <g id="viewport"><g id="edges"></g><g id="nodes"></g></g>
+      </svg>
+      <div class="status" id="status">Loading tables&hellip;</div>
+      <div class="zoom">
+        <button type="button" id="zin" aria-label="Zoom in">+</button>
+        <button type="button" id="zout" aria-label="Zoom out">&minus;</button>
+        <button type="button" id="zfit" class="fit" aria-label="Fit diagram to view">FIT</button>
+      </div>
+      <details class="legend" id="legend" open>
+        <summary>Notation</summary>
+        <div class="body">
+          <svg viewBox="0 0 64 18"><g class="rel"><path d="M4,9H60"></path><path d="M10,3V15M16,3V15"></path></g></svg><span>exactly one (required FK)</span>
+          <svg viewBox="0 0 64 18"><g class="rel"><path d="M4,9H60"></path><path d="M10,3V15"></path><circle cx="20" cy="9" r="4"></circle></g></svg><span>zero or one</span>
+          <svg viewBox="0 0 64 18"><g class="rel"><path d="M4,9H60"></path><path d="M16,9L4,2M16,9L4,16"></path><circle cx="22" cy="9" r="4"></circle></g></svg><span>zero or many</span>
+          <span class="k">PK FK UQ</span><span>primary key, foreign key, unique</span>
+          <span class="k">int?</span><span>nullable column</span>
+          <svg viewBox="0 0 64 18"><rect x="4" y="3" width="56" height="12" rx="3" class="card" style="fill:var(--sheet);stroke-dasharray:4 3"></rect></svg><span>table in another module</span>
+        </div>
+      </details>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
+<script>
+(() => {
+  const MODULES = {
+    org:  { name: 'Organization', hue: 250, note: 'Companies, branches, departments, sections, positions and job grades. Almost every other module points here.' },
+    hr:   { name: 'Employees', hue: 215, note: 'The employee record and its bank accounts, documents, employment history and blacklist.' },
+    att:  { name: 'Attendance', hue: 180, note: 'Shifts and work days, shift assignments, punches with location, daily records, adjustments, overtime and holidays.' },
+    lve:  { name: 'Leave', hue: 150, note: 'Leave types, leave policies and leave applications.' },
+    pay:  { name: 'Payroll & fines', hue: 110, note: 'Salary components and structures, salary assignments, payroll runs, payslips, overtime policies and fines.' },
+    rec:  { name: 'Recruitment', hue: 80, note: 'Job openings, candidates, applications and interviews.' },
+    kpi:  { name: 'Performance (KPI)', hue: 50, note: 'Evaluation periods, templates, scorecards and their items, rating bands, review actions and attachments.' },
+    grv:  { name: 'Grievances', hue: 20, note: 'Grievance cases with submitters, assignments, escalations, investigation notes, resolution proposals, corrective actions and an audit log.' },
+    ann:  { name: 'Announcements', hue: 350, note: 'Announcements, who they are for, attachments and read receipts.' },
+    app:  { name: 'Activity, imports & notifications', hue: 320, note: 'Activity log, Excel import batches and their issues, and in-app notifications.' },
+    sec:  { name: 'Roles & permissions', hue: 290, note: 'Application users, roles, permission modules and actions, and the role-permission grid.' },
+    auth: { name: 'Sign-in (Identity)', hue: 270, note: 'ASP.NET Core Identity users, claims, logins and tokens.' },
+    cfg:  { name: 'Settings', hue: 200, note: 'General system settings (a single row).' },
+  };
+  const ORDER = ['org', 'hr', 'att', 'lve', 'pay', 'rec', 'kpi', 'grv', 'ann', 'app', 'sec', 'auth', 'cfg'];
+
+  const $ = (id) => document.getElementById(id);
+  const svg = $('svg'), vp = $('viewport'), gEdges = $('edges'), gNodes = $('nodes'), panel = $('panel'), status = $('status');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+  let T = new Map();          // id -> table
+  let state = { view: null, selected: null, mode: store.get('er-mode') === 'all' ? 'all' : 'keys', layout: null };
+  let cam = { k: 1, x: 0, y: 0 };
+
+  // ---------- text measuring ----------
+  const ctx = document.createElement('canvas').getContext('2d');
+  const FONT = {
+    name: '600 13px "IBM Plex Sans", system-ui, sans-serif',
+    schema: '400 12px "IBM Plex Mono", monospace',
+    col: '400 12px "IBM Plex Mono", monospace',
+    type: '400 11px "IBM Plex Mono", monospace',
+    tag: '400 10px "IBM Plex Mono", monospace',
+    more: 'italic 400 11px "IBM Plex Sans", sans-serif',
+    mname: '600 14px "IBM Plex Sans", sans-serif',
+  };
+  const tw = (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
+
+  // ---------- data ----------
+  function prepare(list) {
+    T = new Map(list.map((t) => [t.id, t]));
+    for (const t of list) {
+      t.colMap = new Map(t.cols.map((c) => [c.n, c]));
+      t.pkSet = new Set(t.pk);
+      t.uqSet = new Set(t.uq.flat());
+      t.fkCol = new Map();
+      t.incoming = [];
+    }
+    for (const t of list) {
+      for (const fk of t.fks) {
+        fk.from = t.id;
+        fk.nullable = fk.cols.some((c) => t.colMap.get(c)?.null);
+        const key = [...fk.cols].sort().join(',');
+        fk.single = [t.pk, ...t.uq].some((u) => [...u].sort().join(',') === key);
+        for (const c of fk.cols) if (!t.fkCol.has(c)) t.fkCol.set(c, fk);
+        T.get(fk.to)?.incoming.push(fk);
+      }
+    }
+  }
+  const tablesOf = (m) => [...T.values()].filter((t) => t.s === m);
+  const isKey = (t, c) => t.pkSet.has(c.n) || t.fkCol.has(c.n) || t.uqSet.has(c.n);
+  const typeLabel = (c) => c.t + (c.null ? '?' : '');
+
+  // ---------- module (table) diagram ----------
+  const PADX = 12, HEAD = 34, ROW = 22, BADGE = 26;
+
+  function tableBox(t, ghost) {
+    const headW = PADX + tw(t.s + '.', FONT.schema) + tw(t.n, FONT.name) + (t.temporal && !ghost ? 14 + tw('temporal', FONT.tag) : 0) + PADX;
+    if (ghost) return { w: Math.max(150, headW), h: HEAD, rows: [] };
+    const shown = state.mode === 'all' ? t.cols : t.cols.filter((c) => isKey(t, c));
+    const rows = shown.map((c) => ({ c }));
+    const hidden = t.cols.length - shown.length;
+    if (hidden > 0) rows.push({ more: hidden });
+    let w = headW;
+    for (const r of rows) {
+      const rw = r.more ? PADX + tw(`+ ${r.more} more columns`, FONT.more) + PADX
+        : PADX + BADGE + tw(r.c.n, FONT.col) + 22 + tw(typeLabel(r.c), FONT.type) + PADX;
+      w = Math.max(w, rw);
+    }
+    return { w: Math.max(190, Math.ceil(w)), h: HEAD + rows.length * ROW + 4, rows };
+  }
+
+  function layoutModule(m) {
+    const g = new dagre.graphlib.Graph({ multigraph: true });
+    g.setGraph({ rankdir: 'LR', nodesep: 26, ranksep: 110, edgesep: 14, marginx: 40, marginy: 40 });
+    g.setDefaultEdgeLabel(() => ({}));
+    const own = tablesOf(m);
+    const boxes = new Map();
+    for (const t of own) { const b = tableBox(t, false); boxes.set(t.id, { ...b, t, ghost: false }); g.setNode(t.id, { width: b.w, height: b.h }); }
+    const rels = [];
+    for (const t of own) {
+      for (const fk of t.fks) {
+        if (!boxes.has(fk.to)) { const p = T.get(fk.to); const b = tableBox(p, true); boxes.set(p.id, { ...b, t: p, ghost: true }); g.setNode(p.id, { width: b.w, height: b.h }); }
+        rels.push(fk);
+        if (fk.to !== t.id) g.setEdge(fk.to, t.id, { minlen: 1 }, fk.from + ':' + fk.cols.join(','));
+      }
+    }
+    dagre.layout(g);
+    for (const [id, b] of boxes) { const n = g.node(id); b.x = n.x - b.w / 2; b.y = n.y - b.h / 2; }
+    const gr = g.graph();
+    return { boxes, rels, width: gr.width, height: gr.height };
+  }
+
+  function rowY(b, colName) {
+    if (b.ghost) return b.y + HEAD / 2;
+    const i = b.rows.findIndex((r) => r.c && r.c.n === colName);
+    return i < 0 ? b.y + HEAD / 2 : b.y + HEAD + i * ROW + ROW / 2;
+  }
+
+  // Crow's-foot symbols at a card face. x,y on the face; d = +1 when the line leaves to the right.
+  function endSymbols(x, y, d, near, far) {
+    let s = '', c = '';
+    if (near === 'one') s += `M${x + d * 8},${y - 6}V${y + 6}`;
+    if (near === 'many') s += `M${x + d * 12},${y}L${x},${y - 7}M${x + d * 12},${y}L${x},${y + 7}`;
+    if (far === 'one') s += `M${x + d * 14},${y - 6}V${y + 6}`;
+    if (far === 'zero') c = `<circle cx="${x + d * (near === 'many' ? 18 : 18)}" cy="${y}" r="4"></circle>`;
+    return `<path d="${s}"></path>${c}`;
+  }
+
+  function renderModule(m) {
+    const L = layoutModule(m);
+    state.layout = L;
+    let edges = '';
+    for (const fk of L.rels) {
+      const child = L.boxes.get(fk.from), parent = L.boxes.get(fk.to);
+      const cy = rowY(child, fk.cols[0]);
+      const pkName = parent.t.pk[0];
+      const py = rowY(parent, pkName);
+      const parentFar = fk.nullable ? 'zero' : 'one';
+      const childNear = fk.single ? 'one' : 'many';
+      let d, sym;
+      if (fk.from === fk.to) {
+        const x = child.x + child.w, k = 46;
+        d = `M${x},${cy} C${x + k},${cy} ${x + k},${py} ${x},${py}`;
+        sym = endSymbols(x, py, 1, 'one', parentFar) + endSymbols(x, cy, 1, childNear, 'zero');
+      } else {
+        const pRight = parent.x + parent.w / 2 <= child.x + child.w / 2;
+        const px = pRight ? parent.x + parent.w : parent.x, pd = pRight ? 1 : -1;
+        const cx = pRight ? child.x : child.x + child.w, cd = pRight ? -1 : 1;
+        const k = Math.max(50, Math.abs(cx - px) * 0.45);
+        d = `M${px},${py} C${px + pd * k},${py} ${cx + cd * k},${cy} ${cx},${cy}`;
+        sym = endSymbols(px, py, pd, 'one', parentFar) + endSymbols(cx, cy, cd, childNear, 'zero');
+      }
+      edges += `<g class="rel" data-a="${esc(fk.from)}" data-b="${esc(fk.to)}"><title>${esc(fk.from)} (${esc(fk.cols.join(', '))}) → ${esc(fk.to)}</title><path d="${d}"></path>${sym}</g>`;
+    }
+    let nodes = '';
+    for (const [id, b] of L.boxes) {
+      const t = b.t, h = MODULES[t.s]?.hue ?? 220;
+      const r = 6;
+      const head = `M0,${HEAD}V${r}Q0,0 ${r},0H${b.w - r}Q${b.w},0 ${b.w},${r}V${HEAD}Z`;
+      let s = `<g class="tbl${b.ghost ? ' ghost' : ''}" data-id="${esc(id)}" transform="translate(${b.x},${b.y})" tabindex="0" role="button" aria-label="${esc(id)}">`;
+      s += `<rect class="card" width="${b.w}" height="${b.h}" rx="${r}"></rect>`;
+      s += `<path d="${head}" style="fill: oklch(var(--head-l) var(--head-c) ${h})"></path>`;
+      if (!b.ghost) s += `<line class="rowline" x1="0" x2="${b.w}" y1="${HEAD}" y2="${HEAD}"></line>`;
+      s += `<text x="${PADX}" y="${HEAD / 2 + 4.5}"><tspan class="tschema">${esc(t.s)}.</tspan><tspan class="tname">${esc(t.n)}</tspan></text>`;
+      if (t.temporal && !b.ghost) s += `<text class="ttag" x="${b.w - PADX}" y="${HEAD / 2 + 4}" text-anchor="end">temporal</text>`;
+      b.rows.forEach((row, i) => {
+        const y = HEAD + i * ROW;
+        if (i > 0) s += `<line class="rowline" x1="${PADX}" x2="${b.w - PADX}" y1="${y}" y2="${y}"></line>`;
+        if (row.more) { s += `<text class="more" x="${PADX}" y="${y + 15}">+ ${row.more} more columns</text>`; return; }
+        const c = row.c;
+        const badge = t.pkSet.has(c.n) ? 'pk' : t.fkCol.has(c.n) ? 'fk' : t.uqSet.has(c.n) ? 'uq' : '';
+        if (badge) s += `<text class="badge ${badge}" x="${PADX}" y="${y + 15}">${badge.toUpperCase()}</text>`;
+        s += `<text class="cname" x="${PADX + BADGE}" y="${y + 15}">${esc(c.n)}</text>`;
+        s += `<text class="ctype" x="${b.w - PADX}" y="${y + 15}" text-anchor="end">${esc(typeLabel(c))}</text>`;
+      });
+      s += '</g>';
+      nodes += s;
+    }
+    gEdges.innerHTML = edges;
+    gNodes.innerHTML = nodes;
+  }
+
+  // ---------- module overview ----------
+  function renderOverview() {
+    const g = new dagre.graphlib.Graph();
+    g.setGraph({ rankdir: 'LR', nodesep: 30, ranksep: 120, marginx: 40, marginy: 40 });
+    g.setDefaultEdgeLabel(() => ({}));
+    const W = 236, H = 92;
+    const pairs = new Map();
+    for (const m of ORDER) g.setNode(m, { width: W, height: H });
+    for (const t of T.values()) for (const fk of t.fks) {
+      const a = t.s, b = fk.to.split('.')[0];
+      if (a !== b) pairs.set(b + '>' + a, (pairs.get(b + '>' + a) || 0) + 1);
+    }
+    for (const [k, n] of pairs) { const [b, a] = k.split('>'); g.setEdge(b, a, { width: 30, height: 18, labelpos: 'c', n }); }
+    dagre.layout(g);
+    let edges = '';
+    for (const e of g.edges()) {
+      const ed = g.edge(e);
+      edges += `<g class="medge" data-a="${e.w}" data-b="${e.v}"><title>${ed.n} foreign key${ed.n > 1 ? 's' : ''} from ${e.w} to ${e.v}</title><path d="${basis(ed.points)}" marker-start="url(#arr)"></path>`;
+      edges += `<g class="mlabel"><rect x="${ed.x - 13}" y="${ed.y - 9}" width="26" height="18" rx="9"></rect><text x="${ed.x}" y="${ed.y + 4}" text-anchor="middle">${ed.n}</text></g></g>`;
+    }
+    let nodes = '';
+    for (const m of ORDER) {
+      const n = g.node(m), x = n.x - W / 2, y = n.y - H / 2, M = MODULES[m];
+      const own = tablesOf(m);
+      const inner = own.reduce((a, t) => a + t.fks.filter((f) => f.to.startsWith(m + '.')).length, 0);
+      const temporal = own.filter((t) => t.temporal).length;
+      let name = M.name; while (tw(name, FONT.mname) > W - 60 && name.length > 4) name = name.slice(0, -2);
+      if (name !== M.name) name = name.trimEnd() + '…';
+      nodes += `<g class="tbl mod" data-mod="${m}" transform="translate(${x},${y})" tabindex="0" role="button" aria-label="Open ${esc(M.name)}">`
+        + `<rect class="card" width="${W}" height="${H}" rx="6"></rect>`
+        + `<path d="M0,34V6Q0,0 6,0H${W - 6}Q${W},0 ${W},6V34Z" style="fill: oklch(var(--head-l) var(--head-c) ${M.hue})"></path>`
+        + `<text class="mname" x="12" y="22">${esc(name)}</text><text class="mcode" x="${W - 12}" y="22" text-anchor="end">${m}</text>`
+        + `<text class="mstat" x="12" y="58">${own.length} table${own.length > 1 ? 's' : ''} · ${inner} link${inner === 1 ? '' : 's'} inside</text>`
+        + `<text class="mstat" x="12" y="77">${temporal ? temporal + ' temporal (with history)' : 'no history tables'}</text></g>`;
+    }
+    gEdges.innerHTML = edges;
+    gNodes.innerHTML = nodes;
+    const gr = g.graph();
+    state.layout = { width: gr.width, height: gr.height, overview: true };
+  }
+
+  function basis(p) {
+    const n = p.length;
+    if (n < 3) return 'M' + p.map((q) => q.x + ',' + q.y).join('L');
+    let d = `M${p[0].x},${p[0].y}L${(5 * p[0].x + p[1].x) / 6},${(5 * p[0].y + p[1].y) / 6}`;
+    for (let i = 1; i < n - 1; i++) {
+      const a = p[i - 1], b = p[i], c = p[i + 1];
+      d += `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3} ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3} ${(a.x + 4 * b.x + c.x) / 6},${(a.y + 4 * b.y + c.y) / 6}`;
+    }
+    const a = p[n - 2], b = p[n - 1];
+    d += `C${(2 * a.x + b.x) / 3},${(2 * a.y + b.y) / 3} ${(a.x + 2 * b.x) / 3},${(a.y + 2 * b.y) / 3} ${b.x},${b.y}`;
+    return d;
+  }
+
+  // ---------- selection & panel ----------
+  function highlight(id) {
+    svg.classList.toggle('focus', !!id);
+    gNodes.querySelectorAll('.tbl').forEach((n) => n.classList.remove('on', 'sel'));
+    gEdges.querySelectorAll('.rel, .medge').forEach((e) => e.classList.remove('on'));
+    if (!id) return;
+    const on = new Set([id]);
+    gEdges.querySelectorAll('.rel, .medge').forEach((e) => {
+      if (e.dataset.a === id || e.dataset.b === id) { e.classList.add('on'); on.add(e.dataset.a); on.add(e.dataset.b); }
+    });
+    gNodes.querySelectorAll('.tbl').forEach((n) => {
+      const key = n.dataset.id || n.dataset.mod;
+      if (on.has(key)) n.classList.add('on');
+      if (key === id) n.classList.add('sel');
+    });
+  }
+
+  const goBtn = (id) => `<button type="button" class="linkbtn" data-goto="${esc(id)}">${esc(id)}</button>`;
+  const eyebrow = (m) => `<span class="eyebrow" style="--h:${MODULES[m].hue}"><span class="sw"></span>${esc(MODULES[m].name)} · <code>${m}</code></span>`;
+
+  function panelOverview() {
+    const fkTotal = [...T.values()].reduce((a, t) => a + t.fks.length, 0);
+    panel.innerHTML = `<span class="eyebrow">All modules</span><h2>How the modules connect</h2>
+      <p>Each box is one SQL Server schema. An arrow points to the module being referenced, and its number is how many foreign keys make that link. Choose a module to see its tables.</p>
+      <h3>Modules</h3><ul class="tlist">${ORDER.map((m) => `<li><button type="button" class="linkbtn" data-module="${m}">${esc(MODULES[m].name)}</button><span class="n">${m} · ${tablesOf(m).length}</span></li>`).join('')}</ul>
+      <h3>Source</h3>
+      <p class="note">Read from <code>HR DBPJ/&lt;schema&gt;/Tables/*.sql</code>: ${T.size} tables, ${fkTotal} foreign keys. Not drawn: the history tables of temporal tables, the view <code>hr.EmployeeOrgLink</code>, triggers, and audit columns such as <code>CreatedByUserId</code>, which carry no foreign key.</p>`;
+  }
+
+  function panelModule(m) {
+    const own = tablesOf(m);
+    const fromOutside = own.reduce((a, t) => a + t.incoming.filter((f) => !f.from.startsWith(m + '.')).length, 0);
+    panel.innerHTML = `${eyebrow(m)}<h2>${esc(MODULES[m].name)}</h2><p>${esc(MODULES[m].note)}</p>
+      <div class="tags"><span class="tag">${own.length} tables</span><span class="tag">${fromOutside} FKs from other modules</span></div>
+      <h3>Tables</h3><ul class="tlist">${own.map((t) => `<li>${goBtn(t.id)}<span class="n">${t.cols.length} cols${t.temporal ? ' · temporal' : ''}</span></li>`).join('')}</ul>
+      <p class="note" style="margin-top:14px">Select a table to see its columns and every table that points to it. Dashed boxes belong to other modules; select one to jump there.</p>`;
+  }
+
+  function panelTable(t) {
+    const rows = t.cols.map((c) => {
+      const b = t.pkSet.has(c.n) ? 'pk' : t.fkCol.has(c.n) ? 'fk' : t.uqSet.has(c.n) ? 'uq' : '';
+      return `<tr><td class="b">${b ? `<span class="${b}">${b.toUpperCase()}</span>` : ''}</td><td class="nm">${esc(c.n)}</td><td class="ty">${esc(typeLabel(c))}</td></tr>`;
+    }).join('');
+    const out = t.fks.map((f) => `<li>${goBtn(f.to)} <span class="via">via ${esc(f.cols.join(', '))}${f.nullable ? ' (optional)' : ''}</span>${f.cascade ? ' <span class="cas">on delete cascade</span>' : ''}</li>`).join('');
+    const inc = t.incoming.map((f) => `<li>${goBtn(f.from)} <span class="via">via ${esc(f.cols.join(', '))}</span>${f.cascade ? ' <span class="cas">cascade</span>' : ''}</li>`).join('');
+    const uq = t.uq.map((u) => `<span class="tag">UQ (${esc(u.join(', '))})</span>`).join('');
+    panel.innerHTML = `${eyebrow(t.s)}<h2><span class="sch">${esc(t.s)}.</span>${esc(t.n)}</h2>
+      <div class="tags"><span class="tag">${t.cols.length} columns</span>${t.temporal ? '<span class="tag t">temporal · keeps history</span>' : ''}<span class="tag">PK (${esc(t.pk.join(', '))})</span>${uq}</div>
+      <h3>References (${t.fks.length})</h3>${out ? `<ul class="links">${out}</ul>` : '<p class="note">No foreign keys.</p>'}
+      <h3>Referenced by (${t.incoming.length})</h3>${inc ? `<ul class="links">${inc}</ul>` : '<p class="note">No table points here.</p>'}
+      <h3>Columns</h3><table class="cols"><tbody>${rows}</tbody></table>`;
+  }
+
+  // ---------- camera ----------
+  function apply() { vp.setAttribute('transform', `translate(${cam.x},${cam.y}) scale(${cam.k})`); }
+  function fit() {
+    const L = state.layout; if (!L) return;
+    const r = svg.getBoundingClientRect();
+    const k = Math.min(r.width / L.width, r.height / L.height, 1.15);
+    cam.k = Math.max(0.12, k); cam.x = (r.width - L.width * cam.k) / 2; cam.y = (r.height - L.height * cam.k) / 2; apply();
+  }
+  function zoomAt(f, px, py) {
+    const k = Math.min(3, Math.max(0.1, cam.k * f)); const r = k / cam.k;
+    cam.x = px - (px - cam.x) * r; cam.y = py - (py - cam.y) * r; cam.k = k; apply();
+  }
+  function centerOn(id) {
+    const b = state.layout?.boxes?.get(id); if (!b) return;
+    const r = svg.getBoundingClientRect();
+    if (cam.k < 0.6) cam.k = 0.85;
+    cam.x = r.width / 2 - (b.x + b.w / 2) * cam.k; cam.y = r.height / 2 - (b.y + Math.min(b.h, 300) / 2) * cam.k; apply();
+  }
+
+  // ---------- routing ----------
+  const toHash = (id) => id.replace('.', '-');
+  function parseHash() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (!h || h === 'overview') return { view: 'overview' };
+    const [m, n] = h.split('-');
+    if (!MODULES[m]) return { view: 'overview' };
+    const id = n ? m + '.' + n : null;
+    return { view: m, table: id && T.has(id) ? id : null };
+  }
+  function route(forceRender) {
+    const r = parseHash();
+    const changed = forceRender || r.view !== state.view;
+    if (changed) {
+      state.view = r.view;
+      if (r.view === 'overview') renderOverview(); else renderModule(r.view);
+      document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-current', c.dataset.module === r.view ? 'page' : 'false'));
+      document.querySelector('.chip[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    state.selected = r.table;
+    highlight(r.table);
+    if (r.view === 'overview') panelOverview(); else if (r.table) panelTable(T.get(r.table)); else panelModule(r.view);
+    if (changed && !forceRender) { fit(); if (r.table) centerOn(r.table); }
+    else if (forceRender) { if (r.table) centerOn(r.table); else fit(); }
+    else if (r.table && !isVisible(r.table)) centerOn(r.table);
+  }
+  function isVisible(id) {
+    const b = state.layout?.boxes?.get(id); if (!b) return true;
+    const r = svg.getBoundingClientRect();
+    const x = b.x * cam.k + cam.x, y = b.y * cam.k + cam.y;
+    return x > 0 && y > 0 && x + b.w * cam.k < r.width && y + 40 < r.height;
+  }
+  function go(id) { location.hash = toHash(id); }
+  function goModule(m) { location.hash = m; }
+
+  // ---------- events ----------
+  const pointers = new Map(); let drag = null, moved = false, pinch = null;
+  svg.addEventListener('pointerdown', (e) => {
+    svg.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = false;
+    if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: cam.k }; drag = null; }
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()]; const r = svg.getBoundingClientRect();
+      const d = Math.hypot(a.x - b.x, a.y - b.y); moved = true;
+      zoomAt((pinch.k * d / pinch.d) / cam.k, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+      return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true; svg.classList.add('dragging');
+    cam.x = drag.cx + dx; cam.y = drag.cy + dy; apply();
+  });
+  const endPtr = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; if (!pointers.size) { drag = null; svg.classList.remove('dragging'); } };
+  svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel', endPtr);
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault(); const r = svg.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  function activate(target) {
+    const node = target.closest('.tbl');
+    if (!node) { if (state.view !== 'overview' && state.selected) goModule(state.view); return; }
+    if (node.dataset.mod) return goModule(node.dataset.mod);
+    const id = node.dataset.id;
+    if (id === state.selected && !node.classList.contains('ghost')) return goModule(state.view);
+    go(id);
+  }
+  svg.addEventListener('click', (e) => { if (moved) { moved = false; return; } activate(e.target); });
+  svg.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.tbl')) { e.preventDefault(); activate(e.target); } });
+  $('zin').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
+  $('zout').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); };
+  $('zfit').onclick = fit;
+  panel.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-goto]'); if (g) return go(g.dataset.goto);
+    const m = e.target.closest('[data-module]'); if (m) return goModule(m.dataset.module);
+  });
+  $('modules').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) goModule(c.dataset.module); });
+  function setMode(mode) {
+    state.mode = mode; store.set('er-mode', mode);
+    $('mode-keys').setAttribute('aria-pressed', String(mode === 'keys'));
+    $('mode-all').setAttribute('aria-pressed', String(mode === 'all'));
+    if (state.view && state.view !== 'overview') route(true);
+  }
+  $('mode-keys').onclick = () => setMode('keys');
+  $('mode-all').onclick = () => setMode('all');
+  function search() {
+    const q = $('q').value.trim().toLowerCase(); if (!q) return;
+    const ids = [...T.keys()];
+    const hit = ids.find((i) => i.toLowerCase() === q) || ids.find((i) => i.split('.')[1].toLowerCase() === q)
+      || ids.find((i) => i.toLowerCase().includes(q));
+    if (hit) { go(hit); $('q').value = ''; $('q').blur(); }
+  }
+  $('q').addEventListener('change', search);
+  $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+  window.addEventListener('hashchange', () => route(false));
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!state.selected) fit(); }, 150); });
+  if (window.matchMedia('(max-width: 860px)').matches) $('legend').open = false;
+
+  // ---------- boot ----------
+  async function boot() {
+    try {
+      await Promise.race([
+        Promise.all(['600 13px "IBM Plex Sans"', '400 12px "IBM Plex Mono"', '500 10px "IBM Plex Mono"'].map((f) => document.fonts.load(f))),
+        new Promise((r) => setTimeout(r, 2500)),
+      ]);
+    } catch {}
+    if (typeof dagre === 'undefined') { status.textContent = 'The layout library did not load. Reload the page to try again.'; return; }
+    let list;
+    try { const res = await fetch('schema.json'); if (!res.ok) throw new Error(res.status); list = await res.json(); }
+    catch { status.textContent = 'The table list could not be loaded. Reload the page to try again.'; return; }
+    prepare(list);
+    status.hidden = true;
+    const fkTotal = list.reduce((a, t) => a + t.fks.length, 0);
+    $('stats').innerHTML = `${list.length} tables · ${fkTotal} foreign keys · ${ORDER.length} modules · SQL Server project <code>HR DBPJ</code>`;
+    $('modules').innerHTML = `<button type="button" class="chip" data-module="overview" style="--h:220">All modules</button>`
+      + ORDER.map((m) => `<button type="button" class="chip" data-module="${m}" style="--h:${MODULES[m].hue}"><span class="sw"></span>${esc(MODULES[m].name)}<span class="ct">${tablesOf(m).length}</span></button>`).join('');
+    $('modules').querySelector('[data-module="overview"]').innerHTML = 'All modules';
+    $('tablelist').innerHTML = list.map((t) => `<option value="${esc(t.id)}"></option>`).join('');
+    route(false);
+  }
+  boot();
+})();
+</script>
+
+</body></html>

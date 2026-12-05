@@ -417,8 +417,10 @@ export class EmployeeHttpService implements EmployeeDataService {
   }
 
   /**
-   * PUT /{id}/bank-account. When the account number is still the masked value (the user changed
-   * another bank field), the full number and the current rowVersion are read first and not kept.
+   * PUT /{id}/bank-account. When the account number is still the masked value it was loaded with
+   * (the user changed another bank field), the full number and the current rowVersion are read
+   * first and not kept. Any other value, a different masked one included, is sent as typed, so the
+   * server validates it.
    */
   private putBank(
     id: number,
@@ -426,7 +428,9 @@ export class EmployeeHttpService implements EmployeeDataService {
     state: BankState | undefined,
   ): Observable<BankState> {
     const full$: Observable<{ accountNumber: string; rowVersion?: string }> =
-      isMasked(values.accountNumber) && state?.exists
+      isMasked(values.accountNumber) &&
+      state?.exists &&
+      values.accountNumber === state.values.accountNumber
         ? this.http
             .get<BankAccountApi>(`${this.url}/${id}/bank-account`)
             .pipe(map((a) => ({ accountNumber: a.accountNumber, rowVersion: a.rowVersion })))
@@ -553,12 +557,14 @@ export class EmployeeHttpService implements EmployeeDataService {
       employmentType: item.employmentType,
       employmentStatus: item.employmentStatus,
       joiningDate: item.joiningDate,
+      // In the list DTO so that pickers (such as Settings > Users) can leave out employees who left.
+      exitDate: item.exitDate ?? null,
+      // In the list DTO so that the reporting structure (org chart) can link each employee to the manager.
+      managerId: item.managerId ?? null,
       // Not in the list DTO (see the report): the screens that need them load the record by id.
       sectionId: null,
       jobGradeId: 0,
-      managerId: null,
       probationEndDate: null,
-      exitDate: null,
       ...emptyPersonal(),
       bank: { bankName: '', branchName: '', accountName: '', accountNumber: '' },
     };

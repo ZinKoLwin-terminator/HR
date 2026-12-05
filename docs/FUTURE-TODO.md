@@ -106,7 +106,12 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 
 ### Payroll
 - [ ] **P1 before real payroll** Replace the demonstration rules with real, signed-off rules for the jurisdiction
-      (tax, social security, rounding). Today the figures are demonstrations only.
+      (tax, social security, rounding). Today the figures are demonstrations only. Overtime rates are configuration now
+      (overtime policies), but the rates entered still need sign-off.
+- [ ] **P2** Time off instead of overtime pay (comp-off leave): an approved entry can only be paid or not paid today
+      (proposed priority; added 2026-12-01).
+- [ ] **P3** Company-specific weekend: `Business:WeekendDays` is one setting for every company. It decides the working days
+      of payroll (the `ActualWorkingDays` divisor) and the rest day of an employee without a shift (proposed priority).
 - [ ] **P3** `pay.Payslip` requires a bank account: employees without one are skipped with a warning. Decide whether
       cash or cheque payment is needed.
 - [x] **P3** Salary assignment create is tier-checked first (a creator outside the tier gets 404 before any band or date
@@ -117,7 +122,47 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 
 ### Attendance and leave
 - [ ] **P3** Edit a pending adjustment or overtime request (the API has no PUT; today: delete and create again).
+- [ ] **P2** Re-request after a rejected overtime entry: one entry per employee and date, whatever its status, so a Rejected
+      entry blocks a corrected one (proposed priority).
+- [ ] **P3** Overtime minutes of a punch on a rest day or holiday: the record shows none (status Present, "Worked on a
+      weekend" or "Worked on a holiday"), although an overtime policy can pay such a day. Display only: pay comes from
+      approved requests (proposed priority).
 - [ ] **P3** A future exit date ends access immediately (product decision: keep or change to "on the exit date").
+- [ ] **P2** Location check-in and check-out (geofencing): record whether the employee punched **Onsite** or
+      **Offsite** (proposed priority; added 2026-11-28, not started). Today a punch carries no location.
+  - **Office range:** HR defines each office site (latitude, longitude, allowed radius in metres) per branch, under
+    Organization > Branches. Decide whether a branch can have more than one site.
+  - **Punch:** the app sends the device position with each check-in and check-out (latitude, longitude, accuracy,
+    mocked flag). The mobile app already reads these (`hr_employee_app/lib/core/services/location_service.dart`) and
+    leaves the judgement to the server.
+  - **Server decides:** distance to the nearest site of the employee's branch ≤ radius → Onsite, otherwise Offsite.
+    Store the position, the distance and the result on the check-in and on the check-out. Never trust a result sent
+    by the client.
+  - **Offsite rule (product decision):** refuse the punch, allow it with a reason, or allow it and flag it for the
+    manager. Exemptions for field staff or remote work (per employee, position or role).
+  - **Screens:** show Onsite / Offsite on Attendance Records, the overview and the Excel export, with a filter.
+  - **Web check-in:** the browser location API works only over HTTPS and is less accurate. Decide whether web punches
+    without a location are still allowed.
+  - **Approval needed:** schema change (new columns on `att.AttendanceRecord`, a table for office sites).
+    Location is personal data: keep only the punch position, limit who can see it, set a retention period.
+  - **Tell customers:** GPS can be faked (the mocked flag catches only some cases) and indoor accuracy can be poor,
+    so pick the radius with that margin.
+- [ ] **P2** Attendance fine rules: deduct a fine in payroll for late arrival, early leave or absence (proposed
+      priority; added 2026-11-28, not started). Today attendance never changes pay: only approved overtime and
+      approved unpaid leave do.
+  - **Rule setup (HR):** per company or per shift. Fine type: a fixed amount per occurrence, an amount per block of
+    minutes (for example per 15 late minutes), or a share of the daily rate. Free occurrences per month before fines
+    start, and a monthly cap per employee.
+  - **What can be fined (product decision):** late minutes after grace, early-leave minutes, absence without approved
+    leave, half day, a missing check-out, an Offsite punch (if location check-in is built).
+  - **Calculation:** at payroll Process, from the period's attendance records after approved adjustments. One "Fine"
+    deduction line per type on the payslip, with the count and the amount, so the employee can check it.
+  - **Waive:** a manager or HR can waive one fine with a reason (logged). Nobody waives their own fine. Employees see
+    their fines in self-service before payday.
+  - **Order of events:** decide what happens when an adjustment or leave is approved after payroll is processed
+    (today: Return to draft and process again). Related: there is no attendance lock after payroll yet.
+  - **Approval needed:** schema change (fine rules, payslip fine lines). **Ask the consultant first** whether fines
+    are allowed under the wage law that applies, and their limits; payroll rules need sign-off (see Payroll, P1).
 
 ### KPI and performance
 - [x] **P2** KPI setup, assignments and plan, results with evidence, review and HR final review, dashboards, reports,
@@ -190,6 +235,21 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 - [x] **P2** CI job for the .NET API: build with warnings as errors, and unit tests (`Category!=Integration`). Runs on every
       push and pull request. The SQL Server integration tests stay out of CI.
 - [ ] **P2** Linux run of the API CI job not verified yet (the job targets `ubuntu-latest`).
+- [x] **P1** Overtime policy integration tests (`OvertimePolicyTests`, `PayrollTests`) run against LocalDB on 2026-12-01: all passed.
+- [x] **P2** Three integration tests fail on 2026-12-01 without the overtime policies too (base b26cc43): two `ShiftAssignmentTests`
+      activator entries and `LeaveHttpTests.The_balance_endpoint_...`; likewise `HealthEndpointTests.Readiness_gives_up_...` in a
+      full Api run. Fixed 2026-12-02, all test bugs: the activator entry names employees by code, which lacks the `TST-` prefix the
+      query looked for; the balance test put its second application in the next year when run in late December; the health test
+      timed the start-up of a fresh host as well as the readiness call.
+- [x] **P1** API-mode end-to-end tests run against the local HR database on 2026-12-01 (read-only and write), with a new
+      overtime policy flow (OTP-RS-01).
+- [x] **P2** The API-mode KPI flows (`performance.flow.spec.ts`, KPI-RS-01 to 05) were rewritten for the redesigned Performance
+      screens and passed twice in a row on the local HR database on 2026-12-02. An API started from a separate worktree has its own
+      data protection keys (`App_Data/keys`) and rejects a session made by another checkout (401): run them from the main checkout.
+- [x] **P2** Two app bugs kept as expected failures in the API-mode flows, fixed on `fix/emp-bank-org-chart` (2026-12-02): EMP-RS-02
+      (the edit form accepts the masked bank account unchanged and keeps the stored number; a changed number is still checked)
+      and ORG-RS-05 (the employee list now carries `managerId`, so the org chart has its reporting lines). The `test.fail`
+      markers are removed; both flows passed in API mode on 2026-12-02.
 - [ ] **P2** Integration tests share one database (`HR_IntegrationTests`): never run two suites at once; a failed test
       can leave `TST-` rows that block the next run (drop the database to recover). Consider a per-run database name.
 - [ ] **P3** Known flaky end-to-end tests under load: shift management and the Excel import wizard (timeouts). Stabilise.

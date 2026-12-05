@@ -377,6 +377,18 @@ describe('Attendance HTTP adapters', () => {
       await out;
     });
 
+    it('punch sends the position when there is one', async () => {
+      const { http, records } = setup();
+      const location = { latitude: 16.91, longitude: 96.08, accuracyMeters: 12 };
+      const done = firstValueFrom(
+        records.punch({ employeeId: 2, date: '2026-11-11', time: '09:15', kind: 'in', location }),
+      );
+      const req = http.expectOne('/api/attendance/punches');
+      expect(req.request.body).toEqual({ employeeId: 2, kind: 'CheckIn', location });
+      req.flush({ id: 1, employeeId: 2 });
+      await done;
+    });
+
     it('refuses create, update and delete of a record without sending a request', async () => {
       const { http, records } = setup();
       const created = await rejection(

@@ -392,6 +392,22 @@ public sealed class EmployeeHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_items_carry_the_manager_so_the_reporting_structure_can_be_drawn()
+    {
+        var host = NewHost();
+        var org = await host.SeedOrgAsync();
+        var boss = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP001", "boss@example.test"));
+        var report = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP002", "report@example.test") with { ManagerId = boss.Id });
+        var query = host.Get<IQueryHandler<EmployeeListItemDto, EmployeeFilter>>();
+
+        var page = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter()), default));
+
+        Assert.Null(page.Items.Single(item => item.Id == boss.Id).ManagerId);
+        Assert.Equal(boss.Id, page.Items.Single(item => item.Id == report.Id).ManagerId);
+        Assert.Equal(report.ManagerId, page.Items.Single(item => item.Id == report.Id).ManagerId);
+    }
+
+    [Fact]
     public async Task Page_size_is_limited_to_200()
     {
         var host = NewHost();

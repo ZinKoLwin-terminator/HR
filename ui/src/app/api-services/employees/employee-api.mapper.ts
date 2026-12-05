@@ -27,9 +27,13 @@ export interface EmployeeListItemApi {
   branchId: number;
   departmentId: number;
   positionId: number;
+  /** The reporting line, so the reporting structure can be drawn from the list. */
+  managerId?: number | null;
   employmentType: EmploymentType;
   employmentStatus: EmploymentStatus;
   joiningDate: string;
+  /** Set once the employee has left (yyyy-MM-dd): pickers leave such employees out. */
+  exitDate?: string | null;
   shiftId?: number | null;
   /** Filled on list rows only (`GET /query`); yyyy-MM-dd. */
   shiftSince?: string | null;
@@ -42,9 +46,7 @@ export interface EmployeeListItemApi {
 export interface EmployeeApi extends EmployeeListItemApi {
   sectionId?: number | null;
   jobGradeId: number;
-  managerId?: number | null;
   probationEndDate?: string | null;
-  exitDate?: string | null;
   bankAccountMasked?: string | null;
 }
 

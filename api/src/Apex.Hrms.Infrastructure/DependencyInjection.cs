@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
+using Apex.Hrms.Application.Announcements;
 using Apex.Hrms.Application.Dashboard;
 using Apex.Hrms.Application.Excel;
 using Apex.Hrms.Application.Grievances;
@@ -49,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IPayrollRunOutput, EfPayrollRunOutput>();
         services.AddScoped<IDueShiftAssignments, EfDueShiftAssignments>();
+        services.AddScoped<IDueAnnouncements, EfDueAnnouncements>();
         services.AddScoped<IActivityMute>(provider => provider.GetRequiredService<EfActivityRecorder>());
         services.AddScoped<IImportBatchStore, EfImportBatchStore>();
         services.AddScoped<IBatchTransactionFactory, EfBatchTransactionFactory>();

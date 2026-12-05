@@ -14,7 +14,7 @@ public enum AttendanceStatus
     Weekend,
 }
 
-/// <summary>How a record came to be. The API only creates Web records (punches) and Manual ones (approved adjustments).</summary>
+/// <summary>How a record came to be. The API only creates Web and Mobile records (punches) and Manual ones (approved adjustments).</summary>
 public enum AttendanceSource
 {
     Biometric,

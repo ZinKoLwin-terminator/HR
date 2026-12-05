@@ -30,6 +30,15 @@ export const PAYROLL_ROUTES: Routes = [
       ),
   },
   {
+    path: 'overtime-policies',
+    title: 'Overtime Policies',
+    data: { breadcrumb: 'Overtime Policies' },
+    loadComponent: () =>
+      import('./overtime-policies/overtime-policies-page.component').then(
+        (m) => m.OvertimePoliciesPageComponent,
+      ),
+  },
+  {
     path: 'processing',
     data: { breadcrumb: 'Payroll Processing' },
     children: [

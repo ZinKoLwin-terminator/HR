@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -15,18 +15,28 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { map, startWith } from 'rxjs';
+import {
+  catchError,
+  combineLatest,
+  debounceTime,
+  distinctUntilChanged,
+  map,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
 import { OvertimeRecord, ShiftRef } from '../../../core/models/attendance.models';
 import { isAppError } from '../../../core/models/common.models';
+import { OvertimeLimits } from '../../../core/models/overtime-policy.models';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { FieldOption } from '../../../shared/components/crud/crud.models';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import {
-  OVERTIME_MAX_MINUTES,
-  OVERTIME_MIN_MINUTES,
+  DEFAULT_OVERTIME_LIMITS,
   OVERTIME_REASONS,
+  durationMessage,
   hours,
   overtimeMinutes,
 } from './overtime-utils';
@@ -37,17 +47,8 @@ export interface OvertimeFormData {
   shiftOf: (employeeId: number) => ShiftRef | null;
 }
 
-const DURATION_MESSAGE = 'Duration must be between 15 minutes and 12 hours.';
-
-/** Overtime end, checked against the start: same limits as the server. */
-function durationRule(control: AbstractControl): ValidationErrors | null {
-  const start = control.parent?.get('startTime')?.value as string | undefined;
-  const minutes = overtimeMinutes(start, control.value as string);
-  if (!start || !control.value) return null;
-  return minutes < OVERTIME_MIN_MINUTES || minutes > OVERTIME_MAX_MINUTES
-    ? { rule: DURATION_MESSAGE }
-    : null;
-}
+const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
+  minutes < limits.minMinutes || minutes > limits.maxMinutes;
 
 /** Add an overtime entry: employee (with the shift end), date, times with a live total, reason. */
 @Component({
@@ -159,6 +160,16 @@ function durationRule(control: AbstractControl): ValidationErrors | null {
           </span>
         </div>
 
+        @if (!limits().isEligible) {
+          <p class="not-paid" role="status">
+            <mat-icon aria-hidden="true">info</mat-icon>
+            <span
+              >The overtime policy does not pay overtime to this employee. The entry can be filed,
+              but it will not be paid.</span
+            >
+          </p>
+        }
+
         <div class="field">
           <label class="label" for="ot-reason">
             Reason <span class="req" aria-hidden="true">*</span>
@@ -238,6 +249,23 @@ function durationRule(control: AbstractControl): ValidationErrors | null {
       background: var(--mat-sys-error-container);
       color: var(--mat-sys-on-error-container);
     }
+    .not-paid {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 10px 14px;
+      border-radius: var(--app-radius-md);
+      background: light-dark(#fef3c7, rgb(245 158 11 / 18%));
+      color: light-dark(#92400e, #fcd34d);
+      font-size: 12.5px;
+    }
+    .not-paid mat-icon {
+      flex: none;
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
     @media (max-width: 599.98px) {
       .field--date {
         max-width: none;
@@ -256,6 +284,9 @@ export class OvertimeFormDialogComponent {
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
 
+  /** Limits of the employee's overtime policy on the date; the widest ones until they are known. */
+  protected readonly limits = signal<OvertimeLimits>(DEFAULT_OVERTIME_LIMITS);
+
   protected readonly form = new FormGroup({
     employeeId: new FormControl<number | null>(
       this.data.employees.length === 1 ? Number(this.data.employees[0].value) : null,
@@ -268,7 +299,7 @@ export class OvertimeFormDialogComponent {
     startTime: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     endTime: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, durationRule],
+      validators: [Validators.required, (control) => this.durationRule(control)],
     }),
     reason: new FormControl('', {
       nonNullable: true,
@@ -299,14 +330,15 @@ export class OvertimeFormDialogComponent {
       };
     }
     const minutes = overtimeMinutes(startTime, endTime);
-    if (minutes < OVERTIME_MIN_MINUTES || minutes > OVERTIME_MAX_MINUTES) {
-      return { state: 'bad', text: DURATION_MESSAGE, nextDay: false };
+    const limits = this.limits();
+    if (outOfRange(minutes, limits)) {
+      return { state: 'bad', text: durationMessage(limits), nextDay: false };
     }
     return { state: 'ok', text: hours(minutes), nextDay: endTime < startTime };
   });
 
   constructor() {
-    const { employeeId, startTime, endTime } = this.form.controls;
+    const { employeeId, date, startTime, endTime } = this.form.controls;
     // The end is checked against the start.
     startTime.valueChanges.subscribe(() => endTime.updateValueAndValidity({ emitEvent: false }));
     // Choosing someone fills an empty start with their shift end, the usual case.
@@ -318,10 +350,40 @@ export class OvertimeFormDialogComponent {
       const shift = this.data.shiftOf(employeeId.value);
       if (shift) startTime.setValue(shift.endTime);
     }
+    // The overtime policy of the employee on the date decides how long a request may be.
+    combineLatest([
+      employeeId.valueChanges.pipe(startWith(employeeId.value)),
+      date.valueChanges.pipe(startWith(date.value)),
+    ])
+      .pipe(
+        debounceTime(100),
+        map(([id, day]) => ({ id, day })),
+        distinctUntilChanged((a, b) => a.id === b.id && a.day === b.day),
+        switchMap(({ id, day }) =>
+          id === null || !day
+            ? of(DEFAULT_OVERTIME_LIMITS)
+            : this.overtime.limits(id, day).pipe(catchError(() => of(DEFAULT_OVERTIME_LIMITS))),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((limits) => {
+        this.limits.set(limits);
+        endTime.updateValueAndValidity({ emitEvent: false });
+      });
     // A server message may depend on any field: editing anything lets the user try again.
     this.form.valueChanges.subscribe(() => {
       if (this.formError() && !this.saving()) this.formError.set('');
     });
+  }
+
+  /** Overtime end, checked against the start: same limits as the server. */
+  private durationRule(control: AbstractControl): ValidationErrors | null {
+    const start = control.parent?.get('startTime')?.value as string | undefined;
+    if (!start || !control.value) return null;
+    const limits = this.limits();
+    return outOfRange(overtimeMinutes(start, control.value as string), limits)
+      ? { rule: durationMessage(limits) }
+      : null;
   }
 
   protected pickReason(reason: string): void {

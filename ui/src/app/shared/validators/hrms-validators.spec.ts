@@ -1,4 +1,4 @@
-import { FormControl, FormGroup } from '@angular/forms';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { addDays, todayIso } from '../utilities/date.util';
 import { HrmsValidators } from './hrms-validators';
 import { validationMessage } from './validation-messages';
@@ -22,6 +22,15 @@ describe('HrmsValidators', () => {
     expect(HrmsValidators.minAge(18)(new FormControl(addDays(todayIso(), -365 * 10)))).toEqual({
       minAge: { required: 18 },
     });
+  });
+
+  it('accepts the kept value as it is and checks any other value', () => {
+    const rule = HrmsValidators.keptOr('******9012', [Validators.pattern(/^\d+$/)]);
+    expect(rule(new FormControl('******9012'))).toBeNull();
+    expect(rule(new FormControl(' ******9012 '))).toBeNull();
+    expect(rule(new FormControl('******1111'))).toHaveProperty('pattern');
+    expect(rule(new FormControl('12ab'))).toHaveProperty('pattern');
+    expect(rule(new FormControl('123456789012'))).toBeNull();
   });
 
   it('applies the cross-field date range rule to the end control', () => {

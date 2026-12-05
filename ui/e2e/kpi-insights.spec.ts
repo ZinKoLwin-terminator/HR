@@ -70,6 +70,9 @@ const EMPLOYEE_46_SESSION = session(41, 46, 'Hein Thant Zin', ['Employee'], EMPL
 const EMPLOYEE_56_SESSION = session(42, 56, 'Sai Htoo Aung', ['Employee'], EMPLOYEE_KEYS);
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' });
+/** The queue's link to a scorecard: "Review the scorecard of <name> (<code>) for <period>". */
+const scorecardLink = (code: string, period: string) =>
+  new RegExp(`the scorecard of .+ \\(${code}\\) for ${period}$`);
 const rows = (page: Page) => page.locator('tr.mat-mdc-row');
 const stat = (page: Page, label: string) =>
   page.locator('app-stat-card').filter({ hasText: label }).locator('.stat__value');
@@ -89,6 +92,7 @@ async function start(page: Page, user?: object) {
 
 /** Opens a Material select by its arrow end (the label can sit over the centre). */
 async function openSelect(select: Locator) {
+  await select.waitFor(); // it may still be rendering
   const box = await select.boundingBox();
   if (!box) throw new Error('Select is not visible');
   await select.click({ position: { x: box.width - 22, y: box.height / 2 } });
@@ -363,8 +367,9 @@ test.describe('KPI reports', () => {
 
     // The employee list (inside the app, so the change stays) shows the new department.
     await searchEmployeesInApp(page, 'EMP046');
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText('IT Infrastructure');
+    const employeeRows = page.locator('tr.emp-row');
+    await expect(employeeRows).toHaveCount(1);
+    await expect(employeeRows.first()).toContainText('IT Infrastructure');
 
     // The 2026 Q3 Engineering report still lists him, beside EMP014 and EMP017.
     await openPerformance(page, 'Reports');
@@ -413,20 +418,20 @@ test.describe('KPI activity', () => {
 
     // KPI-31: return EMP006's scorecard (Under Review) with a reason.
     await openPerformance(page, 'Reviews');
-    await page.getByRole('link', { name: 'Review the scorecard of EMP006 for 2026 Q4' }).click();
+    await page.getByRole('link', { name: scorecardLink('EMP006', '2026 Q4') }).click();
     await page.getByRole('button', { name: 'Return for revision' }).click();
     await dialogFocused(page);
-    await dialog.getByLabel('Reason').fill('Fictional KPI-44 return reason');
-    await dialog.getByRole('button', { name: 'Return', exact: true }).click();
+    await dialog.getByLabel('What should change?').fill('Fictional KPI-44 return reason');
+    await dialog.getByRole('button', { name: 'Return for revision', exact: true }).click();
     await expect(toast('Scorecard of EMP006 returned for revision.')).toBeVisible();
 
     // KPI-29: approve EMP046's submitted scorecard with feedback and a comment (no HR review).
     await openPerformance(page, 'Reviews');
-    await page.getByRole('link', { name: 'Review the scorecard of EMP046 for 2026 Q4' }).click();
+    await page.getByRole('link', { name: scorecardLink('EMP046', '2026 Q4') }).click();
     await page.getByLabel('Overall feedback').fill('Fictional KPI-44 feedback');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await dialogFocused(page);
-    await dialog.getByLabel('Comment (optional)').fill('Fictional KPI-44 approval note');
+    await dialog.getByLabel(/^Comment for /).fill('Fictional KPI-44 approval note');
     await dialog.getByRole('button', { name: 'Approve and finalize' }).click();
     await expect(toast('Scorecard of EMP046 approved and finalized.')).toBeVisible();
 
@@ -436,7 +441,7 @@ test.describe('KPI activity', () => {
     // The main dashboard (Performance has a Dashboard link too).
     await nav(page).locator('a[href="/dashboard"]').click();
     await expect(page).toHaveURL(/\/dashboard$/);
-    const card = page.getByRole('region', { name: 'Recent activities' });
+    const card = page.getByRole('region', { name: 'Recent activity' });
     const entries = card.getByRole('listitem');
     const expected = [
       'Scorecard of EMP046 for "2026 Q4" was reviewed',

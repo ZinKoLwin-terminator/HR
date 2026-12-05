@@ -203,9 +203,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                                   padding: EdgeInsets.symmetric(
                                     vertical: AppSpacing.lg,
                                   ),
-                                  child: const Divider(
+                                  child: Divider(
                                     height: 1,
-                                    color: AppColors.divider,
+                                    color: context.palette.divider,
                                   ),
                                 ),
                                 AppPasswordField(
@@ -519,10 +519,8 @@ class _MatchLine extends StatelessWidget {
           Gap.wSm,
           Text(
             isMatching ? 'Passwords match' : 'Passwords do not match yet',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colour,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: colour, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -565,9 +563,8 @@ class _Header extends StatelessWidget {
                     onPressed: () => Navigator.of(context).maybePop(),
                     icon: const Icon(Icons.arrow_back_rounded, color: onBrand),
                     iconSize: AppSizes.iconMd,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
+                    tooltip: MaterialLocalizations.of(context)
+                        .backButtonTooltip,
                   ),
                 ),
                 Gap.wMd,
@@ -612,12 +609,14 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
-    final Color tone = isWarning ? palette.warning : AppColors.apexNavy;
+    final Color tone = isWarning ? palette.warning : context.palette.brandInk;
 
     return Container(
       padding: EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: isWarning ? palette.warningSurface : AppColors.primarySurface,
+        color: isWarning
+            ? palette.warningSurface
+            : context.palette.primarySurface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
@@ -628,9 +627,8 @@ class _Note extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isWarning ? tone : palette.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: isWarning ? tone : palette.textSecondary),
             ),
           ),
         ],
@@ -650,7 +648,7 @@ class _FormCard extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
@@ -684,7 +682,7 @@ class _UpdateBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         border: Border(top: BorderSide(color: context.palette.border)),
       ),
       child: SafeArea(

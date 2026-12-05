@@ -10,7 +10,7 @@ All sample data is centralized here; no screen contains business data.
 | `employees/`    | 60 fictional employees (one CEO with no manager), documents, employment history                    |
 | `attendance/`   | Shifts, holidays, generated attendance records, overtime, adjustments, schedules                   |
 | `leave/`        | Leave types, policies, applications                                                                |
-| `payroll/`      | Salary components/structures/assignments, six paid payroll periods + one draft, generated payslips |
+| `payroll/`      | Salary components/structures/assignments, two overtime policies (`overtime-policies.mock.ts`: `Default` for everyone from 2000-01-01, seeded in empty-data mode too, and the ended `Contract staff 2020` at 1,500 per hour), six paid payroll periods + one draft, generated payslips with their overtime details |
 | `recruitment/`  | 8 job openings, 22 candidates, 22 applications, 14 interviews                                      |
 | `settings/`     | 7 roles, permission grants, 11 users, general settings                                             |
 | `activity/`     | Activity feed and notifications                                                                    |
@@ -55,10 +55,12 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 | Service                                   | Behaviour beyond CRUD                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `LeaveApplicationMockService`             | Submit/decide workflow, day counting, overlap and balance checks                       |
-| `Overtime` / `AttendanceAdjustment` mocks | Pending → approved/rejected                                                            |
+| `Overtime` / `AttendanceAdjustment` mocks | Pending → approved/rejected. Overtime: limits of the overtime policy of the date (`limits`), no overlap with a shift the employee works |
 | `ShiftAssignmentMockService`              | Effective-dated shift timeline: assign now or schedule, Since / next move, applying due moves (see below) |
-| `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay` |
-| `PayslipMockService`                      | Read-only; replaced/removed by payroll processing                                      |
+| `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay`, overtime with `overtimeForRun` (see below) |
+| `OvertimePolicyMockService`               | Versions per group: create, update, `revise`, `end`, delete, `preview` (see below)     |
+| `OvertimeContextMockService`              | Not a contract: policy, shift and kind of day of an employee's date, for the other mocks |
+| `PayslipMockService`                      | Read-only; replaced/removed by payroll processing; `overtime` (details of one payslip) |
 | `Salary*MockService`                      | Band, effective-date and reference rules                                               |
 | `JobOpeningMockService`                   | `changeStatus`; auto Filled/reopen                                                     |
 | `ApplicationMockService`                  | `moveStage` with transition and selection rules                                        |
@@ -104,6 +106,23 @@ Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.servi
   and an exit deletes the employee's scheduled move, so a leaver keeps their shift.
 - **Differences from the API:** the activity text differs (`Shift "…" from today: EMP001, …`), and the `employeeIds`
   error shows either "not found" or "has left", not both.
+
+### Overtime policies
+
+Contract `OvertimePolicyDataService` (`core/services/data/overtime-policy-data.service.ts`), bound to
+`OvertimePolicyMockService` (`mock-services/payroll/overtime-policy-mock.service.ts`) or to `OvertimePolicyHttpService`.
+Rules: [modules/overtime-policy.md](modules/overtime-policy.md). Sample rules only.
+
+- **Calculation:** `core/utilities/overtime-calc.ts` (one employee's overtime), `overtime-run.ts` (which entries a run pays,
+  late approvals, warnings) and `overtime-policy-rules.ts` (field rules, shared with the form). `overtime-calc.spec.ts` runs
+  the golden cases the API tests run, `docs/test-data/overtime-golden.json`. With the API on, the server calculates.
+- **Store:** persisted under `overtime_policies` when browser persistence is on. The payslips keep their overtime details, so
+  the mock knows which policy is in use (`lastOvertimeDateOf`) and which entries another run already handled.
+- **Other mocks:** attendance punches and adjustments use the policy's punch threshold; company, job grade and salary
+  component deletes are refused while a policy uses them.
+- **Differences from the API:** a payslip saved in the browser before overtime policies existed has no details, so entries of
+  its period are never late; there is no lock against simultaneous changes; no permission is checked; whoever set a policy can
+  approve a run that used it (the API refuses).
 
 ### KPI and performance (demo only)
 

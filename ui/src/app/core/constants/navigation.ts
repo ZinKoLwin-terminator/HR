@@ -166,6 +166,13 @@ export const NAVIGATION: NavItem[] = [
         route: '/attendance/exceptions',
         group: 'Report',
       },
+      {
+        label: 'Location Log',
+        icon: 'location_on',
+        route: '/attendance/punch-locations',
+        permission: 'employees:Edit',
+        group: 'Report',
+      },
     ],
   },
   {
@@ -359,6 +366,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Setup',
       },
       {
+        label: 'Overtime Policies',
+        icon: 'more_time',
+        route: '/payroll/overtime-policies',
+        group: 'Setup',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',
@@ -366,6 +379,29 @@ export const NAVIGATION: NavItem[] = [
       },
       { label: 'Payslips', icon: 'receipt_long', route: '/payroll/payslips', group: 'Report' },
       { label: 'Payroll History', icon: 'history', route: '/payroll/history', group: 'Report' },
+    ],
+  },
+  {
+    label: 'Announcements',
+    permission: 'announcements:View',
+    icon: 'campaign',
+    route: '/announcements',
+    section: 'OPERATIONS',
+  },
+  {
+    label: 'Fines',
+    permission: 'fines:View',
+    icon: 'gavel',
+    section: 'OPERATIONS',
+    children: [
+      { label: 'Fine Types', icon: 'category', route: '/fines/types', group: 'Setup' },
+      {
+        label: 'Attendance Policy',
+        icon: 'timer_off',
+        route: '/fines/attendance-policy',
+        group: 'Setup',
+      },
+      { label: 'Staff Fines', icon: 'receipt_long', route: '/fines/staff', group: 'Operations' },
     ],
   },
   {
@@ -415,4 +451,6 @@ export const NAVIGATION: NavItem[] = [
     route: '/my/payslips',
     section: 'MAIN',
   },
+  { label: 'My Fines', icon: 'gavel', route: '/my/fines', section: 'MAIN' },
+  { label: 'My Announcements', icon: 'campaign', route: '/my/announcements', section: 'MAIN' },
 ];

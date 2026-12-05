@@ -49,10 +49,12 @@ Job Grade ◄─────── Position ──► (reports to Position)     
                                                         ▼         ▼
 SALARY: Component ◄─ Structure ◄─ Salary Assignment (Employee + basic) ──► Payroll Run ──► Payslip ──► My Payslips
                                                                  ▲            ▲                       (Approved/Paid ပဲ)
-                                       Approved Overtime + Unpaid Leave + ကာလအတွင်း join/exit ──┘
+                                       Approved Overtime + Unpaid Leave + ကာလအတွင်း join/exit ──┤
+            Overtime Policy (Company? / Job Grade? / Employment type?၊ ရက်စွဲ) ──► OT နှုန်း ──┘
 
 HOLIDAY CALENDAR + weekend setting ┄┄► Leave ရက်တွက် (save တုန်း) · Payroll working days (process တုန်း)
                                    ┄┄► Check in (Present၊ late မတွက်) · Attendance dashboard (Scheduled ထဲ မထည့်)
+                                   ┄┄► Overtime ရဲ့ ရက်အမျိုးအစား (Normal / Rest day / Public / Company holiday၊ shift အလုပ်ရက်နဲ့တွဲ)
 
 RECRUITMENT: Job Opening ◄─ Application ─► Candidate        Application ◄─ Interview ─► Interviewer (Employee)
              (department + hiring manager = Employee)       Selected ⇒ (လက်နဲ့) Employee အသစ်ထည့်
@@ -154,18 +156,18 @@ Action အရေးကြီးတိုင်း ──► Activity log ──�
 | **Shift Assignment** | ဝန်ထမ်းတွေကို shift တစ်ခု ချပေးတဲ့ screen | လူတစ်ယောက်ချင်း profile ဖွင့်ပြင်စရာ မလိုဘဲ အစုလိုက် ချဖို့ | Shift၊ Employee (ဝန်ထမ်းရဲ့ `shiftId` ကို ပြင်တာမို့ `employees:Edit` လို) | Check in rule၊ Dashboard Scheduled၊ Work schedule။ Effective date နဲ့ history မရှိ။ Record ဟောင်းတွေ မပြောင်း |
 | **Holiday Calendar** | ရုံးပိတ်ရက် (Date၊ Name၊ Public/Company) | အစိုးရရုံးပိတ်ရက်နဲ့ ကုမ္ပဏီပိတ်ရက်ကို တစ်နေရာတည်းမှာ သတ်မှတ်ဖို့ | – (ရက်တစ်ရက် တစ်ခုပဲ၊ ဝန်ထမ်းအားလုံးကို သက်ရောက်) | Leave ရက်တွက်၊ Payroll working days၊ Check in၊ Attendance dashboard၊ Work schedule၊ Leave calendar |
 | **Check in / out** | ရောက်/ထွက် မှတ်တမ်း | ကိုယ်တိုင် စာရင်းထိန်းမယ့်အစား ဒေတာအစစ်ကို စုပေါင်းဖို့ (လက်တွေ့မှာ fingerprint/mobile နဲ့ ဝင်လာမယ်) | Employee၊ Shift၊ Holiday၊ Approved leave | Attendance record |
-| **Attendance record** | တစ်လူတစ်ရက် မှတ်တမ်း (Late/Worked/OT/Status) | စည်းကမ်းစစ်ဆေးမှု၊ report | Employee၊ Shift (ဖွင့်တုန်းက shift ကို မှတ်ထား) | Adjustment၊ Dashboard၊ Late & Early report။ **Payroll က မဖတ်ပါ** |
+| **Attendance record** | တစ်လူတစ်ရက် မှတ်တမ်း (Late/Worked/OT/Status) | စည်းကမ်းစစ်ဆေးမှု၊ report | Employee၊ Shift (ဖွင့်တုန်းက shift ကို မှတ်ထား) | Adjustment၊ Dashboard၊ Late & Early report။ **Payroll က မဖတ်ပါ** (overtime policy က punch အချိန်အထိ ကန့်သတ်ထားမှသာ In/Out ကို ဖတ်) |
 | **Adjustment** | မှတ်တမ်းမှားတာကို ပြင်ဖို့ တောင်းဆိုမှု | Punch မေ့၊ စက်ပျက်၊ ခရီးထွက်ဆိုတဲ့အတွက် manager ခွင့်ပြုချက်နဲ့ ပြင်ခွင့်ပေးရ။ ပြင်ခဲ့တာကို audit အတွက် မှတ်ထား | Employee၊ **Attendance record (အဲဒီရက်မှာ ရှိမှ)** | Approve ရင် Attendance record ကို ပြန်တွက် (source = Manual၊ remark "Adjusted (ADJ-NNNN)") |
-| **Overtime** | အချိန်ပိုအတွက် ခွင့်ပြုချက် | အလုပ်ချိန်ပိုလုပ်တိုင်း လစာမပေးဘဲ **ကြိုတင်/နောက်ကျပြီး ခွင့်ပြုချက်** နဲ့ပဲ ပေးနိုင်ဖို့ ထိန်းချုပ် | Employee (attendance record မလို) | **Payroll (Approved ပဲ)** |
+| **Overtime** | အချိန်ပိုအတွက် ခွင့်ပြုချက် | အလုပ်ချိန်ပိုလုပ်တိုင်း လစာမပေးဘဲ **ကြိုတင်/နောက်ကျပြီး ခွင့်ပြုချက်** နဲ့ပဲ ပေးနိုင်ဖို့ ထိန်းချုပ် | Employee (attendance record မလို)၊ Overtime policy (ကြာချိန် ကန့်သတ်ချက်)၊ Shift (မထပ်ရ) | **Payroll (Approved ပဲ၊ overtime policy နှုန်းနဲ့)** |
 | **Work Schedules** | အပတ်စဉ် roster ကြည့်ရန် | "ဒီအပတ် ဘယ်သူ ဘယ်ဆိုင်းလဲ၊ ဘယ်သူ ခွင့်ယူ" ကို တစ်ချက်တည်းကြည့်ဖို့ | Employee၊ Shift၊ Leave၊ Holiday | – (ကြည့်ရုံ) |
 | **Attendance Dashboard** | တစ်ရက်ရဲ့ Present/Late/Absent/On Leave | "ဒီနေ့ ဘယ်သူ မရောက်သေးလဲ" ကို မနက်တိုင်း ကြည့်ဖို့ | Employee၊ Shift၊ Holiday၊ Approved leave၊ Attendance record | Home Dashboard ရဲ့ attendance card |
 
 **အရေးကြီးတဲ့ ခြားနားချက်**
 
-- Attendance record ထဲက OT မိနစ်က check-out ကနေ အလိုအလျောက်တွက်တာပါ: shift end ကျော်တဲ့ မိနစ်၊ **30 မိနစ်ကျော်မှ** မှတ်တယ်
+- Attendance record ထဲက OT မိနစ်က check-out ကနေ အလိုအလျောက်တွက်တာပါ: shift end ကျော်တဲ့ မိနစ်၊ ထိုရက် overtime policy ရဲ့ **punch threshold (Default 30 မိနစ်) ကျော်မှ** မှတ်တယ်
   (`Domain/Attendance/AttendanceRules.cs`)။ **Overtime entry** (`att.OvertimeRecord`) က သီးခြား ခွင့်ပြုချက်ပါ:
-  15 မိနစ်ကနေ 12 နာရီ၊ ဝန်ထမ်းတစ်ယောက် တစ်ရက် တစ်ခုပဲ (status ဘာပဲဖြစ်ဖြစ်)၊ သန်းခေါင်ကျော်လို့ရ။
-- Payroll က **Approved Overtime entry** ကိုပဲ ယူတယ်။ Overtime approve လုပ်တာက တခြားဘာမှ မပြောင်းပါ
+  ကြာချိန်ကို overtime policy က သတ်မှတ် (Default 15 မိနစ်ကနေ 12 နာရီ)၊ လုပ်ရမယ့် shift နဲ့ မထပ်ရ၊ ဝန်ထမ်းတစ်ယောက် တစ်ရက် တစ်ခုပဲ (status ဘာပဲဖြစ်ဖြစ်)၊ သန်းခေါင်ကျော်လို့ရ။
+- Payroll က **Approved Overtime entry** ကိုပဲ ယူပြီး ထိုရက်ရဲ့ overtime policy အတိုင်း ပေးတယ်။ Overtime approve လုပ်တာက တခြားဘာမှ မပြောင်းပါ
   (`Application/Attendance/Approvals/ApprovalCommands.cs`)။ လက်တွေ့မှာလည်း "စက်ကပြတဲ့ အချိန်ပို" ကို ခွင့်ပြုချက်မရှိဘဲ မပေးကြပါဘူး။
 - **Holiday ဒါမှမဟုတ် shift ရဲ့ day off မှာ check in လုပ်ရင်** Present လို့ မှတ်ပြီး late မိနစ် မတွက်ပါ
   (`dayOffOn` in `ui/src/app/core/utilities/attendance-calc.ts`)။
@@ -232,7 +234,8 @@ Check in ကတော့ ဘယ် role ဖြစ်ဖြစ် **ကိုယ�
 | **Salary Component** | လစာရဲ့ အစိတ်အပိုင်းတစ်ခု (Housing၊ Tax...) | လစာကို basic တစ်ခုတည်း မဟုတ်၊ ခွင့်ပြုငွေ/နှုတ်ငွေ အများကြီးနဲ့ ဖွဲ့စည်းလို့ တစ်ခုချင်း သတ်မှတ်ရ | – | Salary Structure |
 | **Salary Structure** | Component စုစည်းထားတဲ့ ပုံစံ | "Manager တွေက Performance allowance ပါ၊ Staff မပါ" လို့ အုပ်စုလိုက် သတ်မှတ်ရ၊ တစ်ယောက်ချင်းမသတ်ရအောင် | Component (earning အနည်းဆုံး ၁ ခု) | Salary Assignment |
 | **Employee Salary (Salary Assignment)** | ဝန်ထမ်းတစ်ယောက်ရဲ့ basic + သုံးမယ့် structure + စတင်ရက် | လစာတိုးတိုင်း **ရှိပြီးသားကို မပြင်ဘဲ row အသစ်** ထပ်ထည့်: လစာသမိုင်းကို ထိန်း၊ လစာတိုးရက်ကို အတိအကျ သိ | Employee၊ Structure၊ **Job Grade band**၊ joining date | Payroll Run (period end မတိုင်ခင် နောက်ဆုံး row) |
-| **Payroll Period (Run)** | တစ်လစာ လစာတွက်ချက်မှု | လကုန်တိုင်း အားလုံးတွက်၊ စစ်၊ ခွင့်ပြု၊ ပေးချေ ဆိုတဲ့ လုပ်ငန်းစဉ်ကို ထိန်းဖို့ | Employee (bank account ပါ)၊ Salary assignment၊ **Approved OT**၊ **Approved unpaid leave**၊ Holiday + weekend setting | Payslip |
+| **Overtime Policy** | OT ပေးပုံ (ဘယ်သူ၊ ဘယ်ရက်ကစ၊ ရက်အမျိုးအစားနဲ့ ကြာချိန်အလိုက် နှုန်း၊ cap၊ ညဘက်...) | ကုမ္ပဏီတစ်ခုချင်း OT နှုန်း ကွာလို့ program မပြင်ဘဲ သတ်မှတ်ဖို့ (ဥပမာ ကုမ္ပဏီတစ်ခုက တစ်နာရီ 1,700၊ နောက်တစ်ခုက ၁.၅ ဆ) | (Company၊ Job Grade၊ Employment type)၊ Salary Component (base ထဲ ပါမယ့် earning)။ [modules/overtime-policy.md](modules/overtime-policy.md) | **Payroll Run (OT)**၊ Overtime form ရဲ့ ကန့်သတ်ချက်၊ Attendance record ရဲ့ OT threshold |
+| **Payroll Period (Run)** | တစ်လစာ လစာတွက်ချက်မှု | လကုန်တိုင်း အားလုံးတွက်၊ စစ်၊ ခွင့်ပြု၊ ပေးချေ ဆိုတဲ့ လုပ်ငန်းစဉ်ကို ထိန်းဖို့ | Employee (bank account ပါ)၊ Salary assignment၊ **Approved OT + Overtime policy**၊ **Approved unpaid leave**၊ Holiday + weekend setting၊ Shift (OT ရဲ့ ရက်အမျိုးအစား) | Payslip (overtime details ပါ) |
 | **Payslip** | ဝန်ထမ်းတစ်ယောက်ရဲ့ လစာစာရွက် | ဝန်ထမ်းက ဘယ်လိုတွက်လဲ ကြည့်ခွင့်ရ။ **Snapshot** ဖြစ်လို့ နောက်မှ rule ပြောင်းလည်း ဟောင်းက မပြောင်း (audit) | Payroll Run | My Payslips |
 | **My Payslips (Self-service)** | ကိုယ့် payslip ကိုယ် ကြည့်ရန် | ဝန်ထမ်းက HR ကို မေးစရာမလိုဘဲ ကိုယ့်လစာစာရွက် ကြည့်/print ထုတ်ဖို့ | Payslip၊ account ↔ employee ချိတ်ဆက်မှု | – |
 
@@ -240,7 +243,7 @@ Check in ကတော့ ဘယ် role ဖြစ်ဖြစ် **ကိုယ�
 
 ```
 Basic ← Employee Salary          Allowances/Deductions ← Structure ← Components (Active ပဲ)
-OT      ← Overtime (Approved)    Unpaid leave ← Leave Application (Approved + Unpaid type၊ period ထဲကရက်)
+OT      ← Overtime (Approved) × Overtime policy (ထိုရက်အတွက်)    Unpaid leave ← Leave Application (Approved + Unpaid type၊ period ထဲကရက်)
 ရက်ပိုင်း ← joiningDate / exitDate     ရုံးဖွင့်ရက် ← Holiday + weekend setting (process လုပ်တဲ့အချိန်က data)
 ```
 
@@ -249,7 +252,7 @@ OT      ← Overtime (Approved)    Unpaid leave ← Leave Application (Approved 
 ```
 Basic       = monthly basic ကို အလုပ်ရှိတဲ့ calendar ရက်နဲ့ prorate
 Earnings    = Fixed → prorate ;  % of basic → prorated basic × %
-OT          = full basic × approved OT မိနစ် × 1.5 ÷ (working days × 8 × 60)
+OT          = overtime policy အတိုင်း ;  Default policy: full basic × approved OT မိနစ် × 1.5 ÷ (working days × 8 × 60)
 Gross       = Basic + Earnings + OT
 Deductions  = Fixed → prorate ;  % of basic ;  % of gross ;  Unpaid leave = ရက် × full basic ÷ working days
 Net         = Gross − Deductions        (line တိုင်း ဒဿမ ၂ နေရာ၊ .5 ကို သုညနဲ့ ဝေးရာဘက် ပိုင်း)
@@ -273,7 +276,10 @@ Draft ──Process──► Pending Approval ──Approve──► Approved �
 - **ဘယ်သူ ဘာမြင်လဲ:** `payroll:Approve` ရှိရင် လူတိုင်းရဲ့ payslip/salary မြင်တယ်။ မရှိရင် ကိုယ့်ဟာပဲ။ **My Payslips** က
   permission မလိုဘဲ ကိုယ့်ဟာပဲ၊ **Approved/Paid run** တွေပဲ ပြတယ် (Draft/Pending က ဂဏန်းပြောင်းနိုင်သေးလို့)။
 
-⚠️ Tax၊ Social နှုန်းတွေက **နမူနာသက်သက်**၊ တကယ့်ဥပဒေအရ တွက်နည်း မဟုတ်ပါ။
+- **Overtime policy ကို ဘာကြောင့် ပြင်မရတာရှိလဲ:** Payslip က သုံးပြီးသား policy ကို ပြင်ရင် ဟောင်းတဲ့ payslip ရဲ့ အကြောင်းပြချက် ပျက်မှာမို့ **Revise** (နောက်ရက်စွဲက version အသစ်) ဒါမှမဟုတ် **End** ပဲ လုပ်ရတယ်။ Everyone policy က အမြဲ ရှိနေလို့ ဝန်ထမ်းတိုင်းမှာ policy တစ်ခု အမြဲရှိတယ်။
+- **OT တစ်ခုကို payslip တစ်ခုမှာပဲ ပေးတယ်** (`pay.PayslipOvertime`)။ ဒါကြောင့် တခြားလရဲ့ payslip က ကိုင်ထားတဲ့ OT ရှိတဲ့လကို အဲဒီလကို အရင်မပြန်လှည့်ဘဲ Return to draft လုပ်မရပါ။
+
+⚠️ Tax၊ Social နဲ့ OT နှုန်းတွေက **နမူနာသက်သက်**၊ တကယ့်ဥပဒေအရ တွက်နည်း မဟုတ်ပါ။
 
 ---
 
@@ -446,6 +452,9 @@ Excel အသေးစိတ်: [EXCEL-IMPORT-EXPORT.md](EXCEL-IMPORT-EXPORT.md)
 | Holiday မှာ check in လုပ်တာ ဘာလို့ Late မဖြစ်လဲ | Holiday နဲ့ shift day off မှာ ဆင်းရင် Present လို့ မှတ်ပြီး late မတွက်လို့ |
 | Absent ဖြစ်တာ လစာ ဘာလို့ မဖြတ်လဲ | Payroll က attendance record ကို မဖတ်ပါ။ **Approved unpaid leave** ကိုပဲ ဖြတ်တယ် |
 | Overtime Approve လုပ်ပြီး ဘာလို့ Attendance record မပြောင်းလဲ | OT approval က Payroll အတွက်ပဲ၊ Attendance record နဲ့ သီးသန့် |
+| Overtime တင်တာ ဘာလို့ ပယ်လဲ | အနာဂတ်ရက်၊ အဲဒီရက်မှာ entry ရှိပြီး (Rejected ပါ)၊ overtime policy ရဲ့ ကြာချိန် ကန့်သတ်ချက်ပြင်ပ၊ ဒါမှမဟုတ် လုပ်ရမယ့် shift နဲ့ ထပ်နေ |
+| Approve လုပ်ထားတဲ့ OT ကို ဘာလို့ အပြည့် မပေးလဲ | Overtime policy ကြောင့်: not eligible၊ basic ကန့်သတ်ချက်ကျော်၊ Shortest request/threshold အောက်၊ rounding၊ cap၊ punch အချိန်။ Payslip ရဲ့ Overtime details မှာ အကြောင်းရင်း ပါတယ် |
+| Overtime policy ကို ဘာလို့ ပြင်/ဖျက် မရလဲ | Payslip က သုံးပြီးသားမို့ (Pending Approval ပါ)။ Revise ဒါမှမဟုတ် End လုပ်ပါ |
 | Payroll Process ဘာလို့ မရလဲ | ယခင် period Draft/Pending ဖြစ်နေ၊ ဒါမှမဟုတ် ပေးရမယ့်ဝန်ထမ်း မရှိ။ Salary assignment ဒါမှမဟုတ် bank account မရှိတဲ့သူကို ကျော်ပြီး warning ပြတယ် |
 | Payroll ကို ဘာလို့ Approve မလုပ်ရလဲ | ကိုယ်တိုင် process လုပ်ခဲ့လို့ (လူ ၂ ယောက် စည်းမျဉ်း) |
 | My Payslips ဘာလို့ ဗလာလဲ | Run က Approved/Paid မဖြစ်သေး၊ ဒါမှမဟုတ် account က employee နဲ့ မချိတ်ရသေး (Settings > Users > Link to employee) |
@@ -462,7 +471,7 @@ Excel အသေးစိတ်: [EXCEL-IMPORT-EXPORT.md](EXCEL-IMPORT-EXPORT.md)
 ## ၁၃။ တစ်လစာ လုပ်ငန်းစဉ်ကို ဆက်စပ်မှုနဲ့ ပြန်ကြည့်ရင်
 
 ```
-တစ်ကြိမ်/နှစ်စဉ်:  Organization ──► Shift ──► Holiday Calendar (နှစ်စဉ်) ──► Leave type/policy ──► Salary component/structure
+တစ်ကြိမ်/နှစ်စဉ်:  Organization ──► Shift ──► Holiday Calendar (နှစ်စဉ်) ──► Leave type/policy ──► Salary component/structure ──► Overtime policy
                    Role + Permission ──► User account (ဝန်ထမ်းနဲ့ ချိတ်)
 လူဝင်တိုင်း:       Employee (လက်နဲ့ ဒါမှမဟုတ် Excel import) ──► Shift assignment ──► Salary assignment ──► User account
                                           │

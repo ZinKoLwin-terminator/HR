@@ -1,4 +1,5 @@
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Domain.Payroll;
 
@@ -42,7 +43,7 @@ public sealed class PayslipLine : Entity
 
     public short SortOrder { get; private set; }
 
-    /// <summary>The component code, or OT (overtime) or UL (unpaid leave).</summary>
+    /// <summary>The component code, or OT (overtime), UL (unpaid leave) or FINE-... (fines).</summary>
     public string Code { get; private set; } = string.Empty;
 
     public string Name { get; private set; } = string.Empty;
@@ -63,6 +64,9 @@ public sealed class Payslip : Entity
     public const string MaskPrefix = "•••• ";
 
     private readonly List<PayslipLine> lines = [];
+
+    private readonly List<PayslipOvertime> overtime = [];
+    private readonly List<FineCharge> fineCharges = [];
 
     private Payslip()
     {
@@ -114,6 +118,7 @@ public sealed class Payslip : Entity
 
     public decimal UnpaidLeaveDays { get; private set; }
 
+    /// <summary>Paid overtime minutes.</summary>
     public int OvertimeMinutes { get; private set; }
 
     public DateOnly GeneratedOn { get; private set; }
@@ -122,7 +127,13 @@ public sealed class Payslip : Entity
 
     public int? CreatedByUserId { get; private set; }
 
+    /// <summary>What this payslip took of the employee's fines.</summary>
+    public IReadOnlyCollection<FineCharge> FineCharges => fineCharges;
+
     public IReadOnlyCollection<PayslipLine> Lines => lines;
+
+    /// <summary>How each overtime entry was worked out. Saved with the payslip and not loaded with it: the details have their own reads.</summary>
+    public IReadOnlyCollection<PayslipOvertime> Overtime => overtime;
 
     public IReadOnlyList<PayslipLine> Earnings => LinesOf(PayLineType.Earning);
 
@@ -147,9 +158,11 @@ public sealed class Payslip : Entity
         PayResult pay,
         int workingDays,
         PayrollAdjustments adjustments,
+        OvertimeResult overtimeResult,
         DateOnly today,
         DateTime nowUtc,
-        int? createdByUserId)
+        int? createdByUserId,
+        IReadOnlyList<FineCharge>? charges = null)
     {
         var payslip = new Payslip
         {
@@ -174,7 +187,7 @@ public sealed class Payslip : Entity
             DaysEmployed = pay.DaysEmployed,
             WorkingDays = workingDays,
             UnpaidLeaveDays = adjustments.UnpaidLeaveDays,
-            OvertimeMinutes = adjustments.OvertimeMinutes,
+            OvertimeMinutes = overtimeResult.PayableMinutes,
             GeneratedOn = today,
             CreatedAtUtc = nowUtc,
             CreatedByUserId = createdByUserId,
@@ -189,6 +202,12 @@ public sealed class Payslip : Entity
             payslip.lines.Add(new PayslipLine(PayLineType.Deduction, (short)(index + 1), pay.Deductions[index]));
         }
 
+        for (var index = 0; index < overtimeResult.Details.Count; index++)
+        {
+            payslip.overtime.Add(new PayslipOvertime((short)(index + 1), overtimeResult.Details[index]));
+        }
+
+        payslip.fineCharges.AddRange(charges ?? []);
         return payslip;
     }
 

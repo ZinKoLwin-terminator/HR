@@ -16,6 +16,7 @@ import {
   AttendanceRecordDataService,
   HolidayDataService,
   OvertimeDataService,
+  PunchLocationDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
@@ -55,6 +56,18 @@ import {
 } from '../core/services/data/grievance-data.services';
 import { lazyDataService } from '../core/services/data/lazy-data-service';
 import {
+  ANNOUNCEMENT_METHODS,
+  AnnouncementDataService,
+  MY_ANNOUNCEMENT_METHODS,
+  MyAnnouncementDataService,
+} from '../core/services/data/announcement-data.services';
+import {
+  FineDataService,
+  FinePolicyDataService,
+  FineTypeDataService,
+  MyFineDataService,
+} from '../core/services/data/fine-data.services';
+import {
   LeaveApplicationDataService,
   LeaveBalanceDataService,
   LeaveCalendarDataService,
@@ -79,6 +92,7 @@ import {
   SalaryStructureDataService,
   SalaryStructureSummaryDataService,
 } from '../core/services/data/payroll-data.services';
+import { OvertimePolicyDataService } from '../core/services/data/overtime-policy-data.service';
 import {
   ApplicationDataService,
   CandidateDataService,
@@ -167,6 +181,13 @@ import {
   SectionMockService,
 } from './organization/organization-mock.services';
 import { OrganizationLookupMockService } from './organization/organization-lookup-mock.service';
+import { OvertimePolicyMockService } from './payroll/overtime-policy-mock.service';
+import {
+  FineMockService,
+  FinePolicyMockService,
+  FineTypeMockService,
+  MyFineMockService,
+} from './payroll/fine-mock.services';
 import {
   MyPayslipMockService,
   PayrollRunMockService,
@@ -178,6 +199,7 @@ import {
   SalaryStructureMockService,
   SalaryStructureSummaryMockService,
 } from './payroll/payroll-setup-mock.services';
+import { PunchLocationMockService } from './attendance/punch-location-mock.service';
 
 export interface MockDataOptions {
   /** Start every list empty (except roles, permissions, settings and one admin user). */
@@ -226,6 +248,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentMockService),
     bind(OvertimeDataService, OvertimeMockService),
     bind(AttendanceOverviewDataService, AttendanceOverviewMockService),
+    bind(PunchLocationDataService, PunchLocationMockService),
     bind(WorkScheduleDataService, WorkScheduleMockService),
     bind(LeaveTypeDataService, LeaveTypeMockService),
     bind(LeaveApplicationDataService, LeaveApplicationMockService),
@@ -281,7 +304,33 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
         GRIEVANCE_INSIGHT_METHODS,
       ),
     },
+    bind(OvertimePolicyDataService, OvertimePolicyMockService),
+    // Announcements: loaded on first use (the dashboard card asks for the caller's).
+    {
+      provide: AnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-mock.services').then(
+            (m) => m.AnnouncementMockService,
+          ),
+        ANNOUNCEMENT_METHODS,
+      ),
+    },
+    {
+      provide: MyAnnouncementDataService,
+      useFactory: lazyDataService(
+        () =>
+          import('./announcements/announcement-mock.services').then(
+            (m) => m.MyAnnouncementMockService,
+          ),
+        MY_ANNOUNCEMENT_METHODS,
+      ),
+    },
     bind(PayrollRunDataService, PayrollRunMockService),
+    bind(FineTypeDataService, FineTypeMockService),
+    bind(FinePolicyDataService, FinePolicyMockService),
+    bind(FineDataService, FineMockService),
+    bind(MyFineDataService, MyFineMockService),
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),

@@ -29,7 +29,8 @@ internal sealed class StructureComponentCounter(InMemoryRepository<SalaryStructu
 internal sealed class FakePayrollRunOutput(
     IUnitOfWork unitOfWork,
     InMemoryRepository<Payslip> payslips,
-    InMemoryRepository<PayrollRun> runs) : IPayrollRunOutput
+    InMemoryRepository<PayrollRun> runs,
+    InMemoryRepository<Fine> fines) : IPayrollRunOutput
 {
     public List<string> Steps { get; } = [];
 
@@ -46,6 +47,13 @@ internal sealed class FakePayrollRunOutput(
         foreach (var payslip in payslips.Items.Where(payslip => payslip.PayrollRunId == runId).ToList())
         {
             payslips.Remove(payslip);
+
+            // Like ON DELETE CASCADE: the charges of the payslip go with it.
+            foreach (var fine in fines.Items)
+            {
+                var charges = (List<FineCharge>)typeof(Fine).GetField("charges", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(fine)!;
+                charges.RemoveAll(charge => charge.PayslipId == payslip.Id);
+            }
         }
 
         Steps.Add($"delete payslips (run is {status})");
@@ -206,12 +214,28 @@ internal static class PayrollFixtures
         return new PayrollSeed(org, housing, transport, tax, social, structure, employee, assignment);
     }
 
-    /// <summary>Adds an approved overtime entry. The domain methods build it (the class has no public constructor); an employee never decides their own entry.</summary>
-    public static void AddApprovedOvertime(this TestHost host, int employeeId, DateOnly date, TimeOnly start, TimeOnly end)
+    /// <summary>
+    /// Adds an approved overtime entry. The domain methods build it (the class has no public constructor); an employee never decides their
+    /// own entry. <paramref name="approvedAtUtc"/> is when the database saved the decision (long ago when not given).
+    /// </summary>
+    public static OvertimeRecord AddApprovedOvertime(
+        this TestHost host,
+        int employeeId,
+        DateOnly date,
+        TimeOnly start,
+        TimeOnly end,
+        DateTime? approvedAtUtc = null,
+        DateOnly? decidedOn = null)
     {
         var overtime = ResultAssert.Succeeded(OvertimeRecord.Create(new OvertimeDetails(employeeId, date, start, end, "Month end close"), date));
-        Assert.True(Decided(overtime).IsSuccess);
+        Assert.True(Decided(overtime, decidedOn ?? date).IsSuccess);
         host.Repository<OvertimeRecord>().Add(overtime);
+        if (approvedAtUtc is { } at)
+        {
+            typeof(AuditedEntity).GetProperty(nameof(AuditedEntity.ModifiedAtUtc))!.SetValue(overtime, at);
+        }
+
+        return overtime;
     }
 
     /// <summary>Adds a leave application of the given type with the given status (built with the domain methods).</summary>
@@ -229,8 +253,8 @@ internal static class PayrollFixtures
         host.Repository<LeaveApplication>().Add(application);
     }
 
-    private static Result Decided(OvertimeRecord overtime) =>
-        overtime.Decide(ApprovalDecision.Approve, new ApprovalActor(99, null, "Approver"), null, overtime.Date);
+    private static Result Decided(OvertimeRecord overtime, DateOnly on) =>
+        overtime.Decide(ApprovalDecision.Approve, new ApprovalActor(99, null, "Approver"), null, on);
 }
 
 /// <summary>Records the payslip documents asked for and returns a tiny stand-in PDF naming the payslip.</summary>

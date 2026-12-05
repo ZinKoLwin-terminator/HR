@@ -48,6 +48,7 @@ dependencies:
   intl: ^0.20.0
   material_ui: ^1.11.1
   lottie: ^3.8.2
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:

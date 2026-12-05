@@ -5,16 +5,17 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
-import { PunchKind, Shift } from '../../../core/models/attendance.models';
+import { Observable, catchError, forkJoin, from, of, switchMap } from 'rxjs';
+import { PunchKind, PunchPosition, Shift } from '../../../core/models/attendance.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
+import { GeolocationService } from '../../../core/services/geolocation.service';
 import {
   AttendanceRecordDataService,
   HolidayDataService,
   ShiftDataService,
 } from '../../../core/services/data/attendance-data.services';
-import { dayOffOn, minutesBetween } from '../../../core/utilities/attendance-calc';
+import { dayOffOn, minutesBetween, runsOvernight } from '../../../core/utilities/attendance-calc';
 import {
   UiNotificationService,
   errorMessage,
@@ -26,6 +27,7 @@ import {
   StatusBadgeComponent,
 } from '../../../shared/components/status-badge/status-badge.component';
 import {
+  addDays,
   formatDuration,
   minutesToTime,
   parseIsoDate,
@@ -73,6 +75,8 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 /** Progress target when there is no shift to measure against. */
 const DEFAULT_DAY_MINUTES = 8 * 60;
+/** How long after its end an overnight shift without a check-out is still shown as open. */
+const OPEN_NIGHT_MINUTES = 4 * 60;
 const RING_RADIUS = 52;
 
 const clockFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -132,6 +136,7 @@ export class CheckInComponent {
   private readonly toast = inject(UiNotificationService);
   private readonly user = inject(CurrentUserService);
   private readonly settings = inject(AppSettingsService);
+  private readonly geolocation = inject(GeolocationService);
 
   // ---- Live clock, in the organization's time zone (Asia/Yangon by default) ----
   protected readonly now = signal(new Date());
@@ -154,6 +159,17 @@ export class CheckInComponent {
   /** The demo has no login, so the person punching can be chosen. */
   protected readonly employeeId = signal<number>(this.user.current().employeeId ?? 2);
   protected readonly busy = signal(false);
+
+  /**
+   * Whether a punch carries a position. Unknown (still loading, or failed) counts as Off here: the
+   * server applies the rule whatever the screen believes.
+   */
+  private readonly policy = rxResource({ stream: () => this.attendanceApi.punchLocationPolicy() });
+  protected readonly locationMode = computed(() => safeValue(this.policy)?.mode ?? 'Off');
+  /** The branch takes check-ins from the mobile app only. */
+  protected readonly mobileOnly = computed(
+    () => safeValue(this.policy)?.webCheckInAllowed === false,
+  );
 
   /**
    * Who may be chosen (everyone with employees:View, otherwise only the signed-in user's own
@@ -236,9 +252,19 @@ export class CheckInComponent {
   protected readonly recentError = computed(() =>
     this.recent.error() ? errorMessage(this.recent.error()) : '',
   );
-  protected readonly todayRecord = computed(
-    () => this.history().find((r) => r.date === this.today()) ?? null,
-  );
+  /**
+   * Today's record; after midnight, the overnight shift of the night before while it is open (until
+   * a few hours after its end, so a forgotten check-out does not hide the next check-in).
+   */
+  protected readonly todayRecord = computed(() => {
+    const history = this.history();
+    const today = history.find((r) => r.date === this.today()) ?? null;
+    const shift = this.shift();
+    if (today?.checkIn || !shift || !runsOvernight(shift)) return today;
+    if (this.nowMinutes() > timeToMinutes(shift.endTime) + OPEN_NIGHT_MINUTES) return today;
+    const yesterday = addDays(this.today(), -1);
+    return history.find((r) => r.date === yesterday && r.checkIn && !r.checkOut) ?? today;
+  });
   protected readonly branchName = computed(() => this.history()[0]?.branchName ?? '');
 
   /** This month so far, for the summary card. */
@@ -382,8 +408,8 @@ export class CheckInComponent {
         return {
           label: this.dayOff() ? 'Check in anyway' : 'Check in',
           icon: 'login',
-          kind: 'in',
-          variant: 'in',
+          kind: this.mobileOnly() ? null : 'in',
+          variant: this.mobileOnly() ? 'idle' : 'in',
         };
     }
   });
@@ -408,6 +434,9 @@ export class CheckInComponent {
         return `Checked in at ${record?.checkIn} · ${how}. Check out when you leave.`;
       }
       default:
+        if (this.mobileOnly()) {
+          return 'Check-in at your branch needs the mobile app, because your location is checked.';
+        }
         if (off) {
           return "Today isn't on your schedule. If you work anyway, it's recorded as Present with no late minutes.";
         }
@@ -516,8 +545,9 @@ export class CheckInComponent {
     }
     const time = this.clockHm();
     this.busy.set(true);
-    this.attendanceApi
-      .punch({ employeeId: this.employeeId(), date: this.today(), time, kind })
+    const request = { employeeId: this.employeeId(), date: this.today(), time, kind };
+    this.position()
+      .pipe(switchMap((location) => this.attendanceApi.punch({ ...request, location })))
       .subscribe({
         next: (record) => {
           this.busy.set(false);
@@ -542,6 +572,11 @@ export class CheckInComponent {
           this.toast.error(error);
         },
       });
+  }
+
+  /** The browser's position where the branch checks it; the user is not asked anywhere else. */
+  private position(): Observable<PunchPosition | null> {
+    return this.locationMode() === 'Off' ? of(null) : from(this.geolocation.current());
   }
 
   protected duration(minutes: number): string {

@@ -38,7 +38,7 @@
    - ကိုယ့် exit
    - ကိုယ့် role
 4. **လူ ၂ ယောက် စည်းမျဉ်း (separation of duties):**
-   - Payroll: process လုပ်သူ ≠ approve လုပ်သူ
+   - Payroll: process လုပ်သူ ≠ approve လုပ်သူ၊ run မှာ သုံးတဲ့ overtime policy ဖန်တီးသူ / နောက်ဆုံးပြင်သူ ≠ approve လုပ်သူ
    - KPI: manager approve လုပ်သူ ≠ HR final လုပ်သူ
    - Grievance: resolution propose လုပ်သူ ≠ approve လုပ်သူ
    - Payroll rule ကို database ကလည်း `CHECK` constraint နဲ့ ထပ်ကာထားပါတယ်။
@@ -351,7 +351,7 @@ Transaction တစ်ခုတည်းမှာ:
 
 - **Permission:** `attendance:Edit` / `attendance:Delete`
 - **Field:** Date, Name, Type (Public / Company)
-  - Type က label သက်သက်ပါ။ Logic မပြောင်းပါ။
+  - ခွင့်ရက်နဲ့ working days တွက်ရာမှာ type မကွာပါ။ **Overtime ရဲ့ ရက်အမျိုးအစား** (Public holiday / Company holiday) ကို type က ဆုံးဖြတ်ပြီး overtime policy က နှုန်းခွဲနိုင်ပါတယ် (section 6)။
   - Company/branch scope မရှိပါ။ **လူတိုင်းကို သက်ရောက်ပါတယ်**။
 - ရက်တစ်ရက်မှာ holiday တစ်ခုပဲ ရှိရပါမယ်: "A holiday already exists on 2027-03-20."
 - **Holiday ထည့်လိုက်ရင်:**
@@ -381,7 +381,7 @@ gross = check-out − check-in
 gross − break < 240 မိနစ် (4 နာရီ)  → Half Day  (break မနုတ်၊ early leave 0)
 မဟုတ်ရင်                         → worked = gross − break
 early leave = shift end မတိုင်ခင် ထွက်တဲ့ မိနစ်
-overtime minutes = shift end ကျော်တဲ့ မိနစ် (30 မိနစ်ကျော်မှ မှတ်)
+overtime minutes = shift end ကျော်တဲ့ မိနစ် (ထိုရက် overtime policy ရဲ့ punch threshold ကျော်မှ မှတ်၊ Default 30)
 ```
 
 - **"Weekend" ဆိုတာ:** စနေ/တနင်္ဂနွေ မဟုတ်ပါ။ **ဝန်ထမ်းရဲ့ shift working days အပြင်က ရက်**ပါ။ အဲဒီရက် ဆင်းရင် Present + "Worked on a weekend" ဖြစ်ပါတယ်။
@@ -423,13 +423,16 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
 
 - **Status flow နဲ့ permission:** Adjustment နဲ့ အတူတူပါ (Pending → Approved/Rejected၊ update မရှိ)။ Label က `OT-NNNN` ပါ။
 - **Minutes** = End − Start ပါ။ သန်းခေါင်ကျော်ရင်လည်း တွက်ပါတယ်။
-  - 15 မိနစ်ကနေ 12 နာရီအတွင်း ဖြစ်ရပါမယ်: "Duration must be between 15 minutes and 12 hours."
+  - ထိုရက်ရဲ့ **overtime policy** က သတ်မှတ်တဲ့ Shortest / Longest request အတွင်း ဖြစ်ရပါမယ်။ Default policy (policy မရှိရင်လည်း) 15 မိနစ်ကနေ 12 နာရီ: "Duration must be between 15 minutes and 12 hours." တခြားကန့်သတ်ချက်ဆို "Duration must be between {n} and {m} minutes." Policy က 15–720 မိနစ်ထက် ကျယ်လို့ မရပါ။
+  - `GET /api/overtime-records/limits` က form အတွက် min/max နဲ့ OT ပေးမပေးကိုပဲ ပြန်ပါတယ် (နှုန်းနဲ့ လစာ မပါ)။ OT မပေးတဲ့ ဝန်ထမ်းလည်း တင်လို့ရပြီး form က "it will not be paid" ပြပါတယ်။
 - ရက်က အနာဂတ် မဖြစ်ရပါ။
 - **ဝန်ထမ်း + ရက် တစ်ခုမှာ OT တစ်ခုပဲ** ရပါတယ်။ Reject ဖြစ်ထားတာ ရှိရင်တောင် ထပ်တင်လို့ မရပါ: "Overtime is already recorded for this employee on that date."
-- Shift time နဲ့ attendance record ကို **မစစ်ပါ**။
+- **Shift နဲ့ မထပ်ရပါ:** မနေ့၊ ထိုရက်၊ နောက်ရက်ရဲ့ shift (shift timeline အရ) ကို စစ်ပါတယ်။ အဲဒီရက်က **ပုံမှန်အလုပ်ရက်** ဖြစ်မှ စစ်ပါတယ် (holiday နဲ့ rest day ဆို မစစ်): "Overtime cannot overlap the shift (09:00 to 18:00)."
+- Attendance record ကို တင်တဲ့အချိန် **မစစ်ပါ**။
 - **Payroll နဲ့ ချိတ်ပုံ:**
-  - **Approved** ဖြစ်ပြီး pay period ထဲ ကျတဲ့ OT ပဲ လစာထဲ ဝင်ပါတယ်။
-  - Check out ကနေ တွက်ထားတဲ့ overtime minutes ကို လစာမှာ **မသုံးပါ**။
+  - **Approved** ဖြစ်ပြီး pay period ထဲ ကျတဲ့ OT ပဲ လစာထဲ ဝင်ပါတယ်။ ဘယ်လောက်ပေးမလဲကို ထိုရက်ရဲ့ **overtime policy** က ဆုံးဖြတ်ပါတယ် (section 6)။
+  - Period process လုပ်ပြီးမှ approve လုပ်တဲ့ OT ကို policy ရဲ့ late approval အတိုင်း နောက်လ run မှာ ပေး (သို့) warning ပြပါတယ်။
+  - Check out ကနေ တွက်ထားတဲ့ overtime minutes ကို လစာမှာ **မသုံးပါ**။ Policy က "Approved, at most the punched time" ဆိုမှ check-in/out **အချိန်** ကို ကန့်သတ်ချက်အဖြစ် သုံးပါတယ်။
 
 ### Attendance overview
 
@@ -578,7 +581,7 @@ Application တစ်ခုလုံးကို **StartDate ရဲ့ နှစ
     - Percentage ဆိုရင် 100 ထက် မကျော်ရပါ: "Enter a percentage up to 100."
 - **Taxable field မရှိပါ။** Tax ကို component တစ်ခု (ဥပမာ `TAX`) အဖြစ်ပဲ ဖြတ်ပါတယ်။ Tax logic သီးသန့် မရှိပါ။
 - **Inactive** component ကို payslip တွက်တဲ့အခါ ကျော်ပါတယ်။
-- Structure တစ်ခုခုက သုံးနေရင် ဖျက်လို့ မရပါ။
+- Structure ဒါမှမဟုတ် overtime policy တစ်ခုခုက သုံးနေရင် ဖျက်လို့ မရပါ။
 - Earning မှာ `PercentOfGross` ရွေးထားရင်လည်း basic ရဲ့ % အဖြစ်ပဲ တွက်ပါတယ်။
 
 ### Salary structure ဖောင်
@@ -610,6 +613,22 @@ Application တစ်ခုလုံးကို **StartDate ရဲ့ နှစ
   - UI က Current / Scheduled / Previous လို့ label ပြပါတယ်။
 - ဝန်ထမ်းရဲ့ နောက်ဆုံး salary row ကို ဖျက်လို့ မရပါ: "An employee needs at least one salary assignment. Add a new one instead."
 
+### Overtime policy ဖောင်
+
+Reference အပြည့်: [modules/overtime-policy.md](modules/overtime-policy.md)။ Field တစ်ခုချင်း: [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md) section ၆။ **နမူနာ စည်းမျဉ်းသာ ဖြစ်ပါတယ်။**
+
+- **Permission:** ကြည့် `payroll:View`၊ Create `payroll:Create`၊ Edit/Delete/Revise/End `payroll:Edit`။
+- **ဘယ် policy သုံးလဲ:** OT **ရက်စွဲ** မှာ အသက်ဝင်ပြီး ဝန်ထမ်းနဲ့ ကိုက်တဲ့ policy တွေထဲက အမှတ်အများဆုံး (company 4၊ grade 2၊ employment type 1)။ **Policy တစ်ခုလုံး** သုံးပါတယ်။ Policy အများက field တွေ မရောပါ။
+- **ရက်အမျိုးအစား:** ဝန်ထမ်းရဲ့ company ကို သက်ရောက်တဲ့ holiday (Public / Company) အရင်၊ မဟုတ်ရင် ထိုရက် shift ရဲ့ အလုပ်ရက် မဟုတ်ရင် **Rest day**၊ ကျန်တာ **Normal**။ Shift မရှိရင် `Business:WeekendDays` က rest day ပါ။
+- **Version စည်းမျဉ်း:**
+  - Group တစ်ခုအတွင်း ရက်မထပ်ရပါ။
+  - Everyone group က အမြဲ အသက်ဝင်ရပါမယ် (ပြတ်လို့/ဆုံးလို့ မရ)။ Seed ထဲက `Default` က 2000-01-01 ကနေ 1.5 ဆ။
+  - Payslip သုံးပြီးသား version ကို **ပြင်/ဖျက် မရ**: "This policy is used by a payslip. Revise it from a later date instead." Pending Approval payslip လည်း "သုံးပြီး" ထဲ ပါပါတယ်။
+  - **Revise:** version အသစ်။ First day က မူလ First day ထက်ရော payslip ပေါ်က နောက်ဆုံး OT ရက်ထက်ရော နောက်ကျရပါမယ်။ အဟောင်းက တစ်ရက်အလို ဆုံးပါတယ်။ Group မပြောင်းပါ။
+  - **End:** Everyone မဟုတ်မှ။ Payslip ပေါ်က နောက်ဆုံး OT ရက်ထက် မစောရပါ။
+- **မိနစ်တွက်တဲ့ အစဉ် (entry တစ်ခုချင်း):** eligibility → approved ဒါမှမဟုတ် punch အချိန်အထိ → Shortest request → threshold → rounding → cap (entry၊ အပတ်၊ လ)။
+- **Preview** (`POST /api/overtime-policies/preview`) က ဘာမှ မသိမ်းပါ။
+
 ### Payroll period / run
 
 ```
@@ -632,6 +651,11 @@ Create (Draft) ──Process (payroll:Edit)──► Pending Approval ──Appr
   - **ကျော်သွားတဲ့သူ (warning နဲ့):**
     - Salary assignment မရှိရင်: "EMP0xx has no salary assignment and was skipped."
     - Bank account မရှိရင်: "…has no usable bank account and was skipped."
+  - **Overtime (API: တစ်ကြိမ်တစ်ခုသာ၊ application lock):**
+    - Period ထဲက Approved entry + policy က ပေးရင် အရင်လ (၁၂ လအထိ) ရဲ့ **late approval**။ Late ဆိုတာ entry ရဲ့ လ payslip (Approved/Paid run) ထွက်ပြီးမှ approve လုပ်တာပါ။
+    - Entry တစ်ခုကို **payslip တစ်ခုမှာပဲ** ပေးပါတယ်။
+    - မပေးတာ/လျှော့ပေးတာကို run warning ပြပါတယ် (cap၊ not eligible၊ matching punch မရှိ၊ ဝင်/ထွက်ရက်ပြင်ပ၊ အလုပ်ရက်မရှိတဲ့လ၊ late)။ ငွေပမာဏ မပါ။ Basic ကန့်သတ်ချက်ကြောင့် မပေးတာကိုတော့ warning မှာ မပြဘဲ payslip note မှာပဲ ပြပါတယ် (လစာ မပေါ်အောင်)။
+    - Everyone policy မရှိရင် process မလုပ်နိုင်ပါ: "There is no overtime policy for everyone. Add one first."
 
 **Payslip တစ်ခု တွက်ပုံ:**
 
@@ -642,7 +666,8 @@ workingDays  = လရဲ့ ရက် − weekend − holiday
 
 Basic        = prorate(monthly basic)
 Earnings     = Fixed → prorate(value) ;  % → prorated basic × %
-Overtime(OT) = full basic × OT minutes × 1.5 ÷ (workingDays × 8 × 60)
+Overtime(OT) = entry တစ်ခုချင်း → ထိုရက်ရဲ့ overtime policy
+               Default policy: full basic × OT minutes × 1.5 ÷ (workingDays × 8 × 60)
 Gross        = Basic + Earnings + OT
 Deductions   = Fixed → prorate(value) ; PercentOfBasic → prorated basic × % ; PercentOfGross → Gross × %
 Unpaid (UL)  = unpaid ရက် × full basic ÷ workingDays
@@ -651,24 +676,26 @@ Net          = Gross − Deductions − UL
 ```
 
 > **ဥပမာ:**
-> - Basic 800,000၊ November working days 21 ရက်၊ approved OT 120 မိနစ် (2 နာရီ):
+> - Basic 800,000၊ November working days 21 ရက်၊ approved OT 120 မိနစ် (2 နာရီ)၊ Default policy:
 >   - Hourly = 800,000 ÷ (21 × 8) = 4,761.90
 >   - OT = 2 × 4,761.90 × 1.5 ≈ **14,285.71**
+>   - တစ်နာရီ 1,700 policy ဆိုရင် OT = 2 × 1,700 = **3,400.00** (basic နဲ့ မသက်ဆိုင်)
 > - Unpaid leave 1 ရက်ဆိုရင် UL = 800,000 ÷ 21 ≈ **38,095.24**
 > - OT နဲ့ UL က prorate **မလုပ်ထားတဲ့** basic အပြည့်ကို သုံးပါတယ်။
 
 - **Process လုပ်ရင် သိမ်းတာ:**
   - Payslip တိုင်းမှာ code, name, department, position, bank name နဲ့ **mask လုပ်ထားတဲ့** account ကို copy ကူးထားပါတယ်။ ဒါကြောင့် နောက်မှ ဝန်ထမ်း data ပြောင်းလည်း payslip မပြောင်းပါ။
   - Run မှာ totals, warnings, processor နဲ့ processed time ကို သိမ်းပါတယ်။
-- **Approve:** Process လုပ်သူ approve လုပ်လို့ မရပါ: "You processed this payroll period, so you cannot approve it. Another approver must do it." Database ကလည်း `CK_PayrollRun_ApproverNotProcessor` နဲ့ ထပ်ကာထားပါတယ်။
+- **Approve:** Process လုပ်သူ approve လုပ်လို့ မရပါ: "You processed this payroll period, so you cannot approve it. Another approver must do it." Database ကလည်း `CK_PayrollRun_ApproverNotProcessor` နဲ့ ထပ်ကာထားပါတယ်။ Run မှာ သုံးထားတဲ့ overtime policy ကို ဖန်တီးသူ ဒါမှမဟုတ် နောက်ဆုံးပြင်သူလည်း approve လုပ်လို့ မရပါ (API): "You set an overtime policy this payroll uses, so someone else must approve it." Seed ထားတဲ့ `Default` မှာ ပြင်သူ မရှိသေးလို့ ဘယ်သူ့ကိုမှ မပိတ်ပါ။
 - **Mark as paid:** Status နဲ့ paid date ကိုပဲ ပြောင်းပါတယ်။ **ငွေ တကယ် မလွှဲပါ** (activity မှာ "(sample)" လို့ ပါပါတယ်)။
 - **Return to draft:**
   - `payroll:Approve` လိုပါတယ်။ Reason က optional ဖြစ်ပြီး activity မှာ ပေါ်ပါတယ်။
-  - Payslips, lines နဲ့ warnings အကုန် ဖျက်ပါတယ်။ Totals 0 ဖြစ်ပါတယ်။
+  - Payslips, lines, overtime details နဲ့ warnings အကုန် ဖျက်ပါတယ်။ Totals 0 ဖြစ်ပါတယ်။
+  - တခြားလရဲ့ payslip က ဒီလရဲ့ overtime ကို ကိုင်ထားရင် ငြင်းပါတယ်: "December 2026 holds overtime of November 2026. Return December 2026 to draft first." အဲဒီလက Paid ဖြစ်ပြီးရင် ပြန်လှည့်လို့ မရတော့ပါ။
 - **Lock (database trigger):**
   - Paid run ကို ပြင်လို့ ဖျက်လို့ မရပါ: "A paid payroll run is final and cannot be changed or deleted."
   - Approved run ကိုလည်း Paid ဒါမှမဟုတ် Draft ပြန်ပြောင်းတာကလွဲရင် ဘာမှ ပြောင်းလို့ မရပါ။
-  - Approved နဲ့ Paid run တွေရဲ့ payslip တွေလည်း lock ဖြစ်ပါတယ်။
+  - Approved နဲ့ Paid run တွေရဲ့ payslip တွေနဲ့ overtime details (`pay.PayslipOvertime`) လည်း lock ဖြစ်ပါတယ်။
 
 ### Payslips နဲ့ My Payslips
 
@@ -678,6 +705,7 @@ Net          = Gross − Deductions − UL
 | My Payslips | Permission မလို | **ကိုယ့်ဟာ** ပဲ၊ **Approved / Paid** run တွေပဲ |
 
 - Bank account ကို "•••• 1234" လို နောက်ဆုံး ဂဏန်း ၄ လုံးပဲ ပြပါတယ်။ Payslip မှာ account နံပါတ် အပြည့် **မသိမ်းပါ**။
+- **Overtime details:** payslip အောက်မှာ overtime entry တိုင်းကို policy၊ approved/paid အချိန်၊ နှုန်း၊ ငွေ (rounding မတိုင်ခင်) နဲ့ လျော့ရတဲ့ အကြောင်းရင်းနဲ့ ပြပါတယ် (print မပါ)။ Scope က payslip နဲ့ အတူတူပါ။
 
 ---
 

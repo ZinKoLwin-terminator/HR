@@ -30,6 +30,10 @@ internal sealed class BranchMapping(IClock clock) :
         entity.ManagerEmployeeId,
         entity.OpenedDate,
         entity.Status.ToString(),
+        GeofenceModeText.ToText(entity.GeofenceMode),
+        entity.Latitude,
+        entity.Longitude,
+        entity.GeofenceRadiusMeters,
         entity.RowVersion);
 
     public Result Validate(BranchDetails details, Branch? existing) => Branch.Validate(details, clock.Today);

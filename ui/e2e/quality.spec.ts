@@ -24,7 +24,10 @@ for (const route of ROUTES) {
 
     await page.goto(route);
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 10_000 });
+    // Loading indicators only: a progress bar with a value (e.g. "sections complete") stays.
+    await expect(page.locator('[role="progressbar"]:not([aria-valuenow])')).toHaveCount(0, {
+      timeout: 10_000,
+    });
 
     const report = await page.evaluate(() => {
       const visible = (el: Element) => {

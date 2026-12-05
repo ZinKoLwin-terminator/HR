@@ -114,12 +114,19 @@ public sealed class HealthEndpointTests
             return true;
         }));
         using var client = Client(factory);
+
+        // Start the host first (the live probe never asks the database), so the time measured below is the readiness call
+        // alone and not the start-up of a fresh host, which takes many seconds when the whole test project runs at once.
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(HealthEndpoints.LivePath)).StatusCode);
         var started = TimeProvider.System.GetTimestamp();
 
         var response = await client.GetAsync(HealthEndpoints.ReadyPath);
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.True(TimeProvider.System.GetElapsedTime(started) < HealthEndpoints.DatabaseTimeout + TimeSpan.FromSeconds(10));
+        // At least the timeout (so it was the timeout that ended the check), and not much more (so the check really gave up).
+        Assert.True(elapsed >= HealthEndpoints.DatabaseTimeout - TimeSpan.FromMilliseconds(500), $"Readiness took {elapsed}.");
+        Assert.True(elapsed < HealthEndpoints.DatabaseTimeout + TimeSpan.FromSeconds(10), $"Readiness took {elapsed}.");
     }
 
     [Fact]

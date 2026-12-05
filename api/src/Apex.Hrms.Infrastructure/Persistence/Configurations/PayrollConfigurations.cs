@@ -203,6 +203,13 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
             .HasConstraintName("FK_Payslip_Employee")
             .OnDelete(DeleteBehavior.NoAction);
 
+        // Removed with the payslip (ON DELETE CASCADE). Not loaded with it: only processing a run writes them.
+        builder.HasMany(payslip => payslip.FineCharges).WithOne()
+            .HasForeignKey(charge => charge.PayslipId)
+            .HasConstraintName("FK_FineCharge_Payslip")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(payslip => payslip.FineCharges).UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.Ignore(payslip => payslip.Earnings);
         builder.Ignore(payslip => payslip.Deductions);
         builder.HasMany(payslip => payslip.Lines).WithOne()
@@ -210,6 +217,139 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
             .HasConstraintName("FK_PayslipLine_Payslip")
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(payslip => payslip.Lines).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+
+        // Saved with the payslip, not loaded with it: the overtime details have their own reads.
+        builder.HasMany(payslip => payslip.Overtime).WithOne()
+            .HasForeignKey(row => row.PayslipId)
+            .HasConstraintName("FK_PayslipOvertime_Payslip")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(payslip => payslip.Overtime).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+/// <summary>Maps pay.FinePolicy and its tiers (owned by the rule: the database removes them with it).</summary>
+internal sealed class FinePolicyConfiguration : IEntityTypeConfiguration<FinePolicy>
+{
+    public void Configure(EntityTypeBuilder<FinePolicy> builder)
+    {
+        builder.ToTable("FinePolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_FinePolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.Mode).HasTextConversion(LateFineModeText.Map);
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+        builder.Property(policy => policy.FreeOccurrences).HasColumnType("tinyint").HasConversion<byte>();
+        builder.Property(policy => policy.CapPercent).HasColumnType("decimal(5,2)");
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_FinePolicy_CompanyId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_FinePolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.Ignore(policy => policy.OrderedTiers);
+        builder.HasMany(policy => policy.Tiers).WithOne()
+            .HasForeignKey(tier => tier.FinePolicyId)
+            .HasConstraintName("FK_FinePolicyTier_FinePolicy")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(policy => policy.Tiers).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+internal sealed class FinePolicyTierConfiguration : IEntityTypeConfiguration<FinePolicyTier>
+{
+    public void Configure(EntityTypeBuilder<FinePolicyTier> builder)
+    {
+        builder.ToTable("FinePolicyTier", "pay");
+        builder.HasKey(tier => new { tier.FinePolicyId, tier.FromMinutes }).HasName("PK_FinePolicyTier");
+        builder.Property(tier => tier.FromMinutes).HasColumnType("smallint").ValueGeneratedNever();
+        builder.Property(tier => tier.Method).HasTextConversion(LateFineMethodText.Map);
+        builder.Property(tier => tier.Value).HasColumnType("decimal(18,2)");
+        builder.Ignore(tier => tier.Details);
+    }
+}
+
+/// <summary>Maps pay.FineType.</summary>
+internal sealed class FineTypeConfiguration : IEntityTypeConfiguration<FineType>
+{
+    public void Configure(EntityTypeBuilder<FineType> builder)
+    {
+        builder.ToTable("FineType", "pay");
+        builder.HasKey(type => type.Id).HasName("PK_FineType");
+        builder.Property(type => type.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(type => type.Code).HasMaxLength(FineType.CodeMaxLength);
+        builder.HasIndex(type => type.Code).IsUnique().HasDatabaseName("UQ_FineType_Code");
+        builder.Property(type => type.Status).HasConversion<string>().HasMaxLength(30).IsUnicode(false);
+        builder.Property(type => type.Name).HasMaxLength(FineType.NameMaxLength);
+        builder.Property(type => type.Kind).HasTextConversion(FineKindText.Map);
+        builder.Property(type => type.DefaultAmount).HasColumnType("decimal(18,2)");
+        builder.Property(type => type.ApprovalReference).HasMaxLength(FineType.ApprovalReferenceMaxLength);
+        builder.Property(type => type.ApprovalDate).HasColumnType("date");
+        builder.Property(type => type.Description).HasMaxLength(FineType.DescriptionMaxLength);
+        builder.Ignore(type => type.LineCode);
+    }
+}
+
+/// <summary>Maps pay.Fine. Its charges are always loaded with it: they decide whether it may change and what is left.</summary>
+internal sealed class FineConfiguration : IEntityTypeConfiguration<Fine>
+{
+    public void Configure(EntityTypeBuilder<Fine> builder)
+    {
+        builder.ToTable("Fine", "pay");
+        builder.HasKey(fine => fine.Id).HasName("PK_Fine");
+        builder.Property(fine => fine.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(fine => fine.Date).HasColumnType("date");
+        builder.Property(fine => fine.Amount).HasColumnType("decimal(18,2)");
+        builder.Property(fine => fine.Reason).HasMaxLength(Fine.ReasonMaxLength);
+        builder.Property(fine => fine.LateMinutes).HasColumnType("smallint").HasConversion<short?>();
+        builder.Property(fine => fine.RuleText).HasMaxLength(Fine.RuleMaxLength);
+        builder.Property(fine => fine.Status).HasTextConversion(FineStatusText.Map);
+        builder.Property(fine => fine.DecidedByName).HasMaxLength(PayrollRun.UserNameMaxLength);
+        builder.Property(fine => fine.DecidedOn).HasColumnType("date");
+        builder.Property(fine => fine.DecisionReason).HasMaxLength(Fine.ReasonMaxLength);
+        builder.Ignore(fine => fine.IsFromAttendance);
+        builder.Ignore(fine => fine.Remaining);
+
+        builder.HasIndex(fine => new { fine.EmployeeId, fine.Date })
+            .IsUnique()
+            .HasFilter("[LateMinutes] IS NOT NULL")
+            .HasDatabaseName("UQ_Fine_EmployeeId_Date_Attendance");
+        builder.HasIndex(fine => fine.EmployeeId).HasDatabaseName("IX_Fine_EmployeeId");
+        builder.HasIndex(fine => fine.FineTypeId).HasDatabaseName("IX_Fine_FineTypeId");
+        builder.HasIndex(fine => fine.Date).HasDatabaseName("IX_Fine_Date");
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(fine => fine.EmployeeId)
+            .HasConstraintName("FK_Fine_Employee")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<FineType>().WithMany()
+            .HasForeignKey(fine => fine.FineTypeId)
+            .HasConstraintName("FK_Fine_FineType")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasMany(fine => fine.Charges).WithOne()
+            .HasForeignKey(charge => charge.FineId)
+            .HasConstraintName("FK_FineCharge_Fine")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.Navigation(fine => fine.Charges).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+internal sealed class FineChargeConfiguration : IEntityTypeConfiguration<FineCharge>
+{
+    public void Configure(EntityTypeBuilder<FineCharge> builder)
+    {
+        builder.ToTable("FineCharge", "pay", table => table.HasTrigger("TR_FineCharge_PaidRunIsFinal"));
+        builder.HasKey(charge => charge.Id).HasName("PK_FineCharge");
+        builder.Property(charge => charge.Id).UseIdentityColumn();
+        builder.Property(charge => charge.Amount).HasColumnType("decimal(18,2)");
+        builder.Property(charge => charge.DroppedAmount).HasColumnType("decimal(18,2)");
+        builder.HasIndex(charge => new { charge.PayslipId, charge.FineId }).IsUnique().HasDatabaseName("UQ_FineCharge_PayslipId_FineId");
+        builder.HasIndex(charge => charge.FineId).HasDatabaseName("IX_FineCharge_FineId");
     }
 }
 

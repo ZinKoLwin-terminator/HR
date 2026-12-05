@@ -1,5 +1,6 @@
 import { dayOfWeek } from '../../shared/utilities/date.util';
 import { AttendanceStatus, Holiday, Shift } from '../models/attendance.models';
+import { HalfDayPeriod } from '../models/leave.models';
 import { holidayAppliesTo } from './holiday-scope';
 
 export interface DerivedAttendance {
@@ -12,7 +13,7 @@ export interface DerivedAttendance {
 
 type ShiftRules = Pick<
   Shift,
-  'startTime' | 'endTime' | 'breakMinutes' | 'graceMinutes' | 'isNightShift'
+  'startTime' | 'endTime' | 'breakMinutes' | 'graceMinutes' | 'isNightShift' | 'secondHalfStart'
 >;
 
 const toMinutes = (time: string): number => {
@@ -20,23 +21,88 @@ const toMinutes = (time: string): number => {
   return (h ?? 0) * 60 + (m ?? 0);
 };
 
-/** Minutes after the scheduled end before overtime starts counting. */
+/** Minutes after the scheduled end before overtime starts counting, when no policy says otherwise. */
 export const OVERTIME_THRESHOLD_MINUTES = 30;
 /** Worked time below this (with a check-out) is treated as a half day. */
 export const HALF_DAY_MAX_MINUTES = 240;
+
+const MINUTES_PER_DAY = 1440;
+
+/** Statuses that never carry late or early-leave minutes, whatever the recorded times are. */
+const NEVER_LATE: readonly AttendanceStatus[] = [
+  'Present',
+  'Absent',
+  'On Leave',
+  'Holiday',
+  'Weekend',
+];
+
+/** True when the shift ends on the day after it starts. */
+export function runsOvernight(
+  shift: Pick<Shift, 'startTime' | 'endTime' | 'isNightShift'>,
+): boolean {
+  return shift.isNightShift && toMinutes(shift.endTime) <= toMinutes(shift.startTime);
+}
+
+/**
+ * When the employee is due, in minutes from midnight of the day the shift starts (above 1440 after
+ * midnight): the start of the shift, or of its second half for approved morning leave.
+ */
+export function expectedStartMinutes(
+  shift: Pick<Shift, 'startTime' | 'endTime' | 'isNightShift' | 'secondHalfStart'>,
+  leaveHalf: HalfDayPeriod | null = null,
+): number {
+  const start = toMinutes(shift.startTime);
+  if (leaveHalf !== 'Morning') {
+    return start;
+  }
+  if (shift.secondHalfStart) {
+    const second = toMinutes(shift.secondHalfStart);
+    return second < start && runsOvernight(shift) ? second + MINUTES_PER_DAY : second;
+  }
+  const end = toMinutes(shift.endTime) + (runsOvernight(shift) ? MINUTES_PER_DAY : 0);
+  return start + Math.floor((end - start) / 2);
+}
+
+/** The check-in on the same axis: after midnight on an overnight shift belongs to the night before. */
+function arrivalMinutes(
+  shift: Pick<Shift, 'startTime' | 'endTime' | 'isNightShift'>,
+  checkIn: string,
+): number {
+  const at = toMinutes(checkIn);
+  return runsOvernight(shift) && at < toMinutes(shift.endTime) ? at + MINUTES_PER_DAY : at;
+}
+
+/** Minutes late for a check-in: 0 within the grace period, otherwise counted from when due. */
+export function lateMinutesFor(
+  shift: Pick<Shift, 'startTime' | 'endTime' | 'isNightShift' | 'graceMinutes' | 'secondHalfStart'>,
+  checkIn: string,
+  leaveHalf: HalfDayPeriod | null = null,
+): number {
+  const due = expectedStartMinutes(shift, leaveHalf);
+  const late = arrivalMinutes(shift, checkIn) - due;
+  return late > shift.graceMinutes ? late : 0;
+}
 
 /**
  * Sample attendance rules, shared by check-in/out, adjustments and the data generator:
  *  - Late: checked in after start + grace; late minutes are counted from the shift start.
  *  - Worked = (check-out − check-in) − break; half-day when worked < 4 h.
- *  - Early leave: minutes before the scheduled end. Overtime: minutes after end beyond 30.
- * Night shifts roll the end (and a check-out earlier than check-in) into the next day.
+ *  - Early leave: minutes before the scheduled end. Overtime: minutes after the end when more
+ *    than the punch threshold of the overtime policy (30 by default). Shown only, never paid.
+ * Night shifts roll the end (and a check-out earlier than check-in) into the next day; a check-in
+ * after midnight and before the end is late for the night before.
+ * A requested status that is not a late one (e.g. Present) clears the late and early minutes.
+ * `leaveHalf`: the half of the day on approved leave; after morning leave, late counts from the
+ * second half of the shift.
  */
 export function deriveAttendance(
   shift: ShiftRules,
   checkIn: string | null,
   checkOut: string | null,
   forcedStatus?: AttendanceStatus | null,
+  leaveHalf: HalfDayPeriod | null = null,
+  overtimeThreshold = OVERTIME_THRESHOLD_MINUTES,
 ): DerivedAttendance {
   if (!checkIn) {
     return {
@@ -50,10 +116,11 @@ export function deriveAttendance(
   const start = toMinutes(shift.startTime);
   let end = toMinutes(shift.endTime);
   if (shift.isNightShift && end <= start) {
-    end += 1440;
+    end += MINUTES_PER_DAY;
   }
-  const inAt = toMinutes(checkIn);
-  const late = inAt > start + shift.graceMinutes ? inAt - start : 0;
+  const inAt = arrivalMinutes(shift, checkIn);
+  const excused = forcedStatus != null && NEVER_LATE.includes(forcedStatus);
+  const late = excused ? 0 : lateMinutesFor(shift, checkIn, leaveHalf);
 
   if (!checkOut) {
     return {
@@ -67,7 +134,7 @@ export function deriveAttendance(
 
   let outAt = toMinutes(checkOut);
   if (outAt < inAt) {
-    outAt += 1440; // crossed midnight
+    outAt += MINUTES_PER_DAY; // crossed midnight
   }
   const grossMinutes = outAt - inAt;
   const halfDay =
@@ -79,8 +146,8 @@ export function deriveAttendance(
     status: forcedStatus ?? (halfDay ? 'Half Day' : late > 0 ? 'Late' : 'Present'),
     workedMinutes: worked,
     lateMinutes: late,
-    earlyLeaveMinutes: halfDay ? 0 : Math.max(0, end - outAt),
-    overtimeMinutes: after > OVERTIME_THRESHOLD_MINUTES ? after : 0,
+    earlyLeaveMinutes: halfDay || excused ? 0 : Math.max(0, end - outAt),
+    overtimeMinutes: after > overtimeThreshold ? after : 0,
   };
 }
 

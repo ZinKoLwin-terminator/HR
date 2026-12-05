@@ -61,7 +61,7 @@ Generate the scripts on the day you run them (dates are relative to today), then
    ```sql
    -- Every trigger enabled: is_disabled = 0 on every row.
    SELECT OBJECT_SCHEMA_NAME(parent_id) AS s, name, is_disabled FROM sys.triggers WHERE parent_class = 1;
-   -- 10 system-versioned tables, each with its history table.
+   -- 14 system-versioned tables, each with its history table.
    SELECT SCHEMA_NAME(schema_id) AS s, name, OBJECT_NAME(history_table_id) AS h FROM sys.tables WHERE temporal_type = 2;
    -- No disabled or untrusted foreign key: no rows.
    SELECT name FROM sys.foreign_keys WHERE is_disabled = 1 OR is_not_trusted = 1;
@@ -83,6 +83,13 @@ linked to their employee again by email (only that link changes, see above).
    steps) points at these accounts. Before that, a person without an account is NULL in those columns, or minus their
    employee id where the column cannot be NULL and in `grv.Escalation.EscalatedByUserId` (for example `-4` for May Thu
    Kyaw).
+
+### Overtime policies and these scripts
+
+The scripts neither load nor delete overtime policies: the `Default` policy comes from the post-deployment script, and the
+payslips they load have no overtime details (`pay.PayslipOvertime`), so no policy shows as in use after a seed. Overtime
+policies of a **company or job grade** must be deleted first (or moved to everyone by revising the Default): script 1
+deletes companies and job grades, and a policy that points at one makes it fail and roll back.
 
 ### Where the database differs from the demo
 
@@ -107,6 +114,19 @@ linked to their employee again by email (only that link changes, see above).
 - **Today's attendance** shows the check-ins made before the script was generated.
 - **Permissions** come from the database (a role sees only its menus), unlike the demo where every role sees everything. A
   database published before a module existed may lack that module's starter grants (Settings > Permissions).
+
+# Golden cases (overtime)
+
+`overtime-golden.json` holds the overtime calculation cases that the API and the demo mock both run
+(`OvertimeGoldenTests` in `api/tests/Apex.Hrms.Domain.Tests`, and `ui/src/app/core/utilities/overtime-calc.spec.ts`). The
+rules are in [`docs/modules/overtime-policy.md`](../modules/overtime-policy.md). Sample rules and fictional figures only.
+
+| Part | What it holds |
+|---|---|
+| `cases` | One employee each: policies, months (basic and working days), components, punches, minutes paid elsewhere, the kind of each day, entries, and the expected payslip lines, paid minutes and detail rows. Covers the Default policy, 1,700 per hour, tiers, kinds of day, divisors, bases, eligibility, threshold, rounding, caps, midnight, night, punches, a revision and a late entry |
+| `resolve` | Policies and the one that must win for a company, grade, employment type and date |
+
+A rule change starts here: change the case, then make both implementations pass it.
 
 # Excel test files (Employees import)
 

@@ -146,7 +146,7 @@ export class EmployeeSalaryMockService implements EmployeeSalaryDataService {
         exitDate: null,
         workingDays: periodWorkingDays(periodStart, periodEnd, holidays, this.weekendDays),
         unpaidLeaveDays: 0,
-        overtimeMinutes: 0,
+        overtimeLines: [],
       })!;
       const grade = this.injector.get(JobGradeMockService).findById(employee.jobGradeId);
       const min = grade?.minSalary ?? assignment.basicSalary;

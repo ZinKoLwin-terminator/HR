@@ -72,7 +72,10 @@
   </header>
 
   <div class="layout">
-    <app-payslip-sheet [payslip]="p" [run]="run()" [ytd]="ytd()" />
+    <div class="sheet-column">
+      <app-payslip-sheet [payslip]="p" [run]="run()" [ytd]="ytd()" />
+      <app-payslip-overtime class="no-print" [rows]="overtime()" />
+    </div>
 
     <aside class="side no-print" aria-label="About this payslip">
       @if (status(); as s) {

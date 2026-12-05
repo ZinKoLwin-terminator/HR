@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Mobile.Application.Auth;
 using Apex.Hrms.Mobile.Application.SelfService;
@@ -28,6 +29,7 @@ internal static class MobileSelfServiceEndpoints
         MapAttendance(api);
         MapLeave(api);
         MapPayslips(api);
+        MapFines(api);
         MapProfile(api);
         MapNotifications(api);
         return app;
@@ -45,13 +47,17 @@ internal static class MobileSelfServiceEndpoints
         group.MapGet("/today", async (IUseCase<GetTodayAttendanceQuery, TodayAttendance> today, CancellationToken cancellationToken) =>
             (await today.HandleAsync(new GetTodayAttendanceQuery(), cancellationToken)).ToEnvelope(value => value.Record));
 
-        // The body ({ capturedAt, location, deviceId, remark }) is not read: the server stamps the time and keeps no location.
-        group.MapPost("/check-in", async (IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
-                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: true), cancellationToken)).ToEnvelope())
+        group.MapGet("/location-policy", async (IUseCase<GetPunchLocationPolicyQuery, MobileLocationPolicyDto> policy, CancellationToken cancellationToken) =>
+                (await policy.HandleAsync(new GetPunchLocationPolicyQuery(), cancellationToken)).ToEnvelope())
             .RequireMobilePermission("attendance", "Create");
 
-        group.MapPost("/check-out", async (IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
-                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: false), cancellationToken)).ToEnvelope())
+        // Only the location of the body ({ capturedAt, location, deviceId, remark }) is read: the server stamps the time.
+        group.MapPost("/check-in", async (MobilePunchBody? body, IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
+                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: true, body?.Location), cancellationToken)).ToEnvelope())
+            .RequireMobilePermission("attendance", "Create");
+
+        group.MapPost("/check-out", async (MobilePunchBody? body, IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
+                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: false, body?.Location), cancellationToken)).ToEnvelope())
             .RequireMobilePermission("attendance", "Create");
 
         group.MapGet(
@@ -111,6 +117,17 @@ internal static class MobileSelfServiceEndpoints
                 ? Results.File(document.Value.Content, "application/pdf", document.Value.FileName)
                 : MobileResults.Error(document.Error);
         });
+    }
+
+    private static void MapFines(RouteGroupBuilder api)
+    {
+        var group = api.MapGroup("/fines").WithTags("Fines");
+
+        group.MapGet(string.Empty, async (int? pageNumber, int? pageSize, IUseCase<GetMyFinesQuery, MobilePage<MyFineDto>> fines, CancellationToken cancellationToken) =>
+            (await fines.HandleAsync(new GetMyFinesQuery(MobilePageRequest.From(pageNumber, pageSize)), cancellationToken)).ToEnvelope());
+
+        group.MapGet("/totals", async (IUseCase<GetMyFineTotalsQuery, MobileFineTotalsDto> totals, CancellationToken cancellationToken) =>
+            (await totals.HandleAsync(new GetMyFineTotalsQuery(), cancellationToken)).ToEnvelope());
     }
 
     private static void MapProfile(RouteGroupBuilder api)

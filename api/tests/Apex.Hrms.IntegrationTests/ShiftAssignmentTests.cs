@@ -137,10 +137,17 @@ public sealed class ShiftAssignmentTests : DatabaseTest
         return await sp.GetRequiredService<IDueShiftAssignments>().ApplyAsync(clock.Today, clock.UtcNow, default);
     });
 
+    /// <summary>
+    /// Matches an activator entry that names this test's employees. The entry names employees by code only, and an employee
+    /// code carries the tag's hex part without the <c>TST-</c> prefix (see <c>Requests.EmployeeCode</c>), so filtering on
+    /// <c>Tag</c> itself would never match.
+    /// </summary>
+    private string CodesPattern => $"%{Requests.EmployeeCode(string.Empty)}%";
+
     private Task<int> ActivatorEntriesAsync() =>
         Sql.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @tag",
-            ("@tag", $"%{Tag}%"));
+            "SELECT COUNT(*) FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @codes",
+            ("@codes", CodesPattern));
 
     [IntegrationFact]
     public async Task The_activator_writes_one_system_activity_entry_naming_the_moved_employees_by_code()
@@ -155,10 +162,10 @@ public sealed class ShiftAssignmentTests : DatabaseTest
         Assert.Equal(1, await ActivatorEntriesAsync());
         Assert.Equal(
             $"2 scheduled shift move(s) applied: {mia.EmployeeCode}, {ben.EmployeeCode}",
-            await Sql.ScalarAsync<string>("SELECT Message FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @tag", ("@tag", $"%{Tag}%")));
-        Assert.Equal("System", await Sql.ScalarAsync<string>("SELECT ActorName FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @tag", ("@tag", $"%{Tag}%")));
-        Assert.Equal(1, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM app.ActivityLog WHERE ActorUserId IS NULL AND Category = 'attendance' AND Message LIKE @tag", ("@tag", $"%{Tag}%")));
-        Assert.DoesNotContain("Mia", await Sql.ScalarAsync<string>("SELECT Message FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @tag", ("@tag", $"%{Tag}%")), StringComparison.Ordinal);
+            await Sql.ScalarAsync<string>("SELECT Message FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @codes", ("@codes", CodesPattern)));
+        Assert.Equal("System", await Sql.ScalarAsync<string>("SELECT ActorName FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @codes", ("@codes", CodesPattern)));
+        Assert.Equal(1, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM app.ActivityLog WHERE ActorUserId IS NULL AND Category = 'attendance' AND Message LIKE @codes", ("@codes", CodesPattern)));
+        Assert.DoesNotContain("Mia", await Sql.ScalarAsync<string>("SELECT Message FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @codes", ("@codes", CodesPattern)), StringComparison.Ordinal);
     }
 
     [IntegrationFact]
@@ -192,7 +199,7 @@ public sealed class ShiftAssignmentTests : DatabaseTest
         Assert.Equal(1, await RowsAsync(ben.Id, "AppliedOn = '2026-11-10'"));
         Assert.Equal(
             $"1 scheduled shift move(s) applied: {ben.EmployeeCode}",
-            await Sql.ScalarAsync<string>("SELECT Message FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @tag", ("@tag", $"%{Tag}%")));
+            await Sql.ScalarAsync<string>("SELECT Message FROM app.ActivityLog WHERE Message LIKE '%scheduled shift move(s) applied:%' AND Message LIKE @codes", ("@codes", CodesPattern)));
     }
 
     [IntegrationFact]

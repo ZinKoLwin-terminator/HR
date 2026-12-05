@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/config/app_config.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/mock_data_banner.dart';
 import 'package:material_ui/material_ui.dart';
@@ -155,10 +156,10 @@ class _NavButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: item.label,
+      label: context.tr(item.label),
       child: ExcludeSemantics(
         child: Tooltip(
-          message: item.label,
+          message: context.tr(item.label),
           child: Material(
             color: isSelected
                 ? onBrand.withValues(alpha: 0.14)
@@ -183,7 +184,7 @@ class _NavButton extends StatelessWidget {
                       Gap.wXs,
                       Flexible(
                         child: Text(
-                          item.label,
+                          context.tr(item.label),
                           maxLines: 1,
                           overflow: TextOverflow.fade,
                           softWrap: false,

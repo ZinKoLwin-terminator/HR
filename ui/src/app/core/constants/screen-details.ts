@@ -194,6 +194,16 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ခွင့်ပြုပြီးနေ့တွင် မရ၊ Check-in နှစ်ကြိမ်မရ၊ Check-out ရန် Check-in လို။ စနေ/တနင်္ဂနွေ/အားလပ်ရက် Punch သည် မှတ်ချက်နှင့် Present ဖြစ်သည်။',
     ),
   ],
+  '/attendance/punch-locations': [
+    b(
+      'The location check of each punch at branches whose location check is Monitor or Enforce. HR staff only; rows are removed after 90 days by default.',
+      'Location check ကို Monitor သို့ Enforce ထားသော Branch များ၏ Punch တစ်ခုစီ တည်နေရာစစ်ဆေးချက်။ HR သာကြည့်နိုင်ပြီး ၉၀ ရက်ကျော်လျှင် ဖျက်သည်။',
+    ),
+    b(
+      'Enforce refuses a check-in outside the radius, with a simulated or imprecise position, or from the web. A check-out is never refused.',
+      'Enforce သည် Radius အပြင်၊ Fake GPS၊ မတိကျသောတည်နေရာ သို့ Web မှ Check-in ကို ပယ်သည်။ Check-out ကို မပယ်ပါ။',
+    ),
+  ],
   '/attendance/records': [
     b(
       'Daily records with check-in/out, worked time, late and early minutes and status (Present, Late, Half Day, Absent, On Leave).',
@@ -276,8 +286,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/attendance/overtime': [
     b(
-      'Request overtime for a date with start and end time (15 minutes to 12 hours, not in the future), then approve or reject.',
-      'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပြီး ခွင့်ပြု/ပယ်ချသည် (၁၅ မိနစ်–၁၂ နာရီ၊ အနာဂတ်မရ)။',
+      'Request overtime for a date with start and end time, then approve or reject. The overtime policy of the employee sets how short or long it may be; it cannot overlap the shift or be in the future. If the policy does not pay the employee, the form says so.',
+      'ရက်စွဲတစ်ခုအတွက် စ/ဆုံးအချိန်ဖြင့် OT တောင်းခံပြီး ခွင့်ပြု/ပယ်ချသည်။ အနည်းဆုံး/အများဆုံး ကြာချိန်ကို ဝန်ထမ်း၏ Overtime Policy က သတ်မှတ်သည်။ Shift နှင့် မထပ်ရ၊ အနာဂတ်မရ။ Policy အရ OT မပေးသော ဝန်ထမ်းဖြစ်လျှင် Form တွင် ပြသည်။',
     ),
     b(
       'Opens on Pending. Approve or reject from the row; an approval can be undone from the toast for a few seconds. Rejecting needs remarks, shown to the employee.',
@@ -288,12 +298,12 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Request တစ်ခုချင်းစီ၏ အကျိုးသက်ရောက်မှုကို ပြသည်: ပျောက်နေသော Check-in/Check-out ဖြည့်ခြင်း၊ Late ဖယ်ခြင်း (Shift စချိန် + Grace မှ)၊ အလုပ်ချိန် အပြောင်းအလဲ သို့ Half day။',
     ),
     b(
-      'Only approved requests are paid in Payroll, at 1.5× the hourly rate. One request per employee per date.',
-      'ခွင့်ပြုပြီးတောင်းခံမှုများကိုသာ Payroll တွင် နာရီစားနှုန်း ၁.၅ ဆဖြင့် ပေးသည်။ ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် တစ်ခုသာ။',
+      'Only approved requests are paid in Payroll, at the rates of the overtime policy (Payroll → Overtime Policies). One request per employee per date.',
+      'ခွင့်ပြုပြီးတောင်းခံမှုများကိုသာ Payroll တွင် Overtime Policy ၏ နှုန်းဖြင့် ပေးသည် (Payroll → Overtime Policies)။ ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် တစ်ခုသာ။',
     ),
     b(
-      'Approve before processing payroll; approving later needs the period returned to draft.',
-      'Payroll Process မလုပ်မီ ခွင့်ပြုပါ — နောက်မှခွင့်ပြုလျှင် Period ကို Draft သို့ပြန်ရမည်။',
+      'Approve before processing payroll. Overtime approved later is left out with a warning or paid in the next payroll, as the policy says.',
+      'Payroll Process မလုပ်မီ ခွင့်ပြုပါ။ နောက်မှခွင့်ပြုလျှင် Policy အတိုင်း သတိပေးချက်နှင့်ချန်ထားသည် သို့မဟုတ် နောက် Payroll တွင် ပေးသည်။',
     ),
   ],
   '/attendance/adjustments': [
@@ -665,6 +675,24 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'လစာသတ်မှတ်ချက်များကို Excel ထုတ်နိုင်သည်၊ သို့မဟုတ် Employee Code၊ Effective From၊ Salary Structure Code နှင့် Basic Salary ပါသော ဖိုင်ကို Import လုပ်နိုင်သည် (Data Exchange → Import)။ Import Preview တွင် Basic Salary ကို ဖျောက်ထားသည်။ နမူနာ ကိန်းဂဏန်းများသာ။',
     ),
   ],
+  '/payroll/overtime-policies': [
+    b(
+      'Set how overtime is paid, without changing the program: times the hourly rate, a fixed amount per hour (for example 1,700) or per day, by kind of day (normal, rest day, public or company holiday) and by length.',
+      'OT ပေးပုံကို Program မပြင်ဘဲ သတ်မှတ်သည် — နာရီစားနှုန်း၏ အဆ၊ တစ်နာရီ (ဥပမာ ၁,၇၀၀) သို့မဟုတ် တစ်ရက် ပုံသေငွေ၊ ရက်အမျိုးအစား (ပုံမှန်၊ နားရက်၊ အများပြည်သူ/ကုမ္ပဏီ အားလပ်ရက်) နှင့် ကြာချိန်အလိုက်။',
+    ),
+    b(
+      'A policy is for a company, a job grade, an employment type or everyone, from a date. The most specific one in force on the overtime date wins (company, then grade, then type). The policy for everyone is always in force.',
+      'Policy တစ်ခုသည် ကုမ္ပဏီ၊ Job Grade၊ Employment Type သို့မဟုတ် အားလုံးအတွက် ရက်စွဲတစ်ခုမှစ၍ ဖြစ်သည်။ OT ရက်တွင် အသက်ဝင်သော အတိကျဆုံး Policy ကို သုံးသည် (ကုမ္ပဏီ၊ Grade၊ Type အစဉ်)။ အားလုံးအတွက် Policy သည် အမြဲအသက်ဝင်သည်။',
+    ),
+    b(
+      'Also here: the hourly rate, rounding, caps, the shortest and longest request, night premium, late approvals and punches. “What it pays” works an example out while you type; nothing is saved.',
+      'နာရီစားနှုန်း၊ အလုံးချခြင်း၊ ကန့်သတ်ချက်၊ အတိုဆုံး/အရှည်ဆုံးတောင်းခံချိန်၊ ညဘက်ထပ်ဆောင်း၊ နောက်ကျခွင့်ပြုခြင်းနှင့် Punch များကိုလည်း သတ်မှတ်နိုင်သည်။ “What it pays” တွင် ရိုက်နေစဉ် ဥပမာကို ချက်ချင်းတွက်ပြသည်၊ သိမ်းဆည်းခြင်းမရှိပါ။',
+    ),
+    b(
+      'A policy that a payslip used cannot be edited or deleted: Revise it from a later date (a new version), or End it. Sample rules only, not statutory calculations.',
+      'Payslip တွင် သုံးပြီးသော Policy ကို ပြင်/ဖျက်၍မရ — နောက်ရက်စွဲမှ Revise (Version အသစ်) လုပ်ပါ သို့မဟုတ် End လုပ်ပါ။ နမူနာစည်းမျဉ်းများသာ၊ ဥပဒေအရ တွက်ချက်မှုမဟုတ်ပါ။',
+    ),
+  ],
   '/payroll/processing': [
     b(
       'Create a monthly period (not in the future, one per month), then Process → Approve → Mark as paid.',
@@ -681,8 +709,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/payroll/payslips': [
     b(
-      'List payslips by period; open one to see basic, each earning, overtime, each deduction, unpaid leave, gross and net, then print it.',
-      'Period အလိုက် Payslip စာရင်း — ဖွင့်လျှင် Basic၊ ဝင်ငွေတစ်ခုချင်း၊ OT၊ နုတ်ငွေတစ်ခုချင်း၊ လစာမဲ့ခွင့်၊ Gross၊ Net ကိုမြင်ရပြီး ပရင့်ထုတ်နိုင်သည်။',
+      'List payslips by period; open one to see basic, each earning, overtime, each deduction, unpaid leave, gross and net, then print it. Overtime details show how each approved entry was paid and why some time was not.',
+      'Period အလိုက် Payslip စာရင်း — ဖွင့်လျှင် Basic၊ ဝင်ငွေတစ်ခုချင်း၊ OT၊ နုတ်ငွေတစ်ခုချင်း၊ လစာမဲ့ခွင့်၊ Gross၊ Net ကိုမြင်ရပြီး ပရင့်ထုတ်နိုင်သည်။ Overtime details တွင် ခွင့်ပြုပြီး OT တစ်ခုချင်း ပေးပုံနှင့် မပေးသည့်အကြောင်းကို ပြသည်။',
     ),
     b(
       'Print payslip prints one payslip on an A4 page; on Payroll Review, Print all payslips prints the whole period, one payslip per page. Only the masked account is printed.',
@@ -691,6 +719,32 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'A payslip is a snapshot: later changes to salary setup do not alter it.',
       'Payslip သည် Snapshot — နောက်ပိုင်း လစာ Setup ပြောင်းလည်း မပြောင်းပါ။',
+    ),
+  ],
+  '/announcements': [
+    b(
+      'Only a draft can be changed or deleted. Publish now, or schedule it: it goes out at that time and everybody it is for gets a notification.',
+      'Draft ကိုသာ ပြင်/ဖျက်နိုင်သည်။ ယခု Publish လုပ် သို့ အချိန်သတ်မှတ်ပါ — ထိုအချိန်တွင် သက်ဆိုင်သူအားလုံး Notification ရသည်။',
+    ),
+    b(
+      'Who it is for is worked out when people read it: someone who moves into the department later sees it too. Withdraw hides it from everybody.',
+      'ဖတ်ချိန်တွင် သက်ဆိုင်သူကို တွက်သည် — နောက်မှ Department ထဲရောက်လာသူလည်း မြင်ရသည်။ Withdraw လုပ်လျှင် မည်သူမျှ မမြင်တော့ပါ။',
+    ),
+  ],
+  '/my/announcements': [
+    b(
+      'The announcements for you: for everybody, your company, branch, department, or you. Opening one counts as read.',
+      'သင့်အတွက် ကြေညာချက်များ — အားလုံး၊ သင့် Company၊ Branch၊ Department သို့ သင့်ကိုယ်တိုင်။ ဖွင့်ကြည့်လျှင် ဖတ်ပြီးဟု မှတ်သည်။',
+    ),
+  ],
+  '/my/fines': [
+    b(
+      'Only your own fines, read only: date, type, why, amount, state and what payroll deducted. Rejected fines are not listed.',
+      'မိမိ၏ Fine များသာ (ကြည့်ရန်သာ) — ရက်စွဲ၊ အမျိုးအစား၊ အကြောင်းရင်း၊ ပမာဏ၊ အခြေအနေနှင့် နုတ်ပြီးငွေ။ Rejected ကို မပြပါ။',
+    ),
+    b(
+      'What a payroll period takes appears once the period is approved. If a late day is wrong, ask for an attendance adjustment.',
+      'Payroll period က နုတ်သည်ကို Approved ဖြစ်မှ ပြသည်။ Late ရက် မှားနေလျှင် Attendance adjustment တောင်းပါ။',
     ),
   ],
   '/my/payslips': [
@@ -801,6 +855,40 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'Saved in memory; other screens do not read these values yet.',
       'Memory ထဲတွင်သာသိမ်းသည် — အခြားစာမျက်နှာများက ဤတန်ဖိုးများကို မဖတ်သေးပါ။',
+    ),
+  ],
+  '/fines/types': [
+    b(
+      'The attendance type is built in; add others (for example Uniform). Code and name appear on the payslip.',
+      'Attendance type သည် ပါပြီးသား၊ အခြားအမျိုးအစား (ဥပမာ Uniform) ထည့်နိုင်သည်။ Code နှင့် အမည်သည် Payslip တွင် ပေါ်သည်။',
+    ),
+    b(
+      'Without an approval number and date a type is never deducted. Above the monthly limit, the rest is dropped or carried over, by type.',
+      'ခွင့်ပြုချက်နံပါတ်နှင့် ရက်စွဲမရှိလျှင် မနုတ်ပါ။ တစ်လအများဆုံးကျော်သောအပိုင်းကို အမျိုးအစားအလိုက် ဖြတ်ချ သို့ နောက်လသယ်သည်။',
+    ),
+  ],
+  '/fines/attendance-policy': [
+    b(
+      'Off makes no fines, Preview only shows them, On makes pending fines. A company can have its own rule.',
+      'Off ဆိုလျှင် မထုတ်၊ Preview ဆိုလျှင် ပြရုံသာ၊ On ဆိုလျှင် Pending fine ထုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
+    ),
+    b(
+      'The monthly limit (at most 50% of basic) counts for fines of every type together. All deductions together never pass 50% of gross because of fines.',
+      'တစ်လအများဆုံး (Basic ၏ 50% အထိ) သည် Fine အားလုံးပေါင်းအတွက်ဖြစ်သည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်ပါ။',
+    ),
+  ],
+  '/fines/staff': [
+    b(
+      'Generate attendance fines for a month (shown first, saved when confirmed). Running it again updates pending fines and never doubles them.',
+      'လတစ်လအတွက် Attendance fine ထုတ်သည် (အရင်ပြ၊ အတည်ပြုမှ သိမ်း)။ ထပ်ထုတ်လျှင် Pending ကို update လုပ်ပြီး မပွားပါ။',
+    ),
+    b(
+      'Approve one, the selected ones or all pending. Not fined: approved leave, days off, days approved as Present. Nobody decides their own fines.',
+      'တစ်ခုချင်း၊ ရွေးထားသည်များ သို့ Pending အားလုံးကို Approve လုပ်နိုင်သည်။ ခွင့်ရက်၊ နားရက်၊ Present ဟုခွင့်ပြုပြီးရက် မပါ။ ကိုယ့် Fine ကို ကိုယ်တိုင် မဆုံးဖြတ်နိုင်ပါ။',
+    ),
+    b(
+      'A fine in a payroll period cannot be waived: return the period to draft first.',
+      'Payroll period ထဲရောက်ပြီး Fine ကို Waive မရပါ၊ Period ကို Draft ပြန်ချပါ။',
     ),
   ],
   '/settings/users': [

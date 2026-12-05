@@ -27,7 +27,8 @@ internal sealed class ShiftMapping :
         entity.IsNightShift,
         entity.Color,
         entity.Status.ToString(),
-        entity.RowVersion);
+        entity.RowVersion,
+        entity.SecondHalfStart);
 
     public Result Validate(ShiftDetails details, Shift? existing) => Shift.Validate(details);
 

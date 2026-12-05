@@ -263,6 +263,13 @@ public sealed class LeaveHttpTests : DatabaseTest, IDisposable
         var employee = await SeedEmployeeAsync(org);
         var type = await SeedLeaveTypeAsync();
         var start = Monday();
+        if (start.AddDays(7).Year != start.Year)
+        {
+            // Balances count an application in the year it starts, so both applications must start in the same year. Near the
+            // end of December the second one would start in January: move both to the first week of the next year.
+            start = start.AddDays(7);
+        }
+
         var approved = await CreateSubmittedAsync(client, employee.Id, type.Id, start, start.AddDays(2));
         (await PostAsync(client, $"/api/leave-applications/{approved.Id}/approve", new { rowVersion = Requests.Version(approved.RowVersion) })).EnsureSuccessStatusCode();
         await CreateSubmittedAsync(client, employee.Id, type.Id, start.AddDays(7), start.AddDays(8));

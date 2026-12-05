@@ -4,6 +4,7 @@ using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Employees;
 using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.Payroll.Components;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Payslips;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
@@ -78,6 +79,22 @@ public sealed class PayrollTests : PayrollTestBase
     public async Task Overtime_and_unpaid_leave_in_the_database_change_the_payslip()
     {
         var world = await SeedPayrollAsync();
+
+        // The test year is before the seeded Default policy starts, so the company gets the same rules from 1998.
+        Succeeded(await CreateAsync<OvertimePolicyCreateRequest, OvertimePolicyDto>(new OvertimePolicyCreateRequest
+        {
+            Name = Name("Overtime"),
+            CompanyId = world.Employee.CompanyId,
+            EffectiveFrom = Joined,
+            DivisorMethod = "ActualWorkingDays",
+            Rates =
+            [
+                new("Normal", 0, null, "Multiplier", 1.5m),
+                new("RestDay", 0, null, "Multiplier", 1.5m),
+                new("PublicHoliday", 0, null, "Multiplier", 1.5m),
+                new("CompanyHoliday", 0, null, "Multiplier", 1.5m),
+            ],
+        }));
         await Sql.ExecuteAsync(
             """
             INSERT INTO att.OvertimeRecord (EmployeeId, [Date], StartTime, EndTime, Minutes, Reason, Status, RequestedOn, DecidedOn, DecidedByName)

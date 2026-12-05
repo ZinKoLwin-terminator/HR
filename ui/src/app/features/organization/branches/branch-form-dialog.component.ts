@@ -19,7 +19,12 @@ import {
   wireAdaptiveFields,
 } from '../../../shared/forms/form-builder';
 import { EmployeeRef } from '../organization-lookups';
-import { BRANCH_FORM_SECTIONS, BRANCH_TYPES, branchDetailFields } from './branch-fields';
+import {
+  BRANCH_FORM_SECTIONS,
+  BRANCH_TYPES,
+  branchDetailFields,
+  geofenceValues,
+} from './branch-fields';
 
 export interface BranchFormDialogData {
   /** The company the branch belongs to (fixed: the dialog is opened from that company). */
@@ -86,8 +91,8 @@ export class BranchFormDialogComponent {
       fields: s.keys.map((k) => byKey.get(k)!),
     }));
     const initial: FormValues = this.data.branch
-      ? (this.data.branch as unknown as FormValues)
-      : { country: 'Myanmar', managerEmployeeId: null };
+      ? { ...(this.data.branch as unknown as FormValues), ...geofenceValues(this.data.branch) }
+      : { country: 'Myanmar', managerEmployeeId: null, ...geofenceValues() };
     const locked = new Set(this.isEdit ? ['code'] : []);
     this.form = buildFormGroup(this.fields, initial, { disabledKeys: locked });
     wireAdaptiveFields(this.fields, this.form, locked);

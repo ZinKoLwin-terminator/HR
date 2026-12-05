@@ -69,6 +69,8 @@ const GRANT_SEED: PermissionGrants[] = [
     recruitment: ['View', 'Create', 'Edit'],
     settings: [],
     payroll: ['View', 'Approve'],
+    fines: ['View', 'Create', 'Edit', 'Approve'],
+    announcements: ['View', 'Create', 'Edit', 'Delete', 'Approve'],
     'kpi-setup': ['View', 'Create', 'Edit', 'Delete'],
     kpi: ['View', 'Create', 'Approve'],
     ...ownGrievances(),
@@ -83,6 +85,7 @@ const GRANT_SEED: PermissionGrants[] = [
   }),
   merge(viewOnly(['dashboard', 'employees']), {
     payroll: ['View', 'Create', 'Edit', 'Approve'],
+    fines: ['View'],
     kpi: ['View', 'Create'],
     ...ownGrievances(),
   }),

@@ -452,7 +452,7 @@ describe('KPI reports: Excel export and print', () => {
     expect(print).toHaveBeenCalledTimes(1);
     const layout = el.querySelector('[data-testid="report-print"]');
     expect(layout?.classList).toContain('print-only');
-    expect(layout?.querySelector('h1')?.textContent).toContain('Ranking');
+    expect(layout?.querySelector('.print-header__title')?.textContent).toContain('Ranking');
     expect(layout?.querySelectorAll('table.print-table tbody tr')).toHaveLength(3);
     expect(el.querySelector('app-data-table')?.classList).toContain('no-print');
 

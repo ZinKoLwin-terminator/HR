@@ -132,7 +132,7 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.palette.surface,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.8,
       ),
@@ -572,7 +572,7 @@ class _FormCard extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
@@ -628,7 +628,7 @@ class _LeaveTypeField extends StatelessWidget {
               : 'Leave type, ${chosen.name}',
           child: ExcludeSemantics(
             child: Material(
-              color: AppColors.surface,
+              color: context.palette.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: AppRadius.field,
                 side: BorderSide(color: palette.border),
@@ -897,7 +897,7 @@ class _DaysPreview extends StatelessWidget {
             height: 44,
             width: 44,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(AppRadius.sm + 2),
               boxShadow: const <BoxShadow>[
                 BoxShadow(
@@ -1042,7 +1042,7 @@ class _SubmitBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         border: Border(top: BorderSide(color: context.palette.border)),
       ),
       child: SafeArea(

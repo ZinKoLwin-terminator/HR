@@ -26,6 +26,8 @@ internal static partial class SqlConflicts
         [51002] = "Payslips of an approved or paid payroll run are locked.",
         [51003] = "Payslip lines of an approved or paid payroll run are locked.",
         [51004] = "Warnings of an approved or paid payroll run are locked.",
+        [51005] = "Overtime details of an approved or paid payroll run are locked.",
+        [51006] = "Fines of an approved or paid payroll run are locked.",
         // grv.TR_Case_ClosedIsFinal and grv.TR_Case_SubmittedIsFixed: a closed or archived grievance case, and what submission
         // fixes, cannot change. As for every SQL error, the trigger text is never copied into the answer.
         [51101] = "This grievance case can no longer be changed this way. Reload it and try again.",
@@ -56,6 +58,14 @@ internal static partial class SqlConflicts
         ["CK_Template_Boolean"] = "scoringMethod",
         ["CK_Template_Range"] = "rangeMax",
         ["CK_EvaluationPeriod_DateOrder"] = "endDate",
+        ["CK_OvertimePolicy_Effective"] = "effectiveTo",
+        ["CK_OvertimePolicy_Divisor"] = "divisorValue",
+        ["CK_OvertimePolicy_RequestMinutes"] = "maxMinutes",
+        ["CK_OvertimePolicy_Night"] = "nightRateValue",
+        ["CK_OvertimePolicyRate_DayType"] = "rates",
+        ["CK_OvertimePolicyRate_Range"] = "rates",
+        ["CK_OvertimePolicyRate_RateType"] = "rates",
+        ["CK_OvertimePolicyRate_Value"] = "rates",
     };
 
     private static readonly AppError ShiftJustChanged = AppError.Conflict("The shift of this employee was just changed. Reload and try again.");
@@ -96,6 +106,11 @@ internal static partial class SqlConflicts
             "This employee already has a salary starting on that date.",
             "effectiveFrom",
             "Another assignment starts on this date."),
+        ["UQ_FinePolicy_CompanyId"] = AppError.Validation(
+            "An attendance fine rule already exists for this scope.",
+            "companyId",
+            "A rule already exists."),
+        ["UQ_Fine_EmployeeId_Date_Attendance"] = AppError.Conflict("Attendance fines were just generated. Reload and try again."),
         ["CK_PayrollRun_ApproverNotProcessor"] = AppError.Conflict(
             "You processed this payroll period, so you cannot approve it. Another approver must do it."),
         ["UQ_EvaluationPeriod_CompanyId_Name"] = AppError.Validation(
@@ -116,6 +131,21 @@ internal static partial class SqlConflicts
             "Overtime is already recorded for this employee on that date.",
             "date",
             "Already recorded for this date."),
+        ["UQ_OvertimePolicy_Group_EffectiveFrom"] = AppError.Validation(
+            "Another version of this group starts on that date.",
+            "effectiveFrom",
+            "Another version of this group starts on this date."),
+        ["UQ_OvertimePolicyRate_Tier"] = AppError.Validation(
+            "Two rates of a kind of day start at the same minute.",
+            "rates",
+            "Two rates of a kind of day start at the same minute."),
+        ["UQ_PayslipOvertime_OvertimeRecordId_EntryRow"] = AppError.Conflict(
+            "An overtime entry of this run is already on another payslip. Process the run again."),
+        ["FK_OvertimePolicy_Company"] = AppError.Conflict("The company does not exist any more, or an overtime policy uses it."),
+        ["FK_OvertimePolicy_JobGrade"] = AppError.Conflict("The job grade does not exist any more, or an overtime policy uses it."),
+        ["FK_OvertimePolicyComponent_SalaryComponent"] = AppError.Conflict("The salary component does not exist any more, or an overtime policy uses it."),
+        ["FK_PayslipOvertime_OvertimePolicy"] = AppError.Conflict("The overtime policy does not exist any more, or a payslip uses it."),
+        ["FK_PayslipOvertime_OvertimeRecord"] = AppError.Conflict("The overtime entry does not exist any more, or a payslip holds it."),
         ["UQ_Case_CaseNo"] = AppError.Conflict("That grievance case number is already in use. Try again."),
         ["UQ_Assignment_CaseId_ActiveLead"] = AppError.Conflict("The case got a lead investigator in the meantime. Reload it and try again."),
         ["UQ_Assignment_CaseId_InvestigatorEmployeeId_Active"] = AppError.Conflict("This investigator is already assigned to the case."),

@@ -426,7 +426,7 @@ class _FilterRow extends StatelessWidget {
             button: true,
             selected: isSelected,
             child: Material(
-              color: isSelected ? AppColors.apexNavy : AppColors.surface,
+              color: isSelected ? AppColors.apexNavy : context.palette.surface,
               shape: StadiumBorder(
                 side: BorderSide(
                   color: isSelected ? AppColors.apexNavy : palette.border,
@@ -539,7 +539,7 @@ class _GroupedCard extends StatelessWidget {
             for (int i = 0; i < children.length; i++) ...<Widget>[
               children[i],
               if (i < children.length - 1)
-                const Divider(height: 1, color: AppColors.divider),
+                Divider(height: 1, color: context.palette.divider),
             ],
           ],
         ),

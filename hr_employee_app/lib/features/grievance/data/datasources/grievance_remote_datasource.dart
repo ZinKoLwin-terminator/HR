@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:hr_employee_app/core/errors/error_mapper.dart';
 import 'package:hr_employee_app/core/exceptions/app_exception.dart';
 import 'package:hr_employee_app/core/network/api_client.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/features/grievance/data/models/grievance_enum_mappers.dart';
 import 'package:hr_employee_app/features/grievance/data/models/grievance_models.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance.dart';
@@ -44,6 +47,10 @@ abstract interface class GrievanceRemoteDataSource {
     required String body,
     int? inReplyToId,
   });
+
+  Future<void> addFile(int id, String rowVersion, PickedFile file);
+
+  Future<Uint8List> downloadFile(int id);
 
   Future<void> markSeen(int id);
 }
@@ -192,6 +199,26 @@ class GrievanceRemoteDataSourceImpl implements GrievanceRemoteDataSource {
       Decode.unit,
     );
   }
+
+  @override
+  Future<void> addFile(int id, String rowVersion, PickedFile file) async {
+    final FormData form = FormData.fromMap(<String, dynamic>{
+      'rowVersion': rowVersion,
+      'file': await MultipartFile.fromFile(file.path, filename: file.name),
+    });
+    return _send(
+      () => _dio.post<dynamic>(
+        ApiEndpoints.myGrievanceAttachments(id),
+        data: form,
+        options: Options(contentType: 'multipart/form-data'),
+      ),
+      Decode.unit,
+    );
+  }
+
+  @override
+  Future<Uint8List> downloadFile(int id) =>
+      _client.downloadBytes(ApiEndpoints.myGrievanceAttachment(id));
 
   static MyGrievanceDetailModel _detail(Object? data) =>
       MyGrievanceDetailModel.fromJson(asJsonObject(data));

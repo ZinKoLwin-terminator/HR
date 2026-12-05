@@ -7,6 +7,11 @@
   -->
 
   <ItemGroup>
+    <!-- The web API's evidence upload reader: one size-limited multipart reader for both hosts. -->
+    <Compile Include="..\..\..\api\src\Apex.Hrms.Api\Http\EvidenceUploadReader.cs" Link="Http\EvidenceUploadReader.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Apex.Hrms.MobileApi.Tests" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />

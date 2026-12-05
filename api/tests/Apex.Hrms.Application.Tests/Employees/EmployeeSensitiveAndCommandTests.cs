@@ -119,6 +119,21 @@ public sealed class EmployeeSensitiveAndCommandTests : IDisposable
         Assert.False(changed.RowVersion.AsSpan().SequenceEqual(first.RowVersion));
     }
 
+    [Fact]
+    public async Task A_masked_account_number_is_never_stored_and_the_stored_number_stays()
+    {
+        // The edit form shows only the masked value; the client re-reads the full number before a PUT. Should a masked
+        // value reach the server anyway, it is refused like any other non-digit text rather than written over the number.
+        var (host, _, employee) = await NewEmployeeAsync();
+        var first = ResultAssert.Succeeded(await PutBank(host, employee.Id, EmployeeFixtures.Bank("1234567890")));
+        var masked = ResultAssert.Succeeded(await host.GetEmployee(employee.Id)).BankAccountMasked!;
+
+        var result = await PutBank(host, employee.Id, EmployeeFixtures.Bank(masked, Requests.Version(first.RowVersion)));
+
+        ResultAssert.FailedOnField(result, "accountNumber");
+        Assert.Equal("1234567890", ResultAssert.Succeeded(await GetBank(host, employee.Id)).AccountNumber);
+    }
+
     [Theory]
     [InlineData("1234567")]
     [InlineData("123456789012345678901")]

@@ -10,11 +10,16 @@ import {
   AttendanceAdjustmentDataService,
   OvertimeDataService,
 } from '../../core/services/data/attendance-data.services';
+import { OvertimeLimits } from '../../core/models/overtime-policy.models';
 import { deriveAttendance, minutesBetween } from '../../core/utilities/attendance-calc';
+import { minuteRange, overtimeRangeText } from '../../core/utilities/overtime-calc';
 import { MOCK_ATTENDANCE_ADJUSTMENTS } from '../../mock-data/attendance/adjustments.mock';
 import { MOCK_OVERTIME_RECORDS } from '../../mock-data/attendance/overtime.mock';
-import { todayIso } from '../../shared/utilities/date.util';
+import { addDays, todayIso } from '../../shared/utilities/date.util';
+import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
+import { OvertimeContextMockService } from '../payroll/overtime-policy-mock.service';
+import { persistedSignal } from '../persistence';
 import { AttendanceRecordMockService, ShiftMockService } from './attendance-mock.services';
 
 type Decision = Exclude<ApprovalStatus, 'Pending'>;
@@ -26,6 +31,8 @@ export class AttendanceAdjustmentMockService
 {
   private readonly attendance = inject(AttendanceRecordMockService);
   private readonly shifts = inject(ShiftMockService);
+  private readonly employees = inject(EmployeeMockService);
+  private readonly overtimeContext = inject(OvertimeContextMockService);
   private readonly user = inject(CurrentUserService);
 
   protected readonly entityLabel = 'Adjustment request';
@@ -147,7 +154,25 @@ export class AttendanceAdjustmentMockService
     const shift = this.shifts.findById(record.shiftId ?? -1) ?? this.shifts.records()[0];
     const checkIn = adjustment.requestedCheckIn ?? record.checkIn;
     const checkOut = adjustment.requestedCheckOut ?? record.checkOut;
-    const derived = deriveAttendance(shift, checkIn, checkOut, adjustment.requestedStatus);
+    const employee = this.employees.findById(adjustment.employeeId);
+    const derived = deriveAttendance(
+      shift,
+      checkIn,
+      checkOut,
+      adjustment.requestedStatus,
+      this.attendance.leaveHalfOn(record.employeeId, record.date),
+      (employee && this.overtimeContext.policyOn(employee, adjustment.date))?.punchThresholdMinutes,
+    );
+    // Same rule as a punch: a day off worked is Present, and never late or early.
+    const dayOff =
+      record.status === 'Weekend' || record.status === 'Holiday'
+        ? record.status
+        : this.attendance.dayOffOf(record);
+    if (dayOff) {
+      derived.lateMinutes = 0;
+      derived.earlyLeaveMinutes = 0;
+      derived.status = adjustment.requestedStatus ?? (checkIn ? 'Present' : dayOff);
+    }
     this.attendance.patchRecord(record.id, {
       ...derived,
       checkIn,
@@ -164,6 +189,13 @@ export class OvertimeMockService
   implements OvertimeDataService
 {
   private readonly user = inject(CurrentUserService);
+  private readonly employees = inject(EmployeeMockService);
+  private readonly overtimeContext = inject(OvertimeContextMockService);
+  /** ISO time (UTC) of each decision of this session, to tell late approvals from earlier ones. */
+  private readonly decisions = persistedSignal<Record<number, string>>(
+    'overtime_decisions',
+    () => ({}),
+  );
 
   protected readonly entityLabel = 'Overtime entry';
   protected readonly activityCategory = 'attendance';
@@ -202,11 +234,17 @@ export class OvertimeMockService
         date: 'Choose today or an earlier date.',
       });
     }
-    if (candidate.minutes < 15 || candidate.minutes > 12 * 60) {
-      this.validationError('Overtime must be between 15 minutes and 12 hours.', {
-        endTime: 'Duration must be between 15 minutes and 12 hours.',
+    const { minMinutes, maxMinutes } = this.overtimeContext.limits(
+      candidate.employeeId,
+      candidate.date,
+    );
+    if (candidate.minutes < minMinutes || candidate.minutes > maxMinutes) {
+      const range = overtimeRangeText(minMinutes, maxMinutes);
+      this.validationError(`Overtime must be between ${range}.`, {
+        endTime: `Duration must be between ${range}.`,
       });
     }
+    this.refuseShiftOverlap(candidate);
     const duplicate = this.store().some(
       (o) =>
         o.id !== candidate.id && o.employeeId === candidate.employeeId && o.date === candidate.date,
@@ -216,6 +254,34 @@ export class OvertimeMockService
         date: 'Already recorded for this date.',
       });
     }
+  }
+
+  /** Overtime cannot overlap a shift the employee works (the day before, the date and the day after). */
+  private refuseShiftOverlap(candidate: OvertimeRecord): void {
+    const employee = this.employees.findById(candidate.employeeId);
+    if (!employee) return;
+    const overtime = minuteRange(candidate.startTime, candidate.endTime);
+    for (const offset of [-1, 0, 1]) {
+      const date = addDays(candidate.date, offset);
+      const shift = this.overtimeContext.shiftOn(employee, date);
+      if (!shift || this.overtimeContext.dayOf(employee, date).dayType !== 'Normal') continue;
+      const work = minuteRange(shift.startTime, shift.endTime);
+      const start = work.start + offset * 1440;
+      const end = work.end + offset * 1440;
+      if (overtime.start < end && start < overtime.end) {
+        const message = `Overtime cannot overlap the shift (${shift.startTime} to ${shift.endTime}).`;
+        this.validationError(message, { startTime: message });
+      }
+    }
+  }
+
+  limits(employeeId: number, date: string): Observable<OvertimeLimits> {
+    return this.respond(() => this.overtimeContext.limits(employeeId, date));
+  }
+
+  /** When the entry was decided, or null when it was decided before this was recorded. */
+  decidedAt(id: number): string | null {
+    return this.decisions()[id] ?? null;
   }
 
   protected override beforeDelete(entity: OvertimeRecord): void {
@@ -238,6 +304,7 @@ export class OvertimeMockService
         remarks: remarks.trim() || `${decision}.`,
       };
       this.store.update((items) => items.map((o) => (o.id === id ? decided : o)));
+      this.decisions.update((all) => ({ ...all, [id]: new Date().toISOString() }));
       this.activity.record('attendance', `${this.describe(decided)} ${decision.toLowerCase()}`);
       return decided;
     });

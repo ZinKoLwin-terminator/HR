@@ -31,6 +31,7 @@ import {
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { JobGradeMockService } from '../organization/organization-mock.services';
+import { OvertimePolicyMockService } from './overtime-policy-mock.service';
 
 @Injectable({ providedIn: 'root' })
 export class SalaryComponentMockService
@@ -69,7 +70,11 @@ export class SalaryComponentMockService
       .get(SalaryStructureMockService)
       .records()
       .filter((s) => s.componentIds.includes(entity.id)).length;
-    this.ensureNotReferenced(entity.name, [['salary structure(s)', structures]]);
+    const policies = this.injector.get(OvertimePolicyMockService).countForComponent(entity.id);
+    this.ensureNotReferenced(entity.name, [
+      ['salary structure(s)', structures],
+      ['overtime policies', policies],
+    ]);
   }
 }
 
@@ -260,7 +265,7 @@ export class SalaryAssignmentMockService
         exitDate: null,
         workingDays: periodWorkingDays(periodStart, periodEnd, holidays, this.weekendDays),
         unpaidLeaveDays: 0,
-        overtimeMinutes: 0,
+        overtimeLines: [],
       })!;
       const grade = this.grades.findById(employee.jobGradeId);
       const min = grade?.minSalary ?? basic;

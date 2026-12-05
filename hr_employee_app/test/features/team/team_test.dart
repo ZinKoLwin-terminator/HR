@@ -1,0 +1,219 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/errors/failure.dart';
+import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/providers/core_providers.dart';
+import 'package:hr_employee_app/features/performance/data/models/scorecard_models.dart';
+import 'package:hr_employee_app/features/team/data/team_repository_impl.dart';
+import 'package:hr_employee_app/features/team/domain/team.dart';
+import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
+import 'package:hr_employee_app/features/team/presentation/team_screens.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
+
+import '../../helpers/test_doubles.dart';
+
+class _MockTeam extends Mock implements TeamRepository {}
+
+final TeamRequest _request = TeamRequest(
+  id: 7,
+  employeeName: 'Test Employee',
+  employeeCode: 'EMP-T',
+  title: 'Annual Leave',
+  detail: '1 day(s)',
+  start: DateTime(2026, 6, 10),
+  end: DateTime(2026, 6, 10),
+  reason: 'Test',
+  rowVersion: 'AAA=',
+);
+
+void main() {
+  late _MockTeam team;
+
+  setUpAll(() {
+    registerFallbackValue(TeamRequestKind.leave);
+    registerFallbackValue(_request);
+  });
+
+  setUp(() {
+    team = _MockTeam();
+    when(() => team.getRequests(any())).thenAnswer(
+      (_) async => Result<List<TeamRequest>>.success(<TeamRequest>[_request]),
+    );
+    when(
+      () => team.getSummary(),
+    ).thenAnswer((_) async => const Result<TeamSummary>.success(TeamSummary()));
+    when(
+      () => team.decide(
+        any(),
+        any(),
+        approve: any(named: 'approve'),
+        remarks: any(named: 'remarks'),
+      ),
+    ).thenAnswer((_) async => const Result<void>.success(null));
+  });
+
+  Future<void> show(
+    WidgetTester tester,
+    Widget screen, {
+    AppLanguage language = AppLanguage.english,
+  }) async {
+    tester.view
+      ..physicalSize = const Size(1170, 2532)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appConfigProvider.overrideWithValue(testConfig),
+          teamRepositoryProvider.overrideWithValue(team),
+        ],
+        child: ScreenUtilInit(
+          designSize: const Size(390, 844),
+          builder: (_, _) => MaterialApp(
+            theme: AppTheme.light,
+            builder: (_, Widget? child) =>
+                AppLanguageScope(language: language, child: child!),
+            home: screen,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('rejecting needs a reason', (WidgetTester tester) async {
+    await show(tester, const TeamRequestsScreen(kind: TeamRequestKind.leave));
+
+    await tester.tap(find.text('Reject'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reject').last);
+    await tester.pumpAndSettle();
+    expect(find.text('A reason is required.'), findsOneWidget);
+    verifyNever(
+      () => team.decide(
+        any(),
+        any(),
+        approve: any(named: 'approve'),
+        remarks: any(named: 'remarks'),
+      ),
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('decision-remarks')),
+      'Too short notice',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Reject').last);
+    await tester.pumpAndSettle();
+    verify(
+      () => team.decide(
+        TeamRequestKind.leave,
+        _request,
+        approve: false,
+        remarks: 'Too short notice',
+      ),
+    ).called(1);
+  });
+
+  testWidgets('approving may go without remarks', (WidgetTester tester) async {
+    await show(tester, const TeamRequestsScreen(kind: TeamRequestKind.leave));
+
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Approve').last);
+    await tester.pumpAndSettle();
+
+    verify(() => team.decide(TeamRequestKind.leave, _request, approve: true))
+        .called(1);
+    // The list is read again after the decision.
+    verify(() => team.getRequests(TeamRequestKind.leave)).called(2);
+  });
+
+  testWidgets('a refused decision says why and reads the list again', (
+    WidgetTester tester,
+  ) async {
+    when(
+      () => team.decide(
+        any(),
+        any(),
+        approve: any(named: 'approve'),
+        remarks: any(named: 'remarks'),
+      ),
+    ).thenAnswer(
+      (_) async => const Result<void>.failure(
+        ConflictFailure('This request was already decided.'),
+      ),
+    );
+    await show(tester, const TeamRequestsScreen(kind: TeamRequestKind.leave));
+
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Approve').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('This request was already decided.'), findsOneWidget);
+    verify(() => team.getRequests(TeamRequestKind.leave)).called(2);
+  });
+
+  testWidgets('a manager sees only what they may do', (
+    WidgetTester tester,
+  ) async {
+    when(() => team.getSummary()).thenAnswer(
+      (_) async => const Result<TeamSummary>.success(
+        TeamSummary(directReports: 1, canApproveLeave: true, pendingLeave: 3),
+      ),
+    );
+    await show(tester, const TeamScreen());
+
+    expect(find.text('Leave requests'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('Overtime requests'), findsNothing);
+    expect(find.text('KPI reviews'), findsNothing);
+  });
+
+  testWidgets('is shown in Myanmar when chosen', (WidgetTester tester) async {
+    await show(
+      tester,
+      const TeamRequestsScreen(kind: TeamRequestKind.leave),
+      language: AppLanguage.myanmar,
+    );
+    expect(find.text('ခွင့်ပြုရန်'), findsOneWidget);
+  });
+
+  test('reads the server\'s answers', () {
+    final TeamSummary summary = TeamRepositoryImpl.summaryFromJson(
+      <String, dynamic>{
+        'directReports': 2,
+        'canApproveLeave': false,
+        'canApproveAttendance': true,
+        'canReviewKpi': false,
+        'pendingOvertime': 4,
+      },
+    );
+    expect(summary.isManager, isTrue);
+    expect(summary.pending, 4);
+    expect(const TeamSummary(directReports: 3).isManager, isFalse);
+  });
+
+  test('only the manager stage can be acted on', () {
+    bool waits(String status) => TeamReviewDetail(
+      employeeName: 'Test',
+      card: ScorecardModels.answer(<String, dynamic>{
+        'canEdit': false,
+        'scorecard': <String, dynamic>{
+          'id': 1,
+          'itemCount': 0,
+          'status': status,
+          'rowVersion': 'AAA=',
+          'items': <Object>[],
+          'history': <Object>[],
+        },
+      }),
+    ).isWaiting;
+    expect(waits('Submitted'), isTrue);
+    expect(waits('Finalized'), isFalse);
+  });
+}

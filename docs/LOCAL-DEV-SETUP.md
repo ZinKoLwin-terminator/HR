@@ -121,7 +121,7 @@ sqlcmd -S "(localdb)\MSSQLLocalDB" -d HR -E -b -i docs\test-data\sql\seed-module
 
 ```sql
 SELECT OBJECT_SCHEMA_NAME(parent_id) AS s, name, is_disabled FROM sys.triggers WHERE parent_class = 1;      -- is_disabled အားလုံး 0
-SELECT SCHEMA_NAME(schema_id) AS s, name FROM sys.tables WHERE temporal_type = 2;                          -- 10 rows
+SELECT SCHEMA_NAME(schema_id) AS s, name FROM sys.tables WHERE temporal_type = 2;                          -- 14 rows
 SELECT name FROM sys.foreign_keys WHERE is_disabled = 1 OR is_not_trusted = 1;                             -- 0 rows
 SELECT COUNT(*) FROM hr.Employee;                                                                          -- 60
 ```

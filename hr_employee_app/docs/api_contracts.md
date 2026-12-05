@@ -245,9 +245,11 @@ Returns `204`. The server revokes all other refresh tokens for the user.
 
 > **Implemented**, through the HRMS punch rules: the server stamps the date and time
 > (`capturedAt` is ignored), one check-in a day (`409` "Already checked in at 09:02."),
-> a check-out only after it, no punch on approved leave. There is **no geofence** and the
-> HRMS stores no location, remark or `Idempotency-Key`: they are accepted and dropped, so a
-> record never carries `checkInLocation` / `checkOutLocation`. A late day is `Present`
+> a check-out only after it, no punch on approved leave. The `location` is
+> checked where the employee's branch asks for it (its location check is Monitor or Enforce)
+> and dropped elsewhere; checks are kept for HR staff only, so a record never carries
+> `checkInLocation` / `checkOutLocation`. The remark and `Idempotency-Key` are accepted and
+> dropped. A late day is `Present`
 > with `isLateArrival`; a weekend is `WeeklyOff`. `workedMinutes` is null until the
 > check-out. `/attendance/today` also returns yesterday's still-open night shift.
 > Summary: `totalWorkingDays` are the month's days that are neither weekend nor holiday;
@@ -256,6 +258,12 @@ Returns `204`. The server revokes all other refresh tokens for the user.
 ### Enums
 
 `attendanceStatus`: `Present` · `Absent` · `OnLeave` · `Holiday` · `WeeklyOff` · `HalfDay`
+
+### GET `/attendance/location-policy`
+
+Response `data`: `{ "policy": "disabled" | "optional" | "required", "maxAccuracyMeters": 100,
+"sites": [{ "name": "Yangon Logistics Hub", "radiusMeters": 150 }] }`, for the branch of the
+signed-in employee. `sites` are the places a check-in is accepted at, without coordinates. `required` (Enforce) is about check-ins: a check-out is always accepted.
 
 ### GET `/attendance/today`
 
@@ -283,8 +291,9 @@ declined the permission and the tenant allows that, the client sends `null`.
 
 > **The server, not the client, decides whether a location is acceptable.**
 > The client never evaluates a geofence and never reports "verified". If the location
-> falls outside the allowed radius the server returns `422` with a message, and the
-> app shows that message verbatim.
+> falls outside the allowed radius, is simulated (`isMocked`), is missing or is less precise
+> than 100 m, the server returns `400` with a message, and the app shows that message
+> verbatim.
 
 Response `data`: the created `AttendanceRecord`. `409` if already checked in today.
 
@@ -654,8 +663,7 @@ ships a **no-op** push service; see `core/services/push_notification_service.dar
 
 1. Is the envelope in §1.1 acceptable, or does the API return bare objects?
 2. Are refresh tokens rotated, and is reuse-detection implemented?
-3. Does geofencing exist server-side, and what is the error contract when a check-in
-   falls outside the allowed radius?
+3. Answered: geofencing is server-side, per branch (§4).
 4. Is `GET /payslips/{id}/pdf` a direct stream or a short-lived pre-signed URL?
 5. What is the maximum page size the API will honour?
 6. Which push provider — FCM, APNs direct, or Azure Notification Hubs?
@@ -753,3 +761,103 @@ uploadedAtUtc }`. `actor` is "You", "HR team" or "System", never a name.
   first history entry has `actor: "HR team"` and a reason such as "Recorded by
   HR on behalf of the employee (received by phone)."; the detail screen shows
   history reasons for that reason.
+
+---
+
+## 11. Performance — the employee's own KPIs
+
+> **Implemented** (`MobilePerformanceEndpoints`) with the use cases, rules and DTOs of the web's
+> My KPIs (`api/README.md`, "HTTP contract (KPI ...)"), in the envelope of §1. Reads need
+> `kpi:View`, writes `kpi:Create`. A manager's review is §13. Another employee's scorecard, or one HR
+> is still planning, is `404`.
+
+| Method and path | Body | `data` |
+|---|---|---|
+| GET `/performance/scorecards?pageNumber&pageSize` | | page of `ScorecardDto`, newest period first |
+| GET `/performance/scorecards/{id}` | | `{ scorecard: ScorecardDetailDto, canEdit }` |
+| PUT `/performance/scorecards/{id}/results` | `{ rowVersion, employeeComment, items: [{ id, actualValue, employeeComment }] }` | as above |
+| POST `/performance/scorecards/{id}/submit` | `{ rowVersion }` | as above, scored by the server |
+| POST `/performance/scorecard-items/{itemId}/attachments` (201) | multipart: `rowVersion`, one `file` | `{ attachment, scorecardRowVersion }` |
+| DELETE `/performance/attachments/{id}` | `{ rowVersion }` | `{ scorecardRowVersion }` |
+| GET `/performance/attachments/{id}` | | the file itself |
+
+- `canEdit`: the scorecard is Draft or Returned, its period accepts it and the role may write. It
+  only tells the app what to offer; every write checks again.
+- `rowVersion` is one token for the whole scorecard: use the one of the latest answer, evidence
+  answers included. A stale one is `409`. A `null` `actualValue` clears the result.
+- Validation errors name a KPI as `items[i].field`, `i` being its place in the scorecard.
+- Evidence: PDF, PNG, JPEG, .docx or .xlsx by content, 10 MB, 5 per KPI, 10 uploads a minute
+  (`429`).
+- Scores before a save are the app's preview (`KpiCalculator`, held to
+  `docs/test-data/kpi-calculation-cases.json`); the server's replace them.
+
+---
+
+## 12. Requests, roster, holidays and documents
+
+> **Implemented** (`MobileRequestEndpoints`), the caller's own only. Dates are `yyyy-MM-dd`, times
+> `HH:mm:ss`.
+
+| Method and path | Body | `data` |
+|---|---|---|
+| GET `/attendance-adjustments?pageNumber&pageSize` | | page of `{ id, date, requestedCheckIn, requestedCheckOut, reason, status, decidedBy, remarks }` |
+| POST `/attendance-adjustments` (201) | `{ date, requestedCheckIn, requestedCheckOut, reason }` | the request; needs `attendance:Create` |
+| GET `/overtime?pageNumber&pageSize` | | page of `{ id, date, startTime, endTime, reason, status, ... }` |
+| POST `/overtime` (201) | `{ date, startTime, endTime, reason }` | the request; needs `attendance:Create` |
+| DELETE `/attendance-adjustments/{id}`, `/overtime/{id}` | `{ rowVersion }` | needs `attendance:Delete`, which the Employee role does not have, so the app does not offer it |
+| GET `/holidays?year` | | `[{ date, name, type }]` |
+| GET `/schedule?weekStart` | | `{ weekStart, days: [{ date, kind, label, shiftId }], shifts }`; `kind` is Shift, Off, Holiday, Leave or NoShift |
+| GET `/employees/me/documents` | | `[{ type, title, fileName, uploadedOn, expiryDate }]`; HR registers the details, no file is stored |
+
+Files of a grievance: POST `/grievances/my/{id}/attachments` (multipart `rowVersion`, one `file`;
+the limits of §11) and GET `/grievances/my/attachments/{id}`.
+
+---
+
+## 13. Team — a manager's direct reports
+
+> **Implemented** (`MobileTeamEndpoints`). Only direct reports, never the caller's own records, and
+> only with the module's `Approve` grant; an HR role sees no more here than any other manager.
+
+| Method and path | Body | `data` |
+|---|---|---|
+| GET `/team/summary` | | `{ directReports, canApproveLeave, canApproveAttendance, canReviewKpi, pendingLeave, pendingAdjustments, pendingOvertime, pendingReviews }` |
+| GET `/team/requests/{leave\|adjustment\|overtime}` | | `[{ kind, id, employeeName, employeeCode, title, detail, startDate, endDate, reason, requestedOn, rowVersion }]` |
+| POST `/team/requests/{kind}/{id}/{approve\|reject}` | `{ rowVersion, remarks }` | 204; `remarks` is required to reject |
+| GET `/team/attendance?date` | | `[{ employeeId, employeeName, employeeCode, status, checkIn, checkOut, lateMinutes }]` |
+| GET `/team/leave?from&to` | | submitted and approved leave, at most 62 days |
+| GET `/team/reviews?pageNumber&pageSize` | | page of `ScorecardDto` waiting for the caller |
+| GET `/team/reviews/{id}` | | `ScorecardDetailDto` |
+| POST `/team/reviews/{id}/{save\|start\|approve\|return\|reject}` | `{ rowVersion, comment, managerRating, managerComment }` | `ScorecardDetailDto`; `comment` is required to return or reject |
+| GET `/team/reviews/attachments/{id}` | | the evidence file |
+
+---
+
+## 14. Fines — the employee's own
+
+> **Implemented** (`MobileSelfServiceEndpoints`), read only, no grant needed. The rules of the web's
+> My Fines: rejected fines are not sent, and what a payroll period takes counts once it is approved.
+
+| Method and path | `data` |
+|---|---|
+| GET `/fines?pageNumber&pageSize` | page of `{ id, typeName, date, amount, reason, lateMinutes, ruleText, state, deducted, remaining, decisionReason }`, newest first; `state` is Pending, Approved, In payroll, Deducted or Waived |
+| GET `/fines/totals` | `{ pending, toDeduct, deducted, currencyCode }` |
+
+## 15. Announcements — the ones for the employee
+
+> **Implemented** (`MobileAnnouncementEndpoints`), no grant needed. The same rules as the web's
+> `/api/me/announcements`: published, not expired, and for everybody or for the caller's company,
+> branch, department or the caller. Anything else is `404`. Publishing sends a notification whose
+> `deepLink` is `hrapp://announcement/{id}`.
+
+| Method and path | `data` |
+|---|---|
+| GET `/announcements?pageNumber&pageSize&onlyUnread` | page of `{ id, title, summary, body, category, priority, isPinned, requiresAck, publishedAt, publishedBy, readAt, acknowledgedAt, files }`, pinned first then newest; `body` is empty in the list |
+| GET `/announcements/unread-count` | `{ count }` |
+| GET `/announcements/{id}` | one announcement with its `body` (plain text) |
+| POST `/announcements/{id}/read` | `204`; records the first read (idempotent) |
+| POST `/announcements/{id}/acknowledge` | `204`; only when `requiresAck` (otherwise `409`) |
+| GET `/announcements/files/{fileId}` | the file itself (PDF, PNG or JPEG), not enveloped |
+
+`category`: General · Policy · Event · Holiday · Safety. `priority`: Normal · Important · Urgent.
+A file is `{ id, fileName, contentType, sizeBytes, isCover }`; the cover is a picture shown on top.

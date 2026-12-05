@@ -182,7 +182,7 @@ Database errors that slip past the rules are translated by constraint name, neve
 | `UQ_Scorecard_EmployeeId_PeriodId`, `UQ_ScorecardItem_ScorecardId_TemplateId`, `CK_Scorecard_NotOwnReviewer` | `409` Conflict |
 | `UQ_LeaveApplication_ApplicationNo`, `CK_LeaveApplication_NotOwnApprover` | `409` Conflict |
 | `UQ_EmployeeShiftAssignment_OnePending`, `UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom`, `CK_EmployeeShiftAssignment_AppliedOn` | `409` Conflict "The shift of this employee was just changed. Reload and try again." |
-| THROW 51001-51004 (an approved payroll run and its payslips are locked, a paid run is final) | `409` Conflict |
+| THROW 51001-51005 (an approved payroll run, its payslips and their overtime details are locked, a paid run is final) | `409` Conflict |
 
 `traceId` is `Activity.Current.Id` or the request trace identifier. The server log for an unexpected error has the
 exception type chain, the SQL error number and the stack trace, never the exception message.
@@ -212,7 +212,7 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 
 | Route | Policy | Body | Returns |
 | --- | --- | --- | --- |
-| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId` (see "Shift assignments (effective-dated)") |
+| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200, scoped like `GET /{id}`. Each item has `managerId` (the reporting line, as in `EmployeeDto`; the reporting structure is drawn from it) and `exitDate`. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId` (see "Shift assignments (effective-dated)") |
 | `GET /api/employees/{id}` | `employees:View` | none | `EmployeeDto` |
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
@@ -236,7 +236,9 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 * **Bank account:** a separate row (`hr.EmployeeBankAccount`, one per employee). `EmployeeDto.bankAccountMasked` shows
   only the last four digits (`******7890`); the full number is only in `BankAccountDto`. `rowVersion` of the PUT is the
   one of the account row and is required to change an existing account (`400` when missing, `409` when stale); the first
-  account of an employee needs none. The number is 8 to 20 digits.
+  account of an employee needs none. The number is 8 to 20 digits, so a masked value sent back is refused (`400` on
+  `accountNumber`) and never stored. The UI's edit form accepts the masked value unchanged: it then sends no bank PUT, or
+  (when another bank field changed) reads the full number with `employees:ViewBank` and sends that.
 * **Employee code:** optional on create. Without one the server takes the next number of `hr.EmployeeCodeSeq`, formats it
   `EMP` + at least 3 digits and skips codes already in use. An explicit code is trimmed and stored upper case; at most 12
   characters of `A-Z`, `0-9` and `-`. The work email is trimmed and stored lower case. Both are unique (`400` on
@@ -477,10 +479,13 @@ needs `rowVersion` as described for the organization module.
 | `/api/holidays` (get all, `/query?dateFrom&dateTo&type&companyId`, `/{id}`, POST, PUT, DELETE) | View, Edit (create), Edit, Delete | `{ date, name, type: Public\|Company, companyId }` (create needs Edit). `companyId` is the company a Company holiday is for; `null` means every company, and a Public holiday must leave it `null` (`400` on `companyId`), as must an unknown company. The `companyId` filter returns the holidays that apply to that company (its own and those for every company). A holiday applies to an employee when it is for every company or for the employee's company. Two holidays on one date clash (`400` on `date`) when either is for every company or both are for the same company, so a date holds one holiday for every company or any number of company holidays for different companies; the table has no unique index, so this is checked by the API only. Deleting a company that holidays are for is refused (`409`). |
 | `GET /api/attendance-records/query`, `GET /api/attendance-records/{id}` | View | Read only, list shape with names and the record's shift times (`shiftName, shiftStart, shiftEnd` as `HH:mm` or `null`, `graceMinutes`, 0 without a shift). Filters: `employeeId, departmentId, branchId, status, dateFrom, dateTo, lateOnly, earlyOnly, overtimeOnly, minLateMinutes, minEarlyMinutes, workingDaysOnly` (`minLateMinutes` / `minEarlyMinutes`: at least that many minutes late / early, a negative value is a `400` on that field; `workingDaysOnly=true` leaves out Weekend and Holiday records); `search` matches employee name or code; sort by `date, employeeId, checkIn, checkOut, workedMinutes, lateMinutes, earlyLeaveMinutes, overtimeMinutes, status`. The Excel export of attendance records takes the same filters. |
 | `GET /api/attendance-records/summary` | View | Counts for the list's cards and status chips: `{ total, statusCounts: [{ status, count }], late, latePeople, early, earlyPeople }`. Same scope, `search` and `employeeId, departmentId, branchId, dateFrom, dateTo, workingDaysOnly` as the list; `status, lateOnly, earlyOnly, overtimeOnly, minLateMinutes, minEarlyMinutes` are ignored. `statusCounts` holds only statuses with records, in the order Present, Absent, Late, Half Day, On Leave, Holiday, Weekend; `late` / `early` count records with late / early-leave minutes and `latePeople` / `earlyPeople` the distinct employees among them. |
-| `POST /api/attendance/punches` | Create | Body `{ employeeId, kind: "CheckIn"\|"CheckOut" }` and nothing else: the server sets the date and the time (business time zone). Returns the day record. A signed-in employee may punch only for themself (`403`); the built-in administrator may punch for anyone. |
+| `POST /api/attendance/punches` | Create | Body `{ employeeId, kind: "CheckIn"\|"CheckOut", location?: { latitude, longitude, accuracyMeters? } }`: the server sets the date and the time (business time zone). Where the employee's branch checks locations (`geofenceMode`), the position is checked and logged: **Monitor** never refuses; **Enforce** refuses (`400`) a check-in from the web, or without a genuine position precise to 100 m inside the radius of an active checked branch of the company. A check-out is never refused. Not checked when an account with no linked employee punches for somebody. Elsewhere the position is dropped. Returns the day record. A signed-in employee may punch only for themself (`403`); the built-in administrator may punch for anyone. |
+| `GET /api/attendance/punch-location-policy` | Create | `{ mode: Off\|Monitor\|Enforce, webCheckInAllowed }` of the caller's branch, so a client asks for a position only where one is used. |
+| `GET /api/attendance/punch-locations/query` | Approve | The location log, newest first; HR staff only (`attendance:Approve` and `employees:Edit`, otherwise `403`). Filters: `employeeId, verdict, accepted, dateFrom, dateTo`; `search` matches employee name or code. Rows are removed after `PunchLocations:RetentionDays` (default 90) by a daily job of the web host (`PunchLocations:CleanerEnabled`). |
 | `GET /api/attendance-adjustments/query`, `/{id}`; `POST`; `DELETE /{id}` (pending only) | View, Create, Delete | Body `{ employeeId, date, requestedCheckIn?, requestedCheckOut?, requestedStatus?, reason }`. |
 | `POST /api/attendance-adjustments/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`; reject needs remarks. Approve applies the request to the record in the same save. |
 | `GET /api/overtime-records/query`, `/{id}`; `POST`; `DELETE /{id}` (pending only) | View, Create, Delete | Body `{ employeeId, date, startTime, endTime, reason }`; `minutes` is derived. |
+| `GET /api/overtime-records/limits?employeeId&date` | View | `{ minMinutes, maxMinutes, isEligible }` of the employee's policy on the date, scoped like filing a request (`403`). No rates and no pay figures; `isEligible` says nothing about a salary limit. |
 | `POST /api/overtime-records/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`. |
 | `GET /api/attendance/overview?date&branchId` | View | `{ summary, byDepartment, late, absent, onLeave, trend }`. `late` and `absent` entries carry `checkIn`, `lateMinutes`, `shiftStart` and `shiftEnd` besides the `detail` text. `onLeave` lists those on leave (`kind: "Leave"`, `detail` = the leave type) then those on a half day (`kind: "HalfDay"`, `detail` = the record's remarks or its times), by name within each kind, at most 8. `trend` is exactly the 14 calendar days ending on the date, oldest first, `{ date, scheduled, present, late, halfDay, absent, onLeave }` (`present` excludes half days; all zeros on a day nobody was scheduled). |
 | `GET /api/attendance/schedule?weekStart&departmentId&branchId` | View | `{ weekStart, days, rows: [{ ..., shiftIds, cells: [{ date, kind: Shift\|Off\|Holiday\|Leave\|NoShift, label, shiftId }] }], shifts, holidays }`. A holiday cell appears only for employees the holiday applies to (for every company or for their company); `holidays` lists the holidays for every company plus those of the filtered company (or of a company of an employee in view), so it can hold several holidays on one date. The shift of each day comes from the employee's shift timeline (a scheduled move shows from its start date); a day with no shift in force is `NoShift`, with no fallback to another shift. |
@@ -490,7 +495,8 @@ Rules (the attendance rules are demonstrations, not statutory calculations):
 * **Derivation** (shared by punches and approved adjustments): late when the check-in is after shift start + grace, counted
   from the shift start; worked = check-out - check-in - break, and a day is a Half Day when that is under 240 minutes (then
   the break is not deducted and there is no early leave); early leave = minutes before the shift end; overtime = minutes after
-  the end, only when more than 30 (then all of them). Night shifts roll the end and an earlier check-out into the next day.
+  the end, only when more than the punch threshold of the overtime policy of the date, 30 without one (then all of them; shown,
+  never paid). Night shifts roll the end and an earlier check-out into the next day.
 * **Punches:** one record per employee and day (database unique key). Check-in once; check-out needs a check-in, once, and
   must be after it unless the shift is a night shift. A night shift's check-out after midnight closes the previous day's
   open record. A day of approved whole-day leave refuses punches (`409`); working on a holiday (one that applies to the
@@ -499,7 +505,10 @@ Rules (the attendance rules are demonstrations, not statutory calculations):
 * **Adjustments:** the employee needs a record on that date (the table links to it), the date may not be in the future,
   something must be requested, the check-out must follow the check-in unless night shift, and one pending request per
   employee and date. Nobody decides their own request (`409`); `decidedBy` is the approver's name at that time.
-* **Overtime:** 15 minutes to 12 hours (start to end, across midnight), one entry per employee and date, date not in the future.
+* **Overtime:** the minimum to maximum minutes of the overtime policy of the date (15 minutes to 12 hours without one and at
+  most; start to end, across midnight), one entry per employee and date, date not in the future, and no overlap with a shift the
+  employee works (the shifts in force on the day before, the date and the day after, each only on a working day:
+  `400` on `startTime`). Deciding a request takes the overtime lock (see payroll).
 * **Not provided:** PUT of a pending adjustment or overtime request (delete it and file it again); `recordId` on adjustments.
 * **Overview:** built from the employees expected that day (employed, working weekday of their shift, not a holiday that
   applies to their company); without a
@@ -514,8 +523,9 @@ Salary amounts and payslips are personal data: every route needs a payroll permi
 pages only (no "get all"), and a payslip carries the masked bank account only (`•••• 7890`).
 
 Permissions are exactly the seeded payroll actions: View, Create, Edit, Approve (there is no payroll Delete: deleting a
-component, structure, salary assignment or draft period needs Edit). Rules and wording follow the frontend mock services; the
-database triggers lock an approved run (and its payslips, lines and warnings) and make a paid run final.
+component, structure, salary assignment, overtime policy or draft period needs Edit). Rules and wording follow the frontend mock
+services; the database triggers lock an approved run (and its payslips, lines, overtime details and warnings) and make a paid run
+final. Overtime is worked out by the overtime policies: `docs/modules/overtime-policy.md` is the reference.
 
 | Route | Policy | Body / notes |
 | --- | --- | --- |
@@ -524,12 +534,17 @@ database triggers lock an approved run (and its payslips, lines and warnings) an
 | `GET /api/salary-structures/summary` | View | One row per structure: `structureId, employeeCount, employeeIds` (first 5 by id), `modifiedBy` (display name of the last editor, or null). Counts employees whose latest assignment effective today is on the structure and who have not left; only assignments the caller may see (all with payroll:Approve, otherwise their own). No salary amounts |
 | `GET /api/salary-assignments/query?employeeId&structureId`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` | View / Create / Edit | `employeeId, structureId, basicSalary, effectiveFrom, remarks`; basic inside the employee's job-grade band, not before the joining date, one per employee and date, employee cannot change, the last one of an employee cannot be deleted. History = query by `employeeId`, `sort=effectiveFrom:desc` |
 | `POST /api/salary-assignments/preview` | View | Body `employeeId, structureId, basicSalary (0 allowed), effectiveFrom, assignmentId?` (the row being edited, left out of the neighbours and the date clash). Saves nothing. Returns the grade band (`bandMin, bandMax, bandPosition, inBand`), `previous` (the row in force the day before) with `previousEndsOn` and `changePercent` (one decimal, null for a first salary), `nextEffectiveFrom`, a sample full month of pay at that basic (`basic, earnings, deductions, gross, totalDeductions, net`) and `issues`: every rule a save would reject, as `{ field, message }` with the save's messages. Another employee's figures need `payroll:Approve`, like the salary summary (404 otherwise). Reasons (Starting salary, Annual revision, Promotion, Correction) are not a field: the screen writes them into `remarks` |
+| `GET /api/overtime-policies`, `/query?status&companyId&jobGradeId&employmentType`, `/{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` | View / Create / Edit | One version of the rules of a group (company, job grade, employment type; all null is everyone) from `effectiveFrom` to `effectiveTo`. Versions of a group never overlap and the group for everyone is always in force. A version a payslip used (`isUsed`, `lastUsedOn`) is not edited or deleted (`409`); deleting gives its end to the version right before it |
+| `POST /api/overtime-policies/{id}/revise` | Edit | Every rule plus `effectiveFrom` (after `lastUsedOn`) and `rowVersion`; `200` with the new version of the same group. The old one ends the day before |
+| `POST /api/overtime-policies/{id}/end` | Edit | `{effectiveTo, rowVersion}`; not before `lastUsedOn`, not after the current end, not the group for everyone |
+| `POST /api/overtime-policies/preview` | View | `{policy, basicSalary, workingDays, dayType, startTime, endTime, shiftHours?}`; works out one entry and saves nothing: `{ isEligible, approvedMinutes, payableMinutes, hourlyRate, lines, total, note }`. Field errors of the policy are not prefixed |
 | `GET /api/payroll-runs`, `/query?status&year`, `/{id}`, `POST` (`year, month, payDate?`), `PUT /{id}`, `DELETE /{id}` | View / Create / Edit | Period not in the future, one per month; change and delete only in Draft |
-| `POST /api/payroll-runs/{id}/process` | Edit | `{rowVersion}`; Draft to Pending Approval; earlier periods must be Approved or Paid first |
-| `POST /api/payroll-runs/{id}/approve` | Approve | `{rowVersion}`; the user who processed the run cannot approve it (409) |
+| `POST /api/payroll-runs/{id}/process` | Edit | `{rowVersion}`; Draft to Pending Approval; earlier periods must be Approved or Paid first; `409` without an overtime policy for everyone |
+| `POST /api/payroll-runs/{id}/approve` | Approve | `{rowVersion}`; the user who processed the run, or who created or last changed an overtime policy its payslips used, cannot approve it (409) |
 | `POST /api/payroll-runs/{id}/mark-paid` | Approve | `{rowVersion}`; Approved to Paid, records only (no money moves) |
-| `POST /api/payroll-runs/{id}/return-to-draft` | Approve | `{rowVersion, reason?}` (reason at most 200 characters); payslips and warnings are deleted after the run is saved as Draft, in one transaction |
+| `POST /api/payroll-runs/{id}/return-to-draft` | Approve | `{rowVersion, reason?}` (reason at most 200 characters); payslips and warnings are deleted after the run is saved as Draft, in one transaction; `409` while another run's payslips hold overtime of this period (return that run first) |
 | `GET /api/payslips/query?runId&employeeId&departmentId`, `GET /api/payslips/{id}` | View | Read only. `PayslipDto` also carries `payslipNumber` (`PS-` and the id), `companyAddress` and `salaryStructureName` (copied at processing; null on payslips made before they were) |
+| `GET /api/payslips/{id}/overtime` | View | How each overtime entry was worked out, inside the payslip scope: `[{ overtimeRecordId, policyName, date, kind, dayType, approvedMinutes, minutes, rateType, rateValue, hourlyRate, amount, note }]` |
 | `GET /api/payslips/views?runId` | View | `[{ payslipId, firstViewedAtUtc }]`: the run's payslips (inside the caller's scope) that their employee has opened in self-service |
 | `GET /api/payslips/{id}/pdf` | View | The payslip as a PDF (`payslip-2026-11-EMP001.pdf`), generated on request and never stored; masked account only |
 | `GET /api/payslips/zip?runId&ids=1,2,3` | View | A ZIP of the run's payslip PDFs: those in `ids`, or all of the run (inside the caller's scope). At most 1000 (`400` above that); `404` for an unknown run or when none match |
@@ -540,13 +555,21 @@ database triggers lock an approved run (and its payslips, lines and warnings) an
 | --- | --- |
 | `GET /api/me/payslips?pageIndex&pageSize` | `PagedResult<PayslipDto>` (same shape, masked account only) of the caller's **own** employee, newest run first (`pageSize` default 12, at most 200). Only payslips of **Approved or Paid** runs: never Draft or Pending Approval. A caller with no linked employee gets an empty page. |
 | `GET /api/me/payslips/{id}` | The same, one payslip; another employee's, an unreleased run's and any id for a caller without an employee are `404`. Opening a payslip records its **first** view in `pay.PayslipView` (the mobile app's payslip and PDF routes read through the same handler). |
+| `GET /api/me/payslips/{id}/overtime` | The overtime details of one of those payslips (shape as above); the same `404` rules. |
 
 Calculation per employee and period: part-month employment prorates basic and fixed components by calendar days; earnings are
-fixed amounts or a percentage of the prorated basic; approved overtime adds `basic / (working days x 8) x 1.5 x hours`; gross is
+fixed amounts or a percentage of the prorated basic; approved overtime adds the lines of its policy (the Default policy: `basic / (working days x 8) x 1.5 x hours`); gross is
 basic plus earnings; deductions are fixed, a percentage of basic or of gross, plus unpaid leave `basic / working days` per day;
 net is gross minus deductions; every amount is rounded to 2 decimals (halves away from zero). Working days come from the
 configured weekend and the holidays that apply to each employee's company. An employee without a salary assignment, or without a usable bank account (the payslip
 table requires a masked account), is skipped with a warning.
+
+**Overtime in a run** (`PayrollOvertimeLoader`, `OvertimeCalculator`): everything is loaded once (policies, entries, what other
+payslips already hold, shift timelines, holidays, and the punches only when a policy counts them). Entries of the period and, when
+the policy says `NextPeriod`, entries approved after their own period was processed are paid, each on one payslip only (unique key
+on `pay.PayslipOvertime`). What is not paid is a run warning without amounts (never for a basic above the policy limit: that would reveal a salary). Processing, returning to draft, deciding overtime and
+every policy change hold one application lock (`overtime-pay`) from before their first read: a request that waits longer than 15
+seconds gets `409`. Publish the database (seeded `Default` policy) before this version of the API.
 
 ## HTTP contract (KPI master data)
 

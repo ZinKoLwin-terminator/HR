@@ -31,6 +31,17 @@ export class HrmsValidators {
       : null;
   }
 
+  /**
+   * Accepts `kept` exactly as loaded (surrounding spaces aside) and checks every other value with
+   * `validators`. For a value the form only shows, such as a masked account number: saved
+   * unchanged it means "keep the stored value", while a new value must pass the usual rules.
+   */
+  static keptOr(kept: string, validators: ValidatorFn[]): ValidatorFn {
+    const check = Validators.compose(validators);
+    return (control) =>
+      String(control.value ?? '').trim() === kept ? null : (check?.(control) ?? null);
+  }
+
   /** ISO date must not be after today. */
   static notInFuture(control: AbstractControl): ValidationErrors | null {
     return isBlank(control.value) || String(control.value) <= todayIso()

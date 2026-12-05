@@ -189,6 +189,23 @@ const atLeastOneDay: ValidatorFn = (control: AbstractControl): ValidationErrors 
               </mat-form-field>
             </div>
           </div>
+          <div class="field">
+            <label class="label" for="shift-second-half">Second half starts</label>
+            <mat-form-field subscriptSizing="dynamic">
+              <input
+                matInput
+                id="shift-second-half"
+                type="time"
+                formControlName="secondHalfStart"
+              />
+              <mat-hint>After morning leave. Empty: the middle of the shift</mat-hint>
+              <mat-error
+                ><app-field-error
+                  [control]="form.controls.secondHalfStart"
+                  label="Second half starts"
+              /></mat-error>
+            </mat-form-field>
+          </div>
           <app-shift-day-bar
             [start]="values().startTime"
             [end]="values().endTime"
@@ -679,6 +696,9 @@ export class ShiftFormDialogComponent {
         nonNullable: true,
         validators: [Validators.required],
       }),
+      secondHalfStart: new FormControl(this.data.shift?.secondHalfStart ?? '', {
+        nonNullable: true,
+      }),
       breakMinutes: new FormControl<number | null>(this.data.shift?.breakMinutes ?? 60, {
         validators: [Validators.required, HrmsValidators.numberBetween(0, 240)],
       }),
@@ -778,6 +798,7 @@ export class ShiftFormDialogComponent {
       name: v.name.trim(),
       startTime: v.startTime,
       endTime: v.endTime,
+      secondHalfStart: v.secondHalfStart || null,
       breakMinutes: Number(v.breakMinutes),
       graceMinutes: Number(v.graceMinutes),
       workDays: [...v.workDays].sort((a, b) => a - b),

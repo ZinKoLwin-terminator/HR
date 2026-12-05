@@ -1,8 +1,9 @@
 using System.Linq.Expressions;
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
-using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.Organization;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
+using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
@@ -103,14 +104,17 @@ internal sealed class OvertimeCreateRequestValidator : RequestValidator<Overtime
 }
 
 /// <summary>
-/// Files an overtime request: the employee exists, the date is not in the future, the duration is 15 minutes to 12
-/// hours, and the employee has no overtime entry on that date yet.
+/// Files an overtime request: the employee exists, the date is not in the future, the duration is inside the limits of the
+/// overtime policy of the date (15 minutes to 12 hours without one), the employee has no overtime entry on that date yet, and
+/// the time does not overlap a shift the employee works. An employee who earns no overtime pay may still file.
 /// </summary>
 internal sealed class OvertimeCreateHandler(
     IValidator<OvertimeCreateRequest> validator,
     SelfService self,
     IRepository<Employee> employees,
     IRepository<OvertimeRecord> overtime,
+    OvertimePolicyLookup policies,
+    OvertimeShiftOverlap shiftOverlap,
     IClock clock,
     IActivityRecorder activity,
     IUnitOfWork unitOfWork,
@@ -131,13 +135,14 @@ internal sealed class OvertimeCreateHandler(
             return Result.Failure<OvertimeDto>(own.Error);
         }
 
-        if (await employees.FindAsync(details.EmployeeId, cancellationToken) is null)
+        if (await employees.FindAsync(details.EmployeeId, cancellationToken) is not { } employee)
         {
             return Result.Failure<OvertimeDto>(AppError.Validation(
                 "The selected employee does not exist.", "employeeId", "Choose an employee."));
         }
 
-        var created = OvertimeRecord.Create(details, clock.Today);
+        var limits = await policies.LimitsAsync(employee, details.Date, cancellationToken);
+        var created = OvertimeRecord.Create(details, clock.Today, limits);
         if (created.IsFailure)
         {
             return Result.Failure<OvertimeDto>(created.Error);
@@ -151,6 +156,12 @@ internal sealed class OvertimeCreateHandler(
                 "Overtime is already recorded for this employee on that date.",
                 "date",
                 "Already recorded for this date."));
+        }
+
+        var free = await shiftOverlap.CheckAsync(employee, details, cancellationToken);
+        if (free.IsFailure)
+        {
+            return Result.Failure<OvertimeDto>(free.Error);
         }
 
         overtime.Add(created.Value);

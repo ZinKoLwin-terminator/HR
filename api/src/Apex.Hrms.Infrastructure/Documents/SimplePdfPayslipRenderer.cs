@@ -5,8 +5,8 @@ using Apex.Hrms.Application.Payroll.Payslips;
 namespace Apex.Hrms.Infrastructure.Documents;
 
 /// <summary>
-/// Writes a payslip as a one-page A4 PDF with the standard Helvetica fonts, without a PDF library. Text outside Latin-1 (for
-/// example Myanmar script) cannot be drawn by the standard fonts and is shown as "?". Nothing is stored: the bytes go to the
+/// Writes a payslip as an A4 PDF (one page, more when there are many lines) with the standard Helvetica fonts, without a PDF library.
+/// Text outside Latin-1 (for example Myanmar script) cannot be drawn by the standard fonts and is shown as "?". Nothing is stored: the bytes go to the
 /// caller only. The page says the figures are a demonstration, as every payslip of this HRMS does. Used by the HRMS API
 /// (payroll downloads) and the mobile API (the employee's own payslip).
 /// </summary>
@@ -18,14 +18,19 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
     private const int Right = PageWidth - 50;
     private const int Middle = PageWidth / 2;
     private const int LineHeight = 16;
+    private const int Top = PageHeight - 50;
+    private const int FooterY = 50;
+
+    /// <summary>Nothing but the footer is drawn below this.</summary>
+    private const int Bottom = FooterY + 20;
 
     private static readonly Encoding Latin1 = Encoding.Latin1;
 
     public byte[] RenderPdf(PayslipDocumentModel payslip)
     {
         ArgumentNullException.ThrowIfNull(payslip);
-        var page = new PageWriter();
-        var y = PageHeight - 50;
+        var page = new PageWriter($"Payslip No. {payslip.PayslipNumber}, {payslip.PeriodLabel} (continued)", payslip.Footer);
+        var y = Top;
 
         page.Text(Left, y, 9, bold: false, "SAMPLE PAYSLIP - demonstration figures, not real tax or statutory calculations.");
         y -= 26;
@@ -77,12 +82,11 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
         y = Section(page, y, "EARNINGS", payslip.Earnings, "Gross pay", payslip.GrossEarnings, minus: false);
         y -= 8;
         y = Section(page, y, "DEDUCTIONS", payslip.Deductions, "Total deductions", payslip.TotalDeductions, minus: true);
-        y -= 10;
+        y = page.EnsureRoom(y - 10, 4);
         page.Line(Left, y + 12, Right, y + 12, 1.2);
         page.Text(Left, y - 4, 13, bold: true, "Net pay");
         page.TextRight(Right, y - 4, 13, bold: true, $"{payslip.CurrencyCode} {Amount(payslip.NetPay)}");
 
-        page.Text(Left, 50, 8, bold: false, payslip.Footer);
         return page.ToPdf();
     }
 
@@ -94,12 +98,15 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
 
     private static int Section(PageWriter page, int y, string title, IReadOnlyList<PayslipDocumentLine> lines, string totalLabel, decimal total, bool minus)
     {
+        // The title stays with its first line.
+        y = page.EnsureRoom(y, 19 + 11);
         page.Text(Left, y, 10, bold: true, title);
         y -= 5;
         page.Line(Left, y, Right, y, 0.6);
         y -= 14;
         foreach (var line in lines)
         {
+            y = page.EnsureRoom(y, 11);
             page.Text(Left, y, 10, bold: false, line.Label);
             page.TextRight(Right, y, 10, bold: false, (minus ? "- " : string.Empty) + Amount(line.Amount));
             if (!string.IsNullOrWhiteSpace(line.Basis))
@@ -117,6 +124,7 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
             y -= LineHeight;
         }
 
+        y = page.EnsureRoom(y, 0);
         page.Text(Left, y, 10, bold: true, totalLabel);
         page.TextRight(Right, y, 10, bold: true, (minus ? "- " : string.Empty) + Amount(total));
         return y - LineHeight;
@@ -126,10 +134,32 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
     private static string Amount(decimal amount) =>
         amount.ToString(amount == decimal.Truncate(amount) ? "#,##0" : "#,##0.00", CultureInfo.InvariantCulture);
 
-    /// <summary>Builds the content stream of the page and the file around it.</summary>
+    /// <summary>Builds the content stream of each page and the file around them. Every page ends with the footer.</summary>
     private sealed class PageWriter
     {
-        private readonly StringBuilder content = new();
+        private readonly string continuedTitle;
+        private readonly string footer;
+        private readonly List<string> finished = [];
+        private StringBuilder content = new();
+
+        public PageWriter(string continuedTitle, string footer)
+        {
+            this.continuedTitle = continuedTitle;
+            this.footer = footer;
+        }
+
+        /// <summary>Where to draw next: <paramref name="y"/>, or the top of a new page when the next <paramref name="height"/> points would reach the footer.</summary>
+        public int EnsureRoom(int y, int height)
+        {
+            if (y - height >= Bottom)
+            {
+                return y;
+            }
+
+            Finish();
+            Text(Left, Top, 9, bold: false, continuedTitle);
+            return Top - 26;
+        }
 
         public void Text(int x, int y, int size, bool bold, string text) =>
             content.Append(CultureInfo.InvariantCulture, $"BT /{(bold ? "F2" : "F1")} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n");
@@ -144,19 +174,33 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
         public void Line(int x1, int y1, int x2, int y2, double width) =>
             content.Append(CultureInfo.InvariantCulture, $"{width} w {x1} {y1} m {x2} {y2} l S\n");
 
+        private void Finish()
+        {
+            Text(Left, FooterY, 8, bold: false, footer);
+            finished.Add(content.ToString());
+            content = new StringBuilder();
+        }
+
         public byte[] ToPdf()
         {
-            var stream = Latin1.GetBytes(content.ToString());
-            byte[] contents = [.. Ascii(FormattableString.Invariant($"<< /Length {stream.Length} >>\nstream\n")), .. stream, .. Ascii("\nendstream")];
+            Finish();
+
+            // Objects 1 to 4 are shared; each page is two more, the page (5, 7, ...) and its content (6, 8, ...).
+            var kids = string.Join(' ', Enumerable.Range(0, finished.Count).Select(index => FormattableString.Invariant($"{5 + (2 * index)} 0 R")));
             var objects = new List<byte[]>
             {
                 Ascii("<< /Type /Catalog /Pages 2 0 R >>"),
-                Ascii("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-                Ascii(FormattableString.Invariant($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>")),
-                contents,
+                Ascii(FormattableString.Invariant($"<< /Type /Pages /Kids [{kids}] /Count {finished.Count} >>")),
                 Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
                 Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
             };
+            foreach (var text in finished)
+            {
+                var stream = Latin1.GetBytes(text);
+                objects.Add(Ascii(FormattableString.Invariant(
+                    $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] /Contents {objects.Count + 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>")));
+                objects.Add([.. Ascii(FormattableString.Invariant($"<< /Length {stream.Length} >>\nstream\n")), .. stream, .. Ascii("\nendstream")]);
+            }
 
             using var output = new MemoryStream();
             Write(output, "%PDF-1.4\n");
@@ -200,6 +244,10 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
                         break;
                     case '×':
                         builder.Append('x');
+                        break;
+                    case '–' or '—':
+                        // The dash of "Overtime – Rest day" and of an unknown name.
+                        builder.Append('-');
                         break;
                     case > 'ÿ':
                         builder.Append('?');

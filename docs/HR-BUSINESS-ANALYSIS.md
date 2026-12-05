@@ -34,7 +34,7 @@ State resets on page reload. Sign-in is a **demo simulation** (see README → Au
 | Core (your five) | Employees, Organization, Attendance, Leave, Payroll |
 | Supporting | Recruitment, Settings (users/roles/permissions), Data Exchange (Excel, employees only), Dashboard |
 
-**Real dependency order.** It is not Employee → Organization → Attendance → Leave → Payroll. Organization is the foundation and Employee sits on it. Payroll consumes Leave, Overtime, Holidays and Salary data.
+**Real dependency order.** It is not Employee → Organization → Attendance → Leave → Payroll. Organization is the foundation and Employee sits on it. Payroll consumes Leave, Overtime (paid by the overtime policies), Holidays and Salary data.
 
 ---
 
@@ -119,7 +119,7 @@ flowchart LR
   R -->|wrong times| ADJ[Adjustment request: Pending]
   ADJ -->|Approve| R2[Record re-derived, source Manual]
   ADJ -->|Reject| R
-  OT[Overtime request: Pending] -->|Approve| PAY[Payroll reads Approved OT]
+  OT[Overtime request: Pending] -->|Approve| PAY[Payroll pays Approved OT by the overtime policy]
 ```
 
 **Daily calculation** ([attendance-calc.ts](../ui/src/app/core/utilities/attendance-calc.ts)):
@@ -130,14 +130,14 @@ flowchart LR
 | Worked | `(checkOut − checkIn) − break` |
 | Half day | net minutes after break `< 240` (4 hours); worked is then gross minutes |
 | Early leave | `end − checkOut` (0 for a half day) |
-| Derived overtime | minutes after shift end, only if more than 30 |
+| Derived overtime | minutes after shift end, only if more than the punch threshold of the overtime policy of the date (30 in the Default policy) |
 | Night shift | end and check-out roll past midnight (+1440) |
 
 **Punch rules:** creates the day's record if missing; blocked on an On Leave day; no double check-in/out; check-out needs a check-in; day-shift check-out must be after check-in. A punch on a Weekend/Holiday is forced to "Present" with a remark (no overtime created).
 
 **Adjustments:** date not in the future; a record must already exist; at least one change; one Pending request per employee and date; only Pending requests editable/deletable/decidable. Approval re-runs `deriveAttendance` with the requested status forced and marks the record `Manual`.
 
-**Overtime request:** 15 minutes to 12 hours; not future; **one entry per employee per date regardless of status**; Pending → Approved/Rejected.
+**Overtime request:** as long as the employee's overtime policy of that date allows (15 minutes to 12 hours in the Default policy; a policy can only be stricter); not future; not overlapping a shift the employee works (the day before, the date and the day after); **one entry per employee per date regardless of status**; Pending → Approved/Rejected. An employee whose policy pays no overtime may still file; the form says it will not be paid.
 
 | Feature | Status |
 |---|---|
@@ -186,7 +186,8 @@ stateDiagram-v2
 
 **Setup [I]:**
 
-- **Components:** Earning or Deduction; method Fixed, PercentOfBasic or PercentOfGross; unique code; value > 0; percentage ≤ 100; can't be deleted while used by a structure.
+- **Components:** Earning or Deduction; method Fixed, PercentOfBasic or PercentOfGross; unique code; value > 0; percentage ≤ 100; can't be deleted while used by a structure or an overtime policy.
+- **Overtime policies** ([reference](modules/overtime-policy.md)): per company, job grade, employment type or everyone, from a date; the most specific one in force on the overtime date wins (company 4, grade 2, type 1). Rates per kind of day (normal, rest day, public or company holiday) and per length, as a multiple of the hourly rate, an amount per hour or an amount per day; plus the hourly base and divisor, request limits, threshold, rounding, caps, night premium, late approvals and the punch threshold. The group for everyone is always in force; a policy a payslip used can only be revised or ended.
 - **Structures:** at least one component and at least one **Earning**.
 - **Assignments:** employee, Active structure, basic and effective-from. Basic must be inside the **job-grade band**; effective-from on or after joining; one assignment per employee per start date; the last assignment can't be deleted.
 
@@ -209,7 +210,7 @@ stateDiagram-v2
 3. Working days = days in month − weekends − holidays.
 4. Skip employees who joined after the period end or left before the period start.
 5. Use the salary assignment effective on the **period end date**; if none, warn and skip.
-6. Collect unpaid-leave days and approved overtime minutes.
+6. Collect unpaid-leave days, and work out the approved overtime by the overtime policy of each date (with late approvals of earlier periods when the policy pays them).
 7. Calculate pay, build payslip snapshots, set status to Pending Approval.
 
 **Not implemented:** real tax/social security **[N]** (sample 5% tax and 2% social only), bonuses **[N]**, a separate "close" step **[N]** (**Paid is the closing state**), payment file/bank integration **[N]**.
@@ -238,7 +239,7 @@ flowchart TD
   EMP -->|Resigned + exit date| PROC
 ```
 
-**Key point: attendance records are not an input to payroll.**
+**Key point: attendance records are not an input to payroll**, with one exception: an overtime policy that pays "approved, at most the punched time" cuts an approved entry to the punches.
 
 ---
 
@@ -257,9 +258,11 @@ flowchart LR
   LEAVE -->|marks On Leave| ATT
   LEAVE -->|unpaid days| PAY
   OT[Overtime requests] --> PAY
+  OTP[Overtime policies] -->|rates and rules| PAY
+  OTP -->|request limits, punch threshold| ATT
   SALARY --> PAY
   EMP -->|joining and exit date| PAY
-  ATT -. no link .-x PAY
+  ATT -. only as a limit, when the overtime policy says so .-> PAY
 ```
 
 | # | Question | Answer from the code |
@@ -269,13 +272,13 @@ flowchart LR
 | 3 | Shift change | Roster and **future** punches use the new shift. Existing records keep their old `shiftId` and aren't recalculated. |
 | 4 | Leave approved → attendance | Past, non-weekend/holiday days become On Leave. Future days have no record yet. |
 | 5 | Unpaid leave → payroll | An "Unpaid leave" deduction line is added. |
-| 6 | Overtime approved → payroll | An "Overtime pay" earning line at 1.5× the hourly rate. |
+| 6 | Overtime approved → payroll | Earning lines as the overtime policy of the date says. Default policy: one "Overtime pay" line at 1.5× the hourly rate. |
 | 7 | Resignation | Only payroll reacts, through proration to the exit date. |
 | 8 | Branch transfer | Nothing re-points the manager or salary. Future payslips show the new branch/department names. |
-| 9 | Attendance edited after payroll | No lock. Payroll doesn't read attendance records at all. |
+| 9 | Attendance edited after payroll | No lock. Payroll reads attendance records only for an overtime policy that limits overtime to the punched time, and existing payslips do not change. |
 | 10 | Period closed (Paid) | Only status and `paidOn` change; the period and payslips become immutable. |
 
-**Risk:** if leave or overtime is approved after a period is processed, the payslips stay stale unless the period is returned to Draft. Once Paid, there is no arrears mechanism. Also, leave can still be applied for after an exit date (only the joining date is validated), and payroll ignores employment status, so a Suspended employee is paid normally.
+**Risk:** if leave or overtime is approved after a period is processed, the payslips stay stale unless the period is returned to Draft. Once Paid, leave has no arrears mechanism. Overtime has one: a policy with "Paid in the next payroll" pays a late approval in the next run; with "Not paid, with a warning" (the Default policy) it is only mentioned in a run warning. A period whose overtime another period's payslips hold cannot return to Draft before that other period does. Also, leave can still be applied for after an exit date (only the joining date is validated), and payroll ignores employment status, so a Suspended employee is paid normally.
 
 ---
 
@@ -323,13 +326,14 @@ Approval depending on department, branch or reporting manager: **[N]**. Multi-le
 | L-12 | Leave | Carry-forward applied / encashment **[N]** | none found |
 | P-01~P-08 | Payroll | Monthly period, one per month, state transitions, earlier period first, basic within grade band, payslip snapshots | payroll-mock.services.ts |
 | P-09 | Payroll | Role-based or segregated approval **[N]** | none found |
+| P-10 | Payroll | Overtime policies: the most specific one by date, no overlap inside a group, the group for everyone without gap or end, a used version only revised or ended, one payslip per overtime entry | overtime-policy-mock.service.ts, overtime-calc.ts, overtime-run.ts |
 | S-01 | Settings | At least one active administrator; no self role change/deactivation | settings-mock.services.ts:164-185 |
 
 ---
 
 ## 7. Calculation logic
 
-**Attendance** (GEN shift 09:00–18:00, break 60, grace 15):
+**Attendance** (GEN shift 09:00–18:00, break 60, grace 15; Default overtime policy):
 
 | Event | Result |
 |---|---|
@@ -350,15 +354,15 @@ Approval depending on department, branch or reporting manager: **[N]**. Multi-le
 proration   = daysEmployed / calendarDaysInPeriod        (joiners/leavers; exit day inclusive)
 basic       = basicSalary × proration
 earning     = Fixed: value × proration | % of basic: basic × value / 100
-hourly      = basicSalary / (workingDays × 8)             (full basic, not prorated)
-overtimePay = overtimeHours × hourly × 1.5
+overtimePay = per approved entry, by the overtime policy of its date (docs/modules/overtime-policy.md)
+              Default policy: hours × basicSalary / (workingDays × 8) × 1.5   (full basic, not prorated)
 gross       = basic + earnings + overtimePay
 deduction   = Fixed: value × proration | % of basic | % of gross
 unpaid      = unpaidDays × (basicSalary / workingDays)    (full basic, not prorated)
 net         = gross − (deductions + unpaid)
 ```
 
-**Worked example:** basic 3,000; 22 working days; housing 10% of basic; transport fixed 50; sample tax 5% of gross; 2 unpaid days; 2 approved OT hours.
+**Worked example:** basic 3,000; 22 working days; housing 10% of basic; transport fixed 50; sample tax 5% of gross; 2 unpaid days; 2 approved OT hours under the Default overtime policy.
 
 - Earnings: 300 + 50 = 350
 - Hourly = 3000 / 176 = 17.045, so OT = 2 × 17.045 × 1.5 = **51.14**
@@ -370,9 +374,9 @@ net         = gross − (deductions + unpaid)
 **Quirks:**
 
 - Unpaid leave is a deduction, not a gross reduction, so % of gross deductions (tax) are still calculated on the full gross.
-- Overtime and unpaid leave use the full basic (no proration) and ignore allowances.
+- Overtime and unpaid leave use the full basic (no proration). Unpaid leave ignores allowances; overtime does too, unless its policy adds selected earnings to the base. A fixed amount per hour or day does not depend on the salary at all.
 - A mid-month salary revision isn't split: the assignment in force at month end applies to the whole month.
-- Late and absent days don't affect pay. Only unpaid-leave applications do.
+- Late and absent days don't affect pay. Only unpaid-leave applications do (punches can shorten paid overtime when its policy says so).
 
 ---
 
@@ -387,7 +391,7 @@ net         = gross − (deductions + unpaid)
 
 **S4: unpaid leave.** Same flow with leave type `UL` (not paid). After approval, the next payroll run for that period adds an "Unpaid leave: n day(s) × daily rate" deduction. A later cancellation changes the balance but not existing payslips.
 
-**S5: two hours of overtime.** A request is created (start/end time, Pending), approved, then added as "Overtime pay" when the period is processed. It must be requested separately from the punch-derived overtime. Approving after processing requires Return to Draft and reprocessing.
+**S5: two hours of overtime.** A request is created (start/end time, Pending), approved, then paid by the overtime policy of its date when the period is processed ("Overtime pay" under the Default policy; the payslip's Overtime details show every entry). It must be requested separately from the punch-derived overtime. Approving after processing requires Return to Draft and reprocessing, or, with a policy that pays late approvals, it is paid in the next run once the period is Approved or Paid.
 
 **S6: department transfer.** HR edits the department and **must also pick a position** in the new department. A "Transfer" history entry is written. Manager, shift and salary stay. Leave approval isn't affected. Future payslips show the new department.
 
@@ -404,12 +408,13 @@ net         = gross − (deductions + unpaid)
 - Manager/department-based approval, multi-level approval, role enforcement.
 - Division and Team entities.
 - Real tax/statutory contributions, bonuses.
-- Attendance period lock; protection against changes after payroll; arrears.
+- Attendance period lock; protection against changes after payroll; arrears (except late overtime approvals, when the overtime policy pays them).
 
 **Partial or inconsistent:**
 - **Orphans on delete:** deleting an employee cleans documents and history only.
 - **Duplicate overtime rule** ignores status, so a Rejected request blocks a corrected re-request for that date.
-- **Two overtime concepts:** punch-derived overtime is shown but never paid; only approved overtime requests are paid.
+- **Two overtime concepts:** punch-derived overtime is shown but never paid; only approved overtime requests are paid, and the punches themselves matter only as a limit when the overtime policy says so.
+- **Overtime rates are configuration, not law:** the Default policy (1.5× for every kind of day) and every other policy are sample rules.
 - **Leave balance year:** `availableDays` always uses the current calendar year and today's date, even for leave in another year.
 - **Cancelled leave** doesn't revert the "On Leave" attendance rewrite.
 - **Leave for exited employees** is possible (only the joining date is validated).
@@ -425,16 +430,16 @@ net         = gross − (deductions + unpaid)
 
 ## 10. Final business understanding
 
-1. **Set up** the organization (company → branch → department → section → positions) and job grades with salary bands. Define leave types and policies, shifts, holidays, salary components and structures.
+1. **Set up** the organization (company → branch → department → section → positions) and job grades with salary bands. Define leave types and policies, shifts, holidays, salary components and structures, and overtime policies.
 2. **Hire.** Recruitment finds the person, but employee creation is a *manual, separate* step. HR registers the employee as Probation, then separately assigns a salary (validated against the grade band) and a shift.
-3. **Work.** Daily punches create attendance records through the shift rules. Errors are fixed through approved adjustments; extra hours are paid only through separately approved overtime requests.
+3. **Work.** Daily punches create attendance records through the shift rules. Errors are fixed through approved adjustments; extra hours are paid only through separately approved overtime requests, at the rates of the overtime policy.
 4. **Leave.** Policy and grade decide the entitlement. Applications are validated, checked against the balance and approved by someone other than the applicant. Approval rewrites past attendance as On Leave.
 5. **Pay.** Each month HR creates a period and processes it. Payroll takes salary, structure, joining/exit dates, approved unpaid leave, approved overtime and holidays, and produces payslip snapshots that are approved and marked paid. Paid is final.
 6. **Separate.** Setting Resigned/Terminated with an exit date writes an "Exit" history entry. The only automatic consequence is payroll proration. There is no settlement, leave payout or cleanup.
 
 **Three things to remember:**
 - The real connections are **Leave → Attendance**, **Leave/Overtime → Payroll** and **Org → Employee/Salary/Leave policy**.
-- Attendance is an independent record, not an input to pay.
+- Attendance is an independent record, not an input to pay (except as a limit on overtime, when the overtime policy says so).
 - Roles and approval authority are currently enforced nowhere.
 
 ---
@@ -469,7 +474,7 @@ Page ကို reload လုပ်ရင် data အားလုံး ပြန
 | အဓိက ၅ ခု | Employees, Organization, Attendance, Leave, Payroll |
 | ထောက်ခံ | Recruitment, Settings (user/role/permission), Excel import/export (employee သာ), Dashboard |
 
-**တကယ့် dependency အစီအစဉ်:** Employee → Organization → Attendance → Leave → Payroll အတိုင်း မဟုတ်ပါ။ Organization က အခြေခံ ဖြစ်ပြီး Employee က ၎င်းပေါ်မှာ တည်ရှိသည်။ Payroll က Leave၊ Overtime၊ Holiday၊ Salary data တို့ကို ယူသုံးသည်။
+**တကယ့် dependency အစီအစဉ်:** Employee → Organization → Attendance → Leave → Payroll အတိုင်း မဟုတ်ပါ။ Organization က အခြေခံ ဖြစ်ပြီး Employee က ၎င်းပေါ်မှာ တည်ရှိသည်။ Payroll က Leave၊ Overtime (overtime policy အတိုင်း)၊ Holiday၊ Salary data တို့ကို ယူသုံးသည်။
 
 ---
 
@@ -555,7 +560,7 @@ flowchart LR
   R -->|အချိန်မှား| ADJ[Adjustment request: Pending]
   ADJ -->|Approve| R2[Record ပြန်တွက်၊ source = Manual]
   ADJ -->|Reject| R
-  OT[Overtime request: Pending] -->|Approve| PAY[Payroll က Approved OT ကိုယူ]
+  OT[Overtime request: Pending] -->|Approve| PAY[Payroll က Approved OT ကို Overtime policy အတိုင်းပေး]
 ```
 
 **နေ့စဉ်တွက်ချက်ပုံ ([attendance-calc.ts](../ui/src/app/core/utilities/attendance-calc.ts)):**
@@ -566,14 +571,14 @@ flowchart LR
 | Worked | `(checkOut − checkIn) − break` |
 | Half day | break နုတ်ပြီး ၂၄၀ မိနစ် (၄ နာရီ) အောက်ဆို |
 | Early leave | `end − checkOut` (half day ဆို ၀) |
-| Overtime (အလိုအလျောက်) | shift ကုန်ပြီးနောက် ၃၀ မိနစ်ထက်ကျော်မှ၊ ကျော်သမျှ မိနစ်အားလုံး |
+| Overtime (အလိုအလျောက်) | shift ကုန်ပြီးနောက် ထိုရက်၏ overtime policy ၏ punch threshold (Default policy မှာ ၃၀ မိနစ်) ထက်ကျော်မှ၊ ကျော်သမျှ မိနစ်အားလုံး |
 | Night shift | ကုန်ချိန်နှင့် check-out ကို သန်းခေါင်ကျော်ပြီး နောက်တစ်နေ့ဟု ယူသည် |
 
 **Punch rules:** record မရှိရင် ဖန်တီးသည်၊ On Leave နေ့ဆို တားမြစ်သည်၊ check-in/out နှစ်ခါ မရ၊ check-out မတိုင်မီ check-in လို၊ day shift မှာ check-out သည် check-in နောက်ကျရမည်။ Weekend/Holiday မှာ punch လုပ်ရင် "Present" ဟု မှတ်ပြီး remark ထည့်သည် (overtime မဖန်တီးပါ)။
 
 **Adjustment:** အနာဂတ်ရက် မရ၊ ထိုရက်အတွက် record ရှိပြီးသား ဖြစ်ရမည်၊ အနည်းဆုံး ပြောင်းစရာ ၁ ခုလို၊ တစ်ယောက်တစ်ရက်လျှင် Pending တစ်ခုသာ။ Approve လုပ်ရင် `deriveAttendance` ကို requested status အတင်းသတ်မှတ်ပြီး ပြန်တွက်သည်။
 
-**Overtime request:** အနည်းဆုံး ၁၅ မိနစ်၊ အများဆုံး ၁၂ နာရီ၊ အနာဂတ်ရက်မရ၊ **တစ်ယောက်တစ်ရက်လျှင် တစ်ခုသာ (status မခွဲ)**။
+**Overtime request:** အနည်းဆုံး/အများဆုံး ကြာချိန်ကို ထိုရက်၏ overtime policy က သတ်မှတ်သည် (Default policy မှာ ၁၅ မိနစ်မှ ၁၂ နာရီ၊ policy က ဒီထက် ပိုတင်းကျပ်လို့သာရ)၊ အနာဂတ်ရက်မရ၊ ဝန်ထမ်းလုပ်ရမည့် shift (မနေ့၊ ထိုရက်၊ နောက်ရက်) နှင့် မထပ်ရ၊ **တစ်ယောက်တစ်ရက်လျှင် တစ်ခုသာ (status မခွဲ)**။ Policy အရ OT မပေးသော ဝန်ထမ်းလည်း တင်လို့ရပြီး form က မပေးကြောင်း ပြသည်။
 
 | Feature | Status |
 |---|---|
@@ -622,7 +627,8 @@ stateDiagram-v2
 
 **Setup [I]:**
 
-- **Component:** Earning သို့မဟုတ် Deduction၊ နည်းလမ်း Fixed / PercentOfBasic / PercentOfGross၊ code ထပ်မရ၊ တန်ဖိုး > ၀၊ ရာခိုင်နှုန်း ≤ ၁၀၀။
+- **Component:** Earning သို့မဟုတ် Deduction၊ နည်းလမ်း Fixed / PercentOfBasic / PercentOfGross၊ code ထပ်မရ၊ တန်ဖိုး > ၀၊ ရာခိုင်နှုန်း ≤ ၁၀၀။ Structure သို့မဟုတ် overtime policy က သုံးနေရင် ဖျက်မရ။
+- **Overtime policy** ([reference](modules/overtime-policy.md)): company၊ job grade၊ employment type သို့မဟုတ် အားလုံးအတွက် ရက်စွဲတစ်ခုမှစ၍။ OT ရက်မှာ အသက်ဝင်သော အတိကျဆုံး policy (company ၄ မှတ်၊ grade ၂၊ type ၁) ကို သုံးသည်။ ရက်အမျိုးအစား (ပုံမှန်၊ နားရက်၊ public/company holiday) နှင့် ကြာချိန်အလိုက် နှုန်း — နာရီစားနှုန်း၏ အဆ၊ တစ်နာရီ ပုံသေငွေ၊ တစ်ရက် ပုံသေငွေ။ ထို့အပြင် base/divisor၊ request ကန့်သတ်ချက်၊ threshold၊ rounding၊ cap၊ night premium၊ late approval၊ punch threshold။ အားလုံးအတွက် policy သည် အမြဲအသက်ဝင်ရမည်၊ payslip က သုံးပြီးသား policy ကို revise/end သာ လုပ်နိုင်သည်။
 - **Structure:** component အနည်းဆုံး ၁ ခု၊ ထို့အပြင် **Earning အနည်းဆုံး ၁ ခု** ပါရမည်။
 - **Assignment:** employee + structure (Active) + basic + effective-from။ Basic သည် **job-grade band အတွင်း** ရှိရမည်၊ effective-from သည် ဝင်ရောက်ရက်နောက်ဖြစ်ရမည်၊ တစ်ယောက်တစ်ရက်တည်းမှာ assignment နှစ်ခု မရ၊ နောက်ဆုံး assignment ကို delete မရ။
 
@@ -645,7 +651,7 @@ stateDiagram-v2
 3. အလုပ်ရက် = လရက်ပေါင်း − ပိတ်ရက် − holiday။
 4. Employee တစ်ယောက်ချင်းစီ - ဝင်ရောက်ရက်က period ကုန်ပြီးနောက်ဆို ကျော်၊ exit date က period မစမီဆို ကျော်။
 5. **Period ကုန်ရက်** မှာ အသက်ဝင်နေတဲ့ salary assignment ကို ရှာသည်။ မရှိရင် warning ပေးပြီး ကျော်။
-6. Approved unpaid leave ရက်နှင့် Approved overtime မိနစ်များ စုသည်။
+6. Approved unpaid leave ရက်ကို စုပြီး Approved overtime ကို ရက်အလိုက် overtime policy ဖြင့် တွက်သည် (policy က ပေးလျှင် ယခင်လများ၏ late approval ပါ)။
 7. လစာတွက်ပြီး payslip snapshot ဖန်တီးသည်။ Status ကို Pending Approval သို့ပြောင်းသည်။
 
 **မရှိသေးတာများ:** တကယ့်အခွန်/လူမှုဖူလုံရေး **[N]** (နမူနာ ၅% tax, ၂% social ပဲရှိ)၊ bonus **[N]**၊ သီးသန့် "close" အဆင့် **[N]** (Paid ကပဲ နောက်ဆုံးအဆင့်)၊ bank payment file **[N]**။
@@ -673,7 +679,7 @@ flowchart TD
   EMP -->|exit date| PROC
 ```
 
-**အရေးကြီးချက်: Attendance record တွေကို payroll က လုံးဝ မဖတ်ပါ။** Payroll ကို သက်ရောက်တာ Leave နှင့် Overtime request တွေသာ ဖြစ်သည်။
+**အရေးကြီးချက်: Attendance record တွေကို payroll က မဖတ်ပါ။** Payroll ကို သက်ရောက်တာ Leave နှင့် Overtime request တွေသာ ဖြစ်သည်။ ခြွင်းချက်တစ်ခုသာ ရှိသည် — overtime policy က "approved, at most the punched time" ဆိုလျှင် approve လုပ်ထားသော အချိန်ကို punch အချိန်အထိသာ ပေးသည်။
 
 ---
 
@@ -692,9 +698,11 @@ flowchart LR
   LEAVE -->|On Leave သတ်မှတ်| ATT
   LEAVE -->|unpaid ရက်| PAY
   OT[Overtime requests] --> PAY
+  OTP[Overtime policies] -->|နှုန်းနှင့် စည်းမျဉ်း| PAY
+  OTP -->|request ကန့်သတ်ချက်၊ punch threshold| ATT
   SALARY --> PAY
   EMP -->|ဝင်/ထွက်ရက်| PAY
-  ATT -. ချိတ်ဆက်မှုမရှိ .-x PAY
+  ATT -. overtime policy က ဆိုမှ ကန့်သတ်ချက်အဖြစ်သာ .-> PAY
 ```
 
 **မေးခွန်း ၁၀ ခုအတွက် အဖြေ:**
@@ -706,13 +714,13 @@ flowchart LR
 | ၃ | Shift ပြောင်းရင် | Roster နှင့် **နောက်ပိုင်း** punch တွေက shift အသစ်သုံးသည်။ ရှိပြီးသား record တွေ ပြန်မတွက်ပါ |
 | ၄ | ခွင့် approve ဖြစ်ရင် attendance | ယနေ့အထိ ရှိပြီးသား ရက်တွေ On Leave ဖြစ်သည် |
 | ၅ | Unpaid leave → payroll | "Unpaid leave" deduction line ထည့်သည် |
-| ၆ | Overtime approve → payroll | "Overtime pay" earning line ထည့်သည် (၁.၅ ဆ) |
+| ၆ | Overtime approve → payroll | ထိုရက်၏ overtime policy အတိုင်း earning line ထည့်သည်။ Default policy: "Overtime pay" line တစ်ကြောင်း (၁.၅ ဆ) |
 | ၇ | နုတ်ထွက်ရင် | Payroll proration သာ တုံ့ပြန်သည် |
 | ၈ | Branch ပြောင်းရင် | Manager ကို အလိုအလျောက် မပြောင်း။ နောက်ပိုင်း payslip မှာ နာမည်အသစ်ပေါ်သည် |
-| ၉ | Payroll ပြီးမှ attendance ပြင်ရင် | Lock မရှိ၊ payroll က attendance ကို မဖတ်တာမို့ သက်ရောက်မှုမရှိ |
+| ၉ | Payroll ပြီးမှ attendance ပြင်ရင် | Lock မရှိ၊ ထုတ်ပြီးသား payslip မပြောင်းပါ (payroll က punch ကို overtime policy က ကန့်သတ်ထားမှသာ process ချိန်တွင် ဖတ်သည်) |
 | ၁၀ | Period close (Paid) ဖြစ်ရင် | Status နှင့် `paidOn` ပြောင်းသည်သာ။ နောက်ထပ်ပြင်လို့မရ |
 
-**ပြဿနာအလားအလာ:** Process လုပ်ပြီးမှ ခွင့်/overtime ကို approve လုပ်ရင် payslip က အဟောင်းအတိုင်း ကျန်နေမည်။ Return to Draft လုပ်ပြီး ပြန် process လုပ်မှ ပြင်ဆင်နိုင်သည်။ Paid ဖြစ်သွားရင် ပြင်ဆင်ရန် နည်းလမ်း (arrears) မရှိ။
+**ပြဿနာအလားအလာ:** Process လုပ်ပြီးမှ ခွင့်/overtime ကို approve လုပ်ရင် payslip က အဟောင်းအတိုင်း ကျန်နေမည်။ Return to Draft လုပ်ပြီး ပြန် process လုပ်မှ ပြင်ဆင်နိုင်သည်။ Paid ဖြစ်သွားရင် ခွင့်အတွက် ပြင်ဆင်ရန် နည်းလမ်း (arrears) မရှိ။ Overtime အတွက်မူ policy က "Paid in the next payroll" ဆိုလျှင် နောက်လ run တွင် ပေးပြီး "Not paid, with a warning" (Default policy) ဆိုလျှင် run warning သာ ပြသည်။ တခြားလ၏ payslip များက ကိုင်ထားသော overtime ပါသည့် period ကို ထိုလကို အရင် Return to Draft မလုပ်ဘဲ ပြန်လှည့်မရပါ။
 
 ---
 
@@ -761,13 +769,14 @@ Department၊ branch၊ reporting manager အပေါ် မူတည်တဲ�
 | L-12 | Leave | Carry-forward အသုံးချ/encashment **[N]** | မတွေ့ |
 | P-01~P-08 | Payroll | လစဉ် period၊ တစ်လကို တစ်ခု၊ state transition၊ ယခင်လ ပြီးမှ၊ basic grade band အတွင်း၊ payslip snapshot | payroll-mock.services.ts |
 | P-09 | Payroll | Role အလိုက် / တာဝန်ခွဲ approval **[N]** | မတွေ့ |
+| P-10 | Payroll | Overtime policy: ရက်အလိုက် အတိကျဆုံးတစ်ခု၊ group အတွင်း မထပ်ရ၊ အားလုံးအတွက် policy မပြတ်ရ၊ သုံးပြီးသား version ကို revise/end သာ၊ overtime entry တစ်ခုကို payslip တစ်ခုသာ | overtime-policy-mock.service.ts, overtime-calc.ts, overtime-run.ts |
 | S-01 | Settings | active administrator အနည်းဆုံး ၁ ယောက်၊ ကိုယ့် role/account ကိုယ်မပြောင်းရ | settings-mock.services.ts:164-185 |
 
 ---
 
 ## ၇။ တွက်ချက်ပုံများ
 
-**Attendance (GEN shift 09:00-18:00, break 60, grace 15):**
+**Attendance (GEN shift 09:00-18:00, break 60, grace 15၊ Default overtime policy):**
 
 | ဖြစ်ရပ် | ရလဒ် |
 |---|---|
@@ -788,15 +797,15 @@ Department၊ branch၊ reporting manager အပေါ် မူတည်တဲ�
 proration   = အလုပ်လုပ်ခဲ့ရက် / period ရက်ပေါင်း        (ဝင်/ထွက်ရက်ပါလျှင်၊ exit ရက်ကိုပါ ထည့်သွင်းတွက်)
 basic       = basicSalary × proration
 earning     = Fixed: value × proration | % of basic: basic × value / 100
-hourly      = basicSalary / (အလုပ်ရက် × 8)              (basic အပြည့်၊ proration မလုပ်)
-overtimePay = OT နာရီ × hourly × 1.5
+overtimePay = approved entry တစ်ခုချင်းကို ထိုရက်၏ overtime policy အတိုင်း (docs/modules/overtime-policy.md)
+              Default policy: OT နာရီ × basicSalary / (အလုပ်ရက် × 8) × 1.5   (basic အပြည့်၊ proration မလုပ်)
 gross       = basic + earnings + overtimePay
 deduction   = Fixed: value × proration | % of basic | % of gross
 unpaid      = unpaid ရက် × (basicSalary / အလုပ်ရက်)     (basic အပြည့်)
 net         = gross − (deductions + unpaid)
 ```
 
-**ဥပမာ:** basic 3,000၊ အလုပ်ရက် ၂၂၊ housing 10% of basic၊ transport 50၊ tax 5% of gross၊ unpaid ၂ ရက်၊ OT ၂ နာရီ။
+**ဥပမာ:** basic 3,000၊ အလုပ်ရက် ၂၂၊ housing 10% of basic၊ transport 50၊ tax 5% of gross၊ unpaid ၂ ရက်၊ OT ၂ နာရီ (Default overtime policy)။
 
 - Earnings = 300 + 50 = 350
 - Hourly = 3000 / 176 = 17.045 → OT = 2 × 17.045 × 1.5 = **51.14**
@@ -808,9 +817,9 @@ net         = gross − (deductions + unpaid)
 **သတိထားစရာ ထူးခြားချက်များ:**
 
 - Unpaid leave က **deduction အဖြစ်သာ** နုတ်သည်၊ gross ကို မလျှော့ပါ။ ထို့ကြောင့် % of gross တွက်သော tax က gross အပြည့်ပေါ်မှာ တွက်နေဆဲဖြစ်သည်။
-- Overtime နှင့် unpaid leave နှစ်ခုလုံးက basic အပြည့်ကို သုံးပြီး proration မလုပ်ပါ။ Allowance တွေ မပါပါ။
+- Overtime နှင့် unpaid leave နှစ်ခုလုံးက basic အပြည့်ကို သုံးပြီး proration မလုပ်ပါ။ Unpaid leave တွင် allowance မပါ၊ overtime တွင်လည်း policy က ရွေးထားသော earning များမှလွဲ၍ မပါ။ တစ်နာရီ/တစ်ရက် ပုံသေငွေ policy က လစာနှင့် လုံးဝ မသက်ဆိုင်ပါ။
 - လအလယ်မှာ လစာတိုးရင် ခွဲမတွက်ပါ။ **လကုန်ရက်မှာ အသက်ဝင်သော assignment** ကို တစ်လလုံးအတွက် သုံးသည်။
-- Late နှင့် absent က လစာကို မသက်ရောက်ပါ။ Unpaid leave application သာ သက်ရောက်သည်။
+- Late နှင့် absent က လစာကို မသက်ရောက်ပါ။ Unpaid leave application သာ သက်ရောက်သည် (overtime policy က ဆိုလျှင် punch က ပေးမည့် OT ကို လျှော့နိုင်သည်)။
 
 ---
 
@@ -826,7 +835,7 @@ net         = gross − (deductions + unpaid)
 
 **ဖြစ်ရပ် ၄ - Unpaid leave:** `UL` type ဖြင့် အတူတူပင်။ Approve ပြီးနောက် ထိုလ payroll မှာ "Unpaid leave" deduction ထည့်သည်။ ခွင့်ကို နောက်မှ cancel လုပ်လျှင် ထုတ်ပြီးသား payslip ကို မပြောင်းပါ။
 
-**ဖြစ်ရပ် ၅ - OT ၂ နာရီ:** Overtime request ကို သီးသန့်ဖန်တီး (Pending) → approve → period process လုပ်ချိန်မှာ "Overtime pay" ဖြစ်သည်။ Punch ကနေ အလိုအလျောက်ထွက်လာတဲ့ overtime နှင့် မဆက်စပ်ပါ။ Process ပြီးမှ approve လုပ်ရင် Return to Draft ပြီး ပြန် process လုပ်ရမည်။
+**ဖြစ်ရပ် ၅ - OT ၂ နာရီ:** Overtime request ကို သီးသန့်ဖန်တီး (Pending) → approve → period process လုပ်ချိန်မှာ ထိုရက်၏ overtime policy အတိုင်း ပေးသည် (Default policy ဆို "Overtime pay"၊ payslip ၏ Overtime details တွင် entry တိုင်းကို ပြသည်)။ Punch ကနေ အလိုအလျောက်ထွက်လာတဲ့ overtime နှင့် မဆက်စပ်ပါ။ Process ပြီးမှ approve လုပ်ရင် Return to Draft ပြီး ပြန် process လုပ်ရမည်၊ သို့မဟုတ် policy က late approval ကို ပေးလျှင် ထို period သည် Approved/Paid ဖြစ်ပြီးနောက် နောက်လ run တွင် ပေးသည်။
 
 **ဖြစ်ရပ် ၆ - Department ပြောင်း:** Department ပြောင်းရုံနှင့်မရ၊ position အသစ်ပါ ရွေးရသည်။ "Transfer" history ကျမည်။ Manager၊ shift၊ salary မပြောင်း။ နောက်ပိုင်း payslip မှာ department အသစ်ပေါ်မည်။
 
@@ -844,13 +853,14 @@ net         = gross − (deductions + unpaid)
 - Manager/department အလိုက် approval၊ အဆင့်များစွာ approval၊ role ပြဋ္ဌာန်းခြင်း။
 - Division၊ Team။
 - တကယ့်အခွန်/လူမှုဖူလုံရေး၊ bonus။
-- Attendance lock၊ payroll ပြီးနောက် ပြောင်းလဲမှုကာကွယ်ခြင်း၊ arrears။
+- Attendance lock၊ payroll ပြီးနောက် ပြောင်းလဲမှုကာကွယ်ခြင်း၊ arrears (overtime policy က ပေးသော late overtime approval မှလွဲ၍)။
 
 **တစ်စိတ်တစ်ပိုင်း / မညီမျှသော အချက်များ:**
 
 - **Employee delete:** document/history သာ ဖျက်ပြီး attendance/leave/salary/payslip တွေ ကျန်ခဲ့သည် (orphan)။
 - **Overtime ထပ်မနေရ စည်းမျဉ်း** က status မခွဲပါ။ ထို့ကြောင့် Rejected ဖြစ်ထားသော ရက်အတွက် ပြန်တောင်းလို့မရ။
-- **Overtime နှစ်မျိုး:** punch ကထွက်တဲ့ OT ကို ပြသသော်လည်း မပေးပါ။ သီးသန့် approve လုပ်ထားသော request သာ ပေးသည်။
+- **Overtime နှစ်မျိုး:** punch ကထွက်တဲ့ OT ကို ပြသသော်လည်း မပေးပါ။ သီးသန့် approve လုပ်ထားသော request သာ ပေးသည်။ Punch အချိန်ကို overtime policy က ဆိုမှသာ ကန့်သတ်ချက်အဖြစ် သုံးသည်။
+- **OT နှုန်းသည် configuration သာ၊ ဥပဒေ မဟုတ်ပါ:** Default policy (ရက်တိုင်း ၁.၅ ဆ) နှင့် policy အားလုံး နမူနာစည်းမျဉ်းများ ဖြစ်သည်။
 - **Leave balance နှစ်:** submit စစ်ရာမှာ ယခုနှစ်နှင့် ယနေ့ရက်ကိုသာ အမြဲသုံးသည် (တခြားနှစ်ခွင့်အတွက်ပါ)။
 - **ခွင့် cancel** လုပ်ရင် On Leave သို့ ပြောင်းထားသော attendance ကို ပြန်မပြင်ပါ။
 - **နုတ်ထွက်ပြီးသူ** အတွက်လည်း ခွင့်လျှောက်လို့ရသည် (joining date သာ စစ်သည်)။
@@ -865,9 +875,9 @@ net         = gross − (deductions + unpaid)
 
 ## ၁၀။ နိဂုံးချုပ်
 
-1. **Setup:** Organization (company → branch → department → section → position) နှင့် grade band၊ leave type/policy၊ shift၊ holiday၊ salary component/structure ကို ပြင်ဆင်သည်။
+1. **Setup:** Organization (company → branch → department → section → position) နှင့် grade band၊ leave type/policy၊ shift၊ holiday၊ salary component/structure၊ overtime policy ကို ပြင်ဆင်သည်။
 2. **ခန့်အပ်:** Recruitment က လူရွေးသော်လည်း employee ဖန်တီးခြင်းက **လက်နှင့်သီးသန့်လုပ်ရသည့် အဆင့်**။ Probation ဖြင့် ဖန်တီးပြီး salary နှင့် shift ကို သီးခြားသတ်မှတ်ရသည်။ Salary က grade band ထဲရှိရမည်။
-3. **အလုပ်လုပ်:** နေ့စဉ် punch ကနေ shift စည်းမျဉ်းအရ attendance ဖြစ်ပေါ်သည်။ အမှားများကို approved adjustment ဖြင့်ပြင်သည်။ အပိုနာရီကို သီးသန့် approve လုပ်ထားသော overtime request ဖြင့်သာ ပေးသည်။
+3. **အလုပ်လုပ်:** နေ့စဉ် punch ကနေ shift စည်းမျဉ်းအရ attendance ဖြစ်ပေါ်သည်။ အမှားများကို approved adjustment ဖြင့်ပြင်သည်။ အပိုနာရီကို သီးသန့် approve လုပ်ထားသော overtime request ဖြင့်သာ၊ overtime policy ၏ နှုန်းဖြင့် ပေးသည်။
 4. **ခွင့်:** Policy နှင့် grade ကနေ entitlement ရသည်။ Applicant မဟုတ်သူက approve လုပ်သည်။ Approve လုပ်ရင် ယခင် attendance ကို On Leave ပြောင်းသည်။
 5. **လစာ:** လစဉ် period ဖန်တီးပြီး process လုပ်သည်။ Salary၊ structure၊ ဝင်/ထွက်ရက်၊ unpaid leave၊ overtime၊ holiday တို့ကိုယူပြီး payslip snapshot ထုတ်သည်။ Approve → Paid (နောက်ဆုံး)။
 6. **ထွက်ခွာ:** Resigned/Terminated + exit date ထည့်ရင် "Exit" history ကျသည်။ အလိုအလျောက် ဖြစ်တာက payroll proration တစ်ခုတည်း။ Settlement၊ ခွင့်ငွေပေးချေမှု၊ ရှင်းလင်းမှု လုပ်ငန်းစဉ်များ မရှိပါ။
@@ -875,5 +885,5 @@ net         = gross − (deductions + unpaid)
 **မှတ်ထားရမည့် အဓိကအချက် ၃ ခု:**
 
 - စနစ်ရဲ့ တကယ့်ချိတ်ဆက်မှုများမှာ **Leave → Attendance**၊ **Leave/Overtime → Payroll**၊ **Org → Employee/Salary/Leave policy** တို့ဖြစ်သည်။
-- Attendance က သီးခြား record ဖြစ်ပြီး လစာတွက်ရာတွင် input မဟုတ်ပါ။
+- Attendance က သီးခြား record ဖြစ်ပြီး လစာတွက်ရာတွင် input မဟုတ်ပါ (overtime policy က ဆိုမှ OT ကန့်သတ်ချက်အဖြစ်သာ)။
 - Role နှင့် approval authority တို့ကို လက်ရှိ ဘယ်နေရာမှာမှ ပြဋ္ဌာန်းမထားပါ။

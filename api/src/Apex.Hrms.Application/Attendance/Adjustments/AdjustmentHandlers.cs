@@ -1,7 +1,8 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
-using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.Attendance.Approvals;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
+using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
@@ -47,7 +48,12 @@ internal sealed class AdjustmentCreateHandler(
                 "The selected employee does not exist.", "employeeId", "Choose an employee."));
         }
 
-        // A future day has no record, so say what is wrong with the date before saying there is no record.
+        // No date and a future day have no record, so say what is wrong with the date before saying there is no record.
+        if (details.Date == default)
+        {
+            return Result.Failure<AdjustmentDto>(AppError.Validation("Date is required.", "date", "Date is required."));
+        }
+
         if (details.Date > clock.Today)
         {
             return Result.Failure<AdjustmentDto>(AppError.Validation(
@@ -99,7 +105,9 @@ internal sealed class AdjustmentCreateHandler(
 /// </summary>
 internal sealed class ApproveAdjustmentHandler(
     EntityLoader<AttendanceAdjustment> loader,
+    IRepository<Employee> employees,
     AttendanceLookup lookup,
+    OvertimePolicyLookup policies,
     ICurrentUser user,
     IClock clock,
     IActivityRecorder activity,
@@ -148,12 +156,20 @@ internal sealed class ApproveAdjustmentHandler(
             return Result.Failure<AdjustmentDto>(decided.Error);
         }
 
+        var employee = await employees.FindAsync(record.EmployeeId, cancellationToken);
+        var rules = employee is null ? shift.Rules : await policies.RulesAsync(shift, employee, record.Date, cancellationToken);
+        var calendarDay = employee is null
+            ? null
+            : await lookup.CalendarDayAsync(employee.CompanyId, shift, record.Date, cancellationToken);
+        var leaveHalf = await lookup.LeaveHalfAsync(record.EmployeeId, record.Date, cancellationToken);
         var applied = record.ApplyAdjustment(
             adjustment.RequestedCheckIn,
             adjustment.RequestedCheckOut,
             adjustment.RequestedStatus,
-            shift.Rules,
-            adjustment.Label);
+            rules,
+            adjustment.Label,
+            calendarDay,
+            leaveHalf);
         if (applied.IsFailure)
         {
             return Result.Failure<AdjustmentDto>(applied.Error);

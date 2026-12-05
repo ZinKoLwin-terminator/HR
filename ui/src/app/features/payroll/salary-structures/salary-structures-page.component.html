@@ -6,7 +6,15 @@
     <mat-icon>print</mat-icon>Print
   </button>
   @if (canCreate()) {
-    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
+    <!-- Disabled until the components are loaded, so the form never opens with an empty list. -->
+    <button
+      pageActions
+      mat-flat-button
+      type="button"
+      class="no-print"
+      [disabled]="components.isLoading()"
+      (click)="openForm()"
+    >
       <mat-icon>add</mat-icon>Add structure
     </button>
   }

@@ -7,7 +7,7 @@ namespace Apex.Hrms.IntegrationTests.Support;
 /// tagged employees, like the other rows. A payroll run has no code: the tests create theirs in the reserved test year
 /// <see cref="PayrollTestYear"/>, long before any real period, and that year is what the cleanup and the leftover check look for.
 /// The pay triggers lock an approved run, its payslips, lines and warnings, and make a paid run final, so a test that approved or paid
-/// a run could never be cleaned up through the API. When such a run exists, the cleanup disables the four pay triggers for the time
+/// a run could never be cleaned up through the API. When such a run exists, the cleanup disables the pay triggers for the time
 /// of its own tagged deletes (in this throwaway test database only, and always enabling them again, even when a delete fails).
 /// </summary>
 internal static partial class TestRows
@@ -17,10 +17,12 @@ internal static partial class TestRows
 
     private static readonly string[] PayTriggers =
     [
+        "pay.TR_PayslipOvertime_PaidRunIsFinal ON pay.PayslipOvertime",
         "pay.TR_PayrollRun_PaidIsFinal ON pay.PayrollRun",
         "pay.TR_Payslip_PaidRunIsFinal ON pay.Payslip",
         "pay.TR_PayslipLine_PaidRunIsFinal ON pay.PayslipLine",
         "pay.TR_PayrollRunWarning_PaidRunIsFinal ON pay.PayrollRunWarning",
+        "pay.TR_FineCharge_PaidRunIsFinal ON pay.FineCharge",
     ];
 
     private const string TaggedRuns =
@@ -29,7 +31,19 @@ internal static partial class TestRows
     private const string TaggedPayslips =
         $"SELECT Id FROM pay.Payslip WHERE EmployeeId IN ({TaggedEmployees}) OR PayrollRunId IN ({TaggedRuns})";
 
-    /// <summary>Child to parent, before the employees, structures and components they point at.</summary>
+    // A policy belongs to a test through its company or job grade (an employment type alone would reach other tests).
+    private const string TaggedPolicies =
+        "SELECT Id FROM pay.OvertimePolicy WHERE Name LIKE @pattern OR CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern) OR JobGradeId IN (SELECT Id FROM org.JobGrade WHERE Code LIKE @pattern)";
+
+    // The rows point at the payslip, the overtime entry (deleted later, with the attendance of the employees) and the policy, and
+    // neither of the last two cascades: every row that points at a tagged one goes before all of them.
+    private const string TaggedPayslipOvertime =
+        $"PayslipId IN ({TaggedPayslips}) OR OvertimeRecordId IN (SELECT Id FROM att.OvertimeRecord WHERE EmployeeId IN ({TaggedEmployees})) OR OvertimePolicyId IN ({TaggedPolicies})";
+
+    /// <summary>
+    /// Child to parent, before the employees, structures and components they point at. The history tables of the temporal ones (runs,
+    /// assignments, overtime policies, their rates and components) keep their rows: SQL Server owns them.
+    /// </summary>
     private static async Task DeletePayrollAsync(SqlConnection connection, string pattern)
     {
         var locked = await ScalarAsync(
@@ -43,6 +57,8 @@ internal static partial class TestRows
                 await SetPayTriggersAsync(connection, enable: false);
             }
 
+            await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayslipOvertime WHERE {TaggedPayslipOvertime}");
+            await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.FineCharge WHERE PayslipId IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayslipLine WHERE PayslipId IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.Payslip WHERE Id IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayrollRunWarning WHERE PayrollRunId IN ({TaggedRuns})");
@@ -56,6 +72,15 @@ internal static partial class TestRows
             }
         }
 
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.Fine WHERE EmployeeId IN ({TaggedEmployees})");
+        await ExecuteAsync(connection, pattern, "DELETE FROM pay.FineType WHERE Code LIKE @pattern");
+        await ExecuteAsync(connection, pattern, "DELETE FROM pay.FinePolicy WHERE CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)");
+        await ExecuteAsync(
+            connection,
+            pattern,
+            $"DELETE FROM pay.OvertimePolicyComponent WHERE OvertimePolicyId IN ({TaggedPolicies}) OR SalaryComponentId IN (SELECT Id FROM pay.SalaryComponent WHERE Code LIKE @pattern)");
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.OvertimePolicyRate WHERE OvertimePolicyId IN ({TaggedPolicies})");
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.OvertimePolicy WHERE Id IN ({TaggedPolicies})");
         await ExecuteAsync(
             connection,
             pattern,
@@ -72,12 +97,15 @@ internal static partial class TestRows
     {
         await CountWithYearInto(counts, connection, "pay.PayrollRun", "[Year] = @year", pattern);
         await CountWithYearInto(counts, connection, "pay.Payslip", $"EmployeeId IN ({TaggedEmployees}) OR PayrollRunId IN ({TaggedRuns})", pattern);
+        await CountWithYearInto(counts, connection, "pay.PayslipOvertime", TaggedPayslipOvertime, pattern);
+        await CountInto(counts, connection, "pay.OvertimePolicy", $"Id IN ({TaggedPolicies})", pattern);
+        await CountInto(counts, connection, "pay.OvertimePolicyComponent", $"OvertimePolicyId IN ({TaggedPolicies}) OR SalaryComponentId IN (SELECT Id FROM pay.SalaryComponent WHERE Code LIKE @pattern)", pattern);
         await CountInto(counts, connection, "pay.SalaryAssignment", $"EmployeeId IN ({TaggedEmployees})", pattern);
         await CountInto(counts, connection, "pay.SalaryStructure", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "pay.SalaryComponent", "Code LIKE @pattern", pattern);
     }
 
-    /// <summary>How many of the four pay triggers are disabled; the fixture requires 0 before and after a run.</summary>
+    /// <summary>How many of the pay triggers are disabled; the fixture requires 0 before and after a run.</summary>
     public static async Task<int> DisabledPayTriggersAsync()
     {
         await using var connection = new SqlConnection(SqlServerEnvironment.ConnectionString);

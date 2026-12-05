@@ -140,6 +140,23 @@
                   <dt>Country</dt>
                   <dd>{{ b.country }}</dd>
                 </div>
+                <div>
+                  <dt>Attendance location check</dt>
+                  <dd>
+                    {{ b.geofenceMode ?? 'Off' }}
+                    @if (b.geofenceMode && b.geofenceMode !== 'Off') {
+                      · {{ b.geofenceRadiusMeters }} m
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>Coordinates</dt>
+                  @if (b.latitude !== undefined && b.latitude !== null) {
+                    <dd>{{ b.latitude }}, {{ b.longitude }}</dd>
+                  } @else {
+                    <dd class="unset">Not set</dd>
+                  }
+                </div>
               </dl>
             </section>
           </div>

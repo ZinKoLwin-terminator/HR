@@ -123,7 +123,7 @@ export class LeaveApplicationsPageComponent {
   });
 
   /** Employees, types and holidays: each falls back to an empty list (a 403 included). */
-  private readonly people = rxResource({
+  protected readonly people = rxResource({
     stream: () =>
       this.lookupService
         .people()

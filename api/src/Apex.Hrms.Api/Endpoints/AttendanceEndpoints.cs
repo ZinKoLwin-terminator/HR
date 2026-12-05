@@ -81,6 +81,26 @@ internal static class AttendanceEndpoints
                 (await handler.HandleAsync(request ?? new PunchRequest(0, null), cancellationToken)).ToOk())
             .WithTags(Tag)
             .RequireAuthorization(Module.PolicyName(Permission.Create));
+
+        // What the caller's own punches need, so the browser is asked for a position only where one is used.
+        app.MapGet(
+            "/api/attendance/punch-location-policy",
+            async (IPunchLocationPolicyHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+
+        // The handler narrows this further, to HR staff.
+        app.MapGet(
+            "/api/attendance/punch-locations/query",
+            async (
+                [AsParameters] PageQuery page,
+                [AsParameters] PunchLocationFilter filter,
+                IQueryHandler<PunchLocationDto, PunchLocationFilter> handler,
+                CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Approve));
     }
 
     /// <summary>
@@ -116,6 +136,14 @@ internal static class AttendanceEndpoints
             Module,
             CrudOperations.Create | CrudOperations.Delete);
         MapReads<OvertimeDto, OvertimeFilter>(group);
+
+        // What the request form needs to know about the policy of an employee and date: minutes only, never a rate or a pay figure.
+        // Scoped like filing a request.
+        group.MapGet(
+            "/limits",
+            async ([FromQuery] int employeeId, [FromQuery] DateOnly date, IOvertimeLimitsHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(employeeId, date, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
         group
             .MapCommand<OvertimeDto, RemarksBody, ApproveOvertimeCommand>(
                 "approve",

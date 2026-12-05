@@ -1,0 +1,163 @@
+:host {
+  display: block;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--app-radius-md);
+  background: light-dark(#fff7ed, #431407);
+  color: light-dark(#9a3412, #fed7aa);
+
+  mat-icon {
+    flex: none;
+  }
+}
+
+.bar,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.month {
+  display: flex;
+  align-items: center;
+}
+
+.field {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background: var(--app-card-bg);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+}
+
+.field--grow {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.views {
+  display: flex;
+  gap: 6px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 999px;
+  background: var(--app-card-bg);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &.is-on {
+    border-color: var(--app-color-primary);
+    background: var(--app-color-primary);
+    color: #fff;
+  }
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+}
+
+.pill:focus-visible,
+.link:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.card {
+  overflow: hidden;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+th,
+td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  text-align: left;
+}
+
+th {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.check {
+  width: 48px;
+  padding-right: 0;
+}
+
+.sub {
+  display: block;
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-color-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.none {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+@media (max-width: 699.98px) {
+  .hide-sm {
+    display: none;
+  }
+}

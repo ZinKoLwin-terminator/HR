@@ -127,7 +127,7 @@ class PayslipMonthBlock extends StatelessWidget {
       width: 44,
       padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
       decoration: BoxDecoration(
-        color: AppColors.primarySurface,
+        color: context.palette.primarySurface,
         borderRadius: AppRadius.field,
       ),
       child: Column(
@@ -138,7 +138,7 @@ class PayslipMonthBlock extends StatelessWidget {
               fontSize: 9,
               letterSpacing: 0.6,
               fontWeight: FontWeight.w800,
-              color: AppColors.apexNavy,
+              color: context.palette.brandInk,
               height: 1.2,
             ),
           ),

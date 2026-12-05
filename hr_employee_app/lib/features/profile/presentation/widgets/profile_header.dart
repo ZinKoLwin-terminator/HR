@@ -13,16 +13,9 @@ import 'package:material_ui/material_ui.dart';
 /// It sits on the navy header and rides over its foot; a teal strip along
 /// its top edge ties it to the brand.
 class ProfileHeader extends StatelessWidget {
-  const ProfileHeader({
-    required this.profile,
-    required this.onChangePhoto,
-    super.key,
-    this.isUploadingPhoto = false,
-  });
+  const ProfileHeader({required this.profile, super.key});
 
   final EmployeeProfile profile;
-  final VoidCallback onChangePhoto;
-  final bool isUploadingPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +30,7 @@ class ProfileHeader extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
@@ -63,11 +56,7 @@ class ProfileHeader extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _Photo(
-                    profile: profile,
-                    isUploading: isUploadingPhoto,
-                    onChange: onChangePhoto,
-                  ),
+                  _Photo(profile: profile),
                   Gap.wLg,
                   Expanded(
                     child: Column(
@@ -103,7 +92,7 @@ class ProfileHeader extends StatelessWidget {
               height: 1,
               indent: AppSpacing.lg,
               endIndent: AppSpacing.lg,
-              color: AppColors.divider,
+              color: context.palette.divider,
             ),
             Padding(
               padding: EdgeInsets.all(AppSpacing.lg),
@@ -155,17 +144,11 @@ class ProfileHeader extends StatelessWidget {
   }
 }
 
-/// A rounded-square photo, or initials on navy, with a teal camera badge.
+/// A rounded-square photo, or initials on navy. HR manages the photo.
 class _Photo extends StatelessWidget {
-  const _Photo({
-    required this.profile,
-    required this.isUploading,
-    required this.onChange,
-  });
+  const _Photo({required this.profile});
 
   final EmployeeProfile profile;
-  final bool isUploading;
-  final VoidCallback onChange;
 
   static const double _size = 72;
 
@@ -203,42 +186,6 @@ class _Photo extends StatelessWidget {
                     errorBuilder: (_, _, _) => initials,
                   )
                 : initials,
-          ),
-          // The spinner replaces the camera button rather than sitting
-          // beside it, so there is only ever one affordance.
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Material(
-              color: AppColors.summitTeal,
-              shape: const CircleBorder(
-                side: BorderSide(color: AppColors.surface, width: 2),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: isUploading ? null : onChange,
-                child: Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: isUploading
-                      ? const SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.textOnPrimary,
-                          ),
-                        )
-                      : Semantics(
-                          button: true,
-                          label: 'Change profile photo',
-                          child: const Icon(
-                            Icons.photo_camera_outlined,
-                            size: 14,
-                            color: AppColors.textOnPrimary,
-                          ),
-                        ),
-                ),
-              ),
-            ),
           ),
         ],
       ),

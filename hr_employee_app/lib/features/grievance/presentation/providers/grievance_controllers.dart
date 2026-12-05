@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/paginated_list_notifier.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance_status.dart';
 import 'package:hr_employee_app/features/grievance/presentation/providers/grievance_providers.dart';
@@ -256,6 +257,24 @@ class GrievanceActionsController extends Notifier<SubmissionState> {
         return null;
       },
     );
+  }
+
+  /// Adds a file. True once it is on the case.
+  Future<bool> addFile(GrievanceDetail grievance, PickedFile file) async {
+    if (state.isSubmitting) {
+      return false;
+    }
+    state = const SubmissionState.submitting();
+    final Result<void> result = await ref
+        .read(grievanceRepositoryProvider)
+        .addFile(grievance.id, grievance.rowVersion, file);
+    // Also after a refusal: the case may have changed meanwhile.
+    ref.invalidate(grievanceDetailProvider(grievance.id));
+    final Failure? failure = result.failureOrNull;
+    state = failure == null
+        ? const SubmissionState.success(message: 'Your file was added.')
+        : SubmissionState.failure(failure);
+    return failure == null;
   }
 
   /// Clears the unread badge. Fire-and-forget: a failure only leaves the

@@ -1,0 +1,299 @@
+<app-page-header
+  title="Staff fines"
+  description="Payroll deducts approved fines. Sample rules: get legal advice before deducting from wages."
+>
+  <ng-container pageActions>
+    @if (canCreate()) {
+      <button mat-stroked-button type="button" (click)="generate()">
+        <mat-icon>schedule</mat-icon>Generate attendance fines
+      </button>
+      <button mat-flat-button type="button" (click)="add()">
+        <mat-icon>add</mat-icon>Add fine
+      </button>
+    }
+  </ng-container>
+</app-page-header>
+
+@if (unapprovedTypes(); as names) {
+  <p class="note" role="note">
+    <mat-icon aria-hidden="true">info</mat-icon>
+    <span>Not deducted yet, because the type has no approval number: {{ names }}.</span>
+  </p>
+}
+
+<div class="bar">
+  <div class="month">
+    <button mat-icon-button type="button" aria-label="Previous month" (click)="stepMonth(-1)">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <input
+      class="field"
+      type="month"
+      aria-label="Month"
+      [value]="month()"
+      (change)="month.set($any($event.target).value)"
+    />
+    <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+  <select
+    class="field"
+    aria-label="Fine type"
+    (change)="typeId.set($any($event.target).value ? +$any($event.target).value : null)"
+  >
+    <option value="">All types</option>
+    @for (t of types(); track t.id) {
+      <option [value]="t.id" [selected]="typeId() === t.id">{{ t.name }}</option>
+    }
+  </select>
+  <input
+    class="field field--grow"
+    type="search"
+    placeholder="Name or code"
+    aria-label="Search by employee name or code"
+    [value]="search()"
+    (input)="search.set($any($event.target).value)"
+  />
+  <div class="views" role="group" aria-label="View">
+    <button
+      type="button"
+      class="pill"
+      [class.is-on]="view() === 'list'"
+      [attr.aria-pressed]="view() === 'list'"
+      (click)="view.set('list')"
+    >
+      Fines
+    </button>
+    <button
+      type="button"
+      class="pill"
+      [class.is-on]="view() === 'staff'"
+      [attr.aria-pressed]="view() === 'staff'"
+      (click)="view.set('staff')"
+    >
+      By staff
+    </button>
+  </div>
+</div>
+
+@if (view() === 'staff') {
+  <section class="card" aria-label="Fines by staff">
+    @if (staffError()) {
+      <app-empty-state icon="error" title="Fines could not be loaded" [message]="staffError()" />
+    } @else if (staff.isLoading() && !staffRows().length) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading fines" />
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Employee</th>
+              <th scope="col" class="hide-sm">Department</th>
+              <th scope="col" class="num">Fines</th>
+              <th scope="col" class="num">Pending</th>
+              <th scope="col" class="num">Amount ({{ currency() }})</th>
+              <th scope="col" class="num hide-sm">Deducted</th>
+              <th scope="col" class="num">Still to deduct</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of staffRows(); track r.employeeId) {
+              <tr>
+                <td>
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="showStaff(r.employeeId, r.employeeName)"
+                  >
+                    {{ r.employeeName }}
+                  </button>
+                  <span class="sub">{{ r.employeeCode }}</span>
+                </td>
+                <td class="hide-sm">{{ r.departmentName }}</td>
+                <td class="num">{{ r.count }}</td>
+                <td class="num">{{ r.pending }}</td>
+                <td class="num">{{ money(r.amount) }}</td>
+                <td class="num hide-sm">{{ money(r.charged) }}</td>
+                <td class="num">
+                  <strong>{{ money(r.remaining) }}</strong>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="none">No fines in this month.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+} @else {
+  <div class="chips" role="group" aria-label="State">
+    <button
+      type="button"
+      class="pill"
+      [class.is-on]="state() === null"
+      [attr.aria-pressed]="state() === null"
+      (click)="state.set(null)"
+    >
+      All
+    </button>
+    @for (c of chips(); track c.state) {
+      <button
+        type="button"
+        class="pill"
+        [class.is-on]="state() === c.state"
+        [attr.aria-pressed]="state() === c.state"
+        (click)="state.set(c.state)"
+      >
+        {{ c.state }} <span class="pill__count">{{ c.count }}</span>
+      </button>
+    }
+    @if (employee(); as e) {
+      <button
+        type="button"
+        class="pill is-on"
+        [attr.aria-label]="'Remove filter ' + e.name"
+        (click)="employee.set(null)"
+      >
+        {{ e.name }} <mat-icon aria-hidden="true">close</mat-icon>
+      </button>
+    }
+    <span class="spacer"></span>
+    @if (canApprove()) {
+      @if (selected().size) {
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="approveSelected()">
+          Approve {{ selected().size }} selected
+        </button>
+      } @else if (pendingCount()) {
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="approveAllPending()">
+          Approve all pending ({{ pendingCount() }})
+        </button>
+      }
+    }
+  </div>
+
+  <section class="card" aria-label="Fines">
+    @if (pageError()) {
+      <app-empty-state icon="error" title="Fines could not be loaded" [message]="pageError()">
+        <button mat-flat-button type="button" (click)="reload()">Try again</button>
+      </app-empty-state>
+    } @else if (page.isLoading() && !fines().length) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading fines" />
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              @if (canApprove()) {
+                <th scope="col" class="check">
+                  <mat-checkbox
+                    aria-label="Select every pending fine on this page"
+                    [checked]="allSelected()"
+                    [indeterminate]="selected().size > 0 && !allSelected()"
+                    [disabled]="!selectable().length"
+                    (change)="toggleAll()"
+                  />
+                </th>
+              }
+              <th scope="col">Employee</th>
+              <th scope="col">Date</th>
+              <th scope="col">Fine</th>
+              <th scope="col" class="num">Amount ({{ currency() }})</th>
+              <th scope="col" class="num hide-sm">Still to deduct</th>
+              <th scope="col">State</th>
+              <th scope="col"><span class="cdk-visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of fines(); track f.id) {
+              <tr>
+                @if (canApprove()) {
+                  <td class="check">
+                    @if (f.state === 'Pending') {
+                      <mat-checkbox
+                        [aria-label]="'Select fine of ' + f.employeeName + ', ' + f.date"
+                        [checked]="selected().has(f.id)"
+                        (change)="toggle(f.id)"
+                      />
+                    }
+                  </td>
+                }
+                <td>
+                  {{ f.employeeName }} <span class="sub">{{ f.employeeCode }}</span>
+                </td>
+                <td class="nowrap">{{ f.date }}</td>
+                <td>
+                  {{ f.typeName }}
+                  <span class="sub">{{
+                    f.lateMinutes === null ? f.reason : f.lateMinutes + ' min late · ' + f.ruleText
+                  }}</span>
+                </td>
+                <td class="num">{{ money(f.amount) }}</td>
+                <td class="num hide-sm">
+                  {{ f.state === 'Waived' || f.state === 'Rejected' ? '—' : money(f.remaining) }}
+                  @if (f.dropped) {
+                    <span class="sub">{{ money(f.dropped) }} dropped</span>
+                  }
+                </td>
+                <td>
+                  <app-status-badge [status]="f.state" [tone]="tones[f.state]" />
+                  @if (f.decisionReason) {
+                    <span class="sub">{{ f.decisionReason }} ({{ f.decidedBy }})</span>
+                  }
+                </td>
+                <td class="num">
+                  @if (hasActions(f)) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [matMenuTriggerFor]="menu"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Actions for fine of ' + f.employeeName + ', ' + f.date"
+                    >
+                      <mat-icon>more_vert</mat-icon>
+                    </button>
+                    <mat-menu #menu="matMenu">
+                      @if (canDecide(f) && f.state === 'Pending') {
+                        <button mat-menu-item type="button" (click)="approveOne(f)">Approve</button>
+                        <button mat-menu-item type="button" (click)="reject(f)">Reject</button>
+                      }
+                      @if (canWaive(f)) {
+                        <button mat-menu-item type="button" (click)="waive(f)">Waive</button>
+                      }
+                      @if (canReopen(f)) {
+                        <button mat-menu-item type="button" (click)="reopen(f)">
+                          Back to pending
+                        </button>
+                      }
+                      @if (canChange(f)) {
+                        <button mat-menu-item type="button" (click)="edit(f)">Edit</button>
+                        <button mat-menu-item type="button" (click)="remove(f)">Delete</button>
+                      }
+                    </mat-menu>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="none">No fines match.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (total() > pageSize) {
+        <mat-paginator
+          [length]="total()"
+          [pageIndex]="pageIndex()"
+          [pageSize]="pageSize"
+          [hidePageSize]="true"
+          aria-label="Pages of fines"
+          (page)="pageIndex.set($event.pageIndex)"
+        />
+      }
+    }
+  </section>
+}

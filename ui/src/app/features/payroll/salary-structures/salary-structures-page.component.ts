@@ -113,7 +113,7 @@ export class SalaryStructuresPageComponent {
   protected readonly structures = rxResource({ stream: () => this.api.getAll() });
 
   /** Components; an empty list when they cannot be read (cards then show no breakdown). */
-  private readonly components = rxResource({
+  protected readonly components = rxResource({
     stream: () => this.componentsApi.getAll().pipe(catchError(() => of([] as SalaryComponent[]))),
   });
 

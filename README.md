@@ -18,7 +18,7 @@ no database and no HTTP calls; sign-in is a simulation (see Authentication below
 | Employees     | List, add/edit form, profile (tabs), documents                                                                                                      |
 | Attendance    | Overview, check in/out, records, late & early, shifts, shift assignment, work schedules, overtime, adjustments                                      |
 | Leave         | Types, policies, balances, applications, approvals, calendar                                                                                        |
-| Payroll       | Salary structures/components, employee salaries, processing workflow, payslips, history                                                             |
+| Payroll       | Salary structures/components, employee salaries, overtime policies, processing workflow, payslips, history                                          |
 | Recruitment   | Job openings, candidates, interviews, pipeline board                                                                                                |
 | Settings      | General settings, users, roles, permissions (**UI simulation only — nothing is enforced**)                                                          |
 | Data Exchange | Excel import wizard and import history; Export on lists. **Employees only so far** — see [docs/EXCEL-IMPORT-EXPORT.md](docs/EXCEL-IMPORT-EXPORT.md) |

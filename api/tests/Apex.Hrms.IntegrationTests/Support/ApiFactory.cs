@@ -61,6 +61,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         // The shift-assignment activator would apply other tests' scheduled rows in the background (on the real date, not the
         // tests' clock); ShiftAssignmentTests drive its batch directly instead.
         builder.UseSetting(Apex.Hrms.Api.Hosting.ShiftAssignmentActivator.EnabledKey, "false");
+        builder.UseSetting(Apex.Hrms.Api.Hosting.PunchLocationCleaner.EnabledKey, "false");
+        builder.UseSetting(Apex.Hrms.Api.Hosting.AnnouncementPublisher.EnabledKey, "false");
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?> { [Key] = SqlServerEnvironment.ConnectionString }));
     }

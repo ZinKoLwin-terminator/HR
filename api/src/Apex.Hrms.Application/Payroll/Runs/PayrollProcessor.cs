@@ -1,10 +1,11 @@
 using Apex.Hrms.Application.Abstractions;
-using Apex.Hrms.Domain.Attendance;
+using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
 using Apex.Hrms.Domain.Organization;
 using Apex.Hrms.Domain.Payroll;
+using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Application.Payroll.Runs;
 
@@ -15,8 +16,10 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// Works out the payslips of a payroll period (the frontend's <c>PayrollRunMockService.process</c>), with the DEMONSTRATION
 /// calculation of <see cref="PayCalculator"/>. For everyone employed on any day of the period:
 /// the salary assignment in force at the end of the period and its structure give the components; approved unpaid leave
-/// and approved overtime inside the period are collected; the pay is calculated and a payslip made, with the department,
-/// position, company and bank name copied and the bank account number masked. An employee without an assignment, or
+/// inside the period is collected and overtime is worked out by the overtime policies (see <see cref="PayrollOvertimeLoader"/>);
+/// the pay is calculated and a payslip made, with the department,
+/// position, company and bank name copied and the bank account number masked. Approved fines that are still due are deducted
+/// (see <see cref="DueFines"/>). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
 /// </summary>
@@ -29,10 +32,10 @@ internal sealed class PayrollProcessor(
     IRepository<Department> departments,
     IRepository<Position> positions,
     IRepository<Company> companies,
-    IRepository<Holiday> holidays,
     IRepository<LeaveType> leaveTypes,
     IRepository<LeaveApplication> leaves,
-    IRepository<OvertimeRecord> overtime,
+    PayrollOvertimeLoader overtimeLoader,
+    DueFines dueFines,
     IBusinessWeek week,
     IClock clock)
 {
@@ -59,20 +62,9 @@ internal sealed class PayrollProcessor(
         var start = run.StartDate;
         var end = run.EndDate;
 
-        // Holidays are loaded once; each employee's working days leave out only those that apply to their company.
-        var periodHolidays = await holidays.ListAsync(holiday => holiday.Date >= start && holiday.Date <= end, cancellationToken);
-        var calendarByCompany = new Dictionary<int, (HashSet<DateOnly> HolidayDates, int WorkingDays)>();
-        (HashSet<DateOnly> HolidayDates, int WorkingDays) CalendarOf(int companyId)
-        {
-            if (!calendarByCompany.TryGetValue(companyId, out var calendar))
-            {
-                var dates = periodHolidays.Where(holiday => holiday.AppliesToCompany(companyId)).Select(holiday => holiday.Date).ToHashSet();
-                calendar = (dates, WorkingDays.Count(start, end, week.WeekendDays, dates));
-                calendarByCompany[companyId] = calendar;
-            }
-
-            return calendar;
-        }
+        // Before overtime is read: an entry approved after this moment is later than the payslips.
+        var today = clock.Today;
+        var nowUtc = clock.UtcNow.UtcDateTime;
 
         var unpaidTypeIds = (await leaveTypes.ListAsync(type => !type.IsPaid, cancellationToken))
             .Select(type => type.Id)
@@ -85,16 +77,47 @@ internal sealed class PayrollProcessor(
                     && leave.EndDate >= start
                     && unpaidTypeIds.Contains(leave.LeaveTypeId),
                 cancellationToken);
-        var approvedOvertime = await overtime.ListAsync(
-            entry => entry.Status == ApprovalStatus.Approved && entry.Date >= start && entry.Date <= end,
-            cancellationToken);
 
         var staff = await employees.ListAsync(
             employee => employee.JoiningDate <= end && (employee.ExitDate == null || employee.ExitDate >= start),
             cancellationToken);
-        var latestAssignment = (await assignments.ListAsync(assignment => assignment.EffectiveFrom <= end, cancellationToken))
+        var loaded = await overtimeLoader.LoadAsync(run, staff, cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return Result.Failure<ProcessedPayroll>(loaded.Error);
+        }
+
+        // Holidays are loaded once; each employee's working days leave out only those that apply to their company.
+        var overtime = loaded.Value;
+        var holidayDatesByCompany = new Dictionary<int, HashSet<DateOnly>>();
+        var workingDaysByMonth = new Dictionary<(int CompanyId, DateOnly Month), int>();
+        HashSet<DateOnly> HolidayDatesOf(int companyId)
+        {
+            if (!holidayDatesByCompany.TryGetValue(companyId, out var dates))
+            {
+                dates = overtime.Holidays.Where(holiday => holiday.AppliesToCompany(companyId)).Select(holiday => holiday.Date).ToHashSet();
+                holidayDatesByCompany[companyId] = dates;
+            }
+
+            return dates;
+        }
+
+        // A period is a calendar month; late overtime needs the working days of its own month too.
+        int WorkingDaysOf(int companyId, DateOnly month)
+        {
+            if (!workingDaysByMonth.TryGetValue((companyId, month), out var days))
+            {
+                days = WorkingDays.Count(month, month.AddMonths(1).AddDays(-1), week.WeekendDays, HolidayDatesOf(companyId));
+                workingDaysByMonth[(companyId, month)] = days;
+            }
+
+            return days;
+        }
+
+        // Newest first.
+        var assignmentsByEmployee = (await assignments.ListAsync(assignment => assignment.EffectiveFrom <= end, cancellationToken))
             .GroupBy(assignment => assignment.EmployeeId)
-            .ToDictionary(group => group.Key, group => group.OrderByDescending(assignment => assignment.EffectiveFrom).First());
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(assignment => assignment.EffectiveFrom).ToList());
         var structureById = (await structures.ListAsync(Predicates.Always<SalaryStructure>(), cancellationToken))
             .ToDictionary(structure => structure.Id);
         var componentById = (await components.ListAsync(Predicates.Always<SalaryComponent>(), cancellationToken))
@@ -106,38 +129,55 @@ internal sealed class PayrollProcessor(
         var companyById = (await companies.ListAsync(Predicates.Always<Company>(), cancellationToken))
             .ToDictionary(company => company.Id);
 
+        var fines = await dueFines.LoadAsync(start, end, cancellationToken);
+
         var payslips = new List<Payslip>();
-        var warnings = new List<string>();
-        var today = clock.Today;
-        var nowUtc = clock.UtcNow.UtcDateTime;
+        var warnings = new List<string>(fines.Warnings);
+
+        List<SalaryComponent> ComponentsOf(SalaryStructure structure) =>
+            [.. structure.ComponentIds.Select(id => componentById.GetValueOrDefault(id)).OfType<SalaryComponent>()];
 
         foreach (var employee in staff)
         {
             var label = employee.EmployeeCode;
-            if (!latestAssignment.TryGetValue(employee.Id, out var assignment)
-                || !structureById.TryGetValue(assignment.SalaryStructureId, out var structure))
+            if (!assignmentsByEmployee.TryGetValue(employee.Id, out var ownAssignments)
+                || !structureById.TryGetValue(ownAssignments[0].SalaryStructureId, out var structure))
             {
                 warnings.Add($"{label} has no salary assignment and was skipped.");
+                warnings.AddRange(overtime.LeftOutOf(employee));
                 continue;
             }
 
-            var structureComponents = structure.ComponentIds
-                .Select(id => componentById.GetValueOrDefault(id))
-                .OfType<SalaryComponent>()
-                .ToList();
-            var (holidayDates, workingDays) = CalendarOf(employee.CompanyId);
+            var assignment = ownAssignments[0];
+            var workingDays = WorkingDaysOf(employee.CompanyId, start);
             var adjustments = PayrollAdjustments.Collect(
-                employee.Id, start, end, unpaidLeave, unpaidTypeIds, approvedOvertime, holidayDates, week.WeekendDays);
+                employee.Id, start, end, unpaidLeave, unpaidTypeIds, HolidayDatesOf(employee.CompanyId), week.WeekendDays);
+            var calculated = overtime.Calculate(employee, month =>
+            {
+                // The salary in force on the last day of the entry's month, and the structure it names.
+                var monthEnd = month.AddMonths(1).AddDays(-1);
+                var inForce = ownAssignments.Find(candidate => candidate.EffectiveFrom <= monthEnd) ?? assignment;
+                return new OvertimeMonth(
+                    inForce.BasicSalary,
+                    WorkingDaysOf(employee.CompanyId, month),
+                    structureById.TryGetValue(inForce.SalaryStructureId, out var monthStructure) ? ComponentsOf(monthStructure) : []);
+            });
+            if (calculated.IsFailure)
+            {
+                return Result.Failure<ProcessedPayroll>(calculated.Error);
+            }
+
+            var overtimeResult = calculated.Value;
             var pay = PayCalculator.Calculate(new PayInput(
                 assignment.BasicSalary,
-                structureComponents,
+                ComponentsOf(structure),
                 start,
                 end,
                 employee.JoiningDate,
                 employee.ExitDate,
                 workingDays,
                 adjustments.UnpaidLeaveDays,
-                adjustments.OvertimeMinutes));
+                overtimeResult.Lines));
             if (pay is null)
             {
                 continue;
@@ -147,6 +187,7 @@ internal sealed class PayrollProcessor(
             if (masked is null || masked.IsFailure)
             {
                 warnings.Add($"{label} has no usable bank account and was skipped.");
+                warnings.AddRange(overtime.LeftOutOf(employee));
                 continue;
             }
 
@@ -162,8 +203,12 @@ internal sealed class PayrollProcessor(
                 masked.Value,
                 AddressOf(companyById.GetValueOrDefault(employee.CompanyId)),
                 structure.Name);
-            payslips.Add(Payslip.Create(run, snapshot, pay, workingDays, adjustments, today, nowUtc, actorUserId));
+            var settled = fines.Settle(employee, pay);
+            payslips.Add(Payslip.Create(run, snapshot, pay.WithDeductions(settled.Lines), workingDays, adjustments, overtimeResult, today, nowUtc, actorUserId, settled.Charges));
+            warnings.AddRange(overtime.WarningsFor(employee, overtimeResult));
         }
+
+        warnings.AddRange(overtime.WarningsForOthers());
 
         if (payslips.Count == 0)
         {

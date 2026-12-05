@@ -29,8 +29,8 @@ import { SESSION_FILE } from './session';
  *    back with a second approved adjustment, but the source stays "Manual" with the remark
  *    "Adjusted (ADJ-nnnn)",
  *  - Su Myat Noe's own check-in for the day the suite runs (a punch cannot be undone).
- * A safety net (afterAll) deletes this run's shifts, holiday, new hire and pending requests if a
- * test stopped half-way.
+ * A safety net (afterAll) deletes this run's shifts, holiday, new hire and pending requests, and
+ * cancels the shift move it scheduled for Hnin Ei Phyu, if a test stopped half-way.
  *
  * The screens: shifts, holidays, adjustments and overtime open a record's details on a click, and
  * its actions (Edit, Delete, Approve, Reject) sit in the details or, for a pending request, on the
@@ -50,6 +50,9 @@ const SHORT = RUN_ID.slice(-6);
 const DAY_SHIFT = { code: `D-${SHORT}`, name: `RS Day Shift ${SHORT}` };
 const NIGHT_SHIFT = { code: `N-${SHORT}`, name: `RS Night Shift ${SHORT}` };
 const CREW_SHIFT = { code: `W-${SHORT}`, name: `RS Weekend Crew ${SHORT}` };
+const MOVE_SHIFT = { code: `M-${SHORT}`, name: `RS Early Shift ${SHORT}` };
+/** The signed-in HR Administrator, for the flows about her own requests. */
+const ME = { option: 'Su Myat Noe (EMP002)', code: 'EMP002', name: 'Su Myat Noe' };
 const HIRE = {
   code: `AT-${SHORT}`,
   first: 'Fictional',
@@ -116,15 +119,16 @@ function pastWeekdays(year: number, count = 15): string[] {
 
 /**
  * Calls the API from inside the signed-in app (the session cookie and the anti-forgery token come
- * from the browser). Used only to look up test data and for the clean-up safety net; every
- * business action in the tests goes through the screens.
+ * from the browser). Used only to look up test data, for the clean-up safety net and to show that
+ * the server itself refuses what a screen does not offer (ATT-RS-09); every business action in the
+ * tests goes through the screens.
  */
 async function api<T = unknown>(
   page: Page,
   method: string,
   path: string,
   body?: unknown,
-): Promise<{ status: number; json: T }> {
+): Promise<{ status: number; json: T; text: string }> {
   return page.evaluate(
     async ({ method, path, body }) => {
       const xsrf = decodeURIComponent(
@@ -139,6 +143,7 @@ async function api<T = unknown>(
       return {
         status: response.status,
         json: (response.ok && text ? JSON.parse(text) : null) as never,
+        text,
       };
     },
     { method, path, body },
@@ -163,19 +168,22 @@ interface RequestRow {
   rowVersion: string;
 }
 
-/** The id of Hnin Ei Phyu, for the look-ups of test data. */
-async function employeeId(page: Page): Promise<number> {
+/** The id of an employee (Hnin Ei Phyu unless another code is given), for the look-ups. */
+async function employeeId(page: Page, code = EMPLOYEE_CODE): Promise<number> {
   const people = await api<Paged<{ id: number; employeeCode: string }>>(
     page,
     'GET',
-    `/api/employees/query?search=${EMPLOYEE_CODE}&pageSize=5`,
+    `/api/employees/query?search=${code}&pageSize=5`,
   );
-  return people.json.items.find((e) => e.employeeCode === EMPLOYEE_CODE)!.id;
+  return people.json.items.find((e) => e.employeeCode === code)!.id;
 }
 
-/** Days of Hnin Ei Phyu with a check-in and check-out and no pending adjustment, newest first. */
-async function daysOf(page: Page, status: string): Promise<RecordRow[]> {
-  const id = await employeeId(page);
+/**
+ * Days of an employee (Hnin Ei Phyu unless another code is given) with a check-in and check-out
+ * and no pending adjustment, newest first.
+ */
+async function daysOf(page: Page, status: string, code = EMPLOYEE_CODE): Promise<RecordRow[]> {
+  const id = await employeeId(page, code);
   const records = await api<Paged<RecordRow>>(
     page,
     'GET',
@@ -193,6 +201,54 @@ async function daysOf(page: Page, status: string): Promise<RecordRow[]> {
     (r) =>
       r.checkIn && r.checkOut && r.date < today && r.date >= recordsFrom() && !busy.has(r.date),
   );
+}
+
+/**
+ * Days of 2024 (a year no payroll period can cover any more) on the given weekdays (0 = Sunday)
+ * on which the employee has no overtime entry yet, in a shuffled order. Days next to a holiday are
+ * left out, so the shift-overlap rule sees ordinary days around the date.
+ */
+async function freeOvertimeDays(page: Page, code: string, weekdays: number[]): Promise<string[]> {
+  const id = await employeeId(page, code);
+  const taken = await api<Paged<{ date: string }>>(
+    page,
+    'GET',
+    `/api/overtime-records/query?employeeId=${id}&dateFrom=2024-01-01&dateTo=2024-12-31` +
+      '&pageSize=200',
+  );
+  const holidays = await api<{ date: string }[]>(
+    page,
+    'GET',
+    '/api/holidays?dateFrom=2023-12-31&dateTo=2025-01-01',
+  );
+  const used = new Set((taken.json?.items ?? []).map((o) => o.date));
+  const near = new Set(
+    (holidays.json ?? []).flatMap((h) => {
+      const d = new Date(`${h.date}T00:00:00`);
+      return [-1, 0, 1].map((n) => isoDate(addDays(d, n)));
+    }),
+  );
+  const days: string[] = [];
+  for (let d = new Date(2024, 0, 2); d.getFullYear() === 2024; d = addDays(d, 1)) {
+    const iso = isoDate(d);
+    if (weekdays.includes(d.getDay()) && !used.has(iso) && !near.has(iso)) days.push(iso);
+  }
+  for (let i = days.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [days[i], days[j]] = [days[j], days[i]];
+  }
+  return days;
+}
+
+/** Records every approve or reject command the page sends (for the Undo flows). */
+function decisionsSent(page: Page): string[] {
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/(approve|reject)$/.test(new URL(r.url()).pathname)) {
+      sent.push(new URL(r.url()).pathname);
+    }
+  });
+  return sent;
 }
 
 /**
@@ -237,11 +293,12 @@ async function recordOf(page: Page, code: string, date: string): Promise<Locator
 }
 
 /**
- * Opens an Add form and chooses Hnin Ei Phyu. The form gets the list of people when it opens; if
- * it opened before the page had them from the API, it is closed and opened again.
+ * Opens an Add form and chooses Hnin Ei Phyu (or another employee). The form gets the list of
+ * people when it opens; if it opened before the page had them from the API, it is closed and
+ * opened again.
  */
-async function openFormFor(page: Page, buttonName: string) {
-  const option = page.getByRole('option', { name: EMPLOYEE, exact: true });
+async function openFormFor(page: Page, buttonName: string, employee = EMPLOYEE) {
+  const option = page.getByRole('option', { name: employee, exact: true });
   await loaded(page);
   await expect(async () => {
     if (await page.getByRole('listbox').isVisible()) await page.keyboard.press('Escape');
@@ -330,8 +387,13 @@ async function createShift(page: Page, s: ShiftInput) {
 }
 
 /** The adjustment form: employee and date chosen, the recorded day looked up. */
-async function startAdjustment(page: Page, date: string, recorded: 'found' | 'none' = 'found') {
-  await openFormFor(page, 'Add adjustment');
+async function startAdjustment(
+  page: Page,
+  date: string,
+  recorded: 'found' | 'none' = 'found',
+  employee = EMPLOYEE,
+) {
+  await openFormFor(page, 'Add adjustment', employee);
   await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(date);
   await expect(dialog(page).locator('.recorded')).toHaveAttribute('data-state', recorded, {
     timeout: 15_000,
@@ -400,7 +462,23 @@ async function cleanUp(browser: Browser, baseURL: string) {
       'GET',
       '/api/shifts',
     );
-    const ours = [DAY_SHIFT.code, NIGHT_SHIFT.code, CREW_SHIFT.code];
+    // A move of Hnin Ei Phyu to this run's shift that is still scheduled (ATT-RS-12) must never
+    // be applied: assigning her current shift again cancels it and changes nothing else.
+    const moveShift = (shifts.json ?? []).find((s) => s.code === MOVE_SHIFT.code);
+    if (moveShift) {
+      const people = await api<
+        Paged<{ id: number; employeeCode: string; shiftId: number; nextShiftId: number | null }>
+      >(page, 'GET', `/api/employees/query?search=${EMPLOYEE_CODE}&pageSize=5`);
+      const her = people.json?.items.find((e) => e.employeeCode === EMPLOYEE_CODE);
+      if (her && her.nextShiftId === moveShift.id) {
+        await api(page, 'POST', '/api/employees/shift-assignments', {
+          employeeIds: [her.id],
+          shiftId: her.shiftId,
+          effectiveFrom: isoDate(addDays(new Date(), 1)),
+        });
+      }
+    }
+    const ours = [DAY_SHIFT.code, NIGHT_SHIFT.code, CREW_SHIFT.code, MOVE_SHIFT.code];
     for (const s of shifts.json ?? []) {
       if (ours.includes(s.code)) {
         await api(page, 'DELETE', `/api/shifts/${s.id}`, { rowVersion: s.rowVersion });
@@ -419,6 +497,7 @@ async function cleanUp(browser: Browser, baseURL: string) {
 test(
   'ATT-RS-01: HR sets up a day shift and a night shift; the shift rules are enforced',
   flow(
+    'ATT-RS-01',
     'Before anyone can clock in, HR defines working hours as shifts: start and end time, an ' +
       'unpaid break, a grace period for late arrivals and the working days. A shift cannot end at ' +
       'the moment it starts; one that ends before it starts runs overnight and ends the next ' +
@@ -546,6 +625,7 @@ test(
 test(
   'ATT-RS-02: a new hire is put on a Monday–Saturday shift; the roster shows it and a holiday',
   flow(
+    'ATT-RS-02',
     'HR hires a (fictional) warehouse worker and puts him on a new shift that also works on ' +
       'Saturday. The weekly roster (Work Schedules) shows his shift times from Monday to ' +
       'Saturday and "Off" on Sunday. When HR adds a company holiday, the roster shows the ' +
@@ -763,6 +843,7 @@ test(
 test(
   "ATT-RS-08: Shift Assignment names each employee's current shift",
   flow(
+    'ATT-RS-08',
     'Before HR moves people to another shift, the Shift Assignment list shows the shift each ' +
       'employee works on now, by name (for example "General Shift"), so HR can see who is on ' +
       'which shift and filter by it. Nothing is changed.',
@@ -783,6 +864,7 @@ test(
 test(
   'ATT-RS-03: Su Myat Noe checks in for today; late minutes count from the shift start',
   flow(
+    'ATT-RS-03',
     'Each employee records their own arrival with Check in. The server stamps the time (Asia/' +
       'Yangon), not the browser. Arriving after the shift start plus the grace period is Late, ' +
       'and the late minutes are counted from the shift start. On a holiday or a day off of the ' +
@@ -862,6 +944,7 @@ test(
 test(
   'ATT-RS-04: an approved adjustment corrects a late arrival; the record is then restored',
   flow(
+    'ATT-RS-04',
     'Hnin Ei Phyu says the badge reader logged her late on a day she was on time. HR files an ' +
       'attendance adjustment with the correct check-in time. Only one pending request per ' +
       'employee and day is allowed. When the approver approves it, the attendance record takes ' +
@@ -979,6 +1062,7 @@ test(
 test(
   'ATT-RS-05: adjustment requests are checked; a rejection needs a reason and changes nothing',
   flow(
+    'ATT-RS-05',
     'An adjustment corrects an existing attendance record of a past day, so the system refuses ' +
       'a future date, a day with no record, and a request that changes nothing. The approver ' +
       'may reject a request but must say why; the record stays as it was. A request that is ' +
@@ -1123,8 +1207,10 @@ test(
 test(
   'ATT-RS-06: overtime is entered within limits, approved or rejected, one entry per day',
   flow(
+    'ATT-RS-06',
     'Overtime is paid only after approval. HR enters the overtime an employee worked: it must ' +
-      'last between 15 minutes and 12 hours (it may cross midnight), and an employee has at most ' +
+      'last between 15 minutes and 12 hours (the limits of the default overtime policy; it may ' +
+      'cross midnight), it may not overlap the shift, and an employee has at most ' +
       'one overtime entry per day, even when an earlier one was rejected. The approver approves ' +
       'one entry and rejects another with a reason. Decided entries stay as the record; only a ' +
       'pending entry can be deleted. The test uses days of 2024, a year no payroll period can ' +
@@ -1247,7 +1333,8 @@ test(
     await step(
       'HR enters 3 hours on another day; the approver must give a reason to reject',
       async () => {
-        rejectedDay = await enter('17:00', '20:00', rejected);
+        // From the shift end: overtime may not overlap the shift (09:00 to 18:00 on a weekday).
+        rejectedDay = await enter('18:00', '21:00', rejected);
         const row = await searchRow(page, search, rejected);
         await row.getByRole('button', { name: /^Reject overtime for/ }).click();
         await dialogFocused(page);
@@ -1286,6 +1373,7 @@ test(
 test(
   'ATT-RS-07: the dashboard adds up, and the records and exception lists filter correctly',
   flow(
+    'ATT-RS-07',
     'Managers read attendance through the dashboard and the lists. For any working day the ' +
       'people expected at work (Scheduled) are exactly those who came (Present, Late or Half ' +
       'day), those absent and those on approved leave, and the attendance rate is the share of ' +
@@ -1353,6 +1441,485 @@ test(
       await expect(rows(page).filter({ hasNot: page.locator('.delay--late') })).toHaveCount(0);
       await page.getByRole('tab', { name: /Early departures/ }).click();
       await expect(page.getByRole('columnheader', { name: 'Early by' })).toBeVisible();
+    });
+  },
+);
+
+// ATT-47, ATT-40, ATT-43 (no Edit on a pending request)
+test(
+  'ATT-RS-09: Su Myat Noe cannot approve or reject her own adjustment or overtime',
+  flow(
+    'ATT-RS-09',
+    'Nobody decides their own request (ATT-47, ATT-40). Su Myat Noe, the signed-in HR ' +
+      'Administrator who may approve everyone else, files an attendance adjustment and an ' +
+      'overtime entry for herself. Her own pending rows offer no Approve or Reject, and their ' +
+      'details offer only Delete (a pending request is never edited). When she approves her own ' +
+      'request anyway, the server refuses it: "You cannot decide your own request." Both ' +
+      'requests stay Pending until she withdraws them after a confirmation. The overtime uses a ' +
+      'day of 2024, which no payroll period can cover any more.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const adjReason = `${RUN_ID} own request: forgot to check out`;
+    const otReason = `${RUN_ID} own overtime: month-end processing`;
+    let day: RecordRow | undefined;
+
+    /** Approves her own pending request directly on the server, which must refuse it. */
+    async function approveOwn(kind: string, reason: string) {
+      const found = await api<Paged<RequestRow>>(
+        page,
+        'GET',
+        `/api/${kind}/query?search=${encodeURIComponent(RUN_ID)}&pageSize=50`,
+      );
+      const request = found.json.items.find((r) => r.reason === reason);
+      expect(request, 'her pending request').toBeTruthy();
+      const answer = await api(page, 'POST', `/api/${kind}/${request!.id}/approve`, {
+        rowVersion: request!.rowVersion,
+      });
+      expect(answer.status, `approving her own request is refused: ${answer.text}`).toBe(409);
+      expect(answer.text).toContain('You cannot decide your own request.');
+      const again = await api<Paged<RequestRow>>(
+        page,
+        'GET',
+        `/api/${kind}/query?search=${encodeURIComponent(RUN_ID)}&pageSize=50`,
+      );
+      expect(again.json.items.find((r) => r.id === request!.id)?.status).toBe('Pending');
+    }
+
+    await step('Su Myat Noe picks a recent day of her own attendance record', async () => {
+      await page.goto('/attendance/adjustments');
+      await loaded(page);
+      day = (await daysOf(page, 'Present', ME.code))[0] ?? (await daysOf(page, 'Late', ME.code))[0];
+      expect(
+        day,
+        'a day of hers in the last 30 days with times and no pending request',
+      ).toBeTruthy();
+    });
+
+    await step('She files an adjustment of her own check-out for that day', async () => {
+      await startAdjustment(page, day!.date, 'found', ME.option);
+      await dialog(page)
+        .getByLabel('Correct check-out')
+        .fill(day!.checkOut === '19:00' ? '19:10' : '19:00');
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(adjReason);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(page.getByText(/ADJ-\d{4} submitted for approval\./)).toBeVisible();
+    });
+
+    await step(
+      'Her own pending row offers no Approve or Reject; the details offer only Delete',
+      async () => {
+        const row = await searchRow(page, search, adjReason);
+        await expect(row).toContainText('Pending');
+        await expect(row.getByRole('button', { name: /^(Approve|Reject) ADJ-/ })).toHaveCount(0);
+        await openDetails(page, row);
+        await expectActions(page, ['Delete', 'Close'], ['Approve', 'Reject', 'Edit']);
+      },
+    );
+
+    await step('The server refuses her approval of her own adjustment; it stays Pending', () =>
+      approveOwn('attendance-adjustments', adjReason),
+    );
+
+    await step('She withdraws her adjustment after confirming', async () => {
+      const row = await searchRow(page, search, adjReason);
+      await deleteFromDetails(page, row, /ADJ-\d{4} deleted\./);
+      await expect(rows(page).filter({ hasText: adjReason })).toHaveCount(0);
+    });
+
+    await step(
+      'She enters one hour of overtime for herself (18:00–19:00 on a 2024 weekday)',
+      async () => {
+        await page.goto('/attendance/overtime');
+        await loaded(page);
+        const [free] = await freeOvertimeDays(page, ME.code, [2, 3, 4]);
+        await openFormFor(page, 'Add overtime', ME.option);
+        await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(free);
+        await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(otReason);
+        await dialog(page).getByLabel('Overtime start').fill('18:00');
+        await dialog(page).getByLabel('Overtime end').fill('19:00');
+        await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+        await expect(page.getByText(/Overtime entry for .* added \(.*\)\./)).toBeVisible({
+          timeout: 15_000,
+        });
+      },
+    );
+
+    await step(
+      'Her own overtime row offers no Approve or Reject; the details offer only Delete',
+      async () => {
+        const row = await searchRow(page, search, otReason);
+        await expect(row).toContainText('Pending');
+        await expect(row.getByRole('button', { name: /^(Approve|Reject) overtime/ })).toHaveCount(
+          0,
+        );
+        await openDetails(page, row);
+        await expectActions(page, ['Delete', 'Close'], ['Approve', 'Reject', 'Edit']);
+      },
+    );
+
+    await step('The server refuses her approval of her own overtime; it stays Pending', () =>
+      approveOwn('overtime-records', otReason),
+    );
+
+    await step('She withdraws her overtime entry after confirming', async () => {
+      const row = await searchRow(page, search, otReason);
+      await deleteFromDetails(page, row, /Overtime entry for .* deleted\./);
+      await expect(rows(page).filter({ hasText: otReason })).toHaveCount(0);
+    });
+  },
+);
+
+// ATT-72 (undo an adjustment approval), withdraw a pending request
+test(
+  'ATT-RS-10: an approval undone within its message is never sent; the record stays as it was',
+  flow(
+    'ATT-RS-10',
+    'An approver who approves an adjustment by mistake can take it back with Undo while the ' +
+      'message is shown (ATT-72). The approval is sent to the server only when that window has ' +
+      'passed, so after Undo nothing is sent: the request is Pending again and the attendance ' +
+      'record keeps its times. HR then withdraws the request after a confirmation.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const reason = `${RUN_ID} undo: approved by mistake`;
+    const sent = decisionsSent(page);
+    let day: RecordRow | undefined;
+    let adj = '';
+
+    await step("HR files an adjustment of Hnin Ei Phyu's check-out for a recent day", async () => {
+      await page.goto('/attendance/adjustments');
+      await loaded(page);
+      [day] = await daysOf(page, 'Present');
+      expect(day, 'a present day in the last 30 days with no pending request').toBeTruthy();
+      await startAdjustment(page, day!.date);
+      await dialog(page)
+        .getByLabel('Correct check-out')
+        .fill(day!.checkOut === '19:45' ? '19:50' : '19:45');
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      const created = page.getByText(/ADJ-\d{4} submitted for approval\./);
+      await expect(created).toBeVisible();
+      adj = /ADJ-\d{4}/.exec(await created.innerText())![0];
+    });
+
+    await step('The approver approves it and presses Undo in the message', async () => {
+      const row = await searchRow(page, search, reason);
+      await row.getByRole('button', { name: new RegExp(`^Approve ${adj} for`) }).click();
+      await expect(
+        page.getByText(`${adj} for ${PERSON} approved and applied.`).first(),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect(
+        page.getByText(`Approval of ${adj} undone. It is pending again.`).first(),
+      ).toBeVisible();
+      await expect(
+        row.getByRole('button', { name: new RegExp(`^Approve ${adj} for`) }),
+      ).toBeVisible();
+    });
+
+    await step('Nothing was sent: the request is still Pending on the server', async () => {
+      await expect(page.locator('mat-snack-bar-container')).toHaveCount(0, { timeout: 20_000 });
+      expect(sent, 'no approve or reject command was sent').toEqual([]);
+      const found = await api<Paged<RequestRow>>(
+        page,
+        'GET',
+        `/api/attendance-adjustments/query?search=${encodeURIComponent(RUN_ID)}&pageSize=50`,
+      );
+      expect(found.json.items.find((r) => r.reason === reason)?.status).toBe('Pending');
+    });
+
+    await step('The attendance record keeps its recorded times', async () => {
+      const record = await recordOf(page, EMPLOYEE_CODE, day!.date);
+      await expect(record).toContainText(day!.checkIn!);
+      await expect(record).toContainText(day!.checkOut!);
+    });
+
+    await step('HR withdraws the request after confirming', async () => {
+      await page.goto('/attendance/adjustments');
+      const row = await searchRow(page, search, reason);
+      await deleteFromDetails(page, row, `${adj} deleted.`);
+      await expect(rows(page).filter({ hasText: reason })).toHaveCount(0);
+      expect(sent, 'still no decision was sent').toEqual([]);
+    });
+  },
+);
+
+// ATT-74, ATT-70, ATT-68
+test(
+  'ATT-RS-11: overtime may not overlap the shift; on a rest day it may, and an approval can be undone',
+  flow(
+    'ATT-RS-11',
+    'Overtime is time worked outside the shift (ATT-74). For Hnin Ei Phyu, on the General Shift ' +
+      '(09:00 to 18:00, Monday to Friday), the server refuses overtime on a working day that ' +
+      'starts before the shift ends (17:00 to 19:00) or that runs into the next working day ' +
+      'shift (22:00 to 09:30). A Saturday is a rest day with no shift to overlap, so 10:00 to ' +
+      '12:00 is accepted. The form shows the shift end and a live total (ATT-70). The approver ' +
+      'approves the entry and takes it back with Undo: nothing is sent and it stays Pending ' +
+      '(ATT-68). HR then deletes the pending entry after a confirmation. The days are in 2024, ' +
+      'which no payroll period can cover any more.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const reason = `${RUN_ID} overlap check`;
+    const weekendReason = `${RUN_ID} Saturday stock count`;
+    const overlap = 'Overtime cannot overlap the shift (09:00 to 18:00).';
+    const sent = decisionsSent(page);
+    let weekday = '';
+    let saturday = '';
+    const created = () =>
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === 'POST' &&
+          /^\/api\/overtime-records\/?$/.test(new URL(r.url()).pathname),
+        { timeout: 15_000 },
+      );
+
+    await step('HR opens Add overtime for Hnin Ei Phyu on a 2024 weekday', async () => {
+      await page.goto('/attendance/overtime');
+      await loaded(page);
+      [weekday] = await freeOvertimeDays(page, EMPLOYEE_CODE, [2, 3, 4]);
+      [saturday] = await freeOvertimeDays(page, EMPLOYEE_CODE, [6]);
+      expect(weekday && saturday, 'free days in 2024').toBeTruthy();
+      await openFormFor(page, 'Add overtime');
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(weekday);
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
+    });
+
+    await step('The form shows her shift end and a live total (18:00–19:42 is 1.7 h)', async () => {
+      await expect(dialog(page)).toContainText('Shift ends at 18:00');
+      await dialog(page).getByLabel('Overtime start').fill('18:00');
+      await dialog(page).getByLabel('Overtime end').fill('19:42');
+      await expect(dialog(page)).toContainText('1.7 h of overtime');
+    });
+
+    await step('17:00–19:00 starts inside the shift and the server refuses it', async () => {
+      await dialog(page).getByLabel('Overtime start').fill('17:00');
+      await dialog(page).getByLabel('Overtime end').fill('19:00');
+      const answer = created();
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      expect((await answer).status(), 'refused by the server').toBe(400);
+      await expect(dialog(page).getByText(overlap).first()).toBeVisible();
+    });
+
+    await step('22:00–09:30 runs into the next working day shift and is refused', async () => {
+      await dialog(page).getByLabel('Overtime start').fill('22:00');
+      await dialog(page).getByLabel('Overtime end').fill('09:30');
+      await expect(dialog(page)).toContainText('(ends next day)');
+      const answer = created();
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      expect((await answer).status(), 'refused by the server').toBe(400);
+      await expect(dialog(page).getByText(overlap).first()).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('On a 2024 Saturday, a rest day, 10:00–12:00 is accepted', async () => {
+      await openFormFor(page, 'Add overtime');
+      await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(saturday);
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(weekendReason);
+      await dialog(page).getByLabel('Overtime start').fill('10:00');
+      await dialog(page).getByLabel('Overtime end').fill('12:00');
+      const answer = created();
+      await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+      expect((await answer).ok(), 'accepted by the server').toBe(true);
+      await expect(page.getByText(/Overtime entry for .* added \(.*\)\./)).toBeVisible();
+      const row = await searchRow(page, search, weekendReason);
+      await expect(row).toContainText('10:00 – 12:00');
+      await expect(row).toContainText('2.0 h');
+    });
+
+    await step('The approver approves it and presses Undo: it is Pending again', async () => {
+      const row = await searchRow(page, search, weekendReason);
+      await row.getByRole('button', { name: /^Approve overtime for/ }).click();
+      await expect(page.getByText(`Overtime for ${PERSON} approved.`).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect(
+        page.getByText(`Approval for ${PERSON} undone. It is pending again.`).first(),
+      ).toBeVisible();
+      await expect(row.getByRole('button', { name: /^Approve overtime for/ })).toBeVisible();
+      await expect(page.locator('mat-snack-bar-container')).toHaveCount(0, { timeout: 20_000 });
+      expect(sent, 'no approve or reject command was sent').toEqual([]);
+      const found = await api<Paged<RequestRow>>(
+        page,
+        'GET',
+        `/api/overtime-records/query?search=${encodeURIComponent(RUN_ID)}&pageSize=50`,
+      );
+      expect(found.json.items.find((r) => r.reason === weekendReason)?.status).toBe('Pending');
+    });
+
+    await step('HR deletes the pending entry after confirming', async () => {
+      const row = await searchRow(page, search, weekendReason);
+      await deleteFromDetails(page, row, /Overtime entry for .* deleted\./);
+      await expect(rows(page).filter({ hasText: weekendReason })).toHaveCount(0);
+    });
+  },
+);
+
+// ATT-58, ATT-56, ATT-54, ATT-63, ATT-62, ATT-59 (b)
+test(
+  'ATT-RS-12: HR schedules a shift move for next week, sees it on the roster, then cancels it',
+  flow(
+    'ATT-RS-12',
+    'HR can move an employee to another shift from a later date. Choosing the shift she is ' +
+      'already on changes nothing (ATT-58), and a start date in the past is refused by the ' +
+      'server (ATT-56). With a start a week ahead she stays on her current shift; the list ' +
+      'announces "Moves to ..." (ATT-54) and the weekly roster switches to the new shift on the ' +
+      'start date (ATT-63). A shift that a scheduled move names cannot be deleted, although ' +
+      'nobody works on it yet (ATT-62). Assigning her current shift again cancels the move and ' +
+      'changes nothing else (ATT-59); then the unused shift can be deleted.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const bar = page.getByRole('region', { name: 'Assign shift to selected employees' });
+    const startsOn = page.getByRole('textbox', { name: 'Starts on' });
+    const start = addDays(startOfToday(), 7);
+    const typed = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+    const general = /^General Shift · /;
+    const early = `${MOVE_SHIFT.name} · 06:00–14:00`;
+    const assignment = () =>
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === 'POST' &&
+          new URL(r.url()).pathname === '/api/employees/shift-assignments',
+        { timeout: 15_000 },
+      );
+    const her = () => searchRow(page, 'Search name or code', EMPLOYEE_CODE);
+    const chooseShift = async (option: string | RegExp) => {
+      await openSelect(bar.getByRole('combobox', { name: 'Assign shift' }));
+      await page.getByRole('option', { name: option }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+    };
+    let since = '';
+
+    await step(`HR creates "${MOVE_SHIFT.name}", 06:00–14:00, every day of the week`, () =>
+      createShift(page, {
+        ...MOVE_SHIFT,
+        start: '06:00',
+        end: '14:00',
+        toggleDays: ['Saturday', 'Sunday'],
+      }),
+    );
+
+    await step('Choosing the General Shift she is already on changes nothing', async () => {
+      await page.goto('/attendance/shift-assignment');
+      const row = await her();
+      await expect(row).toContainText('General Shift');
+      await expect(row).not.toContainText('Moves to');
+      since = (await row.locator('.since').innerText()).trim();
+      await row.getByRole('checkbox').check();
+      await expect(bar).toContainText('1 employee selected');
+      await chooseShift(general);
+      await expect(bar).toContainText('1 skipped, already on it');
+      await expect(bar.getByRole('button', { name: 'Assign to 0 employees' })).toBeDisabled();
+    });
+
+    await step('A start date in the past (yesterday) is refused by the server', async () => {
+      await chooseShift(early);
+      await expect(bar).toContainText('Now: 1 on General Shift');
+      await startsOn.fill(typed(addDays(startOfToday(), -1)));
+      await startsOn.press('Tab');
+      const answer = assignment();
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      expect((await answer).status(), 'refused by the server').toBe(400);
+      await expect(bar.getByRole('alert')).toHaveText('The start date cannot be before today.');
+      await expect(bar).toContainText('1 employee selected');
+      const row = await her();
+      await expect(row).not.toContainText('Moves to');
+      await expect(row).not.toContainText('Updated');
+    });
+
+    await step('HR moves her to the new shift from a week ahead', async () => {
+      await startsOn.fill(typed(start));
+      await startsOn.press('Tab');
+      await expect(bar.getByRole('alert')).toHaveCount(0);
+      const answer = assignment();
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      expect((await answer).ok(), 'the move is accepted').toBe(true);
+      await expect(
+        page.getByText(`1 employee moves to ${MOVE_SHIFT.name} from `).first(),
+      ).toBeVisible();
+      await expect(bar).toHaveCount(0);
+      const row = await her();
+      await expect(row).toContainText('General Shift');
+      await expect(row).toContainText(new RegExp(`Moves to ${MOVE_SHIFT.name} on \\S`));
+      await expect(row).toContainText('Updated');
+    });
+
+    await step(
+      'Work Schedules for next week switches to the new shift on the start date',
+      async () => {
+        await page.goto('/attendance/schedules');
+        await loaded(page);
+        const label = page.locator('.week-label');
+        await expect(label).not.toBeEmpty();
+        const thisWeek = await label.innerText();
+        await page.getByRole('button', { name: 'Next week' }).click();
+        await expect(label).not.toHaveText(thisWeek);
+        await loaded(page);
+        await page.getByRole('searchbox', { name: 'Search employee' }).fill(PERSON);
+        const row = page
+          .getByRole('region', { name: 'Weekly schedule' })
+          .locator('tr.person-row')
+          .filter({ hasText: PERSON });
+        await expect(row).toHaveCount(1, { timeout: 15_000 });
+        await expect(row).toContainText(MOVE_SHIFT.name);
+        const cells = row.locator('td .cell');
+        await expect(cells).toHaveCount(7);
+        const first = (start.getDay() + 6) % 7;
+        for (let i = 0; i < 7; i++) {
+          const cell = cells.nth(i);
+          const kind = await cell.getAttribute('data-kind');
+          // A holiday or approved leave takes the day whatever the shift.
+          if (kind === 'Holiday' || kind === 'Leave') continue;
+          if (i >= first) {
+            expect(kind, `day ${i + 1} of the week is on the new shift`).toBe('Shift');
+            await expect(cell.locator('.cell__main')).toHaveText('06:00 – 14:00');
+          } else {
+            await expect(cell.locator('.cell__main')).not.toHaveText('06:00 – 14:00');
+          }
+        }
+      },
+    );
+
+    await step('HR tries to delete the shift the scheduled move names: refused', async () => {
+      await page.goto('/attendance/shifts');
+      await openDetails(page, await searchRow(page, 'Search by code or name', MOVE_SHIFT.code));
+      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(alertDialog(page)).toContainText('permanently removed');
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(
+        page.getByText(/cannot be deleted because it is used by 1 shift assignment/).first(),
+      ).toBeVisible();
+    });
+
+    await step('HR assigns her current General Shift again: the move is cancelled', async () => {
+      await page.goto('/attendance/shift-assignment');
+      const row = await her();
+      await row.getByRole('checkbox').check();
+      await chooseShift(general);
+      await expect(bar).toContainText('Now: 1 on General Shift');
+      await expect(bar).not.toContainText('skipped');
+      const answer = assignment();
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      expect((await answer).ok(), 'the cancellation is accepted').toBe(true);
+      await expect(page.getByText('1 scheduled move cancelled').first()).toBeVisible();
+      const after = await her();
+      await expect(after).toContainText('General Shift');
+      await expect(after).not.toContainText('Moves to');
+      await expect(after.locator('.since')).toHaveText(since);
+    });
+
+    await step('Clean-up: the shift nobody uses any more is deleted after confirming', async () => {
+      await page.goto('/attendance/shifts');
+      await deleteFromDetails(
+        page,
+        await searchRow(page, 'Search by code or name', MOVE_SHIFT.code),
+        `Shift "${MOVE_SHIFT.name}" deleted.`,
+      );
     });
   },
 );

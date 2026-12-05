@@ -171,24 +171,35 @@ public sealed class SchemaMappingTests : IDisposable
         // A grievance draft takes its submitter row and its files with it (only a draft is ever deleted: TR_Case_SubmittedIsFixed).
         var cascading = new[]
         {
-            typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay),
+            typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay), typeof(Apex.Hrms.Domain.Attendance.PunchLocation),
             typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>), typeof(IdentityUserToken<string>),
             typeof(RoleGrant), typeof(Apex.Hrms.Domain.Excel.ImportIssue),
-            typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView),
+            typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView), typeof(Apex.Hrms.Domain.Payroll.FinePolicyTier), typeof(Apex.Hrms.Domain.Payroll.FineCharge),
+            typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicyRate), typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicyComponent), typeof(Apex.Hrms.Domain.Payroll.Overtime.PayslipOvertime),
             typeof(Apex.Hrms.Domain.Performance.ScorecardItem), typeof(Apex.Hrms.Domain.Performance.KpiAttachment),
             typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter), typeof(Apex.Hrms.Domain.Grievances.GrievanceAttachment),
+            typeof(Apex.Hrms.Domain.Announcements.AnnouncementAudience), typeof(Apex.Hrms.Domain.Announcements.AnnouncementAttachment),
         };
         foreach (var type in context.Model.GetEntityTypes().Where(type => !type.IsOwned()))
         {
-            // A structure component cascades from its structure but not from the component it names (that one blocks deleting the component).
+            // A structure component cascades from its structure but not from the component it names (that one blocks deleting the component);
+            // the components of an overtime policy and the overtime rows of a payslip work the same way.
             Assert.All(type.GetForeignKeys(), key => Assert.Equal(
                 cascading.Contains(type.ClrType)
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.SalaryStructure))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicyComponent) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.Overtime.OvertimePolicy))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.Overtime.PayslipOvertime) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.Payslip))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Performance.ScorecardItem) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Performance.Scorecard))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Grievances.GrievanceCaseSubmitter) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Grievances.GrievanceCase))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.FineCharge) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.Payslip))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Announcements.AnnouncementAudience) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Announcements.Announcement))
                     && (type.ClrType != typeof(EmployeeShiftAssignment) || key.PrincipalEntityType.ClrType == typeof(Employee))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.PunchLocation) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     ? DeleteBehavior.Cascade
-                    : DeleteBehavior.NoAction,
+                    // A location check outlives the branch it was closest to (ON DELETE SET NULL).
+                    : type.ClrType == typeof(Apex.Hrms.Domain.Attendance.PunchLocation)
+                        ? DeleteBehavior.SetNull
+                        : DeleteBehavior.NoAction,
                 key.DeleteBehavior));
         }
     }

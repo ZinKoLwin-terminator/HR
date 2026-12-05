@@ -4,6 +4,10 @@
  * End-to-end tests run against the Angular dev server in the `e2e` configuration: sample mock
  * data, no persistence, no backend. Port 4300 keeps them away from a normal `npm start` on 4200.
  */
+// Test code works out dates too (e.g. "today + 30 days"): give it the browser's time zone below,
+// so a UTC runner (CI) does not compute a different day. Workers inherit it.
+process.env['TZ'] = 'Asia/Yangon';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -15,6 +19,9 @@ export default defineConfig({
   use: {
     // IPv4 loopback: IPv6 (::1) connections are blocked on this machine.
     baseURL: 'http://127.0.0.1:4300',
+    // The app's display time zone (Settings default). The sample data is dated from the browser's
+    // date, so a UTC runner (CI) would be a day off around midnight in Yangon.
+    timezoneId: 'Asia/Yangon',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

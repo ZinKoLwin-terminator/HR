@@ -1,13 +1,5 @@
-/// Whether attendance must carry a position.
-///
-/// ---------------------------------------------------------------------------
-/// This is tenant configuration that belongs on the **server**. There is no
-/// endpoint for it yet (see question 3 in `docs/api_contracts.md` §9), so it
-/// is supplied as a build-time value for now. The extension point is
-/// deliberate: when the server exposes tenant settings, change
-/// `attendanceLocationPolicyProvider` to read from them and nothing else in
-/// the feature has to move.
-/// ---------------------------------------------------------------------------
+/// Whether attendance must carry a position. The server decides it, per branch
+/// (`GET /attendance/location-policy`).
 enum AttendanceLocationPolicy {
   /// Location is not collected at all. No permission is requested.
   disabled,

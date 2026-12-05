@@ -14,6 +14,7 @@ const alertDialog = (page: Page) => page.getByRole('alertdialog');
  * clickable) can sit over the centre, so Playwright's hit-test refuses a centred click.
  */
 async function openSelect(select: Locator) {
+  await select.waitFor(); // it may still be rendering
   const box = await select.boundingBox();
   if (!box) throw new Error('Select is not visible');
   await select.click({ position: { x: box.width - 22, y: box.height / 2 } });
@@ -497,13 +498,20 @@ test.describe('leave balances', () => {
   test('the employee profile uses the same entitlements', async ({ page }) => {
     await page.goto('/employees/1?tab=leave');
     await expect(page.getByRole('heading', { name: /Leave balances/ })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Annual leave/ })).toContainText('25');
+    await expect(
+      page
+        .getByRole('list', { name: 'Leave balances' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Annual leave' }),
+    ).toContainText('25');
   });
 
   // LV-E29: leave applied for this year but starting next year counts in next year's balance.
   test('leave that starts next year is taken from next year’s balance', async ({ page }) => {
-    // Fixed date so the application number and the years are known (the clock keeps running).
-    await page.clock.install({ time: new Date('2026-11-20T09:00:00') });
+    test.setTimeout(60_000); // the Undo window runs in real time
+    // Fixed date so the application number and the years are known. Only the date is fixed: the
+    // timers run for real, so the Undo toast closes and the decision is sent as in the app.
+    await page.clock.setFixedTime(new Date('2026-11-20T09:00:00'));
     await page.goto('/leave/applications');
     await page.getByRole('button', { name: 'Apply for leave' }).click();
     await dialogFocused(page);
@@ -536,10 +544,11 @@ test.describe('leave balances', () => {
     await page.locator('button.q', { hasText: 'Hnin Ei Phyu' }).click();
     await page.locator('section.panel').getByPlaceholder('Shown to the employee').fill('OK');
     await page.locator('section.panel').getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText('Annual leave for Hnin Ei Phyu approved.')).toBeVisible();
-    // Sent when the Undo window closes
-    await page.clock.fastForward(7000);
-    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    const approved = page.getByText('Annual leave for Hnin Ei Phyu approved.');
+    await expect(approved).toBeVisible();
+    // The decision is sent when the Undo toast closes (6 s). Wait for the toast itself to go: the
+    // Undo button is not found by role inside it, so waiting for that passes at once, too early.
+    await expect(approved).toBeHidden({ timeout: 15_000 });
 
     await nav.getByRole('link', { name: 'Leave Balances' }).click();
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('hnin ei');
@@ -559,7 +568,7 @@ test.describe('leave balances', () => {
     expect(await annualTaken()).toBe('0');
     await page.getByRole('combobox', { name: 'Year' }).selectOption('2027');
     await expect(dialog(page)).toHaveCount(0);
-    await expect.poll(annualTaken).toBe('5');
+    await expect.poll(annualTaken, { timeout: 10_000 }).toBe('5');
   });
 
   // LV-E30: the profile's Leave tab can show next year's balances.
@@ -571,7 +580,12 @@ test.describe('leave balances', () => {
     await expect(page.getByRole('option')).toHaveText(['2027', '2026', '2025']);
     await page.getByRole('option', { name: '2027' }).click();
     await expect(page.getByRole('heading', { name: 'Leave balances · 2027' })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Annual leave/ })).toBeVisible();
+    await expect(
+      page
+        .getByRole('list', { name: 'Leave balances' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Annual leave' }),
+    ).toBeVisible();
   });
 });
 

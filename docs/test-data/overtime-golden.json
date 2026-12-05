@@ -1,0 +1,5836 @@
+{
+  "about": "Golden cases of docs/modules/overtime-policy.md, shared by the API (xUnit) and the demo mock (Vitest). Fictional figures. priorPaid: paid minutes on earlier payslips. months: basic and working days by month.",
+  "cases": [
+    {
+      "name": "default policy pays what payroll paid before",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 1000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 18.75,
+            "basis": "2 h × 6.25 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 6.25,
+            "amount": 18.75,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "default policy groups every kind of day in one line",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-08": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-09": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-24": {
+          "dayType": "PublicHoliday",
+          "shiftHours": 8
+        },
+        "2026-11-25": {
+          "dayType": "CompanyHoliday",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "19:10",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-08",
+          "startTime": "09:00",
+          "endTime": "10:20",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-24",
+          "startTime": "09:00",
+          "endTime": "10:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 210,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 29531.25,
+            "basis": "3.5 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 70,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 9843.75,
+            "approvedMinutes": 70,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-08",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 80,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 11250,
+            "approvedMinutes": 80,
+            "note": null
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-24",
+            "kind": "Overtime",
+            "dayType": "PublicHoliday",
+            "minutes": 60,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 8437.5,
+            "approvedMinutes": 60,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "golden lotus: 900,000 over 22 days, 2.5 h",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 22
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:30",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 150,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 19176.14,
+            "basis": "2.5 h × 5113.64 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 150,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5113.6364,
+            "amount": 19176.1364,
+            "approvedMinutes": 150,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "tiers, day types, minimum and rounding (company X)",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "FixedDays",
+          "divisorValue": 26,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 30,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "Down",
+          "roundingMinutes": 15,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": 120,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "Normal",
+              "fromMinutes": 120,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 3
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-08": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-09": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-11": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-12": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-24": {
+          "dayType": "PublicHoliday",
+          "shiftHours": 8
+        },
+        "2026-11-25": {
+          "dayType": "CompanyHoliday",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:40",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-08",
+          "startTime": "09:00",
+          "endTime": "13:10",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-11",
+          "startTime": "18:00",
+          "endTime": "18:20",
+          "policy": "p"
+        },
+        {
+          "id": 4,
+          "date": "2026-11-24",
+          "startTime": "09:00",
+          "endTime": "12:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 570,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 12980.77,
+            "basis": "2 h × 4326.92 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 4326.92,
+            "basis": "0.5 h × 4326.92 × 2"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Rest day",
+            "amount": 34615.38,
+            "basis": "4 h × 4326.92 × 2"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Public holiday",
+            "amount": 38942.31,
+            "basis": "3 h × 4326.92 × 3"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 4326.9231,
+            "amount": 12980.7692,
+            "approvedMinutes": 160,
+            "note": "Rounded from 160 minutes."
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 30,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 4326.9231,
+            "amount": 4326.9231,
+            "approvedMinutes": 160,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-08",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 240,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 4326.9231,
+            "amount": 34615.3846,
+            "approvedMinutes": 250,
+            "note": "Rounded from 250 minutes."
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-11",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 20,
+            "note": "Below the minimum of 30 minutes."
+          },
+          {
+            "recordId": 4,
+            "date": "2026-11-24",
+            "kind": "Overtime",
+            "dayType": "PublicHoliday",
+            "minutes": 180,
+            "rateType": "Multiplier",
+            "rateValue": 3,
+            "hourlyRate": 4326.9231,
+            "amount": 38942.3077,
+            "approvedMinutes": 180,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixed 1,700 an hour, pro rata (company C)",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:30",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "20:40",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 310,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 8783.33,
+            "basis": "5.17 h × 1700"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 150,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 4250,
+            "approvedMinutes": 150,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 160,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 4533.3333,
+            "approvedMinutes": 160,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixed 1,700 an hour does not depend on the basic salary",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 300000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:30",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 150,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 4250,
+            "basis": "2.5 h × 1700"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 150,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 4250,
+            "approvedMinutes": 150,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixed 1,700 an hour, whole hours only",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "Down",
+          "roundingMinutes": 60,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:40",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "18:50",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 3400,
+            "basis": "2 h × 1700"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 3400,
+            "approvedMinutes": 160,
+            "note": "Rounded from 160 minutes."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 50,
+            "note": "Rounded from 50 minutes."
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixed rate is paid in a month without working days",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 0
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 3400,
+            "basis": "2 h × 1700"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 3400,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "multiplier pays nothing in a month without working days",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 0
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "The month has no working days."
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixed tiers and a fixed amount per day",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": 120,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "Normal",
+              "fromMinutes": 120,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 2000
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 15000
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 30000
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-07": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-08": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-09": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-25": {
+          "dayType": "CompanyHoliday",
+          "shiftHours": 8
+        },
+        "2026-11-26": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "21:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-07",
+          "startTime": "09:00",
+          "endTime": "12:00",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-08",
+          "startTime": "09:00",
+          "endTime": "17:00",
+          "policy": "p"
+        },
+        {
+          "id": 4,
+          "date": "2026-11-25",
+          "startTime": "09:00",
+          "endTime": "11:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 960,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 3400,
+            "basis": "2 h × 1700"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 2000,
+            "basis": "1 h × 2000"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Rest day",
+            "amount": 30000,
+            "basis": "2 day(s) × 15000"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 3400,
+            "approvedMinutes": 180,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 60,
+            "rateType": "FixedPerHour",
+            "rateValue": 2000,
+            "hourlyRate": null,
+            "amount": 2000,
+            "approvedMinutes": 180,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-07",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 180,
+            "rateType": "FixedPerDay",
+            "rateValue": 15000,
+            "hourlyRate": null,
+            "amount": 15000,
+            "approvedMinutes": 180,
+            "note": null
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-08",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 480,
+            "rateType": "FixedPerDay",
+            "rateValue": 15000,
+            "hourlyRate": null,
+            "amount": 15000,
+            "approvedMinutes": 480,
+            "note": null
+          },
+          {
+            "recordId": 4,
+            "date": "2026-11-25",
+            "kind": "Overtime",
+            "dayType": "CompanyHoliday",
+            "minutes": 120,
+            "rateType": "FixedPerHour",
+            "rateValue": 0,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "fixed on normal days, multiplier on holidays",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "FixedMonthlyHours",
+          "divisorValue": 176,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-24": {
+          "dayType": "PublicHoliday",
+          "shiftHours": 8
+        },
+        "2026-11-25": {
+          "dayType": "CompanyHoliday",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-24",
+          "startTime": "09:00",
+          "endTime": "12:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 300,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 3400,
+            "basis": "2 h × 1700"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Public holiday",
+            "amount": 30681.82,
+            "basis": "3 h × 5113.64 × 2"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 3400,
+            "approvedMinutes": 120,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-24",
+            "kind": "Overtime",
+            "dayType": "PublicHoliday",
+            "minutes": 180,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 5113.6364,
+            "amount": 30681.8182,
+            "approvedMinutes": 180,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "annual weekly divisor, 44 hours",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "AnnualWeekly",
+          "divisorValue": 44,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:30",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 150,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 23601.4,
+            "basis": "2.5 h × 4720.28 × 2"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 150,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 4720.2797,
+            "amount": 23601.3986,
+            "approvedMinutes": 150,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "hours from the shift",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "FromShift",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 7.5
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": null
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 18000,
+            "basis": "2 h × 6000 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 6000,
+            "amount": 18000,
+            "approvedMinutes": 120,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "base with selected components",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "BasicPlusComponents",
+          "componentIds": [
+            1,
+            2,
+            3,
+            4,
+            9
+          ],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [
+        {
+          "id": 1,
+          "type": "Earning",
+          "calculation": "PercentOfBasic",
+          "value": 10,
+          "status": "Active"
+        },
+        {
+          "id": 2,
+          "type": "Earning",
+          "calculation": "Fixed",
+          "value": 50000,
+          "status": "Active"
+        },
+        {
+          "id": 3,
+          "type": "Earning",
+          "calculation": "Fixed",
+          "value": 7000,
+          "status": "Inactive"
+        },
+        {
+          "id": 4,
+          "type": "Deduction",
+          "calculation": "PercentOfBasic",
+          "value": 5,
+          "status": "Active"
+        },
+        {
+          "id": 5,
+          "type": "Earning",
+          "calculation": "Fixed",
+          "value": 99999,
+          "status": "Active"
+        }
+      ],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 19500,
+            "basis": "2 h × 6500 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 6500,
+            "amount": 19500,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "not eligible",
+      "policies": {
+        "p": {
+          "isEligible": false,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 0,
+        "lines": [],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "Not eligible for overtime pay."
+          }
+        ]
+      }
+    },
+    {
+      "name": "basic salary above the limit",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": 899999.99,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 0,
+        "lines": [],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "Basic salary is above the policy limit."
+          }
+        ]
+      }
+    },
+    {
+      "name": "basic salary exactly at the limit",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": 900000,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "threshold, count all",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 30,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "18:30",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "18:31",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 31,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 4359.38,
+            "basis": "0.52 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 30,
+            "note": "Within the threshold of 30 minutes."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 31,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 4359.375,
+            "approvedMinutes": 31,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "threshold, excess only",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 30,
+          "thresholdMode": "ExcessOnly",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "18:30",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 90,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 12656.25,
+            "basis": "1.5 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 30,
+            "note": "Within the threshold of 30 minutes."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 90,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 12656.25,
+            "approvedMinutes": 120,
+            "note": "The first 30 minutes are not paid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "rounding to the nearest quarter, half up",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "Nearest",
+          "roundingMinutes": 15,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "18:52",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "18:53",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-05",
+          "startTime": "18:00",
+          "endTime": "19:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 165,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 23203.13,
+            "basis": "2.75 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 45,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 6328.125,
+            "approvedMinutes": 52,
+            "note": "Rounded from 52 minutes."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 60,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 8437.5,
+            "approvedMinutes": 53,
+            "note": "Rounded from 53 minutes."
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-05",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 60,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 8437.5,
+            "approvedMinutes": 60,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "rounding up",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "Up",
+          "roundingMinutes": 30,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "18:31",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 60,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 8437.5,
+            "basis": "1 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 60,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 8437.5,
+            "approvedMinutes": 31,
+            "note": "Rounded from 31 minutes."
+          }
+        ]
+      }
+    },
+    {
+      "name": "nearest with an even unit rounds the half up",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "Nearest",
+          "roundingMinutes": 30,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "18:45",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "18:44",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 90,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 12656.25,
+            "basis": "1.5 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 60,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 8437.5,
+            "approvedMinutes": 45,
+            "note": "Rounded from 45 minutes."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 30,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 4218.75,
+            "approvedMinutes": 44,
+            "note": "Rounded from 44 minutes."
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily cap",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": 180,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "22:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 180,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 25312.5,
+            "basis": "3 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 180,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 25312.5,
+            "approvedMinutes": 240,
+            "note": "Over the daily cap."
+          }
+        ]
+      }
+    },
+    {
+      "name": "weekly cap over a month boundary, with minutes paid before",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": 600,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [
+        {
+          "date": "2026-10-26",
+          "minutes": 240
+        },
+        {
+          "date": "2026-10-25",
+          "minutes": 500
+        }
+      ],
+      "days": {
+        "2026-11-01": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-02": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-01",
+          "startTime": "09:00",
+          "endTime": "16:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-02",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 480,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 67500,
+            "basis": "8 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-01",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 360,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 50625,
+            "approvedMinutes": 420,
+            "note": "Over the weekly cap."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-02",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "monthly cap",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": 300,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "21:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "21:00",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-05",
+          "startTime": "18:00",
+          "endTime": "19:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 300,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 42187.5,
+            "basis": "5 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 180,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 25312.5,
+            "approvedMinutes": 180,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 180,
+            "note": "Over the monthly cap."
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-05",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 60,
+            "note": "Over the monthly cap."
+          }
+        ]
+      }
+    },
+    {
+      "name": "entries are capped in date order, whatever their order",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": 120,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-10": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-11": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 9,
+          "date": "2026-11-10",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 10,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "19:30",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 120,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 10,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 90,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 12656.25,
+            "approvedMinutes": 90,
+            "note": null
+          },
+          {
+            "recordId": 9,
+            "date": "2026-11-10",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 30,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 4218.75,
+            "approvedMinutes": 120,
+            "note": "Over the monthly cap."
+          }
+        ]
+      }
+    },
+    {
+      "name": "over midnight, kind of day of the start date",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": 120,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "Normal",
+              "fromMinutes": 120,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 3
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-07": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-06",
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 22500,
+            "basis": "2 h × 5625 × 2"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 240,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 5625,
+            "amount": 22500,
+            "approvedMinutes": 240,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "over midnight, split",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": true,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": 120,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "Normal",
+              "fromMinutes": 120,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 3
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-07": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-06",
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Rest day",
+            "amount": 22500,
+            "basis": "2 h × 5625 × 2"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 240,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 5625,
+            "amount": 22500,
+            "approvedMinutes": 240,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "split keeps counting the tier when both days are normal",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": true,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": 120,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "Normal",
+              "fromMinutes": 120,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 3
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 22500,
+            "basis": "2 h × 5625 × 2"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 240,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 5625,
+            "amount": 22500,
+            "approvedMinutes": 240,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an amount per day is paid once when midnight splits two days of the same kind",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": true,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 5000,
+            "basis": "1 day(s) × 5000"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerDay",
+            "rateValue": 5000,
+            "hourlyRate": null,
+            "amount": 5000,
+            "approvedMinutes": 240,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerDay",
+            "rateValue": 5000,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 240,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an amount per day is paid for each kind of day of a split entry",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": true,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 8000
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerDay",
+              "value": 5000
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-07": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-06",
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 5000,
+            "basis": "1 day(s) × 5000"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Rest day",
+            "amount": 8000,
+            "basis": "1 day(s) × 8000"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "FixedPerDay",
+            "rateValue": 5000,
+            "hourlyRate": null,
+            "amount": 5000,
+            "approvedMinutes": 240,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 120,
+            "rateType": "FixedPerDay",
+            "rateValue": 8000,
+            "hourlyRate": null,
+            "amount": 8000,
+            "approvedMinutes": 240,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "night premium over midnight on top of the rate",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": "22:00",
+          "nightEnd": "06:00",
+          "nightRateType": "Multiplier",
+          "nightRateValue": 0.25,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-09": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-10": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "20:00",
+          "endTime": "01:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-05",
+          "startTime": "04:00",
+          "endTime": "07:00",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-09",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 600,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 84375,
+            "basis": "10 h × 5625 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime night premium",
+            "amount": 7031.25,
+            "basis": "5 h × 5625 × 0.25"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 300,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 42187.5,
+            "approvedMinutes": 300,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "NightPremium",
+            "dayType": "Normal",
+            "minutes": 180,
+            "rateType": "Multiplier",
+            "rateValue": 0.25,
+            "hourlyRate": 5625,
+            "amount": 4218.75,
+            "approvedMinutes": 300,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-05",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 180,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 25312.5,
+            "approvedMinutes": 180,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-05",
+            "kind": "NightPremium",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 0.25,
+            "hourlyRate": 5625,
+            "amount": 2812.5,
+            "approvedMinutes": 180,
+            "note": null
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-09",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "night premium as an amount an hour",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": null,
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": "22:00",
+          "nightEnd": "06:00",
+          "nightRateType": "FixedPerHour",
+          "nightRateValue": 500,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "FixedPerHour",
+              "value": 1700
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "21:00",
+          "endTime": "23:30",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 150,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 4250,
+            "basis": "2.5 h × 1700"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime night premium",
+            "amount": 750,
+            "basis": "1.5 h × 500"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 150,
+            "rateType": "FixedPerHour",
+            "rateValue": 1700,
+            "hourlyRate": null,
+            "amount": 4250,
+            "approvedMinutes": 150,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "NightPremium",
+            "dayType": "Normal",
+            "minutes": 90,
+            "rateType": "FixedPerHour",
+            "rateValue": 500,
+            "hourlyRate": null,
+            "amount": 750,
+            "approvedMinutes": 150,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "punches: shorter, missing, exact, and no check-out",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "LowerOfApprovedAndActual",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [
+        {
+          "date": "2026-11-03",
+          "checkIn": "09:00",
+          "checkOut": "20:15"
+        },
+        {
+          "date": "2026-11-05",
+          "checkIn": "08:55",
+          "checkOut": "20:05"
+        },
+        {
+          "date": "2026-11-10",
+          "checkIn": "09:00",
+          "checkOut": null
+        }
+      ],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-05": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-10": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-11": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "21:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-04",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-05",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 4,
+          "date": "2026-11-10",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 255,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 35859.38,
+            "basis": "4.25 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 135,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 18984.375,
+            "approvedMinutes": 180,
+            "note": "Reduced to the punched time."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-04",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "No matching punches."
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-05",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          },
+          {
+            "recordId": 4,
+            "date": "2026-11-10",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "No matching punches."
+          }
+        ]
+      }
+    },
+    {
+      "name": "punches of a rest day and of night shifts",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "LowerOfApprovedAndActual",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [
+        {
+          "date": "2026-11-08",
+          "checkIn": "09:10",
+          "checkOut": "13:30"
+        },
+        {
+          "date": "2026-11-11",
+          "checkIn": "22:00",
+          "checkOut": "07:30"
+        },
+        {
+          "date": "2026-11-12",
+          "checkIn": "22:00",
+          "checkOut": "07:00"
+        }
+      ],
+      "priorPaid": [],
+      "days": {
+        "2026-11-08": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-09": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-11": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-12": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-13": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-08",
+          "startTime": "09:00",
+          "endTime": "13:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-11",
+          "startTime": "06:00",
+          "endTime": "08:00",
+          "policy": "p"
+        },
+        {
+          "id": 3,
+          "date": "2026-11-12",
+          "startTime": "06:00",
+          "endTime": "08:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 320,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 45000,
+            "basis": "5.33 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-08",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 230,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 32343.75,
+            "approvedMinutes": 240,
+            "note": "Reduced to the punched time."
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-11",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "No matching punches."
+          },
+          {
+            "recordId": 3,
+            "date": "2026-11-12",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 90,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 12656.25,
+            "approvedMinutes": 120,
+            "note": "Reduced to the punched time."
+          }
+        ]
+      }
+    },
+    {
+      "name": "punches shorter than the minimum",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "LowerOfApprovedAndActual",
+          "minMinutes": 30,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [
+        {
+          "date": "2026-11-03",
+          "checkIn": "09:00",
+          "checkOut": "18:20"
+        }
+      ],
+      "priorPaid": [],
+      "days": {
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 0,
+        "lines": [],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-03",
+            "kind": "None",
+            "dayType": "Normal",
+            "minutes": 0,
+            "rateType": null,
+            "rateValue": null,
+            "hourlyRate": null,
+            "amount": 0,
+            "approvedMinutes": 120,
+            "note": "Reduced to the punched time. Below the minimum of 30 minutes."
+          }
+        ]
+      }
+    },
+    {
+      "name": "two policies in one month (a revision)",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        },
+        "q": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-11-12": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-13": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-18": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-19": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-12",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-18",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "q"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 22500,
+            "basis": "2 h × 5625 × 2"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-12",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-18",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 5625,
+            "amount": 22500,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a late entry uses the basic and working days of its own month",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "Basic",
+          "componentIds": [],
+          "divisorMethod": "ActualWorkingDays",
+          "divisorValue": null,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "Approved",
+          "minMinutes": 15,
+          "maxMinutes": 720,
+          "thresholdMinutes": 0,
+          "thresholdMode": "CountAll",
+          "roundingMode": "None",
+          "roundingMinutes": 1,
+          "dailyCapMinutes": null,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": false,
+          "nightStart": null,
+          "nightEnd": null,
+          "nightRateType": null,
+          "nightRateValue": null,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 1.5
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-10": {
+          "basicSalary": 800000,
+          "workingDays": 22
+        },
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [],
+      "punches": [],
+      "priorPaid": [],
+      "days": {
+        "2026-10-20": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-10-21": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-03": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-04": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-10-20",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-03",
+          "startTime": "18:00",
+          "endTime": "20:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 240,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 13636.36,
+            "basis": "2 h × 4545.45 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime pay",
+            "amount": 16875,
+            "basis": "2 h × 5625 × 1.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-10-20",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 4545.4545,
+            "amount": 13636.3636,
+            "approvedMinutes": 120,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-03",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 5625,
+            "amount": 16875,
+            "approvedMinutes": 120,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "all rules together",
+      "policies": {
+        "p": {
+          "isEligible": true,
+          "maxBasicSalary": null,
+          "baseType": "BasicPlusComponents",
+          "componentIds": [
+            1
+          ],
+          "divisorMethod": "FixedDays",
+          "divisorValue": 26,
+          "hoursMethod": "Fixed",
+          "hoursPerDay": 8,
+          "minutesSource": "LowerOfApprovedAndActual",
+          "minMinutes": 30,
+          "maxMinutes": 720,
+          "thresholdMinutes": 15,
+          "thresholdMode": "ExcessOnly",
+          "roundingMode": "Down",
+          "roundingMinutes": 15,
+          "dailyCapMinutes": 240,
+          "weeklyCapMinutes": null,
+          "monthlyCapMinutes": null,
+          "splitAtMidnight": true,
+          "nightStart": "22:00",
+          "nightEnd": "05:00",
+          "nightRateType": "Multiplier",
+          "nightRateValue": 0.5,
+          "rates": [
+            {
+              "dayType": "Normal",
+              "fromMinutes": 0,
+              "toMinutes": 120,
+              "rateType": "Multiplier",
+              "value": 1.5
+            },
+            {
+              "dayType": "Normal",
+              "fromMinutes": 120,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "RestDay",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            },
+            {
+              "dayType": "PublicHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 3
+            },
+            {
+              "dayType": "CompanyHoliday",
+              "fromMinutes": 0,
+              "toMinutes": null,
+              "rateType": "Multiplier",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "months": {
+        "2026-11": {
+          "basicSalary": 900000,
+          "workingDays": 20
+        }
+      },
+      "components": [
+        {
+          "id": 1,
+          "type": "Earning",
+          "calculation": "Fixed",
+          "value": 36000,
+          "status": "Active"
+        }
+      ],
+      "punches": [
+        {
+          "date": "2026-11-06",
+          "checkIn": "09:00",
+          "checkOut": "01:40"
+        },
+        {
+          "date": "2026-11-10",
+          "checkIn": "09:00",
+          "checkOut": "19:00"
+        }
+      ],
+      "priorPaid": [],
+      "days": {
+        "2026-11-06": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-07": {
+          "dayType": "RestDay",
+          "shiftHours": 8
+        },
+        "2026-11-10": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        },
+        "2026-11-11": {
+          "dayType": "Normal",
+          "shiftHours": 8
+        }
+      },
+      "entries": [
+        {
+          "id": 1,
+          "date": "2026-11-06",
+          "startTime": "20:00",
+          "endTime": "02:00",
+          "policy": "p"
+        },
+        {
+          "id": 2,
+          "date": "2026-11-10",
+          "startTime": "18:00",
+          "endTime": "19:00",
+          "policy": "p"
+        }
+      ],
+      "expected": {
+        "payableMinutes": 285,
+        "lines": [
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 18562.5,
+            "basis": "2.75 h × 4500 × 1.5"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Normal day",
+            "amount": 15750,
+            "basis": "1.75 h × 4500 × 2"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime – Rest day",
+            "amount": 2250,
+            "basis": "0.25 h × 4500 × 2"
+          },
+          {
+            "code": "OT",
+            "name": "Overtime night premium",
+            "amount": 5062.5,
+            "basis": "2.25 h × 4500 × 0.5"
+          }
+        ],
+        "details": [
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 120,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 4500,
+            "amount": 13500,
+            "approvedMinutes": 360,
+            "note": "Reduced to the punched time. The first 15 minutes are not paid. Rounded from 325 minutes. Over the daily cap."
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 105,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 4500,
+            "amount": 15750,
+            "approvedMinutes": 360,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "Overtime",
+            "dayType": "RestDay",
+            "minutes": 15,
+            "rateType": "Multiplier",
+            "rateValue": 2,
+            "hourlyRate": 4500,
+            "amount": 2250,
+            "approvedMinutes": 360,
+            "note": null
+          },
+          {
+            "recordId": 1,
+            "date": "2026-11-06",
+            "kind": "NightPremium",
+            "dayType": "Normal",
+            "minutes": 135,
+            "rateType": "Multiplier",
+            "rateValue": 0.5,
+            "hourlyRate": 4500,
+            "amount": 5062.5,
+            "approvedMinutes": 360,
+            "note": null
+          },
+          {
+            "recordId": 2,
+            "date": "2026-11-10",
+            "kind": "Overtime",
+            "dayType": "Normal",
+            "minutes": 45,
+            "rateType": "Multiplier",
+            "rateValue": 1.5,
+            "hourlyRate": 4500,
+            "amount": 5062.5,
+            "approvedMinutes": 60,
+            "note": "The first 15 minutes are not paid."
+          }
+        ]
+      }
+    }
+  ],
+  "resolve": {
+    "policies": [
+      {
+        "id": 1,
+        "companyId": null,
+        "jobGradeId": null,
+        "employmentType": null,
+        "effectiveFrom": "2000-01-01",
+        "effectiveTo": null
+      },
+      {
+        "id": 2,
+        "companyId": 10,
+        "jobGradeId": null,
+        "employmentType": null,
+        "effectiveFrom": "2026-01-01",
+        "effectiveTo": "2026-11-30"
+      },
+      {
+        "id": 3,
+        "companyId": 10,
+        "jobGradeId": null,
+        "employmentType": null,
+        "effectiveFrom": "2026-12-01",
+        "effectiveTo": null
+      },
+      {
+        "id": 4,
+        "companyId": null,
+        "jobGradeId": 5,
+        "employmentType": "Contract",
+        "effectiveFrom": "2026-01-01",
+        "effectiveTo": null
+      },
+      {
+        "id": 5,
+        "companyId": 10,
+        "jobGradeId": 5,
+        "employmentType": null,
+        "effectiveFrom": "2026-06-01",
+        "effectiveTo": "2026-06-30"
+      },
+      {
+        "id": 6,
+        "companyId": null,
+        "jobGradeId": null,
+        "employmentType": "Intern",
+        "effectiveFrom": "2026-01-01",
+        "effectiveTo": null
+      }
+    ],
+    "cases": [
+      {
+        "companyId": 20,
+        "jobGradeId": 1,
+        "employmentType": "Full-time",
+        "date": "2026-11-03",
+        "expected": 1
+      },
+      {
+        "companyId": 10,
+        "jobGradeId": 1,
+        "employmentType": "Full-time",
+        "date": "2025-12-31",
+        "expected": 1
+      },
+      {
+        "companyId": 10,
+        "jobGradeId": 1,
+        "employmentType": "Full-time",
+        "date": "2026-11-30",
+        "expected": 2
+      },
+      {
+        "companyId": 10,
+        "jobGradeId": 1,
+        "employmentType": "Full-time",
+        "date": "2026-12-01",
+        "expected": 3
+      },
+      {
+        "companyId": 20,
+        "jobGradeId": 5,
+        "employmentType": "Contract",
+        "date": "2026-11-03",
+        "expected": 4
+      },
+      {
+        "companyId": 10,
+        "jobGradeId": 5,
+        "employmentType": "Contract",
+        "date": "2026-11-03",
+        "expected": 2
+      },
+      {
+        "companyId": 10,
+        "jobGradeId": 5,
+        "employmentType": "Contract",
+        "date": "2026-06-15",
+        "expected": 5
+      },
+      {
+        "companyId": 20,
+        "jobGradeId": 5,
+        "employmentType": "Intern",
+        "date": "2026-11-03",
+        "expected": 6
+      },
+      {
+        "companyId": 10,
+        "jobGradeId": 5,
+        "employmentType": "Intern",
+        "date": "2026-11-03",
+        "expected": 2
+      }
+    ]
+  }
+}

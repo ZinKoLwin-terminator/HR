@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Attendance.Adjustments;
 using Apex.Hrms.Application.Attendance.Approvals;
 using Apex.Hrms.Application.Attendance.Holidays;
@@ -5,6 +6,7 @@ using Apex.Hrms.Application.Attendance.Overtime;
 using Apex.Hrms.Application.Attendance.Records;
 using Apex.Hrms.Application.Attendance.Shifts;
 using Apex.Hrms.Application.Attendance.Views;
+using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.References;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Attendance;
@@ -55,7 +57,11 @@ internal static class AttendanceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<AttendanceListItemDto, AttendanceFilter>, AttendanceRecordQueryHandler>();
         services.AddScoped<IAttendanceRecordSummaryHandler, AttendanceRecordSummaryHandler>();
         services.AddScoped<IGetByIdHandler<AttendanceListItemDto>, AttendanceRecordGetHandler>();
+        services.AddScoped<PunchGeofence>();
         services.AddScoped<IPunchHandler, PunchHandler>();
+        services.AddScoped<IPunchLocationPolicyHandler, PunchLocationPolicyHandler>();
+        services.AddScoped<IQueryHandler<PunchLocationDto, PunchLocationFilter>, PunchLocationQueryHandler>();
+        services.AddScoped<IPunchLocationRetention, PunchLocationRetention>();
         return services;
     }
 
@@ -87,9 +93,23 @@ internal static class AttendanceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<OvertimeDto, OvertimeFilter>, QueryHandler<OvertimeRecord, OvertimeDto, OvertimeFilter>>();
         services.AddScoped<ICreateHandler<OvertimeCreateRequest, OvertimeDto>, OvertimeCreateHandler>();
         services.AddScoped<IDeleteHandler<OvertimeDto>, ApprovalDeleteHandler<OvertimeRecord, OvertimeDto>>();
+        services.AddScoped<OvertimeShiftOverlap>();
+        services.AddScoped<IOvertimeLimitsHandler, OvertimeLimitsHandler>();
         return services
-            .AddDecisionCommand<OvertimeRecord, ApproveOvertimeCommand, OvertimeDto>()
-            .AddDecisionCommand<OvertimeRecord, RejectOvertimeCommand, OvertimeDto>();
+            .AddOvertimeDecision<ApproveOvertimeCommand>()
+            .AddOvertimeDecision<RejectOvertimeCommand>();
+    }
+
+    /// <summary>A decision on overtime, under the overtime lock: payroll never sees it change in the middle of a calculation.</summary>
+    private static IServiceCollection AddOvertimeDecision<TCommand>(this IServiceCollection services)
+        where TCommand : IDecisionCommand
+    {
+        services.AddScoped<ICommandActivity<OvertimeRecord, TCommand>, DecisionActivity<OvertimeRecord, TCommand>>();
+        services.AddScoped<ICommandAction<OvertimeRecord, TCommand>, DecisionAction<OvertimeRecord, TCommand>>();
+        services.AddScoped<CommandHandler<OvertimeRecord, TCommand, OvertimeDto>>();
+        return services.AddScoped<ICommandHandler<TCommand, OvertimeDto>>(provider => new OvertimeLockedCommandHandler<TCommand, OvertimeDto>(
+            provider.GetRequiredService<CommandHandler<OvertimeRecord, TCommand, OvertimeDto>>(),
+            provider.GetRequiredService<IUnitOfWork>()));
     }
 
     /// <summary>An approve or reject command: the shared decision action and its activity wording.</summary>

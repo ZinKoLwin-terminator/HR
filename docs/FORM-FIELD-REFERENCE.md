@@ -179,6 +179,9 @@ Permission: `organization:Create` / `Edit` / `Delete`။ Row scoping မရှ�
 | Address / City / Country | လိပ်စာ | – / * / * | Address ≤ 200 |
 | Branch manager | ဌာနခွဲမန်နေဂျာ | | ဝန်ထမ်းထဲက (အလွတ်ထားလို့ရ) |
 | Opened date | ဖွင့်သည့်ရက် | * | not in future |
+| Location check | တည်နေရာစစ်ဆေးမှု | * | Off (မဖတ်) / Monitor (မှတ်ရုံ) / Enforce (Radius အပြင် check-in ပယ်၊ mobile app သာ)။ Default `Off` |
+| Allowed radius (metres) | ခွင့်ပြုအကွာအဝေး | * | 30 - 5000၊ ကိန်းပြည့်။ Default 150 |
+| Latitude / Longitude | လတ္တီတွဒ် / လောင်ဂျီတွဒ် | | နှစ်ခုလုံး သို့ နှစ်ခုလုံးမထည့်။ Monitor / Enforce ဆို လိုအပ် |
 | Status | Active / Inactive | * | |
 
 ### Department
@@ -394,7 +397,7 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 |---|---|---|---|
 | Date | ရုံးပိတ်ရက် | * | **ရက်တစ်ရက် holiday တစ်ခုပဲ**။ API: `"A holiday already exists on 2026-11-20."`၊ mock: `"There is already a holiday on 2026-11-20."` |
 | Holiday name | အမည် | * | ≤ 100။ `Company Foundation Day` |
-| Type | Public / Company | * | default Public။ Label သက်သက် (logic မပြောင်း)။ API: `"Type must be Public or Company."` |
+| Type | Public / Company | * | default Public။ ခွင့်ရက်၊ working days တွက်ရာမှာ မကွာပါ။ **Overtime ရဲ့ ရက်အမျိုးအစား** (Public holiday / Company holiday) ကို ဒီ type က ဆုံးဖြတ်ပြီး overtime policy က နှုန်းခွဲနိုင်ပါတယ်။ API: `"Type must be Public or Company."` |
 
 - Status မရှိ၊ company/branch scope မရှိ၊ **လူတိုင်းကို သက်ရောက်**။
 - Holiday ထည့်ရင်: Leave ရက်တွက်ရာမှာ ဖယ်၊ Payroll working days ထဲက နုတ်၊ အဲဒီနေ့ check in ရင် Present (late မရှိ)။ Holiday ပြောင်းလည်း **ရှိပြီးသား leave application ရဲ့ ရက်ကို ပြန်မတွက်ပါ**။
@@ -416,12 +419,14 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 | Employee | ဘယ်သူ | * | API မှာ scope ထဲက ဝန်ထမ်းသာ |
 | Date | OT လုပ်ခဲ့တဲ့ရက် | * | not in future: `"The date cannot be in the future."` (field: `"Choose today or an earlier date."`)။ **ဝန်ထမ်းတစ်ယောက် တစ်ရက် entry တစ်ခုပဲ (status မရွေး၊ Rejected ရှိလည်း)**: `"Overtime is already recorded for this employee on that date."` |
 | Reason | အကြောင်းရင်း | * | ≤ 120 |
-| Overtime start | စချိန် | * | "Usually the shift end time"။ default 18:00 |
-| Overtime end | ဆုံးချိန် | * | ကာလ **၁၅ မိနစ် – ၁၂ နာရီ**: `"Overtime must be between 15 minutes and 12 hours."` (field: `"Duration must be between 15 minutes and 12 hours."`)။ **သန်းခေါင်ကျော်လို့ရ** |
+| Overtime start | စချိန် | * | "Usually the shift end time" (ဝန်ထမ်းရွေးရင် ဗလာ start ကို shift end နဲ့ ဖြည့်)။ **ဝန်ထမ်းလုပ်ရမယ့် shift (မနေ့၊ ထိုရက်၊ နောက်ရက်) နဲ့ မထပ်ရ**: `"Overtime cannot overlap the shift (09:00 to 18:00)."`။ အဲဒီရက်က holiday ဒါမှမဟုတ် rest day ဆို မစစ်ပါ |
+| Overtime end | ဆုံးချိန် | * | ကာလကို **ထိုရက်ရဲ့ overtime policy** က သတ်မှတ် (Shortest / Longest request)။ Default policy: **၁၅ မိနစ် – ၁၂ နာရီ**: `"Overtime must be between 15 minutes and 12 hours."` (field: `"Duration must be between 15 minutes and 12 hours."`)။ တခြားကန့်သတ်ချက်ဆို ဥပမာ `"Overtime must be between 30 and 240 minutes."` (field: `"Duration must be between 30 and 240 minutes."`)။ **သန်းခေါင်ကျော်လို့ရ** |
 | Status / Decided by / Approver remarks | ကြည့်ရုံ | | Create ရင် Pending။ မိနစ်ကို စနစ်က တွက် |
 
 - **Pending ဖြစ်မှ ဖျက်လို့ရ။ ပြင်တာ:** mock မှာ Pending ကို Edit လုပ်လို့ရပေမဲ့ **API မှာ update မရှိပါ** (ဖျက်ပြီး ပြန်တင်ရ)။
-- Approve ရင် attendance record **မပြောင်းပါ**။ Approved OT ပဲ payroll ထဲ ဝင်ပါတယ်။ Shift နဲ့ attendance record ကို မစစ်ပါ။
+- Policy အရ OT မပေးတဲ့ ဝန်ထမ်းဆို form က `"The overtime policy does not pay overtime to this employee. The entry can be filed, but it will not be paid."` ပြပါတယ်။ တင်လို့တော့ ရပါတယ်။ (Basic salary ကန့်သတ်ချက်ကို ဒီမှာ မပြပါ: လစာကို ဖော်ပြရာ ရောက်မှာမို့)
+- Approve ရင် attendance record **မပြောင်းပါ**။ Approved OT ပဲ payroll ထဲ ဝင်ပြီး နှုန်းကို ထိုရက်ရဲ့ **overtime policy** (section ၆) က ဆုံးဖြတ်ပါတယ်။ Attendance record ကို တင်တဲ့အချိန်မှာ မစစ်ပါ (policy က punch အချိန်အထိ ကန့်သတ်ထားရင် payroll process လုပ်ချိန်မှ ဖတ်)။
+- API: overtime ဆုံးဖြတ်ခြင်း၊ payroll process / return to draft၊ overtime policy ပြောင်းခြင်းတို့ကို တစ်ကြိမ်တစ်ခုသာ လုပ်ပါတယ်။ ၁၅ စက္ကန့်ကျော် စောင့်ရရင် `"Payroll, an overtime decision or an overtime policy is being changed right now. Try again."`
 
 ### Attendance adjustment (`/attendance/adjustments`)
 
@@ -550,6 +555,8 @@ Permission: create `payroll:Create`၊ edit/delete `payroll:Edit`၊ approve `pa
 | Amount or percentage | တန်ဖိုး | * | 0 ထက်ကြီး (`"Must be greater than 0."`)၊ % ဆို ≤ 100 (`"Enter a percentage up to 100."`)၊ ဒဿမ ≤ 2 |
 | Description / Status | | – / * | ≤ 250။ Inactive component ကို payslip မှာ ကျော် |
 
+Salary structure ဒါမှမဟုတ် overtime policy က သုံးနေတဲ့ component ကို ဖျက်မရပါ (company နဲ့ job grade လည်း overtime policy က သုံးနေရင် ဖျက်မရ)။
+
 ### Salary structure (`/payroll/salary-structures`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
@@ -571,6 +578,65 @@ Permission: create `payroll:Create`၊ edit/delete `payroll:Edit`၊ approve `pa
 
 လစာတိုးရင် Effective from အသစ်နဲ့ **row အသစ်** ထည့်ပါတယ်။ နောက်ဆုံး row ကို ဖျက်မရ: `"An employee needs at least one salary assignment. Add a new one instead."`။ လကြားမှာ ပြောင်းရင် ခွဲမတွက်ပါ။
 
+### Overtime policy (`/payroll/overtime-policies`)
+
+OT ပေးပုံကို program မပြင်ဘဲ သတ်မှတ်တဲ့ screen ပါ။ **နမူနာ စည်းမျဉ်းသာ၊ ဥပဒေအရ တွက်ချက်မှု မဟုတ်ပါ။** စည်းမျဉ်းအပြည့်: [modules/overtime-policy.md](modules/overtime-policy.md)။
+Permission: ကြည့် `payroll:View`၊ Add policy `payroll:Create`၊ Edit / Delete / Revise / End `payroll:Edit` (payroll မှာ Delete permission သီးသန့် မရှိ)။
+
+**List:** tab All / Current / Upcoming / Ended (အရေအတွက်ပါ)၊ policy နဲ့ group ရှာဖွေ၊ column Policy (group chip) / Rates / In force / Status / In use၊ Print။ Row နှိပ်ရင် details dialog (စည်းမျဉ်းအားလုံး စာသားနဲ့ + ခလုတ်များ)။
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| **Who** | | | |
+| Policy name | အမည် | * | ≤ 100။ Add မှာ group ကနေ အလိုလို အကြံပြု (`Overtime – APEX Technologies`)။ ဗလာ: `"Enter a name."` |
+| Company / Job grade / Employment type | ဘယ်သူ့အတွက် | | အလွတ် = All companies / All grades / All types (သုံးခုလုံး အလွတ် = Everyone)။ Revise မှာနဲ့ Everyone policy ပြင်ရာမှာ group ကို မပြင်ရ ("For: …" ပဲ ပြ) |
+| First day | စတင်ရက် | * | `"Enter the first day."`။ ဒီ group မှာ ရက်ထပ်တဲ့ version ရှိရင် ငြင်း။ Mock: `'"Default" already applies to this group from 2000-01-01. Revise that policy or choose other dates.'`၊ API: `"Another version of this group is in force in that period. Revise it instead."` |
+| Last day | ဆုံးရက် | | "Empty = no end date"။ First day ထက် မစောရ (`"Must be on or after the first day."`)။ Everyone policy မှာ မရှိ |
+| Overtime is paid | OT ပေးမလား (switch) | | ပိတ်ရင် OT တင်/approve လို့ရပေမဲ့ မပေး (payslip note `Not eligible for overtime pay.`) |
+| Only up to this basic salary | ဒီ basic အထိသာ ပေး | | "Empty = no limit"။ 0 ထက်ကြီး၊ ≤ 1,000,000,000၊ ဒဿမ ≤ 2။ ကျော်သူ 0 (`Basic salary is above the policy limit.`)၊ ကန့်သတ်ချက် အတိအကျဆို ပေး |
+| **Hourly rate** (နှုန်းတစ်ခုခု Times the hourly rate ဖြစ်မှ ပေါ်) | | | |
+| Pay it is worked out from | Basic salary / Basic salary plus earnings | * | |
+| Earnings that count | base ထဲ ပါမယ့် earning | * (plus earnings ဆိုမှ) | Earning သာ၊ ၁–၅၀ ခု: `"Choose at least one earning."` |
+| Divided by | Working days of the month / A fixed number of days / A fixed number of hours a month / A year of fixed weekly hours (× 12 ÷ 52) | * | |
+| Days / Hours a month / Hours a week | divisor တန်ဖိုး | * (working days မဟုတ်မှ) | 1–31 / 1–744 / 1–168၊ ဒဿမ ≤ 4: `"Enter a number from 1 to 31."` |
+| Hours of a day | The same for everyone / From the employee's shift | * (ရက်နဲ့ စားမှ) | Shift = end − start − break |
+| Hours a day / Hours without a shift | တစ်နေ့ နာရီ | * | 0 ထက်ကြီး ≤ 24၊ ဒဿမ ≤ 2။ default 8: `"Enter hours above 0, up to 24."` |
+| **Rates by kind of day** | | | |
+| Same rate every day | ရက်တိုင်း တူ (switch) | | ပိတ်ရင် Normal day / Rest day / Public holiday / Company holiday တစ်ခုစီ (ပထမအကြိမ် Normal day ကို ကူးပေး) |
+| Up to | range ဆုံးမိနစ် (နောက်ဆုံး range မှာ မရှိ) | * | စမိနစ်ထက် ကြီး၊ ≤ 1440: `"Each range must end after it starts."`။ Range တွေ မထပ်မပြတ်၊ နောက်ဆုံးက အဆုံးမရှိ |
+| Paid as | Times the hourly rate / Amount per hour / Amount per day | * | Amount per hour ကို မိနစ်အလိုက် ခွဲပေး။ Amount per day က entry တစ်ခု၊ ရက်အမျိုးအစား၊ range တစ်ခုလျှင် တစ်ကြိမ် |
+| Rate | တန်ဖိုး | * | ≥ 0 (0 = not paid)၊ ဒဿမ ≤ 4။ ဆ ≤ 100 (`"A multiple is at most 100."`)၊ ငွေ ≤ 1,000,000,000 (`"An amount is at most 1,000,000,000."`)၊ ဗလာ: `"Enter a rate of 0 or more."` |
+| Add a range / ဖျက် (အမှိုက်ပုံး) | range ထည့်/ဖျက် | | Policy တစ်ခုလုံးမှာ rate ၁၀၀ အထိ |
+| Overtime over midnight: pay each day by its own kind | သန်းခေါင်ကျော်ရင် နောက်ရက်ရဲ့ အမျိုးအစားနဲ့ ခွဲပေး | | ပိတ်ထားရင် စတဲ့ရက်ရဲ့ အမျိုးအစား |
+| **Minutes and caps** | | | |
+| Shortest request / Longest request | တောင်းခံချိန် အတို/အရှည် | * | 15–720 မိနစ်: `"Enter whole minutes from 15 to 720."`။ Shortest ≤ Longest: `"Must be at least the minimum."`။ Shortest ထက် တိုတဲ့ ပေးမယ့်အချိန် (punch ကြောင့် လျော့သွားရင်ပါ) = 0 |
+| Threshold | ဒီမိနစ် မကျော်ရင် မပေး | * | 0–720၊ 0 = none။ T မိနစ် အတိအကျဆိုလည်း 0 |
+| Over the threshold | All of it is paid / Only the time above it is paid | * (threshold ရှိမှ) | |
+| Rounding | No rounding / Down / To the nearest / Up | * | Nearest မှာ တစ်ဝက်ကို အပေါ်တက် |
+| Round to | မိနစ် | * (rounding ရှိမှ) | 1–60။ "60 = whole hours only" |
+| Paid at most per entry / a week / a month | Cap (entry / တနင်္လာ–တနင်္ဂနွေ / ပြက္ခဒိန်လ) | | အလွတ် = no cap၊ 0 ထက်ကြီး: `"Enter whole minutes above 0, or leave it empty."` |
+| **Night** | | | |
+| Extra pay for overtime at night | ညဘက်ထပ်ဆောင်း (switch) | | |
+| Night starts / Night ends | အချိန်အပိုင်းအခြား | * | default 22:00–06:00၊ သန်းခေါင်ကျော်ရ၊ တူမရ (`"Must differ from the start."`) |
+| Extra pay / Extra rate | Times the hourly rate / Amount per hour + တန်ဖိုး | * | 0 ထက်ကြီး: `"Enter a rate above 0 (at most 4 decimals)."`။ **မူလနှုန်းအပေါ် ထပ်ပေါင်း** |
+| **Late approvals and punches** | | | |
+| Approved after its month was processed | Not paid, with a warning / Paid in the next payroll | * | Next payroll ဆို entry လရဲ့ နှုန်း၊ အလုပ်ရက်၊ basic နဲ့ တွက် |
+| Time that counts | The approved time / Approved, at most the punched time | * | Punch က ထိုရက် ဒါမှမဟုတ် မနေ့ (night shift)။ Check-in/out မစုံရင် မရေတွက် |
+| Show overtime on punches after | attendance record မှာ OT ပြမယ့် မိနစ် | * | 0–720၊ default 30။ **ပြရုံ၊ မပေး** |
+
+- **What it pays** (ဘေးက ဥပမာ): basic၊ အလုပ်ရက်၊ ရက်အမျိုးအစား၊ အချိန် ထည့်ပြီး payslip line တွေ ချက်ချင်းပြ။ **ဘာမှ မသိမ်းပါ။** စည်းမျဉ်း မပြည့်စုံသေးရင် `"Complete the rates to see what they pay."`
+- Message တွေက **Create policy / Save changes / Create new version နှိပ်မှ** ပေါ်ပါတယ်: `"The policy was not saved. Please check the marked fields."`။ API ရဲ့ စာသားက ဒီထက် အနည်းငယ် ကွဲနိုင်ပါတယ်။
+- အောင်မြင်ရင်: `Overtime policy "…" created successfully.` / `updated successfully.` / `revised successfully.` / `ends on 2026-12-31.` / `deleted.`
+
+| Action | ဘယ်အချိန် | စည်းမျဉ်း |
+|---|---|---|
+| Edit | Payslip မသုံးရသေး | API: `"This policy is used by a payslip. Revise it from a later date instead."`၊ mock: `"A payslip was worked out with this policy. Revise it from a later date instead."` |
+| Delete | Payslip မသုံးရသေး | ရှေ့ version က ဆုံးရက်ကို ဆက်ယူ။ Everyone policy ရဲ့ ပထမ version ကို ဖျက်မရ (API: `"The only version of the policy for everyone cannot be deleted."` / `"The first version of the policy for everyone cannot be deleted: the dates it covers would have no policy."`) |
+| Revise | အမြဲ (နေ့ရက် ကျန်သေးမှ) | Version အသစ်။ First day က မူလ First day ထက်၊ payslip ပေါ်က နောက်ဆုံး OT ရက်ထက် နောက်ကျရ။ အဟောင်းက တစ်ရက်အလို ဆုံး |
+| End | Everyone မဟုတ်၊ မဆုံးသေး | Last day က payslip ပေါ်က နောက်ဆုံး OT ရက်ထက် မစော၊ လက်ရှိ ဆုံးရက်ထက် မနောက်ကျ။ Everyone: `"The policy for everyone cannot end. Revise it from a later date instead."` (API) |
+
+**Payslip ပေါ်မှာ:** line အမည် `Overtime pay` (ရက်တိုင်း နှုန်းတူရင်) ဒါမှမဟုတ် `Overtime – Normal day` / `– Rest day` / `– Public holiday` / `– Company holiday`၊ `Overtime night premium`။ **Overtime details** (Payslips နဲ့ My Payslips၊ print မပါ): Date / Kind / Policy / Approved / Paid / Rate / Amount နဲ့ လျော့ပေးရတဲ့ အကြောင်းရင်း။
+
 ### Payroll period (`/payroll/processing`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
@@ -586,13 +652,13 @@ Draft မှပဲ ပြင်/ဖျက်လို့ရ (`"Only a draft peri
 
 | Action | Permission | Field | စည်းမျဉ်း |
 |---|---|---|---|
-| Process payroll | `payroll:Edit` | (confirm) | **အစဉ်လိုက်**: `"Finish October 2026 (Pending Approval) before processing November 2026."`။ Salary/bank မရှိသူကို warning နဲ့ ကျော် |
-| Approve | `payroll:Approve` | (confirm) | **Process လုပ်သူ Approve မရ** (API နဲ့ database): `"You processed this payroll period, so you cannot approve it. Another approver must do it."`။ Mock က မစစ်ပါ |
+| Process payroll | `payroll:Edit` | (confirm) | **အစဉ်လိုက်**: `"Finish October 2026 (Pending Approval) before processing November 2026."`။ Salary/bank မရှိသူကို warning နဲ့ ကျော်။ Overtime မပေးတဲ့ အကြောင်းရင်း (cap၊ not eligible၊ punch မရှိ၊ late၊ ဝင်/ထွက်ရက်ပြင်ပ) ကိုလည်း ငွေပမာဏမပါဘဲ warning ပြ။ Everyone policy မရှိရင်: `"There is no overtime policy for everyone. Add one first."` (API) |
+| Approve | `payroll:Approve` | (confirm) | **Process လုပ်သူ Approve မရ** (API နဲ့ database): `"You processed this payroll period, so you cannot approve it. Another approver must do it."`။ **Run မှာ သုံးတဲ့ overtime policy ဖန်တီးသူ / နောက်ဆုံးပြင်သူ Approve မရ** (API): `"You set an overtime policy this payroll uses, so someone else must approve it."`။ Mock က မစစ်ပါ |
 | Mark as paid (sample) | `payroll:Approve` | (confirm) | ငွေ တကယ်မလွှဲ |
-| Return to draft | `payroll:Approve` | Reason (optional) | ≤ 200။ Payslip အကုန်ဖျက်ပြီး Draft ပြန်ဖြစ် |
+| Return to draft | `payroll:Approve` | Reason (optional) | ≤ 200။ Payslip အကုန်ဖျက်ပြီး Draft ပြန်ဖြစ်။ တခြားလရဲ့ payslip က ဒီလရဲ့ overtime ကို ကိုင်ထားရင် (late approval) ငြင်း: API `"December 2026 holds overtime of November 2026. Return December 2026 to draft first."` (Paid ဆို `"December 2026 is paid and holds overtime of November 2026, so November 2026 cannot return to draft any more."`)၊ mock `"Return December 2026 to draft first: it holds overtime of November 2026."` |
 
 Payslip တွက်ပုံ (`api/src/Apex.Hrms.Domain/Payroll/PayCalculator.cs`):
-OT = full basic × approved OT မိနစ် × 1.5 ÷ (working days × 8 × 60)၊ Unpaid leave = ရက် × full basic ÷ working days၊ line တိုင်း ဒဿမ ၂ နေရာ။ အသေးစိတ်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 6။
+OT = approved entry တစ်ခုချင်းကို ထိုရက်ရဲ့ overtime policy အတိုင်း (`Payroll/Overtime/OvertimeCalculator.cs`)။ Default policy: full basic × approved OT မိနစ် × 1.5 ÷ (working days × 8 × 60)။ Unpaid leave = ရက် × full basic ÷ working days၊ line တိုင်း ဒဿမ ၂ နေရာ။ အသေးစိတ်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 6။
 
 ---
 

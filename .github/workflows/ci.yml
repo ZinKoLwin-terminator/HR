@@ -54,6 +54,13 @@ jobs:
           name: playwright-report
           path: ui/playwright-report
           retention-days: 7
+      # The page snapshot of each failure (a few KB each): quick to read when the report is large.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-failure-snapshots
+          path: ui/test-results/**/error-context.md
+          retention-days: 7
 
   # Builds and tests the API. Nothing is deployed. Runs on every push and pull request (not only
   # when api/** changes) so the deploy job's `needs` is always satisfied.

@@ -205,11 +205,11 @@ class _FilterRow extends StatelessWidget {
               onSelected: (_) => onSelect(status),
               selectedColor: AppColors.surface,
               // Opaque: a chip paints its colour over a white surface, so a
-            // translucent glass would come out solid white.
-            backgroundColor: Color.alphaBlend(
-              onBrand.withValues(alpha: 0.12),
-              AppColors.apexNavy,
-            ),
+              // translucent glass would come out solid white.
+              backgroundColor: Color.alphaBlend(
+                onBrand.withValues(alpha: 0.12),
+                AppColors.apexNavy,
+              ),
               side: BorderSide(
                 color: isSelected
                     ? AppColors.surface
@@ -295,7 +295,7 @@ class _WaitingCallout extends StatelessWidget {
                     height: 34,
                     width: 34,
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: context.palette.surface,
                       borderRadius: BorderRadius.circular(AppRadius.sm + 2),
                     ),
                     child: Icon(

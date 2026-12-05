@@ -9,24 +9,27 @@ import {
   AttendanceSummaryRequest,
   Holiday,
   NON_WORKING_STATUSES,
+  PunchLocationPolicy,
   PunchRequest,
   Shift,
 } from '../../core/models/attendance.models';
 import { fullName } from '../../core/models/employee.models';
+import { HalfDayPeriod, hasDates } from '../../core/models/leave.models';
 import {
   AttendanceRecordDataService,
   HolidayDataService,
   ShiftDataService,
 } from '../../core/services/data/attendance-data.services';
-import { dayOffOn, deriveAttendance } from '../../core/utilities/attendance-calc';
+import { dayOffOn, deriveAttendance, runsOvernight } from '../../core/utilities/attendance-calc';
 import { holidayAppliesTo, holidayClash } from '../../core/utilities/holiday-scope';
 import { MOCK_ATTENDANCE_RECORDS } from '../../mock-data/attendance/attendance-records.mock';
 import { MOCK_HOLIDAYS } from '../../mock-data/attendance/holidays.mock';
 import { MOCK_SHIFTS } from '../../mock-data/attendance/shifts.mock';
-import { isDateInRange } from '../../shared/utilities/date.util';
+import { addDays, isDateInRange, timeToMinutes } from '../../shared/utilities/date.util';
 import { matchesEqualityFilters } from '../../shared/utilities/query.util';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
+import { LeaveApplicationMockService } from '../leave/leave-mock.services';
 import { ShiftAssignmentMockService } from './shift-assignment-mock.service';
 import { mockError } from '../mock-response';
 import {
@@ -34,6 +37,7 @@ import {
   CompanyMockService,
   DepartmentMockService,
 } from '../organization/organization-mock.services';
+import { OvertimeContextMockService } from '../payroll/overtime-policy-mock.service';
 
 @Injectable({ providedIn: 'root' })
 export class ShiftMockService extends InMemoryCrudService<Shift> implements ShiftDataService {
@@ -61,6 +65,18 @@ export class ShiftMockService extends InMemoryCrudService<Shift> implements Shif
       this.validationError('Choose at least one working day.', {
         workDays: 'Choose at least one day.',
       });
+    }
+    if (candidate.secondHalfStart) {
+      const at = timeToMinutes(candidate.secondHalfStart);
+      const start = timeToMinutes(candidate.startTime);
+      const overnight = runsOvernight(candidate);
+      const end = timeToMinutes(candidate.endTime) + (overnight ? 1440 : 0);
+      const second = overnight && at < start ? at + 1440 : at;
+      if (second <= start || second >= end) {
+        this.validationError('The second half must start inside the shift.', {
+          secondHalfStart: 'Must be between the start and the end time.',
+        });
+      }
     }
   }
 
@@ -157,6 +173,8 @@ export class AttendanceRecordMockService
   private readonly branches = inject(BranchMockService);
   private readonly shifts = inject(ShiftMockService);
   private readonly holidays = inject(HolidayMockService);
+  private readonly overtimeContext = inject(OvertimeContextMockService);
+  private readonly injector = inject(Injector);
 
   protected readonly entityLabel = 'Attendance record';
   protected readonly activityCategory = 'attendance';
@@ -254,9 +272,51 @@ export class AttendanceRecordMockService
     });
   }
 
+  /** The half of the day the employee has approved half-day leave on; null when none (or unknown). */
+  leaveHalfOn(employeeId: number, date: string): HalfDayPeriod | null {
+    return (
+      this.injector
+        .get(LeaveApplicationMockService)
+        .records()
+        .find(
+          (l) =>
+            l.employeeId === employeeId &&
+            l.status === 'Approved' &&
+            l.halfDay &&
+            hasDates(l) &&
+            l.startDate <= date &&
+            l.endDate >= date,
+        )?.halfDayPeriod ?? null
+    );
+  }
+
+  /** Holiday or Weekend when the record's date is a day off for its employee and shift. */
+  dayOffOf(
+    record: Pick<AttendanceRecord, 'employeeId' | 'date' | 'shiftId'>,
+  ): 'Holiday' | 'Weekend' | null {
+    const shift = this.shifts.findById(record.shiftId ?? -1) ?? null;
+    const companyId = this.employees.findById(record.employeeId)?.companyId;
+    return dayOffOn(record.date, shift, this.holidays.records(), companyId)?.status ?? null;
+  }
+
+  /** Works the minutes and status out again, e.g. after half-day leave on that day was approved. */
+  rederive(id: number): void {
+    const record = this.findById(id);
+    if (!record?.checkIn || record.source === 'Manual' || this.dayOffOf(record)) return;
+    const shift = this.shifts.findById(record.shiftId ?? -1);
+    if (!shift) return;
+    const half = this.leaveHalfOn(record.employeeId, record.date);
+    this.patchRecord(id, deriveAttendance(shift, record.checkIn, record.checkOut, undefined, half));
+  }
+
   /** Synchronous in-place change used by other mock services (e.g. applying an adjustment). */
   patchRecord(id: number, changes: Partial<AttendanceRecord>): void {
     this.store.update((items) => items.map((r) => (r.id === id ? { ...r, ...changes } : r)));
+  }
+
+  /** The demo checks no locations, so the browser is never asked for one. */
+  punchLocationPolicy(): Observable<PunchLocationPolicy> {
+    return this.respond(() => ({ mode: 'Off' as const, webCheckInAllowed: true }));
   }
 
   punch(request: PunchRequest): Observable<AttendanceRecord> {
@@ -265,17 +325,32 @@ export class AttendanceRecordMockService
       if (!employee) {
         throw mockError('NotFound', `Employee #${request.employeeId} was not found.`);
       }
-      const shift = this.shifts.findById(employee.shiftId ?? -1) ?? this.shifts.records()[0];
+      const ownShift = this.shifts.findById(employee.shiftId ?? -1) ?? this.shifts.records()[0];
+      const recordOn = (day: string) =>
+        this.store().find((r) => r.employeeId === request.employeeId && r.date === day);
+      const shiftOf = (r: AttendanceRecord | undefined) =>
+        (r && this.shifts.findById(r.shiftId ?? -1)) || ownShift;
+      // Overnight shifts belong to the day they start: a check-in after midnight, before the shift
+      // ends, is for the night before, and so is the check-out that closes it.
+      const yesterday = addDays(request.date, -1);
+      const nightRecord = recordOn(yesterday);
+      const nightShift = shiftOf(nightRecord);
+      const forLastNight =
+        runsOvernight(nightShift) &&
+        (request.kind === 'in'
+          ? request.time < nightShift.endTime
+          : !recordOn(request.date)?.checkIn && !!nightRecord?.checkIn && !nightRecord.checkOut);
+      const date = forLastNight ? yesterday : request.date;
+      let record = recordOn(date);
+      const shift = shiftOf(record);
       const calendarDay =
-        dayOffOn(request.date, shift, this.holidays.records(), employee.companyId)?.status ?? null;
-      let record = this.store().find(
-        (r) => r.employeeId === request.employeeId && r.date === request.date,
-      );
+        dayOffOn(date, shift, this.holidays.records(), employee.companyId)?.status ?? null;
+      const leaveHalf = this.leaveHalfOn(request.employeeId, date);
       if (!record) {
         record = {
           id: this.nextId(),
           employeeId: request.employeeId,
-          date: request.date,
+          date,
           shiftId: shift.id,
           checkIn: null,
           checkOut: null,
@@ -303,7 +378,7 @@ export class AttendanceRecordMockService
         if (record.checkIn) {
           throw mockError('Conflict', `Already checked in at ${record.checkIn}.`);
         }
-        const derived = deriveAttendance(shift, request.time, null);
+        const derived = deriveAttendance(shift, request.time, null, undefined, leaveHalf);
         changes = {
           ...derived,
           checkIn: request.time,
@@ -324,7 +399,14 @@ export class AttendanceRecordMockService
         if (!shift.isNightShift && request.time <= record.checkIn) {
           throw mockError('Validation', 'The check-out time must be after the check-in time.');
         }
-        const derived = deriveAttendance(shift, record.checkIn, request.time);
+        const derived = deriveAttendance(
+          shift,
+          record.checkIn,
+          request.time,
+          undefined,
+          leaveHalf,
+          this.overtimeContext.policyOn(employee, request.date)?.punchThresholdMinutes,
+        );
         changes = { ...derived, checkOut: request.time };
       }
       if (nonWorking) {

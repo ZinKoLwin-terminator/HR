@@ -256,7 +256,8 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         var start = At(6, 0);
         var end = start.AddMinutes(minutes);
 
-        var result = await host.CreateOvertime(employee.Id, start, end);
+        // A Sunday: on a working day twelve hours would overlap the shift.
+        var result = await host.CreateOvertime(employee.Id, start, end, Monday.AddDays(-1));
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)

@@ -10,6 +10,9 @@ import {
   AttendanceSummaryRequest,
   Holiday,
   OvertimeRecord,
+  PunchLocation,
+  PunchLocationFilter,
+  PunchLocationPolicy,
   PunchRequest,
   ScheduleQuery,
   Shift,
@@ -18,6 +21,8 @@ import {
   ShiftRef,
   WorkSchedule,
 } from '../../models/attendance.models';
+import { OvertimeLimits } from '../../models/overtime-policy.models';
+import { PagedResult, PageRequest } from '../../models/common.models';
 import { CrudDataService } from './crud-data.service';
 
 export abstract class ShiftDataService extends CrudDataService<Shift> {}
@@ -48,6 +53,8 @@ export abstract class AttendanceRecordDataService extends CrudDataService<
 > {
   /** Records a check-in or check-out and returns the updated day record. */
   abstract punch(request: PunchRequest): Observable<AttendanceRecord>;
+  /** Whether the signed-in user's own punches carry a position. */
+  abstract punchLocationPolicy(): Observable<PunchLocationPolicy>;
   /** Counts for the cards and status chips; see {@link AttendanceRecordSummary} for the filters used. */
   abstract summarize(request: AttendanceSummaryRequest): Observable<AttendanceRecordSummary>;
 }
@@ -62,11 +69,18 @@ export abstract class AttendanceAdjustmentDataService extends CrudDataService<At
 }
 
 export abstract class OvertimeDataService extends CrudDataService<OvertimeRecord> {
+  /** Limits of a request of an employee on a date, by the overtime policy of that date. */
+  abstract limits(employeeId: number, date: string): Observable<OvertimeLimits>;
   abstract decide(
     id: number,
     decision: Exclude<ApprovalStatus, 'Pending'>,
     remarks: string,
   ): Observable<OvertimeRecord>;
+}
+
+/** The location checks of punches, newest first (HR staff only). */
+export abstract class PunchLocationDataService {
+  abstract query(request: PageRequest<PunchLocationFilter>): Observable<PagedResult<PunchLocation>>;
 }
 
 export abstract class AttendanceOverviewDataService {

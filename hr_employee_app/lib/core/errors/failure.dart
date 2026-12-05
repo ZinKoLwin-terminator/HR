@@ -139,7 +139,10 @@ class DevicePermissionFailure extends Failure {
 
 /// Location services are disabled, or no fix could be obtained.
 class LocationFailure extends Failure {
-  const LocationFailure(super.message);
+  const LocationFailure(super.message, {this.isServiceOff = false});
+
+  /// When true, direct the user to the device's location settings.
+  final bool isServiceOff;
 }
 
 /// Anything not covered above.
