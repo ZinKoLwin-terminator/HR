@@ -516,10 +516,10 @@ describe('overtime policies (demo data)', () => {
         }),
       ]);
       expect(rows[0]).not.toHaveProperty('policyId');
-      expect(await firstValueFrom(api.getById(policy.id))).toMatchObject({
-        isUsed: true,
-        lastUsedOn: monthStart,
-      });
+      // The last overtime day the policy paid this month: the seed may have later days than this entry.
+      const used = await firstValueFrom(api.getById(policy.id));
+      expect(used.isUsed).toBe(true);
+      expect(used.lastUsedOn! >= monthStart && used.lastUsedOn! <= today).toBe(true);
       // Pending Approval counts as used too, until the run returns to draft.
       const early = await refused(revise(policy, monthStart), 'Validation');
       expect(early.fieldErrors?.['effectiveFrom']).toBeTruthy();
