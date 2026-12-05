@@ -10,6 +10,7 @@ import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { isAppError } from '../../../core/models/common.models';
 import { AuthService } from '../../../core/services/auth.service';
 import { UiNotificationService } from '../../../core/services/ui-notification.service';
+import { AppDownloadComponent } from './app-download.component';
 import { DEMO_PASSWORD } from '../../../mock-services/auth/auth-mock.service';
 
 @Component({
@@ -23,6 +24,7 @@ import { DEMO_PASSWORD } from '../../../mock-services/auth/auth-mock.service';
     MatIconModule,
     MatInputModule,
     RouterLink,
+    AppDownloadComponent,
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',

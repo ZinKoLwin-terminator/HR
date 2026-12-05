@@ -69,8 +69,16 @@ jobs:
       - name: Upload index.html and unhashed files
         run: >-
           aws s3 sync dist/hrms/browser "s3://$S3_BUCKET/"
-          --exclude "*-*.js" --exclude "*-*.css" --exclude "media/*"
+          --exclude "*-*.js" --exclude "*-*.css" --exclude "media/*" --exclude "*.apk"
           --cache-control "no-cache,no-store,must-revalidate" --only-show-errors
+
+      # Android app (login page QR): the runner's MIME table may not know .apk, so set it.
+      - name: Upload mobile app APK
+        run: >-
+          aws s3 sync dist/hrms/browser "s3://$S3_BUCKET/"
+          --exclude "*" --include "*.apk"
+          --content-type "application/vnd.android.package-archive"
+          --cache-control "no-cache" --only-show-errors
 
       - name: Invalidate CloudFront
         run: |
