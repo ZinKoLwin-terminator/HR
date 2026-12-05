@@ -78,11 +78,11 @@ public sealed class EmployeeTests
         FailedOn(Employee.Create(code, Details(), Personal(), EmploymentStatus.Active, Context, null), "employeeCode");
 
     [Fact]
-    public void Create_accepts_exactly_18_and_rejects_younger_and_future_birth_dates()
+    public void Create_accepts_exactly_16_and_rejects_younger_and_future_birth_dates()
     {
-        Assert.True(Employee.Create("E1", Details(), Personal(Today.AddYears(-18)), EmploymentStatus.Active, Context, null).IsSuccess);
+        Assert.True(Employee.Create("E1", Details(), Personal(Today.AddYears(-16)), EmploymentStatus.Active, Context, null).IsSuccess);
 
-        FailedOn(Employee.Create("E2", Details(), Personal(Today.AddYears(-18).AddDays(1)), EmploymentStatus.Active, Context, null), "dateOfBirth");
+        FailedOn(Employee.Create("E2", Details(), Personal(Today.AddYears(-16).AddDays(1)), EmploymentStatus.Active, Context, null), "dateOfBirth");
         FailedOn(Employee.Create("E3", Details(), Personal(Today.AddDays(1)), EmploymentStatus.Active, Context, null), "dateOfBirth");
     }
 
@@ -205,7 +205,7 @@ public sealed class EmployeeTests
         var employee = NewEmployee();
 
         Assert.True(employee.UpdatePersonal(Personal() with { MaritalStatus = MaritalStatus.Married, Nationality = " Thai " }, Today).IsSuccess);
-        FailedOn(employee.UpdatePersonal(Personal(Today.AddYears(-17)) with { Nationality = "Other" }, Today), "dateOfBirth");
+        FailedOn(employee.UpdatePersonal(Personal(Today.AddYears(-15)) with { Nationality = "Other" }, Today), "dateOfBirth");
 
         Assert.Equal(MaritalStatus.Married, employee.MaritalStatus);
         Assert.Equal("Thai", employee.Nationality);

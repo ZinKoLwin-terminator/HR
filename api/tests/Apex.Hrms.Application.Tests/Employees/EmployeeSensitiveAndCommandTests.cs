@@ -77,10 +77,10 @@ public sealed class EmployeeSensitiveAndCommandTests : IDisposable
         var current = ResultAssert.Succeeded(await GetPersonal(host, employee.Id));
         var update = host.Get<IUpdateHandler<EmployeePersonalUpdateRequest, EmployeePersonalDto>>();
 
-        var minor = await update.HandleAsync(employee.Id, EmployeeFixtures.PersonalUpdateOf(current) with { DateOfBirth = host.Clock.Today.AddYears(-17) }, default);
+        var minor = await update.HandleAsync(employee.Id, EmployeeFixtures.PersonalUpdateOf(current) with { DateOfBirth = host.Clock.Today.AddYears(-15) }, default);
         var blank = await update.HandleAsync(employee.Id, EmployeeFixtures.PersonalUpdateOf(current) with { NationalId = "  " }, default);
 
-        ResultAssert.FailedOnField(minor, "dateOfBirth", "Employees must be at least 18 years old.");
+        ResultAssert.FailedOnField(minor, "dateOfBirth", "Employees must be at least 16 years old.");
         ResultAssert.FailedOnField(blank, "nationalId");
     }
 

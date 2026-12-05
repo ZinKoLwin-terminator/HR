@@ -33,7 +33,7 @@ internal static class EmployeeExcelColumns
         Col("firstName", "First Name", "Given name.", "Mia", c => c with { Required = true, MaxLength = 60 }),
         Col("lastName", "Last Name", "Family name.", "Hartley", c => c with { Required = true, MaxLength = 60 }),
         Col("gender", "Gender", "Gender.", "Female", c => c with { Required = true, Type = ExcelColumnType.Enum, Allowed = Genders }),
-        Col("dateOfBirth", "Date of Birth", "Employees must be at least 18 years old.", "1992-04-18", c => c with { Required = true, Type = ExcelColumnType.Date }),
+        Col("dateOfBirth", "Date of Birth", "Employees must be at least 16 years old.", "1992-04-18", c => c with { Required = true, Type = ExcelColumnType.Date }),
         Col("maritalStatus", "Marital Status", "Marital status.", "Single", c => c with { Required = true, Type = ExcelColumnType.Enum, Allowed = Marital }),
         Col("nationality", "Nationality", "Nationality.", "Myanmar", c => c with { Required = true, MaxLength = 60 }),
         Col("nationalId", "National ID", "National ID or passport number.", "NRC-123456", c => c with { Required = true, MaxLength = 40, Sensitive = true }),

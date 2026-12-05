@@ -10,7 +10,7 @@ namespace Apex.Hrms.Domain.Employees;
 public sealed class Employee : AuditedEntity
 {
     public const int CodeMaxLength = 12;
-    public const int MinimumAge = 18;
+    public const int MinimumAge = 16;
 
     private readonly List<EmploymentHistoryEntry> history = [];
     private readonly List<EmployeeShiftAssignment> shiftAssignments = [];
@@ -164,7 +164,7 @@ public sealed class Employee : AuditedEntity
         return violations.ToResult();
     }
 
-    /// <summary>Checks the personal data: required values, and that the employee is at least 18 on <paramref name="today"/>.</summary>
+    /// <summary>Checks the personal data: required values, and that the employee is at least <see cref="MinimumAge"/> on <paramref name="today"/>.</summary>
     public static Result ValidatePersonal(PersonalDetails personal, DateOnly today)
     {
         var normalized = personal.Normalized();
@@ -173,7 +173,7 @@ public sealed class Employee : AuditedEntity
             .AddIf(
                 normalized.DateOfBirth <= today && AgeOn(normalized.DateOfBirth, today) < MinimumAge,
                 "dateOfBirth",
-                "Employees must be at least 18 years old.")
+                $"Employees must be at least {MinimumAge} years old.")
             .Require("nationality", "Nationality", normalized.Nationality)
             .Require("nationalId", "National ID", normalized.NationalId)
             .Require("phone", "Phone", normalized.Phone)

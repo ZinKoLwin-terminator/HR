@@ -91,7 +91,7 @@ const IMPORT_COLUMNS: readonly ExcelColumn[] = [
     ...text(
       'dateOfBirth',
       'Date of Birth',
-      'Employees must be at least 18 years old.',
+      'Employees must be at least 16 years old.',
       '1992-04-18',
       { required: true },
     ),
