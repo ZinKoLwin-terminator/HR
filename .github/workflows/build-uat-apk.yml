@@ -146,6 +146,16 @@ jobs:
             exit 0
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          # A service account key has "type": "service_account" and a private key; google-services.json is not one.
+          if ! jq -e '.type == "service_account" and (.private_key | length > 0) and (.client_email | length > 0)' \
+              "$RUNNER_TEMP/firebase-sa.json" > /dev/null 2>&1; then
+            kind=$(jq -r 'if type == "object" then (.type // (if .project_info then "google-services.json" else "unknown" end)) else "not JSON" end' \
+              "$RUNNER_TEMP/firebase-sa.json" 2>/dev/null || echo "not JSON")
+            echo "::error title=FIREBASE_SERVICE_ACCOUNT_JSON::Not a service account key (found: $kind). Firebase Project settings, Service accounts, Generate new private key; paste the whole downloaded JSON file."
+            rm -f "$RUNNER_TEMP/firebase-sa.json"
+            exit 1
+          fi
+          echo "Service account of project $(jq -r .project_id "$RUNNER_TEMP/firebase-sa.json")"
           notes="UAT build #$GITHUB_RUN_NUMBER (${GITHUB_SHA::7}), API $API_BASE_URL: $(git log -1 --format=%s)"
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json" npx --yes firebase-tools@14 \
             appdistribution:distribute "hr-employee-app-uat-${GITHUB_SHA::7}.apk" \
