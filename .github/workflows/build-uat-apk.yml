@@ -66,6 +66,23 @@ jobs:
       - name: Test
         run: flutter test
 
+      # Maven Central answers 429 (rate limit) to shared runners. Google's Maven Central mirror is asked first, for every
+      # build (the app, the plugins and Flutter's own Gradle plugin build); Maven Central stays as the fallback.
+      - name: Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories { maven { url = mirror } }
+          }
+          allprojects {
+              buildscript.repositories { maven { url = mirror } }
+              // A build that forbids project repositories (FAIL_ON_PROJECT_REPOS) keeps its own.
+              try { repositories { maven { url = mirror } } } catch (Exception ignored) { }
+          }
+          EOF
+
       # The release key, from secrets, into android/key.properties (git-ignored). Skipped when the secrets are not set.
       - name: Release signing key
         env:
