@@ -7,6 +7,7 @@ name: Build UAT APK
 # otherwise with the runner's throwaway debug key. Distribution: when FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_APP_ID exist,
 # the APK also goes to Firebase App Distribution, group "uat-testers" (testers get an email and install it from there).
 # Setup of the secrets and the Firebase project: deploy/uat/README.md, section "Mobile app (APK) distribution".
+# FIREBASE_SERVICE_ACCOUNT_JSON must be a service account key ("type": "service_account"), not google-services.json.
 on:
   push:
     branches: [uat_deploy_ui]
