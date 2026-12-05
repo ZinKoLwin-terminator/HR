@@ -21,6 +21,8 @@ Invoke-Aws iam put-role-policy --role-name apex-hrms-uat-api-deploy --policy-nam
 
 Write-Host '== 2. SSM document HRMS-DeployMobileApi'
 $doc = "file://$server\ssm-document-HRMS-DeployMobileApi.json"
+# The checks below answer through the exit code; PowerShell 5.1 would stop on their stderr.
+$ErrorActionPreference = 'Continue'
 & $aws ssm describe-document --region $region --name HRMS-DeployMobileApi --query Document.Name --output text 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) {
     & $aws ssm update-document --region $region --name HRMS-DeployMobileApi --content $doc --document-format JSON `
@@ -46,7 +48,8 @@ $params = Join-Path $env:TEMP 'hrms-mobile-setup.json'
 @{ commands = $commands } | ConvertTo-Json -Depth 3 | Set-Content -Encoding ascii $params
 $id = & $aws ssm send-command --region $region --instance-ids $instance --document-name AWS-RunShellScript `
     --comment 'mobile API setup' --parameters "file://$params" --query Command.CommandId --output text
-Remove-Item $params
+if ($LASTEXITCODE -ne 0 -or -not $id) { throw 'ssm send-command failed' }
+Remove-Item -LiteralPath $params -ErrorAction SilentlyContinue
 do {
     Start-Sleep 5
     $status = & $aws ssm get-command-invocation --region $region --command-id $id --instance-id $instance --query Status --output text 2>$null

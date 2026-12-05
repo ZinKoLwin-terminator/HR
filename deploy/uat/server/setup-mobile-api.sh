@@ -18,12 +18,14 @@ install -d -o hrms -g hrms -m 750 /var/lib/hrms/announcement-files
 [ -e /opt/hrms/mobile-api/appsettings.Production.json ] || ln -s /etc/hrms/appsettings.Production.json /opt/hrms/mobile-api/appsettings.Production.json
 
 if [ ! -f /etc/hrms/hrms-mobile.env ]; then
+  (
   umask 077
   {
     echo "ASPNETCORE_URLS=http://127.0.0.1:5001"
     echo "MobileAuth__SigningKey=$(openssl rand -base64 48 | tr -d '\n')"
   } > /etc/hrms/hrms-mobile.env
   chmod 600 /etc/hrms/hrms-mobile.env
+  )
   echo "Created /etc/hrms/hrms-mobile.env with a new signing key."
 fi
 
@@ -60,6 +62,7 @@ ReadWritePaths=/var/lib/hrms
 [Install]
 WantedBy=multi-user.target
 UNIT
+chmod 644 /etc/systemd/system/hrms-mobile-api.service
 systemctl daemon-reload
 systemctl enable hrms-mobile-api >/dev/null
 
