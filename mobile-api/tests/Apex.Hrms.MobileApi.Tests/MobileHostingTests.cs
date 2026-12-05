@@ -25,7 +25,7 @@ public sealed class MobileHostingTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["/api/v1/auth/login", "/api/v1/auth/refresh", "/health/live", "/health/ready", "/openapi/{documentName}.json"], anonymous);
+        Assert.Equal(["/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/openapi/{documentName}.json", "/health/live", "/health/ready"], anonymous);
     }
 
     [Fact]
@@ -39,6 +39,22 @@ public sealed class MobileHostingTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.False((await MobileHost.Json(response)).GetProperty("success").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_document_and_swagger_ui_are_served_under_api_v1_with_the_bearer_scheme()
+    {
+        using var host = new MobileHost();
+        using var client = host.CreateClient();
+
+        using var document = await client.GetAsync("/api/v1/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, document.StatusCode);
+        var json = await MobileHost.Json(document);
+        Assert.Equal("bearer", json.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer").GetProperty("scheme").GetString());
+        Assert.True(json.GetProperty("paths").TryGetProperty("/api/v1/auth/login", out _));
+
+        using var ui = await client.GetAsync("/api/v1/swagger/index.html");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
     }
 
     [Fact]

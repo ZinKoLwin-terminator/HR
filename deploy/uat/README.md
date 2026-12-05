@@ -149,4 +149,6 @@ Script က:
 
 **နောက်ပိုင်း:** `uat_deploy_ui` ကို push လုပ်ပြီး `mobile-api/` သို့မဟုတ် `api/src/` ပြောင်းရင် `.github/workflows/deploy-uat-mobile-api.yml` က build၊ test၊ deploy လုပ်ပါမယ်။ `/health/ready` က 200 မဖြစ်ရင် release အဟောင်းကို ပြန်ထည့်ပါမယ်။
 
+**Swagger (UAT):** web API `https://<API_HOST_SSLIP>/swagger`၊ mobile API `https://<API_HOST_SSLIP>/api/v1/swagger` (`OpenApi__Enabled=true` ရှိမှ)။ Mobile ဘက်မှာ `POST /api/v1/auth/login` နဲ့ ရတဲ့ `accessToken` ကို **Authorize** ထဲ ထည့်ပါ။ Web ဘက် Swagger ကို sslip.io host မှာ ဖွင့်တာ `server/nginx-swagger.py` ပါ။
+
 Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Grievance__PseudonymKey`၊ file folder တွေ၊ `AllowedHosts`) ကို မျှသုံးပါတယ်။ Signing key ကို ပြောင်းရင် app ထဲက login အားလုံး ပြန်ဝင်ရပါမယ်။

@@ -11,7 +11,7 @@ internal static class MobileApiExtensions
 
     public static IServiceCollection AddMobileApi(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOpenApi();
+        services.AddMobileApiDocumentation();
 
         // Malformed requests throw, so the exception handler answers them in the envelope shape.
         services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
@@ -60,17 +60,6 @@ internal static class MobileApiExtensions
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
-        return app;
-    }
-
-    /// <summary>The OpenAPI document, in Development only (it describes the endpoints to anyone who can reach it).</summary>
-    public static WebApplication MapMobileOpenApi(this WebApplication app)
-    {
-        if (app.Environment.IsDevelopment())
-        {
-            app.MapOpenApi().AllowAnonymous();
-        }
-
         return app;
     }
 
