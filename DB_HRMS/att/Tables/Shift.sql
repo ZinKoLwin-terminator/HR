@@ -14,11 +14,13 @@
     [ModifiedAtUtc]    DATETIME2 (3) CONSTRAINT [DF_Shift_ModifiedAtUtc] DEFAULT (sysutcdatetime()) NOT NULL,
     [ModifiedByUserId] INT           NULL,
     [RowVersion]       ROWVERSION    NOT NULL,
+    [SecondHalfStart]  TIME (0)      NULL,
     CONSTRAINT [PK_Shift] PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [CK_Shift_BreakMinutes] CHECK ([BreakMinutes]>=(0)),
     CONSTRAINT [CK_Shift_Code] CHECK ([Code] like (N'[A-Z0-9]%') collate Latin1_General_BIN2 AND NOT [Code] like (N'%[^A-Z0-9-]%') collate Latin1_General_BIN2),
     CONSTRAINT [CK_Shift_Color] CHECK ([Color] like ('#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]') collate Latin1_General_BIN2),
     CONSTRAINT [CK_Shift_GraceMinutes] CHECK ([GraceMinutes]>=(0)),
+    CONSTRAINT [CK_Shift_SecondHalfStart] CHECK ([SecondHalfStart] IS NULL OR [EndTime]>[StartTime] AND [SecondHalfStart]>[StartTime] AND [SecondHalfStart]<[EndTime] OR [EndTime]<=[StartTime] AND ([SecondHalfStart]>[StartTime] OR [SecondHalfStart]<[EndTime])),
     CONSTRAINT [CK_Shift_Status] CHECK ([Status]='Inactive' OR [Status]='Active'),
     CONSTRAINT [CK_Shift_TimeOrder] CHECK ([IsNightShift]=(1) OR [EndTime]>[StartTime]),
     CONSTRAINT [UQ_Shift_Code] UNIQUE NONCLUSTERED ([Code] ASC)
