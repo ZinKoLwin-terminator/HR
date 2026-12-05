@@ -152,3 +152,22 @@ Script က:
 **Swagger (UAT):** web API `https://<API_HOST_SSLIP>/swagger`၊ mobile API `https://<API_HOST_SSLIP>/api/v1/swagger` (`OpenApi__Enabled=true` ရှိမှ)။ Mobile ဘက်မှာ `POST /api/v1/auth/login` နဲ့ ရတဲ့ `accessToken` ကို **Authorize** ထဲ ထည့်ပါ။ Web ဘက် Swagger ကို sslip.io host မှာ ဖွင့်တာ `server/nginx-swagger.py` ပါ။
 
 Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Grievance__PseudonymKey`၊ file folder တွေ၊ `AllowedHosts`) ကို မျှသုံးပါတယ်။ Signing key ကို ပြောင်းရင် app ထဲက login အားလုံး ပြန်ဝင်ရပါမယ်။
+
+## Mobile app (APK) ဖြန့်ဝေခြင်း: Firebase App Distribution
+
+`uat_deploy_ui` ကို `hr_employee_app/` ပြောင်းထားတာ push လုပ်တိုင်း `.github/workflows/build-uat-apk.yml` က APK ကို build လုပ်ပါတယ် (UAT mobile API ကို ချိတ်ထားပါတယ်)။ Secret တွေ ထည့်ထားရင် release key နဲ့ sign လုပ်ပြီး Firebase App Distribution ရဲ့ `uat-testers` group ကို ပို့ပါတယ်။ Secret မရှိရင် အဲ့အဆင့်တွေကို ကျော်ပြီး APK ကို run ရဲ့ artifact အဖြစ်ပဲ ထားပါတယ်။ Build number က GitHub run number ဖြစ်လို့ build အသစ်က အဟောင်းပေါ် update တင်လို့ရပါတယ်။
+
+**တစ်ကြိမ်ပဲ လုပ်ရမယ့် setup**
+
+1. **Release key:** keystore (`hrms-release.jks`) ကို repo အပြင်မှာ သိမ်းထားပါ။ ပျောက်သွားရင် tester တွေ app ကို uninstall လုပ်ပြီးမှ ပြန်တင်ရပါမယ်။ GitHub secret တွေ:
+   - `ANDROID_KEYSTORE_BASE64`: keystore ကို base64 ပြောင်းထားတဲ့ တစ်ကြောင်း
+   - `ANDROID_KEYSTORE_PASSWORD`: keystore နဲ့ key password (တူတူပါ)
+   - `ANDROID_KEY_ALIAS`: `hrms`
+2. **Firebase project:** https://console.firebase.google.com → **Add project** (Google Analytics မလိုပါ)
+3. Project ထဲမှာ **Add app → Android**၊ package name `com.example.hr_employee_app` ထည့်ပါ။ `google-services.json` download မလိုပါ။ **Project settings → General** က **App ID** (`1:…:android:…`) ကို secret `FIREBASE_APP_ID` အဖြစ် ထည့်ပါ
+4. **Release & Monitor → App Distribution → Get started**၊ ပြီးရင် **Testers & Groups** မှာ group `uat-testers` (alias အတိအကျ) ဆောက်ပြီး tester တွေရဲ့ email ထည့်ပါ
+5. **Service account:** **Project settings → Service accounts → Manage service account permissions** (Google Cloud console) → **Create service account** → role **Firebase App Distribution Admin** → **Keys → Add key → JSON**။ Download လုပ်ထားတဲ့ JSON ဖိုင်ရဲ့ အကြောင်းအရာ အားလုံးကို secret `FIREBASE_SERVICE_ACCOUNT_JSON` အဖြစ် ထည့်ပါ။ ပြီးရင် ဖိုင်ကို ဖျက်ပါ
+6. Secret တွေ ထည့်နည်း: GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**
+7. **Actions → Build UAT APK → Run workflow** (branch `uat_deploy_ui`) နဲ့ စမ်းပါ
+
+Tester တွေက Firebase က email ကို လက်ခံပြီး Firebase App Tester ကနေ (ဒါမှမဟုတ် email ထဲက link ကနေ) install လုပ်ရပါမယ်။ Build အသစ်ထွက်တိုင်း email ထပ်ရပါမယ်။ Android မှာ "Install unknown apps" ကို ခွင့်ပြုရပါမယ်။
