@@ -61,10 +61,17 @@ jobs:
 
       - name: Build the release APK
         run: |
-          flutter build apk --release \
+          set -o pipefail
+          # On failure the key lines become an annotation, readable without opening the log.
+          if ! flutter build apk --release \
             --dart-define=APP_ENV=staging \
             --dart-define=USE_MOCK_DATA=false \
-            --dart-define=API_BASE_URL="$API_BASE_URL"
+            --dart-define=API_BASE_URL="$API_BASE_URL" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            lines=$(grep -E -A6 "What went wrong|FAILURE|Error:|error:|Exception|BUILD FAILED" "$RUNNER_TEMP/build.log" \
+              | head -40 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=flutter build apk::$lines"
+            exit 1
+          fi
           cp build/app/outputs/flutter-apk/app-release.apk "hr-employee-app-uat-${GITHUB_SHA::7}.apk"
 
       - uses: actions/upload-artifact@v4
