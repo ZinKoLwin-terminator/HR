@@ -1,0 +1,73 @@
+name: Build UAT APK
+
+# A push to uat_deploy_ui that changes hr_employee_app/ (or this workflow) analyses, tests and builds the employee app as a
+# release APK that talks to the UAT mobile API (https://54-251-230-240.sslip.io/api/v1, no mock data). The APK is kept as
+# the run's artifact "hr-employee-app-uat" for 30 days: open the run on GitHub (Actions) and download it there.
+# It is signed with the debug key (android/app/build.gradle.kts): fine for UAT testers, not for a store.
+on:
+  push:
+    branches: [uat_deploy_ui]
+    paths:
+      - 'hr_employee_app/**'
+      - '.github/workflows/build-uat-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-uat-apk
+  cancel-in-progress: true
+
+env:
+  API_BASE_URL: https://54-251-230-240.sslip.io/api/v1
+
+defaults:
+  run:
+    working-directory: hr_employee_app
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The same Flutter as the developers' machines (3.50, Dart 3.14 or newer as pubspec.yaml requires).
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Analyse
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Build the release APK
+        run: |
+          flutter build apk --release \
+            --dart-define=APP_ENV=staging \
+            --dart-define=USE_MOCK_DATA=false \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+          cp build/app/outputs/flutter-apk/app-release.apk "hr-employee-app-uat-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hr-employee-app-uat
+          path: hr_employee_app/hr-employee-app-uat-*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Summary
+        run: echo "APK for ${GITHUB_SHA::7} (API $API_BASE_URL) is the artifact hr-employee-app-uat of this run." >> "$GITHUB_STEP_SUMMARY"
