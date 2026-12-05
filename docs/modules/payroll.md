@@ -19,12 +19,14 @@
         ↓
 ④ Overtime Policies သတ်မှတ်  (OT နှုန်းနှင့် စည်းမျဉ်း၊ မပြင်လျှင် Default policy)
         ↓
+④+ Pay Items ထည့်            (လစဉ် တစ်ကြိမ်တည်း ဝင်ငွေ/နုတ်ငွေ — Bonus၊ ကွာခြားချက် +/-၊ ကြိုထုတ်ငွေ ပြန်နုတ်)
+        ↓
 ⑤ Payroll Processing        (လအလိုက် Period ဖွင့် → Process → Approve → Mark as Paid)
         ↓
 ⑥ Payslips / History        (စလစ်ကြည့်/ပရင့်၊ လအလိုက် နှိုင်းယှဉ်)
 ```
 
-① မှ ④ အထိကို တစ်ကြိမ် Setup လုပ်ပြီးလျှင် လစဉ် ⑤ ကိုသာ လုပ်ရသည်။
+① မှ ④ အထိကို တစ်ကြိမ် Setup လုပ်ပြီးလျှင် လစဉ် ④+ (လိုအပ်လျှင်) နှင့် ⑤ ကိုသာ လုပ်ရသည်။
 
 ## 3. Screen တစ်ခုချင်းစီ
 
@@ -34,6 +36,7 @@
 | **Salary Structures** | Component များကို အစုအဝေးပြုလုပ်ထားသော Template (ဥပမာ "Officer Package") |
 | **Employee Salaries** | ဝန်ထမ်းတစ်ဦးစီ၏ Basic လစာ + Structure၊ **Effective Date** ဖြင့်။ လစာတိုးလျှင် အသစ်တစ်ကြောင်း ထပ်ထည့် (မှတ်တမ်းဟောင်း ကျန်ရစ်) |
 | **Overtime Policies** | OT ပေးပုံကို Program မပြင်ဘဲ သတ်မှတ်ရန် — ကုမ္ပဏီ / Job Grade / Employment Type / အားလုံးအတွက်၊ ရက်စွဲတစ်ခုမှစ၍။ ရက်အမျိုးအစားနှင့် ကြာချိန်အလိုက် နှုန်း၊ Rounding၊ Cap၊ ညဘက်ထပ်ဆောင်း၊ နောက်ကျခွင့်ပြုခြင်း။ ရိုက်နေစဉ် ဥပမာတွက်ပြသည် |
+| **Pay Items** | ဝန်ထမ်းတစ်ဦး၏ **လတစ်လအတွက်** တစ်ကြိမ်တည်း ပမာဏ (Salary Component တစ်ခုဖြင့်)။ Component ၏ Type (Earning / Deduction) က အပေါင်း/အနုတ် ဆုံးဖြတ်သည်၊ ပမာဏ အမြဲ အပေါင်းကိန်း။ လ / ဝန်ထမ်း / Component / Department ဖြင့် စစ်ထုတ်၊ Component အလိုက် စုစုပေါင်း၊ Excel Import/Export (`pay-items`) |
 | **Payroll Processing** | လစဉ် Period (ခုနှစ် + လ) ဖန်တီးပြီး Process → Approve → Paid အဆင့်ဆင့် လုပ်ရန် |
 | **Payroll Review** | Period တစ်ခုအတွင်း ဝန်ထမ်းအလိုက် Gross / Deduction / Net စစ်ဆေးရန် |
 | **Payslips** | Period အလိုက် Payslip စာရင်း၊ တစ်ဦးချင်းကြည့်၊ ပရင့်ထုတ်။ **Overtime details** တွင် OT တစ်ခုချင်း၏ Policy၊ ခွင့်ပြု/ပေးသည့် မိနစ်၊ နှုန်းနှင့် အကြောင်းရင်းကို ပြသည် |
@@ -48,9 +51,21 @@
 | Overtime | OT ရက်တွင် အသက်ဝင်သော **Overtime Policy** အတိုင်း။ **Default policy:** နာရီစား နှုန်း × **၁.၅ ဆ** (နာရီစားနှုန်း = Basic ÷ (အလုပ်ရက် × ၈ နာရီ)) |
 | လစာမဲ့ခွင့် | နေ့ပျမ်းမျှလစာ ဖြင့် နုတ် |
 | Deduction | Basic သို့မဟုတ် Gross အပေါ် % ဖြင့် သို့မဟုတ် ပုံသေ |
+| **Pay Item (Earning)** | OT ပြီးနောက်၊ Gross မတွက်မီ ပေါင်းသည် — Gross နှင့် "Gross ၏ %" Deduction များ တိုးသည်။ **Proration မလုပ်ပါ** |
+| **Pay Item (Deduction)** | လစာမဲ့ခွင့် လိုင်းနောက်တွင် နုတ်သည်။ **Proration မလုပ်၊ Cap မရှိ** |
+| ဒဏ်ကြေး (Fine) | စုစုပေါင်း Deduction (Pay Item Deduction အပါအဝင်) Gross ၏ ၅၀% မကျော်စေရန် ကန့်သတ်ချက် မပြောင်း |
 | **Net လစာ** | **Gross − Deductions** |
 
 ဥပမာ (ရှင်းပြရန်သာ): Basic 600,000 + Allowance 50,000 + OT 20,000 = Gross 670,000 → Deduction 30,000 → Net 640,000။
+
+**Pay Items စည်းမျဉ်း** (Demo ဖြစ်ပြီး ဥပဒေအရ အတည်ပြုထားခြင်း မရှိ):
+
+- ဝန်ထမ်း + ခုနှစ် + လ + Component တစ်ခုလျှင် Item **တစ်ခုသာ**။ ထပ်ထည့်လိုလျှင် ရှိပြီးသား Item ၏ ပမာဏကို ပေါင်းပြီး ပြင်ပါ။
+- ပမာဏ > 0၊ ဒသမ ၂ နေရာ၊ အများဆုံး 1,000,000,000။ Note (မဖြစ်မနေ မဟုတ်၊ စာလုံး ၂၀၀) ကို **Payslip တွင် မပြပါ**။ Payslip လိုင်းတွင် Component ၏ Code/Name နှင့် Basis "Monthly item" သာ ပြသည်။
+- Component ၏ ကိုယ်ပိုင် Fixed / % တန်ဖိုးကို **မသုံးပါ** — Type သာ သုံးသည်။ "Difference +/-" ကို Earning Component တစ်ခု + Deduction Component တစ်ခု အဖြစ် ဖန်တီးပါ။
+- Component သည် Active ဖြစ်ရမည် (ပြင်ဆင်ရာတွင် item ၏ လက်ရှိ component ကို နောက်မှ Inactive လုပ်ထားလျှင်လည်း ဆက်ထားနိုင်သည်၊ component အသစ်ရွေးလျှင်သာ Active ဖြစ်ရမည်)၊ ဝန်ထမ်းသည် ထိုလတွင် (ဝင်ရက်/ထွက်ရက်အရ) အလုပ်ရှိရမည်။
+- Item Deduction များကို **Cap မလုပ်ပါ**။ Deduction စုစုပေါင်း Gross ၏ ၅၀% ကျော်လျှင် Period တွင် **သတိပေးချက်**၊ Net အနုတ်ဖြစ်လျှင် ပိုပြင်းသော သတိပေးချက် ပြသည် — Process ကို **မတားပါ**။
+- Payslip မရသော ဝန်ထမ်း (လစာမသတ်မှတ်၊ ဘဏ်အကောင့်မရှိ စသဖြင့်) ၏ Item များကို "မပေးရသေး" ဟု သတိပေးသည်။
 
 **Overtime Policy တွင် သတ်မှတ်နိုင်သည်များ** (စည်းမျဉ်းအပြည့်အစုံ: [overtime-policy.md](overtime-policy.md)):
 
@@ -77,6 +92,8 @@
 - **လစာအကန့်အသတ်:** Basic သည် ဝန်ထမ်း၏ Job Grade ၏ Salary Band အတွင်း ရှိရမည်။
 - **Overtime Policy:** Payslip တွင် သုံးပြီးသား Policy ကို ပြင်/ဖျက်မရ — နောက်ရက်စွဲမှ **Revise** (Version အသစ်) သို့မဟုတ် **End** လုပ်ရသည်။ အားလုံးအတွက် Policy သည် အမြဲအသက်ဝင်ရမည်။
 - **OT တစ်ခုကို တစ်ကြိမ်သာ ပေးသည်:** တခြားလ၏ Payslip တွင် ပါပြီးသား OT ရှိသော Period ကို ထိုလကို အရင်မပြန်လှည့်ဘဲ Draft သို့ ပြန်မလှည့်နိုင်။
+- **Pay Items Lock:** ထိုလ၏ Period သည် Draft မဟုတ်တော့လျှင် (Pending Approval / Approved / Paid) Item များကို ထည့်/ပြင်/ဖျက် မရ — "Pay items of March 2026 are locked (Pending Approval). Return the period to draft first."။ Approved / Paid လ ကို Database Trigger (THROW 51007) ကလည်း ကာကွယ်သည်။ Process လုပ်နေစဉ် Item မပြောင်းနိုင်ရန် Overtime lock တစ်ခုတည်းကို သုံးသည်။
+- **Pay Items ကိုယ်ပိုင်:** မိမိ၏ Pay Item ကို မိမိ မထည့်/မပြင်/မဖျက်ရ (payroll:Approve ရှိသော်လည်း)။ payroll:Approve မရှိသူသည် မိမိ၏ Item များကိုသာ မြင်ရသည် (Salary Assignment ကဲ့သို့)။ Activity တွင် ဝန်ထမ်း Code + လ + Component Code သာ ရေးပြီး ပမာဏ / Note မရေးပါ။
 - **Payslip သည် Snapshot:** ထုတ်ပြီးနောက် Setup ပြောင်းလဲမှုများက ဟောင်း Payslip ကို မထိခိုက်။ Audit အတွက် ယုံကြည်စိတ်ချရသည်။
 
 ## 6. အခြား Module များနှင့် ချိတ်ဆက်မှု
@@ -89,6 +106,7 @@
 | OT နှုန်း | Payroll → Overtime Policies |
 | ရက်အမျိုးအစား | Holiday Calendar၊ ဝန်ထမ်း၏ Shift အလုပ်ရက် |
 | လစာမဲ့ခွင့် | Leave |
+| တစ်ကြိမ်တည်း ဝင်ငွေ/နုတ်ငွေ | Payroll → Pay Items (Period ၏ ခုနှစ် + လ) |
 | အားလပ်ရက် (အလုပ်ရက်ရေတွက်ရန်) | Holiday Calendar |
 
 ## 7. Customer ထံ ပြောနိုင်သော အကျိုးကျေးဇူး

@@ -2,6 +2,10 @@ import { Observable } from 'rxjs';
 import { PagedResult, PageRequest } from '../../models/common.models';
 import { PayslipOvertimeRow } from '../../models/overtime-policy.models';
 import {
+  PayItem,
+  PayItemFilter,
+  PayItemInput,
+  PayItemSummary,
   PayrollRun,
   Payslip,
   PayslipFilter,
@@ -30,6 +34,23 @@ export abstract class SalaryStructureSummaryDataService {
 export abstract class SalaryAssignmentDataService extends CrudDataService<SalaryAssignment> {
   /** What the form would save: band, previous salary, change and a sample month of pay. Saves nothing. */
   abstract preview(request: SalaryPreviewRequest): Observable<SalaryPreview>;
+}
+
+/**
+ * Monthly pay items: one-off earnings and deductions per employee and month. There is no "get all":
+ * items are read a page at a time. Items of a month whose payroll period is past Draft are locked
+ * (Conflict); nobody changes their own items. Needs `payroll:View`, `payroll:Create` to add and
+ * `payroll:Edit` to change or delete.
+ */
+export abstract class PayItemDataService {
+  abstract query(request: PageRequest<PayItemFilter>): Observable<PagedResult<PayItem>>;
+  abstract getById(id: number): Observable<PayItem>;
+  abstract create(input: PayItemInput): Observable<PayItem>;
+  /** The employee cannot change. */
+  abstract update(id: number, input: PayItemInput): Observable<PayItem>;
+  abstract delete(id: number): Observable<void>;
+  /** Totals per component of a month, with the status of its payroll period. */
+  abstract summary(year: number, month: number): Observable<PayItemSummary>;
 }
 
 /** Payroll periods and their Draft → Pending Approval → Approved → Paid workflow. */

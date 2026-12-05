@@ -35,6 +35,9 @@ public static class PayrollRules
 /// <param name="WorkingDays">Working days of the period (weekends and holidays left out).</param>
 /// <param name="UnpaidLeaveDays">Approved unpaid leave inside the period, in days.</param>
 /// <param name="OvertimeLines">The overtime lines, already worked out by the overtime policies (see <c>OvertimeCalculator</c>).</param>
+/// <param name="ItemEarnings">The earning lines of the employee's monthly pay items (see <see cref="PayItemLines"/>): added after overtime,
+/// before gross, so they raise gross and the percent-of-gross deductions. Not prorated.</param>
+/// <param name="ItemDeductions">The deduction lines of the employee's monthly pay items: appended after the unpaid-leave line. Not prorated.</param>
 public sealed record PayInput(
     decimal BasicSalary,
     IReadOnlyList<SalaryComponent> Components,
@@ -44,7 +47,9 @@ public sealed record PayInput(
     DateOnly? ExitDate,
     int WorkingDays,
     decimal UnpaidLeaveDays,
-    IReadOnlyList<PayLineResult> OvertimeLines);
+    IReadOnlyList<PayLineResult> OvertimeLines,
+    IReadOnlyList<PayLineResult>? ItemEarnings = null,
+    IReadOnlyList<PayLineResult>? ItemDeductions = null);
 
 /// <summary>One line of a payslip as calculated; <see cref="Basis"/> says how the amount was worked out.</summary>
 public sealed record PayLineResult(string Code, string Name, decimal Amount, string Basis);
@@ -71,10 +76,10 @@ public sealed record PayResult(
 /// The demonstration pay calculation for one employee and period:
 /// <list type="number">
 /// <item>Part-month employment (joiners and leavers) prorates basic and fixed components by calendar days.</item>
-/// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic, then the overtime lines.</item>
+/// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic, then the overtime lines, then the earning pay items.</item>
 /// <item>Gross = basic + earnings.</item>
 /// <item>Deductions: fixed amounts (prorated), a percentage of basic or a percentage of gross, plus unpaid leave at the
-/// daily rate (full basic / working days).</item>
+/// daily rate (full basic / working days), then the deduction pay items (not prorated).</item>
 /// <item>Net = gross - deductions.</item>
 /// </list>
 /// Every amount is rounded to two decimals.
@@ -111,6 +116,7 @@ public static class PayCalculator
         }
 
         earnings.AddRange(input.OvertimeLines);
+        earnings.AddRange(input.ItemEarnings ?? []);
 
         var gross = PayrollRules.Round2(basic + earnings.Sum(line => line.Amount));
 
@@ -139,6 +145,8 @@ public static class PayCalculator
                 PayrollRules.Round2(input.UnpaidLeaveDays * input.BasicSalary / input.WorkingDays),
                 $"{PayrollRules.Plain(input.UnpaidLeaveDays)} day(s) × {PayrollRules.Plain(PayrollRules.Round2(daily))}"));
         }
+
+        deductions.AddRange(input.ItemDeductions ?? []);
 
         var totalDeductions = PayrollRules.Round2(deductions.Sum(line => line.Amount));
         return new PayResult(

@@ -372,6 +372,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Setup',
       },
       {
+        label: 'Pay Items',
+        icon: 'playlist_add',
+        route: '/payroll/pay-items',
+        group: 'Operations',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',

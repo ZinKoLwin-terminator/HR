@@ -202,3 +202,67 @@ export interface PayslipFilter {
   employeeId: number | null;
   departmentId: number | null;
 }
+
+// ---- Monthly pay items -------------------------------------------------------------------
+
+/** Largest amount of one pay item. */
+export const PAY_ITEM_MAX_AMOUNT = 1_000_000_000;
+/** Longest note of a pay item. */
+export const PAY_ITEM_NOTE_MAX_LENGTH = 200;
+
+/**
+ * A one-off amount for one employee in one month (`/api/pay-items`), such as a difference or an
+ * extra allowance. The component's type gives the sign: an Earning is added to gross, a Deduction
+ * is taken off. The component's own Fixed/Percent value is not used. One item per employee, month
+ * and component (enter the sum when there are two). The note is internal and never on the payslip.
+ */
+export interface PayItem extends Entity {
+  employeeId: number;
+  year: number;
+  /** 1–12 */
+  month: number;
+  componentId: number;
+  componentType: ComponentType;
+  /** Always positive, at most 2 decimals. */
+  amount: number;
+  note: string;
+  /** The month's payroll period is past Draft: the item can no longer change. */
+  locked: boolean;
+}
+
+/** The fields of a pay item that are entered (POST, and PUT with the same employee). */
+export interface PayItemInput {
+  employeeId: number;
+  year: number;
+  month: number;
+  componentId: number;
+  amount: number;
+  note: string;
+}
+
+export interface PayItemFilter {
+  year: number | null;
+  month: number | null;
+  employeeId: number | null;
+  componentId: number | null;
+  departmentId: number | null;
+}
+
+/** Items of one component in a month. */
+export interface PayItemComponentTotal {
+  componentId: number;
+  componentType: ComponentType;
+  count: number;
+  amount: number;
+}
+
+/** `GET /api/pay-items/summary?year&month`: the totals of the month and whether it is locked. */
+export interface PayItemSummary {
+  year: number;
+  month: number;
+  /** Status of the month's payroll period; null when no period exists yet. */
+  runStatus: PayrollRunStatus | null;
+  /** True when the period exists and is not Draft: items cannot be added, changed or deleted. */
+  locked: boolean;
+  components: PayItemComponentTotal[];
+}

@@ -92,6 +92,14 @@ export function monthStart(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}-01`;
 }
 
+/** "March 2026" */
+export function monthName(year: number, month: number): string {
+  return new Date(`${monthStart(year, month)}T00:00:00`).toLocaleString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 // ---- Payslip flags ---------------------------------------------------------------------
 
 export type PayslipFlag = 'prorated' | 'highOvertime' | 'unpaidLeave' | 'noBank' | 'firstPayroll';

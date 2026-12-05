@@ -76,6 +76,17 @@ public sealed class SqlConflictsTests
     }
 
     [Fact]
+    public void A_second_pay_item_of_a_component_in_a_month_is_a_validation_error_on_the_component()
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_PayItem_EmployeeId_Year_Month_SalaryComponentId", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal("This employee already has an item of this component in that month.", error.Message);
+        Assert.Equal(["componentId"], error.FieldErrors!.Keys);
+        Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_overtime_entry_that_is_already_on_another_payslip_is_a_conflict()
     {
         var error = SqlConflicts.Translate(2601, DuplicateIndex.Replace("{0}", "UQ_PayslipOvertime_OvertimeRecordId_EntryRow", StringComparison.Ordinal))!;
@@ -138,6 +149,7 @@ public sealed class SqlConflictsTests
     [InlineData(51004, "Warnings of an approved or paid payroll run are locked.")]
     [InlineData(51005, "Overtime details of an approved or paid payroll run are locked.")]
     [InlineData(51006, "Fines of an approved or paid payroll run are locked.")]
+    [InlineData(51007, "Pay items of an approved or paid payroll run are locked.")]
     public void Payroll_finality_triggers_are_conflicts(int number, string message)
     {
         var error = SqlConflicts.Translate(number, "raw trigger text with PII")!;

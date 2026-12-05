@@ -18,6 +18,7 @@ internal static class PayrollExcelRegistration
     public static IServiceCollection AddPayrollExcel(this IServiceCollection services)
     {
         services.AddScoped<IExcelModule, SalaryAssignmentExcelModule>();
+        services.AddScoped<IExcelModule, PayItemExcelModule>();
         return services;
     }
 }

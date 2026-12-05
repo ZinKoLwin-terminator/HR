@@ -1,5 +1,7 @@
+using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Payroll.Fines;
+using Apex.Hrms.Application.Payroll.Items;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
@@ -19,7 +21,9 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// inside the period is collected and overtime is worked out by the overtime policies (see <see cref="PayrollOvertimeLoader"/>);
 /// the pay is calculated and a payslip made, with the department,
 /// position, company and bank name copied and the bank account number masked. Approved fines that are still due are deducted
-/// (see <see cref="DueFines"/>). An employee without an assignment, or
+/// (see <see cref="DueFines"/>). The pay items of the month are added as they are (see <see cref="DuePayItems"/>): earnings before
+/// gross, deductions after unpaid leave. A payslip whose deductions pass half of gross, or whose net is negative, gets a warning
+/// (never a refusal). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
 /// </summary>
@@ -36,6 +40,7 @@ internal sealed class PayrollProcessor(
     IRepository<LeaveApplication> leaves,
     PayrollOvertimeLoader overtimeLoader,
     DueFines dueFines,
+    DuePayItems duePayItems,
     IBusinessWeek week,
     IClock clock)
 {
@@ -130,6 +135,8 @@ internal sealed class PayrollProcessor(
             .ToDictionary(company => company.Id);
 
         var fines = await dueFines.LoadAsync(start, end, cancellationToken);
+        var items = await duePayItems.LoadAsync(run.Year, run.Month, cancellationToken);
+        var paidEmployeeIds = new HashSet<int>();
 
         var payslips = new List<Payslip>();
         var warnings = new List<string>(fines.Warnings);
@@ -168,6 +175,7 @@ internal sealed class PayrollProcessor(
             }
 
             var overtimeResult = calculated.Value;
+            var (itemEarnings, itemDeductions) = PayItemLines.Split(items[employee.Id], componentById);
             var pay = PayCalculator.Calculate(new PayInput(
                 assignment.BasicSalary,
                 ComponentsOf(structure),
@@ -177,7 +185,9 @@ internal sealed class PayrollProcessor(
                 employee.ExitDate,
                 workingDays,
                 adjustments.UnpaidLeaveDays,
-                overtimeResult.Lines));
+                overtimeResult.Lines,
+                itemEarnings,
+                itemDeductions));
             if (pay is null)
             {
                 continue;
@@ -204,11 +214,18 @@ internal sealed class PayrollProcessor(
                 AddressOf(companyById.GetValueOrDefault(employee.CompanyId)),
                 structure.Name);
             var settled = fines.Settle(employee, pay);
-            payslips.Add(Payslip.Create(run, snapshot, pay.WithDeductions(settled.Lines), workingDays, adjustments, overtimeResult, today, nowUtc, actorUserId, settled.Charges));
+            var final = pay.WithDeductions(settled.Lines);
+            payslips.Add(Payslip.Create(run, snapshot, final, workingDays, adjustments, overtimeResult, today, nowUtc, actorUserId, settled.Charges));
+            paidEmployeeIds.Add(employee.Id);
             warnings.AddRange(overtime.WarningsFor(employee, overtimeResult));
+            if (DeductionWarning(label, final) is { } heavy)
+            {
+                warnings.Add(heavy);
+            }
         }
 
         warnings.AddRange(overtime.WarningsForOthers());
+        warnings.AddRange(await UnpaidItemWarningsAsync(items, paidEmployeeIds, cancellationToken));
 
         if (payslips.Count == 0)
         {
@@ -222,6 +239,38 @@ internal sealed class PayrollProcessor(
             payslips.Sum(payslip => payslip.TotalDeductions),
             payslips.Sum(payslip => payslip.NetSalary));
         return Result.Success(new ProcessedPayroll(payslips, warnings, totals));
+    }
+
+    /// <summary>
+    /// A payslip whose net is negative, or whose deductions pass <see cref="LateFineRules.MaxTotalDeductionPercent"/> of gross (pay
+    /// items are not capped), is reported so the approver checks it. No amounts: the warnings are shown to every payroll user.
+    /// </summary>
+    internal static string? DeductionWarning(string label, PayResult pay) =>
+        pay.Net < 0
+            ? $"{label} has a negative net pay: the deductions are more than the gross pay. Check the pay items before approving."
+            : pay.TotalDeductions > pay.Gross * LateFineRules.MaxTotalDeductionPercent / 100m
+                ? $"{label} has deductions of more than half of the gross pay. Check the pay items before approving."
+                : null;
+
+    /// <summary>The pay items of employees who got no payslip (skipped, or not employed in the period) are not paid: say so.</summary>
+    private async Task<IReadOnlyList<string>> UnpaidItemWarningsAsync(ILookup<int, PayItem> items, HashSet<int> paidEmployeeIds, CancellationToken cancellationToken)
+    {
+        var unpaid = items.Where(group => !paidEmployeeIds.Contains(group.Key)).ToList();
+        if (unpaid.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = unpaid.Select(group => group.Key).ToList();
+        var codes = (await employees.ListAsync(employee => ids.Contains(employee.Id), cancellationToken))
+            .ToDictionary(employee => employee.Id, employee => employee.EmployeeCode);
+        return
+        [
+            .. unpaid
+                .Select(group => (Code: codes.GetValueOrDefault(group.Key, $"Employee #{group.Key.ToString(CultureInfo.InvariantCulture)}"), Count: group.Count()))
+                .OrderBy(entry => entry.Code, StringComparer.Ordinal)
+                .Select(entry => $"{entry.Code} has {entry.Count.ToString(CultureInfo.InvariantCulture)} pay item(s) this month but no payslip: the items were not paid."),
+        ];
     }
 
     /// <summary>"No. 12, Pyay Road, Yangon, Myanmar": the company's address, city and country, or null when the company is unknown.</summary>

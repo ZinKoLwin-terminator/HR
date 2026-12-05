@@ -64,6 +64,13 @@ internal sealed class SalaryAssignmentScope(SelfService self) : IAccessScope<Sal
         self.SalaryRows<SalaryAssignment>(ids => assignment => ids.Contains(assignment.EmployeeId));
 }
 
+/// <summary>Pay items carry salary figures too and follow the same rule.</summary>
+internal sealed class PayItemScope(SelfService self) : IAccessScope<PayItem>
+{
+    public Expression<Func<PayItem, bool>> PredicateFor(ICurrentUser user) =>
+        self.SalaryRows<PayItem>(ids => item => ids.Contains(item.EmployeeId));
+}
+
 /// <summary>
 /// KPI scorecards (module <c>kpi</c>, like leave): <c>kpi:Approve</c> with <c>employees:Edit</c> sees every scorecard (HR staff),
 /// <c>kpi:Approve</c> alone the caller's own, those of their direct reports and every scorecard they were made the reviewer of
@@ -102,5 +109,6 @@ internal static class OwnRecordScopeExtensions
         .AddScoped<IAccessScope<EmployeeDocument>, EmployeeDocumentScope>()
         .AddScoped<IAccessScope<Payslip>, PayslipScope>()
         .AddScoped<IAccessScope<SalaryAssignment>, SalaryAssignmentScope>()
+        .AddScoped<IAccessScope<PayItem>, PayItemScope>()
         .AddScoped<IAccessScope<Scorecard>, ScorecardScope>();
 }

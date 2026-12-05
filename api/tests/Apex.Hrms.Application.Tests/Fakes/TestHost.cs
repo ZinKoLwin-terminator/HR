@@ -76,6 +76,7 @@ internal sealed class TestHost : IDisposable
         AddCounter<Interview>(services);
         AddCounter<AppAccount>(services);
         AddCounter<SalaryAssignment>(services);
+        AddCounter<PayItem>(services);
         AddCounter<Payslip>(services);
         AddCounter<OvertimePolicy>(services);
         services.AddSingleton<IRecordCounter<OvertimePolicyComponent>>(sp => new PolicyComponentCounter((InMemoryRepository<OvertimePolicy>)sp.GetRequiredService<IRepository<OvertimePolicy>>()));

@@ -92,6 +92,10 @@ export interface PayInput {
   unpaidLeaveDays: number;
   /** Overtime pay, worked out by the overtime policies (see overtime-run.ts). */
   overtimeLines: readonly PayLine[];
+  /** Monthly pay items of type Earning (see {@link payItemLines}): not prorated or capped. */
+  itemEarnings?: readonly PayLine[];
+  /** Monthly pay items of type Deduction: not prorated or capped, after unpaid leave. */
+  itemDeductions?: readonly PayLine[];
 }
 
 export interface PayResult {
@@ -108,10 +112,11 @@ export interface PayResult {
 /**
  * Sample pay calculation for one employee and period:
  *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days.
- *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines.
- *  3. Gross = basic + earnings.
+ *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines,
+ *     then the month's pay item earnings (as entered).
+ *  3. Gross = basic + earnings (so item earnings raise percent-of-gross deductions).
  *  4. Deductions: fixed amounts, a percentage of basic, or a percentage of gross, plus unpaid leave at
- *     the daily rate (full basic ÷ working days).
+ *     the daily rate (full basic ÷ working days), then the month's pay item deductions (as entered).
  *  5. Net = gross − deductions.
  * Returns `null` when the employee was not employed on any day of the period.
  */
@@ -137,6 +142,7 @@ export function calculatePay(input: PayInput): PayResult | null {
     });
   }
   earnings.push(...input.overtimeLines);
+  earnings.push(...(input.itemEarnings ?? []));
   const gross = round2(basic + earnings.reduce((sum, l) => sum + l.amount, 0));
 
   const deductions: PayLine[] = [];
@@ -159,6 +165,7 @@ export function calculatePay(input: PayInput): PayResult | null {
       basis: `${input.unpaidLeaveDays} day(s) × ${round2(daily)}`,
     });
   }
+  deductions.push(...(input.itemDeductions ?? []));
   const totalDeductions = round2(deductions.reduce((sum, l) => sum + l.amount, 0));
   return {
     basic,
@@ -170,6 +177,34 @@ export function calculatePay(input: PayInput): PayResult | null {
     periodDays,
     daysEmployed,
   };
+}
+
+/** The basis shown on a payslip line that comes from a monthly pay item. */
+export const PAY_ITEM_BASIS = 'Monthly item';
+
+/**
+ * Payslip lines of an employee's monthly pay items, split by the component's type. Code and name
+ * come from the component (the item's note is never shown); the amount is used as entered.
+ * Items whose component is unknown are left out.
+ */
+export function payItemLines(
+  items: readonly { componentId: number; amount: number }[],
+  componentById: (id: number) => Pick<SalaryComponent, 'code' | 'name' | 'type'> | undefined,
+): { earnings: PayLine[]; deductions: PayLine[] } {
+  const earnings: PayLine[] = [];
+  const deductions: PayLine[] = [];
+  for (const item of items) {
+    const component = componentById(item.componentId);
+    if (!component) continue;
+    const line: PayLine = {
+      code: component.code,
+      name: component.name,
+      amount: round2(item.amount),
+      basis: PAY_ITEM_BASIS,
+    };
+    (component.type === 'Earning' ? earnings : deductions).push(line);
+  }
+  return { earnings, deductions };
 }
 
 /** Approved unpaid-leave days of one employee inside a period. */

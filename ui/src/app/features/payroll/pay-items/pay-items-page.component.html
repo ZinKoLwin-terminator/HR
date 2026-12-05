@@ -1,0 +1,184 @@
+<app-page-header
+  title="Pay items"
+  description="One-off earnings and deductions of a month, per employee and component. Payroll adds them as entered. Sample figures."
+>
+  <app-excel-actions pageActions moduleCode="pay-items" [filters]="filters()" />
+  @if (canCreate() && !locked()) {
+    <button pageActions mat-flat-button type="button" (click)="add()">
+      <mat-icon>add</mat-icon>Add item
+    </button>
+  }
+</app-page-header>
+
+<div class="bar">
+  <div class="month">
+    <button mat-icon-button type="button" aria-label="Previous month" (click)="stepMonth(-1)">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <input
+      class="field"
+      type="month"
+      aria-label="Month"
+      [value]="month()"
+      (change)="setMonth($any($event.target).value)"
+    />
+    <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+  <select
+    class="field"
+    aria-label="Department"
+    (change)="departmentId.set(numberOrNull($any($event.target).value))"
+  >
+    <option value="">All departments</option>
+    @for (d of departments(); track d.id) {
+      <option [value]="d.id" [selected]="departmentId() === d.id">{{ d.name }}</option>
+    }
+  </select>
+  <select
+    class="field"
+    aria-label="Component"
+    (change)="componentId.set(numberOrNull($any($event.target).value))"
+  >
+    <option value="">All components</option>
+    @for (c of components(); track c.id) {
+      <option [value]="c.id" [selected]="componentId() === c.id">{{ c.name }}</option>
+    }
+  </select>
+  <select
+    class="field field--grow"
+    aria-label="Employee"
+    (change)="employeeId.set(numberOrNull($any($event.target).value))"
+  >
+    <option value="">All employees</option>
+    @for (e of employeeOptions(); track e.id) {
+      <option [value]="e.id" [selected]="employeeId() === e.id">{{ e.label }}</option>
+    }
+  </select>
+</div>
+
+@if (locked()) {
+  <p class="note note--lock" role="status">
+    <mat-icon aria-hidden="true">lock</mat-icon>
+    <span
+      >Pay items of {{ periodName() }} are locked ({{ runStatus() }}). Return the period to draft
+      first.</span
+    >
+  </p>
+} @else if (runStatus() === null) {
+  <p class="note" role="note">
+    <mat-icon aria-hidden="true">info</mat-icon>
+    <span>No payroll period for {{ periodName() }} yet. Its payroll will include these items.</span>
+  </p>
+}
+
+@let t = totals();
+<section class="tiles" aria-label="Totals of the month">
+  <div class="tile">
+    <span class="tile__label">Items</span>
+    <span class="tile__value">{{ t.count }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile__label">Earnings ({{ currency() }})</span>
+    <span class="tile__value tile__value--plus">+{{ money(t.earnings) }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile__label">Deductions ({{ currency() }})</span>
+    <span class="tile__value tile__value--minus">−{{ money(t.deductions) }}</span>
+  </div>
+  <div class="tile">
+    <span class="tile__label">Net effect ({{ currency() }})</span>
+    <span class="tile__value">{{ money(t.net) }}</span>
+  </div>
+</section>
+@if (t.rows.length) {
+  <ul class="by-component" aria-label="Totals by component">
+    @for (r of t.rows; track r.componentId) {
+      <li>
+        {{ r.name }} <span class="sub">{{ r.count }} ·</span>
+        {{ r.componentType === 'Earning' ? '+' : '−' }}{{ money(r.amount) }}
+      </li>
+    }
+  </ul>
+}
+
+<section class="card" aria-label="Pay items">
+  @if (pageError()) {
+    <app-empty-state icon="error" title="Pay items could not be loaded" [message]="pageError()">
+      <button mat-flat-button type="button" (click)="reload()">Try again</button>
+    </app-empty-state>
+  } @else if (page.isLoading() && !items().length) {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading pay items" />
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="hide-sm">Department</th>
+            <th scope="col">Component</th>
+            <th scope="col" class="num">Amount ({{ currency() }})</th>
+            <th scope="col" class="hide-sm">Note</th>
+            <th scope="col"><span class="cdk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (i of items(); track i.id) {
+            @let p = person(i);
+            <tr>
+              <td>
+                {{ p.name }} <span class="sub">{{ p.code }}</span>
+              </td>
+              <td class="hide-sm">{{ departmentOf(i) }}</td>
+              <td>
+                {{ component(i)?.name ?? 'Component #' + i.componentId }}
+                <app-status-badge
+                  [status]="i.componentType"
+                  [tone]="i.componentType === 'Earning' ? 'success' : 'warning'"
+                />
+              </td>
+              <td class="num">
+                {{ i.componentType === 'Earning' ? '+' : '−' }}{{ money(i.amount) }}
+              </td>
+              <td class="hide-sm note-cell">{{ i.note || '—' }}</td>
+              <td class="num">
+                @if (canChange(i)) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [matMenuTriggerFor]="menu"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Actions for pay item of ' + p.name"
+                  >
+                    <mat-icon>more_vert</mat-icon>
+                  </button>
+                  <mat-menu #menu="matMenu">
+                    <button mat-menu-item type="button" (click)="edit(i)">Edit</button>
+                    <button mat-menu-item type="button" (click)="remove(i)">Delete</button>
+                  </mat-menu>
+                } @else if (i.locked) {
+                  <mat-icon class="muted" aria-label="Locked">lock</mat-icon>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="none">No pay items in {{ periodName() }}.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (total() > pageSize) {
+      <mat-paginator
+        [length]="total()"
+        [pageIndex]="pageIndex()"
+        [pageSize]="pageSize"
+        [hidePageSize]="true"
+        aria-label="Pages of pay items"
+        (page)="pageIndex.set($event.pageIndex)"
+      />
+    }
+  }
+</section>

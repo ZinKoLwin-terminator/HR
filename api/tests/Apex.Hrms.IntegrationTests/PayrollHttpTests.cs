@@ -260,4 +260,44 @@ public sealed class PayrollHttpTests : PayrollTestBase, IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, noEarning.StatusCode);
         Assert.True((await ReadAsync(noEarning)).GetProperty("errors").TryGetProperty("componentIds", out _));
     }
+
+    [IntegrationFact]
+    public async Task Pay_items_are_entered_summed_paid_and_locked_over_http()
+    {
+        var world = await SeedPayrollAsync();
+        var bonus = await CreateComponentAsync("BON", "Bonus", "Earning", "Fixed", 1m);
+        var advance = await CreateComponentAsync("ADV", "Advance", "Deduction", "Fixed", 1m);
+
+        var created = await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = bonus.Id, amount = 200m, note = "Project bonus" });
+        var json = await ReadAsync(created);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal($"/api/pay-items/{json.GetProperty("id").GetInt32()}", created.Headers.Location?.OriginalString);
+        Assert.Equal(
+            ["amount", "componentCode", "componentId", "componentName", "componentType", "departmentId", "employeeCode", "employeeId", "employeeName", "id", "locked", "month", "note", "rowVersion", "year"],
+            json.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(("Earning", false), (json.GetProperty("componentType").GetString(), json.GetProperty("locked").GetBoolean()));
+
+        var duplicate = await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = bonus.Id, amount = 50m });
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        Assert.True((await ReadAsync(duplicate)).GetProperty("fieldErrors").TryGetProperty("componentId", out _));
+        var bad = await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = advance.Id, amount = 0m });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = advance.Id, amount = 100m })).StatusCode);
+
+        var summary = await ReadAsync(await processor.GetAsync($"/api/pay-items/summary?year={Year}&month=1"));
+        Assert.Equal((200m, 100m, false), (summary.GetProperty("totalEarnings").GetDecimal(), summary.GetProperty("totalDeductions").GetDecimal(), summary.GetProperty("locked").GetBoolean()));
+        var page = await ReadAsync(await processor.GetAsync($"/api/pay-items/query?year={Year}&month=1&employeeId={world.Employee.Id}&sort=amount:desc&pageSize=10"));
+        Assert.Equal(2, page.GetProperty("total").GetInt32());
+
+        var run = await ProcessedOverHttpAsync();
+        var payslip = Assert.Single(Succeeded(await PayslipsOfAsync(run.Id)).Items);
+        Assert.Equal((1350m, 194.5m), (payslip.GrossSalary, payslip.TotalDeductions));
+        Assert.Equal(("ADV", "Monthly item"), (payslip.Deductions[^1].Code[^3..], payslip.Deductions[^1].Basis));
+
+        var current = await ReadAsync(await processor.GetAsync($"/api/pay-items/{json.GetProperty("id").GetInt32()}"));
+        Assert.True(current.GetProperty("locked").GetBoolean());
+        var locked = await DeleteAsync(processor, $"/api/pay-items/{json.GetProperty("id").GetInt32()}", current.GetProperty("rowVersion").GetString()!);
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
+        Assert.Equal("Pay items of January 1999 are locked (Pending Approval). Return the period to draft first.", (await ReadAsync(locked)).GetProperty("detail").GetString());
+    }
 }

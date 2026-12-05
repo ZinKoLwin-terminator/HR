@@ -336,7 +336,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         AttendancePrefixes
             .Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
 
-    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
+    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/pay-items", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
 
     private static bool IsPayrollRoute(RouteEndpoint endpoint) =>
         PayrollPrefixes.Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
@@ -606,12 +606,13 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_forty_eight_endpoints_and_no_unpaged_salary_or_payslip_list()
+    public void Payroll_maps_fifty_four_endpoints_and_no_unpaged_salary_pay_item_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(48, policies.Count);
+        Assert.Equal(54, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
+        Assert.DoesNotContain("GET /api/pay-items/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
         Assert.Contains("GET /api/salary-assignments/query", policies.Keys);
         Assert.Contains("GET /api/payslips/query", policies.Keys);
@@ -670,6 +671,24 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("payroll:Edit", policies["POST /api/salary-components/{id:int}/activate"]);
         Assert.Equal("payroll:Edit", policies["POST /api/salary-structures/{id:int}/deactivate"]);
         Assert.Equal("payroll:Edit", policies["DELETE /api/salary-structures/{id:int}"]);
+    }
+
+    [Fact]
+    public void Pay_items_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/pay-items", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/pay-items/query"] = "payroll:View",
+                ["GET /api/pay-items/{id:int}"] = "payroll:View",
+                ["GET /api/pay-items/summary"] = "payroll:View",
+                ["POST /api/pay-items/"] = "payroll:Create",
+                ["PUT /api/pay-items/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/pay-items/{id:int}"] = "payroll:Edit",
+            },
+            policies);
     }
 
     [Fact]

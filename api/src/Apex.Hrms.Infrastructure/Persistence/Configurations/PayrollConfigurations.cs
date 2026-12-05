@@ -103,6 +103,42 @@ internal sealed class SalaryAssignmentConfiguration : IEntityTypeConfiguration<S
 }
 
 /// <summary>
+/// Maps pay.PayItem (temporal: SQL Server keeps pay.PayItemHistory and the ValidFromUtc/ValidToUtc period columns itself, so neither
+/// is mapped). pay.TR_PayItem_PaidRunIsFinal locks the items of a month whose run is approved or paid.
+/// </summary>
+internal sealed class PayItemConfiguration : IEntityTypeConfiguration<PayItem>
+{
+    public void Configure(EntityTypeBuilder<PayItem> builder)
+    {
+        builder.ToTable("PayItem", "pay", table => table.HasTrigger("TR_PayItem_PaidRunIsFinal"));
+        builder.HasKey(item => item.Id).HasName("PK_PayItem");
+        builder.Property(item => item.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(item => item.Year).HasColumnType("smallint").HasConversion<short>();
+        builder.Property(item => item.Month).HasColumnType("tinyint").HasConversion<byte>();
+        builder.Property(item => item.Amount).HasColumnType("decimal(18,2)");
+        builder.Property(item => item.Note).HasMaxLength(PayItem.NoteMaxLength);
+        builder.Ignore(item => item.MonthStart);
+
+        builder.HasIndex(item => new { item.EmployeeId, item.Year, item.Month, item.SalaryComponentId })
+            .IsUnique()
+            .HasDatabaseName("UQ_PayItem_EmployeeId_Year_Month_SalaryComponentId");
+        builder.HasIndex(item => new { item.Year, item.Month }).HasDatabaseName("IX_PayItem_Year_Month");
+        builder.HasIndex(item => item.SalaryComponentId).HasDatabaseName("IX_PayItem_SalaryComponentId");
+
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(item => item.EmployeeId)
+            .HasConstraintName("FK_PayItem_Employee")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<SalaryComponent>().WithMany()
+            .HasForeignKey(item => item.SalaryComponentId)
+            .HasConstraintName("FK_PayItem_SalaryComponent")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>
 /// Maps pay.PayrollRun (temporal) and its warnings. Triggers lock an approved run: the run's status and the order of the
 /// statements decide what the database accepts (see <see cref="Application.Abstractions.IPayrollRunOutput"/>).
 /// </summary>

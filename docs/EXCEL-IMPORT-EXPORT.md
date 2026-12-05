@@ -2,7 +2,7 @@
 
 A reusable import/export capability shared by all modules. **Status:** the shared foundation and these
 modules are implemented: employees, companies, branches, departments, job grades, positions, leave
-balances, shift assignments, salary assignments, the export-only KPI report modules and the export-only grievance case
+balances, shift assignments, salary assignments, monthly pay items (`pay-items`), the export-only KPI report modules and the export-only grievance case
 module (`grievance-cases`, branches `feature/grievance` and `feature/api-grievance`).
 
 > Two builds. The **demo build** (default, GitHub Pages) reads and writes spreadsheets **in the browser**
@@ -184,6 +184,28 @@ the export's own date range filters the **submission date** ("Submission dates")
   (`grv.AuditLog`), and **no** line to the company-wide activity feed.
 - The demo mirror has the same code, sheet, column keys, headers and value types as the API module.
 - PDF is the browser's print of the report page.
+
+## Monthly pay items (API)
+
+One module, `pay-items` (API: `PayItemExcelModule` in `api/src/Apex.Hrms.Application/Payroll/PayItemExcelModule.cs`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| Employee Code | text | required, part of the key |
+| Year | whole number | required, 1900 to 2100, part of the key |
+| Month | whole number | required, 1 to 12, part of the key |
+| Component Code | text | required, an active salary component, part of the key; its type (earning or deduction) gives the sign |
+| Amount | decimal (2 places) | required, above 0; **sensitive**: masked in previews and stored issues |
+| Note | text | optional, at most 200 characters, never printed on the payslip; blank keeps the current note on update |
+
+- **Matching key:** Employee Code + Year + Month + Component Code. An employee has one item per component and month.
+- **Rules:** rows go through the API's pay item handlers, so the active component, the employment dates, the uniqueness and the
+  lock of a month whose payroll period is past draft apply, with the API's messages.
+- **Permissions:** import needs `payroll:View`, `Create`, `Edit` and `Approve`; export `payroll:View` and `Approve` (as salary assignments).
+- **Export:** Employee Code, Employee Name, Year, Month, Component Code, Component, Type, Amount, Note; the list's filters
+  (`year`, `month`, `employeeId`, `componentId`, `departmentId`) and search apply; the date range picks months by their first day.
+- **Template:** a reference sheet lists the active component codes with their type.
+- Amounts never reach the activity feed.
 
 ## Not done yet / limitations
 
