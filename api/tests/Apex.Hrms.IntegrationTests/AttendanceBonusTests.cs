@@ -35,7 +35,8 @@ public sealed class AttendanceBonusTests : PayrollTestBase
         var twice = await CreateRuleAsync(world.Employee.CompanyId, bonus.Id, []);
 
         var stored = Assert.Single(listed, policy => policy.Id == rule.Id);
-        Assert.Equal(([0m], [world.Employee.JobGradeId]), (stored.Tiers.Select(tier => tier.FromDays).ToArray(), stored.ExcludedJobGradeIds.ToArray()));
+        Assert.Equal([0m], stored.Tiers.Select(tier => tier.FromDays));
+        Assert.Equal([world.Employee.JobGradeId], stored.ExcludedJobGradeIds);
         Assert.Equal(["companyId"], twice.Error.FieldErrors!.Keys);
         Assert.Equal(547, await Sql.ErrorNumberOfAsync(
             "INSERT INTO pay.AttendanceBonusPolicyTier (AttendanceBonusPolicyId, FromDays, Amount) VALUES (@id, 0.3, 1)",
