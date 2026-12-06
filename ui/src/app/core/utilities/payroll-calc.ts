@@ -1,6 +1,7 @@
 import { LeaveApplication, LeaveType, hasDates } from '../models/leave.models';
 import { PayLine, PaymentMethod, SalaryComponent } from '../models/payroll.models';
 import { countWorkingDays, diffInDays } from '../../shared/utilities/date.util';
+import { ProrationBasis, describeProrationBasis, prorateAmount } from './proration';
 
 // SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
 
@@ -140,6 +141,8 @@ export interface PayInput {
   itemDeductions?: readonly PayLine[];
   /** Absent days to deduct and the divisor of the daily rate; absent when no rule applies. */
   absence?: AbsenceDeduction | null;
+  /** The fixed month a part month is prorated on (see proration.ts); absent for calendar days. */
+  proration?: ProrationBasis | null;
 }
 
 /** Absent days of the period (0.5 steps) and what the full-month basic is divided by for one. */
@@ -186,7 +189,9 @@ export interface PayResult {
 
 /**
  * Sample pay calculation for one employee and period:
- *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days.
+ *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days,
+ *     or on the fixed month of the proration rule (`proration`; the Fixed lines then say
+ *     "26 of 30 days not employed").
  *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines,
  *     then the month's pay item earnings (as entered).
  *  3. Gross = basic + earnings (so item earnings raise percent-of-gross deductions).
@@ -204,17 +209,26 @@ export function calculatePay(input: PayInput): PayResult | null {
   if (daysEmployed === 0) {
     return null;
   }
-  const proration = daysEmployed / periodDays;
-  const basic = round2(input.basicSalary * proration);
+  const basis = input.proration ?? null;
+  const prorate = (amount: number): number =>
+    prorateAmount(amount, periodDays, daysEmployed, basis);
+  const basic = round2(prorate(input.basicSalary));
+  // A part month on a fixed month says so on the Fixed lines; calendar days keep the plain basis.
+  const fixedNote =
+    basis && daysEmployed < periodDays
+      ? `, ${describeProrationBasis(basis, periodDays, daysEmployed)}`
+      : '';
+  const describe = (c: SalaryComponent): string =>
+    describeComponent(c) + (c.calculation === 'Fixed' ? fixedNote : '');
 
   const earnings: PayLine[] = [];
   for (const c of input.components.filter((x) => x.type === 'Earning' && x.status === 'Active')) {
-    const amount = c.calculation === 'Fixed' ? c.value * proration : (basic * c.value) / 100;
+    const amount = c.calculation === 'Fixed' ? prorate(c.value) : (basic * c.value) / 100;
     earnings.push({
       code: c.code,
       name: c.name,
       amount: round2(amount),
-      basis: describeComponent(c),
+      basis: describe(c),
     });
   }
   earnings.push(...input.overtimeLines);
@@ -224,12 +238,12 @@ export function calculatePay(input: PayInput): PayResult | null {
   const deductions: PayLine[] = [];
   for (const c of input.components.filter((x) => x.type === 'Deduction' && x.status === 'Active')) {
     const base = c.calculation === 'PercentOfGross' ? gross : basic;
-    const amount = c.calculation === 'Fixed' ? c.value * proration : (base * c.value) / 100;
+    const amount = c.calculation === 'Fixed' ? prorate(c.value) : (base * c.value) / 100;
     deductions.push({
       code: c.code,
       name: c.name,
       amount: round2(amount),
-      basis: describeComponent(c),
+      basis: describe(c),
     });
   }
   if (input.unpaidLeaveDays > 0 && input.workingDays > 0) {

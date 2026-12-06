@@ -3,6 +3,7 @@ import { CreateModel, PagedResult, PageRequest, UpdateModel } from '../../models
 import { PayslipOvertimeRow } from '../../models/overtime-policy.models';
 import {
   AbsenceDeductionPolicy,
+  ProrationPolicy,
   AttendanceBonusGeneration,
   AttendanceBonusPolicy,
   PayItem,
@@ -77,6 +78,18 @@ export abstract class AttendanceBonusPolicyDataService {
     id: number,
     changes: UpdateModel<AttendanceBonusPolicy>,
   ): Observable<AttendanceBonusPolicy>;
+  /** Only a company's own rule: it then follows the one for every company again. */
+  abstract delete(id: number): Observable<void>;
+}
+
+/**
+ * Salary proration rules (`/api/proration-policies`): one for every company, plus one per company
+ * that has its own. Needs `payroll:View` to read and `payroll:Edit` to change.
+ */
+export abstract class ProrationPolicyDataService {
+  abstract getAll(): Observable<ProrationPolicy[]>;
+  abstract create(model: CreateModel<ProrationPolicy>): Observable<ProrationPolicy>;
+  abstract update(id: number, changes: UpdateModel<ProrationPolicy>): Observable<ProrationPolicy>;
   /** Only a company's own rule: it then follows the one for every company again. */
   abstract delete(id: number): Observable<void>;
 }

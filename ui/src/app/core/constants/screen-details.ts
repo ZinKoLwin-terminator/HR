@@ -729,6 +729,20 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Pay Items တွင် Generate လုပ်ပါ — မသိမ်းမီ Preview တွင် ဝန်ထမ်းတစ်ဦးချင်း၏ ခွင့်၊ ပျက်ကွက်ရက်နှင့် အလုပ်မရှိသောရက်များကို ပြသည်။ လက်ရှိလသည် Provisional ဖြစ်သည်။ HR ထည့်/ပြင်ထားသော Item များနှင့် ကိုယ်ပိုင် Item ကို ထပ်မပြောင်းပါ။ နမူနာ စည်းမျဉ်းများသာ။',
     ),
   ],
+  '/payroll/salary-proration': [
+    b(
+      'Set how a part month (joining or leaving during the month) is prorated: one rule for every company, and one for each company that differs. Without an active rule, and in months before “From month”, payroll prorates by calendar days.',
+      'လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာ အချိုးချပုံ သတ်မှတ်သည် — ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနှင့် ကွဲပြားသော ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း။ Active စည်းမျဉ်းမရှိလျှင်နှင့် “From month” မတိုင်မီ လများတွင် ပြက္ခဒိန်ရက်ဖြင့် အချိုးချသည်။',
+    ),
+    b(
+      'Calendar days: amount × days employed ÷ days of the month. Fixed month: amount × (fixed days − calendar days not employed) ÷ fixed days, never below 0; a full month is always the full amount, also in 31-day months and February. Example: 330,000, employed 5 of 31 days (26 not employed) on 30 days → 330,000 × 4 ÷ 30 = 44,000.',
+      'ပြက္ခဒိန်ရက် — ပမာဏ × အလုပ်လုပ်ရက် ÷ လ၏ ရက်။ သတ်မှတ်ရက် — ပမာဏ × (သတ်မှတ်ရက် − အလုပ်မလုပ်သော ပြက္ခဒိန်ရက်) ÷ သတ်မှတ်ရက်၊ 0 အောက် မရောက်ပါ။ လပြည့် အလုပ်လုပ်လျှင် ရက် 31 ရှိသောလနှင့် ဖေဖော်ဝါရီတွင်ပါ လစာအပြည့် ရသည်။ ဥပမာ — 330,000၊ ရက် 31 ထဲမှ 5 ရက် လုပ် (26 ရက် မလုပ်)၊ 30 ရက်ဖြင့် → 330,000 × 4 ÷ 30 = 44,000။',
+    ),
+    b(
+      'Only the basic salary and Fixed components follow the rule (their payslip lines say “26 of 30 days not employed”); percentages follow the prorated basic. Unpaid leave, absence deduction and overtime keep their own daily rates. Sample rules only.',
+      'အခြေခံလစာနှင့် Fixed Component များသာ ဤစည်းမျဉ်းအတိုင်း တွက်သည် (Payslip လိုင်းတွင် “26 of 30 days not employed” ဟု ပြသည်)၊ ရာခိုင်နှုန်းများသည် အချိုးချပြီး အခြေခံလစာအပေါ် တွက်သည်။ လစာမဲ့ခွင့်၊ ပျက်ကွက်ရက် နုတ်ငွေနှင့် OT တို့သည် ကိုယ်ပိုင် နေ့စားနှုန်းအတိုင်း ဆက်တွက်သည်။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
+  ],
   '/payroll/absence-deduction': [
     b(
       'Set how absent days are deducted: one rule for every company, and one for each company that differs. Without an active rule nothing is deducted, and months before “From month” are never deducted.',

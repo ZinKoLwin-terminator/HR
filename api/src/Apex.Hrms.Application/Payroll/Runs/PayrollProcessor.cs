@@ -25,7 +25,9 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// (see <see cref="DueFines"/>). The pay items of the month are added as they are (see <see cref="DuePayItems"/>): earnings before
 /// gross, deductions after unpaid leave. When an absence deduction rule applies to the employee's company in the month (see
 /// <see cref="AbsenceDeductionPolicy"/>), the absent days of the attendance bonus count (<see cref="AttendanceBonusDays"/>) are
-/// deducted after unpaid leave; an absent day a pending request touches is still deducted, with a warning. A payslip whose
+/// deducted after unpaid leave; an absent day a pending request touches is still deducted, with a warning. A part month is
+/// prorated on the fixed month of the proration rule of the employee's company when one applies (see <see cref="ProrationPolicy"/>),
+/// otherwise by calendar days. A payslip whose
 /// deductions pass half of gross, or whose net is negative, gets a warning (never a refusal). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
@@ -42,6 +44,7 @@ internal sealed class PayrollProcessor(
     IRepository<LeaveType> leaveTypes,
     IRepository<LeaveApplication> leaves,
     IRepository<AbsenceDeductionPolicy> absencePolicies,
+    IRepository<ProrationPolicy> prorationPolicies,
     PayrollOvertimeLoader overtimeLoader,
     AttendanceBonusCollector attendanceCollector,
     DueFines dueFines,
@@ -146,6 +149,7 @@ internal sealed class PayrollProcessor(
         var payslips = new List<Payslip>();
         var warnings = new List<string>(fines.Warnings);
         var absences = await LoadAbsencesAsync(start, end, today, warnings, cancellationToken);
+        var prorationRules = await prorationPolicies.ListAsync(Predicates.Always<ProrationPolicy>(), cancellationToken);
 
         List<SalaryComponent> ComponentsOf(SalaryStructure structure) =>
             [.. structure.ComponentIds.Select(id => componentById.GetValueOrDefault(id)).OfType<SalaryComponent>()];
@@ -195,7 +199,8 @@ internal sealed class PayrollProcessor(
                 overtimeResult.Lines,
                 itemEarnings,
                 itemDeductions,
-                absence?.Deduction));
+                absence?.Deduction,
+                ProrationPolicy.BasisFor(prorationRules, employee.CompanyId, start)));
             if (pay is null)
             {
                 continue;

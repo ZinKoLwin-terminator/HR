@@ -640,6 +640,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Salary Proration',
+        route: '/payroll/salary-proration',
+        text: {
+          en: 'How a part month is prorated: by calendar days, or on a fixed month (for example 30 days).',
+          my: 'လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာကို ပြက္ခဒိန်ရက်ဖြင့် သို့မဟုတ် သတ်မှတ်ရက် (ဥပမာ 30) ဖြင့် အချိုးချ တွက်ပုံ။',
+        },
+      },
+      {
         label: 'Payroll Processing',
         route: '/payroll/processing',
         text: {

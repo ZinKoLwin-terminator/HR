@@ -96,6 +96,16 @@ public sealed class SqlConflictsTests
     }
 
     [Fact]
+    public void A_second_proration_rule_of_a_company_is_a_validation_error_on_the_company()
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_ProrationPolicy_CompanyId", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal("A proration rule already exists for this scope.", error.Message);
+        Assert.Equal(["companyId"], error.FieldErrors!.Keys);
+    }
+
+    [Fact]
     public void A_second_pay_item_of_a_component_in_a_month_is_a_validation_error_on_the_component()
     {
         var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_PayItem_EmployeeId_Year_Month_SalaryComponentId", StringComparison.Ordinal))!;

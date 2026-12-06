@@ -143,8 +143,16 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   or lateness) as the payslip line **ABS "Absence"** = days × basic ÷ divisor, after unpaid leave, capped at the prorated basic.
   Warnings: a month that is not over counts up to yesterday; an absence with a pending leave request or adjustment is still
   deducted and named. The page has a "Try it" example. Payroll Review tags payslips with an absence deduction.
+- **Salary proration** (sample rules; rule at `/payroll/salary-proration`, `payroll:View`, change `payroll:Edit`; API
+  `/api/proration-policies`): one rule for every company plus one per company that differs (the company's own rule wins, even
+  inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months use calendar
+  days), with a method: **calendar days** (days employed ÷ days of the month, the default without a rule) or a **fixed month**
+  of 28–31 days: amount × (fixed days − days not employed) ÷ fixed days, between 0 and the full amount; a full month is always
+  paid in full (330,000, employed 5 of 31 days, on 30 days → 44,000). Only the basic and Fixed components follow it; their
+  payslip lines say "26 of 30 days not employed". Unpaid leave, absence deduction and overtime are unchanged. The page has a
+  "Try it" example.
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
-  leavers; allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
+  leavers (or on the fixed month of the proration rule); allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
   days × 8)); unpaid-leave deduction at the daily rate; absence deduction (`ABS`, when a rule applies); deductions on basic or gross; net = gross − deductions.
   Pay item earnings are added after overtime and before gross (so they raise percent-of-gross deductions); pay item
   deductions come after unpaid leave. Items are not prorated or capped: the run warns when an employee's deductions are

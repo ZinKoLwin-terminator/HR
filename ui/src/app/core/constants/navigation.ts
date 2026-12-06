@@ -390,6 +390,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Operations',
       },
       {
+        label: 'Salary Proration',
+        icon: 'date_range',
+        route: '/payroll/salary-proration',
+        group: 'Operations',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',

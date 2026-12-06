@@ -285,6 +285,29 @@ export interface PayItemSummary {
   components: PayItemComponentTotal[];
 }
 
+// ---- Salary proration ---------------------------------------------------------------------
+
+/**
+ * How a part month (joining or leaving in the month) prorates the basic salary and the Fixed
+ * components: by calendar days (days employed ÷ days of the month, the default) or on a fixed month
+ * of `fixedDays` days ((fixed days − calendar days not employed) ÷ fixed days, between 0 and 1).
+ */
+export type ProrationMethod = 'CalendarDays' | 'FixedDays';
+
+/**
+ * The salary proration rule of one company, or of every company without its own (`companyId`
+ * null), at `/api/proration-policies`. Without an active rule payroll prorates by calendar days.
+ */
+export interface ProrationPolicy extends Entity {
+  companyId: number | null;
+  isActive: boolean;
+  /** yyyy-MM-01: earlier months are prorated by calendar days. */
+  effectiveFrom: string;
+  method: ProrationMethod;
+  /** 28–31 for FixedDays; null otherwise. */
+  fixedDays: number | null;
+}
+
 // ---- Absence deduction -------------------------------------------------------------------
 
 /**

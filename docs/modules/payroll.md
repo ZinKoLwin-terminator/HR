@@ -39,6 +39,7 @@
 | **Pay Items** | ဝန်ထမ်းတစ်ဦး၏ **လတစ်လအတွက်** တစ်ကြိမ်တည်း ပမာဏ (Salary Component တစ်ခုဖြင့်)။ Component ၏ Type (Earning / Deduction) က အပေါင်း/အနုတ် ဆုံးဖြတ်သည်၊ ပမာဏ အမြဲ အပေါင်းကိန်း။ လ / ဝန်ထမ်း / Component / Department ဖြင့် စစ်ထုတ်၊ Component အလိုက် စုစုပေါင်း၊ Excel Import/Export (`pay-items`) |
 | **Attendance Bonus** | ရက်မှန်ဆု စည်းမျဉ်း (ကုမ္ပဏီအားလုံးအတွက် တစ်ခု + ကုမ္ပဏီအလိုက်): ရက်အရေအတွက် အဆင့် (Tier) နှင့် ပမာဏ၊ ပေးမည့် Earning Component၊ မပေးသော Job Grade များ။ Pay Items screen ၏ **Generate attendance bonus** ဖြင့် လတစ်လ၏ ဆုကို Preview ပြပြီး Pay Item အဖြစ် သိမ်းသည် (အသေးစိတ် — "Attendance bonus" အပိုင်း) |
 | **Absence Deduction** | ပျက်ကွက်ရက် နုတ်ငွေ စည်းမျဉ်း (ကုမ္ပဏီအားလုံးအတွက် တစ်ခု + ကုမ္ပဏီအလိုက်): စတင်မည့်လ၊ နေ့စား တွက်ပုံ (အခြေခံလစာ ÷ သတ်မှတ်ရက် / လ၏ အလုပ်ရက် / ပြက္ခဒိန်ရက်)။ Payroll Process လုပ်လျှင် Payslip တွင် **ABS** လိုင်း ထည့်သည် (အသေးစိတ် — "Absence deduction" အပိုင်း) |
+| **Salary Proration** | လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာ အချိုးချပုံ စည်းမျဉ်း (ကုမ္ပဏီအားလုံးအတွက် တစ်ခု + ကုမ္ပဏီအလိုက်): စတင်မည့်လ၊ ပြက္ခဒိန်ရက် သို့မဟုတ် သတ်မှတ်ရက် (28–31၊ ဥပမာ 30)။ စည်းမျဉ်းမရှိလျှင် ပြက္ခဒိန်ရက်ဖြင့် (အသေးစိတ် — "Salary proration" အပိုင်း) |
 | **Payroll Processing** | လစဉ် Period (ခုနှစ် + လ) ဖန်တီးပြီး Process → Approve → Paid အဆင့်ဆင့် လုပ်ရန် |
 | **Payroll Review** | Period တစ်ခုအတွင်း ဝန်ထမ်းအလိုက် Gross / Deduction / Net စစ်ဆေးရန် |
 | **Payslips** | Period အလိုက် Payslip စာရင်း၊ တစ်ဦးချင်းကြည့်၊ ပရင့်ထုတ်။ **Overtime details** တွင် OT တစ်ခုချင်း၏ Policy၊ ခွင့်ပြု/ပေးသည့် မိနစ်၊ နှုန်းနှင့် အကြောင်းရင်းကို ပြသည် |
@@ -48,7 +49,7 @@
 
 | အချက် | စည်းမျဉ်း |
 |---|---|
-| အလုပ်ဝင်/ထွက်လ | **ပြက္ခဒိန်ရက်အလိုက် အချိုးကျ (Proration)** |
+| အလုပ်ဝင်/ထွက်လ | **ပြက္ခဒိန်ရက်အလိုက် အချိုးကျ (Proration)**၊ သို့မဟုတ် Salary Proration စည်းမျဉ်းရှိလျှင် သတ်မှတ်ရက် (ဥပမာ 30) ဖြင့် ("Salary proration" အပိုင်း) |
 | Allowance | Component အတိုင်း ပေါင်း |
 | Overtime | OT ရက်တွင် အသက်ဝင်သော **Overtime Policy** အတိုင်း။ **Default policy:** နာရီစား နှုန်း × **၁.၅ ဆ** (နာရီစားနှုန်း = Basic ÷ (အလုပ်ရက် × ၈ နာရီ)) |
 | လစာမဲ့ခွင့် | နေ့ပျမ်းမျှလစာ ဖြင့် နုတ် |
@@ -145,6 +146,28 @@ SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheet
   … only."); an absent day with a pending leave request or attendance adjustment is still deducted, with "CODE: absence on
   2026-10-20 has a pending request." — HR settles the request and processes again before approving.
 - The salary preview (sample month of pay) does not deduct absences.
+
+### Salary proration (လမပြည့်သော လစာ အချိုးချခြင်း)
+
+SAMPLE rule, confirmed for demonstration; not legal advice. Without a rule payroll prorates a part month (joining or leaving
+during the month) by calendar days: amount × days employed ÷ days of the month. The customer's sheets prorate on a fixed 30-day
+month instead: amount × (30 − days not employed) ÷ 30 (330,000 basic, employed 5 of the 31 days of July, 26 days not employed →
+330,000 × 4 ÷ 30 = 44,000; calendar days would give 53,225.81).
+
+- **Rule** (`/api/proration-policies`, `pay.ProrationPolicy`; screen Payroll → Salary Proration): one rule for every company and
+  one per company that has its own (the company's own rule wins, even when inactive). Fields: active, effective from (first day of
+  a month; earlier months use calendar days) and the method: `CalendarDays` (as without a rule) or `FixedDays` with 28–31 days
+  (YN: 30). **Calendar days without an active rule**: other companies are not affected. Only a company's own rule can be
+  deleted; a company with a rule cannot be deleted.
+- **Fixed month:** paid days = fixed days − calendar days not employed (before joining or after exit), never below 0 and never
+  above the fixed days; amount × paid days ÷ fixed days. A **full month is always the full amount**, also in a 31-day month and in
+  February. An employee employed 1 day of a 31-day month on 30 days gets 0 basic (the payslip is still made).
+- **What follows it:** the basic salary and the **Fixed** components (earnings and deductions). Percent-of-basic components follow
+  the prorated basic, percent-of-gross deductions the gross. The Fixed component lines of a part month say how, e.g. "Fixed 50,
+  26 of 30 days not employed". **Not changed:** unpaid leave (`basic ÷ working days`), the absence deduction (`basic ÷ divisor`),
+  overtime, pay items and fines. The payslip's `periodDays` / `daysEmployed` stay calendar days, so the payslip document's basic
+  line still reads "Prorated, 5 of 31 days" (the fixed basis is not stored on the payslip).
+- The salary preview (sample month of pay) is a full month and is not prorated.
 
 ### Cash payslips (payment method)
 

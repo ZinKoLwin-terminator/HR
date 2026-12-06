@@ -7,6 +7,7 @@ using Apex.Hrms.Application.Payroll.Components;
 using Apex.Hrms.Application.Payroll.Items;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Payslips;
+using Apex.Hrms.Application.Payroll.Proration;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
 using Apex.Hrms.Application.UseCases;
@@ -49,6 +50,7 @@ internal static class PayrollEndpoints
         MapPayItems(app);
         MapAttendanceBonus(app);
         MapAbsenceDeduction(app);
+        MapProration(app);
         MapOvertimePolicies(app);
         MapRuns(app);
         MapPayslips(app);
@@ -170,6 +172,27 @@ internal static class PayrollEndpoints
             (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
         group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+    }
+
+    /// <summary>
+    /// The salary proration rules (one for every company, one per company that has its own; only a company's own rule can be
+    /// deleted). Payroll processing applies them to a part month; the rules hold no salary figures.
+    /// </summary>
+    private static void MapProration(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/proration-policies").WithTags(Tag);
+        group.MapGet("/", async (IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (ProrationPolicyRequest request, IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/proration-policies/{dto.Id}"))
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+        group.MapPut("/{id:int}", async (int id, ProrationPolicyRequest request, IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
             (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
     }
