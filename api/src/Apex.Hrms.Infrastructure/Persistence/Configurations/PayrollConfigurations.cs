@@ -361,6 +361,30 @@ internal sealed class AbsenceDeductionPolicyConfiguration : IEntityTypeConfigura
     }
 }
 
+/// <summary>Maps pay.ProrationPolicy: one rule per company and one for every company, a method and the days of a fixed month.</summary>
+internal sealed class ProrationPolicyConfiguration : IEntityTypeConfiguration<ProrationPolicy>
+{
+    public void Configure(EntityTypeBuilder<ProrationPolicy> builder)
+    {
+        builder.ToTable("ProrationPolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_ProrationPolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+        builder.Property(policy => policy.Method).HasTextConversion(ProrationMethodText.Map, maxLength: 20);
+        builder.Property(policy => policy.FixedDays).HasColumnType("tinyint").HasConversion<byte?>();
+        builder.Ignore(policy => policy.Basis);
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_ProrationPolicy_CompanyId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_ProrationPolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
 internal sealed class AttendanceBonusPolicyTierConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicyTier>
 {
     public void Configure(EntityTypeBuilder<AttendanceBonusPolicyTier> builder)

@@ -61,6 +61,8 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "PUT", "/api/bonus-policies/1", "payroll:Edit" },
         { "GET", "/api/absence-policies", "payroll:View" },
         { "PUT", "/api/absence-policies/1", "payroll:Edit" },
+        { "GET", "/api/proration-policies", "payroll:View" },
+        { "PUT", "/api/proration-policies/1", "payroll:Edit" },
         { "POST", "/api/pay-items/generate-attendance-bonus", "payroll:Create" },
         { "POST", "/api/excel/imports/employees/validate", "excel:Import" },
         { "POST", "/api/excel/exports/employees", "excel:Export" },

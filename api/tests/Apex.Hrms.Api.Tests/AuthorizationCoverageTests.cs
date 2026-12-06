@@ -336,7 +336,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         AttendancePrefixes
             .Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
 
-    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/pay-items", "/api/bonus-policies", "/api/absence-policies", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
+    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/pay-items", "/api/bonus-policies", "/api/absence-policies", "/api/proration-policies", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
 
     private static bool IsPayrollRoute(RouteEndpoint endpoint) =>
         PayrollPrefixes.Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
@@ -606,11 +606,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_sixty_three_endpoints_and_no_unpaged_salary_pay_item_or_payslip_list()
+    public void Payroll_maps_sixty_seven_endpoints_and_no_unpaged_salary_pay_item_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(63, policies.Count);
+        Assert.Equal(67, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
         Assert.DoesNotContain("GET /api/pay-items/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
@@ -721,6 +721,22 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
                 ["POST /api/absence-policies/"] = "payroll:Create",
                 ["PUT /api/absence-policies/{id:int}"] = "payroll:Edit",
                 ["DELETE /api/absence-policies/{id:int}"] = "payroll:Edit",
+            },
+            policies);
+    }
+
+    [Fact]
+    public void Proration_rules_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/proration-policies", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/proration-policies/"] = "payroll:View",
+                ["POST /api/proration-policies/"] = "payroll:Create",
+                ["PUT /api/proration-policies/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/proration-policies/{id:int}"] = "payroll:Edit",
             },
             policies);
     }

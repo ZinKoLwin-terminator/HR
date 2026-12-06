@@ -41,6 +41,7 @@ public sealed class PayrollSchemaMappingTests : IDisposable
     [InlineData(typeof(FinePolicyTier), "FinePolicyTier")]
     [InlineData(typeof(AttendanceBonusPolicy), "AttendanceBonusPolicy")]
     [InlineData(typeof(AbsenceDeductionPolicy), "AbsenceDeductionPolicy")]
+    [InlineData(typeof(ProrationPolicy), "ProrationPolicy")]
     [InlineData(typeof(AttendanceBonusPolicyTier), "AttendanceBonusPolicyTier")]
     [InlineData(typeof(AttendanceBonusPolicyExcludedGrade), "AttendanceBonusPolicyExcludedGrade")]
     [InlineData(typeof(FineType), "FineType")]
@@ -123,6 +124,10 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal("date", Entity<AbsenceDeductionPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
         Assert.Equal("varchar(20)", Entity<AbsenceDeductionPolicy>().FindProperty("DivisorMethod")!.GetColumnType());
         Assert.Equal("tinyint", Entity<AbsenceDeductionPolicy>().FindProperty("DivisorDays")!.GetColumnType());
+        Assert.Equal("date", Entity<ProrationPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Equal("varchar(20)", Entity<ProrationPolicy>().FindProperty("Method")!.GetColumnType());
+        Assert.Equal("tinyint", Entity<ProrationPolicy>().FindProperty("FixedDays")!.GetColumnType());
+        Assert.Null(Entity<ProrationPolicy>().FindProperty("Basis"));
         Assert.Equal("decimal(4,1)", Entity<AttendanceBonusPolicyTier>().FindProperty("FromDays")!.GetColumnType());
         Assert.Equal("decimal(18,2)", Entity<AttendanceBonusPolicyTier>().FindProperty("Amount")!.GetColumnType());
 
@@ -170,6 +175,10 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal(
             ["FK_AbsenceDeductionPolicy_Company"],
             Entity<AbsenceDeductionPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()));
+        Assert.Contains(Entity<ProrationPolicy>().GetIndexes(), index => index.GetDatabaseName() == "UQ_ProrationPolicy_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Equal(
+            ["FK_ProrationPolicy_Company"],
+            Entity<ProrationPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()));
         Assert.Equal(
             ["FK_AttendanceBonusPolicy_Company", "FK_AttendanceBonusPolicy_SalaryComponent"],
             Entity<AttendanceBonusPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));

@@ -42,6 +42,7 @@ public static class PayrollRules
 /// before gross, so they raise gross and the percent-of-gross deductions. Not prorated.</param>
 /// <param name="ItemDeductions">The deduction lines of the employee's monthly pay items: appended after the unpaid-leave and absence lines. Not prorated.</param>
 /// <param name="Absence">The absent days to deduct and the divisor of the daily rate, or null when no absence deduction rule applies.</param>
+/// <param name="Proration">The fixed month a part month is prorated on (see <see cref="ProrationPolicy"/>), or null for calendar days.</param>
 public sealed record PayInput(
     decimal BasicSalary,
     IReadOnlyList<SalaryComponent> Components,
@@ -54,7 +55,8 @@ public sealed record PayInput(
     IReadOnlyList<PayLineResult> OvertimeLines,
     IReadOnlyList<PayLineResult>? ItemEarnings = null,
     IReadOnlyList<PayLineResult>? ItemDeductions = null,
-    AbsenceDeduction? Absence = null);
+    AbsenceDeduction? Absence = null,
+    ProrationBasis? Proration = null);
 
 /// <summary>
 /// The absent days of the period (in half days, see <see cref="AttendanceBonusDays"/>) and what the full-month basic is divided by to
@@ -86,7 +88,8 @@ public sealed record PayResult(
 /// <summary>
 /// The demonstration pay calculation for one employee and period:
 /// <list type="number">
-/// <item>Part-month employment (joiners and leavers) prorates basic and fixed components by calendar days.</item>
+/// <item>Part-month employment (joiners and leavers) prorates basic and fixed components by calendar days, or on the fixed month of
+/// the proration rule (<see cref="PayInput.Proration"/>; the Fixed component lines then say "26 of 30 days not employed").</item>
 /// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic, then the overtime lines, then the earning pay items.</item>
 /// <item>Gross = basic + earnings.</item>
 /// <item>Deductions: fixed amounts (prorated), a percentage of basic or a percentage of gross, plus unpaid leave at the
@@ -110,7 +113,15 @@ public static class PayCalculator
             return null;
         }
 
-        decimal Prorate(decimal amount) => amount * daysEmployed / periodDays;
+        var proration = input.Proration;
+        decimal Prorate(decimal amount) => proration is null
+            ? amount * daysEmployed / periodDays
+            : proration.Prorate(amount, periodDays, daysEmployed);
+
+        // A part month on a fixed month says so on the Fixed lines; calendar days keep the plain description.
+        var fixedNote = proration is not null && daysEmployed < periodDays ? $", {proration.Describe(periodDays, daysEmployed)}" : string.Empty;
+        string Basis(SalaryComponent component) =>
+            PayrollRules.Describe(component.Calculation, component.Value) + (component.Calculation == CalculationMethod.Fixed ? fixedNote : string.Empty);
 
         var basic = PayrollRules.Round2(Prorate(input.BasicSalary));
 
@@ -124,7 +135,7 @@ public static class PayCalculator
                 component.Code,
                 component.Name,
                 PayrollRules.Round2(amount),
-                PayrollRules.Describe(component.Calculation, component.Value)));
+                Basis(component)));
         }
 
         earnings.AddRange(input.OvertimeLines);
@@ -145,7 +156,7 @@ public static class PayCalculator
                 component.Code,
                 component.Name,
                 PayrollRules.Round2(amount),
-                PayrollRules.Describe(component.Calculation, component.Value)));
+                Basis(component)));
         }
 
         if (input.UnpaidLeaveDays > 0 && input.WorkingDays > 0)
