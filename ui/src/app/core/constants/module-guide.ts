@@ -632,6 +632,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Absence Deduction',
+        route: '/payroll/absence-deduction',
+        text: {
+          en: 'Payroll deducts each absent day at basic ÷ a divisor (for example 30). Off without a rule.',
+          my: 'ပျက်ကွက်ရက်တစ်ရက်လျှင် အခြေခံလစာ ÷ စားကိန်း (ဥပမာ 30) ဖြင့် Payroll က နုတ်သည် — စည်းမျဉ်းမရှိလျှင် မနုတ်ပါ။',
+        },
+      },
+      {
         label: 'Payroll Processing',
         route: '/payroll/processing',
         text: {

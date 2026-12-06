@@ -14,6 +14,9 @@ public static class PayrollRules
 
     public const string UnpaidLeaveCode = "UL";
 
+    /// <summary>The line of absent days deducted by the absence deduction rule (see <see cref="AbsenceDeductionPolicy"/>).</summary>
+    public const string AbsenceCode = "ABS";
+
     /// <summary>Two decimals, halves rounded away from zero (as the frontend's <c>round2</c>).</summary>
     public static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
@@ -37,7 +40,8 @@ public static class PayrollRules
 /// <param name="OvertimeLines">The overtime lines, already worked out by the overtime policies (see <c>OvertimeCalculator</c>).</param>
 /// <param name="ItemEarnings">The earning lines of the employee's monthly pay items (see <see cref="PayItemLines"/>): added after overtime,
 /// before gross, so they raise gross and the percent-of-gross deductions. Not prorated.</param>
-/// <param name="ItemDeductions">The deduction lines of the employee's monthly pay items: appended after the unpaid-leave line. Not prorated.</param>
+/// <param name="ItemDeductions">The deduction lines of the employee's monthly pay items: appended after the unpaid-leave and absence lines. Not prorated.</param>
+/// <param name="Absence">The absent days to deduct and the divisor of the daily rate, or null when no absence deduction rule applies.</param>
 public sealed record PayInput(
     decimal BasicSalary,
     IReadOnlyList<SalaryComponent> Components,
@@ -49,7 +53,14 @@ public sealed record PayInput(
     decimal UnpaidLeaveDays,
     IReadOnlyList<PayLineResult> OvertimeLines,
     IReadOnlyList<PayLineResult>? ItemEarnings = null,
-    IReadOnlyList<PayLineResult>? ItemDeductions = null);
+    IReadOnlyList<PayLineResult>? ItemDeductions = null,
+    AbsenceDeduction? Absence = null);
+
+/// <summary>
+/// The absent days of the period (in half days, see <see cref="AttendanceBonusDays"/>) and what the full-month basic is divided by to
+/// get the cost of one (see <see cref="AbsenceDeductionPolicy.Divisor"/>).
+/// </summary>
+public sealed record AbsenceDeduction(decimal Days, int Divisor);
 
 /// <summary>One line of a payslip as calculated; <see cref="Basis"/> says how the amount was worked out.</summary>
 public sealed record PayLineResult(string Code, string Name, decimal Amount, string Basis);
@@ -79,7 +90,8 @@ public sealed record PayResult(
 /// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic, then the overtime lines, then the earning pay items.</item>
 /// <item>Gross = basic + earnings.</item>
 /// <item>Deductions: fixed amounts (prorated), a percentage of basic or a percentage of gross, plus unpaid leave at the
-/// daily rate (full basic / working days), then the deduction pay items (not prorated).</item>
+/// daily rate (full basic / working days), absent days at the rule's daily rate (full basic / divisor, never more than the
+/// prorated basic), then the deduction pay items (not prorated).</item>
 /// <item>Net = gross - deductions.</item>
 /// </list>
 /// Every amount is rounded to two decimals.
@@ -146,6 +158,11 @@ public static class PayCalculator
                 $"{PayrollRules.Plain(input.UnpaidLeaveDays)} day(s) × {PayrollRules.Plain(PayrollRules.Round2(daily))}"));
         }
 
+        if (AbsenceLine(input.Absence, input.BasicSalary, basic) is { } absence)
+        {
+            deductions.Add(absence);
+        }
+
         deductions.AddRange(input.ItemDeductions ?? []);
 
         var totalDeductions = PayrollRules.Round2(deductions.Sum(line => line.Amount));
@@ -158,6 +175,28 @@ public static class PayCalculator
             PayrollRules.Round2(gross - totalDeductions),
             periodDays,
             daysEmployed);
+    }
+
+    /// <summary>
+    /// The ABS line: days × full-month basic / divisor, "{days} day(s) × {daily}", capped at the prorated basic (a guard against bad
+    /// attendance data). Null when there is nothing to deduct.
+    /// </summary>
+    public static PayLineResult? AbsenceLine(AbsenceDeduction? absence, decimal basicSalary, decimal proratedBasic)
+    {
+        if (absence is not { Days: > 0, Divisor: > 0 })
+        {
+            return null;
+        }
+
+        var daily = basicSalary / absence.Divisor;
+        var amount = Math.Min(PayrollRules.Round2(absence.Days * basicSalary / absence.Divisor), Math.Max(0m, proratedBasic));
+        return amount <= 0
+            ? null
+            : new PayLineResult(
+                PayrollRules.AbsenceCode,
+                "Absence",
+                amount,
+                $"{PayrollRules.Plain(absence.Days)} day(s) × {PayrollRules.Plain(PayrollRules.Round2(daily))}");
     }
 }
 

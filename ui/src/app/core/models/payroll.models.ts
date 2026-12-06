@@ -276,6 +276,29 @@ export interface PayItemSummary {
   components: PayItemComponentTotal[];
 }
 
+// ---- Absence deduction -------------------------------------------------------------------
+
+/**
+ * What the basic salary is divided by for the cost of one absent day: a fixed number of days
+ * (`divisorDays`), the working days of the month (as unpaid leave) or its calendar days.
+ */
+export type AbsenceDivisorMethod = 'FixedDays' | 'WorkingDays' | 'CalendarDays';
+
+/**
+ * The absence deduction rule of one company, or of every company without its own (`companyId`
+ * null), at `/api/absence-policies`. Payroll deducts each absent day of the month (the absent days
+ * of the attendance bonus count) at basic ÷ divisor as the payslip line ABS. No rule, no deduction.
+ */
+export interface AbsenceDeductionPolicy extends Entity {
+  companyId: number | null;
+  isActive: boolean;
+  /** yyyy-MM-01: months before it are never deducted. */
+  effectiveFrom: string;
+  divisorMethod: AbsenceDivisorMethod;
+  /** 1–31 for FixedDays; null otherwise. */
+  divisorDays: number | null;
+}
+
 // ---- Attendance bonus --------------------------------------------------------------------
 
 /** From `fromDays` counted days up to the next tier (the last has no end). Counts move in 0.5 steps. */

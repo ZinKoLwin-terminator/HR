@@ -2,6 +2,7 @@ import { Observable } from 'rxjs';
 import { CreateModel, PagedResult, PageRequest, UpdateModel } from '../../models/common.models';
 import { PayslipOvertimeRow } from '../../models/overtime-policy.models';
 import {
+  AbsenceDeductionPolicy,
   AttendanceBonusGeneration,
   AttendanceBonusPolicy,
   PayItem,
@@ -76,6 +77,21 @@ export abstract class AttendanceBonusPolicyDataService {
     id: number,
     changes: UpdateModel<AttendanceBonusPolicy>,
   ): Observable<AttendanceBonusPolicy>;
+  /** Only a company's own rule: it then follows the one for every company again. */
+  abstract delete(id: number): Observable<void>;
+}
+
+/**
+ * Absence deduction rules (`/api/absence-policies`): one for every company, plus one per company
+ * that has its own. Needs `payroll:View` to read and `payroll:Edit` to change.
+ */
+export abstract class AbsenceDeductionPolicyDataService {
+  abstract getAll(): Observable<AbsenceDeductionPolicy[]>;
+  abstract create(model: CreateModel<AbsenceDeductionPolicy>): Observable<AbsenceDeductionPolicy>;
+  abstract update(
+    id: number,
+    changes: UpdateModel<AbsenceDeductionPolicy>,
+  ): Observable<AbsenceDeductionPolicy>;
   /** Only a company's own rule: it then follows the one for every company again. */
   abstract delete(id: number): Observable<void>;
 }

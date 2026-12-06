@@ -232,6 +232,8 @@ export class PayrollReviewComponent {
         tags.push({ text: `Overtime ${formatDuration(p.overtimeMinutes)}`, tone: 'neutral' });
       if (p.unpaidLeaveDays)
         tags.push({ text: `Unpaid leave ${p.unpaidLeaveDays}d`, tone: 'danger' });
+      const absence = p.deductions.find((l) => l.code === 'ABS');
+      if (absence) tags.push({ text: `Absence ${amount(absence.amount)}`, tone: 'danger' });
       const fined = p.deductions
         .filter((l) => l.code.startsWith('FINE-'))
         .reduce((sum, l) => sum + l.amount, 0);

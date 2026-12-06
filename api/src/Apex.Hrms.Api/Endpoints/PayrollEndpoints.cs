@@ -1,5 +1,6 @@
 using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
+using Apex.Hrms.Application.Payroll.Absences;
 using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Components;
@@ -47,6 +48,7 @@ internal static class PayrollEndpoints
         MapAssignments(app);
         MapPayItems(app);
         MapAttendanceBonus(app);
+        MapAbsenceDeduction(app);
         MapOvertimePolicies(app);
         MapRuns(app);
         MapPayslips(app);
@@ -149,6 +151,27 @@ internal static class PayrollEndpoints
                     (await generator.GenerateAsync(body?.Year ?? 0, body?.Month ?? 0, body?.Save ?? false, cancellationToken)).ToOk())
             .WithTags(Tag)
             .RequireAuthorization(Module.PolicyName(Permission.Create));
+    }
+
+    /// <summary>
+    /// The absence deduction rules (one for every company, one per company that has its own; only a company's own rule can be
+    /// deleted). Payroll processing applies them; the rules hold no salary figures.
+    /// </summary>
+    private static void MapAbsenceDeduction(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/absence-policies").WithTags(Tag);
+        group.MapGet("/", async (IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (AbsenceDeductionPolicyRequest request, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/absence-policies/{dto.Id}"))
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+        group.MapPut("/{id:int}", async (int id, AbsenceDeductionPolicyRequest request, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
     }
 
     /// <summary>

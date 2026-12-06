@@ -1,5 +1,6 @@
 using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Payroll.Items;
 using Apex.Hrms.Domain.Common;
@@ -22,8 +23,10 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// the pay is calculated and a payslip made, with the department,
 /// position, company and bank name copied and the bank account number masked. Approved fines that are still due are deducted
 /// (see <see cref="DueFines"/>). The pay items of the month are added as they are (see <see cref="DuePayItems"/>): earnings before
-/// gross, deductions after unpaid leave. A payslip whose deductions pass half of gross, or whose net is negative, gets a warning
-/// (never a refusal). An employee without an assignment, or
+/// gross, deductions after unpaid leave. When an absence deduction rule applies to the employee's company in the month (see
+/// <see cref="AbsenceDeductionPolicy"/>), the absent days of the attendance bonus count (<see cref="AttendanceBonusDays"/>) are
+/// deducted after unpaid leave; an absent day a pending request touches is still deducted, with a warning. A payslip whose
+/// deductions pass half of gross, or whose net is negative, gets a warning (never a refusal). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
 /// </summary>
@@ -38,7 +41,9 @@ internal sealed class PayrollProcessor(
     IRepository<Company> companies,
     IRepository<LeaveType> leaveTypes,
     IRepository<LeaveApplication> leaves,
+    IRepository<AbsenceDeductionPolicy> absencePolicies,
     PayrollOvertimeLoader overtimeLoader,
+    AttendanceBonusCollector attendanceCollector,
     DueFines dueFines,
     DuePayItems duePayItems,
     IBusinessWeek week,
@@ -140,6 +145,7 @@ internal sealed class PayrollProcessor(
 
         var payslips = new List<Payslip>();
         var warnings = new List<string>(fines.Warnings);
+        var absences = await LoadAbsencesAsync(start, end, today, warnings, cancellationToken);
 
         List<SalaryComponent> ComponentsOf(SalaryStructure structure) =>
             [.. structure.ComponentIds.Select(id => componentById.GetValueOrDefault(id)).OfType<SalaryComponent>()];
@@ -176,6 +182,7 @@ internal sealed class PayrollProcessor(
 
             var overtimeResult = calculated.Value;
             var (itemEarnings, itemDeductions) = PayItemLines.Split(items[employee.Id], componentById);
+            var absence = absences?.For(employee, workingDays);
             var pay = PayCalculator.Calculate(new PayInput(
                 assignment.BasicSalary,
                 ComponentsOf(structure),
@@ -187,7 +194,8 @@ internal sealed class PayrollProcessor(
                 adjustments.UnpaidLeaveDays,
                 overtimeResult.Lines,
                 itemEarnings,
-                itemDeductions));
+                itemDeductions,
+                absence?.Deduction));
             if (pay is null)
             {
                 continue;
@@ -218,6 +226,11 @@ internal sealed class PayrollProcessor(
             payslips.Add(Payslip.Create(run, snapshot, final, workingDays, adjustments, overtimeResult, today, nowUtc, actorUserId, settled.Charges));
             paidEmployeeIds.Add(employee.Id);
             warnings.AddRange(overtime.WarningsFor(employee, overtimeResult));
+            if (absence?.Disputed is { } disputed)
+            {
+                warnings.Add(disputed);
+            }
+
             if (DeductionWarning(label, final) is { } heavy)
             {
                 warnings.Add(heavy);
@@ -239,6 +252,29 @@ internal sealed class PayrollProcessor(
             payslips.Sum(payslip => payslip.TotalDeductions),
             payslips.Sum(payslip => payslip.NetSalary));
         return Result.Success(new ProcessedPayroll(payslips, warnings, totals));
+    }
+
+    /// <summary>
+    /// The absence deduction rules and, when one applies to the month, the attendance of the month (read once, as the attendance bonus
+    /// reads it). Null when no rule applies: nobody's absences are deducted. A month that is not over counts attendance up to yesterday.
+    /// </summary>
+    private async Task<PayrollAbsences?> LoadAbsencesAsync(DateOnly start, DateOnly end, DateOnly today, List<string> warnings, CancellationToken cancellationToken)
+    {
+        var rules = await absencePolicies.ListAsync(Predicates.Always<AbsenceDeductionPolicy>(), cancellationToken);
+        if (!rules.Any(rule => rule.AppliesTo(start)))
+        {
+            return null;
+        }
+
+        var lastCounted = end < today ? end : today.AddDays(-1);
+        if (end >= today)
+        {
+            warnings.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{PayrollRun.NameOf(start)} is not over: absences are counted up to {lastCounted:yyyy-MM-dd} only."));
+        }
+
+        return new PayrollAbsences(rules, await attendanceCollector.LoadAsync(start, lastCounted, cancellationToken));
     }
 
     /// <summary>
@@ -280,4 +316,39 @@ internal sealed class PayrollProcessor(
             : string.Join(", ", new[] { company.Address, company.City, company.Country }.Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part!.Trim())) is { Length: > 0 } text
                 ? text
                 : null;
+}
+
+/// <summary>What one employee's absences cost: the deduction for the calculation and a warning when a pending request touches one.</summary>
+internal sealed record EmployeeAbsence(AbsenceDeduction Deduction, string? Disputed);
+
+/// <summary>The absence deduction rules of a run and the attendance of its month.</summary>
+internal sealed class PayrollAbsences(IReadOnlyList<AbsenceDeductionPolicy> rules, AttendanceBonusMonth month)
+{
+    /// <summary>
+    /// The absent days of the employee and the divisor of the rule of their company, or null when no rule applies in the month or the
+    /// employee was never absent.
+    /// </summary>
+    public EmployeeAbsence? For(Employee employee, int workingDays)
+    {
+        var monthStart = month.Calendar.MonthStart;
+        var rule = AbsenceDeductionPolicy.For(rules, employee.CompanyId);
+        if (rule is null || !rule.AppliesTo(monthStart))
+        {
+            return null;
+        }
+
+        var count = month.CountOf(employee);
+        if (count.Absent <= 0)
+        {
+            return null;
+        }
+
+        var divisor = rule.Divisor(workingDays, DateTime.DaysInMonth(monthStart.Year, monthStart.Month));
+        var disputed = month.DisputedDates(employee.Id, count);
+        return new EmployeeAbsence(
+            new AbsenceDeduction(count.Absent, divisor),
+            disputed.Count == 0
+                ? null
+                : $"{employee.EmployeeCode}: absence on {string.Join(", ", disputed.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))} has a pending request.");
+    }
 }

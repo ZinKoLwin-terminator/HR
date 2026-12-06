@@ -312,7 +312,12 @@ export class PayItemMockService implements PayItemDataService {
     });
   }
 
-  private bonusDays(employee: Employee, start: string, end: string, lastCountedDay: string) {
+  /**
+   * The attendance bonus count of one employee's month (leave, absence, days not employed and the
+   * absent days a pending request touches). Mock payroll processing reads its absent days for the
+   * absence deduction, so both count alike (as the API's AttendanceBonusCollector).
+   */
+  bonusDays(employee: Employee, start: string, end: string, lastCountedDay: string) {
     const records = this.injector.get(AttendanceRecordMockService).records();
     const leaves = this.injector.get(LeaveApplicationMockService).records();
     const adjustments = this.injector.get(AttendanceAdjustmentMockService).records();

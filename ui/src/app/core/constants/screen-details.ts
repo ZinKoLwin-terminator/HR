@@ -729,6 +729,20 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Pay Items တွင် Generate လုပ်ပါ — မသိမ်းမီ Preview တွင် ဝန်ထမ်းတစ်ဦးချင်း၏ ခွင့်၊ ပျက်ကွက်ရက်နှင့် အလုပ်မရှိသောရက်များကို ပြသည်။ လက်ရှိလသည် Provisional ဖြစ်သည်။ HR ထည့်/ပြင်ထားသော Item များနှင့် ကိုယ်ပိုင် Item ကို ထပ်မပြောင်းပါ။ နမူနာ စည်းမျဉ်းများသာ။',
     ),
   ],
+  '/payroll/absence-deduction': [
+    b(
+      'Set how absent days are deducted: one rule for every company, and one for each company that differs. Without an active rule nothing is deducted, and months before “From month” are never deducted.',
+      'ပျက်ကွက်ရက်များကို နုတ်ပုံ သတ်မှတ်သည် — ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနှင့် ကွဲပြားသော ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း။ Active စည်းမျဉ်းမရှိလျှင် မနုတ်ပါ၊ “From month” မတိုင်မီ လများကို ဘယ်တော့မှ မနုတ်ပါ။',
+    ),
+    b(
+      'An absent day is a scheduled working day without approved leave and without a check-in (half a day for a half-day leave without a check-in) — the same days the attendance bonus counts as absence. Paid and unpaid leave, holidays, days off, days before joining or after leaving and lateness never count. Unpaid leave keeps its own line (UL).',
+      'ပျက်ကွက်ရက်ဆိုသည်မှာ ခွင့်ပြုပြီး ခွင့်မရှိ၊ Check-in မရှိသော အလုပ်ရက် ဖြစ်သည် (Check-in မရှိသော နေ့တစ်ဝက်ခွင့်အတွက် တစ်ဝက်) — Attendance Bonus က ပျက်ကွက်ဟု ရေတွက်သည့် ရက်များနှင့် တူသည်။ လစာပါ/မပါ ခွင့်၊ အားလပ်ရက်၊ နားရက်၊ အလုပ်မဝင်မီ/ထွက်ပြီးနောက် ရက်များနှင့် နောက်ကျခြင်း မရေတွက်ပါ။ လစာမဲ့ခွင့်သည် ကိုယ်ပိုင် UL လိုင်းဖြင့် ဆက်နုတ်သည်။',
+    ),
+    b(
+      'Payroll processing adds the line “Absence” (ABS): absent days × basic ÷ the divisor (fixed days, the month’s working days or its calendar days), never more than the basic. An absence with a pending leave request or attendance adjustment is still deducted, with a warning to fix it before approving. Sample rules only.',
+      'Payroll Processing က “Absence” (ABS) လိုင်းကို ထည့်သည် — ပျက်ကွက်ရက် × အခြေခံလစာ ÷ စားကိန်း (သတ်မှတ်ရက်၊ လ၏ အလုပ်ရက် သို့မဟုတ် ပြက္ခဒိန်ရက်)၊ အခြေခံလစာထက် မပိုပါ။ စောင့်ဆိုင်းဆဲ ခွင့်တောင်းခံချက် သို့မဟုတ် Attendance Adjustment ရှိသော ပျက်ကွက်ရက်ကိုလည်း နုတ်ပြီး Approve မလုပ်မီ ပြင်ရန် သတိပေးချက် ပြသည်။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
+  ],
   '/payroll/processing': [
     b(
       'Create a monthly period (not in the future, one per month), then Process → Approve → Mark as paid.',
