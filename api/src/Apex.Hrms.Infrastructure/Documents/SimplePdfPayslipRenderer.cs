@@ -62,7 +62,7 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
             ("Department", payslip.DepartmentName),
             ("Position", payslip.PositionTitle),
             ("Salary structure", string.IsNullOrWhiteSpace(payslip.SalaryStructureName) ? "-" : payslip.SalaryStructureName),
-            ("Bank account", $"{payslip.BankName} {payslip.AccountMasked}".Trim()),
+            payslip.IsCash ? ("Payment", "Cash") : ("Bank account", $"{payslip.BankName} {payslip.AccountMasked}".Trim()),
         };
         for (var index = 0; index < details.Length; index += 2)
         {

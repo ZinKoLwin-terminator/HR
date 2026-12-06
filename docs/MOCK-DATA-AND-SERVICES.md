@@ -57,7 +57,7 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 | `LeaveApplicationMockService`             | Submit/decide workflow, day counting, overlap and balance checks                       |
 | `Overtime` / `AttendanceAdjustment` mocks | Pending → approved/rejected. Overtime: limits of the overtime policy of the date (`limits`), no overlap with a shift the employee works |
 | `ShiftAssignmentMockService`              | Effective-dated shift timeline: assign now or schedule, Since / next move, applying due moves (see below) |
-| `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay`, overtime with `overtimeForRun` (see below) |
+| `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay`, overtime with `overtimeForRun` (see below); the payment method with `payslipPayment` (`payroll-calc.ts`, as the API): employees without bank details get Cash payslips (no bank fields) instead of being skipped, an unmaskable number adds a warning, and the run notes how many are Cash |
 | `OvertimePolicyMockService`               | Versions per group: create, update, `revise`, `end`, delete, `preview` (see below)     |
 | `OvertimeContextMockService`              | Not a contract: policy, shift and kind of day of an employee's date, for the other mocks |
 | `PayslipMockService`                      | Read-only; replaced/removed by payroll processing; `overtime` (details of one payslip) |

@@ -1,10 +1,52 @@
 import { LeaveApplication, LeaveType, hasDates } from '../models/leave.models';
-import { PayLine, SalaryComponent } from '../models/payroll.models';
+import { PayLine, PaymentMethod, SalaryComponent } from '../models/payroll.models';
 import { countWorkingDays, diffInDays } from '../../shared/utilities/date.util';
 
 // SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
 
 export const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/** "•••• 4821": four bullets, a space and the last four digits; null without four trailing digits. */
+export function maskAccount(accountNumber: string | null | undefined): string | null {
+  const digits = (accountNumber ?? '').trim();
+  return /\d{4}$/.test(digits) ? `•••• ${digits.slice(-4)}` : null;
+}
+
+export interface PayslipPayment {
+  paymentMethod: PaymentMethod;
+  bankName: string | null;
+  accountMasked: string | null;
+  /** Set when a bank account exists but its number cannot be masked (the payslip is Cash). */
+  warning?: string;
+}
+
+/**
+ * How a payslip is paid, as the API decides it: Bank with the bank name and masked account when the
+ * number can be masked; otherwise Cash with no bank fields. No bank account at all is not a warning.
+ */
+export function payslipPayment(
+  employeeCode: string,
+  bank: { bankName?: string | null; accountNumber?: string | null } | null | undefined,
+): PayslipPayment {
+  const cash: PayslipPayment = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
+  const bankName = bank?.bankName?.trim();
+  if (!bankName) return cash;
+  const accountMasked = maskAccount(bank?.accountNumber);
+  return accountMasked
+    ? { paymentMethod: 'Bank', bankName, accountMasked }
+    : {
+        ...cash,
+        warning: `${employeeCode}: the bank account number is not usable; the payslip is marked Cash.`,
+      };
+}
+
+/** "1 payslip is paid in cash: …", as the API notes it after processing; null when none is. */
+export function cashNote(cashCount: number): string | null {
+  if (cashCount === 0) return null;
+  return cashCount === 1
+    ? '1 payslip is paid in cash: the employee has no usable bank account.'
+    : `${cashCount} payslips are paid in cash: the employees have no usable bank account.`;
+}
 
 /** "10% of basic", "2% of gross" or "Fixed 50". */
 export function describeComponent(

@@ -4,7 +4,10 @@ import { DEFAULT_OVERTIME_POLICY } from '../../mock-data/payroll/overtime-polici
 import { calculateOvertime } from './overtime-calc';
 import {
   calculatePay,
+  cashNote,
   collectUnpaidLeaveDays,
+  maskAccount,
+  payslipPayment,
   componentAmount,
   componentTotals,
   describeComponent,
@@ -286,5 +289,45 @@ describe('componentTotals', () => {
     const earning = { type: 'Earning', calculation: 'PercentOfGross', value: 10 } as const;
     expect(componentAmount(earning, 500_000, 955_000)).toBe(50_000);
     expect(componentAmount({ ...earning, type: 'Deduction' }, 500_000, 955_000)).toBe(95_500);
+  });
+});
+
+describe('payslip payment (Bank or Cash)', () => {
+  it('pays by bank when the account number can be masked', () => {
+    expect(maskAccount('1234567890')).toBe('•••• 7890');
+    expect(
+      payslipPayment('EMP-001', { bankName: 'Sample Bank', accountNumber: '1234567890' }),
+    ).toEqual({
+      paymentMethod: 'Bank',
+      bankName: 'Sample Bank',
+      accountMasked: '•••• 7890',
+    });
+  });
+
+  it('pays in cash without a warning when there is no bank account', () => {
+    const cash = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
+    expect(payslipPayment('EMP-001', null)).toEqual(cash);
+    expect(payslipPayment('EMP-001', { bankName: '', accountNumber: '' })).toEqual(cash);
+    expect(payslipPayment('EMP-001', { bankName: '  ', accountNumber: '1234567890' })).toEqual(
+      cash,
+    );
+  });
+
+  it('pays in cash with a warning when the account number cannot be masked', () => {
+    expect(maskAccount('12')).toBeNull();
+    expect(payslipPayment('EMP-001', { bankName: 'Sample Bank', accountNumber: '12ab' })).toEqual({
+      paymentMethod: 'Cash',
+      bankName: null,
+      accountMasked: null,
+      warning: 'EMP-001: the bank account number is not usable; the payslip is marked Cash.',
+    });
+  });
+
+  it('notes how many payslips are paid in cash', () => {
+    expect(cashNote(0)).toBeNull();
+    expect(cashNote(1)).toBe('1 payslip is paid in cash: the employee has no usable bank account.');
+    expect(cashNote(3)).toBe(
+      '3 payslips are paid in cash: the employees have no usable bank account.',
+    );
   });
 });

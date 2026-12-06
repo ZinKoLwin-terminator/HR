@@ -27,6 +27,7 @@ import {
 } from '../../../core/services/data/payroll-data.services';
 import { PrintService } from '../../../core/services/print.service';
 import { downloadFile } from '../../../core/utilities/file-download';
+import { isCashPayslip } from '../../../core/utilities/payroll-period';
 import {
   UiNotificationService,
   errorMessage,
@@ -231,6 +232,10 @@ export class PayslipsListComponent {
     )
       .pipe(finalize(() => this.downloading.set(false)))
       .subscribe({ next: (file) => downloadFile(file), error: (e) => this.notify.error(e) });
+  }
+
+  protected isCash(p: Payslip): boolean {
+    return isCashPayslip(p);
   }
 
   protected amount(value: number): string {

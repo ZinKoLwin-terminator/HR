@@ -17,7 +17,9 @@ import { absenceDivisor, absenceRuleApplies } from '../../core/utilities/absence
 import {
   AbsenceDeduction,
   calculatePay,
+  cashNote,
   collectUnpaidLeaveDays,
+  payslipPayment,
   periodWorkingDays,
   round2,
 } from '../../core/utilities/payroll-calc';
@@ -468,6 +470,9 @@ export class PayrollRunMockService
           fineLines.reduce((sum, l) => sum + l.amount, pay.totalDeductions),
         );
         warnings.push(...deductionWarnings(label, pay.gross, totalDeductions));
+        // No bank account: paid in cash. An account whose number can't be masked: cash and a warning.
+        const payment = payslipPayment(e.employeeCode, e.bank);
+        if (payment.warning) warnings.push(payment.warning);
         drafts.push({
           runId: id,
           periodName: run.periodName,
@@ -478,8 +483,9 @@ export class PayrollRunMockService
           departmentName: this.departments.findById(e.departmentId)?.name ?? '—',
           positionTitle: this.positions.findById(e.positionId)?.title ?? '—',
           companyName: this.companies.findById(e.companyId)?.name ?? '—',
-          bankName: e.bank.bankName,
-          accountMasked: `•••• ${e.bank.accountNumber.slice(-4)}`,
+          paymentMethod: payment.paymentMethod,
+          bankName: payment.bankName,
+          accountMasked: payment.accountMasked,
           basicSalary: pay.basic,
           earnings: pay.earnings,
           deductions: [...pay.deductions, ...fineLines],
@@ -496,6 +502,9 @@ export class PayrollRunMockService
           createdAt,
         });
       }
+      // As the API: how many are paid in cash, for information.
+      const cash = cashNote(drafts.filter((p) => p.paymentMethod === 'Cash').length);
+      if (cash) warnings.push(cash);
       // Items of employees who get no payslip (not employed, no salary, or not on the staff list).
       for (const [employeeId, list] of items) {
         if (paidItems.has(employeeId)) continue;

@@ -67,7 +67,7 @@
 - Component ၏ ကိုယ်ပိုင် Fixed / % တန်ဖိုးကို **မသုံးပါ** — Type သာ သုံးသည်။ "Difference +/-" ကို Earning Component တစ်ခု + Deduction Component တစ်ခု အဖြစ် ဖန်တီးပါ။
 - Component သည် Active ဖြစ်ရမည် (ပြင်ဆင်ရာတွင် item ၏ လက်ရှိ component ကို နောက်မှ Inactive လုပ်ထားလျှင်လည်း ဆက်ထားနိုင်သည်၊ component အသစ်ရွေးလျှင်သာ Active ဖြစ်ရမည်)၊ ဝန်ထမ်းသည် ထိုလတွင် (ဝင်ရက်/ထွက်ရက်အရ) အလုပ်ရှိရမည်။
 - Item Deduction များကို **Cap မလုပ်ပါ**။ Deduction စုစုပေါင်း Gross ၏ ၅၀% ကျော်လျှင် Period တွင် **သတိပေးချက်**၊ Net အနုတ်ဖြစ်လျှင် ပိုပြင်းသော သတိပေးချက် ပြသည် — Process ကို **မတားပါ**။
-- Payslip မရသော ဝန်ထမ်း (လစာမသတ်မှတ်၊ ဘဏ်အကောင့်မရှိ စသဖြင့်) ၏ Item များကို "မပေးရသေး" ဟု သတိပေးသည်။
+- Payslip မရသော ဝန်ထမ်း (လစာမသတ်မှတ်၊ ထိုလတွင် အလုပ်မရှိ စသဖြင့်) ၏ Item များကို "မပေးရသေး" ဟု သတိပေးသည်။ ဘဏ်အကောင့်မရှိသော ဝန်ထမ်းသည် **Cash Payslip** ရသည် (Item များ ပါသည်)။
 
 **Overtime Policy တွင် သတ်မှတ်နိုင်သည်များ** (စည်းမျဉ်းအပြည့်အစုံ: [overtime-policy.md](overtime-policy.md)):
 
@@ -145,6 +145,24 @@ SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheet
   … only."); an absent day with a pending leave request or attendance adjustment is still deducted, with "CODE: absence on
   2026-10-20 has a pending request." — HR settles the request and processes again before approving.
 - The salary preview (sample month of pay) does not deduct absences.
+
+### Cash payslips (payment method)
+
+Some staff are paid in cash. Every payslip has a **payment method** (`pay.Payslip.PaymentMethod`, `Bank` or `Cash`):
+
+- **Bank:** the employee has a bank account whose number can be masked (`•••• 7890`): the bank name and the masked account are
+  copied, as before.
+- **Cash, no bank account:** the employee still gets a payslip (before, they were skipped). Bank name and account are empty (NULL).
+  No warning per employee; the run notes one count: "2 payslips are paid in cash: the employees have no usable bank account."
+- **Cash, unusable account number** (fewer than four trailing digits, old data only: the employee form refuses such numbers):
+  Cash too, with a warning "CODE: the bank account number is not usable; the payslip is marked Cash." Fix the account and process
+  again if the employee should be paid by bank.
+- Run totals are the totals of **all** payslips. Payroll Review shows a **Cash** tag and a **Cash** filter chip, and (after
+  processing) how many payslips are paid in cash and by bank with their net pay. The sample **bank transfer file leaves Cash
+  payslips out**. The payslip (screen, print, PDF, self-service, mobile PDF) shows **"Payment: Cash"** instead of the bank line.
+- Database: `PaymentMethod varchar(10) NOT NULL DEFAULT 'Bank'` (last column; existing payslips are Bank), `BankName` and
+  `AccountMasked` NULL-able, and `CK_Payslip_PaymentMethodBank`: Bank has both bank columns, Cash has neither. On UAT run
+  `deploy/uat/add-payslip-payment-method.sql` by hand (additive, safe to run twice).
 
 ## 6. အခြား Module များနှင့် ချိတ်ဆက်မှု
 

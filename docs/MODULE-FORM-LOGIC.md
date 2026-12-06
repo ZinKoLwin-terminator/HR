@@ -650,7 +650,7 @@ Create (Draft) ──Process (payroll:Edit)──► Pending Approval ──Appr
     - Employment status ကို **မစစ်ပါ**။ Suspended နဲ့ On Leave ဝန်ထမ်းတွေလည်း ပါပါတယ်။
   - **ကျော်သွားတဲ့သူ (warning နဲ့):**
     - Salary assignment မရှိရင်: "EMP0xx has no salary assignment and was skipped."
-    - Bank account မရှိရင်: "…has no usable bank account and was skipped."
+    - Bank account မရှိရင်: Skip မလုပ်တော့ — **Cash** Payslip ထုတ်သည် (Bank name/account မရှိ)။ Run တွင် "N payslips are paid in cash: …" မှတ်ချက်။ Account number ကို mask မလုပ်နိုင်လျှင်: Cash + "CODE: the bank account number is not usable; the payslip is marked Cash."
   - **Overtime (API: တစ်ကြိမ်တစ်ခုသာ၊ application lock):**
     - Period ထဲက Approved entry + policy က ပေးရင် အရင်လ (၁၂ လအထိ) ရဲ့ **late approval**။ Late ဆိုတာ entry ရဲ့ လ payslip (Approved/Paid run) ထွက်ပြီးမှ approve လုပ်တာပါ။
     - Entry တစ်ခုကို **payslip တစ်ခုမှာပဲ** ပေးပါတယ်။

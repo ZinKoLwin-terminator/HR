@@ -146,6 +146,10 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal(12, payslip.FindProperty("EmployeeCode")!.GetMaxLength());
         Assert.Equal(130, payslip.FindProperty("EmployeeName")!.GetMaxLength());
         Assert.Equal(60, payslip.FindProperty("BankName")!.GetMaxLength());
+        Assert.True(payslip.FindProperty("BankName")!.IsNullable);
+        Assert.True(payslip.FindProperty("AccountMasked")!.IsNullable);
+        Assert.Equal("varchar(10)", payslip.FindProperty("PaymentMethod")!.GetColumnType());
+        Assert.False(payslip.FindProperty("PaymentMethod")!.IsNullable);
         Assert.Equal("varchar(30)", Entity<PayslipLine>().FindProperty("LineType")!.GetColumnType());
         Assert.Equal(100, Entity<PayslipLine>().FindProperty("Basis")!.GetMaxLength());
     }

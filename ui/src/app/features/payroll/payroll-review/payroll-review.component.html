@@ -81,7 +81,7 @@
             <button
               mat-stroked-button
               type="button"
-              [disabled]="!payslipList().length"
+              [disabled]="!payments().bank.count"
               (click)="downloadBankFile(r)"
             >
               <mat-icon>download</mat-icon>Bank transfer file
@@ -96,7 +96,7 @@
             <button
               mat-stroked-button
               type="button"
-              [disabled]="!payslipList().length"
+              [disabled]="!payments().bank.count"
               (click)="downloadBankFile(r)"
             >
               <mat-icon>download</mat-icon>Bank transfer file
@@ -130,6 +130,21 @@
         <span
           >Paid on {{ day(r.paidOn) }}. Payslips are locked and visible to employees in My
           payslips.</span
+        >
+      </p>
+    }
+    @if (r.status !== 'Draft' && payments().cash.count) {
+      <p class="banner banner--info" role="status" data-testid="cash-summary">
+        <mat-icon aria-hidden="true">payments</mat-icon>
+        <span
+          >{{ payments().cash.count }} payslip{{
+            payments().cash.count === 1 ? ' is' : 's are'
+          }}
+          paid in cash ({{ currency() }} {{ money(payments().cash.net) }}), left out of the bank
+          transfer file. By bank: {{ payments().bank.count }} payslip{{
+            payments().bank.count === 1 ? '' : 's'
+          }}
+          ({{ currency() }} {{ money(payments().bank.net) }}).</span
         >
       </p>
     }

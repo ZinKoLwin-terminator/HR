@@ -198,7 +198,8 @@ internal sealed class PayrollRunWarningConfiguration : IEntityTypeConfiguration<
 
 /// <summary>
 /// Maps pay.Payslip and its lines (owned by the payslip: the database removes them with it). The payslip holds only the
-/// masked bank account; the table refuses anything but four bullets, a space and four digits.
+/// masked bank account; the table refuses anything but four bullets, a space and four digits. PaymentMethod is 'Bank' (both bank
+/// columns set) or 'Cash' (both NULL); CK_Payslip_PaymentMethodBank enforces it.
 /// </summary>
 internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
 {
@@ -218,6 +219,7 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(payslip => payslip.SalaryStructureName).HasMaxLength(60);
         builder.Property(payslip => payslip.BankName).HasMaxLength(60);
         builder.Property(payslip => payslip.AccountMasked).HasMaxLength(9);
+        builder.Property(payslip => payslip.PaymentMethod).HasTextConversion(PaymentMethodText.Map, 10);
         builder.Property(payslip => payslip.BasicSalary).HasColumnType("decimal(18,2)");
         builder.Property(payslip => payslip.GrossSalary).HasColumnType("decimal(18,2)");
         builder.Property(payslip => payslip.TotalDeductions).HasColumnType("decimal(18,2)");

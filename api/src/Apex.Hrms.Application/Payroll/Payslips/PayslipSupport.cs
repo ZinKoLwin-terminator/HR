@@ -13,7 +13,8 @@ public sealed record PayLineDto(string Code, string Name, decimal Amount, string
 /// Mirrors the Payslip interface in payroll.models.ts. DEMONSTRATION figures, not statutory calculations. A payslip is salary
 /// data (personal data): only callers with payroll access receive it. <c>payslipNumber</c> is "PS-" and the id; the company
 /// address and salary structure are copied at processing and null on payslips made before they were. <c>accountMasked</c> is the only account detail it
-/// holds: four bullets, a space and the last four digits. The full number never leaves the employee's bank record.
+/// holds: four bullets, a space and the last four digits. The full number never leaves the employee's bank record. <c>paymentMethod</c>
+/// is "Bank" or "Cash"; a Cash payslip has no bank name and no account (both null).
 /// </summary>
 public sealed record PayslipDto(
     int Id,
@@ -26,8 +27,8 @@ public sealed record PayslipDto(
     string DepartmentName,
     string PositionTitle,
     string CompanyName,
-    string BankName,
-    string AccountMasked,
+    string? BankName,
+    string? AccountMasked,
     decimal BasicSalary,
     IReadOnlyList<PayLineDto> Earnings,
     IReadOnlyList<PayLineDto> Deductions,
@@ -42,7 +43,8 @@ public sealed record PayslipDto(
     DateOnly GeneratedOn,
     string PayslipNumber,
     string? CompanyAddress,
-    string? SalaryStructureName) : IIdentified;
+    string? SalaryStructureName,
+    string PaymentMethod) : IIdentified;
 
 /// <summary>Filters of the payslip list: a run's payslips and an employee's payslips are this list filtered by <c>runId</c> or <c>employeeId</c>.</summary>
 public sealed record PayslipFilter(int? RunId = null, int? EmployeeId = null, int? DepartmentId = null);
@@ -76,7 +78,8 @@ internal sealed class PayslipMapping : IDtoMapper<Payslip, PayslipDto>
         entity.GeneratedOn,
         Payslip.NumberOf(entity.Id),
         entity.CompanyAddress,
-        entity.SalaryStructureName);
+        entity.SalaryStructureName,
+        PaymentMethodText.ToText(entity.PaymentMethod));
 
     private static PayLineDto Line(PayslipLine line) => new(line.Code, line.Name, line.Amount, line.Basis);
 }

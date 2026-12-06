@@ -201,12 +201,11 @@ internal sealed class PayrollProcessor(
                 continue;
             }
 
-            var masked = employee.BankAccount is { } account ? Payslip.MaskAccount(account.AccountNumber) : null;
-            if (masked is null || masked.IsFailure)
+            // No bank account: paid in cash. An account whose number cannot be masked: paid in cash too, with a warning.
+            var payment = PayslipPayment.Of(label, employee.BankAccount?.BankName, employee.BankAccount?.AccountNumber);
+            if (payment.Warning is { } unusable)
             {
-                warnings.Add($"{label} has no usable bank account and was skipped.");
-                warnings.AddRange(overtime.LeftOutOf(employee));
-                continue;
+                warnings.Add(unusable);
             }
 
             var snapshot = new PayslipSnapshot(
@@ -217,8 +216,8 @@ internal sealed class PayrollProcessor(
                 departmentNames.GetValueOrDefault(employee.DepartmentId, Unknown),
                 positionTitles.GetValueOrDefault(employee.PositionId, Unknown),
                 companyById.GetValueOrDefault(employee.CompanyId)?.Name ?? Unknown,
-                employee.BankAccount!.BankName,
-                masked.Value,
+                payment.BankName,
+                payment.AccountMasked,
                 AddressOf(companyById.GetValueOrDefault(employee.CompanyId)),
                 structure.Name);
             var settled = fines.Settle(employee, pay);
@@ -235,6 +234,11 @@ internal sealed class PayrollProcessor(
             {
                 warnings.Add(heavy);
             }
+        }
+
+        if (CashNote(payslips) is { } cash)
+        {
+            warnings.Add(cash);
         }
 
         warnings.AddRange(overtime.WarningsForOthers());
@@ -275,6 +279,17 @@ internal sealed class PayrollProcessor(
         }
 
         return new PayrollAbsences(rules, await attendanceCollector.LoadAsync(start, lastCounted, cancellationToken));
+    }
+
+    /// <summary>How many payslips are paid in cash (no usable bank account), for information; null when none is.</summary>
+    internal static string? CashNote(IReadOnlyCollection<Payslip> payslips)
+    {
+        var cash = payslips.Count(payslip => payslip.PaymentMethod == PaymentMethod.Cash);
+        return cash == 0
+            ? null
+            : cash == 1
+                ? "1 payslip is paid in cash: the employee has no usable bank account."
+                : $"{cash} payslips are paid in cash: the employees have no usable bank account.";
     }
 
     /// <summary>

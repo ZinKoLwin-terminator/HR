@@ -85,7 +85,9 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
 - **Payroll processing**: create a period (year + month; not in the future; one per month), then
   **Process → Approve → Mark as paid (sample)**. A processed or approved period can be **returned
   to draft** (payslips are removed); paid periods are final. Earlier periods must be finished first.
-  Employees without a salary assignment are skipped with a warning.
+  Employees without a salary assignment are skipped with a warning. Employees without a usable bank account get a
+  **Cash** payslip (payment method Cash, no bank details; "Payment: Cash" on the payslip), left out of the bank transfer file;
+  Payroll Review tags them and counts Cash and Bank payslips.
   Returning is refused while another period's payslips hold overtime of this one (return that one first).
 - **Overtime policies** (`/payroll/overtime-policies`, `payroll:View`; Add needs `payroll:Create`; Edit, Delete, Revise and
   End need `payroll:Edit`): how overtime is paid, as configuration. Reference:

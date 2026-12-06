@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { Payslip } from '../../../core/models/payroll.models';
-import { changePercent, hasBankAccount } from '../../../core/utilities/payroll-period';
+import { changePercent, isCashPayslip } from '../../../core/utilities/payroll-period';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { formatDuration } from '../../../shared/utilities/date.util';
 import { amount, dayMonth, percentText } from '../employee-salaries/employee-salary-utils';
@@ -77,9 +77,10 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
           Pays {{ p.daysEmployed }} of {{ p.periodDays }} days.
         </p>
       }
-      @if (!bank()) {
-        <p class="note note--danger">
-          <strong>No bank account.</strong> This payslip can’t be paid by transfer.
+      @if (cash()) {
+        <p class="note">
+          <strong>Payment: Cash.</strong> No usable bank account: paid in cash, not in the bank
+          transfer file.
         </p>
       }
 
@@ -149,7 +150,8 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
       </dl>
 
       <p class="foot-note">
-        {{ p.positionTitle }} · Bank: {{ bank() ? p.bankName + ' ' + p.accountMasked : 'none' }}
+        {{ p.positionTitle }} ·
+        {{ cash() ? 'Payment: Cash' : 'Bank: ' + p.bankName + ' ' + p.accountMasked }}
       </p>
     </mat-dialog-content>
 
@@ -327,7 +329,7 @@ export class PayslipDrawerComponent {
 
   protected readonly index = signal(this.data.index);
   protected readonly payslip = computed(() => this.data.payslips[this.index()]);
-  protected readonly bank = computed(() => hasBankAccount(this.payslip()));
+  protected readonly cash = computed(() => isCashPayslip(this.payslip()));
 
   protected readonly versus = computed(() => {
     const p = this.payslip();

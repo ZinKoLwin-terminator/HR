@@ -62,6 +62,17 @@ describe('PayslipSheetComponent (printed payslip)', () => {
     expect(text).not.toMatch(/\d{8,}/);
   });
 
+  it('shows "Payment: Cash" and no bank line on a Cash payslip', () => {
+    const text =
+      render({ ...payslip, paymentMethod: 'Cash', bankName: null, accountMasked: null })
+        .textContent ?? '';
+    expect(text).toContain('Payment');
+    expect(text).toContain('Payment: Cash.');
+    expect(text).not.toContain('Bank account');
+    expect(text).not.toContain('bank transfer');
+    expect(text).not.toContain('null');
+  });
+
   it('shows whole amounts and net pay in words when nothing has a fraction', () => {
     const text = render(payslip).textContent ?? '';
     expect(text).toContain('One thousand fifty');

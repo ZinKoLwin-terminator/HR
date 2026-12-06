@@ -57,11 +57,15 @@ public abstract class PayrollTestBase : DatabaseTest
         return new PayrollWorld(employee, structure, assignment, department.Id);
     }
 
-    /// <summary>Another employee in the same organization as <paramref name="world"/>, with a bank account, on a basic of 2000 from the start.</summary>
-    protected async Task<EmployeeDto> SeedSecondEmployeeAsync(PayrollWorld world, DateOnly? joined = null, string local = "ben", string suffix = "2", bool withSalary = true)
+    /// <summary>
+    /// Another employee in the same organization as <paramref name="world"/>, with a bank account (unless <paramref name="withBank"/> is
+    /// false: then paid in cash), on a basic of 2000 from the start.
+    /// </summary>
+    protected async Task<EmployeeDto> SeedSecondEmployeeAsync(
+        PayrollWorld world, DateOnly? joined = null, string local = "ben", string suffix = "2", bool withSalary = true, bool withBank = true)
     {
         var first = world.Employee;
-        var employee = await SeedPayrollEmployeeAsync(first.CompanyId, first.BranchId, first.DepartmentId, first.PositionId, first.JobGradeId, suffix, local, joined ?? Joined);
+        var employee = await SeedPayrollEmployeeAsync(first.CompanyId, first.BranchId, first.DepartmentId, first.PositionId, first.JobGradeId, suffix, local, joined ?? Joined, withBank);
         if (withSalary)
         {
             Succeeded(await CreateAsync<SalaryAssignmentCreateRequest, SalaryAssignmentDto>(
@@ -83,7 +87,8 @@ public abstract class PayrollTestBase : DatabaseTest
         int gradeId,
         string suffix,
         string local,
-        DateOnly joined)
+        DateOnly joined,
+        bool withBank = true)
     {
         var request = Requests.Employee(companyId, branchId, departmentId, positionId, gradeId, suffix, local) with
         {
@@ -91,6 +96,11 @@ public abstract class PayrollTestBase : DatabaseTest
             DateOfBirth = new DateOnly(1970, 1, 1),
         };
         var employee = Succeeded(await CreateAsync<EmployeeCreateRequest, EmployeeDto>(request));
+        if (!withBank)
+        {
+            return employee;
+        }
+
         Succeeded(await InScopeAsync(sp => sp.GetRequiredService<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>>()
             .HandleAsync(employee.Id, new BankAccountUpdateRequest("Sample Bank", null, "Test Holder", AccountNumber, null), default)));
         return employee;

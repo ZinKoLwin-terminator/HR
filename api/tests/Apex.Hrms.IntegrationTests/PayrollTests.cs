@@ -130,6 +130,60 @@ public sealed class PayrollTests : PayrollTestBase
     }
 
     [IntegrationFact]
+    public async Task An_employee_without_a_bank_account_gets_a_cash_payslip_stored_with_null_bank_fields()
+    {
+        var world = await SeedPayrollAsync();
+        var cash = await SeedSecondEmployeeAsync(world, withBank: false);
+        var run = await CreateRunAsync();
+
+        var processed = await ProcessedAsync(run);
+
+        Assert.Equal(2, processed.EmployeeCount);
+        Assert.Equal(["1 payslip is paid in cash: the employee has no usable bank account."], processed.Warnings);
+        var payslips = Succeeded(await PayslipsOfAsync(run.Id)).Items;
+        Assert.Equal(payslips.Sum(payslip => payslip.NetSalary), processed.TotalNet);
+        var cashPayslip = Assert.Single(payslips, payslip => payslip.EmployeeId == cash.Id);
+        Assert.Equal("Cash", cashPayslip.PaymentMethod);
+        Assert.Null(cashPayslip.BankName);
+        Assert.Null(cashPayslip.AccountMasked);
+        Assert.Equal("Bank", Assert.Single(payslips, payslip => payslip.EmployeeId == world.Employee.Id).PaymentMethod);
+
+        // What the table holds.
+        Assert.Equal(1, await ScalarAsync<int>(
+            "SELECT COUNT(*) FROM pay.Payslip WHERE Id = @id AND PaymentMethod = 'Cash' AND BankName IS NULL AND AccountMasked IS NULL",
+            ("@id", cashPayslip.Id)));
+        Assert.Equal(1, await ScalarAsync<int>(
+            "SELECT COUNT(*) FROM pay.Payslip WHERE PayrollRunId = @run AND PaymentMethod = 'Bank' AND BankName = N'Sample Bank' AND AccountMasked = @masked",
+            ("@run", run.Id),
+            ("@masked", Masked)));
+    }
+
+    [IntegrationFact]
+    public async Task The_database_refuses_a_bank_payslip_without_bank_fields_and_a_cash_payslip_with_them()
+    {
+        var world = await SeedPayrollAsync();
+        await SeedSecondEmployeeAsync(world, withBank: false);
+        var run = await CreateRunAsync();
+        await ProcessedAsync(run);
+        var payslips = Succeeded(await PayslipsOfAsync(run.Id)).Items;
+        var bank = Assert.Single(payslips, payslip => payslip.PaymentMethod == "Bank");
+        var cash = Assert.Single(payslips, payslip => payslip.PaymentMethod == "Cash");
+
+        // The run is Pending Approval, so the lock trigger allows changes: only the check constraints can refuse them.
+        var bankWithout = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => Sql.ExecuteAsync(
+            "UPDATE pay.Payslip SET BankName = NULL, AccountMasked = NULL WHERE Id = @id", ("@id", bank.Id)));
+        Assert.Contains("CK_Payslip_PaymentMethodBank", bankWithout.Message, StringComparison.Ordinal);
+        var cashWith = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => Sql.ExecuteAsync(
+            "UPDATE pay.Payslip SET BankName = N'Sample Bank', AccountMasked = @masked WHERE Id = @id", ("@id", cash.Id), ("@masked", Masked)));
+        Assert.Contains("CK_Payslip_PaymentMethodBank", cashWith.Message, StringComparison.Ordinal);
+        var unknown = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => Sql.ExecuteAsync(
+            "UPDATE pay.Payslip SET PaymentMethod = 'Cheque' WHERE Id = @id", ("@id", cash.Id)));
+        Assert.Contains("CK_Payslip_PaymentMethod", unknown.Message, StringComparison.Ordinal);
+        Assert.Equal(1, await ScalarAsync<int>(
+            "SELECT COUNT(*) FROM pay.Payslip WHERE Id = @id AND PaymentMethod = 'Bank' AND BankName IS NOT NULL", ("@id", bank.Id)));
+    }
+
+    [IntegrationFact]
     public async Task One_run_per_month_and_earlier_months_must_be_finished_first()
     {
         await SeedPayrollAsync();

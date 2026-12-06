@@ -156,6 +156,12 @@ export interface PayLine {
   basis: string;
 }
 
+/**
+ * How a payslip is paid: by bank transfer, or in cash when the employee has no usable bank account
+ * (no account, or a number that cannot be masked). A Cash payslip has no bank name and no account.
+ */
+export type PaymentMethod = 'Bank' | 'Cash';
+
 /** Snapshot of one employee's pay for one period (unaffected by later setup changes). */
 export interface Payslip extends Entity {
   runId: number;
@@ -167,9 +173,12 @@ export interface Payslip extends Entity {
   departmentName: string;
   positionTitle: string;
   companyName: string;
-  bankName: string;
-  /** Masked, e.g. "•••• 4821". */
-  accountMasked: string;
+  /** Null on a Cash payslip. */
+  bankName: string | null;
+  /** Masked, e.g. "•••• 4821". Null on a Cash payslip. */
+  accountMasked: string | null;
+  /** Bank or Cash. Missing on payslips stored before it existed: read with `isCashPayslip`. */
+  paymentMethod?: PaymentMethod;
   /** Basic after proration for part-month employment. */
   basicSalary: number;
   earnings: PayLine[];

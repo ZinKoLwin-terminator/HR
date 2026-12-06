@@ -31,8 +31,10 @@ import {
 import {
   PAYSLIP_FLAGS,
   PayslipFlag,
+  bankTransferRows,
   changePercent,
   estimatePayroll,
+  paymentSummary,
   payslipFlags,
   previousProcessedRun,
   readinessChecks,
@@ -239,7 +241,7 @@ export class PayrollReviewComponent {
         .reduce((sum, l) => sum + l.amount, 0);
       if (fined) tags.push({ text: `Fines ${amount(fined)}`, tone: 'danger' });
       const flags = payslipFlags(p, prevIds, prevEnd);
-      if (flags.includes('noBank')) tags.push({ text: 'No bank account', tone: 'danger' });
+      if (flags.includes('cash')) tags.push({ text: 'Cash', tone: 'info' });
       return {
         payslip: p,
         flags,
@@ -249,6 +251,9 @@ export class PayrollReviewComponent {
       };
     });
   });
+
+  /** Bank and Cash payslips: count and net pay. The run totals stay the totals of all payslips. */
+  protected readonly payments = computed(() => paymentSummary(this.payslipList()));
 
   protected readonly flagSummary = computed(() => {
     const rows = this.rows();
@@ -305,6 +310,11 @@ export class PayrollReviewComponent {
         value: 'unpaidLeave' as View,
         label: 'Unpaid leave',
         count: rows.filter((r) => r.flags.includes('unpaidLeave')).length,
+      },
+      {
+        value: 'cash' as View,
+        label: 'Cash',
+        count: rows.filter((r) => r.flags.includes('cash')).length,
       },
     ];
   });
@@ -450,21 +460,13 @@ export class PayrollReviewComponent {
 
   /**
    * Sample bank file (CSV) for the payslips: masked accounts only, so it can never be sent to a
-   * bank. Payslips without an account are listed with an empty account.
+   * bank. Cash payslips are left out: they are paid in cash.
    */
   protected downloadBankFile(run: PayrollRun): void {
     const quote = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const lines = [
-      ['Employee code', 'Employee', 'Bank', 'Account (masked)', 'Net pay', 'Pay date'],
-      ...this.payslipList().map((p) => [
-        p.employeeCode,
-        p.employeeName,
-        p.bankName,
-        p.accountMasked,
-        p.netSalary.toFixed(2),
-        run.payDate,
-      ]),
-    ].map((row) => row.map(quote).join(','));
+    const lines = bankTransferRows(this.payslipList(), run.payDate).map((row) =>
+      row.map(quote).join(','),
+    );
     const blob = new Blob([`\uFEFF${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
