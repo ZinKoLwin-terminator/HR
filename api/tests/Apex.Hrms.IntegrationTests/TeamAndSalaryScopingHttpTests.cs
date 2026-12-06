@@ -290,6 +290,8 @@ public sealed class TeamAndSalaryScopingHttpTests : PayrollTestBase, IDisposable
     {
         var world = await SeedPayrollAsync("ada", "1");
         var ben = await SeedSecondEmployeeAsync(world);
+        // A third person for the creator: an account is linked to one employee and an employee to one account.
+        var cleo = await SeedSecondEmployeeAsync(world, local: "cleo", suffix: "3");
         var bonus = await CreateComponentAsync("BON", "Bonus", "Earning", "Fixed", 1m);
         var admin = await SignedInAsync(TestAdministrator.Account);
         var adaItem = await admin.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 3, componentId = bonus.Id, amount = 200m, note = "Project bonus" });
@@ -300,7 +302,7 @@ public sealed class TeamAndSalaryScopingHttpTests : PayrollTestBase, IDisposable
         var viewer = await SignedInAsRoleAsync("ItemsView", ben.Id, PayrollViewGrants);
         var approver = await SignedInAsRoleAsync("ItemsApprove", null, PayrollApproveGrants);
         var own = await SignedInAsRoleAsync("ItemsSelf", world.Employee.Id, PayrollApproveGrants);
-        var creator = await SignedInAsRoleAsync("ItemsCreator", ben.Id, "dashboard:View", "payroll:View", "payroll:Create", "payroll:Edit");
+        var creator = await SignedInAsRoleAsync("ItemsCreator", cleo.Id, "dashboard:View", "payroll:View", "payroll:Create", "payroll:Edit");
 
         var viewerItems = await EmployeeIdsAsync(viewer, $"/api/pay-items/query?year={Year}&month=3&pageSize=200");
         var approverItems = await EmployeeIdsAsync(approver, $"/api/pay-items/query?year={Year}&month=3&pageSize=200");

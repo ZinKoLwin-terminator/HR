@@ -38,6 +38,7 @@
 | **Overtime Policies** | OT ပေးပုံကို Program မပြင်ဘဲ သတ်မှတ်ရန် — ကုမ္ပဏီ / Job Grade / Employment Type / အားလုံးအတွက်၊ ရက်စွဲတစ်ခုမှစ၍။ ရက်အမျိုးအစားနှင့် ကြာချိန်အလိုက် နှုန်း၊ Rounding၊ Cap၊ ညဘက်ထပ်ဆောင်း၊ နောက်ကျခွင့်ပြုခြင်း။ ရိုက်နေစဉ် ဥပမာတွက်ပြသည် |
 | **Pay Items** | ဝန်ထမ်းတစ်ဦး၏ **လတစ်လအတွက်** တစ်ကြိမ်တည်း ပမာဏ (Salary Component တစ်ခုဖြင့်)။ Component ၏ Type (Earning / Deduction) က အပေါင်း/အနုတ် ဆုံးဖြတ်သည်၊ ပမာဏ အမြဲ အပေါင်းကိန်း။ လ / ဝန်ထမ်း / Component / Department ဖြင့် စစ်ထုတ်၊ Component အလိုက် စုစုပေါင်း၊ Excel Import/Export (`pay-items`) |
 | **Attendance Bonus** | ရက်မှန်ဆု စည်းမျဉ်း (ကုမ္ပဏီအားလုံးအတွက် တစ်ခု + ကုမ္ပဏီအလိုက်): ရက်အရေအတွက် အဆင့် (Tier) နှင့် ပမာဏ၊ ပေးမည့် Earning Component၊ မပေးသော Job Grade များ။ Pay Items screen ၏ **Generate attendance bonus** ဖြင့် လတစ်လ၏ ဆုကို Preview ပြပြီး Pay Item အဖြစ် သိမ်းသည် (အသေးစိတ် — "Attendance bonus" အပိုင်း) |
+| **Absence Deduction** | ပျက်ကွက်ရက် နုတ်ငွေ စည်းမျဉ်း (ကုမ္ပဏီအားလုံးအတွက် တစ်ခု + ကုမ္ပဏီအလိုက်): စတင်မည့်လ၊ နေ့စား တွက်ပုံ (အခြေခံလစာ ÷ သတ်မှတ်ရက် / လ၏ အလုပ်ရက် / ပြက္ခဒိန်ရက်)။ Payroll Process လုပ်လျှင် Payslip တွင် **ABS** လိုင်း ထည့်သည် (အသေးစိတ် — "Absence deduction" အပိုင်း) |
 | **Payroll Processing** | လစဉ် Period (ခုနှစ် + လ) ဖန်တီးပြီး Process → Approve → Paid အဆင့်ဆင့် လုပ်ရန် |
 | **Payroll Review** | Period တစ်ခုအတွင်း ဝန်ထမ်းအလိုက် Gross / Deduction / Net စစ်ဆေးရန် |
 | **Payslips** | Period အလိုက် Payslip စာရင်း၊ တစ်ဦးချင်းကြည့်၊ ပရင့်ထုတ်။ **Overtime details** တွင် OT တစ်ခုချင်း၏ Policy၊ ခွင့်ပြု/ပေးသည့် မိနစ်၊ နှုန်းနှင့် အကြောင်းရင်းကို ပြသည် |
@@ -123,6 +124,27 @@ SAMPLE rule, confirmed for demonstration; not legal advice.
 - **HR edits win:** any change of a generated item by HR (screen or Excel) makes it `Manual` (`CountedDays` null); the generator
   never touches a Manual item again (KeptManual). Known gap: a generated item HR **deleted** is created again by the next save
   (it shows as New in the preview).
+
+### Absence deduction (ပျက်ကွက်ရက် နုတ်ငွေ)
+
+SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheets: absence deduction = absent days × basic ÷ 30
+(450,000 basic, 3 days → 45,000; 500,000, 1 day → 16,666.67).
+
+- **Rule** (`/api/absence-policies`, `pay.AbsenceDeductionPolicy`; screen Payroll → Absence Deduction): one rule for every company
+  and one per company that has its own (the company's own rule wins, even when inactive). Fields: active, effective from (first
+  day of a month; earlier months are never deducted) and the divisor of the daily rate: `FixedDays` with 1–31 days (YN: 30),
+  `WorkingDays` (the month's working days of the company, the same number the unpaid-leave line uses) or `CalendarDays`. **Off
+  without an active rule**: other companies are not affected. Only a company's own rule can be deleted.
+- **Absent days** are the absent days of the attendance bonus count (same code, `AttendanceBonusDays`): a scheduled day without
+  approved leave and without a check-in counts 1; status Absent counts 1; an approved half-day leave without a check-in counts
+  0.5. Days before joining or after exit are not absences (basic is already prorated). Approved leave, paid or unpaid, is never an
+  absence (unpaid leave keeps its own `UL` line). Lateness never counts (fines do).
+- **Payslip line** `ABS` "Absence" = days × basic ÷ divisor (rounded to 2 decimals), basis "3 day(s) × 15000", after `UL` and
+  before the deduction pay items; never more than the prorated basic. No line when there are no absent days.
+- **Warnings:** a run for a month that is not over counts attendance up to yesterday ("… is not over: absences are counted up to
+  … only."); an absent day with a pending leave request or attendance adjustment is still deducted, with "CODE: absence on
+  2026-10-20 has a pending request." — HR settles the request and processes again before approving.
+- The salary preview (sample month of pay) does not deduct absences.
 
 ## 6. အခြား Module များနှင့် ချိတ်ဆက်မှု
 

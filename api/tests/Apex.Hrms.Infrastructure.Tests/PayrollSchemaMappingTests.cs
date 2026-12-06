@@ -40,6 +40,7 @@ public sealed class PayrollSchemaMappingTests : IDisposable
     [InlineData(typeof(FinePolicy), "FinePolicy")]
     [InlineData(typeof(FinePolicyTier), "FinePolicyTier")]
     [InlineData(typeof(AttendanceBonusPolicy), "AttendanceBonusPolicy")]
+    [InlineData(typeof(AbsenceDeductionPolicy), "AbsenceDeductionPolicy")]
     [InlineData(typeof(AttendanceBonusPolicyTier), "AttendanceBonusPolicyTier")]
     [InlineData(typeof(AttendanceBonusPolicyExcludedGrade), "AttendanceBonusPolicyExcludedGrade")]
     [InlineData(typeof(FineType), "FineType")]
@@ -119,6 +120,9 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal("varchar(30)", Entity<PayItem>().FindProperty("Source")!.GetColumnType());
         Assert.Equal("decimal(4,1)", Entity<PayItem>().FindProperty("CountedDays")!.GetColumnType());
         Assert.Equal("date", Entity<AttendanceBonusPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Equal("date", Entity<AbsenceDeductionPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Equal("varchar(20)", Entity<AbsenceDeductionPolicy>().FindProperty("DivisorMethod")!.GetColumnType());
+        Assert.Equal("tinyint", Entity<AbsenceDeductionPolicy>().FindProperty("DivisorDays")!.GetColumnType());
         Assert.Equal("decimal(4,1)", Entity<AttendanceBonusPolicyTier>().FindProperty("FromDays")!.GetColumnType());
         Assert.Equal("decimal(18,2)", Entity<AttendanceBonusPolicyTier>().FindProperty("Amount")!.GetColumnType());
 
@@ -158,6 +162,10 @@ public sealed class PayrollSchemaMappingTests : IDisposable
             Entity<PayItem>().GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));
         Assert.Contains(Entity<SalaryComponent>().GetIndexes(), index => index.GetDatabaseName() == "UQ_SalaryComponent_Code" && index.IsUnique);
         Assert.Contains(Entity<AttendanceBonusPolicy>().GetIndexes(), index => index.GetDatabaseName() == "UQ_AttendanceBonusPolicy_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Contains(Entity<AbsenceDeductionPolicy>().GetIndexes(), index => index.GetDatabaseName() == "UQ_AbsenceDeductionPolicy_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Equal(
+            ["FK_AbsenceDeductionPolicy_Company"],
+            Entity<AbsenceDeductionPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()));
         Assert.Equal(
             ["FK_AttendanceBonusPolicy_Company", "FK_AttendanceBonusPolicy_SalaryComponent"],
             Entity<AttendanceBonusPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));

@@ -132,9 +132,18 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   (note "Attendance bonus: N day(s)"), updates or removes earlier generated items, never touches Manual items or the
   caller's own. Known gap: a generated item HR deleted is made again by the next Save (shown as New in the preview).
   Demo: the employee's current shift is used for every day of the month (the API follows the shift assignments).
+- **Absence deduction** (sample rules; rule at `/payroll/absence-deduction`, `payroll:View`, change `payroll:Edit`; API
+  `/api/absence-policies`): one rule for every company plus one per company that differs (the company's own rule wins, even
+  inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months are never
+  deducted), with a divisor: a fixed number of days (1–31, e.g. 30), the month's working days or its calendar days. Without an
+  active rule nothing is deducted. Payroll processing deducts the **absent days** of the attendance bonus count (a scheduled day
+  without approved leave and without a check-in 1; a half-day leave without a check-in 0.5; never leave, days outside employment
+  or lateness) as the payslip line **ABS "Absence"** = days × basic ÷ divisor, after unpaid leave, capped at the prorated basic.
+  Warnings: a month that is not over counts up to yesterday; an absence with a pending leave request or adjustment is still
+  deducted and named. The page has a "Try it" example. Payroll Review tags payslips with an absence deduction.
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
   leavers; allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
-  days × 8)); unpaid-leave deduction at the daily rate; deductions on basic or gross; net = gross − deductions.
+  days × 8)); unpaid-leave deduction at the daily rate; absence deduction (`ABS`, when a rule applies); deductions on basic or gross; net = gross − deductions.
   Pay item earnings are added after overtime and before gross (so they raise percent-of-gross deductions); pay item
   deductions come after unpaid leave. Items are not prorated or capped: the run warns when an employee's deductions are
   more than half of gross or net is below zero, and about items of employees who get no payslip. Payslip lines show the

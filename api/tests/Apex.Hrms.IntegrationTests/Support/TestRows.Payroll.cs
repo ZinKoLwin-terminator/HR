@@ -34,6 +34,9 @@ internal static partial class TestRows
     private const string TaggedBonusPolicies =
         "CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern) OR SalaryComponentId IN (SELECT Id FROM pay.SalaryComponent WHERE Code LIKE @pattern)";
 
+    // An absence deduction rule belongs to a test through its company.
+    private const string TaggedAbsencePolicies = "CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)";
+
     private const string TaggedRuns =
         "SELECT Id FROM pay.PayrollRun WHERE [Year] = @year OR Id IN (SELECT PayrollRunId FROM pay.Payslip WHERE EmployeeId IN (SELECT Id FROM hr.Employee WHERE LOWER(WorkEmail) LIKE LOWER(@pattern)))";
 
@@ -88,6 +91,7 @@ internal static partial class TestRows
         await ExecuteAsync(connection, pattern, "DELETE FROM pay.FineType WHERE Code LIKE @pattern");
         await ExecuteAsync(connection, pattern, "DELETE FROM pay.FinePolicy WHERE CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)");
         await ExecuteAsync(connection, pattern, $"DELETE FROM pay.AttendanceBonusPolicy WHERE {TaggedBonusPolicies}");
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.AbsenceDeductionPolicy WHERE {TaggedAbsencePolicies}");
         await ExecuteAsync(connection, pattern, "DELETE FROM pay.AttendanceBonusPolicyExcludedGrade WHERE JobGradeId IN (SELECT Id FROM org.JobGrade WHERE Code LIKE @pattern)");
         await ExecuteAsync(
             connection,
@@ -117,6 +121,7 @@ internal static partial class TestRows
         await CountInto(counts, connection, "pay.SalaryAssignment", $"EmployeeId IN ({TaggedEmployees})", pattern);
         await CountInto(counts, connection, "pay.PayItem", TaggedPayItems, pattern);
         await CountInto(counts, connection, "pay.AttendanceBonusPolicy", TaggedBonusPolicies, pattern);
+        await CountInto(counts, connection, "pay.AbsenceDeductionPolicy", TaggedAbsencePolicies, pattern);
         await CountInto(counts, connection, "pay.SalaryStructure", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "pay.SalaryComponent", "Code LIKE @pattern", pattern);
     }

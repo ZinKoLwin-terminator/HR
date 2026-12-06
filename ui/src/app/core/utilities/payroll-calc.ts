@@ -94,8 +94,41 @@ export interface PayInput {
   overtimeLines: readonly PayLine[];
   /** Monthly pay items of type Earning (see {@link payItemLines}): not prorated or capped. */
   itemEarnings?: readonly PayLine[];
-  /** Monthly pay items of type Deduction: not prorated or capped, after unpaid leave. */
+  /** Monthly pay items of type Deduction: not prorated or capped, after unpaid leave and absence. */
   itemDeductions?: readonly PayLine[];
+  /** Absent days to deduct and the divisor of the daily rate; absent when no rule applies. */
+  absence?: AbsenceDeduction | null;
+}
+
+/** Absent days of the period (0.5 steps) and what the full-month basic is divided by for one. */
+export interface AbsenceDeduction {
+  days: number;
+  divisor: number;
+}
+
+/**
+ * The ABS payslip line: days × full-month basic ÷ divisor, never more than the prorated basic (a
+ * guard against bad attendance data). Null when there is nothing to deduct. As the API's
+ * PayCalculator.AbsenceLine.
+ */
+export function absenceLine(
+  absence: AbsenceDeduction | null | undefined,
+  basicSalary: number,
+  proratedBasic: number,
+): PayLine | null {
+  if (!absence || !(absence.days > 0) || !(absence.divisor > 0)) return null;
+  const daily = basicSalary / absence.divisor;
+  const amount = Math.min(
+    round2((absence.days * basicSalary) / absence.divisor),
+    Math.max(0, proratedBasic),
+  );
+  if (!(amount > 0)) return null;
+  return {
+    code: 'ABS',
+    name: 'Absence',
+    amount,
+    basis: `${absence.days} day(s) × ${round2(daily)}`,
+  };
 }
 
 export interface PayResult {
@@ -116,7 +149,8 @@ export interface PayResult {
  *     then the month's pay item earnings (as entered).
  *  3. Gross = basic + earnings (so item earnings raise percent-of-gross deductions).
  *  4. Deductions: fixed amounts, a percentage of basic, or a percentage of gross, plus unpaid leave at
- *     the daily rate (full basic ÷ working days), then the month's pay item deductions (as entered).
+ *     the daily rate (full basic ÷ working days), absent days at the rule's daily rate (full basic ÷
+ *     divisor, capped at the prorated basic), then the month's pay item deductions (as entered).
  *  5. Net = gross − deductions.
  * Returns `null` when the employee was not employed on any day of the period.
  */
@@ -165,6 +199,8 @@ export function calculatePay(input: PayInput): PayResult | null {
       basis: `${input.unpaidLeaveDays} day(s) × ${round2(daily)}`,
     });
   }
+  const absence = absenceLine(input.absence, input.basicSalary, basic);
+  if (absence) deductions.push(absence);
   deductions.push(...(input.itemDeductions ?? []));
   const totalDeductions = round2(deductions.reduce((sum, l) => sum + l.amount, 0));
   return {

@@ -6,7 +6,10 @@ using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Application.Payroll.Bonuses;
 
-/// <summary>Reads what the attendance bonus of a month needs, once for everybody (like <c>LateFineCollector</c>).</summary>
+/// <summary>
+/// Reads what the attendance bonus of a month needs, once for everybody (like <c>LateFineCollector</c>). Payroll reads the same month
+/// for the absence deduction (<c>PayrollProcessor</c>), so both count absent days alike.
+/// </summary>
 internal sealed class AttendanceBonusCollector(
     IRepository<AttendanceRecord> records,
     IRepository<AttendanceAdjustment> adjustments,
@@ -83,6 +86,9 @@ internal sealed class AttendanceBonusMonth(
         calendar);
 
     /// <summary>A pending attendance adjustment or leave request touches a day that counted as absent.</summary>
-    public bool IsDisputed(int employeeId, BonusCount count) =>
-        count.AbsentDates.Any(date => pending.Contains((employeeId, date)));
+    public bool IsDisputed(int employeeId, BonusCount count) => DisputedDates(employeeId, count).Count > 0;
+
+    /// <summary>The days counted as absent that a pending attendance adjustment or leave request touches, in order.</summary>
+    public IReadOnlyList<DateOnly> DisputedDates(int employeeId, BonusCount count) =>
+        [.. count.AbsentDates.Where(date => pending.Contains((employeeId, date))).Order()];
 }

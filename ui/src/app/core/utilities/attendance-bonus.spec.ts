@@ -111,6 +111,7 @@ describe('countBonusDays', () => {
       notEmployed: 0,
       count: 0,
       disputed: false,
+      disputedDates: [],
     });
   });
 

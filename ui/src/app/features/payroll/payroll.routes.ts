@@ -57,6 +57,16 @@ export const PAYROLL_ROUTES: Routes = [
       ),
   },
   {
+    path: 'absence-deduction',
+    title: 'Absence Deduction',
+    data: { breadcrumb: 'Absence Deduction' },
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./absence-deduction/absence-deduction-policy-page.component').then(
+        (m) => m.AbsenceDeductionPolicyPageComponent,
+      ),
+  },
+  {
     path: 'processing',
     data: { breadcrumb: 'Payroll Processing' },
     children: [

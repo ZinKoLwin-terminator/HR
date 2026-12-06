@@ -336,6 +336,29 @@ internal sealed class AttendanceBonusPolicyConfiguration : IEntityTypeConfigurat
     }
 }
 
+/// <summary>Maps pay.AbsenceDeductionPolicy: one rule per company and one for every company, a divisor method and its days.</summary>
+internal sealed class AbsenceDeductionPolicyConfiguration : IEntityTypeConfiguration<AbsenceDeductionPolicy>
+{
+    public void Configure(EntityTypeBuilder<AbsenceDeductionPolicy> builder)
+    {
+        builder.ToTable("AbsenceDeductionPolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_AbsenceDeductionPolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+        builder.Property(policy => policy.DivisorMethod).HasTextConversion(AbsenceDivisorMethodText.Map, maxLength: 20);
+        builder.Property(policy => policy.DivisorDays).HasColumnType("tinyint").HasConversion<byte?>();
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_AbsenceDeductionPolicy_CompanyId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_AbsenceDeductionPolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
 internal sealed class AttendanceBonusPolicyTierConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicyTier>
 {
     public void Configure(EntityTypeBuilder<AttendanceBonusPolicyTier> builder)

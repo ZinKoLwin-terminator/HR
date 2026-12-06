@@ -80,7 +80,9 @@ public sealed class PayItemTests : PayrollTestBase
         Assert.Equal([bonus.Code, advance.Code], [payslip.Earnings[^1].Code, payslip.Deductions[^1].Code]);
 
         // Pending approval: the API refuses, the trigger still lets a return to draft through.
-        var pending = await CreateItemAsync(world.Employee.Id, bonus.Id, 10m, month: 1);
+        // A component the employee has no item of yet, so only the month check can refuse it.
+        var allowance = await CreateComponentAsync("ALW", "Allowance", "Earning", "Fixed", 1m);
+        var pending = await CreateItemAsync(world.Employee.Id, allowance.Id, 10m, month: 1);
         Assert.Equal(ErrorType.Conflict, pending.Error.Type);
 
         await ActAsSecondUserAsync();
@@ -91,7 +93,7 @@ public sealed class PayItemTests : PayrollTestBase
             "INSERT INTO pay.PayItem (EmployeeId, [Year], [Month], SalaryComponentId, Amount) VALUES (@employee, @year, 1, @component, 5)",
             ("@employee", world.Employee.Id),
             ("@year", Year),
-            ("@component", advance.Id)));
+            ("@component", allowance.Id)));
         Assert.True(Succeeded(await GetItemAsync(item.Id)).Locked);
 
         // Another month stays open.

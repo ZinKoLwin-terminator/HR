@@ -273,13 +273,13 @@ public sealed class PayrollHttpTests : PayrollTestBase, IDisposable
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal($"/api/pay-items/{json.GetProperty("id").GetInt32()}", created.Headers.Location?.OriginalString);
         Assert.Equal(
-            ["amount", "componentCode", "componentId", "componentName", "componentType", "departmentId", "employeeCode", "employeeId", "employeeName", "id", "locked", "month", "note", "rowVersion", "year"],
+            ["amount", "componentCode", "componentId", "componentName", "componentType", "countedDays", "departmentId", "employeeCode", "employeeId", "employeeName", "id", "locked", "month", "note", "rowVersion", "source", "year"],
             json.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(("Earning", false), (json.GetProperty("componentType").GetString(), json.GetProperty("locked").GetBoolean()));
 
         var duplicate = await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = bonus.Id, amount = 50m });
         Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
-        Assert.True((await ReadAsync(duplicate)).GetProperty("fieldErrors").TryGetProperty("componentId", out _));
+        Assert.True((await ReadAsync(duplicate)).GetProperty("errors").TryGetProperty("componentId", out _));
         var bad = await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = advance.Id, amount = 0m });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await processor.PostAsJsonAsync("/api/pay-items", new { employeeId = world.Employee.Id, year = Year, month = 1, componentId = advance.Id, amount = 100m })).StatusCode);

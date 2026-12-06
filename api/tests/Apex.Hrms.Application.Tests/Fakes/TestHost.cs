@@ -83,6 +83,7 @@ internal sealed class TestHost : IDisposable
         AddCounter<Fine>(services);
         AddCounter<FinePolicy>(services);
         AddCounter<AttendanceBonusPolicy>(services);
+        AddCounter<AbsenceDeductionPolicy>(services);
         services.AddSingleton<IRecordCounter<AttendanceBonusPolicyExcludedGrade>>(sp => new BonusGradeCounter((InMemoryRepository<AttendanceBonusPolicy>)sp.GetRequiredService<IRepository<AttendanceBonusPolicy>>()));
         AddCounter<Apex.Hrms.Domain.Announcements.AnnouncementAudience>(services);
         AddCounter<KpiTemplate>(services);

@@ -384,6 +384,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Operations',
       },
       {
+        label: 'Absence Deduction',
+        icon: 'event_busy',
+        route: '/payroll/absence-deduction',
+        group: 'Operations',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',

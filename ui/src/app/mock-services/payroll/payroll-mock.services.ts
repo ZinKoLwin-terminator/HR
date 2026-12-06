@@ -13,7 +13,9 @@ import {
   PayrollRunDataService,
   PayslipDataService,
 } from '../../core/services/data/payroll-data.services';
+import { absenceDivisor, absenceRuleApplies } from '../../core/utilities/absence-deduction';
 import {
+  AbsenceDeduction,
   calculatePay,
   collectUnpaidLeaveDays,
   periodWorkingDays,
@@ -26,7 +28,13 @@ import {
   StoredPayslip,
 } from '../../mock-data/payroll/payroll-runs.mock';
 import { paginate } from '../../shared/utilities/query.util';
-import { endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
+import {
+  addDays,
+  diffInDays,
+  endOfMonth,
+  startOfMonth,
+  todayIso,
+} from '../../shared/utilities/date.util';
 import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
 import {
   AttendanceRecordMockService,
@@ -42,6 +50,7 @@ import {
   DepartmentMockService,
   PositionMockService,
 } from '../organization/organization-mock.services';
+import { AbsenceDeductionPolicyMockService } from './absence-deduction-mock.service';
 import { FineMockService } from './fine-mock.services';
 import { PayItemMockService } from './pay-item-mock.service';
 import {
@@ -251,6 +260,7 @@ export class PayrollRunMockService
   private readonly overtimeContext = inject(OvertimeContextMockService);
   private readonly fines = inject(FineMockService);
   private readonly payItems = inject(PayItemMockService);
+  private readonly absencePolicies = inject(AbsenceDeductionPolicyMockService);
   private readonly holidays = inject(HolidayMockService);
   private readonly user = inject(CurrentUserService);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
@@ -335,6 +345,30 @@ export class PayrollRunMockService
     return updated;
   }
 
+  /**
+   * The absent days of the employee's month (the attendance bonus count) at the divisor of their
+   * company's rule, and a warning when a pending request touches one; null when no rule applies or
+   * nobody was absent.
+   */
+  private absenceOf(
+    e: Employee,
+    run: PayrollRun,
+    lastCountedDay: string,
+    workingDays: number,
+  ): { deduction: AbsenceDeduction; disputed: string | null } | null {
+    const rule = this.absencePolicies.forCompany(e.companyId);
+    if (!rule || !absenceRuleApplies(rule, run.startDate)) return null;
+    const days = this.payItems.bonusDays(e, run.startDate, run.endDate, lastCountedDay);
+    if (!(days.absent > 0)) return null;
+    const calendarDays = diffInDays(run.startDate, run.endDate) + 1;
+    return {
+      deduction: { days: days.absent, divisor: absenceDivisor(rule, workingDays, calendarDays) },
+      disputed: days.disputedDates.length
+        ? `${e.employeeCode}: absence on ${days.disputedDates.join(', ')} has a pending request.`
+        : null,
+    };
+  }
+
   process(id: number): Observable<PayrollRun> {
     return this.respond(() => {
       const run = this.require(id);
@@ -361,6 +395,18 @@ export class PayrollRunMockService
       const warnings = this.fines.payrollWarnings(run);
       const items = this.payItems.dueFor(run.year, run.month);
       const paidItems = new Set<number>();
+      // Absence deduction (as the API): only when a rule applies to the month; a month that is not
+      // over counts attendance up to yesterday.
+      const today = todayIso();
+      const absencesOn = this.absencePolicies
+        .records()
+        .some((p) => absenceRuleApplies(p, run.startDate));
+      const lastCountedDay = run.endDate < today ? run.endDate : addDays(today, -1);
+      if (absencesOn && run.endDate >= today) {
+        warnings.push(
+          `${run.periodName} is not over: absences are counted up to ${lastCountedDay} only.`,
+        );
+      }
 
       for (const e of this.employees.records()) {
         const holidaySet = holidayDates(e.companyId);
@@ -397,6 +443,7 @@ export class PayrollRunMockService
         );
         const overtime = this.overtimeOf(e, run, holidaySet, true);
         const itemLines = this.payItems.linesOf(items.get(e.id) ?? []);
+        const absence = absencesOn ? this.absenceOf(e, run, lastCountedDay, workingDays) : null;
         const pay = calculatePay({
           basicSalary: assignment.basicSalary,
           components,
@@ -409,10 +456,12 @@ export class PayrollRunMockService
           overtimeLines: overtime.lines,
           itemEarnings: itemLines.earnings,
           itemDeductions: itemLines.deductions,
+          absence: absence?.deduction,
         });
         if (!pay) continue;
         paidItems.add(e.id);
         warnings.push(...overtime.warnings);
+        if (absence?.disputed) warnings.push(absence.disputed);
         // Approved fines, within the limit of the month, come last.
         const fineLines = this.fines.charge(run, e, pay);
         const totalDeductions = round2(
