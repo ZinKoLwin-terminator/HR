@@ -273,7 +273,7 @@ public sealed class PayrollHttpTests : PayrollTestBase, IDisposable
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal($"/api/pay-items/{json.GetProperty("id").GetInt32()}", created.Headers.Location?.OriginalString);
         Assert.Equal(
-            ["amount", "componentCode", "componentId", "componentName", "componentType", "departmentId", "employeeCode", "employeeId", "employeeName", "id", "locked", "month", "note", "rowVersion", "year"],
+            ["amount", "componentCode", "componentId", "componentName", "componentType", "countedDays", "departmentId", "employeeCode", "employeeId", "employeeName", "id", "locked", "month", "note", "rowVersion", "source", "year"],
             json.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(("Earning", false), (json.GetProperty("componentType").GetString(), json.GetProperty("locked").GetBoolean()));
 
