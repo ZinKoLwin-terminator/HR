@@ -710,6 +710,24 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Export the items to Excel, or import a file with Employee Code, Year, Month, Component Code, Amount and Note (Data Exchange → Import). The amount is hidden in the import preview. Sample figures only.',
       'Item များကို Excel ထုတ်နိုင်သည်၊ သို့မဟုတ် Employee Code၊ Year၊ Month၊ Component Code၊ Amount နှင့် Note ပါသော ဖိုင်ကို Import လုပ်နိုင်သည် (Data Exchange → Import)။ Import Preview တွင် Amount ကို ဖျောက်ထားသည်။ နမူနာ ကိန်းဂဏန်းများသာ။',
     ),
+    b(
+      '“Generate attendance bonus” (needs payroll Create and Approve) previews the bonus of the month by the attendance bonus rule, then saves it as items marked Generated. Generating again updates or removes them; once HR edits a generated item it becomes a manual one and is kept. A deleted generated item comes back on the next save.',
+      '“Generate attendance bonus” (payroll Create နှင့် Approve လိုသည်) သည် Attendance Bonus စည်းမျဉ်းအတိုင်း လ၏ ဆုကြေးကို Preview ပြပြီး Generated အမှတ်ပါ Item များအဖြစ် သိမ်းသည်။ ထပ် Generate လုပ်လျှင် ပြင်/ဖျက်သည် — HR က Generated Item ကို ပြင်လိုက်လျှင် Manual ဖြစ်သွားပြီး ထိန်းထားသည်။ ဖျက်ထားသော Generated Item သည် နောက်တစ်ကြိမ် သိမ်းလျှင် ပြန်ပေါ်လာသည်။',
+    ),
+  ],
+  '/payroll/attendance-bonus': [
+    b(
+      'Set the monthly attendance bonus: one rule for every company, and one for each company that differs. A month’s days counted are approved leave of any type (a half day 0.5, a whole day 1), absence, and working days before joining or after leaving. Holidays and days off never count; lateness has no effect.',
+      'လစဉ် တက်ရောက်မှုဆုကြေးကို သတ်မှတ်သည် — ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနှင့် ကွဲပြားသော ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း။ လတစ်လ၏ ရေတွက်ရက်သည် ခွင့်ပြုပြီး ခွင့် (မည်သည့်အမျိုးအစားမဆို — နေ့တစ်ဝက် 0.5၊ တစ်နေ့လုံး 1)၊ ပျက်ကွက်ရက်နှင့် အလုပ်မဝင်မီ/ထွက်ပြီးနောက် အလုပ်ရက်များ ဖြစ်သည်။ အားလပ်ရက်နှင့် နားရက်များ မရေတွက်ပါ၊ နောက်ကျခြင်း သက်ရောက်မှုမရှိပါ။',
+    ),
+    b(
+      'Tiers give the bonus by the days counted, in steps of 0.5 (for example 0 days the full amount, 0.5–1 day half, 1.5 or more nothing). The bonus is paid as a pay item of the chosen earning component; employees of an excluded job grade get none. “Try it” shows the bonus of a count.',
+      'Tier များက ရေတွက်ရက်အလိုက် ဆုကြေးကို 0.5 အဆင့်ဖြင့် သတ်မှတ်သည် (ဥပမာ 0 ရက် အပြည့်၊ 0.5–1 ရက် တစ်ဝက်၊ 1.5 နှင့်အထက် မရ)။ ဆုကြေးကို ရွေးထားသော Earning Component ၏ Pay Item အဖြစ် ပေးသည်၊ ဖယ်ထားသော Job Grade ဝန်ထမ်းများ မရပါ။ “Try it” တွင် ရက်အရေအတွက်၏ ဆုကြေးကို ပြသည်။',
+    ),
+    b(
+      'Generate it on Pay Items: the preview shows each employee’s leave, absence and days not employed before anything is saved. The current month is provisional. Items HR entered or changed are never touched again, nor is your own. Sample rules only.',
+      'Pay Items တွင် Generate လုပ်ပါ — မသိမ်းမီ Preview တွင် ဝန်ထမ်းတစ်ဦးချင်း၏ ခွင့်၊ ပျက်ကွက်ရက်နှင့် အလုပ်မရှိသောရက်များကို ပြသည်။ လက်ရှိလသည် Provisional ဖြစ်သည်။ HR ထည့်/ပြင်ထားသော Item များနှင့် ကိုယ်ပိုင် Item ကို ထပ်မပြောင်းပါ။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
   ],
   '/payroll/processing': [
     b(

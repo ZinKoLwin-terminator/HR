@@ -37,6 +37,7 @@
 | **Employee Salaries** | ဝန်ထမ်းတစ်ဦးစီ၏ Basic လစာ + Structure၊ **Effective Date** ဖြင့်။ လစာတိုးလျှင် အသစ်တစ်ကြောင်း ထပ်ထည့် (မှတ်တမ်းဟောင်း ကျန်ရစ်) |
 | **Overtime Policies** | OT ပေးပုံကို Program မပြင်ဘဲ သတ်မှတ်ရန် — ကုမ္ပဏီ / Job Grade / Employment Type / အားလုံးအတွက်၊ ရက်စွဲတစ်ခုမှစ၍။ ရက်အမျိုးအစားနှင့် ကြာချိန်အလိုက် နှုန်း၊ Rounding၊ Cap၊ ညဘက်ထပ်ဆောင်း၊ နောက်ကျခွင့်ပြုခြင်း။ ရိုက်နေစဉ် ဥပမာတွက်ပြသည် |
 | **Pay Items** | ဝန်ထမ်းတစ်ဦး၏ **လတစ်လအတွက်** တစ်ကြိမ်တည်း ပမာဏ (Salary Component တစ်ခုဖြင့်)။ Component ၏ Type (Earning / Deduction) က အပေါင်း/အနုတ် ဆုံးဖြတ်သည်၊ ပမာဏ အမြဲ အပေါင်းကိန်း။ လ / ဝန်ထမ်း / Component / Department ဖြင့် စစ်ထုတ်၊ Component အလိုက် စုစုပေါင်း၊ Excel Import/Export (`pay-items`) |
+| **Attendance Bonus** | ရက်မှန်ဆု စည်းမျဉ်း (ကုမ္ပဏီအားလုံးအတွက် တစ်ခု + ကုမ္ပဏီအလိုက်): ရက်အရေအတွက် အဆင့် (Tier) နှင့် ပမာဏ၊ ပေးမည့် Earning Component၊ မပေးသော Job Grade များ။ Pay Items screen ၏ **Generate attendance bonus** ဖြင့် လတစ်လ၏ ဆုကို Preview ပြပြီး Pay Item အဖြစ် သိမ်းသည် (အသေးစိတ် — "Attendance bonus" အပိုင်း) |
 | **Payroll Processing** | လစဉ် Period (ခုနှစ် + လ) ဖန်တီးပြီး Process → Approve → Paid အဆင့်ဆင့် လုပ်ရန် |
 | **Payroll Review** | Period တစ်ခုအတွင်း ဝန်ထမ်းအလိုက် Gross / Deduction / Net စစ်ဆေးရန် |
 | **Payslips** | Period အလိုက် Payslip စာရင်း၊ တစ်ဦးချင်းကြည့်၊ ပရင့်ထုတ်။ **Overtime details** တွင် OT တစ်ခုချင်း၏ Policy၊ ခွင့်ပြု/ပေးသည့် မိနစ်၊ နှုန်းနှင့် အကြောင်းရင်းကို ပြသည် |
@@ -95,6 +96,33 @@
 - **Pay Items Lock:** ထိုလ၏ Period သည် Draft မဟုတ်တော့လျှင် (Pending Approval / Approved / Paid) Item များကို ထည့်/ပြင်/ဖျက် မရ — "Pay items of March 2026 are locked (Pending Approval). Return the period to draft first."။ Approved / Paid လ ကို Database Trigger (THROW 51007) ကလည်း ကာကွယ်သည်။ Process လုပ်နေစဉ် Item မပြောင်းနိုင်ရန် Overtime lock တစ်ခုတည်းကို သုံးသည်။
 - **Pay Items ကိုယ်ပိုင်:** မိမိ၏ Pay Item ကို မိမိ မထည့်/မပြင်/မဖျက်ရ (payroll:Approve ရှိသော်လည်း)။ payroll:Approve မရှိသူသည် မိမိ၏ Item များကိုသာ မြင်ရသည် (Salary Assignment ကဲ့သို့)။ Activity တွင် ဝန်ထမ်း Code + လ + Component Code သာ ရေးပြီး ပမာဏ / Note မရေးပါ။
 - **Payslip သည် Snapshot:** ထုတ်ပြီးနောက် Setup ပြောင်းလဲမှုများက ဟောင်း Payslip ကို မထိခိုက်။ Audit အတွက် ယုံကြည်စိတ်ချရသည်။
+
+### Attendance bonus (ရက်မှန်ဆု)
+
+SAMPLE rule, confirmed for demonstration; not legal advice.
+
+- **Rule** (`/api/bonus-policies`, `pay.AttendanceBonusPolicy` + tiers + excluded grades): one rule for every company and one per
+  company that has its own (the company's own rule wins, even when inactive). Fields: active, effective from (first day of a
+  month), the **earning** component the bonus is paid in, tiers (`fromDays` in steps of 0.5, the first at 0, ascending, each with
+  an amount ≥ 0) and excluded job grades. The demonstration rule: 0 days → 100,000; 0.5–1 day → 50,000; 1.5 days or more → 0;
+  grade YN-G4 excluded. Only a company's own rule can be deleted.
+- **Count** of a month, only on scheduled days (a normal day of the shift in force on that day, from the shift timeline; holidays
+  of the company and rest days never count; without a shift the business weekend is off):
+  before joining / after exit 1 (not employed); approved whole-day leave of any type 1 (leave); approved half-day leave 0.5, plus
+  0.5 absent when there is no check-in; a record with a check-in (with or without check-out) 0; no record or no check-in 1
+  (absent). Lateness never counts.
+- **Current month** is provisional: attendance counts up to yesterday; later days count only approved leave (and days outside
+  employment). Pending leave requests and attendance adjustments count as absent but mark the row **Disputed**.
+- **Generate** (`POST /api/pay-items/generate-attendance-bonus`, `{ year, month, save }`): `save: false` is a preview. Covered:
+  employees employed on some day of the month whose company has an active rule in force for the month. One pay item per employee
+  and component, `Source = AttendanceBonus`, `CountedDays`, note "Attendance bonus: {count} day(s)". Row actions: New, Updated,
+  Removed (no bonus any more), Unchanged, KeptManual, Excluded (grade excluded; a generated item is removed), Own (the caller's own
+  item is never changed by the caller). Needs `payroll:Create` on the route and `payroll:Approve` in the handler (salary figures,
+  `403` otherwise). Saving needs the month open (same lock as pay items, `409`) and runs under the overtime lock. One activity
+  entry per save, without amounts.
+- **HR edits win:** any change of a generated item by HR (screen or Excel) makes it `Manual` (`CountedDays` null); the generator
+  never touches a Manual item again (KeptManual). Known gap: a generated item HR **deleted** is created again by the next save
+  (it shows as New in the preview).
 
 ## 6. အခြား Module များနှင့် ချိတ်ဆက်မှု
 

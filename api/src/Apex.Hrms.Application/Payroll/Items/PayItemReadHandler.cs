@@ -208,6 +208,8 @@ internal sealed class PayItemReadHandler(
         row.Item.Amount,
         row.Item.Note ?? string.Empty,
         row.Locked,
+        PayItemSourceText.ToText(row.Item.Source),
+        row.Item.CountedDays,
         row.Item.RowVersion);
 
     private static AppError? Invalid(string? search)

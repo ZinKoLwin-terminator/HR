@@ -112,6 +112,26 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   **Lock:** once the month's payroll period is past Draft its items cannot be added, changed or deleted (return the period
   to draft first; the database refuses changes for Approved and Paid periods too). The screen has a month picker,
   department, component and employee filters, totals per component and a lock banner; Excel module `pay-items`.
+  Items the attendance bonus generator made carry a **Generated** badge (`source` `AttendanceBonus`, with the days
+  counted); an HR edit turns such an item into a Manual one.
+- **Attendance bonus** (sample rules; rule at `/payroll/attendance-bonus`, `payroll:View`, change `payroll:Edit`; API
+  `/api/bonus-policies`): one rule for every company plus one per company that differs (the company's own rule wins,
+  even inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`), paid as an
+  active **earning** component, with tiers by days counted (first at 0, ascending, steps of 0.5, amount ≥ 0) and excluded
+  job grades. **Days counted** in a month, scheduled working days only (holidays of the company and days the shift, or
+  without a shift the business week, does not work never count): approved leave of any type (whole day 1, half day 0.5;
+  a half day without a check-in also 0.5 absent), absence (status Absent, no record or no check-in; a check-in without a
+  check-out counts as present) and days before joining or after exit. Lateness has no effect. The bonus is the amount of
+  the last tier at or below the count (sample rule: 0 days full, 0.5–1 half, 1.5+ nothing).
+  **Generate** (Pay Items, "Generate attendance bonus", needs `payroll:Create` and `payroll:Approve`; API
+  `POST /api/pay-items/generate-attendance-bonus` `{ year, month, save }`): a preview first, per employee leave / absent /
+  not employed / count / bonus / result (New, Updated, Removed, Unchanged, KeptManual, Excluded, Own), then Save. The
+  current month is **Provisional** (days from today on count only when on approved leave); a pending leave request or
+  attendance adjustment on a counted day marks the row **Disputed** (it counts as absent until decided). Not a future
+  month; Save only while the month's payroll period is Draft. Saving writes one item per employee, month and component
+  (note "Attendance bonus: N day(s)"), updates or removes earlier generated items, never touches Manual items or the
+  caller's own. Known gap: a generated item HR deleted is made again by the next Save (shown as New in the preview).
+  Demo: the employee's current shift is used for every day of the month (the API follows the shift assignments).
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
   leavers; allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
   days × 8)); unpaid-leave deduction at the daily rate; deductions on basic or gross; net = gross − deductions.

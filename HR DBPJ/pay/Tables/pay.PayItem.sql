@@ -19,6 +19,12 @@ CREATE TABLE [pay].[PayItem]
     [RowVersion]        rowversion     NOT NULL,
     [ValidFromUtc]      datetime2(7)   GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
     [ValidToUtc]        datetime2(7)   GENERATED ALWAYS AS ROW END HIDDEN NOT NULL,
+    -- Added after the table was first published, so they come last (an ALTER TABLE ADD, no rebuild).
+    -- Who made it: 'Manual' (HR, Excel) or 'AttendanceBonus' (the attendance bonus generator). An HR edit makes a generated item
+    -- Manual, and the generator never touches a Manual item again.
+    [Source]            varchar(30)    NOT NULL CONSTRAINT [DF_PayItem_Source] DEFAULT ('Manual'),
+    -- The attendance bonus count (leave, absent and not-employed days) a generated item was worked out from; NULL for Manual.
+    [CountedDays]       decimal(4, 1)  NULL,
     PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc]),
     CONSTRAINT [PK_PayItem] PRIMARY KEY CLUSTERED ([Id]),
     -- One item per employee, month and component; also serves the FK to the employee.
@@ -27,6 +33,8 @@ CREATE TABLE [pay].[PayItem]
     CONSTRAINT [FK_PayItem_SalaryComponent] FOREIGN KEY ([SalaryComponentId]) REFERENCES [pay].[SalaryComponent] ([Id]),
     CONSTRAINT [CK_PayItem_Amount] CHECK ([Amount] > 0),
     CONSTRAINT [CK_PayItem_Month] CHECK ([Month] BETWEEN 1 AND 12),
+    CONSTRAINT [CK_PayItem_Source] CHECK ([Source] IN ('Manual', 'AttendanceBonus')),
+    CONSTRAINT [CK_PayItem_CountedDays] CHECK (([Source] = 'Manual' AND [CountedDays] IS NULL) OR [Source] <> 'Manual'),
     -- From the first year a payroll run accepts (the integration tests use the reserved year 1999).
     CONSTRAINT [CK_PayItem_Year] CHECK ([Year] BETWEEN 1900 AND 2100)
 )

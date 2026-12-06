@@ -1,0 +1,527 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import {
+  AbstractControl,
+  FormArray,
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+} from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { catchError, filter, forkJoin, map, of, startWith } from 'rxjs';
+import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
+import { isAppError } from '../../../core/models/common.models';
+import {
+  AttendanceBonusPolicy,
+  AttendanceBonusTier,
+  SalaryComponent,
+} from '../../../core/models/payroll.models';
+import { AppSettingsService } from '../../../core/services/app-settings.service';
+import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import {
+  AttendanceBonusPolicyDataService,
+  SalaryComponentDataService,
+} from '../../../core/services/data/payroll-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
+import {
+  UiNotificationService,
+  errorMessage,
+} from '../../../core/services/ui-notification.service';
+import {
+  BONUS_MAX_DAYS,
+  bonusAmountFor,
+  bonusPolicyErrors,
+  bonusTierRange,
+} from '../../../core/utilities/attendance-bonus';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { todayIso } from '../../../shared/utilities/date.util';
+import { safeValue } from '../../../shared/utilities/resource-value';
+import { OrganizationLookupService } from '../../organization/organization-lookups';
+
+type TierForm = FormGroup<{
+  fromDays: FormControl<number | null>;
+  amount: FormControl<number | null>;
+}>;
+
+/** A new rule starts with three steps (0, 0.5 and 1.5 days); the amounts are filled in. */
+const STARTER_TIERS: AttendanceBonusTier[] = [
+  { fromDays: 0, amount: 0 },
+  { fromDays: 0.5, amount: 0 },
+  { fromDays: 1.5, amount: 0 },
+];
+
+/**
+ * Attendance bonus rules: one for every company, and one for each company that differs. The
+ * generator on Pay Items pays the tier of the days counted in a month.
+ */
+@Component({
+  selector: 'app-attendance-bonus-policy-page',
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressBarModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+    PageHeaderComponent,
+    EmptyStateComponent,
+  ],
+  template: `
+    <app-page-header
+      title="Attendance bonus"
+      description="The monthly bonus for good attendance, by the days counted: approved leave of any type (half day 0.5), absence, and working days before joining or after leaving. Lateness does not count. Generate it on Pay Items. Sample rules."
+    />
+
+    @if (data.error()) {
+      <app-empty-state icon="error" title="The rule could not be loaded" [message]="loadError()">
+        <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+      </app-empty-state>
+    } @else if (data.hasValue()) {
+      <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
+        <div class="grid">
+          <mat-form-field>
+            <mat-label>Applies to</mat-label>
+            <mat-select
+              [value]="scope()"
+              [disabled]="form.dirty"
+              (selectionChange)="scope.set($event.value)"
+            >
+              <mat-option [value]="0">All companies</mat-option>
+              @for (c of companies(); track c.id) {
+                <mat-option [value]="c.id">
+                  {{ c.name }}{{ hasOwn(c.id) ? ' (own rule)' : '' }}
+                </mat-option>
+              }
+            </mat-select>
+            <mat-hint>{{ form.dirty ? 'Save or reset to change this' : scopeHint() }}</mat-hint>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>From month</mat-label>
+            <input matInput type="month" formControlName="effectiveFrom" />
+            <mat-hint>Earlier months get no bonus</mat-hint>
+            <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Pay as component</mat-label>
+            <mat-select formControlName="salaryComponentId">
+              @for (c of earnings(); track c.id) {
+                <mat-option [value]="c.id">{{ c.name }} ({{ c.code }})</mat-option>
+              }
+            </mat-select>
+            <mat-hint>An active earning; the bonus is a pay item of it</mat-hint>
+            <mat-error>{{ error(form.controls.salaryComponentId) }}</mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Excluded job grades</mat-label>
+            <mat-select formControlName="excludedJobGradeIds" multiple>
+              @for (g of grades(); track g.id) {
+                <mat-option [value]="g.id">{{ g.name }} ({{ g.code }})</mat-option>
+              }
+            </mat-select>
+            <mat-hint>Employees of these grades get no bonus</mat-hint>
+            <mat-error>{{ error(form.controls.excludedJobGradeIds) }}</mat-error>
+          </mat-form-field>
+        </div>
+        <mat-slide-toggle formControlName="isActive">
+          {{ values().isActive ? 'Active: generating pays it' : 'Inactive: nobody is paid' }}
+        </mat-slide-toggle>
+
+        <section class="panel" aria-labelledby="tiers-heading">
+          <h2 id="tiers-heading">Bonus by days counted</h2>
+          <p class="muted">
+            Days count in steps of 0.5. Each tier runs up to the next one; the first starts at 0. An
+            amount of 0 pays nothing.
+          </p>
+          @if (error(form.controls.tiers)) {
+            <p class="form-error">{{ error(form.controls.tiers) }}</p>
+          }
+          <div formArrayName="tiers">
+            @for (tier of tiers.controls; track tier; let i = $index) {
+              <div class="tier" [formGroupName]="i">
+                <mat-form-field>
+                  <mat-label>From days</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="0"
+                    [max]="maxDays"
+                    step="0.5"
+                    formControlName="fromDays"
+                  />
+                  <mat-hint>{{ range(i) }}</mat-hint>
+                  <mat-error>{{ error(tier.controls.fromDays) }}</mat-error>
+                </mat-form-field>
+                <mat-form-field>
+                  <mat-label>Bonus ({{ currency() }})</mat-label>
+                  <input matInput type="number" min="0" formControlName="amount" />
+                  <mat-error>{{ error(tier.controls.amount) }}</mat-error>
+                </mat-form-field>
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="'Remove tier ' + (i + 1)"
+                  [disabled]="tiers.length === 1 || !canEdit()"
+                  (click)="removeTier(i)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </div>
+            }
+          </div>
+          @if (canEdit()) {
+            <button mat-stroked-button type="button" (click)="addTier()">
+              <mat-icon>add</mat-icon>Add tier
+            </button>
+          }
+        </section>
+
+        <section class="panel" aria-labelledby="try-heading" [formGroup]="sample">
+          <h2 id="try-heading">Try it</h2>
+          <mat-form-field>
+            <mat-label>Days counted</mat-label>
+            <input matInput type="number" min="0" step="0.5" formControlName="days" />
+          </mat-form-field>
+          <p class="result" aria-live="polite">{{ sampleText() }}</p>
+        </section>
+
+        @if (formError()) {
+          <p class="form-error" role="alert">{{ formError() }}</p>
+        }
+        <div class="actions">
+          @if (own() && scope() !== 0 && canEdit()) {
+            <button mat-stroked-button type="button" class="danger" (click)="removeOwn()">
+              Remove own rule
+            </button>
+          }
+          <span class="spacer"></span>
+          <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="load()">
+            Reset
+          </button>
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="saving() || !canEdit() || (form.pristine && !!own())"
+          >
+            Save rule
+          </button>
+        </div>
+      </form>
+    } @else {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading the rule" />
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 960px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 8px 16px;
+    }
+    .panel {
+      padding: 16px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--app-radius-md);
+    }
+    h2 {
+      margin: 0 0 4px;
+      font: var(--mat-sys-title-medium);
+    }
+    .muted {
+      margin: 0 0 12px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .tier {
+      display: grid;
+      grid-template-columns: 180px minmax(0, 240px) 48px;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .result {
+      margin: 0;
+      font-weight: 700;
+    }
+    .form-error {
+      margin: 0;
+      color: var(--mat-sys-error);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .spacer {
+      flex: 1;
+    }
+    .danger {
+      color: var(--mat-sys-error);
+    }
+    @media (max-width: 699.98px) {
+      .tier {
+        grid-template-columns: minmax(0, 1fr) 48px;
+      }
+      .tier > :not(button) {
+        grid-column: 1;
+      }
+      .tier > button {
+        grid-column: 2;
+        grid-row: 1;
+      }
+    }
+  `,
+})
+export class AttendanceBonusPolicyPageComponent implements HasUnsavedChanges {
+  private readonly api = inject(AttendanceBonusPolicyDataService);
+  private readonly componentsApi = inject(SalaryComponentDataService);
+  private readonly lookups = inject(OrganizationLookupService);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(UiNotificationService);
+  private readonly permissions = inject(PermissionService);
+  private readonly fb = inject(FormBuilder);
+  protected readonly currency = inject(AppSettingsService).currencyCode;
+
+  protected readonly maxDays = BONUS_MAX_DAYS;
+  protected readonly canEdit = computed(() => this.permissions.can('payroll:Edit'));
+  protected readonly saving = signal(false);
+  protected readonly formError = signal('');
+
+  protected readonly data = rxResource({
+    stream: () =>
+      forkJoin({
+        policies: this.api.getAll(),
+        components: this.componentsApi.getAll().pipe(catchError(() => of([] as SalaryComponent[]))),
+        organization: this.lookups.organization(),
+      }),
+  });
+  private readonly policies = computed(() => safeValue(this.data)?.policies ?? []);
+  protected readonly companies = computed(() =>
+    [...(safeValue(this.data)?.organization.companies ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+  );
+  protected readonly grades = computed(() => safeValue(this.data)?.organization.jobGrades ?? []);
+  /** Active earnings, and the one the rule already uses. */
+  protected readonly earnings = computed(() =>
+    (safeValue(this.data)?.components ?? [])
+      .filter(
+        (c) =>
+          c.type === 'Earning' && (c.status === 'Active' || c.id === this.own()?.salaryComponentId),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  protected readonly loadError = computed(() =>
+    this.data.error() ? errorMessage(this.data.error()) : '',
+  );
+
+  /** A company id, or 0 for every company. */
+  protected readonly scope = signal(0);
+  protected readonly own = computed(
+    () => this.policies().find((p) => (p.companyId ?? 0) === this.scope()) ?? null,
+  );
+  private readonly shared = computed(
+    () => this.policies().find((p) => p.companyId === null) ?? null,
+  );
+  protected readonly scopeHint = computed(() =>
+    this.scope() === 0
+      ? 'Companies without their own rule'
+      : this.own()
+        ? 'This company has its own rule'
+        : 'Follows All companies until saved here',
+  );
+
+  protected readonly form = this.fb.group({
+    isActive: this.fb.nonNullable.control(false),
+    /** yyyy-MM */
+    effectiveFrom: this.fb.nonNullable.control(''),
+    salaryComponentId: this.fb.control<number | null>(null),
+    excludedJobGradeIds: this.fb.nonNullable.control<number[]>([]),
+    tiers: this.fb.array<TierForm>([]),
+  });
+  protected readonly sample = this.fb.group({ days: this.fb.control<number | null>(1) });
+
+  protected readonly values = toSignal(
+    this.form.valueChanges.pipe(
+      startWith(null),
+      map(() => this.form.getRawValue()),
+    ),
+    { initialValue: this.form.getRawValue() },
+  );
+  private readonly sampleValues = toSignal(this.sample.valueChanges, {
+    initialValue: this.sample.value,
+  });
+  protected readonly sampleText = computed(() => {
+    const days = this.sampleValues().days;
+    const { tiers } = this.read();
+    if (days == null || days < 0 || !tiers.length) return 'Enter the days counted.';
+    const amount = bonusAmountFor(tiers, days).toLocaleString('en-US');
+    return `${this.currency()} ${amount} for ${days} day${days === 1 ? '' : 's'} counted`;
+  });
+
+  constructor() {
+    // A saved or reloaded rule fills the form; so does another scope.
+    effect(() => {
+      if (!this.data.hasValue()) return;
+      this.own();
+      this.scope();
+      untracked(() => this.load());
+    });
+  }
+
+  protected get tiers(): FormArray<TierForm> {
+    return this.form.controls.tiers;
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.form.dirty;
+  }
+
+  protected hasOwn(companyId: number): boolean {
+    return this.policies().some((p) => p.companyId === companyId);
+  }
+
+  /** The scope's rule, else the shared one to start from, else a new inactive rule. */
+  protected load(): void {
+    const source = this.own() ?? this.shared();
+    this.formError.set('');
+    const tiers = source?.tiers ?? STARTER_TIERS;
+    this.tiers.clear();
+    for (const tier of tiers) this.tiers.push(this.tierForm(tier));
+    this.form.reset({
+      // A company starts from the shared rule, but never already paying.
+      isActive: this.own() ? source!.isActive : false,
+      effectiveFrom: (source?.effectiveFrom ?? todayIso()).slice(0, 7),
+      salaryComponentId: source?.salaryComponentId ?? null,
+      excludedJobGradeIds: [...(source?.excludedJobGradeIds ?? [])],
+      tiers: tiers.map((t) => ({ ...t })),
+    });
+    if (this.canEdit()) this.form.enable();
+    else this.form.disable();
+  }
+
+  protected range(index: number): string {
+    const { tiers } = this.read();
+    return Number.isFinite(tiers[index]?.fromDays) ? bonusTierRange(tiers, index) : '';
+  }
+
+  protected addTier(): void {
+    const last = this.tiers.at(-1)?.controls.fromDays.value ?? -1;
+    this.tiers.push(this.tierForm({ fromDays: last + 1, amount: 0 }));
+    this.form.markAsDirty();
+  }
+
+  protected removeTier(index: number): void {
+    this.tiers.removeAt(index);
+    this.form.markAsDirty();
+  }
+
+  protected error(control: AbstractControl): string {
+    return (control.getError('server') as string | null) ?? '';
+  }
+
+  protected save(): void {
+    if (this.saving() || !this.canEdit()) return;
+    const policy = this.read();
+    this.clearErrors();
+    const errors = bonusPolicyErrors(policy);
+    if (Object.keys(errors).length > 0) {
+      this.showErrors(errors, 'Please fix the highlighted fields.');
+      return;
+    }
+    const own = this.own();
+    this.saving.set(true);
+    (own ? this.api.update(own.id, policy) : this.api.create(policy)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.form.markAsPristine();
+        this.toast.success('Attendance bonus rule saved.');
+        this.data.reload();
+      },
+      error: (error: unknown) => {
+        this.saving.set(false);
+        if (isAppError(error) && error.fieldErrors) {
+          this.showErrors(error.fieldErrors, error.message);
+        }
+        this.toast.error(error);
+      },
+    });
+  }
+
+  protected removeOwn(): void {
+    const own = this.own();
+    if (!own) return;
+    this.confirm
+      .confirm({
+        title: 'Remove this company’s rule?',
+        message: 'The company will follow the rule for all companies again.',
+        confirmText: 'Remove',
+        destructive: true,
+      })
+      .pipe(filter(Boolean))
+      .subscribe(() =>
+        this.api.delete(own.id).subscribe({
+          next: () => {
+            this.form.markAsPristine();
+            this.toast.success('Rule removed.');
+            this.data.reload();
+          },
+          error: (error: unknown) => this.toast.error(error),
+        }),
+      );
+  }
+
+  /** The form as a rule. Blank numbers become NaN, which the rules reject. */
+  private read(): Omit<AttendanceBonusPolicy, 'id'> {
+    const v = this.values();
+    const number = (value: number | null) => value ?? NaN;
+    return {
+      companyId: this.scope() === 0 ? null : this.scope(),
+      isActive: v.isActive,
+      effectiveFrom: v.effectiveFrom ? `${v.effectiveFrom}-01` : '',
+      salaryComponentId: v.salaryComponentId ?? 0,
+      tiers: v.tiers.map((t) => ({ fromDays: number(t.fromDays), amount: number(t.amount) })),
+      excludedJobGradeIds: [...v.excludedJobGradeIds],
+    };
+  }
+
+  private tierForm(tier: AttendanceBonusTier): TierForm {
+    return this.fb.group({
+      fromDays: this.fb.control<number | null>(tier.fromDays),
+      amount: this.fb.control<number | null>(tier.amount),
+    });
+  }
+
+  private clearErrors(): void {
+    this.formError.set('');
+    const controls = [
+      ...Object.values(this.form.controls),
+      ...this.tiers.controls.flatMap((t) => Object.values(t.controls)),
+    ];
+    for (const control of controls) control.setErrors(null);
+  }
+
+  private showErrors(errors: Record<string, string>, message: string): void {
+    this.formError.set(message);
+    for (const [key, text] of Object.entries(errors)) {
+      const control = this.form.get(key);
+      control?.setErrors({ server: text });
+      control?.markAsTouched();
+    }
+  }
+}

@@ -42,7 +42,7 @@ export class FineTypeHttpService extends HttpCrudService<FineType> implements Fi
 type Versioned<T> = T & { rowVersion?: string };
 
 /** Keeps the row version last seen of each record and sends it with every change. */
-abstract class VersionedHttp {
+export abstract class VersionedHttp {
   protected readonly http = inject(HttpClient);
   protected readonly base = inject(API_BASE_URL);
   private readonly versions = new Map<number, string>();

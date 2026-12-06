@@ -1,3 +1,4 @@
+import { PayItemSource } from '../../core/models/payroll.models';
 import { startOfMonth, todayIso } from '../../shared/utilities/date.util';
 import { MOCK_EMPLOYEES } from '../employees/employees.mock';
 import { MOCK_SALARY_ASSIGNMENTS, MOCK_SALARY_COMPONENTS } from './salary-setup.mock';
@@ -11,6 +12,9 @@ export interface StoredPayItem {
   componentId: number;
   amount: number;
   note: string;
+  /** Missing on items saved in the browser before the generator existed: Manual. */
+  source?: PayItemSource;
+  countedDays?: number | null;
 }
 
 const componentId = (code: string) => MOCK_SALARY_COMPONENTS.find((c) => c.code === code)!.id;
@@ -46,7 +50,14 @@ function build(): StoredPayItem[] {
   ];
   return rows
     .filter((r) => r.employeeId !== undefined)
-    .map((r, i) => ({ id: i + 1, year, month, ...r }));
+    .map((r, i) => ({
+      id: i + 1,
+      year,
+      month,
+      ...r,
+      source: 'Manual' as const,
+      countedDays: null,
+    }));
 }
 
 /** SAMPLE DATA — fictional pay items in the current (draft) month. */

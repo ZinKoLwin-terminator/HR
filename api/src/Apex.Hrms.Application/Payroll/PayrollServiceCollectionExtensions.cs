@@ -1,4 +1,5 @@
 using Apex.Hrms.Application.Payroll.Assignments;
+using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Components;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Fines;
@@ -33,6 +34,7 @@ internal static class PayrollServiceCollectionExtensions
             .AddPayslips()
             .AddFines()
             .AddPayItems()
+            .AddAttendanceBonus()
             .AddPayrollReferences();
     }
 
@@ -161,6 +163,15 @@ internal static class PayrollServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>The attendance bonus rules and the generator that turns a month's attendance into pay items.</summary>
+    private static IServiceCollection AddAttendanceBonus(this IServiceCollection services)
+    {
+        services.AddScoped<AttendanceBonusCollector>();
+        services.AddScoped<IAttendanceBonusPolicyHandler, AttendanceBonusPolicyHandler>();
+        services.AddScoped<IAttendanceBonusGenerator, AttendanceBonusGenerator>();
+        return services;
+    }
+
     /// <summary>What payroll records block: deleting a component, a structure, an employee, a company or a job grade that they point at.</summary>
     private static IServiceCollection AddPayrollReferences(this IServiceCollection services) => services
         .AddReference<Company, OvertimePolicy>("overtime policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
@@ -174,5 +185,8 @@ internal static class PayrollServiceCollectionExtensions
         .AddReference<FineType, Fine>("fine(s)", ReferenceUse.Delete, ownerId => fine => fine.FineTypeId == ownerId)
         .AddReference<Employee, Fine>("fine(s)", ReferenceUse.Delete, ownerId => fine => fine.EmployeeId == ownerId)
         .AddReference<Company, FinePolicy>("attendance fine rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<Company, AttendanceBonusPolicy>("attendance bonus rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<SalaryComponent, AttendanceBonusPolicy>("attendance bonus rule(s)", ReferenceUse.Delete, ownerId => policy => policy.SalaryComponentId == ownerId)
+        .AddReference<JobGrade, AttendanceBonusPolicyExcludedGrade>("attendance bonus rule(s)", ReferenceUse.Delete, ownerId => link => link.JobGradeId == ownerId)
         .AddReference<Employee, Payslip>("payslip(s)", ReferenceUse.Delete, ownerId => payslip => payslip.EmployeeId == ownerId);
 }

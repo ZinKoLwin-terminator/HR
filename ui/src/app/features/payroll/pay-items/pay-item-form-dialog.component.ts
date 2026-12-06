@@ -53,6 +53,12 @@ export interface PayItemFormData {
         }
         @if (data.item) {
           <p class="who">{{ data.employeeLabel }}</p>
+          @if (data.item.source === 'AttendanceBonus') {
+            <p class="generated" role="note">
+              Made by the attendance bonus ({{ data.item.countedDays }} day(s) counted). Saving
+              makes it an item entered by HR: generating again will leave it as it is.
+            </p>
+          }
         } @else {
           <app-employee-picker
             [(selected)]="employee"
@@ -112,6 +118,10 @@ export interface PayItemFormData {
     .who {
       margin: 0 0 8px;
       font-weight: 700;
+    }
+    .generated {
+      margin: 0 0 8px;
+      color: var(--mat-sys-on-surface-variant);
     }
     .form-error {
       margin: 0;

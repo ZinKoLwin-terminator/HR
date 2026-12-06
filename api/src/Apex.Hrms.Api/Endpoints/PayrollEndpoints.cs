@@ -1,6 +1,7 @@
 using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
 using Apex.Hrms.Application.Payroll.Assignments;
+using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Components;
 using Apex.Hrms.Application.Payroll.Items;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
@@ -45,6 +46,7 @@ internal static class PayrollEndpoints
 
         MapAssignments(app);
         MapPayItems(app);
+        MapAttendanceBonus(app);
         MapOvertimePolicies(app);
         MapRuns(app);
         MapPayslips(app);
@@ -118,6 +120,35 @@ internal static class PayrollEndpoints
         group.MapGet("/summary", async (int? year, int? month, IPayItemSummaryHandler handler, CancellationToken cancellationToken) =>
             (await handler.HandleAsync(year, month, cancellationToken)).ToOk())
             .RequireAuthorization(view);
+    }
+
+    /// <summary>
+    /// The attendance bonus: its rules (one for every company, one per company that has its own; only a company's own rule can be
+    /// deleted) and the generator that turns a month's attendance into pay items. The generator answers with salary figures, so its
+    /// handler also requires payroll:Approve (403 otherwise); save false only shows what would happen.
+    /// </summary>
+    private static void MapAttendanceBonus(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/bonus-policies").WithTags(Tag);
+        group.MapGet("/", async (IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (AttendanceBonusPolicyRequest request, IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/bonus-policies/{dto.Id}"))
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+        group.MapPut("/{id:int}", async (int id, AttendanceBonusPolicyRequest request, IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+
+        app.MapPost(
+                "/api/pay-items/generate-attendance-bonus",
+                async ([FromBody] AttendanceBonusGenerateRequest? body, IAttendanceBonusGenerator generator, CancellationToken cancellationToken) =>
+                    (await generator.GenerateAsync(body?.Year ?? 0, body?.Month ?? 0, body?.Save ?? false, cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
     }
 
     /// <summary>

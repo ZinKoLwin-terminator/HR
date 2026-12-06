@@ -3,6 +3,11 @@
   description="One-off earnings and deductions of a month, per employee and component. Payroll adds them as entered. Sample figures."
 >
   <app-excel-actions pageActions moduleCode="pay-items" [filters]="filters()" />
+  @if (canGenerate() && !locked()) {
+    <button pageActions mat-stroked-button type="button" (click)="generateBonus()">
+      <mat-icon>emoji_events</mat-icon>Generate attendance bonus
+    </button>
+  }
   @if (canCreate() && !locked()) {
     <button pageActions mat-flat-button type="button" (click)="add()">
       <mat-icon>add</mat-icon>Add item
@@ -137,6 +142,13 @@
                   [status]="i.componentType"
                   [tone]="i.componentType === 'Earning' ? 'success' : 'warning'"
                 />
+                @if (i.source === 'AttendanceBonus') {
+                  <app-status-badge
+                    status="Generated"
+                    tone="info"
+                    [attr.title]="'Attendance bonus: ' + i.countedDays + ' day(s) counted'"
+                  />
+                }
               </td>
               <td class="num">
                 {{ i.componentType === 'Earning' ? '+' : '−' }}{{ money(i.amount) }}

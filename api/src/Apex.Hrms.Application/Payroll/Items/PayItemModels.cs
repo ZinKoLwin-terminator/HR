@@ -8,6 +8,8 @@ namespace Apex.Hrms.Application.Payroll.Items;
 /// <c>componentType</c> ("Earning" or "Deduction") gives the sign; <c>amount</c> is always positive. <c>locked</c> is true while
 /// the payroll run of the month is not a draft. The amount is a DEMONSTRATION figure and personal data: it is only returned to
 /// callers with payroll access and never written to logs or the activity feed. The note is never printed on the payslip.
+/// <c>source</c> is "Manual" (HR, Excel) or "AttendanceBonus" (made by the attendance bonus generator; any change by HR makes it
+/// Manual); <c>countedDays</c> is the count a generated item was worked out from, null for a Manual one.
 /// </summary>
 public sealed record PayItemDto(
     int Id,
@@ -24,6 +26,8 @@ public sealed record PayItemDto(
     decimal Amount,
     string Note,
     bool Locked,
+    string Source,
+    decimal? CountedDays,
     byte[] RowVersion) : IIdentified;
 
 internal interface IPayItemFields

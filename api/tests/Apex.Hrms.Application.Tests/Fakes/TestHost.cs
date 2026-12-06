@@ -82,6 +82,8 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<IRecordCounter<OvertimePolicyComponent>>(sp => new PolicyComponentCounter((InMemoryRepository<OvertimePolicy>)sp.GetRequiredService<IRepository<OvertimePolicy>>()));
         AddCounter<Fine>(services);
         AddCounter<FinePolicy>(services);
+        AddCounter<AttendanceBonusPolicy>(services);
+        services.AddSingleton<IRecordCounter<AttendanceBonusPolicyExcludedGrade>>(sp => new BonusGradeCounter((InMemoryRepository<AttendanceBonusPolicy>)sp.GetRequiredService<IRepository<AttendanceBonusPolicy>>()));
         AddCounter<Apex.Hrms.Domain.Announcements.AnnouncementAudience>(services);
         AddCounter<KpiTemplate>(services);
         AddCounter<EvaluationPeriod>(services);
