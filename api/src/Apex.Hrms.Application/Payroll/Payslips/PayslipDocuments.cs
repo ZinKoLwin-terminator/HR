@@ -10,7 +10,10 @@ namespace Apex.Hrms.Application.Payroll.Payslips;
 /// <summary>One earning or deduction as printed: label, how it was worked out (may be empty) and amount.</summary>
 public sealed record PayslipDocumentLine(string Label, string Basis, decimal Amount);
 
-/// <summary>What a payslip document shows. DEMONSTRATION figures, not statutory calculations; the bank account is masked.</summary>
+/// <summary>
+/// What a payslip document shows. DEMONSTRATION figures, not statutory calculations; the bank account is masked. A Cash payslip
+/// (<see cref="PaymentMethod"/> "Cash") has no bank name and no account: the document shows "Payment: Cash" instead.
+/// </summary>
 public sealed record PayslipDocumentModel(
     string CompanyName,
     string? CompanyAddress,
@@ -23,8 +26,8 @@ public sealed record PayslipDocumentModel(
     string PeriodLabel,
     DateOnly PayDate,
     string CurrencyCode,
-    string BankName,
-    string AccountMasked,
+    string? BankName,
+    string? AccountMasked,
     int PaidDays,
     int PeriodDays,
     decimal UnpaidLeaveDays,
@@ -33,7 +36,15 @@ public sealed record PayslipDocumentModel(
     decimal GrossEarnings,
     decimal TotalDeductions,
     decimal NetPay,
-    string Footer);
+    string Footer,
+    string PaymentMethod = "Bank")
+{
+    /// <summary>True for a Cash payslip, or one with no bank details to show.</summary>
+    public bool IsCash =>
+        string.Equals(PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase)
+        || string.IsNullOrWhiteSpace(BankName)
+        || string.IsNullOrWhiteSpace(AccountMasked);
+}
 
 /// <summary>Renders a payslip as a PDF. Implemented by the infrastructure; shared by the HRMS API and the mobile API.</summary>
 public interface IPayslipDocumentRenderer
@@ -89,7 +100,8 @@ public static class PayslipDocuments
             payslip.GrossSalary,
             payslip.TotalDeductions,
             payslip.NetSalary,
-            footer);
+            footer,
+            payslip.PaymentMethod);
     }
 
     /// <summary>"payslip-2026-11-EMP001.pdf": only the period and the code, which are safe in a file name.</summary>

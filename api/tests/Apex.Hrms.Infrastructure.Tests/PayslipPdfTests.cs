@@ -15,7 +15,7 @@ public sealed partial class PayslipPdfTests
     private static PayslipDocumentLine[] Lines(int count, string label = "Overtime – Rest day") =>
         [.. Enumerable.Range(1, count).Select(index => new PayslipDocumentLine($"{label} {index}", "2.5 h × 5113.64 × 1.5", 100m + index))];
 
-    private static string Render(int earnings, int deductions = 2) => Encoding.Latin1.GetString(new SimplePdfPayslipRenderer().RenderPdf(new PayslipDocumentModel(
+    private static string Render(int earnings, int deductions = 2, bool cash = false) => Encoding.Latin1.GetString(new SimplePdfPayslipRenderer().RenderPdf(new PayslipDocumentModel(
         "Test Company",
         "12 Test Street",
         "PS-000123",
@@ -27,8 +27,8 @@ public sealed partial class PayslipPdfTests
         "November 2026",
         new DateOnly(2026, 11, 30),
         "MMK",
-        "Sample Bank",
-        "•••• 7890",
+        cash ? null : "Sample Bank",
+        cash ? null : "•••• 7890",
         30,
         30,
         0m,
@@ -37,7 +37,8 @@ public sealed partial class PayslipPdfTests
         1000m,
         100m,
         900m,
-        Footer)));
+        Footer,
+        cash ? "Cash" : "Bank")));
 
     private static List<(int Y, string Text)> Texts(string pdf) =>
         [.. TextPattern().Matches(pdf).Select(match => (int.Parse(match.Groups["y"].Value, CultureInfo.InvariantCulture), match.Groups["text"].Value))];
@@ -54,6 +55,17 @@ public sealed partial class PayslipPdfTests
         Assert.Contains("-", texts); // the unknown department
         Assert.Contains("Sample Bank **** 7890", texts);
         Assert.DoesNotContain(texts, text => text.Contains('?', StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_cash_payslip_shows_payment_cash_instead_of_a_bank_account()
+    {
+        var texts = Texts(Render(1, cash: true)).Select(item => item.Text).ToList();
+
+        Assert.Contains("PAYMENT", texts);
+        Assert.Contains("Cash", texts);
+        Assert.DoesNotContain("BANK ACCOUNT", texts);
+        Assert.DoesNotContain(texts, text => text.Contains("****", StringComparison.Ordinal));
     }
 
     [Fact]

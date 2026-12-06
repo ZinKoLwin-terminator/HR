@@ -552,7 +552,7 @@ gets a run warning (never a refusal), and so do the items of employees who get n
 | `POST /api/payroll-runs/{id}/approve` | Approve | `{rowVersion}`; the user who processed the run, or who created or last changed an overtime policy its payslips used, cannot approve it (409) |
 | `POST /api/payroll-runs/{id}/mark-paid` | Approve | `{rowVersion}`; Approved to Paid, records only (no money moves) |
 | `POST /api/payroll-runs/{id}/return-to-draft` | Approve | `{rowVersion, reason?}` (reason at most 200 characters); payslips and warnings are deleted after the run is saved as Draft, in one transaction; `409` while another run's payslips hold overtime of this period (return that run first) |
-| `GET /api/payslips/query?runId&employeeId&departmentId`, `GET /api/payslips/{id}` | View | Read only. `PayslipDto` also carries `payslipNumber` (`PS-` and the id), `companyAddress` and `salaryStructureName` (copied at processing; null on payslips made before they were) |
+| `GET /api/payslips/query?runId&employeeId&departmentId`, `GET /api/payslips/{id}` | View | Read only. `PayslipDto` also carries `payslipNumber` (`PS-` and the id), `companyAddress` and `salaryStructureName` (copied at processing; null on payslips made before they were) and `paymentMethod` (`Bank` or `Cash`; a Cash payslip has null `bankName` and `accountMasked`) |
 | `GET /api/payslips/{id}/overtime` | View | How each overtime entry was worked out, inside the payslip scope: `[{ overtimeRecordId, policyName, date, kind, dayType, approvedMinutes, minutes, rateType, rateValue, hourlyRate, amount, note }]` |
 | `GET /api/payslips/views?runId` | View | `[{ payslipId, firstViewedAtUtc }]`: the run's payslips (inside the caller's scope) that their employee has opened in self-service |
 | `GET /api/payslips/{id}/pdf` | View | The payslip as a PDF (`payslip-2026-11-EMP001.pdf`), generated on request and never stored; masked account only |
@@ -571,8 +571,11 @@ fixed amounts or a percentage of the prorated basic; approved overtime adds the 
 basic plus earnings; deductions are fixed, a percentage of basic or of gross, plus unpaid leave `basic / working days` per day,
 plus absent days (below);
 net is gross minus deductions; every amount is rounded to 2 decimals (halves away from zero). Working days come from the
-configured weekend and the holidays that apply to each employee's company. An employee without a salary assignment, or without a usable bank account (the payslip
-table requires a masked account), is skipped with a warning.
+configured weekend and the holidays that apply to each employee's company. An employee without a salary assignment is skipped with a warning. An employee without a bank account gets a **Cash**
+payslip (`paymentMethod` "Cash", `bankName` and `accountMasked` null; the run notes "N payslips are paid in cash: …"); one whose
+account number cannot be masked gets a Cash payslip and the warning "CODE: the bank account number is not usable; the payslip is
+marked Cash." Run totals cover every payslip. `CK_Payslip_PaymentMethodBank` keeps Bank payslips with both bank columns and Cash
+payslips with neither; the PDF shows "Payment: Cash" instead of the bank account.
 
 **Absence deduction** (`pay.AbsenceDeductionPolicy`, SAMPLE rule): off unless the employee's company has an active rule (its own,
 else the one for every company) whose `effectiveFrom` is on or before the run's month. The absent days are those of the attendance
