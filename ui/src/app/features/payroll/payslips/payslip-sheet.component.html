@@ -43,10 +43,17 @@
       <dt>Position</dt>
       <dd>{{ p.positionTitle }}</dd>
     </div>
-    <div>
-      <dt>Bank account</dt>
-      <dd>{{ p.bankName }} {{ p.accountMasked }}</dd>
-    </div>
+    @if (cash()) {
+      <div>
+        <dt>Payment</dt>
+        <dd>Cash</dd>
+      </div>
+    } @else {
+      <div>
+        <dt>Bank account</dt>
+        <dd>{{ p.bankName }} {{ p.accountMasked }}</dd>
+      </div>
+    }
     @if (p.salaryStructureName) {
       <div>
         <dt>Salary structure</dt>
@@ -173,7 +180,12 @@
   }
 
   <p class="notes">
-    {{ paid() ? 'Paid' : 'To be paid' }} by bank transfer to {{ p.bankName }} {{ p.accountMasked }}.
+    @if (cash()) {
+      Payment: Cash. {{ paid() ? 'Paid' : 'To be paid' }} in cash.
+    } @else {
+      {{ paid() ? 'Paid' : 'To be paid' }} by bank transfer to {{ p.bankName }}
+      {{ p.accountMasked }}.
+    }
     Generated {{ p.generatedOn | appDate }} by payroll processing.
   </p>
   <p class="disclaimer">

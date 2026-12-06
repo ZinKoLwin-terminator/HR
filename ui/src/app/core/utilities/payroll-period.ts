@@ -102,7 +102,7 @@ export function monthName(year: number, month: number): string {
 
 // ---- Payslip flags ---------------------------------------------------------------------
 
-export type PayslipFlag = 'prorated' | 'highOvertime' | 'unpaidLeave' | 'noBank' | 'firstPayroll';
+export type PayslipFlag = 'prorated' | 'highOvertime' | 'unpaidLeave' | 'cash' | 'firstPayroll';
 
 export const PAYSLIP_FLAGS: readonly {
   key: PayslipFlag;
@@ -123,12 +123,57 @@ export const PAYSLIP_FLAGS: readonly {
     hint: 'From approved leave',
     tone: 'danger',
   },
-  { key: 'noBank', label: 'No bank account', hint: 'Can’t be paid by transfer', tone: 'danger' },
+  { key: 'cash', label: 'Paid in cash', hint: 'No usable bank account', tone: 'info' },
   { key: 'firstPayroll', label: 'First payroll', hint: 'Missed an earlier run', tone: 'violet' },
 ];
 
 export function hasBankAccount(p: Payslip): boolean {
   return !!p.bankName?.trim() && /\d/.test(p.accountMasked ?? '');
+}
+
+/** A Cash payslip: marked Cash, or (older data) without a bank account to pay into. */
+export function isCashPayslip(p: Payslip): boolean {
+  return p.paymentMethod === 'Cash' || !hasBankAccount(p);
+}
+
+export interface PaymentTotals {
+  count: number;
+  net: number;
+}
+
+/** Count and net pay by payment method. The run totals stay the totals of every payslip. */
+export function paymentSummary(payslips: readonly Payslip[]): {
+  bank: PaymentTotals;
+  cash: PaymentTotals;
+} {
+  const bank: PaymentTotals = { count: 0, net: 0 };
+  const cash: PaymentTotals = { count: 0, net: 0 };
+  for (const p of payslips) {
+    const into = isCashPayslip(p) ? cash : bank;
+    into.count++;
+    into.net = Math.round((into.net + p.netSalary) * 100) / 100;
+  }
+  return { bank, cash };
+}
+
+/**
+ * Rows of the sample bank transfer file (header first): Bank payslips only, masked accounts only,
+ * so it can never be sent to a bank. Cash payslips are left out: they are paid in cash.
+ */
+export function bankTransferRows(payslips: readonly Payslip[], payDate: string): string[][] {
+  return [
+    ['Employee code', 'Employee', 'Bank', 'Account (masked)', 'Net pay', 'Pay date'],
+    ...payslips
+      .filter((p) => !isCashPayslip(p))
+      .map((p) => [
+        p.employeeCode,
+        p.employeeName,
+        p.bankName ?? '',
+        p.accountMasked ?? '',
+        p.netSalary.toFixed(2),
+        payDate,
+      ]),
+  ];
 }
 
 /**
@@ -146,7 +191,7 @@ export function payslipFlags(
   if (prorated) flags.push('prorated');
   if (p.overtimeMinutes > HIGH_OVERTIME_MINUTES) flags.push('highOvertime');
   if (p.unpaidLeaveDays > 0) flags.push('unpaidLeave');
-  if (!hasBankAccount(p)) flags.push('noBank');
+  if (isCashPayslip(p)) flags.push('cash');
   // Employed for the whole month but not paid last time: they missed an earlier run.
   if (previous && previousEnd && !prorated && !previous.has(p.employeeId)) {
     flags.push('firstPayroll');

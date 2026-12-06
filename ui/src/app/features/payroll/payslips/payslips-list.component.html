@@ -176,7 +176,10 @@
               <app-avatar [name]="row.employeeName" [size]="32" />
               <span class="person__text">
                 <span class="person__name">{{ row.employeeName }}</span>
-                <span class="person__meta">{{ row.employeeCode }} · {{ row.positionTitle }}</span>
+                <span class="person__meta"
+                  >{{ row.employeeCode }} · {{ row.positionTitle
+                  }}{{ isCash(row) ? ' · Cash' : '' }}</span
+                >
               </span>
             </span>
           </ng-template>
