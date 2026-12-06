@@ -1,0 +1,114 @@
+import { ProrationMethod, ProrationPolicy } from '../models/payroll.models';
+
+/**
+ * SALARY PRORATION: SAMPLE RULES, the same as the API's ProrationPolicy. A part month (joining or
+ * leaving in the month) prorates the basic salary and the Fixed components by calendar days, or on
+ * the fixed month of the rule: amount × (fixed days − calendar days not employed) ÷ fixed days,
+ * between 0 and the full amount; a full month is always the full amount (see calculatePay).
+ */
+
+export const PRORATION_MIN_FIXED_DAYS = 28;
+export const PRORATION_MAX_FIXED_DAYS = 31;
+
+export const PRORATION_METHODS: readonly { value: ProrationMethod; label: string }[] = [
+  { value: 'CalendarDays', label: 'Calendar days of the month' },
+  { value: 'FixedDays', label: 'Fixed month of days' },
+];
+
+/** A fixed month to prorate on; calendar days have no basis (null). */
+export interface ProrationBasis {
+  fixedDays: number;
+}
+
+/** The rule applies to the month that starts on `monthStart` (yyyy-MM-01). */
+export function prorationRuleApplies(
+  policy: Pick<ProrationPolicy, 'isActive' | 'effectiveFrom'> | null | undefined,
+  monthStart: string,
+): boolean {
+  return !!policy && policy.isActive && policy.effectiveFrom <= monthStart;
+}
+
+/** The company's own rule (even when it is inactive), otherwise the one for every company. */
+export function prorationPolicyFor<T extends Pick<ProrationPolicy, 'companyId'>>(
+  policies: readonly T[],
+  companyId: number | null,
+): T | null {
+  return (
+    policies.find((p) => p.companyId !== null && p.companyId === companyId) ??
+    policies.find((p) => p.companyId === null) ??
+    null
+  );
+}
+
+/**
+ * The fixed month of the company's rule when it applies in the month that starts on `monthStart`
+ * and is FixedDays; otherwise null (calendar days). As the API's ProrationPolicy.BasisFor.
+ */
+export function prorationBasisFor(
+  policies: readonly ProrationPolicy[],
+  companyId: number | null,
+  monthStart: string,
+): ProrationBasis | null {
+  const rule = prorationPolicyFor(policies, companyId);
+  if (!rule || !prorationRuleApplies(rule, monthStart)) return null;
+  return rule.method === 'FixedDays' && rule.fixedDays ? { fixedDays: rule.fixedDays } : null;
+}
+
+/** Days paid of the fixed month: fixed days − days not employed, 0..fixed days (all for a full month). */
+export function prorationPaidDays(
+  basis: ProrationBasis,
+  periodDays: number,
+  daysEmployed: number,
+): number {
+  if (daysEmployed >= periodDays) return basis.fixedDays;
+  const notEmployed = Math.max(0, periodDays - daysEmployed);
+  return Math.min(basis.fixedDays, Math.max(0, basis.fixedDays - notEmployed));
+}
+
+/**
+ * A part month of `amount` (not rounded): by calendar days (amount × days employed ÷ days of the
+ * period) without a basis, otherwise amount × paid days ÷ fixed days. As the API's PayCalculator.
+ */
+export function prorateAmount(
+  amount: number,
+  periodDays: number,
+  daysEmployed: number,
+  basis: ProrationBasis | null | undefined,
+): number {
+  return basis
+    ? (amount * prorationPaidDays(basis, periodDays, daysEmployed)) / basis.fixedDays
+    : amount * (daysEmployed / periodDays);
+}
+
+/** "26 of 30 days not employed", as the API's ProrationBasis.Describe. */
+export function describeProrationBasis(
+  basis: ProrationBasis,
+  periodDays: number,
+  daysEmployed: number,
+): string {
+  const notPaid = basis.fixedDays - prorationPaidDays(basis, periodDays, daysEmployed);
+  return `${notPaid} of ${basis.fixedDays} days not employed`;
+}
+
+/** Messages by field (`effectiveFrom`, `method`, `fixedDays`); empty when the rule is valid. */
+export function prorationPolicyErrors(policy: Omit<ProrationPolicy, 'id'>): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!/^\d{4}-\d{2}-01$/.test(policy.effectiveFrom ?? '')) {
+    errors['effectiveFrom'] = 'Choose a month.';
+  }
+  if (!PRORATION_METHODS.some((m) => m.value === policy.method)) {
+    errors['method'] = 'Choose how a part month is prorated.';
+  } else if (policy.method === 'FixedDays') {
+    const days = policy.fixedDays;
+    if (
+      days === null ||
+      !Number.isInteger(days) ||
+      days < PRORATION_MIN_FIXED_DAYS ||
+      days > PRORATION_MAX_FIXED_DAYS
+    ) {
+      errors['fixedDays'] =
+        `Enter the days from ${PRORATION_MIN_FIXED_DAYS} to ${PRORATION_MAX_FIXED_DAYS}.`;
+    }
+  }
+  return errors;
+}

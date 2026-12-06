@@ -53,6 +53,7 @@ import {
   PositionMockService,
 } from '../organization/organization-mock.services';
 import { AbsenceDeductionPolicyMockService } from './absence-deduction-mock.service';
+import { ProrationPolicyMockService } from './proration-mock.service';
 import { FineMockService } from './fine-mock.services';
 import { PayItemMockService } from './pay-item-mock.service';
 import {
@@ -263,6 +264,7 @@ export class PayrollRunMockService
   private readonly fines = inject(FineMockService);
   private readonly payItems = inject(PayItemMockService);
   private readonly absencePolicies = inject(AbsenceDeductionPolicyMockService);
+  private readonly prorationPolicies = inject(ProrationPolicyMockService);
   private readonly holidays = inject(HolidayMockService);
   private readonly user = inject(CurrentUserService);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
@@ -459,6 +461,7 @@ export class PayrollRunMockService
           itemEarnings: itemLines.earnings,
           itemDeductions: itemLines.deductions,
           absence: absence?.deduction,
+          proration: this.prorationPolicies.basisFor(e.companyId, run.startDate),
         });
         if (!pay) continue;
         paidItems.add(e.id);

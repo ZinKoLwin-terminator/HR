@@ -57,6 +57,16 @@ export const PAYROLL_ROUTES: Routes = [
       ),
   },
   {
+    path: 'salary-proration',
+    title: 'Salary Proration',
+    data: { breadcrumb: 'Salary Proration' },
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./salary-proration/proration-policy-page.component').then(
+        (m) => m.ProrationPolicyPageComponent,
+      ),
+  },
+  {
     path: 'absence-deduction',
     title: 'Absence Deduction',
     data: { breadcrumb: 'Absence Deduction' },

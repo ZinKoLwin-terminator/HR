@@ -1,0 +1,75 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { provideRouter } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
+import { ProrationPolicyDataService } from '../../../core/services/data/payroll-data.services';
+import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
+import { ProrationPolicyPageComponent } from './proration-policy-page.component';
+
+async function settle(fixture: ComponentFixture<unknown>, rounds = 8) {
+  for (let i = 0; i < rounds; i++) {
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    fixture.detectChanges();
+  }
+}
+
+function configure() {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      provideMockDataServices(),
+      { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
+      { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+    ],
+  });
+}
+
+function type(el: HTMLElement, selector: string, value: string) {
+  const input = el.querySelector<HTMLInputElement>(selector)!;
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
+}
+
+describe('ProrationPolicyPageComponent', () => {
+  it('shows the rule, tries the customer example and saves a change', async () => {
+    configure();
+    const fixture = TestBed.createComponent(ProrationPolicyPageComponent);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+
+    // The sample: 330,000 basic, employed 5 of 31 days, on a fixed 30-day month.
+    expect(el.querySelector('.result')?.textContent).toContain(
+      '44,000 basic (26 of 30 days not employed)',
+    );
+    type(el, 'input[formcontrolname="daysEmployed"]', '31');
+    await settle(fixture, 2);
+    expect(el.querySelector('.result')?.textContent).toContain(
+      '330,000 basic (0 of 30 days not employed)',
+    );
+
+    type(el, 'input[formcontrolname="fixedDays"]', '31');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture, 4);
+
+    const [policy] = await firstValueFrom(TestBed.inject(ProrationPolicyDataService).getAll());
+    expect(policy.fixedDays).toBe(31);
+  });
+
+  it('refuses a fixed month outside 28 to 31 days', async () => {
+    configure();
+    const fixture = TestBed.createComponent(ProrationPolicyPageComponent);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+
+    type(el, 'input[formcontrolname="fixedDays"]', '26');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture, 2);
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Please fix');
+    expect(el.textContent).toContain('Enter the days from 28 to 31.');
+    const [policy] = await firstValueFrom(TestBed.inject(ProrationPolicyDataService).getAll());
+    expect(policy.fixedDays).toBe(30);
+  });
+});

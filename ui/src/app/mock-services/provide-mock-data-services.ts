@@ -86,6 +86,7 @@ import {
 import {
   MyPayslipDataService,
   AbsenceDeductionPolicyDataService,
+  ProrationPolicyDataService,
   AttendanceBonusPolicyDataService,
   PayItemDataService,
   PayrollRunDataService,
@@ -194,6 +195,7 @@ import {
 import { PayItemMockService } from './payroll/pay-item-mock.service';
 import { AttendanceBonusPolicyMockService } from './payroll/attendance-bonus-mock.service';
 import { AbsenceDeductionPolicyMockService } from './payroll/absence-deduction-mock.service';
+import { ProrationPolicyMockService } from './payroll/proration-mock.service';
 import {
   MyPayslipMockService,
   PayrollRunMockService,
@@ -340,6 +342,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(PayItemDataService, PayItemMockService),
     bind(AttendanceBonusPolicyDataService, AttendanceBonusPolicyMockService),
     bind(AbsenceDeductionPolicyDataService, AbsenceDeductionPolicyMockService),
+    bind(ProrationPolicyDataService, ProrationPolicyMockService),
     bind(PayslipDataService, PayslipMockService),
     bind(MyPayslipDataService, MyPayslipMockService),
     bind(SalaryComponentDataService, SalaryComponentMockService),
