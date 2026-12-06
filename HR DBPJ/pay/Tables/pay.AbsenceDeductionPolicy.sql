@@ -26,6 +26,6 @@ CREATE TABLE [pay].[AbsenceDeductionPolicy]
     CONSTRAINT [CK_AbsenceDeductionPolicy_DivisorMethod] CHECK ([DivisorMethod] IN ('FixedDays', 'WorkingDays', 'CalendarDays')),
     -- Only a fixed divisor has a number of days.
     CONSTRAINT [CK_AbsenceDeductionPolicy_DivisorDays] CHECK (
-        ([DivisorMethod] = 'FixedDays' AND [DivisorDays] BETWEEN 1 AND 31)
+        ([DivisorMethod] = 'FixedDays' AND [DivisorDays] IS NOT NULL AND [DivisorDays] BETWEEN 1 AND 31)
         OR ([DivisorMethod] <> 'FixedDays' AND [DivisorDays] IS NULL))
 );
