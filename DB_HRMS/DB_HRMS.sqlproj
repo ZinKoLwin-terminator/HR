@@ -1,0 +1,212 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="4.0">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <Name>DB_HRMS</Name>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectVersion>4.1</ProjectVersion>
+    <ProjectGuid>{2c7a9737-a1d8-45b8-bd5c-473d4235d227}</ProjectGuid>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.Sql150DatabaseSchemaProvider</DSP>
+    <OutputType>Database</OutputType>
+    <RootPath>
+    </RootPath>
+    <RootNamespace>DB_HRMS</RootNamespace>
+    <AssemblyName>DB_HRMS</AssemblyName>
+    <ModelCollation>1054,CI</ModelCollation>
+    <DefaultFileStructure>BySchemaAndSchemaType</DefaultFileStructure>
+    <DeployToDatabase>True</DeployToDatabase>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <TargetLanguage>CS</TargetLanguage>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <SqlServerVerification>False</SqlServerVerification>
+    <IncludeCompositeObjects>True</IncludeCompositeObjects>
+    <TargetDatabaseSet>True</TargetDatabaseSet>
+    <DefaultCollation>Thai_CI_AS</DefaultCollation>
+    <DefaultFilegroup>PRIMARY</DefaultFilegroup>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <OutputPath>bin\Release\</OutputPath>
+    <BuildScriptName>$(MSBuildProjectName).sql</BuildScriptName>
+    <TreatWarningsAsErrors>False</TreatWarningsAsErrors>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <DefineDebug>false</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <OutputPath>bin\Debug\</OutputPath>
+    <BuildScriptName>$(MSBuildProjectName).sql</BuildScriptName>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineDebug>true</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup>
+    <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">11.0</VisualStudioVersion>
+    <!-- Default to the v11.0 targets path if the targets file for the current VS version is not found -->
+    <SSDTExists Condition="Exists('$(MSBuildExtensionsPath)\Microsoft\VisualStudio\v$(VisualStudioVersion)\SSDT\Microsoft.Data.Tools.Schema.SqlTasks.targets')">True</SSDTExists>
+    <VisualStudioVersion Condition="'$(SSDTExists)' == ''">11.0</VisualStudioVersion>
+  </PropertyGroup>
+  <Import Condition="'$(SQLDBExtensionsRefPath)' != ''" Project="$(SQLDBExtensionsRefPath)\Microsoft.Data.Tools.Schema.SqlTasks.targets" />
+  <Import Condition="'$(SQLDBExtensionsRefPath)' == ''" Project="$(MSBuildExtensionsPath)\Microsoft\VisualStudio\v$(VisualStudioVersion)\SSDT\Microsoft.Data.Tools.Schema.SqlTasks.targets" />
+  <ItemGroup>
+    <Folder Include="Properties" />
+    <Folder Include="kpi\" />
+    <Folder Include="kpi\Tables\" />
+    <Folder Include="ann\" />
+    <Folder Include="ann\Tables\" />
+    <Folder Include="lve\" />
+    <Folder Include="lve\Tables\" />
+    <Folder Include="pay\" />
+    <Folder Include="pay\Tables\" />
+    <Folder Include="org\" />
+    <Folder Include="org\Tables\" />
+    <Folder Include="app\" />
+    <Folder Include="app\Tables\" />
+    <Folder Include="att\" />
+    <Folder Include="att\Tables\" />
+    <Folder Include="auth\" />
+    <Folder Include="auth\Tables\" />
+    <Folder Include="cfg\" />
+    <Folder Include="cfg\Tables\" />
+    <Folder Include="rec\" />
+    <Folder Include="rec\Tables\" />
+    <Folder Include="grv\" />
+    <Folder Include="grv\Tables\" />
+    <Folder Include="sec\" />
+    <Folder Include="sec\Tables\" />
+    <Folder Include="hr\" />
+    <Folder Include="hr\Tables\" />
+    <Folder Include="hr\Views\" />
+    <Folder Include="Security\" />
+    <Folder Include="grv\Sequences\" />
+    <Folder Include="hr\Sequences\" />
+    <Folder Include="lve\Sequences\" />
+    <Folder Include="rec\Sequences\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Build Include="kpi\Tables\ScorecardItemHistory.sql" />
+    <Build Include="kpi\Tables\Template.sql" />
+    <Build Include="ann\Tables\Announcement.sql" />
+    <Build Include="ann\Tables\Receipt.sql" />
+    <Build Include="kpi\Tables\TemplateHistory.sql" />
+    <Build Include="kpi\Tables\EvaluationPeriod.sql" />
+    <Build Include="ann\Tables\Audience.sql" />
+    <Build Include="kpi\Tables\EvaluationPeriodHistory.sql" />
+    <Build Include="lve\Tables\LeaveType.sql" />
+    <Build Include="lve\Tables\LeavePolicy.sql" />
+    <Build Include="pay\Tables\Payslip.sql" />
+    <Build Include="pay\Tables\PayslipView.sql" />
+    <Build Include="org\Tables\Department.sql" />
+    <Build Include="org\Tables\JobGrade.sql" />
+    <Build Include="org\Tables\Company.sql" />
+    <Build Include="org\Tables\Branch.sql" />
+    <Build Include="org\Tables\Section.sql" />
+    <Build Include="app\Tables\ActivityLog.sql" />
+    <Build Include="app\Tables\Notification.sql" />
+    <Build Include="org\Tables\Position.sql" />
+    <Build Include="app\Tables\ImportBatch.sql" />
+    <Build Include="app\Tables\ImportIssue.sql" />
+    <Build Include="att\Tables\PunchLocation.sql" />
+    <Build Include="att\Tables\AttendanceAdjustment.sql" />
+    <Build Include="pay\Tables\PayslipLine.sql" />
+    <Build Include="att\Tables\Shift.sql" />
+    <Build Include="pay\Tables\PayrollRun.sql" />
+    <Build Include="att\Tables\ShiftWorkDay.sql" />
+    <Build Include="pay\Tables\PayrollRunHistory.sql" />
+    <Build Include="pay\Tables\SalaryAssignment.sql" />
+    <Build Include="att\Tables\OvertimeRecord.sql" />
+    <Build Include="pay\Tables\SalaryAssignmentHistory.sql" />
+    <Build Include="att\Tables\AttendanceRecord.sql" />
+    <Build Include="pay\Tables\PayrollRunWarning.sql" />
+    <Build Include="pay\Tables\SalaryStructure.sql" />
+    <Build Include="auth\Tables\UserClaim.sql" />
+    <Build Include="pay\Tables\Fine.sql" />
+    <Build Include="auth\Tables\User.sql" />
+    <Build Include="pay\Tables\FineCharge.sql" />
+    <Build Include="pay\Tables\SalaryComponent.sql" />
+    <Build Include="auth\Tables\UserLogin.sql" />
+    <Build Include="pay\Tables\FinePolicy.sql" />
+    <Build Include="pay\Tables\OvertimePolicy.sql" />
+    <Build Include="pay\Tables\SalaryStructureComponent.sql" />
+    <Build Include="auth\Tables\UserToken.sql" />
+    <Build Include="cfg\Tables\GeneralSettings.sql" />
+    <Build Include="pay\Tables\FinePolicyTier.sql" />
+    <Build Include="pay\Tables\OvertimePolicyHistory.sql" />
+    <Build Include="rec\Tables\JobOpening.sql" />
+    <Build Include="pay\Tables\OvertimePolicyComponent.sql" />
+    <Build Include="grv\Tables\Escalation.sql" />
+    <Build Include="pay\Tables\FineType.sql" />
+    <Build Include="pay\Tables\OvertimePolicyComponentHistory.sql" />
+    <Build Include="rec\Tables\Application.sql" />
+    <Build Include="grv\Tables\CaseSubmitter.sql" />
+    <Build Include="pay\Tables\OvertimePolicyRate.sql" />
+    <Build Include="grv\Tables\AuditLog.sql" />
+    <Build Include="rec\Tables\Interview.sql" />
+    <Build Include="pay\Tables\OvertimePolicyRateHistory.sql" />
+    <Build Include="grv\Tables\InvestigationNote.sql" />
+    <Build Include="pay\Tables\PayslipOvertime.sql" />
+    <Build Include="rec\Tables\Candidate.sql" />
+    <Build Include="grv\Tables\Category.sql" />
+    <Build Include="sec\Tables\RolePermission.sql" />
+    <Build Include="sec\Tables\AppUser.sql" />
+    <Build Include="grv\Tables\Attachment.sql" />
+    <Build Include="sec\Tables\Role.sql" />
+    <Build Include="att\Tables\EmployeeShiftAssignment.sql" />
+    <Build Include="grv\Tables\Communication.sql" />
+    <Build Include="sec\Tables\PermissionModule.sql" />
+    <Build Include="grv\Tables\ResolutionProposal.sql" />
+    <Build Include="sec\Tables\PermissionModuleAction.sql" />
+    <Build Include="grv\Tables\CorrectiveAction.sql" />
+    <Build Include="att\Tables\EmployeeShiftAssignmentHistory.sql" />
+    <Build Include="grv\Tables\Case.sql" />
+    <Build Include="grv\Tables\StatusHistory.sql" />
+    <Build Include="grv\Tables\Assignment.sql" />
+    <Build Include="hr\Tables\EmployeeBlacklist.sql" />
+    <Build Include="hr\Tables\EmployeeBlacklistHistory.sql" />
+    <Build Include="hr\Tables\Employee.sql" />
+    <Build Include="att\Tables\Holiday.sql" />
+    <Build Include="hr\Tables\EmployeeHistory.sql" />
+    <Build Include="hr\Tables\EmployeeDocument.sql" />
+    <Build Include="lve\Tables\LeaveApplicationHistory.sql" />
+    <Build Include="hr\Tables\EmploymentHistory.sql" />
+    <Build Include="lve\Tables\LeaveApplication.sql" />
+    <Build Include="hr\Tables\EmployeeBankAccount.sql" />
+    <Build Include="hr\Tables\EmployeeBankAccountHistory.sql" />
+    <Build Include="kpi\Tables\Scorecard.sql" />
+    <Build Include="kpi\Tables\ScorecardHistory.sql" />
+    <Build Include="kpi\Tables\Category.sql" />
+    <Build Include="kpi\Tables\Attachment.sql" />
+    <Build Include="kpi\Tables\ReviewAction.sql" />
+    <Build Include="kpi\Tables\RatingBand.sql" />
+    <Build Include="kpi\Tables\ScorecardItem.sql" />
+    <Build Include="ann\Tables\Attachment.sql" />
+    <Build Include="hr\Views\EmployeeOrgLink.sql" />
+    <Build Include="Security\hrms_api.sql" />
+    <Build Include="Security\hrms_report.sql" />
+    <Build Include="Security\ann.sql" />
+    <Build Include="Security\app.sql" />
+    <Build Include="Security\att.sql" />
+    <Build Include="Security\auth.sql" />
+    <Build Include="Security\cfg.sql" />
+    <Build Include="Security\grv.sql" />
+    <Build Include="Security\hr.sql" />
+    <Build Include="Security\kpi.sql" />
+    <Build Include="Security\lve.sql" />
+    <Build Include="Security\org.sql" />
+    <Build Include="Security\pay.sql" />
+    <Build Include="Security\rec.sql" />
+    <Build Include="Security\sec.sql" />
+    <Build Include="grv\Sequences\CaseNoSeq.sql" />
+    <Build Include="hr\Sequences\EmployeeCodeSeq.sql" />
+    <Build Include="lve\Sequences\LeaveApplicationNoSeq.sql" />
+    <Build Include="rec\Sequences\JobOpeningCodeSeq.sql" />
+  </ItemGroup>
+</Project>

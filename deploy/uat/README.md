@@ -130,3 +130,44 @@ API deploy မှာ ဖြစ်တဲ့ အဆင့်တွေ:
 - Developer တိုင်းကို login သီးသန့် ပေးပါ။ RDS master login (`<RDS_ADMIN_LOGIN>`) password ကို မဝေပါနဲ့
 - UAT ပြီးရင် RDS public access ကို ပြန်ပိတ်ပါ:
   `aws rds modify-db-instance --region ap-southeast-1 --db-instance-identifier core-uat-db --no-publicly-accessible --apply-immediately`
+
+## Mobile API (CI/CD)
+
+Mobile API (`mobile-api/`) ကို web API နဲ့ server တစ်ခုတည်းမှာ `127.0.0.1:5001` (systemd `hrms-mobile-api`) နဲ့ run ပါတယ်။
+Phone app က `https://<API_HOST_SSLIP>/api/v1` ကို ချိတ်ပါတယ် (Let's Encrypt cert, CloudFront header မလိုပါ)။
+
+**တစ်ကြိမ်ပဲ (ကိုယ့် PC ကနေ, `aws login` ဝင်ပြီး):**
+```powershell
+cd C:\ApexCore\Apex_HRMS\HR\deploy\uat
+powershell -ExecutionPolicy Bypass -File .\5-setup-mobile-api.ps1
+```
+Script က:
+1. Deploy role `apex-hrms-uat-api-deploy` ကို `mobile-api/` upload နဲ့ SSM document `HRMS-DeployMobileApi` run ခွင့် ထပ်ပေးပါမယ် (`server/iam-uat-api-deploy-policy.json`)
+2. SSM document `HRMS-DeployMobileApi` ကို ဆောက်ပါမယ်
+3. Server ပေါ်မှာ `server/setup-mobile-api.sh` ကို run ပါမယ်: `/opt/hrms/mobile-api`၊ `/etc/hrms/hrms-mobile.env` (port နဲ့ token signing key ကို server ပေါ်မှာပဲ ထုတ်ပြီး ဘယ်မှာမှ မပြပါ)၊ systemd unit၊ `/var/lib/hrms/announcement-files`၊ `/usr/local/sbin/hrms-deploy-mobile-api`
+4. `server/nginx-mobile-api.py` နဲ့ `/api/v1/` ကို mobile API ဆီ ပို့ပါမယ် (backup ယူပြီး `nginx -t` မအောင်ရင် ပြန်ထားပါမယ်)
+
+**နောက်ပိုင်း:** `uat_deploy_ui` ကို push လုပ်ပြီး `mobile-api/` သို့မဟုတ် `api/src/` ပြောင်းရင် `.github/workflows/deploy-uat-mobile-api.yml` က build၊ test၊ deploy လုပ်ပါမယ်။ `/health/ready` က 200 မဖြစ်ရင် release အဟောင်းကို ပြန်ထည့်ပါမယ်။
+
+**Swagger (UAT):** web API `https://<API_HOST_SSLIP>/swagger`၊ mobile API `https://<API_HOST_SSLIP>/api/v1/swagger` (`OpenApi__Enabled=true` ရှိမှ)။ Mobile ဘက်မှာ `POST /api/v1/auth/login` နဲ့ ရတဲ့ `accessToken` ကို **Authorize** ထဲ ထည့်ပါ။ Web ဘက် Swagger ကို sslip.io host မှာ ဖွင့်တာ `server/nginx-swagger.py` ပါ။
+
+Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Grievance__PseudonymKey`၊ file folder တွေ၊ `AllowedHosts`) ကို မျှသုံးပါတယ်။ Signing key ကို ပြောင်းရင် app ထဲက login အားလုံး ပြန်ဝင်ရပါမယ်။
+
+## Mobile app (APK) ဖြန့်ဝေခြင်း: Firebase App Distribution
+
+`uat_deploy_ui` ကို `hr_employee_app/` ပြောင်းထားတာ push လုပ်တိုင်း `.github/workflows/build-uat-apk.yml` က APK ကို build လုပ်ပါတယ် (UAT mobile API ကို ချိတ်ထားပါတယ်)။ Secret တွေ ထည့်ထားရင် release key နဲ့ sign လုပ်ပြီး Firebase App Distribution ရဲ့ `uat-testers` group ကို ပို့ပါတယ်။ Secret မရှိရင် အဲ့အဆင့်တွေကို ကျော်ပြီး APK ကို run ရဲ့ artifact အဖြစ်ပဲ ထားပါတယ်။ Build number က GitHub run number ဖြစ်လို့ build အသစ်က အဟောင်းပေါ် update တင်လို့ရပါတယ်။
+
+**တစ်ကြိမ်ပဲ လုပ်ရမယ့် setup**
+
+1. **Release key:** keystore (`hrms-release.jks`) ကို repo အပြင်မှာ သိမ်းထားပါ။ ပျောက်သွားရင် tester တွေ app ကို uninstall လုပ်ပြီးမှ ပြန်တင်ရပါမယ်။ GitHub secret တွေ:
+   - `ANDROID_KEYSTORE_BASE64`: keystore ကို base64 ပြောင်းထားတဲ့ တစ်ကြောင်း
+   - `ANDROID_KEYSTORE_PASSWORD`: keystore နဲ့ key password (တူတူပါ)
+   - `ANDROID_KEY_ALIAS`: `hrms`
+2. **Firebase project:** https://console.firebase.google.com → **Add project** (Google Analytics မလိုပါ)
+3. Project ထဲမှာ **Add app → Android**၊ package name `com.apexcore.hr_employee_app` ထည့်ပါ (app ရဲ့ applicationId)။ `google-services.json` download မလိုပါ။ **Project settings → General** က **App ID** (`1:…:android:…`) ကို secret `FIREBASE_APP_ID` အဖြစ် ထည့်ပါ
+4. **Release & Monitor → App Distribution → Get started**၊ ပြီးရင် **Testers & Groups** မှာ group `uat-testers` (alias အတိအကျ) ဆောက်ပြီး tester တွေရဲ့ email ထည့်ပါ
+5. **Service account:** **Project settings → Service accounts → Manage service account permissions** (Google Cloud console) → **Create service account** → role **Firebase App Distribution Admin** → **Keys → Add key → JSON**။ Download လုပ်ထားတဲ့ JSON ဖိုင်ရဲ့ အကြောင်းအရာ အားလုံးကို secret `FIREBASE_SERVICE_ACCOUNT_JSON` အဖြစ် ထည့်ပါ။ ပြီးရင် ဖိုင်ကို ဖျက်ပါ
+6. Secret တွေ ထည့်နည်း: GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**
+7. **Actions → Build UAT APK → Run workflow** (branch `uat_deploy_ui`) နဲ့ စမ်းပါ
+
+Tester တွေက Firebase က email ကို လက်ခံပြီး Firebase App Tester ကနေ (ဒါမှမဟုတ် email ထဲက link ကနေ) install လုပ်ရပါမယ်။ Build အသစ်ထွက်တိုင်း email ထပ်ရပါမယ်။ Android မှာ "Install unknown apps" ကို ခွင့်ပြုရပါမယ်။

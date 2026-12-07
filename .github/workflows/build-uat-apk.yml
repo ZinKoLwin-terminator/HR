@@ -1,0 +1,168 @@
+name: Build UAT APK
+
+# A push to uat_deploy_ui that changes hr_employee_app/ (or this workflow) analyses, tests and builds the employee app as a
+# release APK that talks to the UAT mobile API (https://54-251-230-240.sslip.io/api/v1, no mock data). The APK is kept as
+# the run's artifact "hr-employee-app-uat" for 30 days: open the run on GitHub (Actions) and download it there.
+# Signing: when the ANDROID_KEYSTORE_* secrets exist, with that fixed release key (so a new build installs over the old one);
+# otherwise with the runner's throwaway debug key. Distribution: when FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_APP_ID exist,
+# the APK also goes to Firebase App Distribution, group "uat-testers" (testers get an email and install it from there).
+# Setup of the secrets and the Firebase project: deploy/uat/README.md, section "Mobile app (APK) distribution".
+# FIREBASE_SERVICE_ACCOUNT_JSON must be a service account key ("type": "service_account"), not google-services.json.
+on:
+  push:
+    branches: [uat_deploy_ui]
+    paths:
+      - 'hr_employee_app/**'
+      - '.github/workflows/build-uat-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-uat-apk
+  cancel-in-progress: true
+
+env:
+  API_BASE_URL: https://54-251-230-240.sslip.io/api/v1
+  FIREBASE_TESTER_GROUPS: uat-testers
+
+defaults:
+  run:
+    working-directory: hr_employee_app
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # Android Gradle Plugin 9 and Gradle 9 need JDK 21 or newer.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Caches Gradle's downloads between runs, so Maven Central is asked less often (it answers 429 when rate limited).
+      - uses: gradle/actions/setup-gradle@v5
+
+      # The same Flutter as the developers' machines (3.50, Dart 3.14 or newer as pubspec.yaml requires).
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # The freezed and json_serializable outputs are not committed (.gitignore): generate them.
+      - name: Generate code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Analyse
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      # Maven Central answers 429 (rate limit) to shared runners. Google's Maven Central mirror is asked first, for every
+      # build (the app, the plugins and Flutter's own Gradle plugin build); Maven Central stays as the fallback.
+      - name: Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              // Declaring any repository drops the implicit Plugin Portal, which Flutter's own Gradle build relies on.
+              settings.pluginManagement.repositories { maven { url = mirror }; gradlePluginPortal() }
+          }
+          allprojects {
+              buildscript.repositories { maven { url = mirror } }
+              // A build that forbids project repositories (FAIL_ON_PROJECT_REPOS) keeps its own.
+              try { repositories { maven { url = mirror } } } catch (Exception ignored) { }
+          }
+          EOF
+
+      # The release key, from secrets, into android/key.properties (git-ignored). Skipped when the secrets are not set.
+      - name: Release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set: the APK is signed with a throwaway debug key and will not install over an earlier build."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > android/key.properties
+
+      # The run number is the build number (versionCode), so every build is newer than the last and installs over it.
+      - name: Build the release APK
+        run: |
+          set -o pipefail
+          # Maven Central sometimes answers 429 (rate limit) to shared runners: try up to 3 times, a minute apart.
+          # On final failure the key lines become an annotation, readable without opening the log.
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --dart-define=APP_ENV=staging \
+              --dart-define=USE_MOCK_DATA=false \
+              --dart-define=API_BASE_URL="$API_BASE_URL" \
+              --build-number="$GITHUB_RUN_NUMBER" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              lines=$(grep -E -A6 "What went wrong|FAILURE|Error:|error:|Exception|BUILD FAILED" "$RUNNER_TEMP/build.log" \
+                | head -40 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=flutter build apk::$lines"
+              exit 1
+            fi
+            echo "::warning::flutter build apk attempt $attempt failed; retrying in 60 seconds."
+            sleep 60
+          done
+          cp build/app/outputs/flutter-apk/app-release.apk "hr-employee-app-uat-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: hr-employee-app-uat
+          path: hr_employee_app/hr-employee-app-uat-*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      # Firebase App Distribution. Skipped when the secrets are not set.
+      - name: Firebase App Distribution
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$FIREBASE_APP_ID" ]; then
+            echo "::warning::Firebase secrets are not set: the APK is only this run's artifact."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          # A service account key has "type": "service_account" and a private key; google-services.json is not one.
+          if ! jq -e '.type == "service_account" and (.private_key | length > 0) and (.client_email | length > 0)' \
+              "$RUNNER_TEMP/firebase-sa.json" > /dev/null 2>&1; then
+            kind=$(jq -r 'if type == "object" then (.type // (if .project_info then "google-services.json" else "unknown" end)) else "not JSON" end' \
+              "$RUNNER_TEMP/firebase-sa.json" 2>/dev/null || echo "not JSON")
+            echo "::error title=FIREBASE_SERVICE_ACCOUNT_JSON::Not a service account key (found: $kind). Firebase Project settings, Service accounts, Generate new private key; paste the whole downloaded JSON file."
+            rm -f "$RUNNER_TEMP/firebase-sa.json"
+            exit 1
+          fi
+          echo "Service account of project $(jq -r .project_id "$RUNNER_TEMP/firebase-sa.json")"
+          notes="UAT build #$GITHUB_RUN_NUMBER (${GITHUB_SHA::7}), API $API_BASE_URL: $(git log -1 --format=%s)"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json" npx --yes firebase-tools@14 \
+            appdistribution:distribute "hr-employee-app-uat-${GITHUB_SHA::7}.apk" \
+            --app "$FIREBASE_APP_ID" --groups "$FIREBASE_TESTER_GROUPS" --release-notes "$notes"
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+      - name: Summary
+        run: |
+          echo "APK build #$GITHUB_RUN_NUMBER for ${GITHUB_SHA::7} (API $API_BASE_URL) is the artifact hr-employee-app-uat of this run." >> "$GITHUB_STEP_SUMMARY"

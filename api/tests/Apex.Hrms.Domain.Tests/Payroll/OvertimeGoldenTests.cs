@@ -14,8 +14,8 @@ namespace Apex.Hrms.Domain.Tests.Payroll;
 /// </summary>
 public sealed class OvertimeGoldenTests
 {
-    private static readonly JsonElement Golden = JsonDocument.Parse(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "overtime-golden.json"))).RootElement;
+    private static readonly JsonElement Golden = JsonElement.Parse(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "overtime-golden.json")));
 
     public static TheoryData<string> CaseNames()
     {

@@ -39,6 +39,7 @@ public sealed partial class Program
 
         var app = builder.Build();
 
+        app.UseMobileSwaggerUi();
         app.UseMobileApiPipeline();
         app.MapMobileOpenApi();
         app.MapMobileHealthEndpoints();

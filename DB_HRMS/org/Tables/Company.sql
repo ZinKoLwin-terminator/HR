@@ -1,0 +1,28 @@
+﻿CREATE TABLE [org].[Company] (
+    [Id]                 INT            IDENTITY (1, 1) NOT NULL,
+    [Code]               NVARCHAR (20)  NOT NULL,
+    [Name]               NVARCHAR (100) NOT NULL,
+    [LegalName]          NVARCHAR (150) NOT NULL,
+    [RegistrationNumber] NVARCHAR (40)  NULL,
+    [TaxId]              NVARCHAR (40)  NULL,
+    [Industry]           NVARCHAR (80)  NOT NULL,
+    [Email]              NVARCHAR (120) NOT NULL,
+    [Phone]              NVARCHAR (25)  NOT NULL,
+    [Website]            NVARCHAR (150) NULL,
+    [Address]            NVARCHAR (200) NULL,
+    [City]               NVARCHAR (60)  NOT NULL,
+    [Country]            NVARCHAR (60)  NOT NULL,
+    [FoundedDate]        DATE           NOT NULL,
+    [Status]             VARCHAR (30)   CONSTRAINT [DF_Company_Status] DEFAULT ('Active') NOT NULL,
+    [CreatedAtUtc]       DATETIME2 (3)  CONSTRAINT [DF_Company_CreatedAtUtc] DEFAULT (sysutcdatetime()) NOT NULL,
+    [CreatedByUserId]    INT            NULL,
+    [ModifiedAtUtc]      DATETIME2 (3)  CONSTRAINT [DF_Company_ModifiedAtUtc] DEFAULT (sysutcdatetime()) NOT NULL,
+    [ModifiedByUserId]   INT            NULL,
+    [RowVersion]         ROWVERSION     NOT NULL,
+    CONSTRAINT [PK_Company] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [CK_Company_Code] CHECK ([Code] like (N'[A-Z0-9]%') collate Latin1_General_BIN2 AND NOT [Code] like (N'%[^A-Z0-9-]%') collate Latin1_General_BIN2),
+    CONSTRAINT [CK_Company_Status] CHECK ([Status]='Inactive' OR [Status]='Active'),
+    CONSTRAINT [UQ_Company_Code] UNIQUE NONCLUSTERED ([Code] ASC),
+    CONSTRAINT [UQ_Company_Name] UNIQUE NONCLUSTERED ([Name] ASC)
+);
+

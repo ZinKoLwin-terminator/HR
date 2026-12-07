@@ -1,0 +1,7 @@
+﻿CREATE SEQUENCE [rec].[JobOpeningCodeSeq]
+    AS INT
+    START WITH 9
+    INCREMENT BY 1
+    MINVALUE 1
+    CACHE 10;
+

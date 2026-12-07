@@ -39,7 +39,7 @@
               "@fontsource/inter/800.css",
               "src/styles.scss"
             ],
-            "allowedCommonJsDependencies": ["exceljs"]
+            "allowedCommonJsDependencies": ["exceljs", "qrcode"]
           },
           "configurations": {
             "production": {
