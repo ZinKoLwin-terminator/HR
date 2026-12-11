@@ -14,6 +14,8 @@ export interface NavItem {
    * server enforces the same keys.
    */
   permission?: string;
+  /** Further keys needed as well as `permission` (all of them), where the server checks several. */
+  alsoRequires?: readonly string[];
 }
 
 /** The entries (and groups with at least one entry) the user may see. */
@@ -23,11 +25,13 @@ export function visibleNavigation(
 ): NavItem[] {
   return items.flatMap((item) => {
     if (!item.children) {
-      return !item.permission || can(item.permission) ? [item] : [];
+      return (!item.permission || can(item.permission)) && (item.alsoRequires ?? []).every(can)
+        ? [item]
+        : [];
     }
     const children = item.children.filter((child) => {
       const key = child.permission ?? item.permission;
-      return !key || can(key);
+      return (!key || can(key)) && (child.alsoRequires ?? []).every(can);
     });
     return children.length > 0 ? [{ ...item, children }] : [];
   });
@@ -170,7 +174,9 @@ export const NAVIGATION: NavItem[] = [
         label: 'Location Log',
         icon: 'location_on',
         route: '/attendance/punch-locations',
-        permission: 'employees:Edit',
+        // The API shows the log to the HR tier only: attendance:Approve with employees:Edit.
+        permission: 'attendance:Approve',
+        alsoRequires: ['employees:Edit'],
         group: 'Report',
       },
     ],

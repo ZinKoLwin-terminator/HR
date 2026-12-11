@@ -186,7 +186,7 @@ const keyOf = (t: AudienceTarget) => `${t.kind}:${t.id}`;
               @for (f of files(); track f.id) {
                 <li class="chip">
                   @if (f.isCover) {
-                    <mat-icon aria-label="Cover">image</mat-icon>
+                    <mat-icon role="img" aria-hidden="false" aria-label="Cover">image</mat-icon>
                   }
                   {{ f.fileName }} · {{ size(f.sizeBytes) }}
                   <button

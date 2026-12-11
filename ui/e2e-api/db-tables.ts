@@ -336,6 +336,51 @@ export const FLOW_DB = {
       'app.ActivityLog and att.EmployeeShiftAssignmentHistory; the move is cancelled (Hnin Ei ' +
       'Phyu stays on General Shift since the same date) and the shift is deleted',
   },
+  // Check-in location (geofence) of Yangon Head Office, Su Myat Noe's own branch
+  'ATT-RS-13': {
+    writes: [
+      'org.Branch (location check set to Enforce, then put back)',
+      'att.PunchLocation (insert: the refused check-in)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Branch',
+      'att.AttendanceRecord',
+      'att.Shift',
+      'att.Holiday',
+      'lve.LeaveApplication',
+    ],
+    stays:
+      'the refused check-in in att.PunchLocation (only on a day she had not checked in yet; ' +
+      'removed by the retention cleaner after 90 days) and app.ActivityLog; the branch has its ' +
+      'old location settings again (a new row version)',
+  },
+  'ATT-RS-14': {
+    writes: [
+      'org.Branch (location check set to Monitor, then put back)',
+      'att.AttendanceRecord (her next punch of the day, normally the check-out)',
+      'att.PunchLocation (insert)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Branch',
+      'att.Shift',
+      'att.Holiday',
+      'lve.LeaveApplication',
+      'pay.OvertimePolicy',
+    ],
+    stays:
+      "Su Myat Noe's punch (normally today's check-out; a punch cannot be undone) and its " +
+      'att.PunchLocation row (removed after 90 days); the branch has its old location settings ' +
+      'again (a new row version)',
+  },
+  'ATT-RS-15': {
+    writes: [],
+    reads: ['org.Branch', 'org.Company', 'hr.Employee'],
+    stays: 'nothing: the form sends nothing and the server refuses the direct updates',
+  },
 
   // Leave
   'LV-RS-01': {
@@ -845,6 +890,194 @@ export const FLOW_DB = {
     stays: 'app.ActivityLog and history rows only; the entry and both policies are deleted',
   },
 
+  // Fines (no fine table is system-versioned)
+  'FIN-RS-01': {
+    // The duplicate code is refused before anything is saved.
+    writes: ['pay.FineType (insert)', ACTIVITY],
+    reads: ['pay.FineType'],
+    stays:
+      'the RS fine type, used by FIN-RS-02 to 06 and deleted by FIN-RS-06 (afterAll deletes it ' +
+      'after a failure); app.ActivityLog',
+  },
+  'FIN-RS-02': {
+    writes: ['pay.Fine (insert, approve, waive, reopen, delete)', ACTIVITY],
+    reads: [
+      'pay.FineType',
+      'pay.FineCharge',
+      'hr.Employee',
+      'org.Department',
+      'pay.Payslip',
+      'pay.PayrollRun',
+      'att.AttendanceRecord',
+      'att.AttendanceAdjustment',
+      'att.Shift',
+      'att.Holiday',
+      'lve.LeaveApplication',
+    ],
+    stays: 'app.ActivityLog only; the fine is deleted',
+  },
+  'FIN-RS-03': {
+    // The empty form and the future date are refused in the browser, the own fine and the API
+    // calls with bad values by the API (400 / 409): none of them is saved.
+    writes: ['pay.Fine (insert, reject, reopen, delete)', ACTIVITY],
+    reads: ['pay.FineType', 'pay.FineCharge', 'hr.Employee', 'org.Department'],
+    stays: 'app.ActivityLog only; the fine is deleted',
+  },
+  'FIN-RS-04': {
+    // The preview of the generation saves nothing (save false; a Preview rule never makes fines).
+    writes: [
+      'pay.FinePolicy (insert, then delete)',
+      'pay.FinePolicyTier (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.FinePolicy',
+      'pay.FinePolicyTier',
+      'org.Company',
+      'pay.FineType',
+      'pay.Fine',
+      'hr.Employee',
+      'pay.SalaryAssignment',
+      'att.AttendanceRecord',
+      'att.AttendanceAdjustment',
+      'att.Shift',
+      'att.Holiday',
+      'lve.LeaveApplication',
+    ],
+    stays:
+      'app.ActivityLog only; the company rule is deleted and the rule for every company is not ' +
+      'touched',
+  },
+  'FIN-RS-05': {
+    // Waive and reopen of the charged fine are refused (409) and write nothing.
+    writes: [
+      'pay.Fine (insert, approve, reopen, delete)',
+      'pay.FineCharge (insert at process, delete at return to draft)',
+      'pay.PayrollRun (insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.FineType',
+      'pay.FinePolicy',
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.EmployeeShiftAssignment',
+      'att.Shift',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'pay.OvertimePolicyRate',
+      'cfg.GeneralSettings',
+    ],
+    stays:
+      'pay.PayrollRunHistory rows and app.ActivityLog entries of the deleted April 2025 period; ' +
+      'the fine is deleted (afterAll returns the period to draft and deletes it after a failure)',
+  },
+  'FIN-RS-06': {
+    // The delete of the type in use is refused by the API's reference check (it counts the fines of
+    // the type) and saves nothing.
+    writes: ['pay.Fine (insert, delete)', 'pay.FineType (delete)', ACTIVITY],
+    reads: ['pay.FineType', 'pay.Fine', 'hr.Employee', 'org.Department'],
+    stays: 'app.ActivityLog only; the fine and the RS fine type are deleted',
+  },
+
+  // Announcements (no ann table is system-versioned). Every announcement of a run is for one
+  // person only (EMP002 herself, or EMP006 who has no account): nobody else is notified.
+  'ANN-RS-01': {
+    writes: [
+      'ann.Announcement (insert, publish)',
+      'ann.Audience (insert)',
+      'ann.Attachment (insert; the file goes to the API file folder)',
+      'ann.Receipt (insert at the read, update at the confirmation)',
+      'app.Notification (insert at publish, marked read at the read)',
+      ACTIVITY,
+    ],
+    reads: [
+      'org.Company',
+      'org.Branch',
+      'org.Department',
+      'hr.Employee',
+      'sec.AppUser',
+      'sec.Role',
+      'app.Notification',
+    ],
+    stays:
+      'the announcement (withdrawn by ANN-RS-02), its audience row, its PDF (row and stored ' +
+      'file), the receipt and the read notification; app.ActivityLog',
+  },
+  'ANN-RS-02': {
+    // Changing, deleting, publishing again and the file of a published announcement are refused
+    // (409) and save nothing.
+    writes: ['ann.Announcement (pin, unpin, withdraw)', ACTIVITY],
+    reads: [
+      'ann.Audience',
+      'ann.Attachment',
+      'ann.Receipt',
+      'hr.Employee',
+      'org.Department',
+      'sec.AppUser',
+      'sec.Role',
+    ],
+    stays: 'the withdrawn announcement of ANN-RS-01 with its receipts; app.ActivityLog',
+  },
+  'ANN-RS-03': {
+    // The empty form and the empty audience are refused in the browser, the long texts, the missing
+    // person and the publish after the expiry by the API (400): none of them is saved.
+    writes: [
+      'ann.Announcement (insert, update, publish, withdraw)',
+      'ann.Audience (insert)',
+      'app.Notification (one per recipient; EMP006 has no account, so none)',
+      ACTIVITY,
+    ],
+    reads: [
+      'org.Company',
+      'org.Branch',
+      'org.Department',
+      'hr.Employee',
+      'sec.AppUser',
+      'sec.Role',
+      'ann.Receipt',
+      'ann.Attachment',
+      'app.Notification',
+    ],
+    stays: 'the withdrawn announcement for EMP006 and its audience row; app.ActivityLog',
+  },
+  'ANN-RS-04': {
+    // The text file, the large file, the PDF cover and the second cover are refused in the browser;
+    // the renamed text file and the direct second cover by the API: none of them is stored.
+    writes: [
+      'ann.Announcement (insert, row version at each file, delete)',
+      'ann.Audience (insert, delete)',
+      'ann.Attachment (insert, delete; stored files removed too)',
+      ACTIVITY,
+    ],
+    reads: ['org.Company', 'org.Branch', 'org.Department', 'hr.Employee'],
+    stays: 'app.ActivityLog only; the draft and its files are deleted',
+  },
+  'ANN-RS-05': {
+    // The past time is refused in the browser; change, delete and file of the scheduled one by the
+    // API (409). Nobody is notified.
+    writes: [
+      'ann.Announcement (insert, schedule, back to draft, delete)',
+      'ann.Audience (insert, delete)',
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee', 'sec.AppUser', 'sec.Role', 'ann.Receipt', 'app.Notification'],
+    stays: 'app.ActivityLog only; the draft is deleted',
+  },
+
   // Leave setup
   'LVS-RS-01': {
     writes: ['lve.LeaveType (insert, update, delete)', ACTIVITY],
@@ -1108,6 +1341,7 @@ export const SCREEN_DB: Readonly<Record<string, DbUse>> = {
     'hr.Employee',
   ),
   '/attendance/holidays': read('att.Holiday'),
+  '/attendance/punch-locations': read('att.PunchLocation', 'hr.Employee', 'org.Branch'),
 
   '/leave/applications': read('lve.LeaveApplication', 'lve.LeaveType', 'hr.Employee'),
   '/leave/approvals': read('lve.LeaveApplication', 'lve.LeaveType', 'hr.Employee'),
@@ -1141,6 +1375,28 @@ export const SCREEN_DB: Readonly<Record<string, DbUse>> = {
   '/payroll/payslips': read('pay.Payslip', 'pay.PayrollRun', 'hr.Employee'),
   '/payroll/history': read('pay.PayrollRun', 'pay.Payslip'),
   '/my/payslips': read('pay.Payslip', 'pay.PayrollRun'),
+
+  '/fines/types': read('pay.FineType'),
+  '/fines/attendance-policy': read('pay.FinePolicy', 'pay.FinePolicyTier', 'org.Company'),
+  '/fines/staff': read(
+    'pay.Fine',
+    'pay.FineType',
+    'pay.FineCharge',
+    'pay.Payslip',
+    'pay.PayrollRun',
+    'hr.Employee',
+    'org.Department',
+  ),
+  '/my/fines': read('pay.Fine', 'pay.FineType', 'pay.FineCharge', 'pay.Payslip', 'pay.PayrollRun'),
+
+  '/announcements': read('ann.Announcement', 'ann.Audience', 'ann.Receipt'),
+  '/my/announcements': read(
+    'ann.Announcement',
+    'ann.Audience',
+    'ann.Receipt',
+    'ann.Attachment',
+    'hr.Employee',
+  ),
 
   '/recruitment/job-openings': read('rec.JobOpening', 'org.Department'),
   '/recruitment/candidates': read('rec.Candidate', 'rec.Application'),

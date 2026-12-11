@@ -314,7 +314,13 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
   protected readonly modes = FINE_POLICY_MODES;
   protected readonly methods = FINE_METHODS;
   protected readonly methodLabels = FINE_METHOD_LABELS;
-  protected readonly canEdit = computed(() => this.permissions.can('fines:Edit'));
+  /**
+   * Saving updates the scope's own rule (fines:Edit) or creates it (fines:Create), as the API
+   * checks; removing an own rule needs fines:Edit, which `own()` implies here.
+   */
+  protected readonly canEdit = computed(() =>
+    this.permissions.can(this.own() ? 'fines:Edit' : 'fines:Create'),
+  );
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
 

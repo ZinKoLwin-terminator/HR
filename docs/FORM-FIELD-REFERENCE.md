@@ -411,6 +411,8 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 
 - Holiday ဒါမှမဟုတ် shift ရဲ့ working day မဟုတ်တဲ့နေ့ဆို screen က `"Today is a holiday: <name>. Working today is recorded as Present, with no late minutes."` (ဒါမှမဟုတ် `"Today is not a working day of the <shift>. …"`) ပြပြီး Present၊ late မရှိ။
 - API ငြင်းချက်: `"This employee has left and cannot record attendance."`၊ `"No shift exists yet. Create a shift before recording attendance."`၊ `"You are on approved leave on this day."` (half-day leave ဆို ရ)၊ `"Already checked in at 08:05."`
+- **Location (API သာ):** ကိုယ့် branch ရဲ့ Location check (section ၂ Branch) Monitor / Enforce ဆိုရင် browser က location ခွင့် မေးပြီး position ပို့ပါတယ် (Off ဆို မမေးပါ)။ Enforce ဆိုရင် web မှာ Check in ခလုတ် မပေါ်ဘဲ `"Check-in at your branch needs the mobile app, because your location is checked."` ပြပါတယ်။ Check out က ရပါတယ်။ Mobile app ကနေ radius အပြင်: `"You are about 420 m from Yangon Head Office. Check-in is allowed within 150 m."`။ Mock က location ကို ဘယ်တော့မှ မဖတ်ပါ။ အပြည့်: [modules/geofence.md](modules/geofence.md)။
+- **Location Log** (`/attendance/punch-locations`၊ ဖောင်မဟုတ်): Result / From / To filter။ API က `attendance:Approve` + `employees:Edit` (HR) ပဲ ပြ၊ ရက် ၉၀ ထိ သိမ်း။
 
 ### Overtime (`/attendance/overtime`)
 
@@ -1021,3 +1023,77 @@ Row အများဆုံး 50,000။ Export တိုင်း activity fee
 | My KPIs | Actual၊ comment၊ evidence | Section ၈ "My scorecard" ကြည့် |
 | My Grievances | Grievance form၊ message | Section ၉ ကြည့် |
 | Leave applications (Own tier) | Leave application form | Section ၅ ကြည့်။ API က ကိုယ့်ဟာ (Own) ပဲ ခွင့်ပြု |
+| My Fines (`/my/fines`) | မရှိ (ကြည့်ရုံ) | ကိုယ့် fine သာ၊ Rejected မပါ။ Permission မလို။ Section ၁၂ ကြည့် |
+| My Announcements (`/my/announcements`) | All / Unread၊ "I have read it" ခလုတ် | ကိုယ့်အတွက် published announcement သာ။ Permission မလို။ Section ၁၃ ကြည့် |
+
+---
+
+## ၁၂။ Fines
+
+**နမူနာ စည်းမျဉ်းသာ၊ ဥပဒေအကြံဉာဏ် မဟုတ်ပါ။** စည်းမျဉ်းအပြည့်: [modules/fines.md](modules/fines.md)။
+Permission: `fines:View` (screen ၃ ခုလုံး)၊ Add `fines:Create`၊ Edit / Delete `fines:Edit` (fines မှာ Delete permission သီးသန့် မရှိ)၊ Approve / Reject / Waive / Back to pending `fines:Approve`။ ကိုယ့် fine ကို ထည့်၊ ပြင်၊ ဆုံးဖြတ် မရ: `"You cannot change or decide your own fines."`
+
+### Fine type (`/fines/types`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Code | ကုဒ် | * | ≤ 14၊ code ပုံစံ၊ unique။ Hint "Shown on payslips as FINE-…"။ `UNIFORM` |
+| Fine name | အမည် | * | ≤ 60 |
+| Default amount | Fine အသစ်ရဲ့ မူလပမာဏ | | 0 ထက်ကြီး (`"Must be greater than 0."`) |
+| Above the monthly limit | Limit ကျော်တာ | * | Drop the rest (default) / Carry over to later months |
+| Approval number | အလုပ်သမားဌာန ခွင့်ပြုချက်နံပါတ် | | ≤ 60။ **မရှိရင် မနုတ်** (list မှာ "Missing: not deducted")။ Date ပါရင် လို: `"Enter the approval number as well."` |
+| Approval date | ခွင့်ပြုရက် | | not in future (UI သာ)။ Number ပါရင် လို: `"Enter the approval date as well."` |
+| Status | Active / Inactive | * | Inactive type ကို fine အသစ်မှာ ရွေးမရ |
+| Description | ရှင်းချက် | | ≤ 250 |
+
+`LATE` (Attendance) type ကို ဖျက်မရ: `"The attendance fine type cannot be deleted. Deactivate it instead."`။ Fine သုံးထားတဲ့ type ကို ဖျက်မရ။
+
+### Attendance policy (`/fines/attendance-policy`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Applies to | All companies / company တစ်ခု | * | Company ရဲ့ ကိုယ်ပိုင် rule ရှိရင် "(own rule)"။ ဖောင် ပြင်နေရင် ပြောင်းမရ ("Save or reset to change this") |
+| Mode | Off / Preview / On | * | Off "No attendance fines."၊ Preview "Generating shows the fines without keeping them."၊ On "Generating makes pending fines for approval." (Turn on confirm) |
+| Effective from | စတင်ရက် | * | `"Choose a date."`။ "Earlier days are never fined" |
+| Free late days a month | လစဉ် အခမဲ့ late ရက် | * | 0–31 ကိန်းပြည့်: `"Enter a whole number from 0 to 31."` |
+| Monthly limit (% of basic) | လစဉ် ကန့်သတ် | On ဆို * | >0 ≤ 50: `"Enter a percentage above 0, up to 50."`။ On ဆို: `"Required before fines can be made."`။ Fine type အားလုံး ပေါင်း |
+| From minute | Tier စမိနစ် | * | 1–1440။ ပထမ = 1 (`"The first tier starts at 1 minute."`)၊ နောက်တစ်ခုက ပိုကြီး (`"Must be later than the tier above."`) |
+| Fine | Fixed amount / Amount per minute / % of daily pay / Pay for the minutes missed | * | |
+| Amount / Percentage | တန်ဖိုး | * (Pay for the minutes missed မဟုတ်မှ) | ≥ 0 ("0 = no fine")၊ % ≤ 100 (`"A percentage cannot exceed 100."`) |
+| Try it: Basic salary / Working days / Minutes late | ဥပမာ တွက်ကြည့် | | default 600000 / 22 / 30။ **ဘာမှ မသိမ်း** |
+
+"Remove own rule" က company rule ကို ဖျက်ပြီး All companies rule ကို ပြန်လိုက်စေပါတယ်။ All companies rule ကို ဖျက်မရ။
+
+### Staff fines (`/fines/staff`)
+
+| ဖောင် / action | Field | စည်းမျဉ်း |
+|---|---|---|
+| Add fine / Edit fine | Employee* (Edit မှာ မပြောင်း)၊ Fine type* (active manual type၊ default amount ဖြည့်ပေး)၊ Date* (not in future)၊ Amount* (> 0၊ API ≤ 1,000,000,000)၊ Reason* (≤ 200) | Employee မရွေးရင် `"Choose an employee from the list."`။ Pending manual fine ကိုပဲ Edit/Delete |
+| Generate attendance fines | Month (screen ရဲ့ လ) | ယခု/အရင်လ (`"Choose the current or an earlier month."`)။ အရင် ပြပြီး "Save fines" နှိပ်မှ သိမ်း |
+| Approve / Approve N selected / Approve all pending (N) | | ၁–၁၀၀၀။ ချန်ခံရတာကို `"N approved, M left out. EMP0xx yyyy-mm-dd: <reason>"` နဲ့ ပြ |
+| Reject / Waive | Reason* | `"Give a reason of at most 200 characters."` |
+| Back to pending | | Payroll period ကိုင်ထားရင် `"This fine is in a payroll period. Return the period to draft first."` |
+
+Filter: month (‹ ›)၊ type၊ name/code ရှာဖွေ၊ state chip (Pending / Approved / In payroll / Deducted / Waived / Rejected)၊ "By staff" view။
+
+---
+
+## ၁၃။ Announcements
+
+စည်းမျဉ်းအပြည့်: [modules/announcements.md](modules/announcements.md)။ Permission: ကြည့် `announcements:View`၊ New `Create`၊ Edit နဲ့ file `Edit`၊ Delete `Delete`၊ Publish / Schedule / Back to draft / Pin / Withdraw `Approve`။
+
+### Announcement form (`/announcements/new`၊ `/announcements/:id/edit`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Title | ခေါင်းစဉ် | * | ≤ 120 (`"Title is required."`၊ `"Title must be at most 120 characters."`) |
+| Summary | အကျဉ်း | * | ≤ 300။ "Shown in lists and in the notification" |
+| Message | စာကိုယ် | * | ≤ 10,000၊ plain text |
+| Category | အမျိုးအစား | * | General / Policy / Event / Holiday / Safety |
+| Priority | အရေးကြီးမှု | * | Normal / Important / Urgent |
+| Expires | ကုန်ဆုံးချိန် | | "Empty: never"။ Publish အချိန်ထက် နောက်ကျရ (`"The announcement would already have expired. Change its expiry first."`) |
+| Pin on top / Ask people to confirm they read it | checkbox | | |
+| Who is it for? | Everybody / Chosen groups or people | * | "Add a group" (company/branch/department) နဲ့ "Add a person"။ မရွေးရင် `"Choose who the announcement is for."`၊ ≤ 200 |
+| Files | Add file / Add cover picture | | Edit page မှာသာ (draft save ပြီးမှ)။ ≤ 5 ဖိုင်၊ PDF/PNG/JPEG၊ ≤ 10 MB၊ cover ၁ ခု (PNG/JPEG)။ API က content စစ် (`"Allowed files are PDF, PNG and JPEG, up to 10 MB."`) |
+
+Draft မှပဲ ပြင်/ဖျက်/file ပြောင်းလို့ရ: `"Only a draft can be changed."`။ Detail မှာ "Or publish later" (datetime-local၊ browser time zone) နဲ့ Schedule၊ အနာဂတ်အချိန် မဟုတ်ရင် `"Choose a time in the future."`

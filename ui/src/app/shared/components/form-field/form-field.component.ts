@@ -6,6 +6,7 @@ import {
   input,
   viewChild,
 } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -15,7 +16,8 @@ import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { FieldConfig, FieldOption } from '../crud/crud.models';
+import { map, of, startWith, switchMap } from 'rxjs';
+import { FieldConfig, FieldOption, FormValues } from '../crud/crud.models';
 import { FieldErrorComponent } from '../field-error/field-error.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../forms/iso-date-adapter';
 import { addMonths, todayIso } from '../../utilities/date.util';
@@ -51,8 +53,8 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
     @if (field().type === 'toggle') {
       <div class="toggle">
         <mat-slide-toggle [formControl]="ctl()">{{ field().label }}</mat-slide-toggle>
-        @if (field().hint) {
-          <p class="toggle__hint">{{ field().hint }}</p>
+        @if (hint()) {
+          <p class="toggle__hint">{{ hint() }}</p>
         }
       </div>
     } @else if (field().type === 'select' && field().display === 'segmented') {
@@ -92,8 +94,8 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           <p class="segmented__error" [id]="inputId + '-error'">
             <app-field-error [control]="ctl()" [label]="field().label" />
           </p>
-        } @else if (field().hint) {
-          <p class="segmented__hint">{{ field().hint }}</p>
+        } @else if (hint()) {
+          <p class="segmented__hint">{{ hint() }}</p>
         }
       </div>
     } @else {
@@ -239,8 +241,8 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
             <mat-icon>attach_file</mat-icon>
           </button>
         }
-        @if (field().hint) {
-          <mat-hint>{{ field().hint }}</mat-hint>
+        @if (hint()) {
+          <mat-hint>{{ hint() }}</mat-hint>
         }
         <mat-error><app-field-error [control]="ctl()" [label]="field().label" /></mat-error>
       </mat-form-field>
@@ -382,6 +384,28 @@ export class FormFieldComponent {
   protected readonly inputId = `app-form-field-${FormFieldComponent.nextId++}`;
 
   protected readonly ctl = computed(() => this.control() as FormControl);
+
+  /** The values of the whole form, for a hint that depends on them (`hintFor`). */
+  private readonly formValues = toSignal(
+    toObservable(this.control).pipe(
+      switchMap((control) => {
+        const parent = control.parent;
+        if (!parent) return of(null);
+        return parent.valueChanges.pipe(
+          startWith(null),
+          map(() => parent.getRawValue() as FormValues),
+        );
+      }),
+    ),
+    { initialValue: null },
+  );
+
+  /** `hintFor` while it returns text for the current values, else the fixed `hint`. */
+  protected readonly hint = computed(() => {
+    const field = this.field();
+    const values = this.formValues();
+    return (field.hintFor && values ? field.hintFor(values) : undefined) ?? field.hint ?? '';
+  });
 
   /** Dropdown placeholder (label-above mode only; a floating label stands in otherwise). */
   protected readonly selectPlaceholder = computed(() => {

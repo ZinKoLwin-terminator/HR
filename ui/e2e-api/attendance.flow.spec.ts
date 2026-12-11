@@ -197,9 +197,22 @@ async function daysOf(page: Page, status: string, code = EMPLOYEE_CODE): Promise
   );
   const busy = new Set(pending.json.items.map((r) => r.date));
   const today = isoDate(new Date());
+  // A worked holiday is recalculated as Present, never Late, when an adjustment is applied: such a
+  // day could not be put back the way it was, so it is never chosen.
+  const holidays = await api<{ date: string }[]>(
+    page,
+    'GET',
+    `/api/holidays?dateFrom=${recordsFrom()}&dateTo=${today}`,
+  );
+  const holiday = new Set((holidays.json ?? []).map((h) => h.date));
   return records.json.items.filter(
     (r) =>
-      r.checkIn && r.checkOut && r.date < today && r.date >= recordsFrom() && !busy.has(r.date),
+      r.checkIn &&
+      r.checkOut &&
+      r.date < today &&
+      r.date >= recordsFrom() &&
+      !busy.has(r.date) &&
+      !holiday.has(r.date),
   );
 }
 
@@ -408,6 +421,20 @@ async function approveFromRow(page: Page, row: Locator, button: RegExp, toast: R
   expect((await sent).ok(), 'the approval is accepted').toBe(true);
 }
 
+/**
+ * Waits on Check In / Out until her recent records have arrived. The big button follows today's
+ * record and reads "Check in" until then, even when she has already checked in; a click in that
+ * moment punches whatever the button has become.
+ */
+async function dayShown(page: Page) {
+  await expect(
+    page
+      .getByRole('table', { name: /Recent attendance/ })
+      .locator('tbody tr')
+      .first(),
+  ).toBeVisible({ timeout: 15_000 });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Safety net: removes what this run created if a test stopped half-way
 // ---------------------------------------------------------------------------------------------
@@ -488,6 +515,246 @@ async function cleanUp(browser: Browser, baseURL: string) {
     await context.close();
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Check-in location (geofence): helpers and their safety net (ATT-RS-13 to ATT-RS-15)
+// ---------------------------------------------------------------------------------------------
+
+/** Su Myat Noe's own branch: its location check decides whether her punches are checked. */
+const HQ = { code: 'YGN-HQ', name: 'Yangon Head Office' };
+/** A clearly fictional site in the open Pacific Ocean, far from any real place of work. */
+const SITE = { latitude: 5, longitude: -150 };
+/** Browser positions (accuracy in metres). NEAR is about 56 m north of the site, FAR 1.1 km. */
+const NEAR = { latitude: 5.0005, longitude: -150, accuracy: 10 };
+const FAR = { latitude: 5.01, longitude: -150, accuracy: 10 };
+const RADIUS = 150;
+
+interface Geofence {
+  geofenceMode: string;
+  latitude: number | null;
+  longitude: number | null;
+  geofenceRadiusMeters: number;
+}
+interface BranchRow extends Geofence {
+  id: number;
+  companyId: number;
+  code: string;
+  name: string;
+  type: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  country: string;
+  managerEmployeeId: number | null;
+  openedDate: string;
+  rowVersion: string;
+}
+interface LocationRow {
+  employeeCode: string;
+  employeeName: string;
+  kind: string;
+  channel: string;
+  attemptedAtUtc: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  branchName: string;
+  distanceMeters: number | null;
+  verdict: string;
+  accepted: boolean;
+}
+
+/** The location settings of the seed: no check, no coordinates, the default radius. */
+const SEED_GEOFENCE: Geofence = {
+  geofenceMode: 'Off',
+  latitude: null,
+  longitude: null,
+  geofenceRadiusMeters: 150,
+};
+
+/** The settings of Yangon Head Office before this run changed them, for the tests and the net. */
+let hqBefore: Geofence | null = null;
+
+const geofenceOf = (b: Geofence): Geofence => ({
+  geofenceMode: b.geofenceMode,
+  latitude: b.latitude === null ? null : Number(b.latitude),
+  longitude: b.longitude === null ? null : Number(b.longitude),
+  geofenceRadiusMeters: b.geofenceRadiusMeters,
+});
+
+/** How the branch page shows the check: "Off", or "Enforce · 150 m". */
+const checkText = (g: Geofence) =>
+  g.geofenceMode === 'Off' ? 'Off' : `${g.geofenceMode} · ${g.geofenceRadiusMeters} m`;
+
+/** Great-circle distance from the site in whole metres, as the server works it out. */
+function metresFromSite(p: { latitude: number; longitude: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const a =
+    Math.sin(rad(p.latitude - SITE.latitude) / 2) ** 2 +
+    Math.cos(rad(SITE.latitude)) *
+      Math.cos(rad(p.latitude)) *
+      Math.sin(rad(p.longitude - SITE.longitude) / 2) ** 2;
+  return Math.round(2 * 6_371_008.8 * Math.asin(Math.min(1, Math.sqrt(a))));
+}
+
+async function headOffice(page: Page): Promise<BranchRow> {
+  const all = await api<BranchRow[]>(page, 'GET', '/api/branches');
+  return all.json.find((b) => b.code === HQ.code)!;
+}
+
+/**
+ * Notes the location settings of Yangon Head Office once per run. A branch still on this suite's
+ * fictional site was left behind by an earlier run that could not put it back: the seed's settings
+ * are the ones to restore then.
+ */
+async function rememberHeadOffice(page: Page): Promise<BranchRow> {
+  const hq = await headOffice(page);
+  if (!hqBefore) {
+    const now = geofenceOf(hq);
+    const leftOver = now.latitude === SITE.latitude && now.longitude === SITE.longitude;
+    hqBefore = leftOver ? SEED_GEOFENCE : now;
+  }
+  return hq;
+}
+
+/** The body of `PUT /api/branches/{id}`: the branch as it is, with other location settings. */
+const branchUpdate = (b: BranchRow, g: Geofence) => ({
+  companyId: b.companyId,
+  code: b.code,
+  name: b.name,
+  type: b.type,
+  email: b.email,
+  phone: b.phone,
+  address: b.address,
+  city: b.city,
+  country: b.country,
+  managerEmployeeId: b.managerEmployeeId,
+  openedDate: b.openedDate,
+  rowVersion: b.rowVersion,
+  ...g,
+});
+
+/** The value shown beside a label in the overview of the branch page. */
+const branchDetail = (page: Page, label: string) =>
+  page.locator(`div:has(> dt:text-is("${label}")) > dd`);
+
+/**
+ * Sets the location check of Yangon Head Office on its edit page and saves it, the way HR does it.
+ * Coordinates are typed first, so the check can be turned on or off without a required-field stop.
+ */
+async function setLocationCheck(page: Page, id: number, g: Geofence) {
+  const form = page.locator('form.edit');
+  const saveBar = page.getByRole('region', { name: 'Save' });
+  await page.goto(`/organization/branches/${id}/edit`);
+  await expect(saveBar).toBeVisible({ timeout: 15_000 });
+  await form.getByLabel('Latitude').fill(g.latitude === null ? '' : String(g.latitude));
+  await form.getByLabel('Longitude').fill(g.longitude === null ? '' : String(g.longitude));
+  await form.getByLabel('Allowed radius (metres)').fill(String(g.geofenceRadiusMeters));
+  await openSelect(form.getByRole('combobox', { name: 'Location check' }));
+  await page.getByRole('option', { name: g.geofenceMode, exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await saveBar.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText(`Branch "${HQ.name}" updated successfully.`).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page).toHaveURL(new RegExp(`/organization/branches/${id}$`));
+  await expect(branchDetail(page, 'Attendance location check')).toHaveText(checkText(g));
+}
+
+/** Puts the location settings of Yangon Head Office back through its edit page and checks them. */
+async function restoreHeadOffice(page: Page) {
+  const hq = await headOffice(page);
+  await setLocationCheck(page, hq.id, hqBefore!);
+  expect(geofenceOf(await headOffice(page)), 'the settings are as they were').toEqual(hqBefore);
+}
+
+/** The newest location row of an employee and how many there are. */
+async function newestLocation(page: Page, employeeId: number) {
+  const found = await api<Paged<LocationRow>>(
+    page,
+    'GET',
+    `/api/attendance/punch-locations/query?employeeId=${employeeId}&pageSize=1`,
+  );
+  return { total: found.json.total, newest: found.json.items[0] as LocationRow | undefined };
+}
+
+/** Her latest attendance records exactly as the API returns them, to show that nothing changed. */
+async function latestRecords(page: Page, employeeId: number): Promise<string> {
+  const found = await api(
+    page,
+    'GET',
+    `/api/attendance-records/query?employeeId=${employeeId}&pageSize=3&sort=date:desc`,
+  );
+  return found.text;
+}
+
+/** A punch sent straight to the server, as the web application sends it. */
+const punchRequest = (
+  page: Page,
+  employeeId: number,
+  kind: 'CheckIn' | 'CheckOut',
+  p: { latitude: number; longitude: number; accuracy: number },
+) =>
+  api(page, 'POST', '/api/attendance/punches', {
+    employeeId,
+    kind,
+    location: {
+      latitude: p.latitude,
+      longitude: p.longitude,
+      accuracyMeters: p.accuracy,
+      isMocked: false,
+    },
+  });
+
+/** "3 Dec 2026, 07:42": the When column of the Location log, in the browser's time zone. */
+const shownWhen = (page: Page, utc: string) =>
+  page.evaluate((iso) => {
+    const d = new Date(iso);
+    const two = (n: number) => String(n).padStart(2, '0');
+    const month = d.toLocaleString('en-US', { month: 'short' });
+    return `${d.getDate()} ${month} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+  }, utc);
+
+/** Opens the Location log filtered on one result and returns its newest row. */
+async function locationLog(page: Page, result: string): Promise<Locator> {
+  await page.goto('/attendance/punch-locations');
+  await loaded(page);
+  await expect(
+    page.getByText('Kept for 90 days unless the server is set otherwise.').first(),
+  ).toBeVisible();
+  await openSelect(page.getByRole('combobox', { name: 'Result' }));
+  await page.getByRole('option', { name: result, exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await loaded(page);
+  await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
+  await expect(rows(page).filter({ hasNotText: result })).toHaveCount(0, { timeout: 15_000 });
+  return rows(page).first();
+}
+
+// Safety net: puts Yangon Head Office's location settings back if a test stopped half-way.
+test.afterAll(async ({ browser }, testInfo) => {
+  if (process.env['HRMS_E2E_ALLOW_WRITES'] !== '1' || !hqBefore) return;
+  const before = hqBefore;
+  const context = await browser.newContext({
+    storageState: SESSION_FILE,
+    baseURL: String(testInfo.project.use.baseURL),
+  });
+  const page = await context.newPage();
+  try {
+    await blockWebFonts(page);
+    await page.goto('/attendance/overview');
+    await loaded(page);
+    const hq = await headOffice(page);
+    if (JSON.stringify(geofenceOf(hq)) !== JSON.stringify(before)) {
+      const put = await api(page, 'PUT', `/api/branches/${hq.id}`, branchUpdate(hq, before));
+      if (put.status >= 400)
+        console.error(`Could not restore ${HQ.code}: ${put.status} ${put.text}`);
+    }
+  } finally {
+    await context.close();
+  }
+});
 
 // ---------------------------------------------------------------------------------------------
 // Tests
@@ -860,6 +1127,160 @@ test(
   },
 );
 
+// ATT-77, ATT-81, ATT-83, ATT-84, ATT-85. It runs before ATT-RS-03 on purpose: only a check-in
+// that the day can still take is location-checked, so the Enforce refusal can be seen only before
+// Su Myat Noe checks in for the day. Later the same day it shows ATT-83 instead.
+test(
+  'ATT-RS-13: under Enforce a web check-in is refused and logged, and her day does not change',
+  flow(
+    'ATT-RS-13',
+    'Where a branch turns its location check to Enforce, a check-in must come from the mobile ' +
+      "app: the web application cannot vouch for a position. HR sets Su Myat Noe's own branch " +
+      '(Yangon Head Office) to Enforce at a fictional site at sea with a 150 m radius. Her ' +
+      'Check In / Out screen then offers no web check-in and says why, and the server refuses a ' +
+      'web check-in sent anyway, even 56 m from the site (inside the radius). The refused attempt ' +
+      'is logged for HR (Location log: "Web not allowed", Refused), and her attendance does not ' +
+      'change. A position off the globe is refused before anything else. On a day she has ' +
+      'already checked in, a check-in is refused by the attendance rules and its location is not ' +
+      'looked at (nothing is logged). Then HR puts the branch back exactly as it was.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation(NEAR);
+    const punch = page.locator('button.big');
+    let hqId = 0;
+    let me = 0;
+
+    await step("HR notes the location settings of Su Myat Noe's own branch", async () => {
+      await page.goto('/attendance/overview');
+      await loaded(page);
+      hqId = (await rememberHeadOffice(page)).id;
+      me = (await api<{ employeeId: number }>(page, 'GET', '/api/auth/me')).json.employeeId;
+      expect(await employeeId(page, ME.code)).toBe(me);
+      const her = await api<Paged<{ employeeCode: string; branchId: number }>>(
+        page,
+        'GET',
+        `/api/employees/query?search=${ME.code}&pageSize=5`,
+      );
+      expect(her.json.items.find((e) => e.employeeCode === ME.code)?.branchId).toBe(hqId);
+    });
+
+    await step(`HR turns the check of ${HQ.name} to Enforce at a fictional site, 150 m`, () =>
+      setLocationCheck(page, hqId, {
+        geofenceMode: 'Enforce',
+        ...SITE,
+        geofenceRadiusMeters: RADIUS,
+      }),
+    );
+
+    await step('Her punch policy is Enforce; the site is named, never where it is', async () => {
+      const policy = await api(page, 'GET', '/api/attendance/punch-location-policy');
+      expect(policy.json).toEqual({
+        mode: 'Enforce',
+        webCheckInAllowed: false,
+        maxAccuracyMeters: 100,
+        sites: [{ name: HQ.name, radiusMeters: RADIUS }],
+      });
+    });
+
+    await step('Su Myat Noe opens Check In / Out: it says her location is recorded', async () => {
+      await page.goto('/attendance/check-in');
+      await loaded(page);
+      await expect(
+        page
+          .getByRole('note')
+          .filter({ hasText: 'Your branch records your location when you check in and out.' }),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(punch).not.toHaveText(/Saving/);
+      await dayShown(page);
+    });
+
+    const recordsBefore = await latestRecords(page, me);
+    const logBefore = await newestLocation(page, me);
+
+    await step(
+      'A position off the globe (latitude 91) is refused before anything else',
+      async () => {
+        const answer = await punchRequest(page, me, 'CheckIn', { ...NEAR, latitude: 91 });
+        expect(answer.status, answer.text).toBe(400);
+        expect(answer.text).toContain('The location is not valid.');
+        expect((await newestLocation(page, me)).total, 'nothing is logged').toBe(logBefore.total);
+      },
+    );
+
+    const notCheckedIn = /Check in/.test(await punch.innerText());
+    if (notCheckedIn) {
+      await step('No web check-in is offered, and the screen says the app is needed', async () => {
+        await expect(punch).toBeDisabled();
+        await expect(
+          page.getByText(
+            'Check-in at your branch needs the mobile app, because your location is checked.',
+          ),
+        ).toBeVisible();
+      });
+
+      await step('A web check-in sent anyway, 56 m from the site, is refused', async () => {
+        expect(metresFromSite(NEAR)).toBe(56);
+        const answer = await punchRequest(page, me, 'CheckIn', NEAR);
+        expect(answer.status, answer.text).toBe(400);
+        expect(answer.text).toContain('Check-in at your branch needs the mobile app.');
+      });
+
+      await step('The refused attempt is logged; her attendance is unchanged', async () => {
+        const log = await newestLocation(page, me);
+        expect(log.total, 'one new location row').toBe(logBefore.total + 1);
+        expect(log.newest).toMatchObject({
+          employeeCode: ME.code,
+          kind: 'CheckIn',
+          channel: 'Web',
+          verdict: 'Web not allowed',
+          accepted: false,
+          branchName: HQ.name,
+          distanceMeters: 56,
+          accuracyMeters: 10,
+          latitude: NEAR.latitude,
+          longitude: NEAR.longitude,
+        });
+        expect(await latestRecords(page, me), 'the attendance records').toBe(recordsBefore);
+
+        await step('HR finds it in the Location log under "Web not allowed", Refused', async () => {
+          const when = await shownWhen(page, log.newest!.attemptedAtUtc);
+          const row = await locationLog(page, 'Web not allowed');
+          await expect(row).toContainText(when);
+          await expect(row).toContainText(ME.name);
+          await expect(row).toContainText(ME.code);
+          await expect(row).toContainText('Check in');
+          await expect(row).toContainText('Web');
+          await expect(row).toContainText('Refused');
+          await expect(row).toContainText(HQ.name);
+          await expect(row).toContainText('56 m away');
+          await expect(row).toContainText('±10 m');
+        });
+      });
+    } else {
+      await step('She has already checked in today; check-out stays possible', async () => {
+        await expect(punch).toHaveText(/Check out|Done for today|On leave today/);
+        await expect(
+          page.getByText('Check-in at your branch needs the mobile app', { exact: false }),
+        ).toHaveCount(0);
+      });
+
+      await step('A second check-in is refused by the attendance rules, not logged', async () => {
+        const answer = await punchRequest(page, me, 'CheckIn', NEAR);
+        expect(answer.status, answer.text).toBe(409);
+        expect(answer.text).toMatch(/Already checked in at|You are on approved leave/);
+        expect((await newestLocation(page, me)).total, 'nothing is logged').toBe(logBefore.total);
+        expect(await latestRecords(page, me), 'the attendance records').toBe(recordsBefore);
+      });
+    }
+
+    await step(`HR puts the location settings of ${HQ.name} back as they were`, () =>
+      restoreHeadOffice(page),
+    );
+  },
+);
+
 // ATT-11, ATT-15, ATT-16
 test(
   'ATT-RS-03: Su Myat Noe checks in for today; late minutes count from the shift start',
@@ -892,6 +1313,9 @@ test(
       shiftStart = toMinutes(/(\d{2}:\d{2}) – \d{2}:\d{2}/.exec(text)![1]);
       grace = Number(/Grace (\d+) min/.exec(text)![1]);
       await expect(punch).not.toHaveText(/Saving/);
+      // Test fix (2026-12-03): the button follows today's record, which arrives after the
+      // page has rendered; reading it earlier saw "Check in" while she was already checked in.
+      await dayShown(page);
     });
 
     const alreadyIn = !/Check in/.test(await punch.innerText());
@@ -951,7 +1375,9 @@ test(
       'the new time, its status is recalculated (Late becomes Present), the source becomes ' +
       'Manual and the remark names the adjustment. A decided request cannot be decided or ' +
       'deleted again. To leave the data as it was, HR then files and approves a second ' +
-      'adjustment with the original time.',
+      'adjustment with the original time. When she has no late day left in the last 30 days, ' +
+      'HR first makes one from an ordinary present day (an hour later check-in) and puts that ' +
+      'day back at the end.',
   ),
   async ({ page }) => {
     test.slow();
@@ -959,12 +1385,46 @@ test(
     let date = '';
     let original = '';
     let checkOut = '';
+    /** The present check-in to put back at the end, when the test made its own late day. */
+    let present = '';
+
+    /** Files an adjustment of the check-in of `day` and approves it at once. */
+    const setCheckIn = async (day: string, time: string, why: string) => {
+      await page.goto('/attendance/adjustments');
+      await startAdjustment(page, day);
+      await dialog(page).getByLabel('Correct check-in').fill(time);
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(why);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(page.getByText(/ADJ-\d{4} submitted for approval\./)).toBeVisible();
+      await approveFromRow(
+        page,
+        await searchRow(page, search, why),
+        /^Approve ADJ-/,
+        /approved and applied\./,
+      );
+    };
 
     await step('HR finds a recent late day of Hnin Ei Phyu in the attendance records', async () => {
       await page.goto('/attendance/records');
       await listLoaded(page);
-      const [day] = await daysOf(page, 'Late');
-      expect(day, 'a late day in the last 30 days with no pending request').toBeTruthy();
+      let [day] = await daysOf(page, 'Late');
+      if (!day) {
+        await step('No late day is left: HR makes one from an ordinary present day', async () => {
+          const [ordinary] = await daysOf(page, 'Present');
+          expect(
+            ordinary,
+            'a present day in the last 30 days with no pending request',
+          ).toBeTruthy();
+          const [h, m] = ordinary.checkIn!.split(':').map(Number);
+          const late = `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+          expect(late < ordinary.checkOut!, 'an hour later is still before her check-out').toBe(
+            true,
+          );
+          await setCheckIn(ordinary.date, late, `${RUN_ID} prepare a late day`);
+          present = ordinary.checkIn!;
+          day = { ...ordinary, checkIn: late, status: 'Late' };
+        });
+      }
       date = day.date;
       original = day.checkIn!;
       checkOut = day.checkOut!;
@@ -1055,6 +1515,15 @@ test(
         await expect(record).toContainText('Late');
       },
     );
+
+    if (present) {
+      await step(`HR puts back the present check-in ${present} of the prepared day`, async () => {
+        await setCheckIn(date, present, `${RUN_ID} back to the present time`);
+        const record = await recordOf(page, EMPLOYEE_CODE, date);
+        await expect(record).toContainText(present);
+        await expect(record).toContainText('Present');
+      });
+    }
   },
 );
 
@@ -1920,6 +2389,246 @@ test(
         await searchRow(page, 'Search by code or name', MOVE_SHIFT.code),
         `Shift "${MOVE_SHIFT.name}" deleted.`,
       );
+    });
+  },
+);
+
+// ATT-77, ATT-82, ATT-85
+test(
+  'ATT-RS-14: under Monitor a punch outside the radius is accepted and logged as Outside',
+  flow(
+    'ATT-RS-14',
+    'Monitor is the trial mode of the location check: positions are checked and logged, and ' +
+      "nobody is refused. HR sets Su Myat Noe's own branch to Monitor at a fictional site at sea " +
+      '(150 m). She makes the next punch her day allows (normally the check-out after ATT-RS-03) ' +
+      'from Check In / Out with the browser 1.1 km away. The punch is accepted as usual, and HR ' +
+      'sees it in the Location log as "Outside", accepted, with the closest site, the distance ' +
+      'and the accuracy. A punch cannot be undone, so the test punches only while she has one ' +
+      'left today. Then HR puts the branch back exactly as it was.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation(FAR);
+    const punch = page.locator('button.big');
+    let hqId = 0;
+    let me = 0;
+
+    await step("HR notes the location settings of Su Myat Noe's own branch", async () => {
+      await page.goto('/attendance/overview');
+      await loaded(page);
+      hqId = (await rememberHeadOffice(page)).id;
+      me = (await api<{ employeeId: number }>(page, 'GET', '/api/auth/me')).json.employeeId;
+    });
+
+    await step(`HR turns the check of ${HQ.name} to Monitor at a fictional site, 150 m`, () =>
+      setLocationCheck(page, hqId, {
+        geofenceMode: 'Monitor',
+        ...SITE,
+        geofenceRadiusMeters: RADIUS,
+      }),
+    );
+
+    await step('Her punch policy is Monitor: web check-in stays allowed', async () => {
+      const policy = await api(page, 'GET', '/api/attendance/punch-location-policy');
+      expect(policy.json).toEqual({
+        mode: 'Monitor',
+        webCheckInAllowed: true,
+        maxAccuracyMeters: 100,
+        sites: [{ name: HQ.name, radiusMeters: RADIUS }],
+      });
+    });
+
+    await step('Su Myat Noe opens Check In / Out: it says her location is recorded', async () => {
+      await page.goto('/attendance/check-in');
+      await loaded(page);
+      await expect(
+        page
+          .getByRole('note')
+          .filter({ hasText: 'Your branch records your location when you check in and out.' }),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(punch).not.toHaveText(/Saving/);
+      await dayShown(page);
+    });
+
+    const label = await punch.innerText();
+    const kind = /Check out/.test(label) ? 'CheckOut' : /Check in/.test(label) ? 'CheckIn' : null;
+    if (kind) {
+      const logBefore = await newestLocation(page, me);
+      const words = kind === 'CheckOut' ? 'checked out' : 'checked in';
+
+      await step(`She punches 1.1 km from the site: accepted, nobody is refused`, async () => {
+        await expect(punch).toBeEnabled();
+        await punch.click();
+        await expect(
+          page.getByText(new RegExp(`${ME.name} ${words} at \\d{2}:\\d{2}`)).first(),
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(punch).toHaveText(kind === 'CheckOut' ? /Done for today/ : /Check out/);
+      });
+
+      await step(
+        'The punch is logged as Outside, with the site, distance and accuracy',
+        async () => {
+          expect(metresFromSite(FAR)).toBe(1112);
+          const log = await newestLocation(page, me);
+          expect(log.total, 'one new location row').toBe(logBefore.total + 1);
+          expect(log.newest).toMatchObject({
+            employeeCode: ME.code,
+            kind,
+            channel: 'Web',
+            verdict: 'Outside',
+            accepted: true,
+            branchName: HQ.name,
+            distanceMeters: 1112,
+            accuracyMeters: 10,
+            latitude: FAR.latitude,
+            longitude: FAR.longitude,
+          });
+
+          await step('HR finds it in the Location log under "Outside", not refused', async () => {
+            const when = await shownWhen(page, log.newest!.attemptedAtUtc);
+            const row = await locationLog(page, 'Outside');
+            await expect(row).toContainText(when);
+            await expect(row).toContainText(ME.name);
+            await expect(row).toContainText(kind === 'CheckOut' ? 'Check out' : 'Check in');
+            await expect(row).toContainText('Web');
+            await expect(row).toContainText(HQ.name);
+            await expect(row).toContainText('1112 m away');
+            await expect(row).toContainText('±10 m');
+            await expect(row).not.toContainText('Refused');
+          });
+        },
+      );
+    } else {
+      await step('She has no punch left today, so nothing is punched or logged', async () => {
+        await expect(punch).toHaveText(/Done for today|On leave today/);
+        await expect(punch).toBeDisabled();
+      });
+    }
+
+    await step(`HR puts the location settings of ${HQ.name} back as they were`, () =>
+      restoreHeadOffice(page),
+    );
+  },
+);
+
+// ATT-78, ATT-79
+test(
+  'ATT-RS-15: the branch location fields are checked; a change is discarded only after confirming',
+  flow(
+    'ATT-RS-15',
+    'HR edits the "Attendance location" of Yangon Head Office. With the check on, latitude and ' +
+      'longitude are both required (and one without the other never), and the allowed radius ' +
+      'is a whole number of metres from 30 to 5,000. The form shows each problem and sends ' +
+      'nothing. Cancel asks before throwing the changes away: Keep editing keeps them, Discard ' +
+      'changes leaves the branch as it was. The server refuses the same values when they are ' +
+      'sent directly, and the branch does not change (same row version).',
+  ),
+  async ({ page }) => {
+    const form = page.locator('form.edit');
+    const box = (key: string) => form.locator(`app-form-field[data-field="${key}"]`);
+    const saveBar = page.getByRole('region', { name: 'Save' });
+    const radius = form.getByLabel('Allowed radius (metres)');
+    const updates: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PUT' && new URL(r.url()).pathname.startsWith('/api/branches/')) {
+        updates.push(r.url());
+      }
+    });
+    let hq = {} as BranchRow;
+
+    await step(`HR opens the edit page of ${HQ.name}`, async () => {
+      await page.goto('/organization/branches');
+      await listLoaded(page);
+      hq = await rememberHeadOffice(page);
+      await page.goto(`/organization/branches/${hq.id}/edit`);
+      await expect(saveBar).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('heading', { name: 'Attendance location' })).toBeVisible();
+    });
+
+    await step(
+      'She turns the check to Monitor without coordinates: both are required',
+      async () => {
+        await form.getByLabel('Latitude').fill('');
+        await form.getByLabel('Longitude').fill('');
+        await openSelect(form.getByRole('combobox', { name: 'Location check' }));
+        await page.getByRole('option', { name: 'Monitor', exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+        // Formerly an app bug (found and fixed 2026-12-03): the shared form field ignored `hintFor`,
+        // so the hint per mode never showed. Soft, so the rest of the form rules are still checked.
+        await expect
+          .soft(box('geofenceMode'), 'the hint of the chosen mode')
+          .toContainText('Positions are logged; nobody is refused');
+        await saveBar.getByRole('button', { name: 'Save changes' }).click();
+        await expect(box('latitude')).toContainText('Required for the location check');
+        await expect(box('longitude')).toContainText('Required for the location check');
+      },
+    );
+
+    await step('With the latitude only, the longitude is still required', async () => {
+      await form.getByLabel('Latitude').fill(String(SITE.latitude));
+      await expect(box('latitude')).not.toContainText('Required for the location check');
+      await expect(box('longitude')).toContainText('Required for the location check');
+    });
+
+    await step('The radius must be a whole number of metres from 30 to 5,000', async () => {
+      for (const value of ['20', '5001']) {
+        await radius.fill(value);
+        await expect(box('geofenceRadiusMeters')).toContainText(
+          'Allowed radius (metres) must be between 30 and 5000.',
+        );
+      }
+      await radius.fill('30.5');
+      await expect(box('geofenceRadiusMeters')).toContainText('Use a whole number');
+      await radius.fill('5001');
+      await saveBar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(saveBar).toContainText('2 fields need your attention');
+      expect(updates, 'nothing is sent').toEqual([]);
+    });
+
+    await step('Cancel asks first; Keep editing keeps what she typed', async () => {
+      await saveBar.getByRole('button', { name: 'Cancel' }).click();
+      await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+      await alertDialog(page).getByRole('button', { name: 'Keep editing' }).click();
+      await expect(alertDialog(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/edit$/);
+      await expect(radius).toHaveValue('5001');
+    });
+
+    await step('Discard changes leaves without saving: the branch is as it was', async () => {
+      await saveBar.getByRole('button', { name: 'Cancel' }).click();
+      await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+      await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page).toHaveURL(new RegExp(`/organization/branches/${hq.id}$`));
+      await expect(branchDetail(page, 'Attendance location check')).toHaveText(
+        checkText(geofenceOf(hq)),
+      );
+      const now = await headOffice(page);
+      expect(now.rowVersion, 'not saved').toBe(hq.rowVersion);
+      expect(updates, 'nothing is sent').toEqual([]);
+    });
+
+    await step('The server refuses the same rules sent directly; nothing changes', async () => {
+      const kept = geofenceOf(hq);
+      const refusals: [Geofence, string][] = [
+        [{ ...kept, geofenceRadiusMeters: 10 }, 'Radius must be between 30 and 5000 metres.'],
+        [
+          { ...kept, geofenceMode: 'Off', latitude: SITE.latitude, longitude: null },
+          'Longitude is required.',
+        ],
+        [
+          { ...kept, geofenceMode: 'Off', latitude: 95, longitude: SITE.longitude },
+          'Latitude must be between -90 and 90.',
+        ],
+      ];
+      for (const [values, message] of refusals) {
+        const answer = await api(page, 'PUT', `/api/branches/${hq.id}`, branchUpdate(hq, values));
+        expect(answer.status, answer.text).toBe(400);
+        expect(answer.text).toContain(message);
+      }
+      const now = await headOffice(page);
+      expect(now.rowVersion, 'not saved').toBe(hq.rowVersion);
+      expect(geofenceOf(now)).toEqual(geofenceOf(hq));
     });
   },
 );

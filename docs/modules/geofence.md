@@ -1,0 +1,121 @@
+# Check-in location (geofence): reference
+
+Whether an employee checked in and out at a place of work. The API is the authority
+(`api/src/Apex.Hrms.Application/Attendance/Records/PunchGeofence.cs`, `PunchHandler.cs`, `PunchLocationHandlers.cs`,
+`api/src/Apex.Hrms.Domain/Organization/BranchGeofence.cs`, `api/src/Apex.Hrms.Domain/Attendance/PunchLocation.cs`).
+**The demo build never reads a position** (section 10).
+
+A position is personal data. It is read only where a branch turns the check on, shown only to HR staff and removed after
+the retention period.
+
+## 1. Settings per branch (`org.Branch`)
+
+| Field | Rule |
+| --- | --- |
+| Location check (`GeofenceMode`) | `Off` (default): positions are not read. `Monitor`: positions are checked and logged; nobody is refused. `Enforce`: a check-in outside every allowed site is refused, and a check-in needs the mobile app |
+| Latitude / Longitude | Decimal degrees, 6 decimals kept (about 0.1 m); -90 to 90 and -180 to 180. Both or neither; both required unless the check is Off (`Latitude is required.`). They may be kept while the check is Off |
+| Allowed radius (metres) | 30 to 5,000, whole metres; default 150 (`Radius must be between 30 and 5000 metres.`) |
+
+Branches are saved with `organization:Create` / `organization:Edit` (`/api/branches`). An update that sends no location
+fields keeps the stored ones.
+
+## 2. Which rule applies to a punch
+
+The **employee's own branch** (`hr.Employee.BranchId`) decides:
+
+- Own branch Off (or not found): nothing is checked, no position is kept, no log row is written.
+- Own branch Monitor or Enforce: the position may be at any **site**: the own branch, or another **active** branch of the
+  **same company** whose check is not Off. Sites without coordinates are ignored. A branch of another company is never a
+  site.
+
+Not checked at all: a punch by an account without a linked employee for somebody else, and a check-in the day's record
+cannot take anyway (already checked in), which is left to the attendance rules. A day of approved whole-day leave is
+refused before the location is looked at.
+
+## 3. How a position is judged
+
+The site the position is inside of (the closest of those), otherwise the closest site. Distance is great-circle
+(haversine). The verdict, in this order:
+
+| Verdict | When |
+| --- | --- |
+| `Web not allowed` | Enforce, a check-in, from the web application |
+| `No location` | No position was sent, or there is no site with coordinates |
+| `Mock location` | The device flagged the position as simulated (the mobile app; a browser cannot tell) |
+| `Low accuracy` | Accuracy unknown, 0, or worse than **100 m** |
+| `Inside` / `Outside` | Distance to the site's coordinates within its radius, or not |
+
+## 4. What happens
+
+| | Monitor | Enforce |
+| --- | --- | --- |
+| Check-in, mobile | Accepted, logged | Accepted only when `Inside`; otherwise refused and the attempt is logged |
+| Check-in, web | Accepted, logged | Refused (`Web not allowed`), logged |
+| Check-out | Accepted, logged | Accepted, logged (a day is never left open) |
+
+Refusal messages (Validation errors):
+
+- `Check-in at your branch needs the mobile app.`
+- `A simulated location cannot be used to check in. Turn it off and try again.`
+- `Your location is not precise enough. Move to an open area and try again.`
+- `You are about {n} m from {branch}. Check-in is allowed within {radius} m.`
+- `Your location is needed to check in. Allow location access and try again.`
+
+A refused attempt saves only its log row; the attendance record does not change. A position outside -90..90 / -180..180 is
+refused before anything else (`The location is not valid.`). The channel (Web or Mobile) is set by the host that received
+the punch, never by the request; a mobile punch records the source `Mobile` on the attendance record.
+
+## 5. The location log (`att.PunchLocation`)
+
+One row per checked punch attempt, accepted or refused: employee, kind (`CheckIn` / `CheckOut`), channel, time (UTC),
+latitude and longitude (6 decimals), accuracy (whole metres, rounded up), closest site and distance (whole metres, empty
+without a position), verdict, accepted.
+
+- `GET /api/attendance/punch-locations/query`: needs `attendance:Approve`, and the handler then requires the **All**
+  attendance tier (`attendance:Approve` with `employees:Edit`, i.e. HR staff); managers get 403 `Only HR staff can see
+  punch locations.` Filters: `employeeId`, `verdict` (the texts above), `accepted`, `dateFrom` / `dateTo` (business dates,
+  inclusive), `search` (name or code). Newest first.
+- **Retention:** `PunchLocationCleaner` (web API only) removes rows older than `PunchLocations:RetentionDays` (default
+  **90**) a minute after start and then daily, in batches of 500. `PunchLocations:CleanerEnabled = false` switches it
+  off.
+- The mobile API never returns positions: its attendance record leaves the location fields out.
+
+## 6. Telling the client what to do
+
+`GET /api/attendance/punch-location-policy` (`attendance:Create`) returns for the caller's own branch
+`{ mode, webCheckInAllowed, maxAccuracyMeters, sites[{ name, radiusMeters }] }`. Sites are named only: where they are
+stays on the server. An account without a linked employee always gets `Off`. The mobile API's
+`GET /api/v1/attendance/location-policy` returns the same as `required` (Enforce), `optional` (Monitor) or `disabled`.
+
+## 7. Punch API
+
+| Route | Permission | Body |
+| --- | --- | --- |
+| `POST /api/attendance/punches` (web) | `attendance:Create` | `{ employeeId, kind, location?: { latitude, longitude, accuracyMeters, isMocked } }` |
+| `POST /api/v1/attendance/check-in`, `/check-out` (mobile) | `attendance:Create` | `{ location? }` (the server stamps the time) |
+
+## 8. Screens
+
+| Screen | Route | Permission | What it does |
+| --- | --- | --- | --- |
+| Branch form and detail | Organization > Branches, the company page's branch dialog | `organization:*` | Section "Attendance location": Location check, Allowed radius, Latitude, Longitude. The detail shows the mode and radius |
+| Check In / Out | `/attendance/check-in` | `attendance:Create` to punch | Reads the policy. Off: the browser is never asked for a position. Monitor or Enforce: asks the browser (high accuracy, 10 s timeout); a refusal or timeout sends no position. Enforce: no web check-in button, with "Check-in at your branch needs the mobile app, because your location is checked."; check-out still works |
+| Location Log | `/attendance/punch-locations` (sidebar Attendance > Report) | HR tier: `attendance:Approve` with `employees:Edit` (menu, route guard and API alike) | The log with Result and date filters; "Refused" beside refused attempts. "Kept for 90 days unless the server is set otherwise." |
+
+## 9. Edge cases
+
+- GPS is less exact indoors and under metal roofs; a radius of about 150 m suits most sites. In Enforce, an imprecise fix
+  (worse than 100 m) is refused even when it would be inside.
+- Turning a branch to Enforce stops web check-in for everyone whose own branch it is. Employees of an Off branch are not
+  checked even when they punch at a checked site.
+- An employee whose own branch is inactive but still has the check on is judged against it.
+- The Location Log needs both keys. A manager (`attendance:Approve` without `employees:Edit`) does not see the menu
+  item, and the API refuses them too ("Only HR staff can see punch locations.").
+
+## 10. What the demo mock does differently
+
+The mock's punch-location policy is always `Off` with web check-in allowed, so the browser is never asked for a position;
+the location log is always empty (`punch-location-mock.service.ts`). Branch location settings can be edited and saved in
+the demo but have no effect on punches.
+
+Tests: [TESTING.md](../TESTING.md), "Fines, announcements and check-in location".
