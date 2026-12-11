@@ -254,6 +254,15 @@ cat <<'NGINX'
     add_header Referrer-Policy strict-origin-when-cross-origin always;
     add_header Strict-Transport-Security "max-age=31536000" always;
 
+    # Employee app: the newest APK from build-uat-apk.yml (hrms-deploy apk), not the copy inside the UI release.
+    location = /downloads/apex-hrms.apk {
+        alias /var/www/hrms-downloads/apex-hrms.apk;
+        types { }
+        default_type application/vnd.android.package-archive;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
     # Hashed bundles (new names on every build): cache for a year.
     location ~* "^/(media/.+|[^/]+-[A-Za-z0-9]{8}\.(js|css))$" {
         add_header Cache-Control "public, max-age=31536000, immutable" always;

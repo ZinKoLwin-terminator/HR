@@ -6,7 +6,10 @@
 # api / mobile-api: the server keeps its own configuration (/etc/hrms/*.env, appsettings.Production.json); the release
 # counts as deployed only when /health/ready answers 200 (database reachable), otherwise the previous one is put back.
 # ui: each release goes to /var/www/hrms/releases/<commit>; /var/www/hrms/current is switched atomically; the last
-# 5 releases are kept. Output can end up in public CI logs: details stay in journalctl on the server.
+# 5 releases are kept.
+# apk: stdin is the employee app APK itself (not a tarball); it replaces /var/www/hrms-downloads/apex-hrms.apk, which
+# nginx serves at /downloads/apex-hrms.apk (the login page's QR code and link).
+# Output can end up in public CI logs: details stay in journalctl on the server.
 set -euo pipefail
 
 COMPONENT="${1:-}"; SHA="${2:-}"; COMMIT="${3:-}"
@@ -15,8 +18,8 @@ COMPONENT="${1:-}"; SHA="${2:-}"; COMMIT="${3:-}"
 case "$COMPONENT" in
   api)        APP=/opt/hrms/api;        DLL=Apex.Hrms.Api.dll;       SERVICE=hrms-api;        PORT=5000 ;;
   mobile-api) APP=/opt/hrms/mobile-api; DLL=Apex.Hrms.MobileApi.dll; SERVICE=hrms-mobile-api; PORT=5001 ;;
-  ui)         ;;
-  *) echo "Invalid component (api, mobile-api or ui)."; exit 2 ;;
+  ui|apk)     ;;
+  *) echo "Invalid component (api, mobile-api, ui or apk)."; exit 2 ;;
 esac
 
 exec 9>"/run/hrms-deploy-$COMPONENT.lock"
@@ -28,6 +31,20 @@ trap 'rm -rf "$work"' EXIT
 echo "== Receive and verify $COMPONENT ${COMMIT:0:7}"
 head -c 314572800 > "$work/release.tar.gz"   # at most 300 MB
 echo "$SHA  $work/release.tar.gz" | sha256sum -c --quiet - || { echo "Checksum mismatch."; exit 4; }
+
+# ---- Employee app APK ----------------------------------------------------------------------------------------------
+if [ "$COMPONENT" = apk ]; then
+  # An APK is a zip file: it starts with "PK\x03\x04".
+  [ "$(head -c 4 "$work/release.tar.gz" | od -An -tx1 | tr -d ' \n')" = 504b0304 ] || { echo "Not an APK."; exit 4; }
+  dl=/var/www/hrms-downloads
+  install -d -o root -g root -m 755 "$dl"
+  install -o root -g root -m 644 "$work/release.tar.gz" "$dl/apex-hrms.apk.new"
+  mv -f "$dl/apex-hrms.apk.new" "$dl/apex-hrms.apk"
+  echo "commit: $COMMIT (deployed $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions)" > "$dl/DEPLOYED_COMMIT.txt"
+  echo "DEPLOYED APK ${COMMIT:0:7}: /downloads/apex-hrms.apk"
+  exit 0
+fi
+
 mkdir "$work/app"
 tar -xzf "$work/release.tar.gz" -C "$work/app" --no-same-owner
 stamp="commit: $COMMIT (deployed $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions)"

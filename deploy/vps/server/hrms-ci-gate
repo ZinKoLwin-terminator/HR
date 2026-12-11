@@ -1,12 +1,12 @@
 #!/bin/bash
 # Forced command of the GitHub Actions key (user "deploy", see setup-vps.sh). Installed as /usr/local/sbin/hrms-ci-gate.
 # The key can do nothing else: no shell, no file copy, no forwarding. Accepts exactly
-#     <api|mobile-api|ui> <sha256> <commit>
-# and passes stdin (the release tarball) to hrms-deploy, which validates every argument again.
+#     <api|mobile-api|ui|apk> <sha256> <commit>
+# and passes stdin (the release tarball, or the APK) to hrms-deploy, which validates every argument again.
 set -euo pipefail
 read -r -a args <<< "${SSH_ORIGINAL_COMMAND:-}"
 if [ "${#args[@]}" -ne 3 ]; then
-  echo "Usage: <api|mobile-api|ui> <sha256> <commit>  (release tarball on stdin)"
+  echo "Usage: <api|mobile-api|ui|apk> <sha256> <commit>  (release tarball or APK on stdin)"
   exit 2
 fi
 exec sudo -n /usr/local/sbin/hrms-deploy "${args[0]}" "${args[1]}" "${args[2]}"

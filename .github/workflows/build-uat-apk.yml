@@ -136,6 +136,33 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      # The login page's QR code and link (https://<VPS>/downloads/apex-hrms.apk) serve this APK from now on.
+      # Same SSH secrets as the deploy-vps-*.yml workflows; the CI key can only run hrms-deploy (component "apk").
+      - name: Publish to the VPS download link
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          for name in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || { echo "::error::Repository secret $name is missing or empty."; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          if printf '%s' "$VPS_SSH_KEY" | grep -q 'BEGIN OPENSSH PRIVATE KEY'; then
+            printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          else
+            printf '%s' "$VPS_SSH_KEY" | tr -d '[:space:]' | base64 -d > ~/.ssh/deploy_key 2>/dev/null || true
+          fi
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY is not a valid private key."; exit 1; }
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          VPS_HOST=$(printf '%s' "$VPS_HOST" | tr -d '[:space:]')
+          apk="hr-employee-app-uat-${GITHUB_SHA::7}.apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "deploy@$VPS_HOST" "apk $sha $GITHUB_SHA" < "$apk"
+
       # Firebase App Distribution. Skipped when the secrets are not set.
       - name: Firebase App Distribution
         env:

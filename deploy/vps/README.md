@@ -9,6 +9,7 @@ Web API၊ Mobile API၊ UI နဲ့ SQL Server ကို **VPS တစ်လု
 | Web API | `/api/` → systemd `hrms-api` (127.0.0.1:5000)၊ `/opt/hrms/api` |
 | Mobile API | `/api/v1/` → systemd `hrms-mobile-api` (127.0.0.1:5001)၊ `/opt/hrms/mobile-api` |
 | Database | SQL Server 2022 Express (Docker container `hrms-sql`၊ 127.0.0.1:1433 မှာပဲ ဖွင့်ထားပါတယ်)၊ data folder `/var/lib/hrms-mssql` |
+| Mobile app APK | `/downloads/apex-hrms.apk` (login page QR) → `/var/www/hrms-downloads/apex-hrms.apk`။ `build-uat-apk.yml` က build တိုင်း အသစ်တင်ပါတယ် |
 | Settings / secret | `/etc/hrms/hrms.env`၊ `hrms-mobile.env`၊ `mssql.env` (root ပဲ ဖတ်လို့ရ) |
 | Backup | နေ့တိုင်း 02:30 မှာ `/var/lib/hrms-mssql/backup/` ထဲ `HR-*.bak` (database) နဲ့ `files-*.tar.gz` (upload file၊ key၊ `/etc/hrms`) ထုတ်ပြီး 7 ရက်စာ သိမ်းပါတယ်။ PC ကို `pull-backup.ps1` က နေ့တိုင်း ဆွဲယူပါတယ် |
 | CI/CD | `uat_deploy` branch ကို push လုပ်ရင် `deploy-vps-api.yml`၊ `deploy-vps-mobile-api.yml`၊ `deploy-vps-ui.yml` တွေ run ပါတယ် |
