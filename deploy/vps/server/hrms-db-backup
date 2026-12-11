@@ -1,0 +1,10 @@
+#!/bin/bash
+# Nightly full backup of the HR database (cron: /etc/cron.d/hrms-db-backup, 02:30 server time). Installed as
+# /usr/local/sbin/hrms-db-backup. Files: /var/lib/hrms-mssql/backup/HR-<date>.bak, kept 7 days.
+# These stay on the same VPS: copy them somewhere else as well (a lost VPS loses its backups too).
+set -euo pipefail
+name="HR-$(date +%Y%m%d-%H%M).bak"
+docker exec hrms-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q \
+  "IF DB_ID(N'HR') IS NOT NULL BACKUP DATABASE [HR] TO DISK = N'/var/opt/mssql/backup/$name' WITH INIT, CHECKSUM"
+find /var/lib/hrms-mssql/backup -name 'HR-*.bak' -mtime +7 -delete
+echo "$(date -Is) backup $name done"

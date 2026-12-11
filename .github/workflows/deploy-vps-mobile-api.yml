@@ -1,0 +1,71 @@
+name: Deploy VPS Mobile API
+
+# A push to uat_deploy that changes mobile-api/ (or the shared api/src it is built from, or this workflow) builds, tests
+# and publishes the mobile API, then deploys it to the z.com VPS over SSH (served at https://<host>/api/v1/).
+# The release counts as deployed only when /health/ready answers 200; otherwise the previous release is put back.
+# Same secrets as deploy-vps-api.yml. See deploy/vps/README.md.
+on:
+  push:
+    branches: [uat_deploy]
+    paths:
+      - 'mobile-api/**'
+      - 'api/src/**'
+      - 'api/Directory.*.props'
+      - '.github/workflows/deploy-vps-mobile-api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps-mobile-api
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+defaults:
+  run:
+    working-directory: mobile-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.1xx'
+
+      - name: Build (zero warnings)
+        run: dotnet build Apex.Hrms.MobileApi.slnx -c Release -warnaserror
+
+      - name: Test
+        run: dotnet test Apex.Hrms.MobileApi.slnx -c Release --no-build
+
+      - name: Publish and package
+        run: |
+          dotnet publish src/Apex.Hrms.MobileApi -c Release -o "$RUNNER_TEMP/publish" --no-self-contained
+          rm -f "$RUNNER_TEMP/publish/appsettings.Development.json" "$RUNNER_TEMP"/publish/*.pdb
+          tar -czf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/publish" .
+          echo "ARTIFACT_SHA256=$(sha256sum "$RUNNER_TEMP/release.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Deploy over SSH and wait for /health/ready
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "deploy@$VPS_HOST" "mobile-api $ARTIFACT_SHA256 $GITHUB_SHA" < "$RUNNER_TEMP/release.tar.gz"
+
+      - name: Summary
+        if: success()
+        run: echo "Deployed ${GITHUB_SHA::7} to the VPS mobile API; /health/ready = 200 (database connected)." >> "$GITHUB_STEP_SUMMARY"

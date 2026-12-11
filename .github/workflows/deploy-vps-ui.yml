@@ -1,0 +1,64 @@
+name: Deploy VPS UI
+
+# A push to uat_deploy that changes ui/ (or this workflow) builds the Angular app in API mode (same-origin /api) and
+# deploys it to nginx on the z.com VPS over SSH. The server switches /var/www/hrms/current to the new release only after
+# it is unpacked, checks that the site answers 200, and keeps the last 5 releases. See deploy/vps/README.md.
+# Same secrets as deploy-vps-api.yml.
+on:
+  push:
+    branches: [uat_deploy]
+    paths:
+      - 'ui/**'
+      - '.github/workflows/deploy-vps-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps-ui
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: ui
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run test:ci
+      # API mode (baseUrl /api), optimised like production. The `api` configuration alone is a development build.
+      - run: npx ng build --configuration production,api --optimization --no-source-map --extract-licenses
+
+      - name: Package
+        run: |
+          tar -czf "$RUNNER_TEMP/release.tar.gz" -C dist/hrms/browser .
+          echo "ARTIFACT_SHA256=$(sha256sum "$RUNNER_TEMP/release.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Deploy over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "deploy@$VPS_HOST" "ui $ARTIFACT_SHA256 $GITHUB_SHA" < "$RUNNER_TEMP/release.tar.gz"
+
+      - name: Summary
+        if: success()
+        run: echo "Deployed UI ${GITHUB_SHA::7} to the VPS." >> "$GITHUB_STEP_SUMMARY"

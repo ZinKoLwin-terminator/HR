@@ -1,0 +1,73 @@
+name: Deploy VPS API
+
+# A push to uat_deploy that changes api/ (or this workflow) builds, tests and publishes the .NET web API, then deploys
+# it to the z.com VPS over SSH. The CI key can only run hrms-ci-gate → hrms-deploy (deploy/vps/server/), which checks the
+# checksum, installs the release and waits for /health/ready = 200, or puts the previous release back and fails.
+# The server keeps its own configuration (/etc/hrms/hrms.env). See deploy/vps/README.md.
+#
+# Secrets: VPS_HOST (IP), VPS_SSH_KEY (private key of the "deploy" user), VPS_KNOWN_HOSTS (ssh-keyscan line),
+# optional VPS_PORT (default 22).
+on:
+  push:
+    branches: [uat_deploy]
+    paths:
+      - 'api/**'
+      - '.github/workflows/deploy-vps-api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps-api
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # Pinned feature band: a newer SDK's new analyzer rules must not break the zero-warning build by surprise.
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.1xx'
+
+      - name: Build (zero warnings)
+        run: dotnet build Apex.Hrms.slnx -c Release -warnaserror
+
+      - name: Test
+        run: dotnet test Apex.Hrms.slnx -c Release --no-build
+
+      - name: Publish and package
+        run: |
+          dotnet publish src/Apex.Hrms.Api -c Release -o "$RUNNER_TEMP/publish" --no-self-contained
+          rm -f "$RUNNER_TEMP/publish/appsettings.Development.json" "$RUNNER_TEMP"/publish/*.pdb
+          tar -czf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/publish" .
+          echo "ARTIFACT_SHA256=$(sha256sum "$RUNNER_TEMP/release.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Deploy over SSH and wait for /health/ready
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "deploy@$VPS_HOST" "api $ARTIFACT_SHA256 $GITHUB_SHA" < "$RUNNER_TEMP/release.tar.gz"
+
+      - name: Summary
+        if: success()
+        run: echo "Deployed ${GITHUB_SHA::7} to the VPS web API; /health/ready = 200 (database connected)." >> "$GITHUB_STEP_SUMMARY"
