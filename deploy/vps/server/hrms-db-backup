@@ -1,10 +1,17 @@
 #!/bin/bash
-# Nightly full backup of the HR database (cron: /etc/cron.d/hrms-db-backup, 02:30 server time). Installed as
-# /usr/local/sbin/hrms-db-backup. Files: /var/lib/hrms-mssql/backup/HR-<date>.bak, kept 7 days.
-# These stay on the same VPS: copy them somewhere else as well (a lost VPS loses its backups too).
+# Nightly backup (cron: /etc/cron.d/hrms-db-backup, 02:30 server time). Installed as /usr/local/sbin/hrms-db-backup.
+# In /var/lib/hrms-mssql/backup, kept 7 days:
+#   HR-<date>.bak         full backup of the HR database
+#   files-<date>.tar.gz   /var/lib/hrms (uploads, data protection key ring) and /etc/hrms (settings and secrets,
+#                         including Grievance__PseudonymKey: without it a restored database loses who filed anonymous cases)
+# Both stay on this VPS: deploy/vps/pull-backup.ps1 copies them to a PC every day (a lost VPS loses its backups too).
 set -euo pipefail
-name="HR-$(date +%Y%m%d-%H%M).bak"
+stamp=$(date +%Y%m%d-%H%M)
+dir=/var/lib/hrms-mssql/backup
 docker exec hrms-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q \
-  "IF DB_ID(N'HR') IS NOT NULL BACKUP DATABASE [HR] TO DISK = N'/var/opt/mssql/backup/$name' WITH INIT, CHECKSUM"
-find /var/lib/hrms-mssql/backup -name 'HR-*.bak' -mtime +7 -delete
-echo "$(date -Is) backup $name done"
+  "IF DB_ID(N'HR') IS NOT NULL BACKUP DATABASE [HR] TO DISK = N'/var/opt/mssql/backup/HR-$stamp.bak' WITH INIT, CHECKSUM"
+( umask 077; tar -czf "$dir/files-$stamp.tar.gz" -C / var/lib/hrms etc/hrms )
+chown 10001:10001 "$dir/files-$stamp.tar.gz"
+chmod 640 "$dir/files-$stamp.tar.gz"
+find "$dir" \( -name 'HR-*.bak' -o -name 'files-*.tar.gz' \) -mtime +7 -delete
+echo "$(date -Is) backup HR-$stamp.bak and files-$stamp.tar.gz done"

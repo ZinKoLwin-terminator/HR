@@ -1,7 +1,7 @@
 name: Build UAT APK
 
-# A push to uat_deploy_ui that changes hr_employee_app/ (or this workflow) analyses, tests and builds the employee app as a
-# release APK that talks to the UAT mobile API (https://54-251-230-240.sslip.io/api/v1, no mock data). The APK is kept as
+# A push to uat_deploy that changes hr_employee_app/ (or this workflow) analyses, tests and builds the employee app as a
+# release APK that talks to the UAT mobile API (https://118-27-148-116.sslip.io/api/v1, no mock data). The APK is kept as
 # the run's artifact "hr-employee-app-uat" for 30 days: open the run on GitHub (Actions) and download it there.
 # Signing: when the ANDROID_KEYSTORE_* secrets exist, with that fixed release key (so a new build installs over the old one);
 # otherwise with the runner's throwaway debug key. Distribution: when FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_APP_ID exist,
@@ -10,7 +10,7 @@ name: Build UAT APK
 # FIREBASE_SERVICE_ACCOUNT_JSON must be a service account key ("type": "service_account"), not google-services.json.
 on:
   push:
-    branches: [uat_deploy_ui]
+    branches: [uat_deploy]
     paths:
       - 'hr_employee_app/**'
       - '.github/workflows/build-uat-apk.yml'
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  API_BASE_URL: https://54-251-230-240.sslip.io/api/v1
+  API_BASE_URL: https://118-27-148-116.sslip.io/api/v1
   FIREBASE_TESTER_GROUPS: uat-testers
 
 defaults:

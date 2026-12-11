@@ -10,7 +10,7 @@ Web API၊ Mobile API၊ UI နဲ့ SQL Server ကို **VPS တစ်လု
 | Mobile API | `/api/v1/` → systemd `hrms-mobile-api` (127.0.0.1:5001)၊ `/opt/hrms/mobile-api` |
 | Database | SQL Server 2022 Express (Docker container `hrms-sql`၊ 127.0.0.1:1433 မှာပဲ ဖွင့်ထားပါတယ်)၊ data folder `/var/lib/hrms-mssql` |
 | Settings / secret | `/etc/hrms/hrms.env`၊ `hrms-mobile.env`၊ `mssql.env` (root ပဲ ဖတ်လို့ရ) |
-| Backup | နေ့တိုင်း 02:30 မှာ `/var/lib/hrms-mssql/backup/HR-*.bak` ထုတ်ပြီး 7 ရက်စာ သိမ်းထားပါတယ် |
+| Backup | နေ့တိုင်း 02:30 မှာ `/var/lib/hrms-mssql/backup/` ထဲ `HR-*.bak` (database) နဲ့ `files-*.tar.gz` (upload file၊ key၊ `/etc/hrms`) ထုတ်ပြီး 7 ရက်စာ သိမ်းပါတယ်။ PC ကို `pull-backup.ps1` က နေ့တိုင်း ဆွဲယူပါတယ် |
 | CI/CD | `uat_deploy` branch ကို push လုပ်ရင် `deploy-vps-api.yml`၊ `deploy-vps-mobile-api.yml`၊ `deploy-vps-ui.yml` တွေ run ပါတယ် |
 
 ## 0. ပြင်ဆင်ရန် (တစ်ကြိမ်ပဲ)
@@ -116,6 +116,18 @@ ssh -t -i $env:USERPROFILE\.ssh\hrms-vps root@<IP> "bash -c 'set -a; . /etc/hrms
 
 `sa` password ကို ကြည့်စရာ မလိုပါ။ Script တွေ (`publish-schema.ps1`၊ backup၊ `hrms-create-db-login`) က server ဆီက ကိုယ်တိုင် ယူသုံးပါတယ်။
 
+## Backup ကို PC ပေါ် ကူးခြင်း
+
+`pull-backup.ps1` က VPS ရဲ့ နောက်ဆုံး backup (database + file/setting) ကို `%USERPROFILE%\HrmsBackup\<date>\` ထဲ ဆွဲယူပြီး 14 ရက်စာ သိမ်းပါတယ်။ Log: `HrmsBackup\pull-backup.log`။
+
+```powershell
+cd C:\ApexCore\Apex_HRMS\HR\deployps
+powershell -ExecutionPolicy Bypass -File .\pull-backup.ps1            # အခု တစ်ကြိမ်
+powershell -ExecutionPolicy Bypass -File .\pull-backup.ps1 -Register  # နေ့တိုင်း 10:00 (PC ပိတ်ထားရင် ဖွင့်တာနဲ့) Windows task
+```
+
+**Restore:** `.bak` ကို SSMS (tunnel) ကနေ RESTORE လုပ်ပါ။ `files-*.tar.gz` ကို server ပေါ်မှာ `tar -xzf ... -C /` နဲ့ ပြန်ထည့်ပြီး `systemctl restart hrms-api hrms-mobile-api` လုပ်ပါ။
+
 ## စစ်ရန်
 
 - `https://<host>/health/ready` → `Healthy`
@@ -125,7 +137,7 @@ ssh -t -i $env:USERPROFILE\.ssh\hrms-vps root@<IP> "bash -c 'set -a; . /etc/hrms
 
 ## သတိထားရန်
 
-- Backup တွေက VPS ပေါ်မှာပဲ ရှိပါတယ်။ VPS ပျက်ရင် backup ပါ ပျောက်ပါမယ်။ **`/var/lib/hrms-mssql/backup/` နဲ့ `/var/lib/hrms/` ကို တခြားနေရာ (ဥပမာ ကိုယ့် PC) ကိုလည်း ပုံမှန် ကူးထားပါ**
+- `files-*.tar.gz` ထဲမှာ database password နဲ့ `Grievance__PseudonymKey` ပါပါတယ်။ `%USERPROFILE%\HrmsBackup` ကို ကိုယ်တိုင်ပဲ ဖတ်လို့ရအောင် ထားပါ၊ မဝေပါနဲ့
 - `/etc/hrms/*.env` ကို commit၊ chat၊ screenshot ထဲ မထည့်ပါနဲ့
 - SQL Server Express မှာ database တစ်ခုကို 10 GB အထိပဲ သုံးလို့ရပါတယ်
 - Mobile app (APK) ရဲ့ `API_BASE_URL` ကို `https://<host>/api/v1` ပြောင်းရပါမယ် (`.github/workflows/build-uat-apk.yml`)
