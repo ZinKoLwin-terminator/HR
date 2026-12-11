@@ -60,9 +60,14 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
+          for name in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || { echo "::error::Repository secret $name is missing or empty (Settings > Secrets and variables > Actions > Repository secrets)."; exit 1; }
+          done
           install -d -m 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY is not a valid private key without a passphrase (paste the whole hrms-vps-ci file)."; exit 1; }
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          VPS_HOST=$(printf '%s' "$VPS_HOST" | tr -d '[:space:]')
           ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
             "deploy@$VPS_HOST" "mobile-api $ARTIFACT_SHA256 $GITHUB_SHA" < "$RUNNER_TEMP/release.tar.gz"
 
