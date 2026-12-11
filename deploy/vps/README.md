@@ -72,9 +72,14 @@ GitHub repo → **Settings → Secrets and variables → Actions → New reposit
 | Secret | တန်ဖိုး |
 |---|---|
 | `VPS_HOST` | VPS IP |
-| `VPS_SSH_KEY` | `~/.ssh/hrms-vps-ci` (**private** key) ရဲ့ စာသားအားလုံး။ `Get-Content $env:USERPROFILE\.ssh\hrms-vps-ci -Raw \| Set-Clipboard` |
+| `VPS_SSH_KEY` | `~/.ssh/hrms-vps-ci` (**private** key) ကို base64 စာကြောင်းတစ်ကြောင်းအဖြစ် ထည့်ပါ (စာကြောင်းများစွာကို paste လုပ်ရင် ပျက်တတ်ပါတယ်)။ အောက်က command ကို ကြည့်ပါ |
 | `VPS_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <IP>` ရဲ့ output |
 | `VPS_PORT` | SSH port 22 မဟုတ်မှ ထည့်ပါ |
+
+`VPS_SSH_KEY` ကို clipboard ထဲ ကူးရန် (base64 စာကြောင်းတစ်ကြောင်း):
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.ssh\hrms-vps-ci")) | Set-Clipboard
+```
 
 CI key က `hrms-deploy` (release တင်တာ) ကိုပဲ run လို့ရပါတယ်။ Shell ဝင်တာ၊ file ကူးတာ၊ တခြား command run တာ မလုပ်နိုင်ပါဘူး။
 
