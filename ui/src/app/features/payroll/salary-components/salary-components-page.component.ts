@@ -42,6 +42,7 @@ import {
   compareComponents,
   methodLabel,
   signedText,
+  structureComponents,
   valueText,
 } from './salary-component-utils';
 
@@ -129,8 +130,15 @@ export class SalaryComponentsPageComponent {
     return names;
   });
 
+  /**
+   * The components a salary can get from its structure. One in no structure is paid only as a pay
+   * item, with the amount of each item, so its own value (often a placeholder of 1) never counts.
+   * While usage is unknown every component counts.
+   */
+  private readonly inStructures = computed(() => structureComponents(this.all(), this.usage()));
+
   /** Gross, deductions, net and every component's amount on the chosen basic salary. */
-  protected readonly totals = computed(() => componentTotals(this.basic(), this.all()));
+  protected readonly totals = computed(() => componentTotals(this.basic(), this.inStructures()));
 
   protected readonly groups = computed<ComponentGroup[]>(() => {
     const term = this.search().trim().toLowerCase();
@@ -165,9 +173,15 @@ export class SalaryComponentsPageComponent {
     return valueText(c, this.currency());
   }
 
-  /** "+ 50,000" or "– 47,750" on the chosen basic salary. */
+  /** "+ 50,000" or "– 47,750" on the chosen basic salary; "Pay items only" for one in no structure. */
   protected onBasic(c: SalaryComponent): string {
+    if (this.payItemsOnly(c)) return 'Pay items only';
     return signedText(c.type, amountText(this.totals().amounts.get(c.id) ?? 0));
+  }
+
+  /** In no salary structure (when usage is known): paid only through pay items. */
+  protected payItemsOnly(c: SalaryComponent): boolean {
+    return this.usage() !== null && this.usedIn(c) === 0;
   }
 
   protected usedIn(c: SalaryComponent): number {
@@ -181,7 +195,7 @@ export class SalaryComponentsPageComponent {
   }
 
   protected openDetails(component: SalaryComponent): void {
-    const all = this.all();
+    const all = this.inStructures();
     const usage = this.usage();
     const data: SalaryComponentDetailsData = {
       component,

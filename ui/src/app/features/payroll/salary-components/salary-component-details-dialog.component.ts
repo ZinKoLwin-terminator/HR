@@ -64,14 +64,21 @@ export type SalaryComponentDetailsResult = 'edit' | 'delete' | undefined;
       <section class="calc" aria-labelledby="sc-calc">
         <p class="section-label" id="sc-calc">Calculation</p>
         <p class="calc__value">{{ headline() }}</p>
-        <ul class="calc__rows" aria-label="Examples">
-          @for (s of data.samples; track s.basic) {
-            <li>
-              <span>{{ basis(s) }}</span>
-              <strong [class.minus]="!earning">{{ signed(s.amount) }}</strong>
-            </li>
-          }
-        </ul>
+        @if (data.structures && !data.structures.length) {
+          <p class="calc__note">
+            In no salary structure: paid only as pay items, with the amount of each item. The value
+            above is not paid by itself.
+          </p>
+        } @else {
+          <ul class="calc__rows" aria-label="Examples">
+            @for (s of data.samples; track s.basic) {
+              <li>
+                <span>{{ basis(s) }}</span>
+                <strong [class.minus]="!earning">{{ signed(s.amount) }}</strong>
+              </li>
+            }
+          </ul>
+        }
       </section>
 
       @if (c.description) {
@@ -228,6 +235,10 @@ export type SalaryComponentDetailsResult = 'edit' | 'delete' | undefined;
       line-height: 32px;
       letter-spacing: -0.01em;
       color: var(--mat-sys-on-surface);
+    }
+    .calc__note {
+      margin: 8px 0 0;
+      color: var(--mat-sys-on-surface-variant);
     }
     .calc__rows {
       margin: 0;

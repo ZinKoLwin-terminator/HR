@@ -16,7 +16,10 @@
 <section class="try" aria-labelledby="sc-try-title">
   <div class="try__intro">
     <h2 class="try__title" id="sc-try-title">Try it on a salary</h2>
-    <p class="try__text">Amounts below update for this monthly basic salary.</p>
+    <p class="try__text">
+      Amounts below update for this monthly basic salary. Components in no salary structure are paid
+      only as pay items and are not counted.
+    </p>
   </div>
   <div class="try__basics" role="radiogroup" aria-labelledby="sc-try-title">
     @for (b of basics; track b) {
@@ -138,7 +141,12 @@
                   <span class="value">{{ value(c) }}</span>
                 </td>
                 <td class="num">
-                  <span class="amount" [class.amount--minus]="!earning">{{ onBasic(c) }}</span>
+                  <span
+                    class="amount"
+                    [class.amount--minus]="!earning && !payItemsOnly(c)"
+                    [class.muted]="payItemsOnly(c)"
+                    >{{ onBasic(c) }}</span
+                  >
                   @if (c.status !== 'Active') {
                     <span class="sr-only">(not counted: inactive)</span>
                   }

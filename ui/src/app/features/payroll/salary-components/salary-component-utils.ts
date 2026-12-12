@@ -84,3 +84,15 @@ export function compareComponents(a: SalaryComponent, b: SalaryComponent): numbe
   }
   return a.id - b.id;
 }
+
+/**
+ * The components a salary can get from its structure (`usage`: structure names by component id).
+ * One in no structure is paid only as a pay item, with the amount of each item, so its own value
+ * never counts. While usage is unknown (null) every component counts.
+ */
+export function structureComponents<T extends { id: number }>(
+  components: readonly T[],
+  usage: ReadonlyMap<number, readonly string[]> | null,
+): T[] {
+  return usage ? components.filter((c) => (usage.get(c.id)?.length ?? 0) > 0) : [...components];
+}
