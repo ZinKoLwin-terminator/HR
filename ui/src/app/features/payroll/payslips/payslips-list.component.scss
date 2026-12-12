@@ -5,20 +5,22 @@
 .head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .head__title {
   margin: 0;
   font: var(--mat-sys-headline-small);
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .head__text {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
+  font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
 }
 
@@ -28,31 +30,34 @@
   flex: none;
 }
 
-// ---- Period cards ----------------------------------------------------------------------
+// ---- Period pills ----------------------------------------------------------------------
 
 .periods {
   display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 6px;
+  margin-bottom: 12px;
   overflow-x: auto;
   padding-bottom: 2px;
 }
 
 .period {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 130px;
-  padding: 10px 14px;
-  border-radius: var(--app-radius-md);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  height: 34px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--app-card-bg);
   color: var(--mat-sys-on-surface);
   font: inherit;
-  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
-  transition: border-color var(--app-transition);
+  transition:
+    border-color var(--app-transition),
+    background var(--app-transition);
 
   &:hover {
     border-color: var(--mat-sys-outline);
@@ -69,23 +74,19 @@
     color: #fff;
 
     .period__status {
-      color: rgb(255 255 255 / 85%);
+      color: rgb(255 255 255 / 80%);
     }
   }
 }
 
 .period__name {
-  font: var(--mat-sys-title-small);
+  font: var(--mat-sys-label-large);
   font-weight: 700;
 }
 
 .period__status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
-  white-space: nowrap;
 }
 
 .dot {
@@ -104,14 +105,18 @@
   }
 }
 
-// ---- Banner and totals -----------------------------------------------------------------
+.period--active .dot {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
+}
+
+// ---- Banner ----------------------------------------------------------------------------
 
 .banner {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 16px;
-  padding: 12px 16px;
+  margin: 0 0 12px;
+  padding: 8px 14px;
   border-radius: var(--app-radius-md);
   border: 1px solid color-mix(in srgb, var(--app-color-warning) 45%, transparent);
   background: var(--app-warning-container);
@@ -132,41 +137,56 @@
   color: inherit;
 }
 
-.totals {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-bottom: 16px;
-  padding: 0;
-}
-
-.total {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 16px 18px;
-
-  & + & {
-    border-left: 1px solid var(--mat-sys-outline-variant);
-  }
-}
-
-.total__label {
-  font: var(--mat-sys-body-small);
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.total__value {
-  font-size: 22px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 .minus {
   color: var(--mat-sys-error);
 }
 
 .plus {
   color: var(--app-on-success-container);
+}
+
+// ---- Period totals, in the list header -------------------------------------------------
+
+.summary {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px 10px;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: var(--mat-sys-surface-container);
+    white-space: nowrap;
+  }
+
+  strong {
+    font: var(--mat-sys-label-large);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.totals__label {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.totals__net {
+  background: color-mix(in srgb, var(--app-color-success) 12%, transparent) !important;
 }
 
 // ---- List ------------------------------------------------------------------------------
@@ -176,30 +196,46 @@
   overflow: hidden;
 }
 
+/* One row: count and totals on the left, view and filters on the right */
 .list__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 18px;
+  flex-wrap: nowrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
 
   h2 {
     margin: 0;
     font: var(--mat-sys-title-small);
-    font-weight: 650;
+    font-weight: 700;
+    white-space: nowrap;
   }
 }
 
 .list__filters {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+
+  app-search-field {
+    flex: 0 1 220px;
+    min-width: 120px;
+  }
 }
 
 .dept {
-  width: 210px;
+  flex: none;
+  width: 160px;
+  font-size: 13px;
+
+  --mat-form-field-container-height: 36px;
+  --mat-form-field-container-vertical-padding: 6px;
+  --mat-form-field-outlined-container-shape: 10px;
+  --mat-select-trigger-text-size: 13px;
 }
 
 .person {
@@ -252,15 +288,10 @@
   }
 }
 
-@media (max-width: 899.98px) {
-  .totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .total:nth-child(3) {
-    border-left: 0;
-  }
-  .total:nth-child(n + 3) {
-    border-top: 1px solid var(--mat-sys-outline-variant);
+/* Too narrow for one row: the filters go below the totals */
+@media (max-width: 959.98px) {
+  .list__head {
+    flex-wrap: wrap;
   }
 }
 
@@ -276,5 +307,74 @@
   }
   .list__filters {
     width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+/* Table / Sheet: a segmented control, the chosen side raised */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container-high);
+  box-sizing: border-box;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+    font-size: 13px;
+    cursor: pointer;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    &:hover:not(.active) {
+      color: var(--mat-sys-on-surface);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 1px;
+    }
+
+    &.active {
+      background: var(--mat-sys-surface-container-lowest, #fff);
+      color: var(--mat-sys-primary);
+      box-shadow:
+        0 1px 2px rgb(0 0 0 / 0.12),
+        0 1px 3px rgb(0 0 0 / 0.06);
+    }
+  }
+}
+
+/* The sheet fills the rest of the screen, flush with the card */
+app-payslip-grid {
+  display: block;
+  padding: 0 10px 2px;
+}
+
+/* Narrower screens: the period pills keep to one row; the status word is left to the dot,
+   the tooltip and screen readers */
+@media (max-width: 1439.98px) {
+  .period__status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

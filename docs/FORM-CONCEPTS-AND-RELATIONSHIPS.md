@@ -112,7 +112,9 @@ Action အရေးကြီးတိုင်း ──► Activity log ──�
 - Position က Department နဲ့ ကိုက်ရမယ်: Finance ဌာနကို "Warehouse Staff" ရာထူးနဲ့ ဝန်ထမ်းထည့်တာမျိုး တားဖို့။
 - သုံးနေတဲ့ record ကို ဖျက်လို့ မရပါ (hard delete ပဲ ရှိလို့)။ **Inactive** လုပ်ပါ: ဝန်ထမ်းသမိုင်း၊ payslip တွေ
   အမည်ပျောက်မသွားအောင်။ Inactive ဖြစ်ရင် child အသစ်နဲ့ ဝန်ထမ်းအသစ် မထည့်ရတော့ပေမဲ့ ရှိပြီးသား ဝန်ထမ်းတွေ ဆက်ရှိနေတယ်။
-- **Reporting Structure** screen က ဝန်ထမ်းရဲ့ **Manager** field (`managerId`) ကနေ ဆွဲတာပါ။ Position ရဲ့ Reports to ကနေ မဟုတ်ပါ
+- **Reporting Structure** screen မှာ view ၃ မျိုး ရှိတယ်: **By employee** က ဝန်ထမ်းရဲ့ **Manager** field (`managerId`) ကနေ ဆွဲတာပါ
+  (Position ရဲ့ Reports to ကနေ မဟုတ်ပါ)။ **By department** က Company → Department → Section → ဝန်ထမ်း၊ **By position** က
+  Job grade → Position → ဝန်ထမ်း။ **Chart** (box တွေကို မျဉ်းနဲ့ဆက်ထားတဲ့ flow chart) နဲ့ **List** ပြောင်းကြည့်လို့ရ
   (`features/organization/reporting-structure`)။
 - `organization:View` မရှိတဲ့ role (ဥပမာ Employee) တွေလည်း ဌာနနာမည်စတာတွေ ပြနိုင်အောင် screen တွေက
   `GET /api/organization/lookup` ကို သုံးတယ်။ Signed-in user ဘယ်သူမဆို ခေါ်လို့ရတယ် (403 မထွက်အောင်)။

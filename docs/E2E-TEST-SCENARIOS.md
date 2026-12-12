@@ -513,6 +513,7 @@ Confirm codes and names against `ui/src/app/mock-data/` before you hard-code the
 | ID | Type | Scenario and steps | Example data | Expected result | Status |
 |---|---|---|---|---|---|
 | ORG-E21 | + | Chart, expand, collapse, search | Search `Thura` | Chart renders; search highlights Thura Aung (CEO). API: the reporting lines come from `managerId` of the employee list (`GET /api/employees/query`), so the chart is not flat | Automated: *shows the chart, expands, collapses and searches*; API mode: ORG-RS-05 |
+| ORG-E22 | + | Switch the view | "By department", then "By position" | By department: departments (or companies, when people work for more than one) with sections and people; by position: job grades (most senior first) → positions → people; the summary cards change with the view; "Chart" (default) draws boxes joined by lines, "List" the indented tree | Automated: *switches the reporting structure to departments and positions* (unit) |
 
 ---
 

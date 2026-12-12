@@ -284,9 +284,11 @@ describe('role access sweep (403 for every contract the role cannot read)', () =
   it('Payroll Officer: Payslips list renders rows (no organization:View, no excel)', async () => {
     const sweep = await render(PayslipsListComponent, ROLES.payrollOfficer);
     noValueErrors(sweep);
-    expect(sweep.fixture.nativeElement.querySelectorAll('tr.mat-mdc-row').length).toBeGreaterThan(
-      0,
-    );
+    // The table rows or, in the default Sheet view, the sheet's rows.
+    expect(
+      sweep.fixture.nativeElement.querySelectorAll('tr.mat-mdc-row, app-payslip-grid tbody tr')
+        .length,
+    ).toBeGreaterThan(0);
     expect(sweep.forbiddenCalls.get(ExcelModuleCatalogDataService) ?? 0).toBe(0);
     expect(sweep.forbiddenCalls.get(DepartmentDataService) ?? 0).toBe(0);
   });

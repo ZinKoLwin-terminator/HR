@@ -39,11 +39,12 @@ import { TableColumn } from '../../../shared/components/data-table/data-table.mo
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService, options } from '../../organization/organization-lookups';
 import { amount } from '../employee-salaries/employee-salary-utils';
+import { PayslipGridComponent } from './payslip-grid.component';
+import { buildPayslipWorkbook } from './payslip-grid-excel';
 import { PayslipSheetComponent } from './payslip-sheet.component';
 import {
   PayslipAccess,
@@ -54,6 +55,9 @@ import {
 } from './payslip-support';
 
 /** Payslips of one period at a time: period cards, the period's totals and its payslips. */
+/** Remembers whether the payslips page shows the table or the sheet. */
+const VIEW_KEY = 'hrms.payslips.view';
+
 @Component({
   selector: 'app-payslips-list',
   imports: [
@@ -69,8 +73,8 @@ import {
     EmptyStateComponent,
     ErrorBannerComponent,
     SearchFieldComponent,
-    MoneyPipe,
     PayslipSheetComponent,
+    PayslipGridComponent,
   ],
   templateUrl: './payslips-list.component.html',
   styleUrl: './payslips-list.component.scss',
@@ -162,6 +166,84 @@ export class PayslipsListComponent {
     { key: 'netSalary', header: 'Net pay', align: 'end', sortable: true },
     { key: 'access', header: 'Employee access', hideBelow: 'sm', nowrap: true },
   ];
+  // ---- Sheet view -------------------------------------------------------------------------
+
+  /** Table: the paged list. Sheet: every payslip of the period, one column per pay line. */
+  protected readonly view = signal<'table' | 'sheet'>(
+    localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'sheet',
+  );
+  private readonly sheetResource = rxResource({
+    params: () =>
+      this.view() === 'sheet' && this.query.filters().runId
+        ? {
+            runId: this.query.filters().runId,
+            departmentId: this.query.filters().departmentId ?? null,
+          }
+        : undefined,
+    stream: ({ params }) => readAllPayslips(this.payslipsApi, params),
+  });
+  protected readonly sheetLoading = computed(() => this.sheetResource.isLoading());
+  protected readonly sheetError = computed(() =>
+    this.sheetResource.error() ? errorMessage(this.sheetResource.error()) : '',
+  );
+  /** The sheet's payslips, after the name or code search. */
+  protected readonly sheetRows = computed(() => {
+    const all = safeValue(this.sheetResource) ?? [];
+    const term = this.query.search().trim().toLowerCase();
+    return term
+      ? all.filter((p) => `${p.employeeName} ${p.employeeCode}`.toLowerCase().includes(term))
+      : all;
+  });
+
+  /** The header totals: the sheet's filtered rows when a filter is on, else the whole period. */
+  protected readonly summary = computed(() => {
+    const r = this.period();
+    if (this.view() === 'sheet' && this.filtered() && this.sheetResource.hasValue()) {
+      const rows = this.sheetRows();
+      const sum = (f: (p: Payslip) => number) =>
+        Math.round(rows.reduce((s, p) => s + f(p), 0) * 100) / 100;
+      return {
+        gross: sum((p) => p.grossSalary),
+        deductions: sum((p) => p.totalDeductions),
+        net: sum((p) => p.netSalary),
+      };
+    }
+    return {
+      gross: r?.totalGross ?? 0,
+      deductions: r?.totalDeductions ?? 0,
+      net: r?.totalNet ?? 0,
+    };
+  });
+
+  protected readonly exporting = signal(false);
+
+  /** The sheet as it is shown (filters and search applied) as an .xlsx file. */
+  protected async exportExcel(): Promise<void> {
+    const run = this.period();
+    const rows = this.sheetRows();
+    if (!run || !rows.length || this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const blob = await buildPayslipWorkbook(rows, `Payslips, ${run.periodName}`);
+      const slug = run.periodName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      downloadFile({ fileName: `payslips-${slug}.xlsx`, blob });
+      this.notify.success(`Exported ${rows.length} payslips to Excel.`);
+    } catch (e) {
+      this.notify.error(errorMessage(e));
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
+  protected setView(view: 'table' | 'sheet'): void {
+    this.view.set(view);
+    localStorage.setItem(VIEW_KEY, view);
+  }
+
+  protected reloadSheet(): void {
+    this.sheetResource.reload();
+  }
+
   protected readonly rowLabel = (p: Payslip) => `${p.employeeName}, ${p.periodName}`;
   protected readonly selectedIds = signal<ReadonlySet<number>>(new Set());
 

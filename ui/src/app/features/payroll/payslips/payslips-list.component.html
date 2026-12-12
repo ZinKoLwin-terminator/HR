@@ -2,12 +2,22 @@
   <header class="head">
     <div>
       <h1 class="head__title">Payslips</h1>
-      <p class="head__text">
-        Payslips created by payroll processing. Open one to preview or print it. Sample figures.
-      </p>
+      <p class="head__text">Created by payroll processing. Open one to preview or print it.</p>
     </div>
     @if (period()) {
       <div class="head__actions">
+        @if (view() === 'sheet') {
+          <button
+            mat-stroked-button
+            type="button"
+            title="The sheet as shown, filters included"
+            [disabled]="exporting() || !sheetRows().length"
+            (click)="exportExcel()"
+          >
+            <mat-icon>table_view</mat-icon>
+            Export Excel
+          </button>
+        }
         @if (canDownload) {
           <button
             mat-stroked-button
@@ -66,18 +76,17 @@
           class="period"
           [class.period--active]="p.id === r.id"
           [attr.aria-checked]="p.id === r.id"
+          [title]="statusText(p)"
           (click)="selectPeriod(p)"
         >
+          <span
+            class="dot"
+            [class.dot--warn]="p.status === 'Pending Approval'"
+            [class.dot--info]="p.status === 'Approved'"
+            aria-hidden="true"
+          ></span>
           <span class="period__name">{{ short(p) }}</span>
-          <span class="period__status">
-            <span
-              class="dot"
-              [class.dot--warn]="p.status === 'Pending Approval'"
-              [class.dot--info]="p.status === 'Approved'"
-              aria-hidden="true"
-            ></span>
-            {{ statusText(p) }}
-          </span>
+          <span class="period__status">{{ p.status }}</span>
         </button>
       }
     </div>
@@ -93,32 +102,54 @@
       </p>
     }
 
-    <section class="card totals" aria-label="Period totals (sample)">
-      <div class="total">
-        <span class="total__label">Payslips</span>
-        <strong class="total__value">{{ r.employeeCount }}</strong>
-      </div>
-      <div class="total">
-        <span class="total__label">Gross pay</span>
-        <strong class="total__value">{{ r.totalGross | money }}</strong>
-      </div>
-      <div class="total">
-        <span class="total__label">Deductions</span>
-        <strong class="total__value minus">− {{ amount(r.totalDeductions) }}</strong>
-      </div>
-      <div class="total">
-        <span class="total__label">Net pay</span>
-        <strong class="total__value plus">{{ r.totalNet | money }}</strong>
-      </div>
-    </section>
-
     <section class="card list" aria-labelledby="payslips-heading">
       <header class="list__head">
-        <h2 id="payslips-heading">
-          {{ result()?.total ?? r.employeeCount }} payslips{{ filtered() ? ' found' : '' }} ·
-          {{ r.periodName }}
-        </h2>
+        <div class="summary">
+          <h2 id="payslips-heading">
+            {{ view() === 'sheet' ? sheetRows().length : (result()?.total ?? r.employeeCount) }}
+            payslips{{ filtered() ? ' found' : '' }}
+            <span class="cdk-visually-hidden">, {{ r.periodName }}</span>
+          </h2>
+          <ul class="totals" aria-label="Period totals (sample)">
+            <li>
+              <span class="totals__label">Gross</span>
+              <strong>{{ amount(summary().gross) }}</strong>
+            </li>
+            <li>
+              <span class="totals__label">Deductions</span>
+              <strong class="minus">− {{ amount(summary().deductions) }}</strong>
+            </li>
+            <li class="totals__net">
+              <span class="totals__label">Net</span>
+              <strong class="plus">{{ amount(summary().net) }}</strong>
+            </li>
+          </ul>
+        </div>
         <div class="list__filters">
+          <div class="segmented" role="radiogroup" aria-label="Show payslips as">
+            <button
+              type="button"
+              role="radio"
+              title="Table"
+              aria-label="Table"
+              [attr.aria-checked]="view() === 'table'"
+              [class.active]="view() === 'table'"
+              (click)="setView('table')"
+            >
+              <mat-icon aria-hidden="true">view_list</mat-icon>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              title="Sheet"
+              aria-label="Sheet"
+              [attr.aria-checked]="view() === 'sheet'"
+              [class.active]="view() === 'sheet'"
+              (click)="setView('sheet')"
+            >
+              <mat-icon aria-hidden="true">grid_on</mat-icon>
+            </button>
+          </div>
           <mat-form-field subscriptSizing="dynamic" class="dept">
             <mat-select
               aria-label="Department"
@@ -141,7 +172,33 @@
         </div>
       </header>
 
-      @if (page.error() && !result()) {
+      @if (view() === 'sheet') {
+        @if (sheetError()) {
+          <app-empty-state
+            icon="error"
+            title="Payslips could not be loaded"
+            [message]="sheetError()"
+          >
+            <button mat-flat-button type="button" (click)="reloadSheet()">Try again</button>
+          </app-empty-state>
+        } @else if (sheetLoading() && !sheetRows().length) {
+          <mat-progress-bar mode="indeterminate" aria-label="Loading payslips" />
+        } @else if (!sheetRows().length) {
+          <app-empty-state
+            icon="receipt_long"
+            title="No payslips found"
+            [message]="
+              filtered() ? 'Try another name, code or department.' : 'This period has no payslips.'
+            "
+          />
+        } @else {
+          <app-payslip-grid
+            [payslips]="sheetRows()"
+            [caption]="'Payslips, ' + r.periodName"
+            (open)="open($event)"
+          />
+        }
+      } @else if (page.error() && !result()) {
         <app-empty-state icon="error" title="Payslips could not be loaded" [message]="errorText()">
           <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
         </app-empty-state>
