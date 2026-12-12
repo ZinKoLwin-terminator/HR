@@ -154,19 +154,30 @@ public sealed record ProrationBasis(int FixedDays, bool CountsDaysEmployed = fal
     public static int DaysNotEmployed(int periodDays, int daysEmployed) => Math.Max(0, periodDays - daysEmployed);
 
     /// <summary>
-    /// The days paid of the fixed month (all of them for a full month): fixed days - days not employed, or with
-    /// <see cref="CountsDaysEmployed"/> the days employed; clamped to 0..fixed days.
+    /// The days of the period after its first <paramref name="fixedDays"/> days (the 31st on 30 days) on which the
+    /// employee was employed, from <paramref name="firstDay"/> to <paramref name="lastDay"/> (days of the period, from 1).
     /// </summary>
-    public int PaidDays(int periodDays, int daysEmployed) =>
+    public static int DaysPastFixed(int fixedDays, int firstDay, int lastDay) =>
+        Math.Max(0, lastDay - Math.Max(firstDay, fixedDays + 1) + 1);
+
+    /// <summary>
+    /// The days paid of the fixed month (all of them for a full month): fixed days - days not employed, or with
+    /// <see cref="CountsDaysEmployed"/> the days employed in the first fixed days of the period (days employed -
+    /// <paramref name="daysPastFixed"/>, so the 31st does not count on 30 days); clamped to 0..fixed days.
+    /// </summary>
+    public int PaidDays(int periodDays, int daysEmployed, int daysPastFixed = 0) =>
         daysEmployed >= periodDays
             ? FixedDays
-            : Math.Clamp(CountsDaysEmployed ? daysEmployed : FixedDays - DaysNotEmployed(periodDays, daysEmployed), 0, FixedDays);
+            : Math.Clamp(
+                CountsDaysEmployed ? daysEmployed - daysPastFixed : FixedDays - DaysNotEmployed(periodDays, daysEmployed),
+                0,
+                FixedDays);
 
     /// <summary>The prorated amount, not rounded: amount × paid days / fixed days.</summary>
-    public decimal Prorate(decimal amount, int periodDays, int daysEmployed) =>
-        FixedDays <= 0 ? amount : amount * PaidDays(periodDays, daysEmployed) / FixedDays;
+    public decimal Prorate(decimal amount, int periodDays, int daysEmployed, int daysPastFixed = 0) =>
+        FixedDays <= 0 ? amount : amount * PaidDays(periodDays, daysEmployed, daysPastFixed) / FixedDays;
 
     /// <summary>"26 of 30 days not employed": how a part month was prorated (shown on the Fixed component lines).</summary>
-    public string Describe(int periodDays, int daysEmployed) =>
-        $"{FixedDays - PaidDays(periodDays, daysEmployed)} of {FixedDays} days not employed";
+    public string Describe(int periodDays, int daysEmployed, int daysPastFixed = 0) =>
+        $"{FixedDays - PaidDays(periodDays, daysEmployed, daysPastFixed)} of {FixedDays} days not employed";
 }

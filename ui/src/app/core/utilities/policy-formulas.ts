@@ -101,8 +101,8 @@ export function prorationFormula(
     return {
       formula: `Basic paid = basic salary × days employed ÷ ${n} (at most the full salary)`,
       steps: [
-        'Days employed = the calendar days of the month from joining (or the 1st) to leaving (or the last day).',
-        `Days employed above ${n} count as ${n}; a full month is always paid in full.`,
+        `Days employed = the days from joining (or the 1st) to leaving, counting only the 1st to the ${n}th of the month (the days after it do not count).`,
+        'A full month is always paid in full, whether the month has 28, 30 or 31 days.',
         'Fixed salary components are prorated the same way; percentages follow the prorated basic.',
         'Unpaid leave, absences and overtime keep their own daily rates.',
       ],

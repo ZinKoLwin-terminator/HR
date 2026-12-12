@@ -67,17 +67,34 @@ export function prorationBasisFor(
 }
 
 /**
+ * The days of the period after its first `fixedDays` days (the 31st on 30 days) on which the
+ * employee was employed, from `firstDay` to `lastDay` (days of the period, from 1). As the API's
+ * ProrationBasis.DaysPastFixed.
+ */
+export function prorationDaysPastFixed(
+  fixedDays: number,
+  firstDay: number,
+  lastDay: number,
+): number {
+  return Math.max(0, lastDay - Math.max(firstDay, fixedDays + 1) + 1);
+}
+
+/**
  * Days paid of the fixed month (all for a full month): fixed days − days not employed, or for
- * DaysEmployed the days employed; between 0 and the fixed days.
+ * DaysEmployed the days employed in the first fixed days of the period (days employed −
+ * `daysPastFixed`, so the 31st does not count on 30 days); between 0 and the fixed days.
  */
 export function prorationPaidDays(
   basis: ProrationBasis,
   periodDays: number,
   daysEmployed: number,
+  daysPastFixed = 0,
 ): number {
   if (daysEmployed >= periodDays) return basis.fixedDays;
   const notEmployed = Math.max(0, periodDays - daysEmployed);
-  const paid = basis.countsDaysEmployed ? daysEmployed : basis.fixedDays - notEmployed;
+  const paid = basis.countsDaysEmployed
+    ? daysEmployed - daysPastFixed
+    : basis.fixedDays - notEmployed;
   return Math.min(basis.fixedDays, Math.max(0, paid));
 }
 
@@ -90,9 +107,10 @@ export function prorateAmount(
   periodDays: number,
   daysEmployed: number,
   basis: ProrationBasis | null | undefined,
+  daysPastFixed = 0,
 ): number {
   return basis
-    ? (amount * prorationPaidDays(basis, periodDays, daysEmployed)) / basis.fixedDays
+    ? (amount * prorationPaidDays(basis, periodDays, daysEmployed, daysPastFixed)) / basis.fixedDays
     : amount * (daysEmployed / periodDays);
 }
 
@@ -101,8 +119,10 @@ export function describeProrationBasis(
   basis: ProrationBasis,
   periodDays: number,
   daysEmployed: number,
+  daysPastFixed = 0,
 ): string {
-  const notPaid = basis.fixedDays - prorationPaidDays(basis, periodDays, daysEmployed);
+  const notPaid =
+    basis.fixedDays - prorationPaidDays(basis, periodDays, daysEmployed, daysPastFixed);
   return `${notPaid} of ${basis.fixedDays} days not employed`;
 }
 

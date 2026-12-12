@@ -141,13 +141,32 @@ public sealed class ProrationTests
     }
 
     [Fact]
-    public void Days_employed_matches_the_payroll_sheet_for_a_joiner_and_a_leaver_in_a_31_day_month()
+    public void Days_employed_counts_only_the_first_fixed_days_of_a_31_day_month()
     {
         var october = new DateOnly(2026, 10, 1);
         var basis = new ProrationBasis(30, CountsDaysEmployed: true);
+        decimal Basic(decimal salary, DateOnly? joined = null, DateOnly? exit = null) =>
+            PayCalculator.Calculate(Month(salary, october, joined: joined, exit: exit, basis: basis))!.Basic;
 
-        Assert.Equal(360_000m, PayCalculator.Calculate(Month(360_000m, october, joined: new DateOnly(2026, 10, 2), basis: basis))!.Basic);
-        Assert.Equal(450_000m, PayCalculator.Calculate(Month(500_000m, october, exit: new DateOnly(2026, 10, 27), basis: basis))!.Basic);
+        // Joined on the 3rd: the 3rd to the 30th = 28 days (the 31st does not count); on the 30th: 1 day.
+        Assert.Equal(336_000m, Basic(360_000m, joined: new DateOnly(2026, 10, 3)));
+        Assert.Equal(23_333.33m, Basic(700_000m, joined: new DateOnly(2026, 10, 30)));
+        // Left on the 27th: 27 days; left on the 31st: a full month.
+        Assert.Equal(450_000m, Basic(500_000m, exit: new DateOnly(2026, 10, 27)));
+        Assert.Equal(500_000m, Basic(500_000m, exit: new DateOnly(2026, 10, 31)));
+        // Joined on the 2nd: 29 days.
+        Assert.Equal(348_000m, Basic(360_000m, joined: new DateOnly(2026, 10, 2)));
+    }
+
+    [Theory]
+    [InlineData(30, 1, 31, 1)]
+    [InlineData(30, 3, 31, 1)]
+    [InlineData(30, 1, 27, 0)]
+    [InlineData(30, 1, 28, 0)]
+    [InlineData(31, 1, 31, 0)]
+    public void Days_past_the_fixed_days_are_the_employed_days_after_them(int fixedDays, int first, int last, int past)
+    {
+        Assert.Equal(past, ProrationBasis.DaysPastFixed(fixedDays, first, last));
     }
 
     [Fact]

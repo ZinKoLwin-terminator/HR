@@ -4,6 +4,7 @@ import {
   describeProrationBasis,
   prorateAmount,
   prorationBasisFor,
+  prorationDaysPastFixed,
   prorationPaidDays,
   prorationPolicyErrors,
   prorationPolicyFor,
@@ -126,10 +127,22 @@ describe('days employed ÷ fixed days', () => {
     expect(prorationPaidDays(basis, 28, 28)).toBe(30);
   });
 
-  it('matches the payroll sheet for a joiner and a leaver in a 31-day month', () => {
-    // Joined on the 2nd: 30 days employed → the full salary; left on the 27th: 27 ÷ 30.
-    expect(prorateAmount(360000, 31, 30, basis)).toBe(360000);
-    expect(prorateAmount(500000, 31, 27, basis)).toBe(450000);
+  it('counts only the first fixed days of a 31-day month', () => {
+    expect(prorationDaysPastFixed(30, 3, 31)).toBe(1);
+    expect(prorationDaysPastFixed(30, 1, 27)).toBe(0);
+    expect(prorationDaysPastFixed(31, 1, 31)).toBe(0);
+    // Joined on the 3rd: the 3rd to the 30th = 28 days; left on the 27th: 27 ÷ 30.
+    expect(prorateAmount(360000, 31, 29, basis, 1)).toBe(336000);
+    expect(prorateAmount(500000, 31, 27, basis, 0)).toBe(450000);
+    const october = july({
+      periodStart: '2026-10-01',
+      periodEnd: '2026-10-31',
+      basicSalary: 360000,
+      components: [],
+      joiningDate: '2026-10-03',
+      proration: basis,
+    });
+    expect(october.basic).toBe(336000);
   });
 });
 

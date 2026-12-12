@@ -114,12 +114,20 @@ public static class PayCalculator
         }
 
         var proration = input.Proration;
+        var pastFixed = proration is null
+            ? 0
+            : ProrationBasis.DaysPastFixed(
+                proration.FixedDays,
+                from.DayNumber - input.PeriodStart.DayNumber + 1,
+                to.DayNumber - input.PeriodStart.DayNumber + 1);
         decimal Prorate(decimal amount) => proration is null
             ? amount * daysEmployed / periodDays
-            : proration.Prorate(amount, periodDays, daysEmployed);
+            : proration.Prorate(amount, periodDays, daysEmployed, pastFixed);
 
         // A part month on a fixed month says so on the Fixed lines; calendar days keep the plain description.
-        var fixedNote = proration is not null && daysEmployed < periodDays ? $", {proration.Describe(periodDays, daysEmployed)}" : string.Empty;
+        var fixedNote = proration is not null && daysEmployed < periodDays
+            ? $", {proration.Describe(periodDays, daysEmployed, pastFixed)}"
+            : string.Empty;
         string Basis(SalaryComponent component) =>
             PayrollRules.Describe(component.Calculation, component.Value) + (component.Calculation == CalculationMethod.Fixed ? fixedNote : string.Empty);
 

@@ -1,7 +1,12 @@
 import { LeaveApplication, LeaveType, hasDates } from '../models/leave.models';
 import { PayLine, PaymentMethod, SalaryComponent } from '../models/payroll.models';
 import { countWorkingDays, diffInDays } from '../../shared/utilities/date.util';
-import { ProrationBasis, describeProrationBasis, prorateAmount } from './proration';
+import {
+  ProrationBasis,
+  describeProrationBasis,
+  prorateAmount,
+  prorationDaysPastFixed,
+} from './proration';
 
 // SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
 
@@ -210,13 +215,20 @@ export function calculatePay(input: PayInput): PayResult | null {
     return null;
   }
   const basis = input.proration ?? null;
+  const pastFixed = basis
+    ? prorationDaysPastFixed(
+        basis.fixedDays,
+        diffInDays(input.periodStart, from) + 1,
+        diffInDays(input.periodStart, to) + 1,
+      )
+    : 0;
   const prorate = (amount: number): number =>
-    prorateAmount(amount, periodDays, daysEmployed, basis);
+    prorateAmount(amount, periodDays, daysEmployed, basis, pastFixed);
   const basic = round2(prorate(input.basicSalary));
   // A part month on a fixed month says so on the Fixed lines; calendar days keep the plain basis.
   const fixedNote =
     basis && daysEmployed < periodDays
-      ? `, ${describeProrationBasis(basis, periodDays, daysEmployed)}`
+      ? `, ${describeProrationBasis(basis, periodDays, daysEmployed, pastFixed)}`
       : '';
   const describe = (c: SalaryComponent): string =>
     describeComponent(c) + (c.calculation === 'Fixed' ? fixedNote : '');

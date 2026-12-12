@@ -167,9 +167,10 @@ month instead: amount × (30 − days not employed) ÷ 30 (330,000 basic, employ
 - **Fixed month:** paid days = fixed days − calendar days not employed (before joining or after exit), never below 0 and never
   above the fixed days; amount × paid days ÷ fixed days. A **full month is always the full amount**, also in a 31-day month and in
   February. An employee employed 1 day of a 31-day month on 30 days gets 0 basic (the payslip is still made).
-- **Days employed ÷ fixed days (`DaysEmployed`):** paid days = calendar days employed, at most the fixed days; amount × paid days
-  ÷ fixed days. A full month is the full amount. On 30 days in a 31-day month: joined on the 2nd (30 days) → full salary; left on
-  the 27th → 27 ÷ 30; in February, 27 days employed → 27 ÷ 30.
+- **Days employed ÷ fixed days (`DaysEmployed`):** paid days = the days employed among the first fixed days of the month (on
+  30 days the 31st never counts), at most the fixed days; amount × paid days ÷ fixed days. A full month is the full amount. On 30
+  days in a 31-day month: joined on the 3rd (the 3rd to the 30th) → 28 ÷ 30; joined on the 30th → 1 ÷ 30; left on the 27th →
+  27 ÷ 30; in February, 27 days employed → 27 ÷ 30. This is how the YN payroll sheet counts (a 30-day month).
 - **What follows it:** the basic salary and the **Fixed** components (earnings and deductions). Percent-of-basic components follow
   the prorated basic, percent-of-gross deductions the gross. The Fixed component lines of a part month say how, e.g. "Fixed 50,
   26 of 30 days not employed". **Not changed:** unpaid leave (`basic ÷ working days`), the absence deduction (`basic ÷ divisor`),
