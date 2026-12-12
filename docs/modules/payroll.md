@@ -161,12 +161,15 @@ month instead: amount × (30 − days not employed) ÷ 30 (330,000 basic, employ
 
 - **Rule** (`/api/proration-policies`, `pay.ProrationPolicy`; screen Payroll → Salary Proration): one rule for every company and
   one per company that has its own (the company's own rule wins, even when inactive). Fields: active, effective from (first day of
-  a month; earlier months use calendar days) and the method: `CalendarDays` (as without a rule) or `FixedDays` with 28–31 days
-  (YN: 30). **Calendar days without an active rule**: other companies are not affected. Only a company's own rule can be
+  a month; earlier months use calendar days) and the method: `CalendarDays` (as without a rule), `FixedDays` or `DaysEmployed`,
+  both with 28–31 days (YN: `DaysEmployed` 30, as its payroll sheet). **Calendar days without an active rule**: other companies are not affected. Only a company's own rule can be
   deleted; a company with a rule cannot be deleted.
 - **Fixed month:** paid days = fixed days − calendar days not employed (before joining or after exit), never below 0 and never
   above the fixed days; amount × paid days ÷ fixed days. A **full month is always the full amount**, also in a 31-day month and in
   February. An employee employed 1 day of a 31-day month on 30 days gets 0 basic (the payslip is still made).
+- **Days employed ÷ fixed days (`DaysEmployed`):** paid days = calendar days employed, at most the fixed days; amount × paid days
+  ÷ fixed days. A full month is the full amount. On 30 days in a 31-day month: joined on the 2nd (30 days) → full salary; left on
+  the 27th → 27 ÷ 30; in February, 27 days employed → 27 ÷ 30.
 - **What follows it:** the basic salary and the **Fixed** components (earnings and deductions). Percent-of-basic components follow
   the prorated basic, percent-of-gross deductions the gross. The Fixed component lines of a part month say how, e.g. "Fixed 50,
   26 of 30 days not employed". **Not changed:** unpaid leave (`basic ÷ working days`), the absence deduction (`basic ÷ divisor`),

@@ -128,7 +128,7 @@ internal sealed class ProrationPolicyHandler(
                 method,
                 request.FixedDays))
             : Result.Failure<ProrationPolicyDetails>(AppError.Validation(
-                "Choose how a part month is prorated.", "method", "Choose CalendarDays or FixedDays."));
+                "Choose how a part month is prorated.", "method", "Choose CalendarDays, FixedDays or DaysEmployed."));
 
     private static ProrationPolicyDto ToDto(ProrationPolicy policy) => new(
         policy.Id,

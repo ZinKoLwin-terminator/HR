@@ -13,6 +13,13 @@ public enum ProrationMethod
     /// and 1. A full month is always the full amount.
     /// </summary>
     FixedDays,
+
+    /// <summary>
+    /// The calendar days employed, each worth 1 / <see cref="ProrationPolicy.FixedDays"/> of the month, never more than the full
+    /// amount: amount × min(days employed, fixed days) / fixed days. A full month is always the full amount. As a payroll sheet
+    /// that pays salary ÷ 30 per day worked: joining on the 2nd of a 31-day month (30 days employed) is the full amount.
+    /// </summary>
+    DaysEmployed,
 }
 
 public static class ProrationMethodText
@@ -21,6 +28,7 @@ public static class ProrationMethodText
     {
         [ProrationMethod.CalendarDays] = "CalendarDays",
         [ProrationMethod.FixedDays] = "FixedDays",
+        [ProrationMethod.DaysEmployed] = "DaysEmployed",
     });
 
     public static string ToText(ProrationMethod value) => Map.ToText(value);
@@ -30,7 +38,7 @@ public static class ProrationMethodText
 
 /// <summary>
 /// The editable fields of a proration rule. <see cref="CompanyId"/> null is the rule of every company without its own;
-/// <see cref="FixedDays"/> is set only for <see cref="ProrationMethod.FixedDays"/>.
+/// <see cref="FixedDays"/> is set only for <see cref="ProrationMethod.FixedDays"/> and <see cref="ProrationMethod.DaysEmployed"/>.
 /// </summary>
 public sealed record ProrationPolicyDetails(
     int? CompanyId,
@@ -64,7 +72,7 @@ public sealed class ProrationPolicy : AuditedEntity
 
     public ProrationMethod Method { get; private set; }
 
-    /// <summary>The days of the fixed month (28 to 31) of <see cref="ProrationMethod.FixedDays"/>; null for calendar days.</summary>
+    /// <summary>The days of the fixed month (28 to 31) of <see cref="ProrationMethod.FixedDays"/> and <see cref="ProrationMethod.DaysEmployed"/>; null for calendar days.</summary>
     public int? FixedDays { get; private set; }
 
     /// <summary>The company's own rule (even when it is inactive), otherwise the one for every company.</summary>
@@ -74,7 +82,7 @@ public sealed class ProrationPolicy : AuditedEntity
 
     /// <summary>
     /// The basis of the employee's company in the month that starts on <paramref name="monthStart"/>: a fixed month when its rule
-    /// applies and is <see cref="ProrationMethod.FixedDays"/>, otherwise null (calendar days).
+    /// applies and is <see cref="ProrationMethod.FixedDays"/> or <see cref="ProrationMethod.DaysEmployed"/>, otherwise null (calendar days).
     /// </summary>
     public static ProrationBasis? BasisFor(IReadOnlyList<ProrationPolicy> policies, int companyId, DateOnly monthStart) =>
         For(policies, companyId) is { } rule && rule.AppliesTo(monthStart) ? rule.Basis : null;
@@ -87,7 +95,17 @@ public sealed class ProrationPolicy : AuditedEntity
     }
 
     /// <summary>The basis this rule prorates on: a fixed month, or null for calendar days.</summary>
-    public ProrationBasis? Basis => Method == ProrationMethod.FixedDays && FixedDays is { } days ? new ProrationBasis(days) : null;
+    public ProrationBasis? Basis => FixedDays is { } days
+        ? Method switch
+        {
+            ProrationMethod.FixedDays => new ProrationBasis(days),
+            ProrationMethod.DaysEmployed => new ProrationBasis(days, CountsDaysEmployed: true),
+            _ => null,
+        }
+        : null;
+
+    /// <summary>True for the methods that need a number of days.</summary>
+    public static bool UsesDays(ProrationMethod method) => method is ProrationMethod.FixedDays or ProrationMethod.DaysEmployed;
 
     /// <summary>True when the rule prorates the month that starts on <paramref name="monthStart"/>.</summary>
     public bool AppliesTo(DateOnly monthStart) => IsActive && EffectiveFrom <= monthStart;
@@ -107,7 +125,7 @@ public sealed class ProrationPolicy : AuditedEntity
         IsActive = details.IsActive;
         EffectiveFrom = details.EffectiveFrom;
         Method = details.Method;
-        FixedDays = details.Method == ProrationMethod.FixedDays ? details.FixedDays : null;
+        FixedDays = UsesDays(details.Method) ? details.FixedDays : null;
         return Result.Success();
     }
 
@@ -115,9 +133,9 @@ public sealed class ProrationPolicy : AuditedEntity
         new Violations()
             .AddIf(details.EffectiveFrom == default, "effectiveFrom", "Choose a month.")
             .AddIf(details.EffectiveFrom != default && details.EffectiveFrom.Day != 1, "effectiveFrom", "Choose the first day of a month.")
-            .AddIf(!Enum.IsDefined(details.Method), "method", "Choose CalendarDays or FixedDays.")
+            .AddIf(!Enum.IsDefined(details.Method), "method", "Choose CalendarDays, FixedDays or DaysEmployed.")
             .AddIf(
-                details.Method == ProrationMethod.FixedDays && details.FixedDays is not (>= MinFixedDays and <= MaxFixedDays),
+                UsesDays(details.Method) && details.FixedDays is not (>= MinFixedDays and <= MaxFixedDays),
                 "fixedDays",
                 "Enter the days from 28 to 31.")
             .ToResult();
@@ -127,15 +145,22 @@ public sealed class ProrationPolicy : AuditedEntity
 /// A fixed month of <see cref="FixedDays"/> days to prorate a part month on: the amount × (fixed days - calendar days not employed) /
 /// fixed days, never below 0 and never above the full amount. A full month is always the full amount (also in a 31-day month and in
 /// February). Example: 330000, employed 5 of the 31 days of July, 26 days not employed: 330000 × 4 / 30 = 44000.
+/// With <see cref="CountsDaysEmployed"/> the paid days are the calendar days employed instead, at most the fixed days: the same
+/// 5 days of July pay 330000 × 5 / 30 = 55000, and 30 days employed of a 31-day month pay the full amount.
 /// </summary>
-public sealed record ProrationBasis(int FixedDays)
+public sealed record ProrationBasis(int FixedDays, bool CountsDaysEmployed = false)
 {
     /// <summary>The calendar days of the period the employee was not employed.</summary>
     public static int DaysNotEmployed(int periodDays, int daysEmployed) => Math.Max(0, periodDays - daysEmployed);
 
-    /// <summary>The days paid of the fixed month: fixed days - days not employed, clamped to 0..fixed days (all of them for a full month).</summary>
+    /// <summary>
+    /// The days paid of the fixed month (all of them for a full month): fixed days - days not employed, or with
+    /// <see cref="CountsDaysEmployed"/> the days employed; clamped to 0..fixed days.
+    /// </summary>
     public int PaidDays(int periodDays, int daysEmployed) =>
-        daysEmployed >= periodDays ? FixedDays : Math.Clamp(FixedDays - DaysNotEmployed(periodDays, daysEmployed), 0, FixedDays);
+        daysEmployed >= periodDays
+            ? FixedDays
+            : Math.Clamp(CountsDaysEmployed ? daysEmployed : FixedDays - DaysNotEmployed(periodDays, daysEmployed), 0, FixedDays);
 
     /// <summary>The prorated amount, not rounded: amount × paid days / fixed days.</summary>
     public decimal Prorate(decimal amount, int periodDays, int daysEmployed) =>

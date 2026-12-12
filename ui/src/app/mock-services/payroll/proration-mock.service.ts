@@ -6,6 +6,7 @@ import {
   prorationBasisFor,
   prorationPolicyErrors,
   prorationPolicyFor,
+  prorationUsesDays,
 } from '../../core/utilities/proration';
 import { MOCK_PRORATION_POLICIES } from '../../mock-data/payroll/proration.mock';
 import { InMemoryCrudService } from '../in-memory-crud.service';
@@ -13,7 +14,7 @@ import { CompanyMockService } from '../organization/organization-mock.services';
 
 /**
  * Salary proration rules (demo), with the API's checks: one rule per scope, an existing company,
- * a known method (days 28–31 only for a fixed month); only a company's own rule can be deleted.
+ * a known method (days 28–31 only for a method on days); only a company's own rule can be deleted.
  * Mock payroll processing reads them (see PayrollRunMockService).
  */
 @Injectable({ providedIn: 'root' })
@@ -47,7 +48,7 @@ export class ProrationPolicyMockService
   protected override prepare(candidate: ProrationPolicy): void {
     candidate.companyId ??= null;
     candidate.fixedDays =
-      candidate.method === 'FixedDays' && candidate.fixedDays != null
+      prorationUsesDays(candidate.method) && candidate.fixedDays != null
         ? Number(candidate.fixedDays)
         : null;
   }

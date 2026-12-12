@@ -13,11 +13,19 @@ export const PRORATION_MAX_FIXED_DAYS = 31;
 export const PRORATION_METHODS: readonly { value: ProrationMethod; label: string }[] = [
   { value: 'CalendarDays', label: 'Calendar days of the month' },
   { value: 'FixedDays', label: 'Fixed month of days' },
+  { value: 'DaysEmployed', label: 'Days employed ÷ fixed days' },
 ];
 
 /** A fixed month to prorate on; calendar days have no basis (null). */
 export interface ProrationBasis {
   fixedDays: number;
+  /** DaysEmployed: pays the calendar days employed (at most the fixed days), not fixed − not employed. */
+  countsDaysEmployed?: boolean;
+}
+
+/** The methods that prorate on a number of days (FixedDays, DaysEmployed). */
+export function prorationUsesDays(method: ProrationMethod | string | null | undefined): boolean {
+  return method === 'FixedDays' || method === 'DaysEmployed';
 }
 
 /** The rule applies to the month that starts on `monthStart` (yyyy-MM-01). */
@@ -42,7 +50,7 @@ export function prorationPolicyFor<T extends Pick<ProrationPolicy, 'companyId'>>
 
 /**
  * The fixed month of the company's rule when it applies in the month that starts on `monthStart`
- * and is FixedDays; otherwise null (calendar days). As the API's ProrationPolicy.BasisFor.
+ * and is FixedDays or DaysEmployed; otherwise null (calendar days). As the API's ProrationPolicy.BasisFor.
  */
 export function prorationBasisFor(
   policies: readonly ProrationPolicy[],
@@ -51,10 +59,17 @@ export function prorationBasisFor(
 ): ProrationBasis | null {
   const rule = prorationPolicyFor(policies, companyId);
   if (!rule || !prorationRuleApplies(rule, monthStart)) return null;
-  return rule.method === 'FixedDays' && rule.fixedDays ? { fixedDays: rule.fixedDays } : null;
+  if (!rule.fixedDays) return null;
+  if (rule.method === 'FixedDays') return { fixedDays: rule.fixedDays };
+  if (rule.method === 'DaysEmployed')
+    return { fixedDays: rule.fixedDays, countsDaysEmployed: true };
+  return null;
 }
 
-/** Days paid of the fixed month: fixed days − days not employed, 0..fixed days (all for a full month). */
+/**
+ * Days paid of the fixed month (all for a full month): fixed days − days not employed, or for
+ * DaysEmployed the days employed; between 0 and the fixed days.
+ */
 export function prorationPaidDays(
   basis: ProrationBasis,
   periodDays: number,
@@ -62,7 +77,8 @@ export function prorationPaidDays(
 ): number {
   if (daysEmployed >= periodDays) return basis.fixedDays;
   const notEmployed = Math.max(0, periodDays - daysEmployed);
-  return Math.min(basis.fixedDays, Math.max(0, basis.fixedDays - notEmployed));
+  const paid = basis.countsDaysEmployed ? daysEmployed : basis.fixedDays - notEmployed;
+  return Math.min(basis.fixedDays, Math.max(0, paid));
 }
 
 /**
@@ -98,7 +114,7 @@ export function prorationPolicyErrors(policy: Omit<ProrationPolicy, 'id'>): Reco
   }
   if (!PRORATION_METHODS.some((m) => m.value === policy.method)) {
     errors['method'] = 'Choose how a part month is prorated.';
-  } else if (policy.method === 'FixedDays') {
+  } else if (prorationUsesDays(policy.method)) {
     const days = policy.fixedDays;
     if (
       days === null ||

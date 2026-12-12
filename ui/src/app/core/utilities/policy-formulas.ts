@@ -96,6 +96,18 @@ export function prorationFormula(
   method: string,
   fixedDays: number | null | undefined,
 ): PolicyFormula {
+  if (method === 'DaysEmployed') {
+    const n = fixedDays ?? '?';
+    return {
+      formula: `Basic paid = basic salary × days employed ÷ ${n} (at most the full salary)`,
+      steps: [
+        'Days employed = the calendar days of the month from joining (or the 1st) to leaving (or the last day).',
+        `Days employed above ${n} count as ${n}; a full month is always paid in full.`,
+        'Fixed salary components are prorated the same way; percentages follow the prorated basic.',
+        'Unpaid leave, absences and overtime keep their own daily rates.',
+      ],
+    };
+  }
   if (method === 'FixedDays') {
     const n = fixedDays ?? '?';
     return {
@@ -126,15 +138,18 @@ export function prorationExample(
   daysEmployed: number,
   fixedDays: number | null,
   currency: string,
+  countsDaysEmployed = false,
 ): string {
   const round = (v: number) => Math.round(v * 100) / 100;
   if (fixedDays) {
-    const paid = prorationPaidDays({ fixedDays }, monthDays, daysEmployed);
+    const paid = prorationPaidDays({ fixedDays, countsDaysEmployed }, monthDays, daysEmployed);
     const amount = round((basic * paid) / fixedDays);
     const how =
       daysEmployed >= monthDays
         ? `${formatAmount(basic)} (full month)`
-        : `${formatAmount(basic)} × (${fixedDays} − ${fixedDays - paid}) ÷ ${fixedDays}`;
+        : countsDaysEmployed
+          ? `${formatAmount(basic)} × ${paid} ÷ ${fixedDays}`
+          : `${formatAmount(basic)} × (${fixedDays} − ${fixedDays - paid}) ÷ ${fixedDays}`;
     return `${how} = ${currency} ${formatAmount(amount)} basic`;
   }
   const amount = round((basic * daysEmployed) / monthDays);

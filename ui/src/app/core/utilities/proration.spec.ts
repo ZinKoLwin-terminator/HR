@@ -105,6 +105,34 @@ describe('salary proration rules', () => {
   });
 });
 
+describe('days employed ÷ fixed days', () => {
+  const basis = { fixedDays: 30, countsDaysEmployed: true };
+
+  it('gives its basis and needs the days', () => {
+    const rule = { ...valid, id: 1, method: 'DaysEmployed' as const };
+    expect(prorationBasisFor([rule], 9, '2026-07-01')).toEqual({
+      fixedDays: 30,
+      countsDaysEmployed: true,
+    });
+    expect(prorationPolicyErrors(rule)).toEqual({});
+    expect(prorationPolicyErrors({ ...rule, fixedDays: null })).toHaveProperty('fixedDays');
+  });
+
+  it('pays the calendar days employed, at most the fixed days', () => {
+    expect(prorationPaidDays(basis, 31, 30)).toBe(30);
+    expect(prorationPaidDays(basis, 31, 27)).toBe(27);
+    expect(prorationPaidDays(basis, 31, 20)).toBe(20);
+    expect(prorationPaidDays(basis, 28, 27)).toBe(27);
+    expect(prorationPaidDays(basis, 28, 28)).toBe(30);
+  });
+
+  it('matches the payroll sheet for a joiner and a leaver in a 31-day month', () => {
+    // Joined on the 2nd: 30 days employed → the full salary; left on the 27th: 27 ÷ 30.
+    expect(prorateAmount(360000, 31, 30, basis)).toBe(360000);
+    expect(prorateAmount(500000, 31, 27, basis)).toBe(450000);
+  });
+});
+
 describe('calculatePay with a fixed month', () => {
   it('prorates the customer example: 330,000, employed 5 of 31 July days → 44,000', () => {
     const pay = july({ joiningDate: '2026-07-27', proration: { fixedDays: 30 } });

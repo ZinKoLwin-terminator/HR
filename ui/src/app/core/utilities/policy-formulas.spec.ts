@@ -98,6 +98,21 @@ describe('policy formulas', () => {
       );
     });
 
+    it('shows days employed over the fixed days', () => {
+      expect(prorationFormula('DaysEmployed', 30).formula).toBe(
+        'Basic paid = basic salary × days employed ÷ 30 (at most the full salary)',
+      );
+    });
+
+    it('works out a part month on days employed', () => {
+      expect(prorationExample(500000, 31, 27, 30, 'MMK', true)).toBe(
+        '500,000 × 27 ÷ 30 = MMK 450,000 basic',
+      );
+      expect(prorationExample(360000, 31, 30, 30, 'MMK', true)).toBe(
+        '360,000 × 30 ÷ 30 = MMK 360,000 basic',
+      );
+    });
+
     it('works out a part month by calendar days', () => {
       expect(prorationExample(330000, 31, 5, null, 'MMK')).toBe(
         '330,000 × 5 ÷ 31 = MMK 53,225.81 basic',

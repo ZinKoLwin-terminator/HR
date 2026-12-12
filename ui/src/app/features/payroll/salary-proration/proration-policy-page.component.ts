@@ -24,6 +24,7 @@ import {
   PRORATION_METHODS,
   PRORATION_MIN_FIXED_DAYS,
   prorationPolicyErrors,
+  prorationUsesDays,
 } from '../../../core/utilities/proration';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
@@ -107,7 +108,7 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
             </mat-select>
             <mat-error>{{ error(form.controls.method) }}</mat-error>
           </mat-form-field>
-          @if (values().method === 'FixedDays') {
+          @if (usesDays()) {
             <mat-form-field>
               <mat-label>Days in the fixed month</mat-label>
               <input
@@ -291,7 +292,9 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       detail:
         p.method === 'FixedDays'
           ? `Part months on a ${p.fixedDays ?? '?'}-day month`
-          : 'Part months by calendar days',
+          : p.method === 'DaysEmployed'
+            ? `Part months: days employed ÷ ${p.fixedDays ?? '?'}`
+            : 'Part months by calendar days',
     })),
   );
 
@@ -335,6 +338,8 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     ),
     { initialValue: this.form.getRawValue() },
   );
+  /** The method prorates on a number of days (the days field shows). */
+  protected readonly usesDays = computed(() => prorationUsesDays(this.values().method));
   private readonly sampleValues = toSignal(this.sample.valueChanges, {
     initialValue: this.sample.value,
   });
@@ -356,8 +361,15 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       return 'Enter a basic salary, the days of the month (28–31) and the days employed in it.';
     }
     if (Object.keys(prorationPolicyErrors(policy)).length > 0) return 'Complete the rule first.';
-    const fixedDays = policy.method === 'FixedDays' ? (policy.fixedDays ?? null) : null;
-    return prorationExample(basic, monthDays, daysEmployed, fixedDays, this.currency());
+    const fixedDays = prorationUsesDays(policy.method) ? (policy.fixedDays ?? null) : null;
+    return prorationExample(
+      basic,
+      monthDays,
+      daysEmployed,
+      fixedDays,
+      this.currency(),
+      policy.method === 'DaysEmployed',
+    );
   });
   /** The formula with the rule's method, as the form stands. */
   protected readonly formula = computed(() => {
@@ -400,7 +412,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       isActive: this.own() ? source!.isActive : false,
       effectiveFrom: (source?.effectiveFrom ?? addMonths(startOfMonth(todayIso()), 1)).slice(0, 7),
       method: source?.method ?? 'FixedDays',
-      fixedDays: source?.method === 'FixedDays' ? source.fixedDays : 30,
+      fixedDays: prorationUsesDays(source?.method) ? source!.fixedDays : 30,
     });
     if (this.canEdit()) this.form.enable();
     else this.form.disable();
@@ -461,7 +473,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       );
   }
 
-  /** The form as a rule. A blank number of days is null, which the rules reject for FixedDays. */
+  /** The form as a rule. A blank number of days is null, which the rules reject for a method on days. */
   private read(): Omit<ProrationPolicy, 'id'> {
     const v = this.values();
     return {
@@ -469,7 +481,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       isActive: v.isActive,
       effectiveFrom: v.effectiveFrom ? `${v.effectiveFrom}-01` : '',
       method: v.method,
-      fixedDays: v.method === 'FixedDays' ? v.fixedDays : null,
+      fixedDays: prorationUsesDays(v.method) ? v.fixedDays : null,
     };
   }
 

@@ -3,6 +3,7 @@ import { Observable, map } from 'rxjs';
 import { CreateModel, UpdateModel } from '../../core/models/common.models';
 import { ProrationPolicy } from '../../core/models/payroll.models';
 import { ProrationPolicyDataService } from '../../core/services/data/payroll-data.services';
+import { prorationUsesDays } from '../../core/utilities/proration';
 import { VersionedHttp } from './fine-http.services';
 
 type Raw = Partial<ProrationPolicy> & { id: number; rowVersion?: string };
@@ -59,6 +60,6 @@ function body(model: UpdateModel<ProrationPolicy>) {
     isActive: model.isActive === true,
     effectiveFrom: model.effectiveFrom || null,
     method: model.method ?? null,
-    fixedDays: model.method === 'FixedDays' ? (model.fixedDays ?? null) : null,
+    fixedDays: prorationUsesDays(model.method) ? (model.fixedDays ?? null) : null,
   };
 }

@@ -117,6 +117,39 @@ public sealed class ProrationTests
         Assert.Equal(paid, new ProrationBasis(30).PaidDays(periodDays, daysEmployed));
     }
 
+    [Theory]
+    [InlineData(31, 30, 30)] // joined on the 2nd of a 31-day month: the full amount, as the payroll sheet pays
+    [InlineData(31, 27, 27)] // left on the 27th
+    [InlineData(31, 5, 5)]
+    [InlineData(31, 31, 30)] // a full month
+    [InlineData(28, 27, 27)] // February: only the days employed
+    [InlineData(28, 28, 30)] // a full February is still the full amount
+    [InlineData(31, 0, 0)]
+    public void Days_employed_pays_the_calendar_days_employed_at_most_the_fixed_days(int periodDays, int daysEmployed, int paid)
+    {
+        Assert.Equal(paid, new ProrationBasis(30, CountsDaysEmployed: true).PaidDays(periodDays, daysEmployed));
+    }
+
+    [Fact]
+    public void A_days_employed_rule_needs_days_and_gives_its_basis()
+    {
+        var policy = ProrationPolicy.Create(Valid with { Method = ProrationMethod.DaysEmployed }).Value;
+
+        Assert.Equal(new ProrationBasis(30, CountsDaysEmployed: true), policy.Basis);
+        Assert.True(ProrationPolicy.Create(Valid with { Method = ProrationMethod.DaysEmployed, FixedDays = null }).IsFailure);
+        Assert.Equal("DaysEmployed", ProrationMethodText.ToText(ProrationMethod.DaysEmployed));
+    }
+
+    [Fact]
+    public void Days_employed_matches_the_payroll_sheet_for_a_joiner_and_a_leaver_in_a_31_day_month()
+    {
+        var october = new DateOnly(2026, 10, 1);
+        var basis = new ProrationBasis(30, CountsDaysEmployed: true);
+
+        Assert.Equal(360_000m, PayCalculator.Calculate(Month(360_000m, october, joined: new DateOnly(2026, 10, 2), basis: basis))!.Basic);
+        Assert.Equal(450_000m, PayCalculator.Calculate(Month(500_000m, october, exit: new DateOnly(2026, 10, 27), basis: basis))!.Basic);
+    }
+
     [Fact]
     public void The_basis_describes_the_days_not_employed()
     {

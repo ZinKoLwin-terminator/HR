@@ -3,7 +3,8 @@ namespace Apex.Hrms.Application.Payroll.Proration;
 /// <summary>
 /// Mirrors ProrationPolicy in payroll.models.ts. <c>companyId</c> null is the rule of every company without its own;
 /// <c>effectiveFrom</c> is the first day of the first month it prorates. <c>method</c> is CalendarDays (days employed / days of the
-/// month) or FixedDays (a fixed month of <c>fixedDays</c> days, 28 to 31: (fixed days - days not employed) / fixed days). SAMPLE rules.
+/// month), FixedDays (a fixed month of <c>fixedDays</c> days, 28 to 31: (fixed days - days not employed) / fixed days) or DaysEmployed
+/// (min(days employed, fixed days) / fixed days). SAMPLE rules.
 /// </summary>
 public sealed record ProrationPolicyDto(
     int Id,

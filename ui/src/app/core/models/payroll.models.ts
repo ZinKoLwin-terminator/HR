@@ -290,9 +290,10 @@ export interface PayItemSummary {
 /**
  * How a part month (joining or leaving in the month) prorates the basic salary and the Fixed
  * components: by calendar days (days employed ÷ days of the month, the default) or on a fixed month
- * of `fixedDays` days ((fixed days − calendar days not employed) ÷ fixed days, between 0 and 1).
+ * of `fixedDays` days ((fixed days − calendar days not employed) ÷ fixed days, between 0 and 1), or
+ * DaysEmployed: calendar days employed ÷ `fixedDays`, at most the whole amount.
  */
-export type ProrationMethod = 'CalendarDays' | 'FixedDays';
+export type ProrationMethod = 'CalendarDays' | 'FixedDays' | 'DaysEmployed';
 
 /**
  * The salary proration rule of one company, or of every company without its own (`companyId`
@@ -304,7 +305,7 @@ export interface ProrationPolicy extends Entity {
   /** yyyy-MM-01: earlier months are prorated by calendar days. */
   effectiveFrom: string;
   method: ProrationMethod;
-  /** 28–31 for FixedDays; null otherwise. */
+  /** 28–31 for FixedDays and DaysEmployed; null otherwise. */
   fixedDays: number | null;
 }
 
