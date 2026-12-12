@@ -937,7 +937,7 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Off ဆိုလျှင် မထုတ်၊ Preview ဆိုလျှင် ပြရုံသာ၊ On ဆိုလျှင် Pending fine ထုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
     ),
     b(
-      'The monthly limit (at most 50% of basic) counts for fines of every type together. All deductions together never pass 50% of gross because of fines.',
+      'The monthly limit (at most 50% of basic) counts for staff fines only; late fines do not count toward it. All deductions together never pass 50% of gross because of fines.',
       'တစ်လအများဆုံး (Basic ၏ 50% အထိ) သည် Fine အားလုံးပေါင်းအတွက်ဖြစ်သည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်ပါ။',
     ),
   ],

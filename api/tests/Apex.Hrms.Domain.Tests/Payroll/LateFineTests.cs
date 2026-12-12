@@ -1,6 +1,8 @@
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Leave;
+using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Payroll;
+using Apex.Hrms.Domain.Tests.Leave;
 
 namespace Apex.Hrms.Domain.Tests.Payroll;
 
@@ -48,6 +50,43 @@ public sealed class LateFineTests
     [InlineData(100, 100, 120, 0)]
     public void The_limit_is_the_cap_and_half_of_gross_with_the_other_deductions(decimal basic, decimal gross, decimal deductions, decimal expected) =>
         Assert.Equal(expected, LateFineRules.Limit(Pay(basic, gross, deductions), 10m));
+
+    [Fact]
+    public void Room_is_half_of_gross_less_the_other_deductions()
+    {
+        Assert.Equal(90m, LateFineRules.Room(Pay(100m, 200m, 10m)));
+        Assert.Equal(0m, LateFineRules.Room(Pay(100m, 100m, 120m)));
+    }
+
+    [Fact]
+    public void Late_fines_do_not_count_toward_the_staff_fine_cap()
+    {
+        var day = new DateOnly(2026, 11, 2);
+        var late = FineType.Create(new FineTypeDetails("LATE", "Late fine", null, false, "LD-1", day, null), RecordStatus.Active, FineKind.Attendance).Value.WithId(1);
+        var general = FineType.Create(new FineTypeDetails("GENERAL", "General fine", null, false, "LD-2", day, null), RecordStatus.Active).Value.WithId(2);
+        var types = new Dictionary<int, FineType> { [1] = late, [2] = general };
+        var lateFine = Fine.FromAttendance(7, 1, new LateDay(day, 40), 30m, "31–60 min").WithId(1);
+        var staffFine = Fine.Create(new FineDetails(7, 2, day.AddDays(1), 25m, "Uniform"), day.AddDays(5)).Value.WithId(2);
+
+        // Cap 10 for staff fines, room 100 for all: the late fine is taken in full, the staff fine up to the cap (rest dropped).
+        var settled = FineSettlement.Of([staffFine, lateFine], types, room: 100m, staffLimit: 10m);
+
+        Assert.Equal([30m, 10m], settled.Charges.Select(charge => charge.Amount));
+        Assert.Equal(15m, settled.Charges[1].DroppedAmount);
+        Assert.Equal(["FINE-LATE", "FINE-GENERAL"], settled.Lines.Select(line => line.Code));
+    }
+
+    [Fact]
+    public void Late_fines_still_stop_at_the_room_of_the_payslip()
+    {
+        var day = new DateOnly(2026, 11, 2);
+        var late = FineType.Create(new FineTypeDetails("LATE", "Late fine", null, false, "LD-1", day, null), RecordStatus.Active, FineKind.Attendance).Value.WithId(1);
+        var lateFine = Fine.FromAttendance(7, 1, new LateDay(day, 40), 30m, "31–60 min").WithId(1);
+
+        var settled = FineSettlement.Of([lateFine], new Dictionary<int, FineType> { [1] = late }, room: 20m, staffLimit: 0m);
+
+        Assert.Equal(20m, settled.Charges.Single().Amount);
+    }
 
     [Fact]
     public void A_complete_rule_is_accepted_and_a_changed_tier_keeps_its_place()

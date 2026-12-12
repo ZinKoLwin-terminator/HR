@@ -120,7 +120,7 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
             <mat-error>{{ error(form.controls.freeOccurrences) }}</mat-error>
           </mat-form-field>
           <mat-form-field>
-            <mat-label>Monthly limit (% of basic)</mat-label>
+            <mat-label>Staff fine limit a month (% of basic)</mat-label>
             <input
               matInput
               type="number"
@@ -129,7 +129,7 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
               step="0.5"
               formControlName="capPercent"
             />
-            <mat-hint>For fines of every type together, at most 50</mat-hint>
+            <mat-hint>For staff fines only (late fines do not count), at most 50</mat-hint>
             <mat-error>{{ error(form.controls.capPercent) }}</mat-error>
           </mat-form-field>
         </div>

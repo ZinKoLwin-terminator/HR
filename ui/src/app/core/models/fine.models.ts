@@ -59,7 +59,7 @@ export interface FinePolicy extends Entity {
   effectiveFrom: string;
   /** Late days a month that are not fined. */
   freeOccurrences: number;
-  /** Most that is deducted in a month for fines of every type, as % of basic. Required for On. */
+  /** Most that is deducted in a month for staff (manual) fines, as % of basic; late fines do not count. Required for On. */
   capPercent: number | null;
   tiers: FinePolicyTier[];
 }

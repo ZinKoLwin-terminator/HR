@@ -59,14 +59,20 @@ public static class LateFineRules
     }
 
     /// <summary>
-    /// The most a payslip can be fined: the monthly cap on its basic pay, and never so much that all deductions together pass
-    /// <see cref="MaxTotalDeductionPercent"/> of gross (so net stays positive).
+    /// What fines of every kind together may still take: never so much that all deductions together pass
+    /// <see cref="MaxTotalDeductionPercent"/> of gross (so net stays positive). Attendance (late) fines have no other limit.
+    /// </summary>
+    public static decimal Room(PayResult pay) =>
+        PayrollRules.Round2(Math.Max(0m, (pay.Gross * MaxTotalDeductionPercent / 100m) - pay.TotalDeductions));
+
+    /// <summary>
+    /// The most a payslip can take of staff (manual) fines: the monthly cap on its basic pay, and never more than
+    /// <see cref="Room"/>. Attendance (late) fines do not count toward the cap.
     /// </summary>
     public static decimal Limit(PayResult pay, decimal? capPercent)
     {
         var cap = pay.Basic * (capPercent ?? MaxTotalDeductionPercent) / 100m;
-        var room = (pay.Gross * MaxTotalDeductionPercent / 100m) - pay.TotalDeductions;
-        return PayrollRules.Round2(Math.Max(0m, Math.Min(cap, room)));
+        return PayrollRules.Round2(Math.Max(0m, Math.Min(cap, Room(pay))));
     }
 
     private static string Text(decimal value) => value.ToString("#,0.##", CultureInfo.InvariantCulture);

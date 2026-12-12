@@ -69,7 +69,7 @@ company. Deleting a company's rule makes the company follow the shared rule agai
 | Mode | `Off`: nothing is worked out. `Preview`: generating shows the fines and keeps none. `On`: generating makes pending fines |
 | Effective from | Required. Days before it are never fined |
 | Free late days a month | 0 to 31. That many late days a month are not fined |
-| Monthly limit (% of basic) | Above 0, at most 50; 2 decimals. **Required for On** (`Required before fines can be made.`). One limit for fines of **every type together** |
+| Monthly limit (% of basic) | Above 0, at most 50; 2 decimals. **Required for On** (`Required before fines can be made.`). Counts for **staff (manual) fines only**; attendance (late) fines do not count toward it (since 2026-12-12) |
 | Tiers | At least one. The first starts at minute 1; each later one starts later than the one above; at most 1440. A tier runs up to the next one; the last has no end |
 
 Tier methods (amounts rounded to 2 decimals):
@@ -160,15 +160,19 @@ something left, whose type has an approval number. It adds run warnings, without
 
 For each employee who gets a payslip, after the rest of the pay is worked out:
 
-1. **Limit** = the smaller of (prorated basic × the monthly limit % of the employee's rule) and (50% of gross − the
-   other deductions), never below 0, rounded to 2 decimals. A rule without a limit counts as 50%.
-2. The due fines are taken in date order (then id) until the limit is used up. What a fine cannot fit is **carried over**
-   (stays due for the next period) or **dropped** (recorded as `DroppedAmount`, never deducted), by its type.
+1. **Room** = 50% of gross − the other deductions, never below 0, rounded to 2 decimals (`LateFineRules.Room`): what
+   fines of every kind together may take, so net stays positive. **Staff fine limit** = the smaller of (prorated basic ×
+   the monthly limit % of the employee's rule) and the room (`LateFineRules.Limit`). A rule without a limit counts as 50%.
+2. The due fines are taken in date order (then id). An attendance (late) fine takes what fits in the room; a staff (manual)
+   fine takes what fits in both the room and the staff fine limit, so late fines never count toward the monthly limit.
+   What a fine cannot fit is **carried over** (stays due for the next period) or **dropped** (recorded as
+   `DroppedAmount`, never deducted), by its type.
 3. One deduction line per type: code `FINE-<code>`, the type's name, the sum, basis `{n} fine(s)`. Net = gross − all
    deductions.
 
-Example (fictional): prorated basic 600,000, limit 20%, gross 650,000, other deductions 30,000. Limit = min(120,000,
-325,000 − 30,000) = **120,000**.
+Example (fictional): prorated basic 600,000, limit 20%, gross 650,000, other deductions 30,000. Room = 325,000 − 30,000
+= 295,000; staff fine limit = min(120,000, 295,000) = **120,000**. Late fines of 150,000 and staff fines of 200,000: the
+late fines are taken in full (150,000), the staff fines up to 120,000 (the room left, 145,000, is larger).
 
 **Approving the run** is refused while an attendance fine it charges is disputed or no longer matches the attendance:
 `The attendance adjustment of EMP0xx on 2026-11-18 is undecided.` or `The attendance of EMP0xx on 2026-11-18 changed
@@ -246,7 +250,7 @@ rowVersion`. `state` is one of `Pending, Approved, In payroll, Deducted, Waived,
   figures changed is reported as Differs.
 - An approved fine of a type without an approval number waits; it is deducted in the first period processed after the
   approval is entered (it is dated before that period's end).
-- A rule's limit applies to all fine types together, including manual ones.
+- A rule's limit applies to staff (manual) fines only, all manual types together; late fines are limited only by the room.
 - Saving a scope's **first** own rule is a create on the API (`fines:Create`); changing or removing it needs
   `fines:Edit`. The Attendance Policy screen enables the form by the same rule. The starter roles hold both.
 - The Staff Fines note "Not deducted yet, because the type has no approval number" lists active types only; the API

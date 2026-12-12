@@ -36,6 +36,7 @@ import {
   LateDay,
   fineForDay,
   fineLimit,
+  fineRoom,
   policyErrors,
   policyFor,
   settleFines,
@@ -645,7 +646,7 @@ export class FineMockService implements FineDataService {
       .filter((f) => f.employeeId === employee.id && types.get(f.fineTypeId)?.approvalReference)
       .map((f) => ({ ...f, remaining: remainingOf(f) }));
     const cap = this.policies.forCompany(employee.companyId)?.capPercent ?? null;
-    const { lines, charges } = settleFines(due, types, fineLimit(pay, cap));
+    const { lines, charges } = settleFines(due, types, fineRoom(pay), fineLimit(pay, cap));
     for (const charge of charges) {
       const fine = this.require(charge.fineId);
       this.replace({ ...fine, charges: [...fine.charges, { ...charge, runId: run.id }] });
