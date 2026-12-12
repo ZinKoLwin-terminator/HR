@@ -101,7 +101,10 @@ describe('AttendanceBonusPolicyPageComponent', () => {
 
     expect(el.textContent).toContain('0.5–1 day');
     expect(el.textContent).toContain('1.5+ days');
-    expect(el.querySelector('.result')?.textContent).toContain('30,000 for 1 day counted');
+    expect(el.querySelector('.result')?.textContent).toContain(
+      '1 day counted is in the tier 0.5–1 day → MMK 30,000',
+    );
+    expect(el.querySelector('.steps')?.textContent).toContain('0.5–1 day counted → MMK 30,000');
 
     const amounts = el.querySelectorAll<HTMLInputElement>('.tier input[formcontrolname="amount"]');
     amounts[1].value = '35000';

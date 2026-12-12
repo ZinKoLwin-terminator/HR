@@ -45,6 +45,10 @@
 | **Payslips** | Period အလိုက် Payslip စာရင်း၊ တစ်ဦးချင်းကြည့်၊ ပရင့်ထုတ်။ **Overtime details** တွင် OT တစ်ခုချင်း၏ Policy၊ ခွင့်ပြု/ပေးသည့် မိနစ်၊ နှုန်းနှင့် အကြောင်းရင်းကို ပြသည် |
 | **Payroll History** | လအလိုက် Gross ကို Net + Deductions ခွဲပြ (Chart / Table)၊ bar နှိပ်ရင် Basic / Allowances / OT / Tax စသဖြင့် ခွဲပြ၊ Include pending / Paid only၊ Export CSV၊ Print |
 
+Attendance Bonus၊ Absence Deduction၊ Salary Proration screen ၃ ခုစလုံး —
+- ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်း မရှိဘဲ ကုမ္ပဏီတစ်ခုတွင် ကိုယ်ပိုင်စည်းမျဉ်း ရှိလျှင် **Applies to** သည် ထိုကုမ္ပဏီဖြင့် စဖွင့်သည် (`core/utilities/policy-scope.ts`)။
+- **How it is worked out** အကွက်တွင် ဝန်ထမ်းကို ရှင်းပြရန် ဖော်မြူလာနှင့် အဆင့်များကို form ၏ လက်ရှိတန်ဖိုးဖြင့် ပြသည် (ဥပမာ "Absence deduction = basic salary ÷ 30 × absent days")၊ **Try it** ရလဒ်တွင် ဂဏန်းဖြင့် တွက်ပြသည် (ဥပမာ "450,000 ÷ 30 × 1 day = MMK 15,000 deducted") (`core/utilities/policy-formulas.ts`)။
+
 ## 4. တွက်ချက်ပုံ
 
 | အချက် | စည်းမျဉ်း |

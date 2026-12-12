@@ -41,7 +41,10 @@ describe('AbsenceDeductionPolicyPageComponent', () => {
 
     // The sample: 450,000 basic, 1 absent day, ÷ 30.
     expect(el.querySelector('.result')?.textContent).toContain(
-      '15,000 deducted (1 day(s) × 15000)',
+      '450,000 ÷ 30 × 1 day = MMK 15,000 deducted',
+    );
+    expect(el.querySelector('.formula')?.textContent).toContain(
+      'Absence deduction = basic salary ÷ 30 × absent days',
     );
     type(el, 'input[formcontrolname="days"]', '3');
     await settle(fixture, 2);

@@ -19,13 +19,10 @@ import {
   UiNotificationService,
   errorMessage,
 } from '../../../core/services/ui-notification.service';
-import { round2 } from '../../../core/utilities/payroll-calc';
 import {
   PRORATION_MAX_FIXED_DAYS,
   PRORATION_METHODS,
   PRORATION_MIN_FIXED_DAYS,
-  describeProrationBasis,
-  prorateAmount,
   prorationPolicyErrors,
 } from '../../../core/utilities/proration';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -33,6 +30,8 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 import { addMonths, startOfMonth, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
+import { initialPolicyScope } from '../../../core/utilities/policy-scope';
+import { prorationExample, prorationFormula } from '../../../core/utilities/policy-formulas';
 
 /**
  * Salary proration rules: one for every company, and one for each company that differs. Payroll
@@ -120,6 +119,16 @@ import { OrganizationLookupService } from '../../organization/organization-looku
           }}
         </mat-slide-toggle>
 
+        <section class="panel" aria-labelledby="formula-heading">
+          <h2 id="formula-heading">How it is worked out</h2>
+          <p class="formula">{{ formula().formula }}</p>
+          <ul class="steps">
+            @for (step of formula().steps; track $index) {
+              <li>{{ step }}</li>
+            }
+          </ul>
+        </section>
+
         <section class="panel" aria-labelledby="try-heading" [formGroup]="sample">
           <h2 id="try-heading">Try it</h2>
           <div class="grid">
@@ -196,6 +205,20 @@ import { OrganizationLookupService } from '../../organization/organization-looku
     h2 {
       margin: 0 0 4px;
       font: var(--mat-sys-title-medium);
+    }
+    .formula {
+      margin: 8px 0;
+      padding: 8px 12px;
+      border-radius: var(--app-radius-md);
+      background: var(--mat-sys-surface-container);
+      font-weight: 700;
+    }
+    .steps {
+      margin: 0;
+      padding-left: 20px;
+    }
+    .steps li {
+      margin: 2px 0;
     }
     .result {
       margin: 0;
@@ -308,19 +331,27 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       return 'Enter a basic salary, the days of the month (28–31) and the days employed in it.';
     }
     if (Object.keys(prorationPolicyErrors(policy)).length > 0) return 'Complete the rule first.';
-    const basis =
-      policy.method === 'FixedDays' && policy.fixedDays ? { fixedDays: policy.fixedDays } : null;
-    const amount = round2(prorateAmount(basic, monthDays, daysEmployed, basis));
-    const how = basis
-      ? describeProrationBasis(basis, monthDays, daysEmployed)
-      : `${daysEmployed} of ${monthDays} days employed`;
-    return `${this.currency()} ${amount.toLocaleString('en-US')} basic (${how})`;
+    const fixedDays = policy.method === 'FixedDays' ? (policy.fixedDays ?? null) : null;
+    return prorationExample(basic, monthDays, daysEmployed, fixedDays, this.currency());
   });
+  /** The formula with the rule's method, as the form stands. */
+  protected readonly formula = computed(() => {
+    const { method, fixedDays } = this.values();
+    return prorationFormula(method, fixedDays);
+  });
+
+  /** False until the first load has picked the scope to open on. */
+  private scopeChosen = false;
 
   constructor() {
     // A saved or reloaded rule fills the form; so does another scope.
     effect(() => {
       if (!this.data.hasValue()) return;
+      if (!this.scopeChosen) {
+        // Open on the company's own rule when there is no rule for every company.
+        this.scopeChosen = true;
+        this.scope.set(untracked(() => initialPolicyScope(this.policies(), this.companies())));
+      }
       this.own();
       this.scope();
       untracked(() => this.load());

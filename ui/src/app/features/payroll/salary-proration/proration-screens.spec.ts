@@ -41,12 +41,15 @@ describe('ProrationPolicyPageComponent', () => {
 
     // The sample: 330,000 basic, employed 5 of 31 days, on a fixed 30-day month.
     expect(el.querySelector('.result')?.textContent).toContain(
-      '44,000 basic (26 of 30 days not employed)',
+      '330,000 × (30 − 26) ÷ 30 = MMK 44,000 basic',
+    );
+    expect(el.querySelector('.formula')?.textContent).toContain(
+      'Basic paid = basic salary × (30 − days not employed) ÷ 30',
     );
     type(el, 'input[formcontrolname="daysEmployed"]', '31');
     await settle(fixture, 2);
     expect(el.querySelector('.result')?.textContent).toContain(
-      '330,000 basic (0 of 30 days not employed)',
+      '330,000 (full month) = MMK 330,000 basic',
     );
 
     type(el, 'input[formcontrolname="fixedDays"]', '31');

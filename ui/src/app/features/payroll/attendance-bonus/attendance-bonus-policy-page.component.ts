@@ -36,7 +36,6 @@ import {
 } from '../../../core/services/ui-notification.service';
 import {
   BONUS_MAX_DAYS,
-  bonusAmountFor,
   bonusPolicyErrors,
   bonusTierRange,
 } from '../../../core/utilities/attendance-bonus';
@@ -45,6 +44,8 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
+import { initialPolicyScope } from '../../../core/utilities/policy-scope';
+import { bonusExample, bonusFormula } from '../../../core/utilities/policy-formulas';
 
 type TierForm = FormGroup<{
   fromDays: FormControl<number | null>;
@@ -185,6 +186,16 @@ const STARTER_TIERS: AttendanceBonusTier[] = [
           }
         </section>
 
+        <section class="panel" aria-labelledby="formula-heading">
+          <h2 id="formula-heading">How it is worked out</h2>
+          <p class="formula">{{ formula().formula }}</p>
+          <ul class="steps">
+            @for (step of formula().steps; track $index) {
+              <li>{{ step }}</li>
+            }
+          </ul>
+        </section>
+
         <section class="panel" aria-labelledby="try-heading" [formGroup]="sample">
           <h2 id="try-heading">Try it</h2>
           <mat-form-field>
@@ -253,6 +264,20 @@ const STARTER_TIERS: AttendanceBonusTier[] = [
       grid-template-columns: 180px minmax(0, 240px) 48px;
       gap: 12px;
       margin-bottom: 8px;
+    }
+    .formula {
+      margin: 8px 0;
+      padding: 8px 12px;
+      border-radius: var(--app-radius-md);
+      background: var(--mat-sys-surface-container);
+      font-weight: 700;
+    }
+    .steps {
+      margin: 0;
+      padding-left: 20px;
+    }
+    .steps li {
+      margin: 2px 0;
     }
     .result {
       margin: 0;
@@ -370,14 +395,30 @@ export class AttendanceBonusPolicyPageComponent implements HasUnsavedChanges {
     const days = this.sampleValues().days;
     const { tiers } = this.read();
     if (days == null || days < 0 || !tiers.length) return 'Enter the days counted.';
-    const amount = bonusAmountFor(tiers, days).toLocaleString('en-US');
-    return `${this.currency()} ${amount} for ${days} day${days === 1 ? '' : 's'} counted`;
+    return bonusExample(tiers, days, this.currency());
   });
+  /** The formula with the rule's tiers and excluded grades, as the form stands. */
+  protected readonly formula = computed(() => {
+    const { tiers, excludedJobGradeIds } = this.read();
+    const complete = tiers.filter((t) => Number.isFinite(t.fromDays) && Number.isFinite(t.amount));
+    const grades = this.grades()
+      .filter((g) => excludedJobGradeIds.includes(g.id))
+      .map((g) => g.code);
+    return bonusFormula(complete, this.currency(), grades);
+  });
+
+  /** False until the first load has picked the scope to open on. */
+  private scopeChosen = false;
 
   constructor() {
     // A saved or reloaded rule fills the form; so does another scope.
     effect(() => {
       if (!this.data.hasValue()) return;
+      if (!this.scopeChosen) {
+        // Open on the company's own rule when there is no rule for every company.
+        this.scopeChosen = true;
+        this.scope.set(untracked(() => initialPolicyScope(this.policies(), this.companies())));
+      }
       this.own();
       this.scope();
       untracked(() => this.load());

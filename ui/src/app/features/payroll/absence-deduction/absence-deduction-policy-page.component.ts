@@ -24,12 +24,13 @@ import {
   ABSENCE_MAX_DIVISOR_DAYS,
   absencePolicyErrors,
 } from '../../../core/utilities/absence-deduction';
-import { absenceLine } from '../../../core/utilities/payroll-calc';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { addMonths, startOfMonth, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
+import { initialPolicyScope } from '../../../core/utilities/policy-scope';
+import { absenceExample, absenceFormula } from '../../../core/utilities/policy-formulas';
 
 /** Working and calendar days the "Try it" example uses for the month-based divisors. */
 const SAMPLE_WORKING_DAYS = 26;
@@ -118,6 +119,16 @@ const SAMPLE_CALENDAR_DAYS = 30;
           }}
         </mat-slide-toggle>
 
+        <section class="panel" aria-labelledby="formula-heading">
+          <h2 id="formula-heading">How it is worked out</h2>
+          <p class="formula">{{ formula().formula }}</p>
+          <ul class="steps">
+            @for (step of formula().steps; track $index) {
+              <li>{{ step }}</li>
+            }
+          </ul>
+        </section>
+
         <section class="panel" aria-labelledby="try-heading" [formGroup]="sample">
           <h2 id="try-heading">Try it</h2>
           <div class="grid">
@@ -188,6 +199,20 @@ const SAMPLE_CALENDAR_DAYS = 30;
     h2 {
       margin: 0 0 4px;
       font: var(--mat-sys-title-medium);
+    }
+    .formula {
+      margin: 8px 0;
+      padding: 8px 12px;
+      border-radius: var(--app-radius-md);
+      background: var(--mat-sys-surface-container);
+      font-weight: 700;
+    }
+    .steps {
+      margin: 0;
+      padding-left: 20px;
+    }
+    .steps li {
+      margin: 2px 0;
     }
     .result {
       margin: 0;
@@ -295,17 +320,26 @@ export class AbsenceDeductionPolicyPageComponent implements HasUnsavedChanges {
         : policy.divisorMethod === 'WorkingDays'
           ? SAMPLE_WORKING_DAYS
           : SAMPLE_CALENDAR_DAYS;
-    const line = absenceLine({ days, divisor }, basic, basic);
-    const amount = (line?.amount ?? 0).toLocaleString('en-US');
-    return line
-      ? `${this.currency()} ${amount} deducted (${line.basis})`
-      : `${this.currency()} 0 deducted`;
+    return absenceExample(basic, divisor, days, this.currency());
   });
+  /** The formula with the rule's divisor, as the form stands. */
+  protected readonly formula = computed(() => {
+    const { divisorMethod, divisorDays } = this.values();
+    return absenceFormula(divisorMethod, divisorDays);
+  });
+
+  /** False until the first load has picked the scope to open on. */
+  private scopeChosen = false;
 
   constructor() {
     // A saved or reloaded rule fills the form; so does another scope.
     effect(() => {
       if (!this.data.hasValue()) return;
+      if (!this.scopeChosen) {
+        // Open on the company's own rule when there is no rule for every company.
+        this.scopeChosen = true;
+        this.scope.set(untracked(() => initialPolicyScope(this.policies(), this.companies())));
+      }
       this.own();
       this.scope();
       untracked(() => this.load());
