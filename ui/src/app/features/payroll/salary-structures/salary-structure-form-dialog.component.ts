@@ -15,18 +15,22 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { map, startWith } from 'rxjs';
+import { catchError, forkJoin, map, of, startWith } from 'rxjs';
 import { isAppError } from '../../../core/models/common.models';
 import {
   ComponentType,
   SalaryComponent,
   SalaryStructure,
 } from '../../../core/models/payroll.models';
-import { SalaryStructureDataService } from '../../../core/services/data/payroll-data.services';
+import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import {
+  PayItemDataService,
+  SalaryStructureDataService,
+} from '../../../core/services/data/payroll-data.services';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import { compareComponents } from '../salary-components/salary-component-utils';
-import { chipText, employeesText } from './salary-structure-utils';
+import { addedPayItemComponents, chipText, employeesText } from './salary-structure-utils';
 import { StructurePayPreviewComponent } from './structure-pay-preview.component';
 
 export interface SalaryStructureFormData {
@@ -198,6 +202,9 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
                       <span class="pick__name">{{ c.name }}</span>
                       <span class="pick__code">
                         {{ c.code }}
+                        @if (payItemCount(c.id); as n) {
+                          · used in {{ n }} pay item{{ n === 1 ? '' : 's' }}
+                        }
                         @if (c.status !== 'Active') {
                           · inactive{{
                             on ? ', skipped in payroll' : ', turn it on in Salary components'
@@ -207,6 +214,13 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
                     </span>
                     <span [class]="'chip chip--' + c.calculation">{{ chip(c) }}</span>
                   </label>
+                  @if (on && payItemCount(c.id)) {
+                    <p class="pick__warn" role="note">
+                      <mat-icon aria-hidden="true">warning</mat-icon>
+                      A pay item component: in a structure its own value ({{ chip(c) }}) is paid
+                      every month to everyone on it, on top of the pay items.
+                    </p>
+                  }
                 }
               </div>
             } @empty {
@@ -501,6 +515,19 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
       font-weight: 700;
       color: var(--mat-sys-on-surface);
     }
+    .pick__warn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 2px 0 6px 28px;
+      font-size: 12px;
+      color: var(--mat-sys-error);
+    }
+    .pick__warn mat-icon {
+      width: 16px;
+      height: 16px;
+      font-size: 16px;
+    }
     .pick__code {
       font-size: 10.5px;
       font-family: var(--app-font-mono, ui-monospace, monospace);
@@ -603,6 +630,8 @@ export class SalaryStructureFormDialogComponent {
   private readonly dialogRef =
     inject<MatDialogRef<SalaryStructureFormDialogComponent, SalaryStructure>>(MatDialogRef);
   private readonly api = inject(SalaryStructureDataService);
+  private readonly payItems = inject(PayItemDataService);
+  private readonly confirm = inject(ConfirmDialogService);
 
   protected readonly isEdit = this.data.structure !== null;
   protected readonly saving = signal(false);
@@ -693,6 +722,26 @@ export class SalaryStructureFormDialogComponent {
       .filter((c): c is SalaryComponent => !!c),
   );
 
+  /**
+   * Pay item count by component id (empty until loaded, or when pay items cannot be read). A component
+   * with pay items is paid only as pay items; in a structure its own value is paid to everyone too.
+   */
+  protected readonly payItemCounts = toSignal(
+    forkJoin(
+      this.data.components.map((c) =>
+        this.payItems.query({ pageIndex: 0, pageSize: 1, filters: { componentId: c.id } }).pipe(
+          map((page) => [c.id, page.total] as const),
+          catchError(() => of([c.id, 0] as const)),
+        ),
+      ),
+    ).pipe(map((entries) => new Map<number, number>(entries))),
+    { initialValue: new Map<number, number>() },
+  );
+
+  protected payItemCount(id: number): number {
+    return this.payItemCounts().get(id) ?? 0;
+  }
+
   /** The server's message about the components, until they are changed. */
   private readonly componentsServerError = signal('');
 
@@ -760,6 +809,33 @@ export class SalaryStructureFormDialogComponent {
     if (this.form.invalid) {
       return;
     }
+    const added = addedPayItemComponents(
+      this.chosen(),
+      this.data.structure?.componentIds ?? [],
+      this.payItemCounts(),
+    );
+    if (added.length) {
+      this.confirm
+        .confirm({
+          title: 'Add pay item components?',
+          message:
+            `${added.map((c) => `${c.name} (${c.code})`).join(', ')} ` +
+            `${added.length === 1 ? 'is' : 'are'} paid as pay items, with the amount of each item. ` +
+            'In a structure, the component’s own value is also paid every month to everyone on it ' +
+            '(for example MMK 1 on every payslip). Pay items are paid without the structure.',
+          confirmText: 'Add anyway',
+          cancelText: 'Go back',
+          destructive: true,
+        })
+        .subscribe((ok) => {
+          if (ok) this.save();
+        });
+      return;
+    }
+    this.save();
+  }
+
+  private save(): void {
     this.saving.set(true);
     this.formError.set('');
     const v = this.form.getRawValue();

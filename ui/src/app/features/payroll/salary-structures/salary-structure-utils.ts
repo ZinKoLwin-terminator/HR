@@ -105,3 +105,17 @@ export function matchesStructure(
     (!t || structure.code.toLowerCase().includes(t) || structure.name.toLowerCase().includes(t))
   );
 }
+
+/**
+ * The components newly added to a structure that already have pay items (`payItemCounts`: pay item
+ * count by component id). Such a component is meant to be paid only as pay items, with the amount of
+ * each item; in a structure its own value (often a placeholder of 1) is paid every month to everyone
+ * on the structure as well. Components the structure already had are not reported again.
+ */
+export function addedPayItemComponents<T extends { id: number }>(
+  chosen: readonly T[],
+  original: readonly number[],
+  payItemCounts: ReadonlyMap<number, number>,
+): T[] {
+  return chosen.filter((c) => !original.includes(c.id) && (payItemCounts.get(c.id) ?? 0) > 0);
+}
