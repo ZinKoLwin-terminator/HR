@@ -298,14 +298,18 @@ public sealed class FineHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Fines_never_take_all_deductions_above_half_of_gross()
+    public async Task Fines_may_pass_half_of_gross_but_never_take_net_pay_below_zero()
     {
         var seed = await SeedAsync();
         await AddFine(seed.Employee.Id, 900m);
-
         var run = await host.ProcessedAsync(await host.CreateRunAsync());
+        Assert.Equal(980.5m, (await PayslipAsync(run.Id)).TotalDeductions); // above half of 1150: no longer a limit
+        Assert.Contains(run.Warnings, warning => warning.Contains("more than half of the gross pay", StringComparison.Ordinal));
 
-        Assert.Equal(575m, (await PayslipAsync(run.Id)).TotalDeductions); // half of 1150
+        var draft = ResultAssert.Succeeded(await host.ReturnToDraft(run));
+        await AddFine(seed.Employee.Id, 900m);
+        var again = await host.ProcessedAsync(draft);
+        Assert.Equal(1150m, (await PayslipAsync(again.Id)).TotalDeductions); // all of gross, net 0
     }
 
     [Fact]

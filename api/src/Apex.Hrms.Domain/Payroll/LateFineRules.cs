@@ -13,8 +13,11 @@ public sealed record FineRate(decimal BasicSalary, int WorkingDays);
 /// </summary>
 public static class LateFineRules
 {
-    /// <summary>Fines never take the deductions of a payslip above this share of gross pay.</summary>
-    public const decimal MaxTotalDeductionPercent = 50m;
+    /// <summary>
+    /// Deductions above this share of gross get a warning on the run, so the approver checks the payslip. Not a limit: fines
+    /// may take what is left of the pay (see <see cref="Room"/>), staff fines up to the rule's own limit.
+    /// </summary>
+    public const decimal WarningDeductionPercent = 50m;
 
     /// <summary>The working hours of a day for pro-rata fines (overtime policies keep their own).</summary>
     public const int HoursPerWorkingDay = 8;
@@ -59,11 +62,11 @@ public static class LateFineRules
     }
 
     /// <summary>
-    /// What fines of every kind together may still take: never so much that all deductions together pass
-    /// <see cref="MaxTotalDeductionPercent"/> of gross (so net stays positive). Attendance (late) fines have no other limit.
+    /// What fines of every kind together may still take: what is left of the gross after the other deductions, so a fine
+    /// never makes net pay negative. Attendance (late) fines have no other limit.
     /// </summary>
     public static decimal Room(PayResult pay) =>
-        PayrollRules.Round2(Math.Max(0m, (pay.Gross * MaxTotalDeductionPercent / 100m) - pay.TotalDeductions));
+        PayrollRules.Round2(Math.Max(0m, pay.Gross - pay.TotalDeductions));
 
     /// <summary>
     /// The most a payslip can take of staff (manual) fines: the monthly cap on its basic pay, and never more than
@@ -71,7 +74,7 @@ public static class LateFineRules
     /// </summary>
     public static decimal Limit(PayResult pay, decimal? capPercent)
     {
-        var cap = pay.Basic * (capPercent ?? MaxTotalDeductionPercent) / 100m;
+        var cap = capPercent is { } percent ? pay.Basic * percent / 100m : decimal.MaxValue;
         return PayrollRules.Round2(Math.Max(0m, Math.Min(cap, Room(pay))));
     }
 

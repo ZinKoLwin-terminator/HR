@@ -374,15 +374,15 @@ public sealed class PayItemHandlerTests : IDisposable
         var type = ResultAssert.Succeeded(await host.Get<ICreateHandler<Apex.Hrms.Application.Payroll.Fines.FineTypeCreateRequest, Apex.Hrms.Application.Payroll.Fines.FineTypeDto>>().HandleAsync(
             new Apex.Hrms.Application.Payroll.Fines.FineTypeCreateRequest("UNIFORM", "Uniform", 20m, false, "LD-2", new DateOnly(2026, 11, 9), null, "Active"), default));
         var fine = ResultAssert.Succeeded(await host.Get<Apex.Hrms.Application.Payroll.Fines.IFineHandler>().CreateAsync(
-            new Apex.Hrms.Application.Payroll.Fines.FineRequest(seed.Employee.Id, type.Id, new DateOnly(2026, 11, 9), 300m, "Lost uniform"), default));
+            new Apex.Hrms.Application.Payroll.Fines.FineRequest(seed.Employee.Id, type.Id, new DateOnly(2026, 11, 9), 900m, "Lost uniform"), default));
         ResultAssert.Succeeded(await host.Get<Apex.Hrms.Application.Payroll.Fines.IFineHandler>().ApproveAsync([fine.Id], default));
 
         var run = await host.ProcessedAsync(await host.CreateRunAsync());
 
-        // Half of gross (575) less Tax, Social and the item (480.5) leaves 94.5 for the fine.
+        // Gross (1150) less Tax, Social and the item (480.5) leaves 669.5 for the fine: net pay ends at 0.
         var payslip = await PayslipAsync(run.Id, seed.Employee.Id);
-        Assert.Equal(94.5m, payslip.Deductions.Single(line => line.Code == "FINE-UNIFORM").Amount);
-        Assert.Equal(575m, payslip.TotalDeductions);
+        Assert.Equal(669.5m, payslip.Deductions.Single(line => line.Code == "FINE-UNIFORM").Amount);
+        Assert.Equal(1150m, payslip.TotalDeductions);
     }
 
     [Fact]

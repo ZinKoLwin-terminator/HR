@@ -12,8 +12,8 @@ import { round2 } from './payroll-calc';
 /** The working hours of a day for pro-rata fines (overtime policies keep their own). */
 const HOURS_PER_WORKING_DAY = 8;
 
-/** Fines never take the deductions of a payslip above this share of gross pay. */
-export const MAX_TOTAL_DEDUCTION_PERCENT = 50;
+/** The highest staff fine limit a rule may set, as % of basic. */
+export const MAX_FINE_CAP_PERCENT = 100;
 
 export interface FineRate {
   /** Full-month basic salary. */
@@ -59,8 +59,11 @@ export function policyErrors(policy: Omit<FinePolicy, 'id'>): Record<string, str
   ) {
     errors['freeOccurrences'] = 'Enter a whole number from 0 to 31.';
   }
-  if (policy.capPercent !== null && !(policy.capPercent > 0 && policy.capPercent <= 50)) {
-    errors['capPercent'] = 'Enter a percentage above 0, up to 50.';
+  if (
+    policy.capPercent !== null &&
+    !(policy.capPercent > 0 && policy.capPercent <= MAX_FINE_CAP_PERCENT)
+  ) {
+    errors['capPercent'] = `Enter a percentage above 0, up to ${MAX_FINE_CAP_PERCENT}.`;
   } else if (policy.mode === 'On' && policy.capPercent === null) {
     errors['capPercent'] = 'Required before fines can be made.';
   }
@@ -122,12 +125,12 @@ export function fineForDay(
 }
 
 /**
- * What fines of every kind together may still take: never so much that all deductions together
- * pass {@link MAX_TOTAL_DEDUCTION_PERCENT} of gross (so net stays positive). Attendance (late) fines
- * have no other limit. As the API's LateFineRules.Room.
+ * What fines of every kind together may still take: what is left of the gross after the other
+ * deductions, so a fine never makes net pay negative. Attendance (late) fines have no other limit.
+ * As the API's LateFineRules.Room.
  */
 export function fineRoom(pay: { gross: number; totalDeductions: number }): number {
-  return round2(Math.max(0, (pay.gross * MAX_TOTAL_DEDUCTION_PERCENT) / 100 - pay.totalDeductions));
+  return round2(Math.max(0, pay.gross - pay.totalDeductions));
 }
 
 /**
@@ -138,8 +141,9 @@ export function fineLimit(
   pay: { basic: number; gross: number; totalDeductions: number },
   capPercent: number | null,
 ): number {
-  const cap = (pay.basic * (capPercent ?? MAX_TOTAL_DEDUCTION_PERCENT)) / 100;
-  return round2(Math.max(0, Math.min(cap, fineRoom(pay))));
+  const room = fineRoom(pay);
+  const cap = capPercent === null ? room : (pay.basic * capPercent) / 100;
+  return round2(Math.max(0, Math.min(cap, room)));
 }
 
 export interface FineCharge {

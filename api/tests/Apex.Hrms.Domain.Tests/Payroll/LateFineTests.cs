@@ -46,17 +46,26 @@ public sealed class LateFineTests
 
     [Theory]
     [InlineData(100, 200, 10, 10)]
-    [InlineData(100, 200, 95, 5)]
+    [InlineData(100, 200, 195, 5)]
     [InlineData(100, 100, 120, 0)]
-    public void The_limit_is_the_cap_and_half_of_gross_with_the_other_deductions(decimal basic, decimal gross, decimal deductions, decimal expected) =>
+    public void The_limit_is_the_cap_and_what_is_left_of_gross(decimal basic, decimal gross, decimal deductions, decimal expected) =>
         Assert.Equal(expected, LateFineRules.Limit(Pay(basic, gross, deductions), 10m));
 
     [Fact]
-    public void Room_is_half_of_gross_less_the_other_deductions()
+    public void Room_is_gross_less_the_other_deductions()
     {
-        Assert.Equal(90m, LateFineRules.Room(Pay(100m, 200m, 10m)));
+        Assert.Equal(190m, LateFineRules.Room(Pay(100m, 200m, 10m)));
+        Assert.Equal(60m, LateFineRules.Room(Pay(100m, 200m, 140m)));
         Assert.Equal(0m, LateFineRules.Room(Pay(100m, 100m, 120m)));
     }
+
+    [Fact]
+    public void A_limit_above_half_of_basic_is_accepted() =>
+        Assert.True(FinePolicy.Create(Valid with { CapPercent = 100m }).IsSuccess);
+
+    [Fact]
+    public void Without_a_limit_staff_fines_stop_only_at_the_room() =>
+        Assert.Equal(190m, LateFineRules.Limit(Pay(100m, 200m, 10m), null));
 
     [Fact]
     public void Late_fines_do_not_count_toward_the_staff_fine_cap()
@@ -108,7 +117,7 @@ public sealed class LateFineTests
     [Fact]
     public void Bad_values_are_refused_on_their_fields()
     {
-        Assert.Contains("capPercent", Errors(Valid with { CapPercent = 51m }).Keys);
+        Assert.Contains("capPercent", Errors(Valid with { CapPercent = 101m }).Keys);
         Assert.Contains("freeOccurrences", Errors(Valid with { FreeOccurrences = -1 }).Keys);
         Assert.Contains("effectiveFrom", Errors(Valid with { EffectiveFrom = default }).Keys);
         Assert.Contains("tiers", Errors(Valid with { Tiers = [] }).Keys);

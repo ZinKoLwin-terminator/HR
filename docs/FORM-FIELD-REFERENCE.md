@@ -1056,7 +1056,7 @@ Permission: `fines:View` (screen ၃ ခုလုံး)၊ Add `fines:Create`�
 | Mode | Off / Preview / On | * | Off "No attendance fines."၊ Preview "Generating shows the fines without keeping them."၊ On "Generating makes pending fines for approval." (Turn on confirm) |
 | Effective from | စတင်ရက် | * | `"Choose a date."`။ "Earlier days are never fined" |
 | Free late days a month | လစဉ် အခမဲ့ late ရက် | * | 0–31 ကိန်းပြည့်: `"Enter a whole number from 0 to 31."` |
-| Monthly limit (% of basic) | လစဉ် ကန့်သတ် | On ဆို * | >0 ≤ 50: `"Enter a percentage above 0, up to 50."`။ On ဆို: `"Required before fines can be made."`။ Fine type အားလုံး ပေါင်း |
+| Monthly limit (% of basic) | လစဉ် ကန့်သတ် | On ဆို * | >0 ≤ 100: `"Enter a percentage above 0, up to 100."`။ On ဆို: `"Required before fines can be made."`။ Fine type အားလုံး ပေါင်း |
 | From minute | Tier စမိနစ် | * | 1–1440။ ပထမ = 1 (`"The first tier starts at 1 minute."`)၊ နောက်တစ်ခုက ပိုကြီး (`"Must be later than the tier above."`) |
 | Fine | Fixed amount / Amount per minute / % of daily pay / Pay for the minutes missed | * | |
 | Amount / Percentage | တန်ဖိုး | * (Pay for the minutes missed မဟုတ်မှ) | ≥ 0 ("0 = no fine")၊ % ≤ 100 (`"A percentage cannot exceed 100."`) |

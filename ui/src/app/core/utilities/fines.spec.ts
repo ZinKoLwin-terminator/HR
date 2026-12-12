@@ -76,8 +76,9 @@ describe('policyErrors', () => {
     expect(errors({ capPercent: null, mode: 'Preview' })).toEqual({});
   });
 
-  it('refuses a limit above 50%, NaN numbers and tiers out of order', () => {
-    expect(errors({ capPercent: 51 })).toHaveProperty('capPercent');
+  it('refuses a limit above 100%, NaN numbers and tiers out of order', () => {
+    expect(errors({ capPercent: 101 })).toHaveProperty('capPercent');
+    expect(errors({ capPercent: 100 })).not.toHaveProperty('capPercent');
     expect(errors({ capPercent: NaN })).toHaveProperty('capPercent');
     expect(errors({ freeOccurrences: NaN })).toHaveProperty('freeOccurrences');
     expect(errors({ tiers: [] })).toHaveProperty('tiers');
@@ -109,14 +110,16 @@ describe('fines', () => {
     expect(policyFor([], 8)).toBeNull();
   });
 
-  it('limits by the cap and by half of gross', () => {
+  it('limits by the cap and by what is left of gross', () => {
     expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 10 }, 10)).toBe(10);
-    expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 95 }, 10)).toBe(5);
+    expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 195 }, 10)).toBe(5);
     expect(fineLimit({ basic: 100, gross: 100, totalDeductions: 120 }, 10)).toBe(0);
+    expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 10 }, null)).toBe(190);
   });
 
-  it('leaves fines half of gross less the other deductions', () => {
-    expect(fineRoom({ gross: 200, totalDeductions: 10 })).toBe(90);
+  it('leaves fines gross less the other deductions', () => {
+    expect(fineRoom({ gross: 200, totalDeductions: 10 })).toBe(190);
+    expect(fineRoom({ gross: 200, totalDeductions: 140 })).toBe(60);
     expect(fineRoom({ gross: 100, totalDeductions: 120 })).toBe(0);
   });
 

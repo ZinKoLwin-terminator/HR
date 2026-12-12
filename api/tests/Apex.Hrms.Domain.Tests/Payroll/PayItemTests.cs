@@ -196,10 +196,13 @@ public sealed class PayItemTests
         var withDeduction = PayCalculator.Calculate(November(deductions: [new PayLineResult("ADVANCE", "Advance recovery", 300m, PayItemLines.Basis)]))!;
         var withEarning = PayCalculator.Calculate(November(earnings: [new PayLineResult("BONUS", "Bonus", 200m, PayItemLines.Basis)]))!;
 
-        // Half of gross minus the other deductions, never above half of basic (500).
-        Assert.Equal(494.5m, LateFineRules.Limit(plain, null));
-        Assert.Equal(194.5m, LateFineRules.Limit(withDeduction, null));
-        Assert.Equal(500m, LateFineRules.Limit(withEarning, null));
+        // Without a limit: gross minus the other deductions (the room).
+        Assert.Equal(LateFineRules.Room(plain), LateFineRules.Limit(plain, null));
+        Assert.Equal(LateFineRules.Room(plain) - 300m, LateFineRules.Limit(withDeduction, null));
+        // An earning widens it (less the percent-of-gross deductions it raises).
+        Assert.True(LateFineRules.Limit(withEarning, null) > LateFineRules.Room(plain));
+        // With a limit of 50% of basic (500), the cap applies once the room is wider.
+        Assert.Equal(500m, LateFineRules.Limit(withEarning, 50m));
     }
 
     [Fact]

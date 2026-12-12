@@ -135,11 +135,11 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
               matInput
               type="number"
               min="0"
-              max="50"
+              max="100"
               step="0.5"
               formControlName="capPercent"
             />
-            <mat-hint>For staff fines only (late fines do not count), at most 50</mat-hint>
+            <mat-hint>For staff fines only (late fines do not count), up to 100</mat-hint>
             <mat-error>{{ error(form.controls.capPercent) }}</mat-error>
           </mat-form-field>
         </div>

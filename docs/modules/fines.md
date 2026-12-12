@@ -69,7 +69,7 @@ company. Deleting a company's rule makes the company follow the shared rule agai
 | Mode | `Off`: nothing is worked out. `Preview`: generating shows the fines and keeps none. `On`: generating makes pending fines |
 | Effective from | Required. Days before it are never fined |
 | Free late days a month | 0 to 31. That many late days a month are not fined |
-| Monthly limit (% of basic) | Above 0, at most 50; 2 decimals. **Required for On** (`Required before fines can be made.`). Counts for **staff (manual) fines only**; attendance (late) fines do not count toward it (since 2026-12-12) |
+| Monthly limit (% of basic) | Above 0, at most 100 (50 before 2026-12-12); 2 decimals. **Required for On** (`Required before fines can be made.`). Counts for **staff (manual) fines only**; attendance (late) fines do not count toward it (since 2026-12-12) |
 | Tiers | At least one. The first starts at minute 1; each later one starts later than the one above; at most 1440. A tier runs up to the next one; the last has no end |
 
 Tier methods (amounts rounded to 2 decimals):
@@ -160,9 +160,11 @@ something left, whose type has an approval number. It adds run warnings, without
 
 For each employee who gets a payslip, after the rest of the pay is worked out:
 
-1. **Room** = 50% of gross − the other deductions, never below 0, rounded to 2 decimals (`LateFineRules.Room`): what
-   fines of every kind together may take, so net stays positive. **Staff fine limit** = the smaller of (prorated basic ×
-   the monthly limit % of the employee's rule) and the room (`LateFineRules.Limit`). A rule without a limit counts as 50%.
+1. **Room** = gross − the other deductions, never below 0, rounded to 2 decimals (`LateFineRules.Room`): what fines of
+   every kind together may take, so a fine never makes net pay negative (since 2026-12-12; it was 50% of gross). **Staff
+   fine limit** = the smaller of (prorated basic × the monthly limit % of the employee's rule) and the room
+   (`LateFineRules.Limit`). A rule without a limit leaves staff fines only the room. A payslip whose deductions pass 50%
+   of gross still gets a warning on the run (`LateFineRules.WarningDeductionPercent`).
 2. The due fines are taken in date order (then id). An attendance (late) fine takes what fits in the room; a staff (manual)
    fine takes what fits in both the room and the staff fine limit, so late fines never count toward the monthly limit.
    What a fine cannot fit is **carried over** (stays due for the next period) or **dropped** (recorded as

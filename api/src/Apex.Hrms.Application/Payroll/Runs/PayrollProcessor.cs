@@ -298,13 +298,13 @@ internal sealed class PayrollProcessor(
     }
 
     /// <summary>
-    /// A payslip whose net is negative, or whose deductions pass <see cref="LateFineRules.MaxTotalDeductionPercent"/> of gross (pay
+    /// A payslip whose net is negative, or whose deductions pass <see cref="LateFineRules.WarningDeductionPercent"/> of gross (pay
     /// items are not capped), is reported so the approver checks it. No amounts: the warnings are shown to every payroll user.
     /// </summary>
     internal static string? DeductionWarning(string label, PayResult pay) =>
         pay.Net < 0
             ? $"{label} has a negative net pay: the deductions are more than the gross pay. Check the pay items before approving."
-            : pay.TotalDeductions > pay.Gross * LateFineRules.MaxTotalDeductionPercent / 100m
+            : pay.TotalDeductions > pay.Gross * LateFineRules.WarningDeductionPercent / 100m
                 ? $"{label} has deductions of more than half of the gross pay. Check the pay items before approving."
                 : null;
 
