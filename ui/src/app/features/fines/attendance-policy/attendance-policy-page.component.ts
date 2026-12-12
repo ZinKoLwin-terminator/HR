@@ -40,6 +40,9 @@ import {
   policyErrors,
   tierRange,
 } from '../../../core/utilities/fines';
+import { initialPolicyScope, dayLabel, policyRuleRows } from '../../../core/utilities/policy-scope';
+import { todayIso } from '../../../shared/utilities/date.util';
+import { PolicyRulesComponent } from '../../../shared/components/policy-rules/policy-rules.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -68,6 +71,7 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
     MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
+    PolicyRulesComponent,
     EmptyStateComponent,
   ],
   template: `
@@ -81,6 +85,12 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
         <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
       </app-empty-state>
     } @else if (data.hasValue()) {
+      <app-policy-rules
+        [rows]="rules()"
+        [selected]="scope()"
+        [locked]="form.dirty"
+        (pick)="scope.set($event)"
+      />
       <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
         <div class="grid">
           <mat-form-field>
@@ -329,6 +339,18 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
   });
   protected readonly companies = computed(() => safeValue(this.data)?.companies ?? []);
   private readonly policies = computed(() => safeValue(this.data)?.policies ?? []);
+  /** Every saved rule, for the table above the form. */
+  protected readonly rules = computed(() =>
+    policyRuleRows(this.policies(), this.companies(), todayIso(), (p) => ({
+      status: p.mode,
+      tone: p.mode === 'On' ? 'success' : p.mode === 'Preview' ? 'warning' : 'neutral',
+      from: dayLabel(p.effectiveFrom),
+      detail: `${p.freeOccurrences} free late day${p.freeOccurrences === 1 ? '' : 's'}; ${
+        p.capPercent ? `staff fine limit ${p.capPercent}% of basic` : 'no staff fine limit'
+      }`,
+    })),
+  );
+
   protected readonly loadError = computed(() =>
     this.data.error() ? errorMessage(this.data.error()) : '',
   );
@@ -385,10 +407,18 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
     return `${this.currency()} ${text} (${fine.rule}), before free days and the monthly limit`;
   });
 
+  /** False until the first load has picked the scope to open on. */
+  private scopeChosen = false;
+
   constructor() {
     // A saved or reloaded rule fills the form; so does another scope.
     effect(() => {
       if (!this.data.hasValue()) return;
+      if (!this.scopeChosen) {
+        // Open on the company's own rule when there is no rule for every company.
+        this.scopeChosen = true;
+        this.scope.set(untracked(() => initialPolicyScope(this.policies(), this.companies())));
+      }
       this.own();
       this.scope();
       untracked(() => this.load());

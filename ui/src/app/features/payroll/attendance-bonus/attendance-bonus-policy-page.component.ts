@@ -44,8 +44,13 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
-import { initialPolicyScope } from '../../../core/utilities/policy-scope';
-import { bonusExample, bonusFormula } from '../../../core/utilities/policy-formulas';
+import {
+  initialPolicyScope,
+  monthLabel,
+  policyRuleRows,
+} from '../../../core/utilities/policy-scope';
+import { PolicyRulesComponent } from '../../../shared/components/policy-rules/policy-rules.component';
+import { bonusExample, bonusFormula, formatAmount } from '../../../core/utilities/policy-formulas';
 
 type TierForm = FormGroup<{
   fromDays: FormControl<number | null>;
@@ -75,6 +80,7 @@ const STARTER_TIERS: AttendanceBonusTier[] = [
     MatSelectModule,
     MatSlideToggleModule,
     PageHeaderComponent,
+    PolicyRulesComponent,
     EmptyStateComponent,
   ],
   template: `
@@ -88,6 +94,12 @@ const STARTER_TIERS: AttendanceBonusTier[] = [
         <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
       </app-empty-state>
     } @else if (data.hasValue()) {
+      <app-policy-rules
+        [rows]="rules()"
+        [selected]="scope()"
+        [locked]="form.dirty"
+        (pick)="scope.set($event)"
+      />
       <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
         <div class="grid">
           <mat-form-field>
@@ -351,6 +363,18 @@ export class AttendanceBonusPolicyPageComponent implements HasUnsavedChanges {
       )
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
+  /** Every saved rule, for the table above the form. */
+  protected readonly rules = computed(() =>
+    policyRuleRows(this.policies(), this.companies(), todayIso(), (p) => ({
+      status: p.isActive ? 'Active' : 'Inactive',
+      tone: p.isActive ? 'success' : 'neutral',
+      from: monthLabel(p.effectiveFrom),
+      detail: `${p.tiers.length} tier${p.tiers.length === 1 ? '' : 's'}, up to ${this.currency()} ${formatAmount(
+        Math.max(0, ...p.tiers.map((t) => t.amount)),
+      )}`,
+    })),
+  );
+
   protected readonly loadError = computed(() =>
     this.data.error() ? errorMessage(this.data.error()) : '',
   );

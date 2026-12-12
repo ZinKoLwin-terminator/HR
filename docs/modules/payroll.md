@@ -47,6 +47,7 @@
 
 Attendance Bonus၊ Absence Deduction၊ Salary Proration screen ၃ ခုစလုံး —
 - ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်း မရှိဘဲ ကုမ္ပဏီတစ်ခုတွင် ကိုယ်ပိုင်စည်းမျဉ်း ရှိလျှင် **Applies to** သည် ထိုကုမ္ပဏီဖြင့် စဖွင့်သည် (`core/utilities/policy-scope.ts`)။
+- Form အပေါ်ရှိ **Rules** ဇယားတွင် သိမ်းထားသော စည်းမျဉ်းအားလုံးကို (All companies အရင်၊ ထို့နောက် ကုမ္ပဏီအလိုက်) Status၊ From နှင့် အကျဉ်းချုပ်ဖြင့် ပြသည်၊ မစတင်သေးသော စည်းမျဉ်းကို "not started yet" ဟု မှတ်သည်။ **Open** နှိပ်လျှင် ထိုစည်းမျဉ်းကို form တွင် ဖွင့်သည် (မသိမ်းရသေးသော ပြင်ဆင်ချက် ရှိစဉ် ပိတ်ထားသည်)။ Fines → Attendance Policy တွင်လည်း အတူတူပင် (`shared/components/policy-rules`)။
 - **How it is worked out** အကွက်တွင် ဝန်ထမ်းကို ရှင်းပြရန် ဖော်မြူလာနှင့် အဆင့်များကို form ၏ လက်ရှိတန်ဖိုးဖြင့် ပြသည် (ဥပမာ "Absence deduction = basic salary ÷ 30 × absent days")၊ **Try it** ရလဒ်တွင် ဂဏန်းဖြင့် တွက်ပြသည် (ဥပမာ "450,000 ÷ 30 × 1 day = MMK 15,000 deducted") (`core/utilities/policy-formulas.ts`)။
 
 ## 4. တွက်ချက်ပုံ

@@ -46,6 +46,10 @@ describe('AbsenceDeductionPolicyPageComponent', () => {
     expect(el.querySelector('.formula')?.textContent).toContain(
       'Absence deduction = basic salary ÷ 30 × absent days',
     );
+    // The rules table lists the saved rule and marks it as the one in the form.
+    const rule = el.querySelector('app-policy-rules tbody tr');
+    expect(rule?.textContent).toContain('basic ÷ 30 a day');
+    expect(rule?.textContent).toContain('Shown below');
     type(el, 'input[formcontrolname="days"]', '3');
     await settle(fixture, 2);
     expect(el.querySelector('.result')?.textContent).toContain('45,000 deducted');

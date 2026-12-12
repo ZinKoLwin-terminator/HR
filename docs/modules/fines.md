@@ -253,6 +253,10 @@ rowVersion`. `state` is one of `Pending, Approved, In payroll, Deducted, Waived,
 - A rule's limit applies to staff (manual) fines only, all manual types together; late fines are limited only by the room.
 - Saving a scope's **first** own rule is a create on the API (`fines:Create`); changing or removing it needs
   `fines:Edit`. The Attendance Policy screen enables the form by the same rule. The starter roles hold both.
+- The Attendance Policy screen lists every saved rule in a **Rules** table above the form (All companies first, then
+  each company with its own rule: mode, first day, free days and staff fine limit; a rule that has not started is marked).
+  A company's own rule wins over All companies, so changing the All companies rule does not change that company. With no
+  rule for every company the screen opens on the first company's own rule.
 - The Staff Fines note "Not deducted yet, because the type has no approval number" lists active types only; the API
   holds back approved fines of any type without an approval, active or not.
 
