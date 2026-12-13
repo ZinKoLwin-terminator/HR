@@ -63,10 +63,32 @@ are under [Team](#team-13)): no request carries an employee id. The host never f
 | `GET /api/v1/employees/me` | | the caller's employee record |
 | `PUT /api/v1/employees/me/contact` | | the record; changes mobile number and address |
 | `PUT /api/v1/employees/me/emergency-contact` | | the record; changes name, relationship and phone |
+| `GET /api/v1/employees/me/photo/{key}` | | the caller's own photo (see [Profile photo](#profile-photo)) |
 | `POST /api/v1/employees/me/photo` | | always 422: the photo is managed by HR |
 | `GET /api/v1/notifications?pageNumber&pageSize&onlyUnread` | | a page of the caller's notifications and the broadcasts |
 | `GET /api/v1/notifications/unread-count` | | `{ count }` |
 | `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | | 204 |
+
+### Profile photo
+
+HR uploads the photo on the web; the HRMS stores it in `Employee:PhotoFolder` and keeps the web API's address
+`/api/employees/{id}/photo/{key}` in `hr.Employee.PhotoUrl`, which the app cannot load (it is cookie protected). So
+`profilePhotoUrl` in the login/refresh and `GET /auth/me` user, `GET /employees/me` and the dashboard headline is mapped in one
+place (`MobilePhotoUrl`):
+
+- the caller's own managed address → `/api/v1/employees/me/photo/{key}` (an absolute path; the app adds the host and its bearer token);
+- an absolute `https://` or `http://` address that HR set before uploads existed → unchanged (trimmed);
+- anything else (blank, another employee's managed address, a bare relative path) → `null`.
+
+These DTOs only ever describe the caller; no team view carries a photo.
+
+`GET /api/v1/employees/me/photo/{key}` serves only the caller's own current photo, through the shared photo use case
+(`IEmployeePhotoHandler.OpenAsync`) for the signed-in employee. The key must be exactly 32 lower-case hex characters (any other
+form is no route: 404). 404 (envelope, `Cache-Control: no-store`) when the key is not the caller's current photo, or the stored
+file is missing, larger than 1 MB or not a PNG/JPEG picture (logged as a warning with the employee id only). 200: the bytes
+inline (no `Content-Disposition`), `Content-Type: image/png` or `image/jpeg` from the bytes, `X-Content-Type-Options: nosniff`
+and `Cache-Control: private, max-age=1800` (the key is new on every upload; only this 200 is cacheable, by the endpoint
+metadata `MobilePrivateCache`). No rate limit, like the other downloads.
 
 ### Requests, roster and documents (§12)
 
@@ -137,14 +159,14 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 | `MobileAuth:RateLimit:PermitsPerMinute` | Per client IP for login, refresh and change-password; 20 by default. |
 | `Business:TimeZone`, `Business:WeekendDays` | As in the web API (punch times, today, working days); the two hosts must agree. |
 | `Grievance:PseudonymKey` | **Required.** The web API's key, the very same one, or anonymous grievances lose their submitter. Development has the labelled development value, accepted only with a local database; anywhere else set it with user-secrets or `Grievance__PseudonymKey`. |
-| `Grievance:FileFolder`, `Kpi:EvidenceFolder`, `Announcement:FileFolder`, `Employee:PhotoFolder` | The web API's folders. The employee photo folder is registered because the shared employee use cases need it; the mobile API serves no photo route. |
+| `Grievance:FileFolder`, `Kpi:EvidenceFolder`, `Announcement:FileFolder`, `Employee:PhotoFolder` | The web API's folders. The mobile API reads the employee photo folder to serve the caller's own photo (`GET /api/v1/employees/me/photo/{key}`); it never writes to it. |
 | `Hosting:ForwardedHeaders` | As in the web API; enable behind a load balancer or every caller shares one rate-limit bucket. |
 | `AllowedHosts` | Exact host names outside Development; wildcards refuse to start. |
 
 ## Not done yet
 
 - No CI job builds or tests this solution, and no deployment exists for it.
-- Forgot/reset password, device (push) registration, grievance attachments and profile photo upload.
+- Forgot/reset password, device (push) registration, grievance attachments and profile photo upload (HR uploads it on the web).
 - The database-backed self-service paths were checked by a manual read-only run against a local database, not by automated
   integration tests (the test projects need no database). Punch, apply, cancel and the profile updates write through the
   shared HRMS use cases and have not been run against a database from this host yet.

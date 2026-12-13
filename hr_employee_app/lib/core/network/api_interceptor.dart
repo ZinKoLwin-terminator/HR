@@ -262,7 +262,7 @@ class LoggingInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    _logger.debug('--> ${options.method} ${options.uri}');
+    _logger.debug('--> ${options.method} ${redactUri(options.uri)}');
     if (_logBodies && options.data != null && options.data is! FormData) {
       _logger.debug('    body: ${AppLogger.redact(options.data)}');
     }
@@ -276,7 +276,7 @@ class LoggingInterceptor extends Interceptor {
   ) {
     _logger.debug(
       '<-- ${response.statusCode} ${response.requestOptions.method} '
-      '${response.requestOptions.uri}',
+      '${redactUri(response.requestOptions.uri)}',
     );
     handler.next(response);
   }
@@ -287,8 +287,17 @@ class LoggingInterceptor extends Interceptor {
     // but the body is withheld because it may echo submitted values.
     _logger.warning(
       '<-- ERROR ${err.response?.statusCode ?? err.type.name} '
-      '${err.requestOptions.method} ${err.requestOptions.uri}',
+      '${err.requestOptions.method} ${redactUri(err.requestOptions.uri)}',
     );
     handler.next(err);
   }
+
+  static final RegExp _photoKey = RegExp(r'(/employees/me/photo/)[^/?#]+');
+
+  /// [uri] as text, with the key of a protected profile photo hidden: the key
+  /// identifies one person's photo, so it is kept out of the logs.
+  static String redactUri(Uri uri) => uri.toString().replaceAllMapped(
+    _photoKey,
+    (Match match) => '${match[1]}***',
+  );
 }

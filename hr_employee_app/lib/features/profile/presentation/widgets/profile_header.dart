@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
+import 'package:hr_employee_app/core/network/protected_photo.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/core/widgets/protected_photo_image.dart';
 import 'package:hr_employee_app/features/profile/domain/entities/employee_profile.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -144,7 +146,8 @@ class ProfileHeader extends StatelessWidget {
   }
 }
 
-/// A rounded-square photo, or initials on navy. HR manages the photo.
+/// A rounded-square photo, or initials on navy. HR manages the photo; a
+/// protected `/api/v1/...` photo is fetched with the bearer token.
 class _Photo extends StatelessWidget {
   const _Photo({required this.profile});
 
@@ -179,13 +182,20 @@ class _Photo extends StatelessWidget {
               color: AppColors.apexNavy,
               borderRadius: radius,
             ),
-            child: url.isNotNullOrBlank
-                ? Image.network(
+            child: !url.isNotNullOrBlank
+                ? initials
+                : ProtectedPhotoPath.isProtected(url)
+                ? ProtectedPhotoImage(
+                    path: url!,
+                    width: _size,
+                    height: _size,
+                    fallback: initials,
+                  )
+                : Image.network(
                     url!,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => initials,
-                  )
-                : initials,
+                  ),
           ),
         ],
       ),

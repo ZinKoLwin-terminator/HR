@@ -2,14 +2,17 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
+import 'package:hr_employee_app/core/network/protected_photo.dart';
+import 'package:hr_employee_app/core/widgets/protected_photo_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A circular profile photo with an initials fallback.
 ///
-/// Remote images go through `cached_network_image` so a photo is fetched once
-/// per device rather than on every screen that shows it. When there is no
-/// photo, or it fails to load, initials are drawn instead — never a broken
-/// image icon.
+/// An absolute URL goes through `cached_network_image` so a photo is fetched
+/// once per device rather than on every screen that shows it. A protected
+/// `/api/v1/...` path is fetched with the bearer token and kept in memory
+/// only (see [ProtectedPhotoImage]). When there is no photo, or it fails to
+/// load, initials are drawn instead — never a broken image icon.
 class AppAvatar extends StatelessWidget {
   const AppAvatar({
     required this.name,
@@ -32,6 +35,7 @@ class AppAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final double dimension = size ?? AppSizes.avatarMd;
     final bool hasImage = imageUrl != null && imageUrl!.isNotBlank;
+    final Widget initials = _InitialsAvatar(name: name, dimension: dimension);
 
     final Widget avatar = Container(
       height: dimension,
@@ -44,18 +48,24 @@ class AppAvatar extends StatelessWidget {
             : Border.all(color: borderColor!, width: 2),
       ),
       clipBehavior: Clip.antiAlias,
-      child: hasImage
-          ? CachedNetworkImage(
+      child: !hasImage
+          ? initials
+          : ProtectedPhotoPath.isProtected(imageUrl)
+          ? ProtectedPhotoImage(
+              path: imageUrl!,
+              width: dimension,
+              height: dimension,
+              fallback: initials,
+            )
+          : CachedNetworkImage(
               imageUrl: imageUrl!,
               fit: BoxFit.cover,
               width: dimension,
               height: dimension,
-              placeholder: (BuildContext context, String url) =>
-                  _InitialsAvatar(name: name, dimension: dimension),
+              placeholder: (BuildContext context, String url) => initials,
               errorWidget: (BuildContext context, String url, Object error) =>
-                  _InitialsAvatar(name: name, dimension: dimension),
-            )
-          : _InitialsAvatar(name: name, dimension: dimension),
+                  initials,
+            ),
     );
 
     final Widget labelled = Semantics(
