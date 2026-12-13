@@ -98,7 +98,7 @@ stays on the server. An account without a linked employee always gets `Off`. The
 
 | Screen | Route | Permission | What it does |
 | --- | --- | --- | --- |
-| Branch form and detail | Organization > Branches, the company page's branch dialog | `organization:*` | Section "Attendance location": Location check, Allowed radius, Latitude, Longitude. The detail shows the mode and radius |
+| Branch form and detail | Organization > Branches, the company page's branch dialog | `organization:*` | Section "Attendance location": Location check, Allowed radius, Latitude, Longitude, and a map (Leaflet, OpenStreetMap tiles; needs internet access). Clicking the map or dragging the pin fills Latitude and Longitude (6 decimals); "Use my location" takes the browser's position; typed coordinates move the pin; the allowed radius is drawn as a circle; "Clear" empties both. The detail shows the mode and radius |
 | Check In / Out | `/attendance/check-in` | `attendance:Create` to punch | Reads the policy. Off: the browser is never asked for a position. Monitor or Enforce: asks the browser (high accuracy, 10 s timeout); a refusal or timeout sends no position. Enforce: no web check-in button, with "Check-in at your branch needs the mobile app, because your location is checked."; check-out still works |
 | Location Log | `/attendance/punch-locations` (sidebar Attendance > Report) | HR tier: `attendance:Approve` with `employees:Edit` (menu, route guard and API alike) | The log with Result and date filters; "Refused" beside refused attempts. "Kept for 90 days unless the server is set otherwise." |
 

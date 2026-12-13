@@ -62,6 +62,15 @@
           }
         </div>
 
+        @if (section.withMap) {
+          <app-location-picker
+            class="map"
+            [latitude]="form.controls['latitude']"
+            [longitude]="form.controls['longitude']"
+            [radius]="form.controls['geofenceRadiusMeters']"
+          />
+        }
+
         @if (first) {
           <div class="chips" role="radiogroup" aria-label="Branch type">
             <span class="label">Branch type <span class="req" aria-hidden="true">*</span></span>

@@ -80,6 +80,14 @@
               </div>
             </div>
           }
+          @if (section.withMap) {
+            <app-location-picker
+              class="span-all"
+              [latitude]="s.form.controls['latitude']"
+              [longitude]="s.form.controls['longitude']"
+              [radius]="s.form.controls['geofenceRadiusMeters']"
+            />
+          }
         </div>
       </section>
     }
