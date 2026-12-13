@@ -1652,7 +1652,7 @@ CREATE TABLE [org].[Branch] (
     [City]              NVARCHAR (60)  NOT NULL,
     [Country]           NVARCHAR (60)  NOT NULL,
     [ManagerEmployeeId] INT            NULL,
-    [OpenedDate]        DATE           NOT NULL,
+    [OpenedDate]        DATE           NULL,
     [Status]            VARCHAR (30)   NOT NULL,
     [CreatedAtUtc]      DATETIME2 (3)  NOT NULL,
     [CreatedByUserId]   INT            NULL,

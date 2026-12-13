@@ -10,7 +10,7 @@
     [City]                 NVARCHAR (60)  NOT NULL,
     [Country]              NVARCHAR (60)  NOT NULL,
     [ManagerEmployeeId]    INT            NULL,
-    [OpenedDate]           DATE           NOT NULL,
+    [OpenedDate]           DATE           NULL,
     [Status]               VARCHAR (30)   CONSTRAINT [DF_Branch_Status] DEFAULT ('Active') NOT NULL,
     [CreatedAtUtc]         DATETIME2 (3)  CONSTRAINT [DF_Branch_CreatedAtUtc] DEFAULT (sysutcdatetime()) NOT NULL,
     [CreatedByUserId]      INT            NULL,

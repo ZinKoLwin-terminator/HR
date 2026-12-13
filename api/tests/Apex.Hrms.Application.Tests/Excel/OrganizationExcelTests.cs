@@ -145,6 +145,17 @@ public sealed class OrganizationExcelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_branch_row_without_an_opened_date_is_valid()
+    {
+        var company = await excel.Host.CreateCompanyAsync();
+        var row = Cells(("code", "NBR"), ("name", "New Branch"), ("companyCode", company.Code), ("type", "Branch"), ("city", "Mandalay"), ("country", "Myanmar"));
+
+        var preview = await excel.ValidateAsync("branches", ImportStrategy.InsertOnly, row);
+
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[0].Status);
+    }
+
+    [Fact]
     public async Task A_branch_can_move_to_another_company_only_when_the_api_allows_it_and_the_reason_is_shown()
     {
         var org = await excel.Host.SeedOrgAsync();

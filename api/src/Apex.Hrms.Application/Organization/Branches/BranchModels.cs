@@ -17,7 +17,7 @@ public sealed record BranchDto(
     string City,
     string Country,
     int? ManagerEmployeeId,
-    DateOnly OpenedDate,
+    DateOnly? OpenedDate,
     string Status,
     string GeofenceMode,
     decimal? Latitude,
@@ -48,7 +48,7 @@ internal interface IBranchFields
 
     int? ManagerEmployeeId { get; }
 
-    DateOnly OpenedDate { get; }
+    DateOnly? OpenedDate { get; }
 
     /// <summary>"Off", "Monitor" or "Enforce". Null leaves the location settings as they are.</summary>
     string? GeofenceMode { get; }
@@ -73,7 +73,7 @@ public sealed record BranchCreateRequest(
     string City,
     string Country,
     int? ManagerEmployeeId,
-    DateOnly OpenedDate,
+    DateOnly? OpenedDate,
     string Status,
     string? GeofenceMode = null,
     decimal? Latitude = null,
@@ -97,7 +97,7 @@ public sealed record BranchUpdateRequest(
     string City,
     string Country,
     int? ManagerEmployeeId,
-    DateOnly OpenedDate,
+    DateOnly? OpenedDate,
     string? RowVersion,
     string? GeofenceMode = null,
     decimal? Latitude = null,

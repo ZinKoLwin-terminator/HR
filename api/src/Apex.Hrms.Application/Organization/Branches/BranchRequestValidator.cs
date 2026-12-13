@@ -28,7 +28,6 @@ internal abstract class BranchFieldsValidator<TRequest> : RequestValidator<TRequ
             .NotNull()
             .When(x => x.Latitude is not null || x.Longitude is not null || x.GeofenceRadiusMeters is not null)
             .WithMessage("Location check is required with a location.");
-        RuleFor(x => x.OpenedDate).NotEmpty().WithMessage("Opened date is required.");
     }
 }
 

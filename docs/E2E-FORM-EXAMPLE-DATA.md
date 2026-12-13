@@ -170,7 +170,7 @@ On a profile, the employee field is hidden because the document belongs to that 
 | City | Yes | Max 60 | `Mandalay` | blank → required |
 | Country | Yes | Max 60 | `Myanmar` | blank → required |
 | Branch manager | No | Current employees | `Su Myat Noe (EMP002)` or empty | — |
-| Opened date | Yes | Not in future | `15/01/2024` | Tomorrow → `Opened date cannot be in the future.` |
+| Opened date | No | Not in future | `15/01/2024` or empty | Tomorrow → `Opened date cannot be in the future.` |
 | Status | Yes | Active / Inactive | `Active` | empty → required |
 
 ### 2.3 Department

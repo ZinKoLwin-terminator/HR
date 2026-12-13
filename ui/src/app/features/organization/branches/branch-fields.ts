@@ -110,7 +110,6 @@ export function branchDetailFields(
       key: 'openedDate',
       label: 'Opened date',
       type: 'date',
-      required: true,
       notInFuture: true,
     },
     {

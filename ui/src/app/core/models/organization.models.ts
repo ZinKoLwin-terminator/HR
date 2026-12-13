@@ -35,7 +35,8 @@ export interface Branch extends Entity {
   city: string;
   country: string;
   managerEmployeeId: number | null;
-  openedDate: string;
+  /** When the branch opened; optional (null when not recorded). */
+  openedDate: string | null;
   status: RecordStatus;
   /** Location check of attendance punches (absent in older sample data: Off). */
   geofenceMode?: GeofenceMode;
