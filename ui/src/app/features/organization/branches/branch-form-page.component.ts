@@ -26,6 +26,7 @@ import { UiNotificationService } from '../../../core/services/ui-notification.se
 import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { FormFieldComponent } from '../../../shared/components/form-field/form-field.component';
+import { LocationPickerComponent } from '../../../shared/components/location-picker/location-picker.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import {
   FieldFormGroup,
@@ -45,6 +46,8 @@ interface FormSection {
   fields: FieldConfig[];
   /** Shows the branch-type chips after the fields. */
   withType?: boolean;
+  /** Shows the map that sets the latitude and longitude after the fields. */
+  withMap?: boolean;
 }
 
 interface FormState {
@@ -73,6 +76,7 @@ interface FormState {
     MatSlideToggleModule,
     EmptyStateComponent,
     FormFieldComponent,
+    LocationPickerComponent,
     StatusBadgeComponent,
   ],
   templateUrl: './branch-form-page.component.html',
@@ -160,8 +164,9 @@ export class BranchFormPageComponent implements HasUnsavedChanges {
         id: 'geofence',
         title: 'Attendance location',
         description:
-          'Whether check-ins must be near this branch. Copy the coordinates from a map, and try Monitor before Enforce.',
+          'Whether check-ins must be near this branch. Pin it on the map, and try Monitor before Enforce.',
         fields: pick(['geofenceMode', 'geofenceRadiusMeters', 'latitude', 'longitude']),
+        withMap: true,
       },
     ];
     const locked = new Set(branch ? ['code'] : []);
