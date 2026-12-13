@@ -144,7 +144,7 @@ powershell -ExecutionPolicy Bypass -File .\5-setup-mobile-api.ps1
 Script က:
 1. Deploy role `apex-hrms-uat-api-deploy` ကို `mobile-api/` upload နဲ့ SSM document `HRMS-DeployMobileApi` run ခွင့် ထပ်ပေးပါမယ် (`server/iam-uat-api-deploy-policy.json`)
 2. SSM document `HRMS-DeployMobileApi` ကို ဆောက်ပါမယ်
-3. Server ပေါ်မှာ `server/setup-mobile-api.sh` ကို run ပါမယ်: `/opt/hrms/mobile-api`၊ `/etc/hrms/hrms-mobile.env` (port နဲ့ token signing key ကို server ပေါ်မှာပဲ ထုတ်ပြီး ဘယ်မှာမှ မပြပါ)၊ systemd unit၊ `/var/lib/hrms/announcement-files`၊ `/usr/local/sbin/hrms-deploy-mobile-api`
+3. Server ပေါ်မှာ `server/setup-mobile-api.sh` ကို run ပါမယ်: `/opt/hrms/mobile-api`၊ `/etc/hrms/hrms-mobile.env` (port နဲ့ token signing key ကို server ပေါ်မှာပဲ ထုတ်ပြီး ဘယ်မှာမှ မပြပါ)၊ systemd unit၊ `/var/lib/hrms/announcement-files`၊ `/var/lib/hrms/employee-photos` (owner `hrms`၊ mode 700)၊ `hrms.env` ထဲက `Announcement__FileFolder` နဲ့ `Employee__PhotoFolder`၊ `/usr/local/sbin/hrms-deploy-mobile-api`
 4. `server/nginx-mobile-api.py` နဲ့ `/api/v1/` ကို mobile API ဆီ ပို့ပါမယ် (backup ယူပြီး `nginx -t` မအောင်ရင် ပြန်ထားပါမယ်)
 
 **နောက်ပိုင်း:** `uat_deploy_ui` ကို push လုပ်ပြီး `mobile-api/` သို့မဟုတ် `api/src/` ပြောင်းရင် `.github/workflows/deploy-uat-mobile-api.yml` က build၊ test၊ deploy လုပ်ပါမယ်။ `/health/ready` က 200 မဖြစ်ရင် release အဟောင်းကို ပြန်ထည့်ပါမယ်။
@@ -152,6 +152,8 @@ Script က:
 **Swagger (UAT):** web API `https://<API_HOST_SSLIP>/swagger`၊ mobile API `https://<API_HOST_SSLIP>/api/v1/swagger` (`OpenApi__Enabled=true` ရှိမှ)။ Mobile ဘက်မှာ `POST /api/v1/auth/login` နဲ့ ရတဲ့ `accessToken` ကို **Authorize** ထဲ ထည့်ပါ။ Web ဘက် Swagger ကို sslip.io host မှာ ဖွင့်တာ `server/nginx-swagger.py` ပါ။
 
 Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Grievance__PseudonymKey`၊ file folder တွေ၊ `AllowedHosts`) ကို မျှသုံးပါတယ်။ Signing key ကို ပြောင်းရင် app ထဲက login အားလုံး ပြန်ဝင်ရပါမယ်။
+
+**Employee photo folder (server ရှိပြီးသားမှာ):** Employee profile photo upload (`POST /api/employees/{id}/photo`) က ပုံကို `Employee__PhotoFolder` ထဲမှာ သိမ်းပါတယ်။ ဒီ setting မရှိရင် release folder ထဲ ရောက်ပြီး deploy တိုင်း ပျောက်ပါမယ် (ဒါမှမဟုတ် upload က 500 error ဖြစ်ပါမယ်)။ ဒီ feature ပါတဲ့ API ကို `uat_deploy_ui` ကနေ deploy **မလုပ်ခင်** `5-setup-mobile-api.ps1` ကို တစ်ခါ ပြန် run ပါ (ထပ် run လို့ရပါတယ်၊ signing key ကို မပြောင်းပါ)။ Script က folder ကို ဖန်တီးပြီး `hrms.env` ထဲ ထည့်ကာ (backup ယူပါတယ်) run နေတဲ့ `hrms-api` နဲ့ `hrms-mobile-api` ကို restart လုပ်ပါတယ်။ စစ်ရန်: `sudo grep PhotoFolder /etc/hrms/hrms.env`။ `/var/lib/hrms/employee-photos` ကို database နဲ့အတူ backup လုပ်ပါ (ဝန်ထမ်း ဓာတ်ပုံတွေ၊ personal data)။ nginx က upload request (2 MB အထိ) ကို ခွင့်ပြုရပါမယ်: `client_max_body_size` က 2m ထက် မနည်းရပါ (nginx default က 1m ဖြစ်လို့ 413 ပြန်ပါမယ်)။
 
 ## Mobile app (APK) ဖြန့်ဝေခြင်း: Firebase App Distribution
 

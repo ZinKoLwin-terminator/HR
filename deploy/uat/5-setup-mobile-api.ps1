@@ -1,7 +1,8 @@
 # One-time AWS setup for the mobile API's CI/CD on UAT (run from your PC, signed in with `aws login`):
 #   1. lets the deploy role apex-hrms-uat-api-deploy upload under mobile-api/ and run HRMS-DeployMobileApi
 #   2. creates (or updates) the SSM document HRMS-DeployMobileApi
-#   3. on Core-UAT-API: setup-mobile-api.sh (service, env file with a new signing key, folders, deploy script)
+#   3. on Core-UAT-API: setup-mobile-api.sh (service, env file with a new signing key, the shared announcement and
+#      employee photo folders in hrms.env, deploy script)
 #   4. on Core-UAT-API: nginx-mobile-api.py (/api/v1/ -> the mobile API)
 # Safe to run again. After it, a push to uat_deploy_ui that changes mobile-api/ deploys the mobile API.
 $ErrorActionPreference = 'Stop'
