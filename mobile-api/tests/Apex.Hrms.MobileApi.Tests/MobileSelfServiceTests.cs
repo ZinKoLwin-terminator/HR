@@ -55,6 +55,7 @@ public sealed class MobileSelfServiceTests
     [InlineData("GET", "/api/v1/announcements/files/1")]
     [InlineData("GET", "/api/v1/employees/me")]
     [InlineData("PUT", "/api/v1/employees/me/contact")]
+    [InlineData("GET", "/api/v1/employees/me/photo/0123456789abcdef0123456789abcdef")]
     [InlineData("GET", "/api/v1/notifications")]
     [InlineData("GET", "/api/v1/grievances/my")]
     public async Task Every_self_service_endpoint_needs_a_signed_in_employee(string method, string path)

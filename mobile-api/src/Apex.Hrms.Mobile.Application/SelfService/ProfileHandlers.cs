@@ -46,7 +46,7 @@ internal sealed class MobileProfileReader(IReadModel read, MobileSelf self)
             $"{employee.FirstName} {employee.LastName}".Trim(),
             employee.WorkEmail,
             Blank(employee.Phone),
-            Blank(employee.PhotoUrl),
+            MobilePhotoUrl.ForSelf(employeeId, employee.PhotoUrl),
             employee.DateOfBirth == default ? null : employee.DateOfBirth,
             GenderText.ToText(employee.Gender),
             Blank(employee.NationalId),

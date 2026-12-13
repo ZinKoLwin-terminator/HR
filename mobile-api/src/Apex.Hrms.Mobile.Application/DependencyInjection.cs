@@ -1,6 +1,7 @@
 using Apex.Hrms.Application;
 using Apex.Hrms.Application.Attendance.Adjustments;
 using Apex.Hrms.Application.Attendance.Overtime;
+using Apex.Hrms.Application.Employees.Photos;
 using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Performance.Scorecards;
 using Apex.Hrms.Mobile.Application.Auth;
@@ -79,6 +80,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetMyProfileQuery, MobileProfileDto>, GetMyProfileHandler>()
             .AddScoped<IUseCase<UpdateMyContactCommand, MobileProfileDto>, UpdateMyContactHandler>()
             .AddScoped<IUseCase<UpdateMyEmergencyContactCommand, MobileProfileDto>, UpdateMyEmergencyContactHandler>()
+            .AddScoped<IUseCase<GetMyPhotoQuery, EmployeePhotoFile>, GetMyPhotoHandler>()
             .AddScoped<IUseCase<GetNotificationsQuery, MobilePage<MobileNotificationDto>>, GetNotificationsHandler>()
             .AddScoped<IUseCase<GetUnreadNotificationCountQuery, UnreadCountDto>, GetUnreadNotificationCountHandler>()
             .AddScoped<IUseCase<MarkNotificationReadCommand, Done>, MarkNotificationReadHandler>()

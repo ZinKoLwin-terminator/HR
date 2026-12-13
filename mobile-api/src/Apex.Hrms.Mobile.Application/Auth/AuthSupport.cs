@@ -3,6 +3,7 @@ using Apex.Hrms.Application.Security;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Security;
 using Apex.Hrms.Mobile.Application.Abstractions;
+using Apex.Hrms.Mobile.Application.SelfService;
 using Apex.Hrms.Mobile.Domain.Sessions;
 
 namespace Apex.Hrms.Mobile.Application.Auth;
@@ -30,7 +31,7 @@ internal static class AccountEligibility
         account.Email,
         profile.Department,
         profile.Designation,
-        profile.PhotoUrl,
+        MobilePhotoUrl.ForSelf(account.EmployeeId, profile.PhotoUrl),
         MustChangePassword: false);
 }
 

@@ -532,7 +532,8 @@ Header: `Content-Disposition: attachment; filename="payslip-2026-03.pdf"`.
 ## 7. Employee profile
 
 > **Implemented**, except the photo upload (always `422` "Your profile photo is managed
-> by HR. Ask HR to change it."). Both `PUT`s answer the updated profile. `bloodGroup` is
+> by HR. Ask HR to change it."). The photo itself is served by `GET /employees/me/photo/{key}`
+> (see `profilePhotoUrl` below). Both `PUT`s answer the updated profile. `bloodGroup` is
 > not kept (always null); `workLocation` is the branch; `confirmationDate` is the end of
 > probation. The emergency contact keeps name, relationship (an unknown one is stored as
 > Other) and phone; its `alternateNumber` and `address` are not stored. The HRMS keeps the
@@ -591,8 +592,32 @@ Only self-editable fields. Employment data is HR-controlled and read-only in the
 }
 ```
 
+### `profilePhotoUrl`
+
+The same rule in the login/refresh user, `GET /auth/me`, `GET /employees/me` and the dashboard headline:
+
+- `null`: no photo, the app shows initials.
+- `/api/v1/employees/me/photo/{key}`: a photo HR uploaded on the web. It needs the bearer
+  token, so the app fetches it through its authenticated client (`ProtectedPhotoLoader`),
+  never with a plain image loader. `{key}` is 32 lower-case hex characters and changes on
+  every new upload.
+- An absolute `https://` (or `http://`) URL: an older address HR typed in; loaded as is.
+
+### GET `/employees/me/photo/{key}`
+
+The caller's own photo, with `Authorization: Bearer <access token>`.
+
+- `200`: the bytes, `Content-Type: image/png` or `image/jpeg`, `Cache-Control: private, max-age=1800`.
+- `404` (error envelope, not cached): the key is not the caller's current photo, or the file is missing or broken.
+- `401`: no or invalid token.
+
+The app keeps the bytes in memory for the session only, keyed by the path, and clears them
+on sign-in and sign-out. Any failure shows initials.
+
 ### POST `/employees/me/photo`
 
+Always `422` "Your profile photo is managed by HR. Ask HR to change it." (HR uploads the
+photo on the web). The app's upload code below is kept for a later version:
 `multipart/form-data`, part `file`, max 2 MB, `jpg|jpeg|png`.
 Response `data`: `{ "profilePhotoUrl": "https://..." }`
 

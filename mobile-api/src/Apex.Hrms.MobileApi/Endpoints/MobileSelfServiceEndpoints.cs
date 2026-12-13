@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Apex.Hrms.Application.Employees.Photos;
 using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Mobile.Application.Auth;
@@ -145,8 +146,22 @@ internal static class MobileSelfServiceEndpoints
                 new UpdateMyEmergencyContactCommand(body.Name, body.Relationship, body.MobileNumber, body.AlternateNumber, body.Address),
                 cancellationToken)).ToEnvelope());
 
-        // The HRMS keeps a photo URL that HR sets; there is no photo store to upload to. Refused before the body is read.
+        // HR uploads the photo on the web; the app cannot change it. Refused before the body is read.
         group.MapPost("/photo", () => MobileResults.Error(AppError.Validation(PhotoManagedByHr), StatusCodes.Status422UnprocessableEntity));
+
+        // The caller's own photo, at the address profilePhotoUrl gives (MobilePhotoUrl): the key must be exactly 32 lower-case hex
+        // characters (case-sensitive; anything else is no route, 404) and the caller's current photo key (404 otherwise). Served
+        // inline with the type its bytes show; the key is new on every upload, so a 200 may be kept privately for 30 minutes.
+        group.MapGet(
+                "/photo/{key:regex(^(?-i)[0-9a-f]{{32}}$)}",
+                async (string key, IUseCase<GetMyPhotoQuery, EmployeePhotoFile> photo, CancellationToken cancellationToken) =>
+                {
+                    var file = await photo.HandleAsync(new GetMyPhotoQuery(key), cancellationToken);
+                    return file.IsSuccess
+                        ? Results.File(file.Value.Content, file.Value.ContentType)
+                        : MobileResults.Error(file.Error);
+                })
+            .WithMetadata(MobilePrivateCache.Instance);
     }
 
     private static void MapNotifications(RouteGroupBuilder api)

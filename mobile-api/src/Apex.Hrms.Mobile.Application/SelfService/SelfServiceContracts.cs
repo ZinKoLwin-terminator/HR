@@ -228,6 +228,9 @@ public sealed record MobileFineTotalsDto(decimal Pending, decimal ToDeduct, deci
 
 public sealed record GetMyProfileQuery;
 
+/// <summary>The caller's own photo under its storage key (32 lower-case hex characters, from <c>profilePhotoUrl</c>).</summary>
+public sealed record GetMyPhotoQuery(string? Key);
+
 public sealed record MobileEmergencyContactDto(
     string Name,
     string? Relationship,

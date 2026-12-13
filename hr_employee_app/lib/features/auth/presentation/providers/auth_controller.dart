@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
+import 'package:hr_employee_app/core/providers/protected_photo_providers.dart';
 import 'package:hr_employee_app/core/services/session_event_bus.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
 import 'package:hr_employee_app/features/app_lock/app_lock.dart';
@@ -64,6 +65,8 @@ class AuthController extends AsyncNotifier<AuthState> {
   void onSignedIn(AuthenticatedUser user) {
     // Also here: an expired session ends without a sign-out.
     ref.read(offlineCacheProvider).clear().ignore();
+    // The previous person's photo must not show for this one.
+    ref.invalidate(protectedPhotoProvider);
     ref.read(appLockProvider.notifier).signedIn();
     state = AsyncValue<AuthState>.data(AuthState.authenticated(user));
   }
@@ -97,6 +100,9 @@ class AuthController extends AsyncNotifier<AuthState> {
   /// Removes personal data this user left on the device.
   Future<void> _clearDeviceArtifacts() async {
     final AppLogger logger = ref.read(appLoggerProvider);
+
+    // Profile photos are held in memory only; drop them with the session.
+    ref.invalidate(protectedPhotoProvider);
 
     try {
       await ref.read(payslipRepositoryProvider).clearDownloadedPayslips();

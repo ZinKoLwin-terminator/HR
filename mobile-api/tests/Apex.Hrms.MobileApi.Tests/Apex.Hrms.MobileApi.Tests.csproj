@@ -11,6 +11,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="..\..\src\Apex.Hrms.MobileApi\Apex.Hrms.MobileApi.csproj" />
+    <!-- The fictional PNG/JPEG headers of the web API's tests, so both test suites use the same samples. -->
+    <Compile Include="..\..\..\api\tests\Shared\EvidenceSamples.cs" Link="Support\EvidenceSamples.cs" />
   </ItemGroup>
 
   <ItemGroup>

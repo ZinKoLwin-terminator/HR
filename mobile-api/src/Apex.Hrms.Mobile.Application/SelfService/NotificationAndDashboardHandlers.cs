@@ -201,7 +201,7 @@ internal sealed class GetDashboardSummaryHandler(
         var count = await unread.HandleAsync(new GetUnreadNotificationCountQuery(), cancellationToken);
 
         return Result.Success(new MobileDashboardDto(
-            new MobileEmployeeHeadlineDto(profile.EmployeeCode, profile.FullName, profile.Department, profile.Designation, profile.PhotoUrl),
+            new MobileEmployeeHeadlineDto(profile.EmployeeCode, profile.FullName, profile.Department, profile.Designation, MobilePhotoUrl.ForSelf(own.Value, profile.PhotoUrl)),
             today,
             leave.IsSuccess ? leave.Value : [],
             recent.IsSuccess ? recent.Value.Items : [],
