@@ -3,6 +3,7 @@ import { PayrollRun, PayrollRunStatus, Payslip } from '../../core/models/payroll
 import {
   calculatePay,
   collectUnpaidLeaveDays,
+  payslipPayment,
   periodWorkingDays,
   round2,
 } from '../../core/utilities/payroll-calc';
@@ -33,6 +34,8 @@ const HOLIDAYS = holidayDatesByCompany(MOCK_HOLIDAYS);
 /** Snapshot pieces of an employee that appear on a payslip. */
 export function payslipIdentity(employeeId: number) {
   const e = MOCK_EMPLOYEES.find((x) => x.id === employeeId)!;
+  // As processing decides it: Bank when the account can be masked, otherwise Cash.
+  const payment = payslipPayment(e.employeeCode, e.bank);
   return {
     employeeCode: e.employeeCode,
     employeeName: `${e.firstName} ${e.lastName}`,
@@ -41,8 +44,9 @@ export function payslipIdentity(employeeId: number) {
     positionTitle: MOCK_POSITIONS.find((p) => p.id === e.positionId)?.title ?? '—',
     companyName: MOCK_COMPANIES.find((c) => c.id === e.companyId)?.name ?? '—',
     branchName: MOCK_BRANCHES.find((b) => b.id === e.branchId)?.name ?? '—',
-    bankName: e.bank.bankName,
-    accountMasked: `•••• ${e.bank.accountNumber.slice(-4)}`,
+    paymentMethod: payment.paymentMethod,
+    bankName: payment.bankName,
+    accountMasked: payment.accountMasked,
   };
 }
 
@@ -147,6 +151,7 @@ function buildRun(
         departmentName: who.departmentName,
         positionTitle: who.positionTitle,
         companyName: who.companyName,
+        paymentMethod: who.paymentMethod,
         bankName: who.bankName,
         accountMasked: who.accountMasked,
         basicSalary: pay.basic,

@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 
 const PALETTE = [
   '#3f6fd8',
@@ -11,17 +11,21 @@ const PALETTE = [
   '#b4532a',
 ];
 
-/** Profile photo with an initials fallback (deterministic color per name). */
+/**
+ * Profile photo with an initials fallback (deterministic color per name). The initials also show
+ * when the image fails to load.
+ */
 @Component({
   selector: 'app-avatar',
   template: `
-    @if (photoUrl()) {
+    @if (showPhoto()) {
       <img
         [src]="photoUrl()"
         [class.rounded]="shape() === 'rounded'"
         [alt]="decorative() ? '' : name()"
         [style.width.px]="size()"
         [style.height.px]="size()"
+        (error)="failedUrl.set(photoUrl())"
       />
     } @else {
       <span
@@ -69,6 +73,16 @@ export class AvatarComponent {
   readonly shape = input<'circle' | 'rounded'>('circle');
   /** Set when the name is already shown next to the avatar. */
   readonly decorative = input(true);
+
+  /**
+   * The photo URL that failed to load (gone, or not served to this user): the initials show instead
+   * until another URL arrives.
+   */
+  protected readonly failedUrl = signal<string | null>(null);
+  protected readonly showPhoto = computed(() => {
+    const url = this.photoUrl();
+    return !!url && url !== this.failedUrl();
+  });
 
   protected readonly initials = computed(() =>
     this.name()

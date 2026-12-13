@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Employees.Photos;
 using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
@@ -41,8 +42,13 @@ internal static class EmployeeServiceCollectionExtensions
         services.AddScoped<IUpdateHandler<EmployeeUpdateRequest, EmployeeDto>, EmployeeUpdateHandler>();
         services.AddScoped<IUpdateHandler<EmployeePersonalUpdateRequest, EmployeePersonalDto>, EmployeePersonalUpdateHandler>();
         services.AddScoped<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>, BankAccountUpdateHandler>();
-        services.AddDelete<Employee, EmployeeDto>();
+        services.TryAddScoped<DeleteHandler<Employee, EmployeeDto>>();
+        services.AddScoped<IDeleteHandler<EmployeeDto>, EmployeeDeleteHandler>();
         services.AddScoped<IShiftAssignmentHandler, ShiftAssignmentHandler>();
+
+        // The profile photo (the host also provides IEmployeePhotoStorage). The delete removes the photo file after its commit.
+        services.AddScoped<EmployeePhotoFiles>();
+        services.AddScoped<IEmployeePhotoHandler, EmployeePhotoHandler>();
 
         // Commands: leaving, coming back, and moving between the current statuses.
         services.AddScoped<ICommandAction<Employee, ExitEmployeeCommand>, ExitEmployeeAction>();

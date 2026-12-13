@@ -345,6 +345,19 @@ export class EmployeeListComponent {
       .join('');
   }
 
+  /** Photo URLs that failed to load (gone, or not served to this user): the initials show instead. */
+  private readonly brokenPhotos = signal<ReadonlySet<string>>(new Set());
+
+  protected showPhoto(url: string | null): boolean {
+    return !!url && !this.brokenPhotos().has(url);
+  }
+
+  protected photoFailed(url: string | null): void {
+    if (url) {
+      this.brokenPhotos.update((urls) => new Set(urls).add(url));
+    }
+  }
+
   protected avatarColor(name: string): string {
     let hash = 0;
     for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

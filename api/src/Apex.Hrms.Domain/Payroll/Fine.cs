@@ -252,19 +252,27 @@ public sealed class Fine : AuditedEntity
 public sealed record FineSettlement(IReadOnlyList<PayLineResult> Lines, IReadOnlyList<FineCharge> Charges)
 {
     /// <summary>
-    /// Takes the due fines in date order until <paramref name="limit"/> is used up (one limit for every type together), and makes one
-    /// payslip line per type.
+    /// Takes the due fines in date order and makes one payslip line per type. Every fine takes from <paramref name="room"/> (what
+    /// fines of every kind together may take); staff (manual) fines also take from <paramref name="staffLimit"/>, the monthly cap,
+    /// which attendance (late) fines do not count toward.
     /// </summary>
-    public static FineSettlement Of(IEnumerable<Fine> fines, IReadOnlyDictionary<int, FineType> types, decimal limit)
+    public static FineSettlement Of(IEnumerable<Fine> fines, IReadOnlyDictionary<int, FineType> types, decimal room, decimal staffLimit)
     {
-        var room = limit;
+        var left = room;
+        var staffLeft = staffLimit;
         var taken = new List<(FineType Type, FineCharge Charge)>();
         foreach (var fine in fines.OrderBy(fine => fine.Date).ThenBy(fine => fine.Id))
         {
             var type = types[fine.FineTypeId];
-            if (fine.Charge(room, type.CarryOver) is { } charge)
+            var manual = type.Kind == FineKind.Manual;
+            if (fine.Charge(manual ? Math.Min(left, staffLeft) : left, type.CarryOver) is { } charge)
             {
-                room -= charge.Amount;
+                left -= charge.Amount;
+                if (manual)
+                {
+                    staffLeft -= charge.Amount;
+                }
+
                 taken.Add((type, charge));
             }
         }

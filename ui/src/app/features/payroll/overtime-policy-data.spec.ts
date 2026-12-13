@@ -649,9 +649,13 @@ describe('overtime policies (demo data)', () => {
         items.map((p) => (p.id === 1 ? { ...p, effectiveTo: addDays(monthStart, -1) } : p)),
       );
       const onDate = await refused(firstValueFrom(runs().process(run.id)), 'Conflict');
-      expect(onDate.message).toBe(
-        `No overtime policy for everyone is in force on ${monthStart}. Add one first.`,
-      );
+      // The first entry of the run without a policy: depending on today, demo overtime of another
+      // employee can come before the test's own entry, so any date of the month is right.
+      const date =
+        /^No overtime policy for everyone is in force on (\d{4}-\d{2}-\d{2})\. Add one first\.$/.exec(
+          onDate.message,
+        )?.[1];
+      expect(date && date >= monthStart && date.slice(0, 7) === monthStart.slice(0, 7)).toBe(true);
       policies.store.update((items) => items.filter((p) => p.id !== 1));
       const none = await refused(firstValueFrom(runs().process(run.id)), 'Conflict');
       expect(none.message).toBe('There is no overtime policy for everyone. Add one first.');

@@ -33,6 +33,13 @@ public enum PayLineType
     Deduction,
 }
 
+/// <summary>How a payslip is paid (pay.Payslip.PaymentMethod): by bank transfer, or in cash when the employee has no usable bank account.</summary>
+public enum PaymentMethod
+{
+    Bank,
+    Cash,
+}
+
 public static class ComponentTypeText
 {
     public static readonly TextMap<ComponentType> Map = new(new Dictionary<ComponentType, string>
@@ -92,4 +99,19 @@ public static class PayLineTypeText
     public static string ToText(PayLineType value) => Map.ToText(value);
 
     public static PayLineType Parse(string? text) => Map.Parse(text);
+}
+
+public static class PaymentMethodText
+{
+    public static readonly TextMap<PaymentMethod> Map = new(new Dictionary<PaymentMethod, string>
+    {
+        [PaymentMethod.Bank] = "Bank",
+        [PaymentMethod.Cash] = "Cash",
+    });
+
+    public static string ToText(PaymentMethod value) => Map.ToText(value);
+
+    public static PaymentMethod Parse(string? text) => Map.Parse(text);
+
+    public static bool TryParse(string? text, out PaymentMethod value) => Map.TryParse(text, out value);
 }

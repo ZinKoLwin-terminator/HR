@@ -170,7 +170,7 @@ internal interface IPersonalFields
     EmergencyContactRequest? EmergencyContact { get; }
 }
 
-/// <summary>POST body. <c>employeeCode</c> is optional: when missing the server generates one. <c>employmentStatus</c> is the status the employee starts with (Active, Probation, On Leave or Suspended).</summary>
+/// <summary>POST body. <c>employeeCode</c> is optional: when missing the server generates one. <c>employmentStatus</c> is the status the employee starts with (Active, Probation, On Leave or Suspended). <c>photoUrl</c> is accepted but ignored: a new employee has no photo until <c>POST /api/employees/{id}/photo</c>.</summary>
 public sealed record EmployeeCreateRequest(
     string? EmployeeCode,
     string FirstName,
@@ -207,7 +207,7 @@ public sealed record EmployeeCreateRequest(
     public EmploymentStatus ParseStatus() => EmploymentStatusText.Parse(EmploymentStatus.Trim());
 }
 
-/// <summary>PUT body: the employment part only. No status, no exit date (status commands) and no personal data (<c>PUT /personal</c>).</summary>
+/// <summary>PUT body: the employment part only. No status, no exit date (status commands) and no personal data (<c>PUT /personal</c>). <c>photoUrl</c> is accepted but ignored: the current photo is kept (it changes only through <c>/api/employees/{id}/photo</c>).</summary>
 public sealed record EmployeeUpdateRequest(
     string? EmployeeCode,
     string FirstName,

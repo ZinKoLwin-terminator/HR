@@ -1,10 +1,13 @@
 import { Employee } from '../models/employee.models';
 import { PayrollRun, Payslip, SalaryAssignment } from '../models/payroll.models';
 import {
+  bankTransferRows,
   changePercent,
   currentRun,
   estimatePayroll,
+  isCashPayslip,
   monthTiles,
+  paymentSummary,
   payslipFlags,
   previousProcessedRun,
   readinessChecks,
@@ -94,7 +97,7 @@ describe('payroll period rules', () => {
     expect(tiles[10].note).toBe('Draft');
   });
 
-  it('flags part months, high overtime, unpaid leave, missing banks and missed runs', () => {
+  it('flags part months, high overtime, unpaid leave, cash payslips and missed runs', () => {
     expect(payslipFlags(payslip({}), new Set([1]), '2026-10-31')).toEqual([]);
     expect(
       payslipFlags(
@@ -102,7 +105,14 @@ describe('payroll period rules', () => {
         new Set(),
         '2026-10-31',
       ),
-    ).toEqual(['prorated', 'highOvertime', 'unpaidLeave', 'noBank']);
+    ).toEqual(['prorated', 'highOvertime', 'unpaidLeave', 'cash']);
+    expect(
+      payslipFlags(
+        payslip({ paymentMethod: 'Cash', bankName: null, accountMasked: null }),
+        null,
+        null,
+      ),
+    ).toEqual(['cash']);
     expect(payslipFlags(payslip({}), new Set(), '2026-10-31')).toEqual(['firstPayroll']);
     expect(payslipFlags(payslip({}), null, null)).toEqual([]);
   });
@@ -159,5 +169,42 @@ describe('payroll period rules', () => {
     expect(e.deductions).toBe(540);
     expect(e.net).toBe(4860);
     expect(estimatePayroll(run(11, 'Draft'), [], [], undefined).gross).toBeNull();
+  });
+
+  it('reads a payslip as Cash when marked Cash or when it has no bank account', () => {
+    expect(isCashPayslip(payslip({ paymentMethod: 'Bank' }))).toBe(false);
+    expect(isCashPayslip(payslip({}))).toBe(false);
+    expect(
+      isCashPayslip(payslip({ paymentMethod: 'Cash', bankName: null, accountMasked: null })),
+    ).toBe(true);
+    expect(isCashPayslip(payslip({ bankName: null, accountMasked: null }))).toBe(true);
+  });
+
+  it('leaves Cash payslips out of the bank transfer file and counts both methods', () => {
+    const bank = payslip({
+      employeeCode: 'EMP-001',
+      employeeName: 'Test One',
+      paymentMethod: 'Bank',
+      netSalary: 1000,
+    });
+    const cash = payslip({
+      employeeCode: 'EMP-002',
+      employeeName: 'Test Two',
+      paymentMethod: 'Cash',
+      bankName: null,
+      accountMasked: null,
+      netSalary: 250.5,
+    });
+
+    const rows = bankTransferRows([bank, cash], '2026-11-30');
+
+    expect(rows).toEqual([
+      ['Employee code', 'Employee', 'Bank', 'Account (masked)', 'Net pay', 'Pay date'],
+      ['EMP-001', 'Test One', 'KBZ', '•••• 4452', '1000.00', '2026-11-30'],
+    ]);
+    expect(paymentSummary([bank, cash, cash])).toEqual({
+      bank: { count: 1, net: 1000 },
+      cash: { count: 2, net: 501 },
+    });
   });
 });

@@ -64,8 +64,8 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           type: 'date',
           required: true,
           notInFuture: true,
-          minAge: 18,
-          hint: 'Employees must be at least 18',
+          minAge: 16,
+          hint: 'Employees must be at least 16',
         },
         {
           key: 'maritalStatus',

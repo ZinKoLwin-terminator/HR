@@ -57,6 +57,13 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "GET", "/api/dashboard/summary", "dashboard:View" },
         { "GET", "/api/activity/query", "activity:View" },
         { "GET", "/api/excel/modules", "excel:View" },
+        { "GET", "/api/bonus-policies", "payroll:View" },
+        { "PUT", "/api/bonus-policies/1", "payroll:Edit" },
+        { "GET", "/api/absence-policies", "payroll:View" },
+        { "PUT", "/api/absence-policies/1", "payroll:Edit" },
+        { "GET", "/api/proration-policies", "payroll:View" },
+        { "PUT", "/api/proration-policies/1", "payroll:Edit" },
+        { "POST", "/api/pay-items/generate-attendance-bonus", "payroll:Create" },
         { "POST", "/api/excel/imports/employees/validate", "excel:Import" },
         { "POST", "/api/excel/exports/employees", "excel:Export" },
         { "GET", "/api/kpi/categories/query", "kpi-setup:View" },
@@ -339,6 +346,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
     [InlineData("shift-assignments", "employees:Edit", "attendance:Edit attendance:Approve employees:Edit")]
     [InlineData("shift-assignments", "attendance:Approve", "attendance:Edit attendance:Approve employees:Edit")]
     [InlineData("salary-assignments", "payroll:Approve", "payroll:View payroll:Create payroll:Edit payroll:Approve")]
+    [InlineData("pay-items", "payroll:Approve", "payroll:View payroll:Create payroll:Edit payroll:Approve")]
     public async Task An_import_needs_every_policy_of_its_module_on_top_of_excel_import(string module, string missing, string policies)
     {
         string[] needed = ["excel:Import", .. policies.Split(' ')];
@@ -360,6 +368,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
     [InlineData("kpi-target-vs-actual", "kpi:View", "kpi:View")]
     [InlineData("kpi-ranking", "excel:Export", "kpi:View")]
     [InlineData("salary-assignments", "payroll:Approve", "payroll:View payroll:Approve")]
+    [InlineData("pay-items", "payroll:Approve", "payroll:View payroll:Approve")]
     public async Task An_export_needs_every_policy_of_its_module_on_top_of_excel_export(string module, string missing, string policies)
     {
         string[] needed = ["excel:Export", .. policies.Split(' ')];
@@ -373,6 +382,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
     [Theory]
     [InlineData("leave-applications", "leave:View")]
     [InlineData("salary-assignments", "payroll:View payroll:Approve")]
+    [InlineData("pay-items", "payroll:View payroll:Approve")]
     [InlineData("kpi-scorecards", "kpi:View")]
     [InlineData("kpi-ranking", "kpi:View")]
     [InlineData("kpi-target-vs-actual", "kpi:View")]

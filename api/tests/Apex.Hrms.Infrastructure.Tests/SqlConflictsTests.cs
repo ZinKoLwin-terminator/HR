@@ -76,6 +76,47 @@ public sealed class SqlConflictsTests
     }
 
     [Fact]
+    public void A_second_attendance_bonus_rule_of_a_company_is_a_validation_error_on_the_company()
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_AttendanceBonusPolicy_CompanyId", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal("An attendance bonus rule already exists for this scope.", error.Message);
+        Assert.Equal(["companyId"], error.FieldErrors!.Keys);
+    }
+
+    [Fact]
+    public void A_second_absence_deduction_rule_of_a_company_is_a_validation_error_on_the_company()
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_AbsenceDeductionPolicy_CompanyId", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal("An absence deduction rule already exists for this scope.", error.Message);
+        Assert.Equal(["companyId"], error.FieldErrors!.Keys);
+    }
+
+    [Fact]
+    public void A_second_proration_rule_of_a_company_is_a_validation_error_on_the_company()
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_ProrationPolicy_CompanyId", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal("A proration rule already exists for this scope.", error.Message);
+        Assert.Equal(["companyId"], error.FieldErrors!.Keys);
+    }
+
+    [Fact]
+    public void A_second_pay_item_of_a_component_in_a_month_is_a_validation_error_on_the_component()
+    {
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_PayItem_EmployeeId_Year_Month_SalaryComponentId", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal("This employee already has an item of this component in that month.", error.Message);
+        Assert.Equal(["componentId"], error.FieldErrors!.Keys);
+        Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_overtime_entry_that_is_already_on_another_payslip_is_a_conflict()
     {
         var error = SqlConflicts.Translate(2601, DuplicateIndex.Replace("{0}", "UQ_PayslipOvertime_OvertimeRecordId_EntryRow", StringComparison.Ordinal))!;
@@ -138,6 +179,7 @@ public sealed class SqlConflictsTests
     [InlineData(51004, "Warnings of an approved or paid payroll run are locked.")]
     [InlineData(51005, "Overtime details of an approved or paid payroll run are locked.")]
     [InlineData(51006, "Fines of an approved or paid payroll run are locked.")]
+    [InlineData(51007, "Pay items of an approved or paid payroll run are locked.")]
     public void Payroll_finality_triggers_are_conflicts(int number, string message)
     {
         var error = SqlConflicts.Translate(number, "raw trigger text with PII")!;

@@ -198,7 +198,7 @@ describe('Employee Excel import/export', { timeout: 30_000 }, () => {
     });
 
     it('applies the same business rules as the employee form', async () => {
-      const young = new Date().getFullYear() - 16;
+      const young = new Date().getFullYear() - 15;
       const result = await preview([
         withPosition({
           'Employee Code': 'EMP070',
@@ -227,7 +227,7 @@ describe('Employee Excel import/export', { timeout: 30_000 }, () => {
         }),
       ]);
       expect(messages(result, 0)).toEqual([
-        'Date of Birth: Employees must be at least 18 years old.',
+        'Date of Birth: Employees must be at least 16 years old.',
       ]);
       expect(messages(result, 1)).toEqual([
         'Exit Date: An exit date is required for resigned or terminated employees.',

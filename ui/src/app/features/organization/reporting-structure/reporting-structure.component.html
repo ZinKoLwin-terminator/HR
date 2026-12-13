@@ -1,21 +1,58 @@
 <app-page-header
   title="Reporting structure"
-  description="Who reports to whom, based on each employee's manager. Read-only view."
+  description="Who reports to whom, by employee, department or position."
 >
   <ng-container pageSearch>
     <app-search-field
       label="Find a person"
-      placeholder="Name, code, position or department"
+      [placeholder]="searchLabel()"
       (searchChange)="search.set($event)"
     />
   </ng-container>
   <ng-container pageActions>
-    <button mat-stroked-button type="button" (click)="expandAll()">
-      <mat-icon>unfold_more</mat-icon>Expand all
-    </button>
-    <button mat-stroked-button type="button" (click)="collapseAll()">
-      <mat-icon>unfold_less</mat-icon>Collapse all
-    </button>
+    @if (canSeeEmployees()) {
+      <div class="switches">
+        <mat-form-field class="view-select" appearance="outline" subscriptSizing="dynamic">
+          <mat-icon matPrefix aria-hidden="true">{{ viewIcon() }}</mat-icon>
+          <mat-select
+            aria-label="Show the structure"
+            panelClass="view-select-panel"
+            [value]="view()"
+            (selectionChange)="setView($event.value)"
+          >
+            @for (v of views; track v.value) {
+              <mat-option [value]="v.value">
+                <mat-icon aria-hidden="true">{{ v.icon }}</mat-icon
+                >{{ v.label }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <div class="segmented" role="radiogroup" aria-label="Layout">
+          <button
+            type="button"
+            role="radio"
+            [attr.aria-checked]="layout() === 'chart'"
+            [class.active]="layout() === 'chart'"
+            title="Chart"
+            (click)="layout.set('chart')"
+          >
+            <mat-icon aria-hidden="true">account_tree</mat-icon>Chart
+          </button>
+          <button
+            type="button"
+            role="radio"
+            [attr.aria-checked]="layout() === 'list'"
+            [class.active]="layout() === 'list'"
+            title="List"
+            (click)="layout.set('list')"
+          >
+            <mat-icon aria-hidden="true">view_list</mat-icon>List
+          </button>
+        </div>
+      </div>
+    }
   </ng-container>
 </app-page-header>
 
@@ -23,7 +60,7 @@
   <app-empty-state
     icon="lock"
     title="Employee access is needed"
-    message="The reporting structure is built from every employee's manager. Your role cannot view employees (employees:View), so it cannot be shown. Ask an HR Administrator if you need it."
+    message="The reporting structure is built from every employee's record. Your role cannot view employees (employees:View), so it cannot be shown. Ask an HR Administrator if you need it."
   />
 } @else if (data.error()) {
   <app-empty-state
@@ -34,55 +71,192 @@
     <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
   </app-empty-state>
 } @else if (data.hasValue()) {
-  <section class="stats" aria-label="Structure summary">
-    <app-stat-card label="People in structure" [value]="stats().people" icon="groups" />
-    <app-stat-card
-      label="People managers"
-      [value]="stats().managers"
-      icon="supervisor_account"
-      tone="success"
-    />
-    <app-stat-card
-      label="Management levels"
-      [value]="stats().levels"
-      icon="stairs"
-      tone="warning"
-    />
-    <app-stat-card
-      label="Average span of control"
-      [value]="stats().span"
-      icon="account_tree"
-      tone="neutral"
-      hint="Direct reports per manager"
-    />
-  </section>
+  <section
+    #chartCard
+    class="card chart"
+    [class.is-full]="fullscreen()"
+    [attr.aria-label]="'Organization chart, ' + view()"
+  >
+    <div class="toolbar">
+      <ul class="summary" aria-label="Structure summary">
+        @for (s of stats(); track s.label) {
+          <li
+            [attr.title]="s.label + ': ' + s.value + (s.hint ? ' (' + s.hint + ')' : '')"
+            [attr.aria-label]="s.label + ': ' + s.value"
+          >
+            <strong>{{ s.value }}</strong> {{ s.short }}
+          </li>
+        }
+      </ul>
 
-  <section class="card chart" aria-label="Organization chart">
-    @if (visibleRoots().length) {
+      <span class="spacer"></span>
+
+      <div class="tools" role="group" aria-label="Chart tools">
+        @if (layout() === 'chart') {
+          <button mat-icon-button type="button" aria-label="Zoom out" (click)="zoomBy(-0.1)">
+            <mat-icon>zoom_out</mat-icon>
+          </button>
+          <button
+            type="button"
+            class="zoom-value"
+            aria-label="Actual size"
+            title="Actual size"
+            (click)="zoom.set(1)"
+          >
+            {{ (zoom() * 100).toFixed(0) }}%
+          </button>
+          <button mat-icon-button type="button" aria-label="Zoom in" (click)="zoomBy(0.1)">
+            <mat-icon>zoom_in</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            aria-label="Fit to width"
+            title="Fit to width"
+            (click)="fit()"
+          >
+            <mat-icon>fit_screen</mat-icon>
+          </button>
+          <span class="divider" aria-hidden="true"></span>
+        }
+        <button
+          mat-icon-button
+          type="button"
+          aria-label="Expand all"
+          title="Expand all"
+          (click)="expandAll()"
+        >
+          <mat-icon>unfold_more</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          aria-label="Collapse all"
+          title="Collapse all"
+          (click)="collapseAll()"
+        >
+          <mat-icon>unfold_less</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          [attr.aria-label]="fullscreen() ? 'Exit full screen' : 'Full screen'"
+          [attr.title]="fullscreen() ? 'Exit full screen' : 'Full screen'"
+          (click)="toggleFullscreen()"
+        >
+          <mat-icon>{{ fullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+        </button>
+        <span class="divider" aria-hidden="true"></span>
+        <button
+          mat-stroked-button
+          type="button"
+          class="export"
+          [disabled]="!visibleRoots().length"
+          title="Save the chart, as it is open, as a PNG image"
+          (click)="exportImage()"
+        >
+          <mat-icon>image</mat-icon>Export image
+        </button>
+      </div>
+    </div>
+
+    @if (visibleRoots().length && layout() === 'chart') {
+      <div class="flow-scroll" #flowScroll>
+        <ul class="flow" [style.zoom]="zoom()">
+          @for (root of visibleRoots(); track root.key) {
+            <ng-container *ngTemplateOutlet="boxTpl; context: { $implicit: root }" />
+          }
+        </ul>
+      </div>
+    } @else if (visibleRoots().length) {
       <ul class="tree">
-        @for (root of visibleRoots(); track root.employee.id) {
+        @for (root of visibleRoots(); track root.key) {
           <ng-container *ngTemplateOutlet="nodeTpl; context: { $implicit: root }" />
         }
       </ul>
     } @else {
       <app-empty-state
         icon="search_off"
-        title="No matching people"
+        title="Nothing matches"
         message="Try a different name, code, position or department."
       />
     }
   </section>
 
+  <ng-template #cardTpl let-node>
+    <div class="box" [class.group]="node.kind !== 'person'" [attr.data-kind]="node.kind">
+      @if (node.employee) {
+        <app-avatar [name]="node.label" [photoUrl]="node.employee.photoUrl" [size]="32" />
+      } @else {
+        <span class="group-icon" aria-hidden="true">
+          <mat-icon>{{ groupIcon(node) }}</mat-icon>
+        </span>
+      }
+      <div class="info">
+        <span class="name">{{ node.label }}</span>
+        @if (node.meta) {
+          <span class="meta">{{ node.meta }}</span>
+        }
+        @if (node.code || countLabel(node)) {
+          <span class="tags">
+            @if (node.code) {
+              <span class="code">{{ node.code }}</span>
+            }
+            @if (countLabel(node); as count) {
+              <span class="count">{{ count }}</span>
+            }
+          </span>
+        }
+      </div>
+    </div>
+  </ng-template>
+
+  <ng-template #boxTpl let-node>
+    <li>
+      <div class="box-wrap">
+        <ng-container *ngTemplateOutlet="cardTpl; context: { $implicit: node }" />
+        @if (node.children.length) {
+          <button
+            type="button"
+            class="expander"
+            (click)="toggle(node)"
+            [attr.aria-expanded]="isOpen(node)"
+            [attr.aria-label]="(isOpen(node) ? 'Hide ' : 'Show ') + node.label + ' below'"
+          >
+            {{ isOpen(node) ? '−' : '+' + node.children.length }}
+          </button>
+        }
+      </div>
+      @if (node.children.length && isOpen(node)) {
+        @let kids = chartChildren(node);
+        <ul>
+          @for (child of kids.branches; track child.key) {
+            <ng-container *ngTemplateOutlet="boxTpl; context: { $implicit: child }" />
+          }
+          @if (kids.column.length) {
+            <li class="column">
+              <div class="stack">
+                @for (child of kids.column; track child.key) {
+                  <ng-container *ngTemplateOutlet="cardTpl; context: { $implicit: child }" />
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </li>
+  </ng-template>
+
   <ng-template #nodeTpl let-node>
     <li>
-      <div class="node">
-        @if (node.reports.length) {
+      <div class="node" [class.group]="node.kind !== 'person'" [attr.data-kind]="node.kind">
+        @if (node.children.length) {
           <button
             type="button"
             class="toggle"
             (click)="toggle(node)"
             [attr.aria-expanded]="isOpen(node)"
-            [attr.aria-label]="node.name + ' team'"
+            [attr.aria-label]="node.label + (node.kind === 'person' ? ' team' : '')"
           >
             <mat-icon aria-hidden="true">{{
               isOpen(node) ? 'expand_more' : 'chevron_right'
@@ -91,21 +265,29 @@
         } @else {
           <span class="toggle-spacer" aria-hidden="true"></span>
         }
-        <app-avatar [name]="node.name" [photoUrl]="node.employee.photoUrl" [size]="36" />
-        <div class="info">
-          <span class="name">{{ node.name }}</span>
-          <span class="meta">{{ node.title }} · {{ node.department }}</span>
-        </div>
-        <span class="code">{{ node.employee.employeeCode }}</span>
-        @if (node.reports.length) {
-          <span class="count" [attr.title]="node.total + ' people in total'">
-            {{ node.reports.length }} direct · {{ node.total }} total
+        @if (node.employee) {
+          <app-avatar [name]="node.label" [photoUrl]="node.employee.photoUrl" [size]="36" />
+        } @else {
+          <span class="group-icon" aria-hidden="true">
+            <mat-icon>{{ groupIcon(node) }}</mat-icon>
           </span>
         }
+        <div class="info">
+          <span class="name">{{ node.label }}</span>
+          @if (node.meta) {
+            <span class="meta">{{ node.meta }}</span>
+          }
+        </div>
+        @if (node.code) {
+          <span class="code">{{ node.code }}</span>
+        }
+        @if (countLabel(node); as count) {
+          <span class="count">{{ count }}</span>
+        }
       </div>
-      @if (node.reports.length && isOpen(node)) {
+      @if (node.children.length && isOpen(node)) {
         <ul class="children">
-          @for (child of node.reports; track child.employee.id) {
+          @for (child of node.children; track child.key) {
             <ng-container *ngTemplateOutlet="nodeTpl; context: { $implicit: child }" />
           }
         </ul>

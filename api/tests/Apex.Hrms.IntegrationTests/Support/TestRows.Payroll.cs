@@ -23,7 +23,22 @@ internal static partial class TestRows
         "pay.TR_PayslipLine_PaidRunIsFinal ON pay.PayslipLine",
         "pay.TR_PayrollRunWarning_PaidRunIsFinal ON pay.PayrollRunWarning",
         "pay.TR_FineCharge_PaidRunIsFinal ON pay.FineCharge",
+        "pay.TR_PayItem_PaidRunIsFinal ON pay.PayItem",
     ];
+
+    // Pay items belong to a tagged employee or a tagged component.
+    private const string TaggedPayItems =
+        $"EmployeeId IN ({TaggedEmployees}) OR SalaryComponentId IN (SELECT Id FROM pay.SalaryComponent WHERE Code LIKE @pattern)";
+
+    // An attendance bonus rule belongs to a test through its company or its component (its tiers and excluded grades go with it).
+    private const string TaggedBonusPolicies =
+        "CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern) OR SalaryComponentId IN (SELECT Id FROM pay.SalaryComponent WHERE Code LIKE @pattern)";
+
+    // An absence deduction rule belongs to a test through its company.
+    private const string TaggedAbsencePolicies = "CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)";
+
+    // A proration rule belongs to a test through its company.
+    private const string TaggedProrationPolicies = "CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)";
 
     private const string TaggedRuns =
         "SELECT Id FROM pay.PayrollRun WHERE [Year] = @year OR Id IN (SELECT PayrollRunId FROM pay.Payslip WHERE EmployeeId IN (SELECT Id FROM hr.Employee WHERE LOWER(WorkEmail) LIKE LOWER(@pattern)))";
@@ -63,6 +78,9 @@ internal static partial class TestRows
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.Payslip WHERE Id IN ({TaggedPayslips})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayrollRunWarning WHERE PayrollRunId IN ({TaggedRuns})");
             await ExecuteWithYearAsync(connection, pattern, $"DELETE FROM pay.PayrollRun WHERE Id IN ({TaggedRuns})");
+
+            // The items of an approved or paid month are locked too.
+            await ExecuteAsync(connection, pattern, $"DELETE FROM pay.PayItem WHERE {TaggedPayItems}");
         }
         finally
         {
@@ -75,6 +93,10 @@ internal static partial class TestRows
         await ExecuteAsync(connection, pattern, $"DELETE FROM pay.Fine WHERE EmployeeId IN ({TaggedEmployees})");
         await ExecuteAsync(connection, pattern, "DELETE FROM pay.FineType WHERE Code LIKE @pattern");
         await ExecuteAsync(connection, pattern, "DELETE FROM pay.FinePolicy WHERE CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)");
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.AttendanceBonusPolicy WHERE {TaggedBonusPolicies}");
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.AbsenceDeductionPolicy WHERE {TaggedAbsencePolicies}");
+        await ExecuteAsync(connection, pattern, $"DELETE FROM pay.ProrationPolicy WHERE {TaggedProrationPolicies}");
+        await ExecuteAsync(connection, pattern, "DELETE FROM pay.AttendanceBonusPolicyExcludedGrade WHERE JobGradeId IN (SELECT Id FROM org.JobGrade WHERE Code LIKE @pattern)");
         await ExecuteAsync(
             connection,
             pattern,
@@ -101,6 +123,10 @@ internal static partial class TestRows
         await CountInto(counts, connection, "pay.OvertimePolicy", $"Id IN ({TaggedPolicies})", pattern);
         await CountInto(counts, connection, "pay.OvertimePolicyComponent", $"OvertimePolicyId IN ({TaggedPolicies}) OR SalaryComponentId IN (SELECT Id FROM pay.SalaryComponent WHERE Code LIKE @pattern)", pattern);
         await CountInto(counts, connection, "pay.SalaryAssignment", $"EmployeeId IN ({TaggedEmployees})", pattern);
+        await CountInto(counts, connection, "pay.PayItem", TaggedPayItems, pattern);
+        await CountInto(counts, connection, "pay.AttendanceBonusPolicy", TaggedBonusPolicies, pattern);
+        await CountInto(counts, connection, "pay.AbsenceDeductionPolicy", TaggedAbsencePolicies, pattern);
+        await CountInto(counts, connection, "pay.ProrationPolicy", TaggedProrationPolicies, pattern);
         await CountInto(counts, connection, "pay.SalaryStructure", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "pay.SalaryComponent", "Code LIKE @pattern", pattern);
     }

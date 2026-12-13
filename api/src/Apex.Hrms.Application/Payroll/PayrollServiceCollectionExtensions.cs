@@ -1,8 +1,12 @@
+using Apex.Hrms.Application.Payroll.Absences;
 using Apex.Hrms.Application.Payroll.Assignments;
+using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Components;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Fines;
+using Apex.Hrms.Application.Payroll.Items;
 using Apex.Hrms.Application.Payroll.Payslips;
+using Apex.Hrms.Application.Payroll.Proration;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
 using Apex.Hrms.Application.References;
@@ -31,6 +35,10 @@ internal static class PayrollServiceCollectionExtensions
             .AddPayrollRuns()
             .AddPayslips()
             .AddFines()
+            .AddPayItems()
+            .AddAttendanceBonus()
+            .AddAbsenceDeduction()
+            .AddProration()
             .AddPayrollReferences();
     }
 
@@ -136,6 +144,52 @@ internal static class PayrollServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Monthly pay items have no code and no status: create, update and delete have their own flows (under the overtime lock), and
+    /// one read handler joins the employee, the component and the lock of the month for the list, the record and the summary.
+    /// </summary>
+    private static IServiceCollection AddPayItems(this IServiceCollection services)
+    {
+        services.AddScoped<PayItemMapping>();
+        services.AddScoped<IEntityDescriptor<PayItem>>(provider => provider.GetRequiredService<PayItemMapping>());
+        services.TryAddScoped<EntityLoader<PayItem>>();
+        services.AddScoped<PayItemRules>();
+        services.AddScoped<DuePayItems>();
+        services.AddScoped<PayItemReadHandler>();
+
+        // There is deliberately no "get all" handler: salary figures are only listed in pages of a limited size.
+        services.AddScoped<IQueryHandler<PayItemDto, PayItemFilter>>(provider => provider.GetRequiredService<PayItemReadHandler>());
+        services.AddScoped<IGetByIdHandler<PayItemDto>>(provider => provider.GetRequiredService<PayItemReadHandler>());
+        services.AddScoped<IPayItemSummaryHandler>(provider => provider.GetRequiredService<PayItemReadHandler>());
+        services.AddScoped<ICreateHandler<PayItemCreateRequest, PayItemDto>, PayItemCreateHandler>();
+        services.AddScoped<IUpdateHandler<PayItemUpdateRequest, PayItemDto>, PayItemUpdateHandler>();
+        services.AddScoped<IDeleteHandler<PayItemDto>, PayItemDeleteHandler>();
+        return services;
+    }
+
+    /// <summary>The attendance bonus rules and the generator that turns a month's attendance into pay items.</summary>
+    private static IServiceCollection AddAttendanceBonus(this IServiceCollection services)
+    {
+        services.AddScoped<AttendanceBonusCollector>();
+        services.AddScoped<IAttendanceBonusPolicyHandler, AttendanceBonusPolicyHandler>();
+        services.AddScoped<IAttendanceBonusGenerator, AttendanceBonusGenerator>();
+        return services;
+    }
+
+    /// <summary>The absence deduction rules (payroll processing reads them and the attendance bonus collector).</summary>
+    private static IServiceCollection AddAbsenceDeduction(this IServiceCollection services)
+    {
+        services.AddScoped<IAbsenceDeductionPolicyHandler, AbsenceDeductionPolicyHandler>();
+        return services;
+    }
+
+    /// <summary>The salary proration rules (payroll processing reads them).</summary>
+    private static IServiceCollection AddProration(this IServiceCollection services)
+    {
+        services.AddScoped<IProrationPolicyHandler, ProrationPolicyHandler>();
+        return services;
+    }
+
     /// <summary>What payroll records block: deleting a component, a structure, an employee, a company or a job grade that they point at.</summary>
     private static IServiceCollection AddPayrollReferences(this IServiceCollection services) => services
         .AddReference<Company, OvertimePolicy>("overtime policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
@@ -144,8 +198,15 @@ internal static class PayrollServiceCollectionExtensions
         .AddReference<SalaryComponent, SalaryStructureComponent>("salary structure(s)", ReferenceUse.Delete, ownerId => link => link.SalaryComponentId == ownerId)
         .AddReference<SalaryStructure, SalaryAssignment>("salary assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.SalaryStructureId == ownerId)
         .AddReference<Employee, SalaryAssignment>("salary assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.EmployeeId == ownerId)
+        .AddReference<Employee, PayItem>("pay item(s)", ReferenceUse.Delete, ownerId => item => item.EmployeeId == ownerId)
+        .AddReference<SalaryComponent, PayItem>("pay item(s)", ReferenceUse.Delete, ownerId => item => item.SalaryComponentId == ownerId)
         .AddReference<FineType, Fine>("fine(s)", ReferenceUse.Delete, ownerId => fine => fine.FineTypeId == ownerId)
         .AddReference<Employee, Fine>("fine(s)", ReferenceUse.Delete, ownerId => fine => fine.EmployeeId == ownerId)
         .AddReference<Company, FinePolicy>("attendance fine rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<Company, AttendanceBonusPolicy>("attendance bonus rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<Company, AbsenceDeductionPolicy>("absence deduction rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<Company, ProrationPolicy>("proration rule(s)", ReferenceUse.Delete, ownerId => policy => policy.CompanyId == ownerId)
+        .AddReference<SalaryComponent, AttendanceBonusPolicy>("attendance bonus rule(s)", ReferenceUse.Delete, ownerId => policy => policy.SalaryComponentId == ownerId)
+        .AddReference<JobGrade, AttendanceBonusPolicyExcludedGrade>("attendance bonus rule(s)", ReferenceUse.Delete, ownerId => link => link.JobGradeId == ownerId)
         .AddReference<Employee, Payslip>("payslip(s)", ReferenceUse.Delete, ownerId => payslip => payslip.EmployeeId == ownerId);
 }

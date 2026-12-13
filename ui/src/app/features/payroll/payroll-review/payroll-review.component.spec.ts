@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom, throwError } from 'rxjs';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
+import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
 import { PayrollRunDataService } from '../../../core/services/data/payroll-data.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { PayrollReviewComponent } from './payroll-review.component';
@@ -58,5 +59,40 @@ describe('PayrollReviewComponent', () => {
     expect(document.querySelector('mat-snack-bar-container')?.textContent).toContain(message);
     // Nothing changed: the period still waits for an approval.
     expect(button(fixture.nativeElement as HTMLElement, 'Approve payroll')).toBeTruthy();
+  });
+
+  it('tags Cash payslips, filters them and counts them by payment method', async () => {
+    TestBed.configureTestingModule({
+      imports: [MatDialogModule],
+      providers: [
+        provideRouter([]),
+        provideMockDataServices(),
+        { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+      ],
+    });
+    const employees = TestBed.inject(EmployeeDataService);
+    const empty = { bankName: '', branchName: '', accountName: '', accountNumber: '' };
+    await firstValueFrom(employees.update(60, { bank: empty }));
+    const runs = TestBed.inject(PayrollRunDataService);
+    const draft = (await firstValueFrom(runs.getAll())).find((r) => r.status === 'Draft')!;
+    await firstValueFrom(runs.process(draft.id));
+
+    const fixture = TestBed.createComponent(PayrollReviewComponent);
+    fixture.componentRef.setInput('id', String(draft.id));
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('[data-testid="cash-summary"]')?.textContent).toContain(
+      '1 payslip is paid in cash',
+    );
+    const chip = Array.from(root.querySelectorAll<HTMLButtonElement>('button.pill')).find((b) =>
+      b.textContent?.trim().startsWith('Cash'),
+    )!;
+    expect(chip.textContent).toContain('1');
+    chip.click();
+    await settle(fixture, 2);
+    const tags = Array.from(root.querySelectorAll('.tag')).map((t) => t.textContent?.trim());
+    expect(tags).toContain('Cash');
   });
 });

@@ -66,7 +66,7 @@ public sealed class FinePolicyTier
 public sealed class FinePolicy : AuditedEntity
 {
     public const int MaxFreeOccurrences = 31;
-    public const decimal MaxCapPercent = 50m;
+    public const decimal MaxCapPercent = 100m;
     public const decimal MaxTierValue = 999_999_999m;
     public const int MaxMinutes = 1440;
 
@@ -150,7 +150,7 @@ public sealed class FinePolicy : AuditedEntity
             .AddIf(
                 details.CapPercent is <= 0 or > MaxCapPercent,
                 "capPercent",
-                "Enter a percentage above 0, up to 50.")
+                "Enter a percentage above 0, up to 100.")
             .AddIf(details.Tiers.Count == 0, "tiers", "Add at least one tier.");
         violations.AddIf(details.Mode == LateFineMode.On && details.CapPercent is null, "capPercent", "Required before fines can be made.");
 

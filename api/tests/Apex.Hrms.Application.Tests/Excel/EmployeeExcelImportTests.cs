@@ -117,7 +117,7 @@ public sealed class EmployeeExcelImportTests : IDisposable
             ]);
 
         // Row 2 is created by the dry run, so row 3 collides with its work email through the uniqueness rule of the API.
-        Assert.Contains("at least 18", preview.Rows[0].Issues.Single().Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("at least 16", preview.Rows[0].Issues.Single().Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Date of Birth", preview.Rows[0].Issues.Single().Field);
         Assert.Equal("Work Email", preview.Rows[2].Issues.Single().Field);
         Assert.Equal(ImportRowStatus.Valid, preview.Rows[1].Status);

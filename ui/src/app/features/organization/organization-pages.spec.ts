@@ -76,9 +76,43 @@ describe('organization screens', () => {
     const fixture = TestBed.createComponent(ReportingStructureComponent);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('ul.tree > li')).toHaveLength(1);
+    expect(el.querySelectorAll('ul.flow > li')).toHaveLength(1);
+    expect(el.querySelector('ul.flow .box')?.textContent).toContain('Thura Aung');
     expect(el.textContent).toContain('Thura Aung');
-    expect(el.textContent).toContain('People in structure');
+    expect(el.querySelector('.summary')?.textContent).toContain('managers');
+  });
+
+  it('switches the reporting structure to departments and positions', async () => {
+    const fixture = TestBed.createComponent(ReportingStructureComponent);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = (label: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('.segmented button')].find(
+        (b) => b.getAttribute('title') === label,
+      )!;
+
+    toggle('List').click();
+    await settle(fixture);
+    expect(el.querySelectorAll('ul.tree > li')).toHaveLength(1);
+
+    const choose = async (label: string) => {
+      el.querySelector<HTMLElement>('.view-select .mat-mdc-select-trigger')!.click();
+      await settle(fixture);
+      [...document.querySelectorAll<HTMLElement>('mat-option')]
+        .find((o) => o.textContent?.includes(label))!
+        .click();
+      await settle(fixture);
+    };
+
+    await choose('By department');
+    expect(el.querySelector('ul.tree > li .node')?.getAttribute('data-kind')).toMatch(
+      /company|department/,
+    );
+    expect(el.querySelector('.summary')?.textContent).toContain('departments');
+
+    await choose('By position');
+    expect(el.querySelector('ul.tree > li .node')?.getAttribute('data-kind')).toBe('grade');
+    expect(el.querySelector('.summary')?.textContent).toContain('positions');
   });
 });
 

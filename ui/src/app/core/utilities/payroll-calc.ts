@@ -1,10 +1,58 @@
 import { LeaveApplication, LeaveType, hasDates } from '../models/leave.models';
-import { PayLine, SalaryComponent } from '../models/payroll.models';
+import { PayLine, PaymentMethod, SalaryComponent } from '../models/payroll.models';
 import { countWorkingDays, diffInDays } from '../../shared/utilities/date.util';
+import {
+  ProrationBasis,
+  describeProrationBasis,
+  prorateAmount,
+  prorationDaysPastFixed,
+} from './proration';
 
 // SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
 
 export const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/** "•••• 4821": four bullets, a space and the last four digits; null without four trailing digits. */
+export function maskAccount(accountNumber: string | null | undefined): string | null {
+  const digits = (accountNumber ?? '').trim();
+  return /\d{4}$/.test(digits) ? `•••• ${digits.slice(-4)}` : null;
+}
+
+export interface PayslipPayment {
+  paymentMethod: PaymentMethod;
+  bankName: string | null;
+  accountMasked: string | null;
+  /** Set when a bank account exists but its number cannot be masked (the payslip is Cash). */
+  warning?: string;
+}
+
+/**
+ * How a payslip is paid, as the API decides it: Bank with the bank name and masked account when the
+ * number can be masked; otherwise Cash with no bank fields. No bank account at all is not a warning.
+ */
+export function payslipPayment(
+  employeeCode: string,
+  bank: { bankName?: string | null; accountNumber?: string | null } | null | undefined,
+): PayslipPayment {
+  const cash: PayslipPayment = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
+  const bankName = bank?.bankName?.trim();
+  if (!bankName) return cash;
+  const accountMasked = maskAccount(bank?.accountNumber);
+  return accountMasked
+    ? { paymentMethod: 'Bank', bankName, accountMasked }
+    : {
+        ...cash,
+        warning: `${employeeCode}: the bank account number is not usable; the payslip is marked Cash.`,
+      };
+}
+
+/** "1 payslip is paid in cash: …", as the API notes it after processing; null when none is. */
+export function cashNote(cashCount: number): string | null {
+  if (cashCount === 0) return null;
+  return cashCount === 1
+    ? '1 payslip is paid in cash: the employee has no usable bank account.'
+    : `${cashCount} payslips are paid in cash: the employees have no usable bank account.`;
+}
 
 /** "10% of basic", "2% of gross" or "Fixed 50". */
 export function describeComponent(
@@ -92,6 +140,45 @@ export interface PayInput {
   unpaidLeaveDays: number;
   /** Overtime pay, worked out by the overtime policies (see overtime-run.ts). */
   overtimeLines: readonly PayLine[];
+  /** Monthly pay items of type Earning (see {@link payItemLines}): not prorated or capped. */
+  itemEarnings?: readonly PayLine[];
+  /** Monthly pay items of type Deduction: not prorated or capped, after unpaid leave and absence. */
+  itemDeductions?: readonly PayLine[];
+  /** Absent days to deduct and the divisor of the daily rate; absent when no rule applies. */
+  absence?: AbsenceDeduction | null;
+  /** The fixed month a part month is prorated on (see proration.ts); absent for calendar days. */
+  proration?: ProrationBasis | null;
+}
+
+/** Absent days of the period (0.5 steps) and what the full-month basic is divided by for one. */
+export interface AbsenceDeduction {
+  days: number;
+  divisor: number;
+}
+
+/**
+ * The ABS payslip line: days × full-month basic ÷ divisor, never more than the prorated basic (a
+ * guard against bad attendance data). Null when there is nothing to deduct. As the API's
+ * PayCalculator.AbsenceLine.
+ */
+export function absenceLine(
+  absence: AbsenceDeduction | null | undefined,
+  basicSalary: number,
+  proratedBasic: number,
+): PayLine | null {
+  if (!absence || !(absence.days > 0) || !(absence.divisor > 0)) return null;
+  const daily = basicSalary / absence.divisor;
+  const amount = Math.min(
+    round2((absence.days * basicSalary) / absence.divisor),
+    Math.max(0, proratedBasic),
+  );
+  if (!(amount > 0)) return null;
+  return {
+    code: 'ABS',
+    name: 'Absence',
+    amount,
+    basis: `${absence.days} day(s) × ${round2(daily)}`,
+  };
 }
 
 export interface PayResult {
@@ -107,11 +194,15 @@ export interface PayResult {
 
 /**
  * Sample pay calculation for one employee and period:
- *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days.
- *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines.
- *  3. Gross = basic + earnings.
+ *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days,
+ *     or on the fixed month of the proration rule (`proration`; the Fixed lines then say
+ *     "26 of 30 days not employed").
+ *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines,
+ *     then the month's pay item earnings (as entered).
+ *  3. Gross = basic + earnings (so item earnings raise percent-of-gross deductions).
  *  4. Deductions: fixed amounts, a percentage of basic, or a percentage of gross, plus unpaid leave at
- *     the daily rate (full basic ÷ working days).
+ *     the daily rate (full basic ÷ working days), absent days at the rule's daily rate (full basic ÷
+ *     divisor, capped at the prorated basic), then the month's pay item deductions (as entered).
  *  5. Net = gross − deductions.
  * Returns `null` when the employee was not employed on any day of the period.
  */
@@ -123,31 +214,48 @@ export function calculatePay(input: PayInput): PayResult | null {
   if (daysEmployed === 0) {
     return null;
   }
-  const proration = daysEmployed / periodDays;
-  const basic = round2(input.basicSalary * proration);
+  const basis = input.proration ?? null;
+  const pastFixed = basis
+    ? prorationDaysPastFixed(
+        basis.fixedDays,
+        diffInDays(input.periodStart, from) + 1,
+        diffInDays(input.periodStart, to) + 1,
+      )
+    : 0;
+  const prorate = (amount: number): number =>
+    prorateAmount(amount, periodDays, daysEmployed, basis, pastFixed);
+  const basic = round2(prorate(input.basicSalary));
+  // A part month on a fixed month says so on the Fixed lines; calendar days keep the plain basis.
+  const fixedNote =
+    basis && daysEmployed < periodDays
+      ? `, ${describeProrationBasis(basis, periodDays, daysEmployed, pastFixed)}`
+      : '';
+  const describe = (c: SalaryComponent): string =>
+    describeComponent(c) + (c.calculation === 'Fixed' ? fixedNote : '');
 
   const earnings: PayLine[] = [];
   for (const c of input.components.filter((x) => x.type === 'Earning' && x.status === 'Active')) {
-    const amount = c.calculation === 'Fixed' ? c.value * proration : (basic * c.value) / 100;
+    const amount = c.calculation === 'Fixed' ? prorate(c.value) : (basic * c.value) / 100;
     earnings.push({
       code: c.code,
       name: c.name,
       amount: round2(amount),
-      basis: describeComponent(c),
+      basis: describe(c),
     });
   }
   earnings.push(...input.overtimeLines);
+  earnings.push(...(input.itemEarnings ?? []));
   const gross = round2(basic + earnings.reduce((sum, l) => sum + l.amount, 0));
 
   const deductions: PayLine[] = [];
   for (const c of input.components.filter((x) => x.type === 'Deduction' && x.status === 'Active')) {
     const base = c.calculation === 'PercentOfGross' ? gross : basic;
-    const amount = c.calculation === 'Fixed' ? c.value * proration : (base * c.value) / 100;
+    const amount = c.calculation === 'Fixed' ? prorate(c.value) : (base * c.value) / 100;
     deductions.push({
       code: c.code,
       name: c.name,
       amount: round2(amount),
-      basis: describeComponent(c),
+      basis: describe(c),
     });
   }
   if (input.unpaidLeaveDays > 0 && input.workingDays > 0) {
@@ -159,6 +267,9 @@ export function calculatePay(input: PayInput): PayResult | null {
       basis: `${input.unpaidLeaveDays} day(s) × ${round2(daily)}`,
     });
   }
+  const absence = absenceLine(input.absence, input.basicSalary, basic);
+  if (absence) deductions.push(absence);
+  deductions.push(...(input.itemDeductions ?? []));
   const totalDeductions = round2(deductions.reduce((sum, l) => sum + l.amount, 0));
   return {
     basic,
@@ -170,6 +281,34 @@ export function calculatePay(input: PayInput): PayResult | null {
     periodDays,
     daysEmployed,
   };
+}
+
+/** The basis shown on a payslip line that comes from a monthly pay item. */
+export const PAY_ITEM_BASIS = 'Monthly item';
+
+/**
+ * Payslip lines of an employee's monthly pay items, split by the component's type. Code and name
+ * come from the component (the item's note is never shown); the amount is used as entered.
+ * Items whose component is unknown are left out.
+ */
+export function payItemLines(
+  items: readonly { componentId: number; amount: number }[],
+  componentById: (id: number) => Pick<SalaryComponent, 'code' | 'name' | 'type'> | undefined,
+): { earnings: PayLine[]; deductions: PayLine[] } {
+  const earnings: PayLine[] = [];
+  const deductions: PayLine[] = [];
+  for (const item of items) {
+    const component = componentById(item.componentId);
+    if (!component) continue;
+    const line: PayLine = {
+      code: component.code,
+      name: component.name,
+      amount: round2(item.amount),
+      basis: PAY_ITEM_BASIS,
+    };
+    (component.type === 'Earning' ? earnings : deductions).push(line);
+  }
+  return { earnings, deductions };
 }
 
 /** Approved unpaid-leave days of one employee inside a period. */

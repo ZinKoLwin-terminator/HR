@@ -51,6 +51,25 @@ public sealed class PayslipDocumentAndViewTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cash_payslip_downloads_as_a_pdf_with_no_bank_details()
+    {
+        var seed = await host.SeedPayrollAsync();
+        var cashier = await host.CreatePayrollEmployeeAsync(seed.Org, "cash.test@example.test", withBank: false);
+        ResultAssert.Succeeded(await host.CreateAssignment(PayrollFixtures.NewAssignment(cashier.Id, seed.Structure.Id)));
+        var run = await host.ProcessedAsync(await host.CreateRunAsync());
+        var payslip = ResultAssert.Succeeded(await host.Payslips(new PayslipFilter(RunId: run.Id, EmployeeId: cashier.Id))).Items.Single();
+
+        ResultAssert.Succeeded(await host.Get<IPayslipDocumentsHandler>().PdfAsync(payslip.Id, default));
+
+        var model = Assert.Single(host.PayslipRenderer.Rendered);
+        Assert.Equal("Cash", model.PaymentMethod);
+        Assert.True(model.IsCash);
+        Assert.Null(model.BankName);
+        Assert.Null(model.AccountMasked);
+        Assert.Equal(payslip.NetSalary, model.NetPay);
+    }
+
+    [Fact]
     public async Task A_run_downloads_as_a_zip_of_all_or_the_chosen_payslips()
     {
         var (seed, first, _) = await ProcessedAsync();

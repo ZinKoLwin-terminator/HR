@@ -74,7 +74,10 @@ $common = @(
     "/TargetConnectionString:$conn",
     "/p:BlockOnPossibleDataLoss=True",
     "/p:DropObjectsNotInSource=False",
-    "/p:IncludeTransactionalScripts=True"
+    "/p:IncludeTransactionalScripts=True",
+    # A NOT NULL column added to a temporal table also lands in its history table, which has no defaults: without this a
+    # history table that already holds rows (e.g. pay.PayItemHistory and pay.PayItem.Source) makes the publish fail.
+    "/p:GenerateSmartDefaults=True"
 )
 
 try {

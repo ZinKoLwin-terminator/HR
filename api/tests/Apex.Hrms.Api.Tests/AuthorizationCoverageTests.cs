@@ -336,7 +336,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         AttendancePrefixes
             .Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
 
-    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
+    private static readonly string[] PayrollPrefixes = ["/api/salary-components", "/api/salary-structures", "/api/salary-assignments", "/api/pay-items", "/api/bonus-policies", "/api/absence-policies", "/api/proration-policies", "/api/overtime-policies", "/api/payroll-runs", "/api/payslips"];
 
     private static bool IsPayrollRoute(RouteEndpoint endpoint) =>
         PayrollPrefixes.Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
@@ -411,11 +411,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Employees_map_eighteen_endpoints_and_no_unpaged_list()
+    public void Employees_map_twenty_one_endpoints_and_no_unpaged_list()
     {
         var endpoints = ApiEndpoints().Where(IsEmployeeRoute).ToList();
 
-        Assert.Equal(18, endpoints.Count);
+        Assert.Equal(21, endpoints.Count);
         Assert.DoesNotContain(
             endpoints,
             endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Contains(HttpMethods.Get)
@@ -446,6 +446,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/status"]);
         Assert.Equal("employees:Edit", policies["POST /api/employees/shift-assignments"]);
         Assert.Equal("payroll:View", policies["GET /api/employees/{id:int}/salary-summary"]);
+
+        // The profile photo: changed with the power of PUT, read with the power of GET.
+        Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/photo"]);
+        Assert.Equal("employees:Edit", policies["DELETE /api/employees/{id:int}/photo"]);
+        Assert.Equal("employees:View", policies["GET /api/employees/{id:int}/photo/{key:regex(^(?-i)[0-9a-f]{{32}}$)}"]);
     }
 
     private Dictionary<string, string> PoliciesOf(Func<RouteEndpoint, bool> filter) => ApiEndpoints().Where(filter)
@@ -606,12 +611,13 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_forty_eight_endpoints_and_no_unpaged_salary_or_payslip_list()
+    public void Payroll_maps_sixty_seven_endpoints_and_no_unpaged_salary_pay_item_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(48, policies.Count);
+        Assert.Equal(67, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
+        Assert.DoesNotContain("GET /api/pay-items/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
         Assert.Contains("GET /api/salary-assignments/query", policies.Keys);
         Assert.Contains("GET /api/payslips/query", policies.Keys);
@@ -670,6 +676,74 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("payroll:Edit", policies["POST /api/salary-components/{id:int}/activate"]);
         Assert.Equal("payroll:Edit", policies["POST /api/salary-structures/{id:int}/deactivate"]);
         Assert.Equal("payroll:Edit", policies["DELETE /api/salary-structures/{id:int}"]);
+    }
+
+    [Fact]
+    public void Pay_items_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/pay-items", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/pay-items/query"] = "payroll:View",
+                ["GET /api/pay-items/{id:int}"] = "payroll:View",
+                ["GET /api/pay-items/summary"] = "payroll:View",
+                ["POST /api/pay-items/"] = "payroll:Create",
+                ["PUT /api/pay-items/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/pay-items/{id:int}"] = "payroll:Edit",
+                // The generator's handler also requires payroll:Approve: it answers with salary figures.
+                ["POST /api/pay-items/generate-attendance-bonus"] = "payroll:Create",
+            },
+            policies);
+    }
+
+    [Fact]
+    public void Attendance_bonus_rules_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/bonus-policies", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/bonus-policies/"] = "payroll:View",
+                ["POST /api/bonus-policies/"] = "payroll:Create",
+                ["PUT /api/bonus-policies/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/bonus-policies/{id:int}"] = "payroll:Edit",
+            },
+            policies);
+    }
+
+    [Fact]
+    public void Absence_deduction_rules_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/absence-policies", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/absence-policies/"] = "payroll:View",
+                ["POST /api/absence-policies/"] = "payroll:Create",
+                ["PUT /api/absence-policies/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/absence-policies/{id:int}"] = "payroll:Edit",
+            },
+            policies);
+    }
+
+    [Fact]
+    public void Proration_rules_are_read_with_view_created_with_create_and_changed_with_edit()
+    {
+        var policies = PayrollPolicies().Where(pair => pair.Key.Contains("/api/proration-policies", StringComparison.Ordinal)).ToDictionary();
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["GET /api/proration-policies/"] = "payroll:View",
+                ["POST /api/proration-policies/"] = "payroll:Create",
+                ["PUT /api/proration-policies/{id:int}"] = "payroll:Edit",
+                ["DELETE /api/proration-policies/{id:int}"] = "payroll:Edit",
+            },
+            policies);
     }
 
     [Fact]

@@ -132,7 +132,7 @@ public sealed class ExcelModulesHttpTests : PayrollTestBase, IDisposable
         var viewer = await SignedInAsRoleAsync("viewer", null, "excel:View", "excel:Export", "leave:View", "payroll:View");
         var limited = (await viewer.GetFromJsonAsync<ExcelCatalogDto>("/api/excel/modules", Json))!;
 
-        string[] codes = ["employees", "companies", "branches", "departments", "sections", "positions", "job-grades", "leave-applications", "leave-balances", "attendance-records", "shift-assignments", "salary-assignments", "kpi-scorecards", "kpi-ranking", "kpi-target-vs-actual", "grievance-cases"];
+        string[] codes = ["employees", "companies", "branches", "departments", "sections", "positions", "job-grades", "leave-applications", "leave-balances", "attendance-records", "shift-assignments", "salary-assignments", "pay-items", "kpi-scorecards", "kpi-ranking", "kpi-target-vs-actual", "grievance-cases"];
         string[] exportOnly = ["leave-applications", "leave-balances", "attendance-records", "kpi-scorecards", "kpi-ranking", "kpi-target-vs-actual", "grievance-cases"];
         Assert.Equal(codes.Order(StringComparer.Ordinal), all.Modules.Select(m => m.Code).Order(StringComparer.Ordinal));
         Assert.All(all.Modules.Where(m => !exportOnly.Contains(m.Code)), m => Assert.True(m.CanImport && m.CanExport, m.Code));
@@ -143,6 +143,7 @@ public sealed class ExcelModulesHttpTests : PayrollTestBase, IDisposable
         Assert.False(limited.Modules.Single(m => m.Code == "grievance-cases").CanExport);
         Assert.True(limited.Modules.Single(m => m.Code == "leave-applications").CanExport);
         Assert.False(limited.Modules.Single(m => m.Code == "salary-assignments").CanExport);
+        Assert.False(limited.Modules.Single(m => m.Code == "pay-items").CanExport);
         Assert.False(limited.Modules.Single(m => m.Code == "companies").CanExport);
         Assert.All(limited.Modules, m => Assert.False(m.CanImport, m.Code));
     }
@@ -337,6 +338,52 @@ public sealed class ExcelModulesHttpTests : PayrollTestBase, IDisposable
         var payroll = await SignedInAsRoleAsync("payroll", null, "excel:View", "excel:Export", "excel:Import", "payroll:View", "payroll:Create", "payroll:Edit");
         Assert.Equal(HttpStatusCode.Forbidden, (await payroll.PostAsJsonAsync("/api/excel/exports/salary-assignments", new { scope = "all" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await payroll.GetAsync("/api/excel/templates/salary-assignments")).StatusCode);
+    }
+
+    // ---- Pay items ----
+
+    [IntegrationFact]
+    public async Task Pay_items_apply_the_payroll_rules_hide_amounts_update_on_the_key_and_need_payroll_approve()
+    {
+        var world = await SeedPayrollAsync();
+        var bonus = await CreateComponentAsync("BON", "Bonus", "Earning", "Fixed", 1m);
+        var workbook = await WorkbookAsync(
+            "pay-items",
+            new Dictionary<string, string> { ["Employee Code"] = world.Employee.EmployeeCode, ["Year"] = "1999", ["Month"] = "1", ["Component Code"] = bonus.Code, ["Amount"] = "1777", ["Note"] = "Project bonus" },
+            new Dictionary<string, string> { ["Employee Code"] = world.Employee.EmployeeCode, ["Year"] = "1999", ["Month"] = "2", ["Component Code"] = Code("NOPE"), ["Amount"] = "9876" },
+            new Dictionary<string, string> { ["Employee Code"] = world.Employee.EmployeeCode, ["Year"] = "1997", ["Month"] = "1", ["Component Code"] = bonus.Code, ["Amount"] = "100" });
+
+        var preview = await ValidateAsync(admin, "pay-items", workbook, "InsertOnly");
+
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[0].Status);
+        Assert.Equal("••••", preview.Rows[0].Values["amount"]);
+        Assert.Equal("Component Code", preview.Rows[1].Issues.Single().Field);
+        Assert.Equal("Month", preview.Rows[2].Issues.Single().Field);
+        Assert.Equal(0, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM pay.PayItem WHERE EmployeeId = @id", ("@id", world.Employee.Id)));
+
+        var result = await ExecuteAsync(admin, preview, "Partial");
+
+        Assert.Equal(1, result.Inserted);
+        Assert.Equal(1777m, await Sql.ScalarAsync<decimal>("SELECT Amount FROM pay.PayItem WHERE EmployeeId = @id", ("@id", world.Employee.Id)));
+        Assert.Equal(0, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM app.ActivityLog WHERE Message LIKE '%1777%' AND Message LIKE '%' + @p + '%'", ("@p", Tag)));
+        Assert.Equal(0, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM app.ImportIssue i JOIN app.ImportBatch b ON b.Id = i.ImportBatchId WHERE b.FileName LIKE @p AND i.Value LIKE '%9876%'", ("@p", Tag + "%")));
+
+        var again = await ValidateAsync(
+            admin,
+            "pay-items",
+            await WorkbookAsync("pay-items", new Dictionary<string, string> { ["Employee Code"] = world.Employee.EmployeeCode, ["Year"] = "1999", ["Month"] = "1", ["Component Code"] = bonus.Code, ["Amount"] = "1500" }),
+            "InsertOrUpdate");
+        await ExecuteAsync(admin, again, "AllOrNothing");
+        Assert.Equal(ImportRowAction.Update, again.Rows[0].Action);
+        Assert.Equal((1500m, "Project bonus"), (await Sql.ScalarAsync<decimal>("SELECT Amount FROM pay.PayItem WHERE EmployeeId = @id", ("@id", world.Employee.Id)), await Sql.ScalarAsync<string>("SELECT Note FROM pay.PayItem WHERE EmployeeId = @id", ("@id", world.Employee.Id))));
+
+        var export = await admin.PostAsJsonAsync("/api/excel/exports/pay-items", new { scope = "filtered", search = Tag });
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.Contains("Amount", await HeadersAsync(export));
+
+        var payroll = await SignedInAsRoleAsync("payitems", null, "excel:View", "excel:Export", "excel:Import", "payroll:View", "payroll:Create", "payroll:Edit");
+        Assert.Equal(HttpStatusCode.Forbidden, (await payroll.PostAsJsonAsync("/api/excel/exports/pay-items", new { scope = "all" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await payroll.GetAsync("/api/excel/templates/pay-items")).StatusCode);
     }
 
     [IntegrationFact]

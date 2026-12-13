@@ -152,6 +152,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 - Opened date က optional ပါ (အလွတ်ထားလို့ရ)။ ထည့်ရင် အနာဂတ် မဖြစ်ရပါ။
 - **Attendance location (geofence):** Location check `Off` (default) / `Monitor` / `Enforce`၊ Allowed radius 30–5000 m (default 150)၊ Latitude/Longitude။
   - Latitude နဲ့ Longitude ကို နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံး မထည့်ရ။ Monitor/Enforce ဆိုရင် မဖြစ်မနေ လိုပါတယ်: "Latitude is required."
+  - Map ပေါ်မှာ click (ဒါမှမဟုတ် pin ကို drag) လုပ်ရင် Latitude/Longitude ဖြည့်ပေးပါတယ် (ဒသမ ၆ နေရာ)။ "Use my location" က browser position ကို ယူပါတယ်။ Coordinate ရိုက်ထည့်ရင် pin ရွှေ့ပါတယ်။ Allowed radius ကို စက်ဝိုင်းနဲ့ ပြပါတယ်။ Map tiles က OpenStreetMap ကနေ လာလို့ internet လိုပါတယ်။
   - Location field မပါတဲ့ update က သိမ်းထားတာကို မပြောင်းပါ။
   - Check in မှာ ဘာဖြစ်လဲ: section 4 "Check In / Out" နဲ့ [modules/geofence.md](modules/geofence.md)။
 
@@ -663,7 +664,7 @@ Create (Draft) ──Process (payroll:Edit)──► Pending Approval ──Appr
     - Employment status ကို **မစစ်ပါ**။ Suspended နဲ့ On Leave ဝန်ထမ်းတွေလည်း ပါပါတယ်။
   - **ကျော်သွားတဲ့သူ (warning နဲ့):**
     - Salary assignment မရှိရင်: "EMP0xx has no salary assignment and was skipped."
-    - Bank account မရှိရင်: "…has no usable bank account and was skipped."
+    - Bank account မရှိရင်: Skip မလုပ်တော့ — **Cash** Payslip ထုတ်သည် (Bank name/account မရှိ)။ Run တွင် "N payslips are paid in cash: …" မှတ်ချက်။ Account number ကို mask မလုပ်နိုင်လျှင်: Cash + "CODE: the bank account number is not usable; the payslip is marked Cash."
   - **Overtime (API: တစ်ကြိမ်တစ်ခုသာ၊ application lock):**
     - Period ထဲက Approved entry + policy က ပေးရင် အရင်လ (၁၂ လအထိ) ရဲ့ **late approval**။ Late ဆိုတာ entry ရဲ့ လ payslip (Approved/Paid run) ထွက်ပြီးမှ approve လုပ်တာပါ။
     - Entry တစ်ခုကို **payslip တစ်ခုမှာပဲ** ပေးပါတယ်။

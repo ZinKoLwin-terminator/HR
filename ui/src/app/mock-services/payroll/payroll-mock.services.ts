@@ -13,9 +13,13 @@ import {
   PayrollRunDataService,
   PayslipDataService,
 } from '../../core/services/data/payroll-data.services';
+import { absenceDivisor, absenceRuleApplies } from '../../core/utilities/absence-deduction';
 import {
+  AbsenceDeduction,
   calculatePay,
+  cashNote,
   collectUnpaidLeaveDays,
+  payslipPayment,
   periodWorkingDays,
   round2,
 } from '../../core/utilities/payroll-calc';
@@ -26,7 +30,13 @@ import {
   StoredPayslip,
 } from '../../mock-data/payroll/payroll-runs.mock';
 import { paginate } from '../../shared/utilities/query.util';
-import { endOfMonth, startOfMonth, todayIso } from '../../shared/utilities/date.util';
+import {
+  addDays,
+  diffInDays,
+  endOfMonth,
+  startOfMonth,
+  todayIso,
+} from '../../shared/utilities/date.util';
 import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
 import {
   AttendanceRecordMockService,
@@ -42,7 +52,10 @@ import {
   DepartmentMockService,
   PositionMockService,
 } from '../organization/organization-mock.services';
+import { AbsenceDeductionPolicyMockService } from './absence-deduction-mock.service';
+import { ProrationPolicyMockService } from './proration-mock.service';
 import { FineMockService } from './fine-mock.services';
+import { PayItemMockService } from './pay-item-mock.service';
 import {
   NO_POLICY_FOR_EVERYONE,
   OvertimeContextMockService,
@@ -70,6 +83,21 @@ function toOvertimeRows(stored: StoredPayslip): PayslipOvertimeRow[] {
     delete copy.policyId;
     return copy;
   });
+}
+
+/**
+ * Warnings (never a block) when an employee's deductions, fines and pay items included, are more
+ * than half of gross, or more than gross.
+ */
+export function deductionWarnings(label: string, gross: number, deductions: number): string[] {
+  const net = round2(gross - deductions);
+  if (net < 0) {
+    return [`${label}: net pay is negative (${net}). Check the pay items and deductions.`];
+  }
+  if (deductions > gross / 2) {
+    return [`${label}: deductions (${deductions}) are more than half of gross pay (${gross}).`];
+  }
+  return [];
 }
 
 /** Read-only payslips, created and removed by payroll processing. */
@@ -234,6 +262,9 @@ export class PayrollRunMockService
   private readonly overtimePolicies = inject(OvertimePolicyMockService);
   private readonly overtimeContext = inject(OvertimeContextMockService);
   private readonly fines = inject(FineMockService);
+  private readonly payItems = inject(PayItemMockService);
+  private readonly absencePolicies = inject(AbsenceDeductionPolicyMockService);
+  private readonly prorationPolicies = inject(ProrationPolicyMockService);
   private readonly holidays = inject(HolidayMockService);
   private readonly user = inject(CurrentUserService);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
@@ -318,6 +349,30 @@ export class PayrollRunMockService
     return updated;
   }
 
+  /**
+   * The absent days of the employee's month (the attendance bonus count) at the divisor of their
+   * company's rule, and a warning when a pending request touches one; null when no rule applies or
+   * nobody was absent.
+   */
+  private absenceOf(
+    e: Employee,
+    run: PayrollRun,
+    lastCountedDay: string,
+    workingDays: number,
+  ): { deduction: AbsenceDeduction; disputed: string | null } | null {
+    const rule = this.absencePolicies.forCompany(e.companyId);
+    if (!rule || !absenceRuleApplies(rule, run.startDate)) return null;
+    const days = this.payItems.bonusDays(e, run.startDate, run.endDate, lastCountedDay);
+    if (!(days.absent > 0)) return null;
+    const calendarDays = diffInDays(run.startDate, run.endDate) + 1;
+    return {
+      deduction: { days: days.absent, divisor: absenceDivisor(rule, workingDays, calendarDays) },
+      disputed: days.disputedDates.length
+        ? `${e.employeeCode}: absence on ${days.disputedDates.join(', ')} has a pending request.`
+        : null,
+    };
+  }
+
   process(id: number): Observable<PayrollRun> {
     return this.respond(() => {
       const run = this.require(id);
@@ -342,6 +397,20 @@ export class PayrollRunMockService
       const createdAt = new Date().toISOString();
       const drafts: PayslipDraft[] = [];
       const warnings = this.fines.payrollWarnings(run);
+      const items = this.payItems.dueFor(run.year, run.month);
+      const paidItems = new Set<number>();
+      // Absence deduction (as the API): only when a rule applies to the month; a month that is not
+      // over counts attendance up to yesterday.
+      const today = todayIso();
+      const absencesOn = this.absencePolicies
+        .records()
+        .some((p) => absenceRuleApplies(p, run.startDate));
+      const lastCountedDay = run.endDate < today ? run.endDate : addDays(today, -1);
+      if (absencesOn && run.endDate >= today) {
+        warnings.push(
+          `${run.periodName} is not over: absences are counted up to ${lastCountedDay} only.`,
+        );
+      }
 
       for (const e of this.employees.records()) {
         const holidaySet = holidayDates(e.companyId);
@@ -377,6 +446,8 @@ export class PayrollRunMockService
           this.weekendDays,
         );
         const overtime = this.overtimeOf(e, run, holidaySet, true);
+        const itemLines = this.payItems.linesOf(items.get(e.id) ?? []);
+        const absence = absencesOn ? this.absenceOf(e, run, lastCountedDay, workingDays) : null;
         const pay = calculatePay({
           basicSalary: assignment.basicSalary,
           components,
@@ -387,14 +458,24 @@ export class PayrollRunMockService
           workingDays,
           unpaidLeaveDays,
           overtimeLines: overtime.lines,
+          itemEarnings: itemLines.earnings,
+          itemDeductions: itemLines.deductions,
+          absence: absence?.deduction,
+          proration: this.prorationPolicies.basisFor(e.companyId, run.startDate),
         });
         if (!pay) continue;
+        paidItems.add(e.id);
         warnings.push(...overtime.warnings);
+        if (absence?.disputed) warnings.push(absence.disputed);
         // Approved fines, within the limit of the month, come last.
         const fineLines = this.fines.charge(run, e, pay);
         const totalDeductions = round2(
           fineLines.reduce((sum, l) => sum + l.amount, pay.totalDeductions),
         );
+        warnings.push(...deductionWarnings(label, pay.gross, totalDeductions));
+        // No bank account: paid in cash. An account whose number can't be masked: cash and a warning.
+        const payment = payslipPayment(e.employeeCode, e.bank);
+        if (payment.warning) warnings.push(payment.warning);
         drafts.push({
           runId: id,
           periodName: run.periodName,
@@ -405,8 +486,9 @@ export class PayrollRunMockService
           departmentName: this.departments.findById(e.departmentId)?.name ?? '—',
           positionTitle: this.positions.findById(e.positionId)?.title ?? '—',
           companyName: this.companies.findById(e.companyId)?.name ?? '—',
-          bankName: e.bank.bankName,
-          accountMasked: `•••• ${e.bank.accountNumber.slice(-4)}`,
+          paymentMethod: payment.paymentMethod,
+          bankName: payment.bankName,
+          accountMasked: payment.accountMasked,
           basicSalary: pay.basic,
           earnings: pay.earnings,
           deductions: [...pay.deductions, ...fineLines],
@@ -422,6 +504,20 @@ export class PayrollRunMockService
           generatedOn: todayIso(),
           createdAt,
         });
+      }
+      // As the API: how many are paid in cash, for information.
+      const cash = cashNote(drafts.filter((p) => p.paymentMethod === 'Cash').length);
+      if (cash) warnings.push(cash);
+      // Items of employees who get no payslip (not employed, no salary, or not on the staff list).
+      for (const [employeeId, list] of items) {
+        if (paidItems.has(employeeId)) continue;
+        const e = this.employees.findById(employeeId);
+        const who = e
+          ? `${e.employeeCode} ${e.firstName} ${e.lastName}`
+          : `Employee #${employeeId}`;
+        warnings.push(
+          `${who} has ${list.length} pay item(s) in ${run.periodName} but gets no payslip; they were left out.`,
+        );
       }
       if (drafts.length === 0) {
         this.conflictError('There are no employees to pay in this period.');

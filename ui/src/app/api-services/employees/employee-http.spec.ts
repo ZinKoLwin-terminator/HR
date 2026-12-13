@@ -108,9 +108,13 @@ function answerLookups(http: HttpTestingController): void {
 }
 
 /** Loads employee 5 completely: GET record, personal, bank. */
-async function loadEmployee(http: HttpTestingController, service: EmployeeDataService) {
+async function loadEmployee(
+  http: HttpTestingController,
+  service: EmployeeDataService,
+  dto: typeof record = record,
+) {
   const promise = firstValueFrom(service.getById(5));
-  http.expectOne(`${BASE}/5`).flush(record);
+  http.expectOne(`${BASE}/5`).flush(dto);
   await tick();
   http.expectOne(`${BASE}/5/personal`).flush(personal);
   http.expectOne(`${BASE}/5/bank-account`).flush(bank);
@@ -665,6 +669,168 @@ describe('EmployeeHttpService', () => {
       expect(error.code).toBe('Forbidden');
       expect(error.message).toContain('was created');
       expect(error.message).toContain('bank account was not saved');
+    });
+  });
+
+  describe('photo', () => {
+    // An 8-byte PNG signature and a 3-byte JPEG start: enough to check the type, name and size.
+    const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+    const JPEG = 'data:image/jpeg;base64,/9j/';
+    const SERVER_PHOTO = '/api/employees/5/photo/0123456789abcdef0123456789abcdef';
+    const withPhoto = { ...record, photoUrl: SERVER_PHOTO };
+
+    const createModel: CreateModel<Employee> = {
+      ...MOCK_EMPLOYEES[0],
+      employeeCode: 'EMP061',
+      photoUrl: PNG,
+      bank: { bankName: '', branchName: '', accountName: '', accountNumber: '' },
+    };
+
+    function expectUpload(http: HttpTestingController, id: number, rowVersion: string) {
+      const req = http.expectOne({ method: 'POST', url: `${BASE}/${id}/photo` });
+      const body = req.request.body as FormData;
+      expect(body).toBeInstanceOf(FormData);
+      expect(body.get('rowVersion')).toBe(rowVersion);
+      expect(req.request.headers.has('Content-Type')).toBe(false);
+      return { req, file: body.get('file') as File };
+    }
+
+    const invalid = (message: string) => ({
+      code: 'Validation',
+      detail: message,
+      errors: { file: [message] },
+    });
+    const badRequest = { status: 400, statusText: 'Bad Request' };
+
+    it('creates the employee without the data URL, then uploads the photo as a file', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.create(createModel));
+      const post = http.expectOne({ method: 'POST', url: BASE });
+      expect(post.request.body.photoUrl).toBeNull();
+      post.flush({ ...record, id: 61, employeeCode: 'EMP061' });
+      await tick();
+
+      const { req, file } = expectUpload(http, 61, 'AAAAV1');
+      expect(file.name).toBe('photo.png');
+      expect(file.type).toBe('image/png');
+      expect(file.size).toBe(8);
+      const url = '/api/employees/61/photo/fedcba9876543210fedcba9876543210';
+      req.flush({ ...record, id: 61, employeeCode: 'EMP061', photoUrl: url, rowVersion: 'V2' });
+
+      const created = await promise;
+      expect(created.photoUrl).toBe(url);
+      http.verify();
+    });
+
+    it('creates an employee without a photo with no upload', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.create({ ...createModel, photoUrl: null }));
+      const post = http.expectOne({ method: 'POST', url: BASE });
+      expect(post.request.body.photoUrl).toBeNull();
+      post.flush({ ...record, id: 61, employeeCode: 'EMP061' });
+      const created = await promise;
+      expect(created.photoUrl).toBeNull();
+      http.verify();
+    });
+
+    it('reports a photo failure after the employee was created', async () => {
+      const { http, service } = setup();
+      const failure = rejection(firstValueFrom(service.create(createModel)));
+      http
+        .expectOne({ method: 'POST', url: BASE })
+        .flush({ ...record, id: 61, employeeCode: 'EMP061' });
+      await tick();
+      expectUpload(http, 61, 'AAAAV1').req.flush(
+        invalid('The image is larger than 1 MB.'),
+        badRequest,
+      );
+      const error = await failure;
+      expect(error.code).toBe('Validation');
+      expect(error.message).toBe(
+        'The employee was created (EMP061), but the photo was not saved. The image is larger than 1 MB.',
+      );
+    });
+
+    it('keeps the data URL out of the PUT and uploads the new photo after it', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service, withPhoto);
+      const promise = firstValueFrom(
+        service.update(5, { ...employee, firstName: 'Aye Aye', photoUrl: JPEG }),
+      );
+
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      expect(put.request.body.photoUrl).toBe(SERVER_PHOTO);
+      expect(JSON.stringify(put.request.body)).not.toContain('data:');
+      put.flush({ ...withPhoto, firstName: 'Aye Aye', rowVersion: 'AAAAV2' });
+      await tick();
+
+      const { req, file } = expectUpload(http, 5, 'AAAAV2');
+      expect(file.name).toBe('photo.jpg');
+      expect(file.type).toBe('image/jpeg');
+      const url = '/api/employees/5/photo/ffffffffffffffffffffffffffffffff';
+      req.flush({ ...withPhoto, firstName: 'Aye Aye', photoUrl: url, rowVersion: 'AAAAV3' });
+
+      const saved = await promise;
+      expect(saved.firstName).toBe('Aye Aye');
+      expect(saved.photoUrl).toBe(url);
+      http.verify();
+    });
+
+    it('does not count a new photo as an employment change', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const promise = firstValueFrom(service.update(5, { ...employee, photoUrl: PNG }));
+      await tick();
+      expectUpload(http, 5, 'AAAAV1').req.flush({ ...record, photoUrl: SERVER_PHOTO });
+      expect((await promise).photoUrl).toBe(SERVER_PHOTO);
+      http.verify(); // no PUT /5
+    });
+
+    it('deletes the photo with the rowVersion when it was removed', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service, withPhoto);
+      const promise = firstValueFrom(service.update(5, { ...employee, photoUrl: null }));
+      await tick();
+      const del = http.expectOne({ method: 'DELETE', url: `${BASE}/5/photo` });
+      expect(del.request.body).toEqual({ rowVersion: 'AAAAV1' });
+      del.flush({ ...record, photoUrl: null, rowVersion: 'AAAAV2' });
+      expect((await promise).photoUrl).toBeNull();
+      http.verify();
+    });
+
+    it('sends no photo request when the photo is unchanged', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service, withPhoto);
+      expect(employee.photoUrl).toBe(SERVER_PHOTO);
+      await firstValueFrom(service.update(5, { ...employee }));
+      http.verify();
+    });
+
+    it('sends no delete when there was no photo to remove', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      await firstValueFrom(service.update(5, { ...employee, photoUrl: null }));
+      http.verify();
+    });
+
+    it('names the photo when the upload or the delete fails', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service, withPhoto);
+      const refused = rejection(firstValueFrom(service.update(5, { ...employee, photoUrl: PNG })));
+      await tick();
+      expectUpload(http, 5, 'AAAAV1').req.flush(invalid('Choose a PNG or JPG image.'), badRequest);
+      const error = await refused;
+      expect(error.code).toBe('Validation');
+      expect(error.message).toBe('Photo not saved. Choose a PNG or JPG image.');
+
+      const stale = rejection(firstValueFrom(service.update(5, { ...employee, photoUrl: null })));
+      await tick();
+      http
+        .expectOne({ method: 'DELETE', url: `${BASE}/5/photo` })
+        .flush({ code: 'Conflict' }, { status: 409, statusText: 'Conflict' });
+      const conflict = await stale;
+      expect(conflict.code).toBe('Conflict');
+      expect(conflict.message).toBe('Photo not saved. The record changed. Reload and try again.');
     });
   });
 

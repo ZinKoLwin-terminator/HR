@@ -32,12 +32,18 @@ public sealed class PayrollSchemaMappingTests : IDisposable
     [InlineData(typeof(SalaryStructure), "SalaryStructure")]
     [InlineData(typeof(SalaryStructureComponent), "SalaryStructureComponent")]
     [InlineData(typeof(SalaryAssignment), "SalaryAssignment")]
+    [InlineData(typeof(PayItem), "PayItem")]
     [InlineData(typeof(PayrollRun), "PayrollRun")]
     [InlineData(typeof(PayrollRunWarning), "PayrollRunWarning")]
     [InlineData(typeof(Payslip), "Payslip")]
     [InlineData(typeof(PayslipLine), "PayslipLine")]
     [InlineData(typeof(FinePolicy), "FinePolicy")]
     [InlineData(typeof(FinePolicyTier), "FinePolicyTier")]
+    [InlineData(typeof(AttendanceBonusPolicy), "AttendanceBonusPolicy")]
+    [InlineData(typeof(AbsenceDeductionPolicy), "AbsenceDeductionPolicy")]
+    [InlineData(typeof(ProrationPolicy), "ProrationPolicy")]
+    [InlineData(typeof(AttendanceBonusPolicyTier), "AttendanceBonusPolicyTier")]
+    [InlineData(typeof(AttendanceBonusPolicyExcludedGrade), "AttendanceBonusPolicyExcludedGrade")]
     [InlineData(typeof(FineType), "FineType")]
     [InlineData(typeof(Fine), "Fine")]
     [InlineData(typeof(FineCharge), "FineCharge")]
@@ -52,7 +58,7 @@ public sealed class PayrollSchemaMappingTests : IDisposable
     [Fact]
     public void The_audited_pay_tables_have_a_rowversion_concurrency_token()
     {
-        foreach (var type in new[] { Entity<SalaryComponent>(), Entity<SalaryStructure>(), Entity<SalaryAssignment>(), Entity<PayrollRun>() })
+        foreach (var type in new[] { Entity<SalaryComponent>(), Entity<SalaryStructure>(), Entity<SalaryAssignment>(), Entity<PayItem>(), Entity<PayrollRun>() })
         {
             var rowVersion = type.FindProperty("RowVersion")!;
             Assert.True(rowVersion.IsConcurrencyToken, type.Name);
@@ -77,10 +83,12 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         {
             (Entity<SalaryComponent>(), ["Value"]),
             (Entity<SalaryAssignment>(), ["BasicSalary"]),
+            (Entity<PayItem>(), ["Amount"]),
             (Entity<PayrollRun>(), ["TotalBasic", "TotalAllowances", "TotalGross", "TotalDeductions", "TotalNet"]),
             (Entity<Payslip>(), ["BasicSalary", "GrossSalary", "TotalDeductions", "NetSalary"]),
             (Entity<PayslipLine>(), ["Amount"]),
             (Entity<FinePolicyTier>(), ["Value"]),
+            (Entity<AttendanceBonusPolicyTier>(), ["Amount"]),
             (Entity<FineType>(), ["DefaultAmount"]),
             (Entity<Fine>(), ["Amount"]),
             (Entity<FineCharge>(), ["Amount", "DroppedAmount"]),
@@ -105,6 +113,23 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal("smallint", Entity<SalaryStructureComponent>().FindProperty("SortOrder")!.GetColumnType());
         Assert.Equal("date", Entity<SalaryAssignment>().FindProperty("EffectiveFrom")!.GetColumnType());
         Assert.Equal(120, Entity<SalaryAssignment>().FindProperty("Remarks")!.GetMaxLength());
+        Assert.Equal("smallint", Entity<PayItem>().FindProperty("Year")!.GetColumnType());
+        Assert.Equal("tinyint", Entity<PayItem>().FindProperty("Month")!.GetColumnType());
+        Assert.Equal(200, Entity<PayItem>().FindProperty("Note")!.GetMaxLength());
+        Assert.Null(Entity<PayItem>().FindProperty("MonthStart"));
+        Assert.Null(Entity<PayItem>().FindProperty("IsGenerated"));
+        Assert.Equal("varchar(30)", Entity<PayItem>().FindProperty("Source")!.GetColumnType());
+        Assert.Equal("decimal(4,1)", Entity<PayItem>().FindProperty("CountedDays")!.GetColumnType());
+        Assert.Equal("date", Entity<AttendanceBonusPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Equal("date", Entity<AbsenceDeductionPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Equal("varchar(20)", Entity<AbsenceDeductionPolicy>().FindProperty("DivisorMethod")!.GetColumnType());
+        Assert.Equal("tinyint", Entity<AbsenceDeductionPolicy>().FindProperty("DivisorDays")!.GetColumnType());
+        Assert.Equal("date", Entity<ProrationPolicy>().FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Equal("varchar(20)", Entity<ProrationPolicy>().FindProperty("Method")!.GetColumnType());
+        Assert.Equal("tinyint", Entity<ProrationPolicy>().FindProperty("FixedDays")!.GetColumnType());
+        Assert.Null(Entity<ProrationPolicy>().FindProperty("Basis"));
+        Assert.Equal("decimal(4,1)", Entity<AttendanceBonusPolicyTier>().FindProperty("FromDays")!.GetColumnType());
+        Assert.Equal("decimal(18,2)", Entity<AttendanceBonusPolicyTier>().FindProperty("Amount")!.GetColumnType());
 
         var run = Entity<PayrollRun>();
         Assert.Equal("smallint", run.FindProperty("Year")!.GetColumnType());
@@ -126,6 +151,10 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal(12, payslip.FindProperty("EmployeeCode")!.GetMaxLength());
         Assert.Equal(130, payslip.FindProperty("EmployeeName")!.GetMaxLength());
         Assert.Equal(60, payslip.FindProperty("BankName")!.GetMaxLength());
+        Assert.True(payslip.FindProperty("BankName")!.IsNullable);
+        Assert.True(payslip.FindProperty("AccountMasked")!.IsNullable);
+        Assert.Equal("varchar(10)", payslip.FindProperty("PaymentMethod")!.GetColumnType());
+        Assert.False(payslip.FindProperty("PaymentMethod")!.IsNullable);
         Assert.Equal("varchar(30)", Entity<PayslipLine>().FindProperty("LineType")!.GetColumnType());
         Assert.Equal(100, Entity<PayslipLine>().FindProperty("Basis")!.GetMaxLength());
     }
@@ -136,7 +165,29 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Contains(Entity<PayrollRun>().GetIndexes(), index => index.GetDatabaseName() == "UQ_PayrollRun_Year_Month" && index.IsUnique);
         Assert.Contains(Entity<SalaryAssignment>().GetIndexes(), index => index.GetDatabaseName() == "UQ_SalaryAssignment_EmployeeId_EffectiveFrom" && index.IsUnique);
         Assert.Contains(Entity<Payslip>().GetIndexes(), index => index.GetDatabaseName() == "UQ_Payslip_PayrollRunId_EmployeeId" && index.IsUnique);
+        Assert.Contains(Entity<PayItem>().GetIndexes(), index => index.GetDatabaseName() == "UQ_PayItem_EmployeeId_Year_Month_SalaryComponentId" && index.IsUnique);
+        Assert.Equal(
+            ["FK_PayItem_Employee", "FK_PayItem_SalaryComponent"],
+            Entity<PayItem>().GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));
         Assert.Contains(Entity<SalaryComponent>().GetIndexes(), index => index.GetDatabaseName() == "UQ_SalaryComponent_Code" && index.IsUnique);
+        Assert.Contains(Entity<AttendanceBonusPolicy>().GetIndexes(), index => index.GetDatabaseName() == "UQ_AttendanceBonusPolicy_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Contains(Entity<AbsenceDeductionPolicy>().GetIndexes(), index => index.GetDatabaseName() == "UQ_AbsenceDeductionPolicy_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Equal(
+            ["FK_AbsenceDeductionPolicy_Company"],
+            Entity<AbsenceDeductionPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()));
+        Assert.Contains(Entity<ProrationPolicy>().GetIndexes(), index => index.GetDatabaseName() == "UQ_ProrationPolicy_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Equal(
+            ["FK_ProrationPolicy_Company"],
+            Entity<ProrationPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()));
+        Assert.Equal(
+            ["FK_AttendanceBonusPolicy_Company", "FK_AttendanceBonusPolicy_SalaryComponent"],
+            Entity<AttendanceBonusPolicy>().GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["FK_AttendanceBonusPolicyExcludedGrade_AttendanceBonusPolicy", "FK_AttendanceBonusPolicyExcludedGrade_JobGrade"],
+            Entity<AttendanceBonusPolicyExcludedGrade>().GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["AttendanceBonusPolicyId", "FromDays"],
+            Entity<AttendanceBonusPolicyTier>().FindPrimaryKey()!.Properties.Select(property => property.Name));
         Assert.Contains(Entity<SalaryStructure>().GetIndexes(), index => index.GetDatabaseName() == "UQ_SalaryStructure_Code" && index.IsUnique);
         Assert.Contains(Entity<SalaryStructureComponent>().GetIndexes(), index => index.GetDatabaseName() == "UQ_SalaryStructureComponent_SortOrder" && index.IsUnique);
         Assert.Equal(
@@ -152,6 +203,7 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal(["TR_PayrollRunWarning_PaidRunIsFinal"], Entity<PayrollRunWarning>().GetDeclaredTriggers().Select(trigger => trigger.ModelName));
         Assert.Equal(["TR_Payslip_PaidRunIsFinal"], Entity<Payslip>().GetDeclaredTriggers().Select(trigger => trigger.ModelName));
         Assert.Equal(["TR_PayslipLine_PaidRunIsFinal"], Entity<PayslipLine>().GetDeclaredTriggers().Select(trigger => trigger.ModelName));
+        Assert.Equal(["TR_PayItem_PaidRunIsFinal"], Entity<PayItem>().GetDeclaredTriggers().Select(trigger => trigger.ModelName));
     }
 
     // ---- What EF sends for the moves the triggers watch ----

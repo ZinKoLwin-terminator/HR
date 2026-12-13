@@ -76,11 +76,16 @@ internal sealed class TestHost : IDisposable
         AddCounter<Interview>(services);
         AddCounter<AppAccount>(services);
         AddCounter<SalaryAssignment>(services);
+        AddCounter<PayItem>(services);
         AddCounter<Payslip>(services);
         AddCounter<OvertimePolicy>(services);
         services.AddSingleton<IRecordCounter<OvertimePolicyComponent>>(sp => new PolicyComponentCounter((InMemoryRepository<OvertimePolicy>)sp.GetRequiredService<IRepository<OvertimePolicy>>()));
         AddCounter<Fine>(services);
         AddCounter<FinePolicy>(services);
+        AddCounter<AttendanceBonusPolicy>(services);
+        AddCounter<AbsenceDeductionPolicy>(services);
+        AddCounter<ProrationPolicy>(services);
+        services.AddSingleton<IRecordCounter<AttendanceBonusPolicyExcludedGrade>>(sp => new BonusGradeCounter((InMemoryRepository<AttendanceBonusPolicy>)sp.GetRequiredService<IRepository<AttendanceBonusPolicy>>()));
         AddCounter<Apex.Hrms.Domain.Announcements.AnnouncementAudience>(services);
         AddCounter<KpiTemplate>(services);
         AddCounter<EvaluationPeriod>(services);
@@ -115,6 +120,7 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<IPermissionHolders, FakePermissionHolders>();
         services.AddSingleton<FakeAnnouncementFileStorage>();
         services.AddSingleton<IAnnouncementFileStorage>(sp => sp.GetRequiredService<FakeAnnouncementFileStorage>());
+        services.AddSingleton<IEmployeePhotoStorage>(Photos);
         services.AddSingleton<INotificationRecipients, FakeNotificationRecipients>();
         services.AddSingleton<FakeNotificationWriter>();
         services.AddSingleton<INotificationWriter>(sp => sp.GetRequiredService<FakeNotificationWriter>());
@@ -137,6 +143,9 @@ internal sealed class TestHost : IDisposable
     public FakeActivityLog ActivityLog { get; }
 
     public FakeNotificationStore Notifications { get; } = new();
+
+    /// <summary>Where employee photos are kept (in memory).</summary>
+    public FakeEmployeePhotoStorage Photos { get; } = new();
 
     /// <summary>Where evidence files are kept (in memory).</summary>
     public FakeEvidenceStorage EvidenceStorage { get; } = new();

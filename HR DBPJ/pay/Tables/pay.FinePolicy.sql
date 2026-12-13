@@ -22,6 +22,6 @@ CREATE TABLE [pay].[FinePolicy]
     CONSTRAINT [FK_FinePolicy_Company] FOREIGN KEY ([CompanyId]) REFERENCES [org].[Company] ([Id]),
     CONSTRAINT [CK_FinePolicy_Mode] CHECK ([Mode] IN ('Off', 'Preview', 'On')),
     CONSTRAINT [CK_FinePolicy_FreeOccurrences] CHECK ([FreeOccurrences] <= 31),
-    CONSTRAINT [CK_FinePolicy_CapPercent] CHECK ([CapPercent] > 0 AND [CapPercent] <= 50),
+    CONSTRAINT [CK_FinePolicy_CapPercent] CHECK ([CapPercent] > 0 AND [CapPercent] <= 100),
     CONSTRAINT [CK_FinePolicy_OnNeedsCap] CHECK ([Mode] <> 'On' OR [CapPercent] IS NOT NULL)
 );

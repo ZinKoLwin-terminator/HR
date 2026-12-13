@@ -130,8 +130,8 @@ export class EmployeeMockService
     if (candidate.dateOfBirth) {
       if (candidate.dateOfBirth > today) {
         fail('dateOfBirth', 'The date of birth cannot be in the future.');
-      } else if (yearsBetween(candidate.dateOfBirth, today) < 18) {
-        fail('dateOfBirth', 'Employees must be at least 18 years old.');
+      } else if (yearsBetween(candidate.dateOfBirth, today) < 16) {
+        fail('dateOfBirth', 'Employees must be at least 16 years old.');
       }
     }
     if (candidate.probationEndDate && candidate.probationEndDate < candidate.joiningDate) {

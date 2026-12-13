@@ -96,6 +96,10 @@ import {
 } from '../core/services/data/excel-data.services';
 import {
   MyPayslipDataService,
+  AbsenceDeductionPolicyDataService,
+  ProrationPolicyDataService,
+  AttendanceBonusPolicyDataService,
+  PayItemDataService,
   PayrollRunDataService,
   PayslipDataService,
   SalaryAssignmentDataService,
@@ -165,6 +169,10 @@ import {
   FineTypeHttpService,
   MyFineHttpService,
 } from './payroll/fine-http.services';
+import { PayItemHttpService } from './payroll/pay-item-http.service';
+import { AttendanceBonusPolicyHttpService } from './payroll/attendance-bonus-http.service';
+import { AbsenceDeductionPolicyHttpService } from './payroll/absence-deduction-http.service';
+import { ProrationPolicyHttpService } from './payroll/proration-http.service';
 import { PayrollRunHttpService } from './payroll/payroll-run-http.service';
 import {
   SalaryComponentHttpService,
@@ -331,6 +339,10 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(FinePolicyDataService, FinePolicyHttpService),
     bind(FineDataService, FineHttpService),
     bind(MyFineDataService, MyFineHttpService),
+    bind(PayItemDataService, PayItemHttpService),
+    bind(AttendanceBonusPolicyDataService, AttendanceBonusPolicyHttpService),
+    bind(AbsenceDeductionPolicyDataService, AbsenceDeductionPolicyHttpService),
+    bind(ProrationPolicyDataService, ProrationPolicyHttpService),
     {
       provide: AnnouncementDataService,
       useFactory: lazyDataService(

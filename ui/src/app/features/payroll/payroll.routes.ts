@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 
 export const PAYROLL_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'processing' },
@@ -36,6 +37,43 @@ export const PAYROLL_ROUTES: Routes = [
     loadComponent: () =>
       import('./overtime-policies/overtime-policies-page.component').then(
         (m) => m.OvertimePoliciesPageComponent,
+      ),
+  },
+  {
+    path: 'pay-items',
+    title: 'Pay Items',
+    data: { breadcrumb: 'Pay Items' },
+    loadComponent: () =>
+      import('./pay-items/pay-items-page.component').then((m) => m.PayItemsPageComponent),
+  },
+  {
+    path: 'attendance-bonus',
+    title: 'Attendance Bonus',
+    data: { breadcrumb: 'Attendance Bonus' },
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./attendance-bonus/attendance-bonus-policy-page.component').then(
+        (m) => m.AttendanceBonusPolicyPageComponent,
+      ),
+  },
+  {
+    path: 'salary-proration',
+    title: 'Salary Proration',
+    data: { breadcrumb: 'Salary Proration' },
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./salary-proration/proration-policy-page.component').then(
+        (m) => m.ProrationPolicyPageComponent,
+      ),
+  },
+  {
+    path: 'absence-deduction',
+    title: 'Absence Deduction',
+    data: { breadcrumb: 'Absence Deduction' },
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./absence-deduction/absence-deduction-policy-page.component').then(
+        (m) => m.AbsenceDeductionPolicyPageComponent,
       ),
   },
   {

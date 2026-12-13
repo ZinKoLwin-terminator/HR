@@ -6,6 +6,7 @@ namespace Apex.Hrms.Domain.Payroll;
 /// <summary>
 /// What a payslip copies from the employee and the organization at processing time, so that later changes do not alter it.
 /// <see cref="AccountMasked"/> is the masked bank account (see <see cref="Payslip.MaskAccount"/>): the full number is never copied.
+/// Both bank fields are null for a Cash payslip (see <see cref="PayslipPayment"/>); a payslip with both is paid by Bank.
 /// </summary>
 public sealed record PayslipSnapshot(
     int EmployeeId,
@@ -15,10 +16,35 @@ public sealed record PayslipSnapshot(
     string DepartmentName,
     string PositionTitle,
     string CompanyName,
-    string BankName,
-    string AccountMasked,
+    string? BankName,
+    string? AccountMasked,
     string? CompanyAddress = null,
     string? SalaryStructureName = null);
+
+/// <summary>
+/// How a payslip is paid, worked out from the employee's bank account at processing time: Bank with the bank name and the masked
+/// account when the number can be masked; otherwise Cash with no bank fields. <see cref="Warning"/> is set when the employee has a
+/// bank account whose number cannot be masked (the payslip is Cash; someone should fix the account). No account at all is not a
+/// warning: those employees are paid in cash.
+/// </summary>
+public sealed record PayslipPayment(PaymentMethod Method, string? BankName, string? AccountMasked, string? Warning = null)
+{
+    public static PayslipPayment Cash { get; } = new(PaymentMethod.Cash, null, null);
+
+    /// <summary>The payment of employee <paramref name="employeeCode"/>; a null <paramref name="bankName"/> means no bank account.</summary>
+    public static PayslipPayment Of(string employeeCode, string? bankName, string? accountNumber)
+    {
+        if (string.IsNullOrWhiteSpace(bankName))
+        {
+            return Cash;
+        }
+
+        var masked = Payslip.MaskAccount(accountNumber);
+        return masked.IsSuccess
+            ? new PayslipPayment(PaymentMethod.Bank, bankName, masked.Value)
+            : Cash with { Warning = $"{employeeCode}: the bank account number is not usable; the payslip is marked Cash." };
+    }
+}
 
 /// <summary>One earning or deduction line of a payslip (pay.PayslipLine), a snapshot of how an amount was worked out.</summary>
 public sealed class PayslipLine : Entity
@@ -96,10 +122,14 @@ public sealed class Payslip : Entity
     /// <summary>Salary structure of the assignment used; null on payslips made before it was copied.</summary>
     public string? SalaryStructureName { get; private set; }
 
-    public string BankName { get; private set; } = string.Empty;
+    /// <summary>Bank (paid by transfer: <see cref="BankName"/> and <see cref="AccountMasked"/> are set) or Cash (both are null).</summary>
+    public PaymentMethod PaymentMethod { get; private set; }
 
-    /// <summary>Four bullets, a space and the last four digits of the account number.</summary>
-    public string AccountMasked { get; private set; } = string.Empty;
+    /// <summary>The employee's bank at processing time; null on a Cash payslip.</summary>
+    public string? BankName { get; private set; }
+
+    /// <summary>Four bullets, a space and the last four digits of the account number; null on a Cash payslip.</summary>
+    public string? AccountMasked { get; private set; }
 
     /// <summary>Basic after proration for part-month employment.</summary>
     public decimal BasicSalary { get; private set; }
@@ -151,7 +181,10 @@ public sealed class Payslip : Entity
                 "Enter a valid account number."));
     }
 
-    /// <summary>Builds the payslip of one employee for <paramref name="run"/> from the calculated pay.</summary>
+    /// <summary>
+    /// Builds the payslip of one employee for <paramref name="run"/> from the calculated pay. It is paid by Bank when the snapshot has a
+    /// bank name and a masked account, otherwise in Cash with no bank fields.
+    /// </summary>
     public static Payslip Create(
         PayrollRun run,
         PayslipSnapshot snapshot,
@@ -164,6 +197,7 @@ public sealed class Payslip : Entity
         int? createdByUserId,
         IReadOnlyList<FineCharge>? charges = null)
     {
+        var bank = !string.IsNullOrWhiteSpace(snapshot.BankName) && !string.IsNullOrWhiteSpace(snapshot.AccountMasked);
         var payslip = new Payslip
         {
             PayrollRunId = run.Id,
@@ -177,8 +211,9 @@ public sealed class Payslip : Entity
             CompanyName = snapshot.CompanyName,
             CompanyAddress = snapshot.CompanyAddress,
             SalaryStructureName = snapshot.SalaryStructureName,
-            BankName = snapshot.BankName,
-            AccountMasked = snapshot.AccountMasked,
+            PaymentMethod = bank ? PaymentMethod.Bank : PaymentMethod.Cash,
+            BankName = bank ? snapshot.BankName : null,
+            AccountMasked = bank ? snapshot.AccountMasked : null,
             BasicSalary = pay.Basic,
             GrossSalary = pay.Gross,
             TotalDeductions = pay.TotalDeductions,

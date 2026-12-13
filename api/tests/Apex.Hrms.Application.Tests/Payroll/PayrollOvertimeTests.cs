@@ -206,7 +206,7 @@ public sealed class PayrollOvertimeTests : IDisposable
     }
 
     [Fact]
-    public async Task Entries_left_out_are_mentioned_for_people_skipped_without_a_salary_or_a_bank_account_too()
+    public async Task Entries_left_out_are_mentioned_for_people_skipped_without_a_salary_and_for_people_paid_in_cash()
     {
         var seed = await host.SeedPayrollAsync();
         var noSalary = await host.CreatePayrollEmployeeAsync(seed.Org, "nosalary.test@example.test", joined: new DateOnly(2026, 11, 5));
@@ -221,8 +221,8 @@ public sealed class PayrollOvertimeTests : IDisposable
             [
                 $"{noSalary.EmployeeCode} has no salary assignment and was skipped.",
                 $"{noSalary.EmployeeCode}: 1 overtime entries outside the employment dates were left out.",
-                $"{noBank.EmployeeCode} has no usable bank account and was skipped.",
                 $"{noBank.EmployeeCode}: 1 overtime entries outside the employment dates were left out.",
+                "1 payslip is paid in cash: the employee has no usable bank account.",
             ],
             processed.Warnings);
     }

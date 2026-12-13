@@ -57,3 +57,4 @@ Thumbs.db
 # UAT deployment: local values and generated review scripts
 /deploy/uat/uat.local.env
 /deploy/uat/HR-deploy-*.sql
+/deploy/vps/HR-vps-deploy-*.sql

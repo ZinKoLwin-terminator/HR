@@ -1,7 +1,8 @@
 import { SalaryComponent } from '../../../core/models/payroll.models';
 import {
-  chipText,
+  addedPayItemComponents,
   changedOnText,
+  chipText,
   componentsOf,
   matchesStructure,
   payPreview,
@@ -90,5 +91,25 @@ describe('salary structure utils', () => {
     expect(changedOnText('2026-09-12T03:30:00Z')).toBe('12 Sep 2026');
     expect(changedOnText(undefined)).toBe('');
     expect(changedOnText('not a date')).toBe('');
+  });
+});
+
+describe('addedPayItemComponents', () => {
+  const counts = new Map([
+    [5, 85],
+    [7, 174],
+  ]);
+
+  it('reports newly added components that already have pay items', () => {
+    const chosen = [{ id: 1 }, { id: 5 }, { id: 7 }];
+    expect(addedPayItemComponents(chosen, [1], counts).map((c) => c.id)).toEqual([5, 7]);
+  });
+
+  it('does not report a component the structure already had', () => {
+    expect(addedPayItemComponents([{ id: 5 }], [5], counts)).toEqual([]);
+  });
+
+  it('does not report a component without pay items', () => {
+    expect(addedPayItemComponents([{ id: 3 }], [], counts)).toEqual([]);
   });
 });

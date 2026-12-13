@@ -2,13 +2,15 @@ import { Component, computed, inject, input } from '@angular/core';
 import { PayrollRun, Payslip } from '../../../core/models/payroll.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
+import { isCashPayslip } from '../../../core/utilities/payroll-period';
 import { formatDuration } from '../../../shared/utilities/date.util';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { YearToDate, amountInWords, hasFractions } from './payslip-support';
 
 /**
  * One payslip as a document: shown on the payslip screen and repeated, one per page, when a run is
- * printed. Prints the masked account only, because that is all the payslip holds.
+ * printed. Prints the masked account only, because that is all the payslip holds; a Cash payslip
+ * shows "Payment: Cash" instead.
  *
  * Amounts are shown in whole units unless a line on this payslip has a fractional part; then every
  * amount shows two decimals, so the printed lines always add up to the totals.
@@ -39,6 +41,7 @@ export class PayslipSheetComponent {
     amountInWords(this.payslip().netSalary, this.currency()),
   );
   protected readonly paid = computed(() => this.run()?.status === 'Paid');
+  protected readonly cash = computed(() => isCashPayslip(this.payslip()));
   /** Year-to-date deductions: each line when there are two or fewer, otherwise the total. */
   protected readonly ytdDeductions = computed(() => {
     const ytd = this.ytd();

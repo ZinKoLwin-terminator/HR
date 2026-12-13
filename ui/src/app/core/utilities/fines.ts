@@ -12,8 +12,8 @@ import { round2 } from './payroll-calc';
 /** The working hours of a day for pro-rata fines (overtime policies keep their own). */
 const HOURS_PER_WORKING_DAY = 8;
 
-/** Fines never take the deductions of a payslip above this share of gross pay. */
-export const MAX_TOTAL_DEDUCTION_PERCENT = 50;
+/** The highest staff fine limit a rule may set, as % of basic. */
+export const MAX_FINE_CAP_PERCENT = 100;
 
 export interface FineRate {
   /** Full-month basic salary. */
@@ -59,8 +59,11 @@ export function policyErrors(policy: Omit<FinePolicy, 'id'>): Record<string, str
   ) {
     errors['freeOccurrences'] = 'Enter a whole number from 0 to 31.';
   }
-  if (policy.capPercent !== null && !(policy.capPercent > 0 && policy.capPercent <= 50)) {
-    errors['capPercent'] = 'Enter a percentage above 0, up to 50.';
+  if (
+    policy.capPercent !== null &&
+    !(policy.capPercent > 0 && policy.capPercent <= MAX_FINE_CAP_PERCENT)
+  ) {
+    errors['capPercent'] = `Enter a percentage above 0, up to ${MAX_FINE_CAP_PERCENT}.`;
   } else if (policy.mode === 'On' && policy.capPercent === null) {
     errors['capPercent'] = 'Required before fines can be made.';
   }
@@ -122,15 +125,24 @@ export function fineForDay(
 }
 
 /**
- * The most a payslip can be fined: the monthly cap on its basic pay, and never so much that all
- * deductions together pass {@link MAX_TOTAL_DEDUCTION_PERCENT} of gross (so net stays positive).
+ * What fines of every kind together may still take: what is left of the gross after the other
+ * deductions, so a fine never makes net pay negative. Attendance (late) fines have no other limit.
+ * As the API's LateFineRules.Room.
+ */
+export function fineRoom(pay: { gross: number; totalDeductions: number }): number {
+  return round2(Math.max(0, pay.gross - pay.totalDeductions));
+}
+
+/**
+ * The most a payslip can take of staff (manual) fines: the monthly cap on its basic pay, and never
+ * more than {@link fineRoom}. Attendance (late) fines do not count toward the cap.
  */
 export function fineLimit(
   pay: { basic: number; gross: number; totalDeductions: number },
   capPercent: number | null,
 ): number {
-  const cap = (pay.basic * (capPercent ?? MAX_TOTAL_DEDUCTION_PERCENT)) / 100;
-  const room = (pay.gross * MAX_TOTAL_DEDUCTION_PERCENT) / 100 - pay.totalDeductions;
+  const room = fineRoom(pay);
+  const cap = capPercent === null ? room : (pay.basic * capPercent) / 100;
   return round2(Math.max(0, Math.min(cap, room)));
 }
 
@@ -141,22 +153,30 @@ export interface FineCharge {
 }
 
 /**
- * Takes the due fines in date order until the limit is used up (one limit for every type), and makes
- * one payslip line per type. The rest of a fine stays due when its type carries over, else it is dropped.
+ * Takes the due fines in date order and makes one payslip line per type. Every fine takes from
+ * `room` (what fines of every kind together may take); staff (manual) fines also take from
+ * `staffLimit`, the monthly cap, which attendance (late) fines do not count toward. The rest of a
+ * fine stays due when its type carries over, else it is dropped. As the API's FineSettlement.Of.
  */
 export function settleFines(
   due: readonly { id: number; fineTypeId: number; date: string; remaining: number }[],
-  types: ReadonlyMap<number, Pick<FineType, 'code' | 'name' | 'carryOver'>>,
-  limit: number,
+  types: ReadonlyMap<number, Pick<FineType, 'code' | 'name' | 'carryOver' | 'kind'>>,
+  room: number,
+  staffLimit: number,
 ): { lines: PayLine[]; charges: FineCharge[] } {
-  let room = limit;
+  let left = room;
+  let staffLeft = staffLimit;
   const charges: FineCharge[] = [];
   const perType = new Map<number, { amount: number; count: number }>();
   for (const fine of [...due].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
-    const amount = round2(Math.min(fine.remaining, Math.max(0, room)));
-    const dropped = types.get(fine.fineTypeId)!.carryOver ? 0 : round2(fine.remaining - amount);
+    const type = types.get(fine.fineTypeId)!;
+    const manual = type.kind === 'Manual';
+    const available = manual ? Math.min(left, staffLeft) : left;
+    const amount = round2(Math.min(fine.remaining, Math.max(0, available)));
+    const dropped = type.carryOver ? 0 : round2(fine.remaining - amount);
     if (amount + dropped <= 0) continue;
-    room = round2(room - amount);
+    left = round2(left - amount);
+    if (manual) staffLeft = round2(staffLeft - amount);
     charges.push({ fineId: fine.id, amount, dropped });
     if (amount > 0) {
       const sum = perType.get(fine.fineTypeId) ?? { amount: 0, count: 0 };

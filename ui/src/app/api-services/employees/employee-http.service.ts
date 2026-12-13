@@ -42,6 +42,7 @@ import {
   BANK_FIELD_MAP,
   BankAccountApi,
   BankValues,
+  EMPLOYMENT_CHANGE_KEYS,
   EMPLOYMENT_KEYS,
   EmployeeApi,
   EmployeeListItemApi,
@@ -56,8 +57,10 @@ import {
   emptyPersonal,
   forbiddenPersonal,
   isMasked,
+  isPhotoDataUrl,
   maskAccount,
   normalizeEmployee,
+  photoFileFromDataUrl,
   sameValue,
   toListItem,
   toPersonalValues,
@@ -126,6 +129,10 @@ const EXITED: readonly EmploymentStatus[] = ['Resigned', 'Terminated'];
  *  - `update`: PUT /{id} (employment), PUT /{id}/personal, PUT /{id}/bank-account, each only when its
  *    section changed and each with its own rowVersion; a status change calls the exit, reinstate or
  *    status command. A failure names the section that failed.
+ *  - the photo: the form holds a newly picked photo as a `data:` URL. It never goes into a JSON body
+ *    (the column holds a URL of at most 400 characters): `POST /{id}/photo` uploads it as a file
+ *    after the record is saved, `DELETE /{id}/photo` removes it, and the server answers with its own
+ *    photo URL.
  *
  * Personal data lives only in memory here, per record, and is dropped on delete. Nothing is written
  * to browser storage.
@@ -224,7 +231,8 @@ export class EmployeeHttpService implements EmployeeDataService {
       lastName: model.lastName,
       gender: model.gender,
       workEmail: model.workEmail,
-      photoUrl: model.photoUrl,
+      // A new record has no photo URL yet: a picked photo is uploaded once the employee exists.
+      photoUrl: null,
       companyId: model.companyId,
       branchId: model.branchId,
       departmentId: model.departmentId,
@@ -257,9 +265,12 @@ export class EmployeeHttpService implements EmployeeDataService {
       ),
       switchMap((dto) =>
         this.saveNewBank(dto, model, hasBank).pipe(
-          map((bank) =>
+          switchMap((bank) =>
+            this.saveNewPhoto(dto, model.photoUrl).pipe(map((saved) => ({ saved, bank }))),
+          ),
+          map(({ saved, bank }) =>
             assembleEmployee(
-              dto,
+              saved,
               {
                 dateOfBirth: model.dateOfBirth,
                 maritalStatus: model.maritalStatus,
@@ -301,12 +312,31 @@ export class EmployeeHttpService implements EmployeeDataService {
     );
   }
 
+  /** The photo of a new employee is uploaded last; a failure says the employee exists. */
+  private saveNewPhoto(dto: EmployeeApi, photoUrl: string | null): Observable<EmployeeApi> {
+    if (!isPhotoDataUrl(photoUrl)) {
+      return of(dto);
+    }
+    return this.uploadPhoto(dto.id, photoUrl).pipe(
+      catchError((e) =>
+        throwError(() => {
+          const error: AppError = isAppError(e) ? e : mapHttpError(e);
+          return {
+            ...error,
+            message: `The employee was created (${dto.employeeCode}), but the photo was not saved. ${error.message}`,
+          } satisfies AppError;
+        }),
+      ),
+    );
+  }
+
   // ---- Update -------------------------------------------------------------------------------
 
   /**
    * Splits the change by section. A section is only sent when one of its fields differs from what the
    * adapter last read, so saving the whole form does not rewrite sections the user did not touch.
-   * Order: employment, personal, bank, then the status command (which needs the newest rowVersion).
+   * Order: employment, personal, bank, the status command, then the photo (the last two need the
+   * newest rowVersion).
    */
   update(id: number, changes: UpdateModel<Employee>): Observable<Employee> {
     return this.ensureRecord(id).pipe(
@@ -314,6 +344,7 @@ export class EmployeeHttpService implements EmployeeDataService {
       concatMap(() => this.savePersonal(id, changes)),
       concatMap(() => this.saveBank(id, changes)),
       concatMap(() => this.saveStatus(id, changes)),
+      concatMap(() => this.savePhoto(id, changes)),
       map(() => this.assemble(id)),
       catchError((e) => this.fail(e)),
     );
@@ -321,7 +352,8 @@ export class EmployeeHttpService implements EmployeeDataService {
 
   private saveEmployment(id: number, changes: UpdateModel<Employee>): Observable<void> {
     const current = this.records.get(id)!;
-    const patch = pick(changes, EMPLOYMENT_KEYS);
+    // The body keeps the server's photoUrl: a new or removed photo is the photo step's business.
+    const patch = pick(changes, EMPLOYMENT_CHANGE_KEYS);
     const differs = Object.entries(patch).some(
       ([key, value]) => !sameValue(value, (current as unknown as Record<string, unknown>)[key]),
     );
@@ -482,6 +514,55 @@ export class EmployeeHttpService implements EmployeeDataService {
       catchError((e) =>
         throwError(() => describeFailure(mapHttpError(e), 'Employment status', STATUS_FIELD_MAP)),
       ),
+    );
+  }
+
+  /**
+   * The photo goes last, with the newest rowVersion: a `data:` URL (a newly picked photo) is
+   * uploaded, no photo while the server has one deletes it, and anything else sends nothing.
+   */
+  private savePhoto(id: number, changes: UpdateModel<Employee>): Observable<void> {
+    const next = changes.photoUrl;
+    if (next === undefined) {
+      return of(undefined);
+    }
+    return this.ensureRecord(id).pipe(
+      concatMap((current) => {
+        if (isPhotoDataUrl(next)) {
+          return this.uploadPhoto(id, next);
+        }
+        if (!next && current.photoUrl) {
+          return this.http
+            .delete<EmployeeApi>(`${this.url}/${id}/photo`, {
+              body: { rowVersion: current.rowVersion },
+            })
+            .pipe(tap((dto) => this.records.set(id, normalizeEmployee(dto))));
+        }
+        return of(current);
+      }),
+      map(() => undefined),
+      catchError((e) =>
+        throwError(() => describeFailure(isAppError(e) ? e : mapHttpError(e), 'Photo')),
+      ),
+    );
+  }
+
+  /**
+   * POST /{id}/photo as multipart (`rowVersion`, `file`) with the record's newest rowVersion. The
+   * answer is the whole record with the new photo URL and rowVersion, and replaces the cached one.
+   */
+  private uploadPhoto(id: number, dataUrl: string): Observable<EmployeeApi> {
+    return this.ensureRecord(id).pipe(
+      switchMap((current) => {
+        const file = photoFileFromDataUrl(dataUrl);
+        const body = new FormData();
+        body.append('rowVersion', current.rowVersion);
+        body.append('file', file, file.name);
+        // No Content-Type header: the browser sets it with the multipart boundary.
+        return this.http.post<EmployeeApi>(`${this.url}/${id}/photo`, body);
+      }),
+      map((dto) => normalizeEmployee(dto)),
+      tap((dto) => this.records.set(id, dto)),
     );
   }
 

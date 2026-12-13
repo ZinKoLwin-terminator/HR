@@ -103,6 +103,45 @@ internal sealed class SalaryAssignmentConfiguration : IEntityTypeConfiguration<S
 }
 
 /// <summary>
+/// Maps pay.PayItem (temporal: SQL Server keeps pay.PayItemHistory and the ValidFromUtc/ValidToUtc period columns itself, so neither
+/// is mapped). pay.TR_PayItem_PaidRunIsFinal locks the items of a month whose run is approved or paid.
+/// </summary>
+internal sealed class PayItemConfiguration : IEntityTypeConfiguration<PayItem>
+{
+    public void Configure(EntityTypeBuilder<PayItem> builder)
+    {
+        builder.ToTable("PayItem", "pay", table => table.HasTrigger("TR_PayItem_PaidRunIsFinal"));
+        builder.HasKey(item => item.Id).HasName("PK_PayItem");
+        builder.Property(item => item.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(item => item.Year).HasColumnType("smallint").HasConversion<short>();
+        builder.Property(item => item.Month).HasColumnType("tinyint").HasConversion<byte>();
+        builder.Property(item => item.Amount).HasColumnType("decimal(18,2)");
+        builder.Property(item => item.Note).HasMaxLength(PayItem.NoteMaxLength);
+        builder.Property(item => item.Source).HasTextConversion(PayItemSourceText.Map);
+        builder.Property(item => item.CountedDays).HasColumnType("decimal(4,1)");
+        builder.Ignore(item => item.MonthStart);
+        builder.Ignore(item => item.IsGenerated);
+
+        builder.HasIndex(item => new { item.EmployeeId, item.Year, item.Month, item.SalaryComponentId })
+            .IsUnique()
+            .HasDatabaseName("UQ_PayItem_EmployeeId_Year_Month_SalaryComponentId");
+        builder.HasIndex(item => new { item.Year, item.Month }).HasDatabaseName("IX_PayItem_Year_Month");
+        builder.HasIndex(item => item.SalaryComponentId).HasDatabaseName("IX_PayItem_SalaryComponentId");
+
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(item => item.EmployeeId)
+            .HasConstraintName("FK_PayItem_Employee")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<SalaryComponent>().WithMany()
+            .HasForeignKey(item => item.SalaryComponentId)
+            .HasConstraintName("FK_PayItem_SalaryComponent")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>
 /// Maps pay.PayrollRun (temporal) and its warnings. Triggers lock an approved run: the run's status and the order of the
 /// statements decide what the database accepts (see <see cref="Application.Abstractions.IPayrollRunOutput"/>).
 /// </summary>
@@ -159,7 +198,8 @@ internal sealed class PayrollRunWarningConfiguration : IEntityTypeConfiguration<
 
 /// <summary>
 /// Maps pay.Payslip and its lines (owned by the payslip: the database removes them with it). The payslip holds only the
-/// masked bank account; the table refuses anything but four bullets, a space and four digits.
+/// masked bank account; the table refuses anything but four bullets, a space and four digits. PaymentMethod is 'Bank' (both bank
+/// columns set) or 'Cash' (both NULL); CK_Payslip_PaymentMethodBank enforces it.
 /// </summary>
 internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
 {
@@ -179,6 +219,7 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(payslip => payslip.SalaryStructureName).HasMaxLength(60);
         builder.Property(payslip => payslip.BankName).HasMaxLength(60);
         builder.Property(payslip => payslip.AccountMasked).HasMaxLength(9);
+        builder.Property(payslip => payslip.PaymentMethod).HasTextConversion(PaymentMethodText.Map, 10);
         builder.Property(payslip => payslip.BasicSalary).HasColumnType("decimal(18,2)");
         builder.Property(payslip => payslip.GrossSalary).HasColumnType("decimal(18,2)");
         builder.Property(payslip => payslip.TotalDeductions).HasColumnType("decimal(18,2)");
@@ -255,6 +296,118 @@ internal sealed class FinePolicyConfiguration : IEntityTypeConfiguration<FinePol
             .HasConstraintName("FK_FinePolicyTier_FinePolicy")
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(policy => policy.Tiers).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+/// <summary>Maps pay.AttendanceBonusPolicy with its tiers and excluded job grades (owned by the rule: the database removes them with it).</summary>
+internal sealed class AttendanceBonusPolicyConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicy>
+{
+    public void Configure(EntityTypeBuilder<AttendanceBonusPolicy> builder)
+    {
+        builder.ToTable("AttendanceBonusPolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_AttendanceBonusPolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_AttendanceBonusPolicy_CompanyId");
+        builder.HasIndex(policy => policy.SalaryComponentId).HasDatabaseName("IX_AttendanceBonusPolicy_SalaryComponentId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_AttendanceBonusPolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<SalaryComponent>().WithMany()
+            .HasForeignKey(policy => policy.SalaryComponentId)
+            .HasConstraintName("FK_AttendanceBonusPolicy_SalaryComponent")
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.Ignore(policy => policy.OrderedTiers);
+        builder.Ignore(policy => policy.ExcludedJobGradeIds);
+        builder.HasMany(policy => policy.Tiers).WithOne()
+            .HasForeignKey(tier => tier.AttendanceBonusPolicyId)
+            .HasConstraintName("FK_AttendanceBonusPolicyTier_AttendanceBonusPolicy")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(policy => policy.Tiers).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+        builder.HasMany(policy => policy.ExcludedGrades).WithOne()
+            .HasForeignKey(grade => grade.AttendanceBonusPolicyId)
+            .HasConstraintName("FK_AttendanceBonusPolicyExcludedGrade_AttendanceBonusPolicy")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(policy => policy.ExcludedGrades).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+    }
+}
+
+/// <summary>Maps pay.AbsenceDeductionPolicy: one rule per company and one for every company, a divisor method and its days.</summary>
+internal sealed class AbsenceDeductionPolicyConfiguration : IEntityTypeConfiguration<AbsenceDeductionPolicy>
+{
+    public void Configure(EntityTypeBuilder<AbsenceDeductionPolicy> builder)
+    {
+        builder.ToTable("AbsenceDeductionPolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_AbsenceDeductionPolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+        builder.Property(policy => policy.DivisorMethod).HasTextConversion(AbsenceDivisorMethodText.Map, maxLength: 20);
+        builder.Property(policy => policy.DivisorDays).HasColumnType("tinyint").HasConversion<byte?>();
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_AbsenceDeductionPolicy_CompanyId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_AbsenceDeductionPolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>Maps pay.ProrationPolicy: one rule per company and one for every company, a method and the days of a fixed month.</summary>
+internal sealed class ProrationPolicyConfiguration : IEntityTypeConfiguration<ProrationPolicy>
+{
+    public void Configure(EntityTypeBuilder<ProrationPolicy> builder)
+    {
+        builder.ToTable("ProrationPolicy", "pay");
+        builder.HasKey(policy => policy.Id).HasName("PK_ProrationPolicy");
+        builder.Property(policy => policy.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(policy => policy.EffectiveFrom).HasColumnType("date");
+        builder.Property(policy => policy.Method).HasTextConversion(ProrationMethodText.Map, maxLength: 20);
+        builder.Property(policy => policy.FixedDays).HasColumnType("tinyint").HasConversion<byte?>();
+        builder.Ignore(policy => policy.Basis);
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(policy => policy.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_ProrationPolicy_CompanyId");
+        builder.HasOne<Domain.Organization.Company>().WithMany()
+            .HasForeignKey(policy => policy.CompanyId)
+            .HasConstraintName("FK_ProrationPolicy_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class AttendanceBonusPolicyTierConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicyTier>
+{
+    public void Configure(EntityTypeBuilder<AttendanceBonusPolicyTier> builder)
+    {
+        builder.ToTable("AttendanceBonusPolicyTier", "pay");
+        builder.HasKey(tier => new { tier.AttendanceBonusPolicyId, tier.FromDays }).HasName("PK_AttendanceBonusPolicyTier");
+        builder.Property(tier => tier.FromDays).HasColumnType("decimal(4,1)").ValueGeneratedNever();
+        builder.Property(tier => tier.Amount).HasColumnType("decimal(18,2)");
+        builder.Ignore(tier => tier.Details);
+    }
+}
+
+internal sealed class AttendanceBonusPolicyExcludedGradeConfiguration : IEntityTypeConfiguration<AttendanceBonusPolicyExcludedGrade>
+{
+    public void Configure(EntityTypeBuilder<AttendanceBonusPolicyExcludedGrade> builder)
+    {
+        builder.ToTable("AttendanceBonusPolicyExcludedGrade", "pay");
+        builder.HasKey(grade => new { grade.AttendanceBonusPolicyId, grade.JobGradeId }).HasName("PK_AttendanceBonusPolicyExcludedGrade");
+        builder.HasIndex(grade => grade.JobGradeId).HasDatabaseName("IX_AttendanceBonusPolicyExcludedGrade_JobGradeId");
+        builder.HasOne<Domain.Organization.JobGrade>().WithMany()
+            .HasForeignKey(grade => grade.JobGradeId)
+            .HasConstraintName("FK_AttendanceBonusPolicyExcludedGrade_JobGrade")
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }
 

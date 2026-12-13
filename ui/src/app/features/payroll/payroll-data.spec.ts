@@ -473,6 +473,39 @@ describe('payroll data', () => {
       expect(await slipsOf(draft.id, { employeeId: created.id })).toHaveLength(0);
     });
 
+    it('pays employees without a usable bank account in cash instead of skipping them', async () => {
+      const employees = TestBed.inject(EmployeeDataService);
+      const noBank = await firstValueFrom(employees.getById(60));
+      const badNumber = await firstValueFrom(employees.getById(59));
+      const empty = { bankName: '', branchName: '', accountName: '', accountNumber: '' };
+      await firstValueFrom(employees.update(noBank.id, { bank: empty }));
+      await firstValueFrom(
+        employees.update(badNumber.id, { bank: { ...badNumber.bank, accountNumber: '12' } }),
+      );
+      const draft = await currentDraft();
+
+      const processed = await firstValueFrom(runs.process(draft.id));
+
+      const [cash] = await slipsOf(draft.id, { employeeId: noBank.id });
+      expect(cash).toMatchObject({ paymentMethod: 'Cash', bankName: null, accountMasked: null });
+      const [unusable] = await slipsOf(draft.id, { employeeId: badNumber.id });
+      expect(unusable).toMatchObject({
+        paymentMethod: 'Cash',
+        bankName: null,
+        accountMasked: null,
+      });
+      expect(processed.warnings).toContain(
+        `${badNumber.employeeCode}: the bank account number is not usable; the payslip is marked Cash.`,
+      );
+      expect(processed.warnings).toContain(
+        '2 payslips are paid in cash: the employees have no usable bank account.',
+      );
+      expect(processed.warnings.join(' ')).not.toContain(`${noBank.employeeCode} has no`);
+      const all = await slipsOf(draft.id);
+      expect(all).toHaveLength(processed.employeeCount);
+      expect(all.filter((p) => p.paymentMethod === 'Bank').length).toBe(all.length - 2);
+    });
+
     it('includes approved overtime and unpaid leave from the other modules', async () => {
       const overtime = TestBed.inject(OvertimeDataService);
       const leave = TestBed.inject(LeaveApplicationDataService);

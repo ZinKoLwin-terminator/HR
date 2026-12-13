@@ -1,6 +1,6 @@
 import { FinePolicy } from '../models/fine.models';
 import { deriveAttendance, expectedStartMinutes, lateMinutesFor } from './attendance-calc';
-import { fineForDay, fineLimit, policyErrors, policyFor, settleFines } from './fines';
+import { fineForDay, fineLimit, fineRoom, policyErrors, policyFor, settleFines } from './fines';
 
 const NIGHT = {
   startTime: '22:00',
@@ -76,8 +76,9 @@ describe('policyErrors', () => {
     expect(errors({ capPercent: null, mode: 'Preview' })).toEqual({});
   });
 
-  it('refuses a limit above 50%, NaN numbers and tiers out of order', () => {
-    expect(errors({ capPercent: 51 })).toHaveProperty('capPercent');
+  it('refuses a limit above 100%, NaN numbers and tiers out of order', () => {
+    expect(errors({ capPercent: 101 })).toHaveProperty('capPercent');
+    expect(errors({ capPercent: 100 })).not.toHaveProperty('capPercent');
     expect(errors({ capPercent: NaN })).toHaveProperty('capPercent');
     expect(errors({ freeOccurrences: NaN })).toHaveProperty('freeOccurrences');
     expect(errors({ tiers: [] })).toHaveProperty('tiers');
@@ -109,16 +110,44 @@ describe('fines', () => {
     expect(policyFor([], 8)).toBeNull();
   });
 
-  it('limits by the cap and by half of gross', () => {
+  it('limits by the cap and by what is left of gross', () => {
     expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 10 }, 10)).toBe(10);
-    expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 95 }, 10)).toBe(5);
+    expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 195 }, 10)).toBe(5);
     expect(fineLimit({ basic: 100, gross: 100, totalDeductions: 120 }, 10)).toBe(0);
+    expect(fineLimit({ basic: 100, gross: 200, totalDeductions: 10 }, null)).toBe(190);
   });
 
-  it('settles in date order with one limit, dropping or carrying the rest by type', () => {
+  it('leaves fines gross less the other deductions', () => {
+    expect(fineRoom({ gross: 200, totalDeductions: 10 })).toBe(190);
+    expect(fineRoom({ gross: 200, totalDeductions: 140 })).toBe(60);
+    expect(fineRoom({ gross: 100, totalDeductions: 120 })).toBe(0);
+  });
+
+  it('does not count late fines toward the staff fine cap', () => {
     const types = new Map([
-      [1, { code: 'LATE', name: 'Late fine', carryOver: false }],
-      [2, { code: 'DAMAGE', name: 'Damage', carryOver: true }],
+      [1, { code: 'LATE', name: 'Late fine', carryOver: false, kind: 'Attendance' as const }],
+      [2, { code: 'GENERAL', name: 'General fine', carryOver: false, kind: 'Manual' as const }],
+    ]);
+    const due = [
+      { id: 2, fineTypeId: 2, date: '2026-11-03', remaining: 25 },
+      { id: 1, fineTypeId: 1, date: '2026-11-02', remaining: 30 },
+    ];
+    // Cap 10 for staff fines, room 100 for all: the late fine in full, the staff fine up to the cap.
+    const { charges } = settleFines(due, types, 100, 10);
+    expect(charges).toEqual([
+      { fineId: 1, amount: 30, dropped: 0 },
+      { fineId: 2, amount: 10, dropped: 15 },
+    ]);
+    // Late fines still stop at the room of the payslip.
+    expect(settleFines(due.slice(1), types, 20, 0).charges).toEqual([
+      { fineId: 1, amount: 20, dropped: 10 },
+    ]);
+  });
+
+  it('settles in date order within the room, dropping or carrying the rest by type', () => {
+    const types = new Map([
+      [1, { code: 'LATE', name: 'Late fine', carryOver: false, kind: 'Attendance' as const }],
+      [2, { code: 'DAMAGE', name: 'Damage', carryOver: true, kind: 'Manual' as const }],
     ]);
     const due = [
       { id: 3, fineTypeId: 2, date: '2026-11-05', remaining: 500 },
@@ -127,7 +156,7 @@ describe('fines', () => {
       { id: 4, fineTypeId: 1, date: '2026-11-06', remaining: 70 },
       { id: 5, fineTypeId: 2, date: '2026-11-07', remaining: 10 },
     ];
-    const { lines, charges } = settleFines(due, types, 300);
+    const { lines, charges } = settleFines(due, types, 300, 300);
     expect(lines).toEqual([
       { code: 'FINE-LATE', name: 'Late fine', amount: 200, basis: '2 fine(s)' },
       { code: 'FINE-DAMAGE', name: 'Damage', amount: 100, basis: '1 fine(s)' },

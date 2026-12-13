@@ -4,6 +4,7 @@ using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Payslips;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Payroll;
 using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Application.Tests.Fakes;
@@ -13,6 +14,13 @@ internal sealed class PolicyComponentCounter(InMemoryRepository<OvertimePolicy> 
 {
     public Task<int> CountAsync(Expression<Func<OvertimePolicyComponent, bool>> predicate, CancellationToken cancellationToken) =>
         Task.FromResult(policies.Items.SelectMany(policy => policy.Components).Count(predicate.Compile()));
+}
+
+/// <summary>Counts the excluded job grades of the attendance bonus rules (owned by the rule, like the components of a policy).</summary>
+internal sealed class BonusGradeCounter(InMemoryRepository<AttendanceBonusPolicy> policies) : IRecordCounter<AttendanceBonusPolicyExcludedGrade>
+{
+    public Task<int> CountAsync(Expression<Func<AttendanceBonusPolicyExcludedGrade, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(policies.Items.SelectMany(policy => policy.ExcludedGrades).Count(predicate.Compile()));
 }
 
 /// <summary>Fictional overtime policies and the handler calls the overtime tests share. Today is Monday 2026-11-09 in the fake clock.</summary>

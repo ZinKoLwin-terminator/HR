@@ -693,6 +693,70 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Payslip တွင် သုံးပြီးသော Policy ကို ပြင်/ဖျက်၍မရ — နောက်ရက်စွဲမှ Revise (Version အသစ်) လုပ်ပါ သို့မဟုတ် End လုပ်ပါ။ နမူနာစည်းမျဉ်းများသာ၊ ဥပဒေအရ တွက်ချက်မှုမဟုတ်ပါ။',
     ),
   ],
+  '/payroll/pay-items': [
+    b(
+      'Enter one-off amounts of a month per employee: a difference, an extra allowance or a recovery. Each item uses a salary component; an Earning is added to gross pay and a Deduction is taken off. The component’s own fixed or percent value is not used.',
+      'ဝန်ထမ်းတစ်ဦးချင်း လအလိုက် တစ်ကြိမ်သာ ပမာဏများ (ကွာခြားငွေ၊ ထပ်ဆောင်းခံစားခွင့်၊ ပြန်ဖြတ်ငွေ) ကို ထည့်သည်။ Item တိုင်းသည် Salary Component တစ်ခုကို သုံးသည် — Earning ကို Gross ထဲ ပေါင်းပြီး Deduction ကို နုတ်သည်။ Component ၏ ပုံသေ/ရာခိုင်နှုန်း တန်ဖိုးကို မသုံးပါ။',
+    ),
+    b(
+      'One item per employee, month and component: enter the sum when there are two. Amounts are always positive; use an earning and a deduction component for a difference up or down. The note is internal and never printed on the payslip.',
+      'ဝန်ထမ်း၊ လ နှင့် Component တစ်ခုလျှင် Item တစ်ခုသာ — နှစ်ခုရှိလျှင် ပေါင်းလဒ်ကို ထည့်ပါ။ ပမာဏသည် အပေါင်းကိန်းသာ — အတိုး/အလျော့ ကွာခြားငွေအတွက် Earning နှင့် Deduction Component နှစ်ခု သုံးပါ။ Note သည် အတွင်းသုံးသာဖြစ်ပြီး Payslip တွင် မပါပါ။',
+    ),
+    b(
+      'Items are not prorated or capped; payroll warns when deductions pass half of gross pay or net pay is below zero. Once the month’s payroll period is past Draft its items are locked: return the period to draft first. Nobody changes their own items.',
+      'Item များကို ရက်အချိုးမချ၊ ကန့်သတ်မထားပါ — နုတ်ငွေက Gross ၏ တစ်ဝက်ကျော်လျှင် သို့မဟုတ် Net သုညအောက်ရောက်လျှင် Payroll က သတိပေးသည်။ ထိုလ၏ Payroll Period သည် Draft မဟုတ်တော့လျှင် Item များ Lock ဖြစ်သည် — Period ကို Draft ပြန်ချပါ။ ကိုယ့် Item ကို ကိုယ်တိုင် မပြင်ရပါ။',
+    ),
+    b(
+      'Export the items to Excel, or import a file with Employee Code, Year, Month, Component Code, Amount and Note (Data Exchange → Import). The amount is hidden in the import preview. Sample figures only.',
+      'Item များကို Excel ထုတ်နိုင်သည်၊ သို့မဟုတ် Employee Code၊ Year၊ Month၊ Component Code၊ Amount နှင့် Note ပါသော ဖိုင်ကို Import လုပ်နိုင်သည် (Data Exchange → Import)။ Import Preview တွင် Amount ကို ဖျောက်ထားသည်။ နမူနာ ကိန်းဂဏန်းများသာ။',
+    ),
+    b(
+      '“Generate attendance bonus” (needs payroll Create and Approve) previews the bonus of the month by the attendance bonus rule, then saves it as items marked Generated. Generating again updates or removes them; once HR edits a generated item it becomes a manual one and is kept. A deleted generated item comes back on the next save.',
+      '“Generate attendance bonus” (payroll Create နှင့် Approve လိုသည်) သည် Attendance Bonus စည်းမျဉ်းအတိုင်း လ၏ ဆုကြေးကို Preview ပြပြီး Generated အမှတ်ပါ Item များအဖြစ် သိမ်းသည်။ ထပ် Generate လုပ်လျှင် ပြင်/ဖျက်သည် — HR က Generated Item ကို ပြင်လိုက်လျှင် Manual ဖြစ်သွားပြီး ထိန်းထားသည်။ ဖျက်ထားသော Generated Item သည် နောက်တစ်ကြိမ် သိမ်းလျှင် ပြန်ပေါ်လာသည်။',
+    ),
+  ],
+  '/payroll/attendance-bonus': [
+    b(
+      'Set the monthly attendance bonus: one rule for every company, and one for each company that differs. A month’s days counted are approved leave of any type (a half day 0.5, a whole day 1), absence, and working days before joining or after leaving. Holidays and days off never count; lateness has no effect.',
+      'လစဉ် တက်ရောက်မှုဆုကြေးကို သတ်မှတ်သည် — ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနှင့် ကွဲပြားသော ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း။ လတစ်လ၏ ရေတွက်ရက်သည် ခွင့်ပြုပြီး ခွင့် (မည်သည့်အမျိုးအစားမဆို — နေ့တစ်ဝက် 0.5၊ တစ်နေ့လုံး 1)၊ ပျက်ကွက်ရက်နှင့် အလုပ်မဝင်မီ/ထွက်ပြီးနောက် အလုပ်ရက်များ ဖြစ်သည်။ အားလပ်ရက်နှင့် နားရက်များ မရေတွက်ပါ၊ နောက်ကျခြင်း သက်ရောက်မှုမရှိပါ။',
+    ),
+    b(
+      'Tiers give the bonus by the days counted, in steps of 0.5 (for example 0 days the full amount, 0.5–1 day half, 1.5 or more nothing). The bonus is paid as a pay item of the chosen earning component; employees of an excluded job grade get none. “Try it” shows the bonus of a count.',
+      'Tier များက ရေတွက်ရက်အလိုက် ဆုကြေးကို 0.5 အဆင့်ဖြင့် သတ်မှတ်သည် (ဥပမာ 0 ရက် အပြည့်၊ 0.5–1 ရက် တစ်ဝက်၊ 1.5 နှင့်အထက် မရ)။ ဆုကြေးကို ရွေးထားသော Earning Component ၏ Pay Item အဖြစ် ပေးသည်၊ ဖယ်ထားသော Job Grade ဝန်ထမ်းများ မရပါ။ “Try it” တွင် ရက်အရေအတွက်၏ ဆုကြေးကို ပြသည်။',
+    ),
+    b(
+      'Generate it on Pay Items: the preview shows each employee’s leave, absence and days not employed before anything is saved. The current month is provisional. Items HR entered or changed are never touched again, nor is your own. Sample rules only.',
+      'Pay Items တွင် Generate လုပ်ပါ — မသိမ်းမီ Preview တွင် ဝန်ထမ်းတစ်ဦးချင်း၏ ခွင့်၊ ပျက်ကွက်ရက်နှင့် အလုပ်မရှိသောရက်များကို ပြသည်။ လက်ရှိလသည် Provisional ဖြစ်သည်။ HR ထည့်/ပြင်ထားသော Item များနှင့် ကိုယ်ပိုင် Item ကို ထပ်မပြောင်းပါ။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
+  ],
+  '/payroll/salary-proration': [
+    b(
+      'Set how a part month (joining or leaving during the month) is prorated: one rule for every company, and one for each company that differs. Without an active rule, and in months before “From month”, payroll prorates by calendar days.',
+      'လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာ အချိုးချပုံ သတ်မှတ်သည် — ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနှင့် ကွဲပြားသော ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း။ Active စည်းမျဉ်းမရှိလျှင်နှင့် “From month” မတိုင်မီ လများတွင် ပြက္ခဒိန်ရက်ဖြင့် အချိုးချသည်။',
+    ),
+    b(
+      'Calendar days: amount × days employed ÷ days of the month. Fixed month: amount × (fixed days − calendar days not employed) ÷ fixed days, never below 0; a full month is always the full amount, also in 31-day months and February. Example: 330,000, employed 5 of 31 days (26 not employed) on 30 days → 330,000 × 4 ÷ 30 = 44,000.',
+      'ပြက္ခဒိန်ရက် — ပမာဏ × အလုပ်လုပ်ရက် ÷ လ၏ ရက်။ သတ်မှတ်ရက် — ပမာဏ × (သတ်မှတ်ရက် − အလုပ်မလုပ်သော ပြက္ခဒိန်ရက်) ÷ သတ်မှတ်ရက်၊ 0 အောက် မရောက်ပါ။ လပြည့် အလုပ်လုပ်လျှင် ရက် 31 ရှိသောလနှင့် ဖေဖော်ဝါရီတွင်ပါ လစာအပြည့် ရသည်။ ဥပမာ — 330,000၊ ရက် 31 ထဲမှ 5 ရက် လုပ် (26 ရက် မလုပ်)၊ 30 ရက်ဖြင့် → 330,000 × 4 ÷ 30 = 44,000။',
+    ),
+    b(
+      'Only the basic salary and Fixed components follow the rule (their payslip lines say “26 of 30 days not employed”); percentages follow the prorated basic. Unpaid leave, absence deduction and overtime keep their own daily rates. Sample rules only.',
+      'အခြေခံလစာနှင့် Fixed Component များသာ ဤစည်းမျဉ်းအတိုင်း တွက်သည် (Payslip လိုင်းတွင် “26 of 30 days not employed” ဟု ပြသည်)၊ ရာခိုင်နှုန်းများသည် အချိုးချပြီး အခြေခံလစာအပေါ် တွက်သည်။ လစာမဲ့ခွင့်၊ ပျက်ကွက်ရက် နုတ်ငွေနှင့် OT တို့သည် ကိုယ်ပိုင် နေ့စားနှုန်းအတိုင်း ဆက်တွက်သည်။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
+  ],
+  '/payroll/absence-deduction': [
+    b(
+      'Set how absent days are deducted: one rule for every company, and one for each company that differs. Without an active rule nothing is deducted, and months before “From month” are never deducted.',
+      'ပျက်ကွက်ရက်များကို နုတ်ပုံ သတ်မှတ်သည် — ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနှင့် ကွဲပြားသော ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း။ Active စည်းမျဉ်းမရှိလျှင် မနုတ်ပါ၊ “From month” မတိုင်မီ လများကို ဘယ်တော့မှ မနုတ်ပါ။',
+    ),
+    b(
+      'An absent day is a scheduled working day without approved leave and without a check-in (half a day for a half-day leave without a check-in) — the same days the attendance bonus counts as absence. Paid and unpaid leave, holidays, days off, days before joining or after leaving and lateness never count. Unpaid leave keeps its own line (UL).',
+      'ပျက်ကွက်ရက်ဆိုသည်မှာ ခွင့်ပြုပြီး ခွင့်မရှိ၊ Check-in မရှိသော အလုပ်ရက် ဖြစ်သည် (Check-in မရှိသော နေ့တစ်ဝက်ခွင့်အတွက် တစ်ဝက်) — Attendance Bonus က ပျက်ကွက်ဟု ရေတွက်သည့် ရက်များနှင့် တူသည်။ လစာပါ/မပါ ခွင့်၊ အားလပ်ရက်၊ နားရက်၊ အလုပ်မဝင်မီ/ထွက်ပြီးနောက် ရက်များနှင့် နောက်ကျခြင်း မရေတွက်ပါ။ လစာမဲ့ခွင့်သည် ကိုယ်ပိုင် UL လိုင်းဖြင့် ဆက်နုတ်သည်။',
+    ),
+    b(
+      'Payroll processing adds the line “Absence” (ABS): absent days × basic ÷ the divisor (fixed days, the month’s working days or its calendar days), never more than the basic. An absence with a pending leave request or attendance adjustment is still deducted, with a warning to fix it before approving. Sample rules only.',
+      'Payroll Processing က “Absence” (ABS) လိုင်းကို ထည့်သည် — ပျက်ကွက်ရက် × အခြေခံလစာ ÷ စားကိန်း (သတ်မှတ်ရက်၊ လ၏ အလုပ်ရက် သို့မဟုတ် ပြက္ခဒိန်ရက်)၊ အခြေခံလစာထက် မပိုပါ။ စောင့်ဆိုင်းဆဲ ခွင့်တောင်းခံချက် သို့မဟုတ် Attendance Adjustment ရှိသော ပျက်ကွက်ရက်ကိုလည်း နုတ်ပြီး Approve မလုပ်မီ ပြင်ရန် သတိပေးချက် ပြသည်။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
+  ],
   '/payroll/processing': [
     b(
       'Create a monthly period (not in the future, one per month), then Process → Approve → Mark as paid.',
@@ -873,7 +937,7 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Off ဆိုလျှင် မထုတ်၊ Preview ဆိုလျှင် ပြရုံသာ၊ On ဆိုလျှင် Pending fine ထုတ်သည်။ Company အလိုက် သီးသန့် သတ်မှတ်နိုင်သည်။',
     ),
     b(
-      'The monthly limit (at most 50% of basic) counts for fines of every type together. All deductions together never pass 50% of gross because of fines.',
+      'The monthly limit (up to 100% of basic, set by the rule) counts for staff fines only; late fines do not count toward it. Fines never take more than what is left of the pay, so net pay never goes negative.',
       'တစ်လအများဆုံး (Basic ၏ 50% အထိ) သည် Fine အားလုံးပေါင်းအတွက်ဖြစ်သည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်ပါ။',
     ),
   ],

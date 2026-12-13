@@ -83,6 +83,35 @@ const COMPONENT_SEED: ComponentSeed[] = [
     description: 'Demonstration rate only — not a real pension scheme.',
     status: 'Inactive',
   },
+  // Used only as monthly pay items (in no structure): the amount is entered per employee and month.
+  {
+    code: 'DIFF-PLUS',
+    name: 'Pay difference (+)',
+    type: 'Earning',
+    calculation: 'Fixed',
+    value: 0,
+    description: 'Sample monthly pay item: an amount owed to the employee, entered on Pay Items.',
+    status: 'Active',
+  },
+  {
+    code: 'DIFF-MINUS',
+    name: 'Pay difference (-)',
+    type: 'Deduction',
+    calculation: 'Fixed',
+    value: 0,
+    description: 'Sample monthly pay item: an amount to take back, entered on Pay Items.',
+    status: 'Active',
+  },
+  // Paid only by the attendance bonus generator (Pay Items), by the attendance bonus rule.
+  {
+    code: 'ATT-BONUS',
+    name: 'Attendance bonus',
+    type: 'Earning',
+    calculation: 'Fixed',
+    value: 0,
+    description: 'Sample monthly pay item made by the attendance bonus rule.',
+    status: 'Active',
+  },
 ];
 
 /** SAMPLE DATA — demonstration components. */

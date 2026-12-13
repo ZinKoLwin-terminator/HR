@@ -11,7 +11,11 @@ upcoming events, the latest processed payroll summary and a recent-activity feed
 ## Organization
 
 Companies → Branches → Departments → Sections → Positions, plus Job Grades (with salary bands) and a
-Reporting Structure view. Hierarchy is validated (a department belongs to a branch of its company,
+Reporting Structure view: a tree by employee (each employee's manager), by department (company →
+department → section → people, most senior first) or by position (job grade → position → people), shown
+as a flow chart (boxes joined by lines, top down, with zoom; people without reports are stacked in one
+column) or as an indented list, with search, expand/collapse, full screen and "Export image" (a PNG of the
+chart as it is open). Hierarchy is validated (a department belongs to a branch of its company,
 etc.). Records that are referenced cannot be deleted — deactivate them instead.
 
 ## Employees
@@ -91,7 +95,9 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
 - **Payroll processing**: create a period (year + month; not in the future; one per month), then
   **Process → Approve → Mark as paid (sample)**. A processed or approved period can be **returned
   to draft** (payslips are removed); paid periods are final. Earlier periods must be finished first.
-  Employees without a salary assignment are skipped with a warning.
+  Employees without a salary assignment are skipped with a warning. Employees without a usable bank account get a
+  **Cash** payslip (payment method Cash, no bank details; "Payment: Cash" on the payslip), left out of the bank transfer file;
+  Payroll Review tags them and counts Cash and Bank payslips.
   Returning is refused while another period's payslips hold overtime of this one (return that one first).
 - **Overtime policies** (`/payroll/overtime-policies`, `payroll:View`; Add needs `payroll:Create`; Edit, Delete, Revise and
   End need `payroll:Edit`): how overtime is paid, as configuration. Reference:
@@ -109,14 +115,68 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   - **Screen:** tabs All, Current, Upcoming and Ended with counts, search, details in plain words; the form has a live
     example ("What it pays", saves nothing). A policy a payslip used shows as locked and can only be revised from a later
     date or ended. Print prints the list.
+- **Pay items** (`/payroll/pay-items`, `payroll:View`; Add needs `payroll:Create`; Edit and Delete need `payroll:Edit`):
+  one-off amounts of a month per employee (a difference, an extra allowance, a recovery). An item is employee + year +
+  month + salary component + amount (> 0, at most 2 decimals, at most 1,000,000,000) + an internal note (at most 200
+  characters, never on the payslip). The component's type gives the sign (Earning adds, Deduction takes off); its own fixed
+  or percent value is not used. A difference up or down is two components. One item per employee, month and component
+  (enter the sum); the component must be active and the employee employed in that month; nobody changes their own items.
+  **Lock:** once the month's payroll period is past Draft its items cannot be added, changed or deleted (return the period
+  to draft first; the database refuses changes for Approved and Paid periods too). The screen has a month picker,
+  department, component and employee filters, totals per component and a lock banner; Excel module `pay-items`.
+  Items the attendance bonus generator made carry a **Generated** badge (`source` `AttendanceBonus`, with the days
+  counted); an HR edit turns such an item into a Manual one.
+- **Attendance bonus** (sample rules; rule at `/payroll/attendance-bonus`, `payroll:View`, change `payroll:Edit`; API
+  `/api/bonus-policies`): one rule for every company plus one per company that differs (the company's own rule wins,
+  even inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`), paid as an
+  active **earning** component, with tiers by days counted (first at 0, ascending, steps of 0.5, amount ≥ 0) and excluded
+  job grades. **Days counted** in a month, scheduled working days only (holidays of the company and days the shift, or
+  without a shift the business week, does not work never count): approved leave of any type (whole day 1, half day 0.5;
+  a half day without a check-in also 0.5 absent), absence (status Absent, no record or no check-in; a check-in without a
+  check-out counts as present) and days before joining or after exit. Lateness has no effect. The bonus is the amount of
+  the last tier at or below the count (sample rule: 0 days full, 0.5–1 half, 1.5+ nothing).
+  **Generate** (Pay Items, "Generate attendance bonus", needs `payroll:Create` and `payroll:Approve`; API
+  `POST /api/pay-items/generate-attendance-bonus` `{ year, month, save }`): a preview first, per employee leave / absent /
+  not employed / count / bonus / result (New, Updated, Removed, Unchanged, KeptManual, Excluded, Own), then Save. The
+  current month is **Provisional** (days from today on count only when on approved leave); a pending leave request or
+  attendance adjustment on a counted day marks the row **Disputed** (it counts as absent until decided). Not a future
+  month; Save only while the month's payroll period is Draft. Saving writes one item per employee, month and component
+  (note "Attendance bonus: N day(s)"), updates or removes earlier generated items, never touches Manual items or the
+  caller's own. Known gap: a generated item HR deleted is made again by the next Save (shown as New in the preview).
+  Demo: the employee's current shift is used for every day of the month (the API follows the shift assignments).
+- **Absence deduction** (sample rules; rule at `/payroll/absence-deduction`, `payroll:View`, change `payroll:Edit`; API
+  `/api/absence-policies`): one rule for every company plus one per company that differs (the company's own rule wins, even
+  inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months are never
+  deducted), with a divisor: a fixed number of days (1–31, e.g. 30), the month's working days or its calendar days. Without an
+  active rule nothing is deducted. Payroll processing deducts the **absent days** of the attendance bonus count (a scheduled day
+  without approved leave and without a check-in 1; a half-day leave without a check-in 0.5; never leave, days outside employment
+  or lateness) as the payslip line **ABS "Absence"** = days × basic ÷ divisor, after unpaid leave, capped at the prorated basic.
+  Warnings: a month that is not over counts up to yesterday; an absence with a pending leave request or adjustment is still
+  deducted and named. The page has a "Try it" example. Payroll Review tags payslips with an absence deduction.
+- **Salary proration** (sample rules; rule at `/payroll/salary-proration`, `payroll:View`, change `payroll:Edit`; API
+  `/api/proration-policies`): one rule for every company plus one per company that differs (the company's own rule wins, even
+  inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months use calendar
+  days), with a method: **calendar days** (days employed ÷ days of the month, the default without a rule) or a **fixed month**
+  of 28–31 days: amount × (fixed days − days not employed) ÷ fixed days, between 0 and the full amount; a full month is always
+  paid in full (330,000, employed 5 of 31 days, on 30 days → 44,000). Only the basic and Fixed components follow it; their
+  payslip lines say "26 of 30 days not employed". Unpaid leave, absence deduction and overtime are unchanged. The page has a
+  "Try it" example.
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
-  leavers; allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
-  days × 8)); unpaid-leave deduction at the daily rate; deductions on basic or gross; net = gross − deductions.
+  leavers (or on the fixed month of the proration rule); allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
+  days × 8)); unpaid-leave deduction at the daily rate; absence deduction (`ABS`, when a rule applies); deductions on basic or gross; net = gross − deductions.
+  Pay item earnings are added after overtime and before gross (so they raise percent-of-gross deductions); pay item
+  deductions come after unpaid leave. Items are not prorated or capped: the run warns when an employee's deductions are
+  more than half of gross or net is below zero, and about items of employees who get no payslip. Payslip lines show the
+  component's code and name with the basis "Monthly item".
 - **Overtime in a run:** approved entries of the period and, when their policy pays them, late approvals of earlier Approved
   or Paid periods (at most 12 months back). An entry is paid on one payslip only. What is not paid (over a cap, not eligible,
   no matching punches, outside the employment, a month without working days, late) is a run warning without amounts.
 - **Payslips** are snapshots (later setup changes do not alter them), listed per period and
-  viewable/printable. **Overtime details** (Payslips and My Payslips) list every entry with its policy, approved and paid
+  viewable/printable. The list opens as a **Sheet** like the payroll spreadsheet (No., ID, name, department, position, basic,
+  days employed, unpaid leave days, one column per earning, total before deductions, one column per deduction with absence
+  first and advance salary last, total deductions, total after deductions; sortable headers, frozen first columns and a totals
+  row; a row opens the payslip; **Export Excel** saves the sheet as shown, filters included, as an .xlsx file) or as
+  the paged **Table**; the choice is remembered. Scrollbars are hidden across the app; areas still scroll. **Overtime details** (Payslips and My Payslips) list every entry with its policy, approved and paid
   time, rate, amount before rounding and the reason when less was paid (on the screen only, not printed). **History** shows gross vs net per period with a table alternative.
 - **Not included:** real tax, social-security or statutory rules, payment files, bank integration. The overtime policies are
   sample rules too: no jurisdiction has signed them off. No time off instead of overtime pay (comp-off).
@@ -178,24 +238,24 @@ at the end of this section). Full contract: `api/README.md`, the "HTTP contract 
 
 **Screens** (sidebar group **Performance**, routes under `/performance`; each route carries its own permission):
 
-| Screen | Route | Permission | Purpose |
-| --- | --- | --- | --- |
-| Dashboard | `/performance/dashboard` | `kpi:View` | My performance; My team (`kpi:Approve`); HR overview (`kpi:Approve` with `employees:Edit`). `/performance` opens the first Performance screen the role may see |
-| My KPIs | `/performance/my-kpis`, `/:id` | `kpi:View` | The caller's own scorecards (never one in Planning); enter results, attach evidence, submit, read the outcome |
-| Reviews | `/performance/reviews`, `/:id` | `kpi:Approve` | KPI reviews in two tabs, Waiting for me (oldest submission first, with how long each waited) and Reviewed (the caller's decisions, latest first), and the review screen (score and dates, one card per KPI with the result, evidence, achievement and 1–5 rating, overall review, history) with Approve / Return / Reject dialogs that say what each decision does |
-| Reports | `/performance/reports` | `kpi:View` | Summary by period, employee history, department, ranking, KPI achievement, target vs actual; Excel export and print |
-| Assignments | `/performance/assignments`, `/:id` | `kpi-setup:View` | Assign KPIs to one employee or in bulk, edit the plan, finalize it |
-| Templates, Categories, Evaluation Periods, Rating Bands | `/performance/templates` etc. | `kpi-setup:View` | HR setup; Create, Edit and Delete need the matching `kpi-setup` action |
+| Screen                                                  | Route                              | Permission       | Purpose                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dashboard                                               | `/performance/dashboard`           | `kpi:View`       | My performance; My team (`kpi:Approve`); HR overview (`kpi:Approve` with `employees:Edit`). `/performance` opens the first Performance screen the role may see                                                                                                                                                                                                     |
+| My KPIs                                                 | `/performance/my-kpis`, `/:id`     | `kpi:View`       | The caller's own scorecards (never one in Planning); enter results, attach evidence, submit, read the outcome                                                                                                                                                                                                                                                      |
+| Reviews                                                 | `/performance/reviews`, `/:id`     | `kpi:Approve`    | KPI reviews in two tabs, Waiting for me (oldest submission first, with how long each waited) and Reviewed (the caller's decisions, latest first), and the review screen (score and dates, one card per KPI with the result, evidence, achievement and 1–5 rating, overall review, history) with Approve / Return / Reject dialogs that say what each decision does |
+| Reports                                                 | `/performance/reports`             | `kpi:View`       | Summary by period, employee history, department, ranking, KPI achievement, target vs actual; Excel export and print                                                                                                                                                                                                                                                |
+| Assignments                                             | `/performance/assignments`, `/:id` | `kpi-setup:View` | Assign KPIs to one employee or in bulk, edit the plan, finalize it                                                                                                                                                                                                                                                                                                 |
+| Templates, Categories, Evaluation Periods, Rating Bands | `/performance/templates` etc.      | `kpi-setup:View` | HR setup; Create, Edit and Delete need the matching `kpi-setup` action                                                                                                                                                                                                                                                                                             |
 
 **Roles** (starter grants of the database post-deployment script, mirrored in the mock):
 
-| Role | Grants | In practice |
-| --- | --- | --- |
-| HR Administrator | everything | HR tier (has `employees:Edit` and `kpi:Approve`) |
-| HR Officer | `kpi-setup` View, Create, Edit, Delete; `kpi` View, Create, Approve | HR tier: setup, every scorecard, the HR dashboard and the HR final review |
-| Department Manager | `kpi` View, Create, Approve | Team tier: own, direct reports' and the scorecards naming them reviewer |
-| Employee, Payroll Officer, Recruiter | `kpi` View, Create | Own tier: own results and submission |
-| Auditor (inactive) | `kpi-setup` View; `kpi` View | Read only |
+| Role                                 | Grants                                                              | In practice                                                               |
+| ------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| HR Administrator                     | everything                                                          | HR tier (has `employees:Edit` and `kpi:Approve`)                          |
+| HR Officer                           | `kpi-setup` View, Create, Edit, Delete; `kpi` View, Create, Approve | HR tier: setup, every scorecard, the HR dashboard and the HR final review |
+| Department Manager                   | `kpi` View, Create, Approve                                         | Team tier: own, direct reports' and the scorecards naming them reviewer   |
+| Employee, Payroll Officer, Recruiter | `kpi` View, Create                                                  | Own tier: own results and submission                                      |
+| Auditor (inactive)                   | `kpi-setup` View; `kpi` View                                        | Read only                                                                 |
 
 The HR tier is `kpi:Approve` **together with** `employees:Edit`, as for leave and attendance: granting both to a role
 also grants the KPI HR rights. Give `employees:Edit` only to HR staff.
@@ -256,14 +316,14 @@ Submitted / Resubmitted / Under Review / Approved --reject (reason)--> Rejected 
 **Calculation** (`KpiCalculator` in `api/src/Apex.Hrms.Domain/Performance`, the only authority for official scores;
 the demo mirror is `ui/src/app/core/utilities/kpi-calculation.ts`):
 
-| Rule | Achievement % |
-| --- | --- |
-| Higher Is Better (Direct or Capped Percentage) | actual ÷ target × 100 (0 for an actual of 0 or less) |
-| Lower Is Better (needs a cap) | target ÷ actual × 100; an actual of 0 scores the cap; a negative actual is refused |
-| Exact Target | 100 − (difference from the target ÷ target × 100) |
-| Range Based (method and direction together) | 100 inside the range; below it actual ÷ minimum × 100; above it maximum ÷ actual × 100 |
-| Rating Based (Rating measurement) | actual ÷ maximum rating × 100 (actual 0 to the maximum) |
-| Boolean (Boolean measurement) | 0 → 0, 1 → 100 (nothing else accepted) |
+| Rule                                           | Achievement %                                                                          |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Higher Is Better (Direct or Capped Percentage) | actual ÷ target × 100 (0 for an actual of 0 or less)                                   |
+| Lower Is Better (needs a cap)                  | target ÷ actual × 100; an actual of 0 scores the cap; a negative actual is refused     |
+| Exact Target                                   | 100 − (difference from the target ÷ target × 100)                                      |
+| Range Based (method and direction together)    | 100 inside the range; below it actual ÷ minimum × 100; above it maximum ÷ actual × 100 |
+| Rating Based (Rating measurement)              | actual ÷ maximum rating × 100 (actual 0 to the maximum)                                |
+| Boolean (Boolean measurement)                  | 0 → 0, 1 → 100 (nothing else accepted)                                                 |
 
 - Then, in this order: never below 0, at most the template's cap (Capped Percentage; 1 to 500), at most the safety
   ceiling of **1000%** (so an uncapped Direct Percentage stays in range), rounded to **2 decimals, half away from
@@ -297,7 +357,7 @@ report, dashboard and export):
 
 **Evidence files.**
 
-*Why evidence files?* A KPI result is a number the employee types. Evidence lets the reviewer verify a reported
+_Why evidence files?_ A KPI result is a number the employee types. Evidence lets the reviewer verify a reported
 actual result, for example a sales report, a training certificate or a signed delivery note, instead of trusting the
 typed number. It also gives HR an audit trail if a result is disputed later. Evidence does not change the score and is
 not a workflow step.
@@ -342,29 +402,29 @@ section). Full contract: `api/README.md`, "HTTP contract (grievances)". Customer
 **Screens** (sidebar group **Grievances**, routes under `/grievances`; each route carries its own permission, and
 `/grievances` opens the first screen the role may see):
 
-| Screen | Route | Permission | Purpose |
-| --- | --- | --- | --- |
-| Overview | `/grievances/overview` | `grievance:View` | Counts of the caller's own cases, unread updates, latest changes, "New grievance" |
-| My Grievances | `/grievances/my`, `/my/:id` | `grievance:View` | Own cases including drafts; timeline, messages with HR, shared files, the resolution when shared |
-| New grievance, Edit draft | `/grievances/my/new`, `/my/:id/edit` | `grievance:Create` | The submission form (unsaved-changes guard) |
-| Dashboard | `/grievances/dashboard` | `grievance-management:View` | HR figures and charts |
-| Case Management | `/grievances/cases`, `/:id` | `grievance-management:View` | Every submitted case; triage, assignment, corrective actions, every command |
-| Record grievance | `/grievances/cases/new` | `grievance-management:Create` | HR files a grievance an employee raised in person, by phone, email or letter, in that employee's name ("Record grievance" on the case list; unsaved-changes guard) |
-| Investigations | `/grievances/investigations`, `/:id` | `grievance-investigation:View` | Cases with the caller's active assignment |
-| Reviews | `/grievances/reviews`, `/:id` | `grievance-review:View` | Escalated cases and proposals to decide |
-| Review Summary | `/grievances/review-summary` | `grievance-review:View` | Review-queue figures and the summary (aggregates only, no case list, no names) |
-| Reports | `/grievances/reports` | `grievance-management:View` | Case report, Excel export, print |
-| Access log | `/grievances/access-log` | `grievance-management:View` and the HR Administrator role | Module-wide access log; linked from Reports, not in the sidebar |
-| Categories | `/grievances/categories` | `grievance-management:View` (Create, Edit, Delete to change) | Code, name, anonymity allowed, default target days, sort order, status |
+| Screen                    | Route                                | Permission                                                   | Purpose                                                                                                                                                            |
+| ------------------------- | ------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview                  | `/grievances/overview`               | `grievance:View`                                             | Counts of the caller's own cases, unread updates, latest changes, "New grievance"                                                                                  |
+| My Grievances             | `/grievances/my`, `/my/:id`          | `grievance:View`                                             | Own cases including drafts; timeline, messages with HR, shared files, the resolution when shared                                                                   |
+| New grievance, Edit draft | `/grievances/my/new`, `/my/:id/edit` | `grievance:Create`                                           | The submission form (unsaved-changes guard)                                                                                                                        |
+| Dashboard                 | `/grievances/dashboard`              | `grievance-management:View`                                  | HR figures and charts                                                                                                                                              |
+| Case Management           | `/grievances/cases`, `/:id`          | `grievance-management:View`                                  | Every submitted case; triage, assignment, corrective actions, every command                                                                                        |
+| Record grievance          | `/grievances/cases/new`              | `grievance-management:Create`                                | HR files a grievance an employee raised in person, by phone, email or letter, in that employee's name ("Record grievance" on the case list; unsaved-changes guard) |
+| Investigations            | `/grievances/investigations`, `/:id` | `grievance-investigation:View`                               | Cases with the caller's active assignment                                                                                                                          |
+| Reviews                   | `/grievances/reviews`, `/:id`        | `grievance-review:View`                                      | Escalated cases and proposals to decide                                                                                                                            |
+| Review Summary            | `/grievances/review-summary`         | `grievance-review:View`                                      | Review-queue figures and the summary (aggregates only, no case list, no names)                                                                                     |
+| Reports                   | `/grievances/reports`                | `grievance-management:View`                                  | Case report, Excel export, print                                                                                                                                   |
+| Access log                | `/grievances/access-log`             | `grievance-management:View` and the HR Administrator role    | Module-wide access log; linked from Reports, not in the sidebar                                                                                                    |
+| Categories                | `/grievances/categories`             | `grievance-management:View` (Create, Edit, Delete to change) | Code, name, anonymity allowed, default target days, sort order, status                                                                                             |
 
 **Permissions** (four modules; starter grants of the post-deployment script, mirrored in the mock):
 
-| Module | Actions | Scope | Starter grants |
-| --- | --- | --- | --- |
-| `grievance` | View, Create | The caller's own cases (drafts included), named or anonymous | Employee, HR Officer, Department Manager, Payroll Officer, Recruiter |
-| `grievance-investigation` | View, Edit | Cases with an active assignment of the caller's employee; not drafts, not archived | HR Officer |
-| `grievance-management` | View, Create, Edit, Delete | Every non-draft case (archived only with the Archived filter); categories; Delete archives | None (HR Administrator only) |
-| `grievance-review` | View, Approve | Escalated open cases, pending proposals, and proposals the caller decided (read only); not archived | None (an HR Administrator grants it in Settings) |
+| Module                    | Actions                    | Scope                                                                                               | Starter grants                                                       |
+| ------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `grievance`               | View, Create               | The caller's own cases (drafts included), named or anonymous                                        | Employee, HR Officer, Department Manager, Payroll Officer, Recruiter |
+| `grievance-investigation` | View, Edit                 | Cases with an active assignment of the caller's employee; not drafts, not archived                  | HR Officer                                                           |
+| `grievance-management`    | View, Create, Edit, Delete | Every non-draft case (archived only with the Archived filter); categories; Delete archives          | None (HR Administrator only)                                         |
+| `grievance-review`        | View, Approve              | Escalated open cases, pending proposals, and proposals the caller decided (read only); not archived | None (an HR Administrator grants it in Settings)                     |
 
 - HR Administrator holds every grievance grant. The Auditor role has none.
 - **Every case-team tier silently leaves out a case the caller submitted (named or anonymous) and a case whose subject
@@ -374,27 +434,27 @@ section). Full contract: `api/README.md`, "HTTP contract (grievances)". Customer
 **Workflow** (`GrievanceCaseWorkflow` in the API, `core/utilities/grievance-workflow.ts` in the UI; both run the golden
 file `docs/test-data/grievance-transition-cases.json`):
 
-| From | Action | To | Who |
-| --- | --- | --- | --- |
-| Draft | Submit (declaration required; anonymous only if the category allows it) | Submitted (number `GRV-yyyy-nnnnn`, UTC year) | Owner, `grievance:Create` |
-| Submitted | Acknowledge (priority and target date; Critical escalates at once and alerts the reviewers) | Acknowledged | Management Edit |
-| Acknowledged, Reopened | Start review | Under Review | Management Edit |
-| Acknowledged, Under Review, Reopened | Assign a Lead | Assigned | Management Edit |
-| Assigned, Under Investigation, Awaiting Employee Response | Replace the Lead (reason required) | unchanged | Management Edit |
-| Any open status after Submitted | Add a Member, remove a Member (the Lead is only replaced) | unchanged | Management Edit |
-| Assigned | Start investigation | Under Investigation | Assigned investigator Edit or Management Edit |
-| Under Review, Assigned, Under Investigation | Request information (stores the return status) | Awaiting Employee Response | Management Edit or assigned investigator Edit |
-| Awaiting Employee Response | Respond (the submitter's message) | The stored return status | Owner |
-| Under Investigation | Propose resolution | Resolution Proposed | Lead investigator Edit |
-| Under Review | Propose resolution | Resolution Proposed | Management Edit |
-| Resolution Proposed | Approve (choose whether the employee sees the summary) | Resolved | `grievance-review:Approve`; not the proposer, not an active investigator of the case |
-| Resolution Proposed | Send back (reason) | Under Investigation, or Under Review without a Lead | As approve |
-| Submitted, Acknowledged, Under Review | Reject (reason) | Rejected | Management Edit |
-| Resolved | Close | Closed | Management Edit |
-| Resolved, Rejected | Reopen (reason) | Reopened | Management Edit |
-| Closed | Reopen (reason) | Reopened | Management Edit **and** `grievance-review:Approve` |
-| Any open status | Escalate (reason; once, never cleared) | unchanged | Management Edit or assigned investigator Edit |
-| Closed, Rejected, not on legal hold | Archive | unchanged, archive date set | Management Delete |
+| From                                                      | Action                                                                                      | To                                                  | Who                                                                                  |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Draft                                                     | Submit (declaration required; anonymous only if the category allows it)                     | Submitted (number `GRV-yyyy-nnnnn`, UTC year)       | Owner, `grievance:Create`                                                            |
+| Submitted                                                 | Acknowledge (priority and target date; Critical escalates at once and alerts the reviewers) | Acknowledged                                        | Management Edit                                                                      |
+| Acknowledged, Reopened                                    | Start review                                                                                | Under Review                                        | Management Edit                                                                      |
+| Acknowledged, Under Review, Reopened                      | Assign a Lead                                                                               | Assigned                                            | Management Edit                                                                      |
+| Assigned, Under Investigation, Awaiting Employee Response | Replace the Lead (reason required)                                                          | unchanged                                           | Management Edit                                                                      |
+| Any open status after Submitted                           | Add a Member, remove a Member (the Lead is only replaced)                                   | unchanged                                           | Management Edit                                                                      |
+| Assigned                                                  | Start investigation                                                                         | Under Investigation                                 | Assigned investigator Edit or Management Edit                                        |
+| Under Review, Assigned, Under Investigation               | Request information (stores the return status)                                              | Awaiting Employee Response                          | Management Edit or assigned investigator Edit                                        |
+| Awaiting Employee Response                                | Respond (the submitter's message)                                                           | The stored return status                            | Owner                                                                                |
+| Under Investigation                                       | Propose resolution                                                                          | Resolution Proposed                                 | Lead investigator Edit                                                               |
+| Under Review                                              | Propose resolution                                                                          | Resolution Proposed                                 | Management Edit                                                                      |
+| Resolution Proposed                                       | Approve (choose whether the employee sees the summary)                                      | Resolved                                            | `grievance-review:Approve`; not the proposer, not an active investigator of the case |
+| Resolution Proposed                                       | Send back (reason)                                                                          | Under Investigation, or Under Review without a Lead | As approve                                                                           |
+| Submitted, Acknowledged, Under Review                     | Reject (reason)                                                                             | Rejected                                            | Management Edit                                                                      |
+| Resolved                                                  | Close                                                                                       | Closed                                              | Management Edit                                                                      |
+| Resolved, Rejected                                        | Reopen (reason)                                                                             | Reopened                                            | Management Edit                                                                      |
+| Closed                                                    | Reopen (reason)                                                                             | Reopened                                            | Management Edit **and** `grievance-review:Approve`                                   |
+| Any open status                                           | Escalate (reason; once, never cleared)                                                      | unchanged                                           | Management Edit or assigned investigator Edit                                        |
+| Closed, Rejected, not on legal hold                       | Archive                                                                                     | unchanged, archive date set                         | Management Delete                                                                    |
 
 - Every step appends to `grv.StatusHistory`. Errors: malformed `rowVersion` `400`, outside the caller's scope `404`,
   wrong actor `403`, wrong status or stale `rowVersion` `409`. One `rowVersion` guards the case.
@@ -481,15 +541,15 @@ malware scan.**
 - Notifications are in-app only (no email): title `Grievance GRV-…`, text `Grievance GRV-…: <event>.`, never a category,
   subject or name. The mock now sends exactly the same ones.
 
-  | Event | Recipients |
-  | --- | --- |
-  | "a new grievance was submitted" | Holders of `grievance-management:View` |
-  | "a grievance was recorded by HR" | Holders of `grievance-management:View`, except the HR user who recorded it |
-  | "HR recorded a grievance for you" | The employee HR recorded it for (links `/grievances/my/{id}`) |
-  | "the employee responded" | Holders of `grievance-management:View`, and the case's active investigators (link `/grievances/investigations/{id}`) |
-  | "you were assigned to investigate it" | The assigned investigator |
-  | "a resolution was proposed"; "it was escalated as urgent" (immediate escalations only) | Holders of `grievance-review:Approve` |
-  | "there is an update on your grievance" | A **named** submitter, on any history step they can see, an HR message or a Shared file |
+  | Event                                                                                  | Recipients                                                                                                           |
+  | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+  | "a new grievance was submitted"                                                        | Holders of `grievance-management:View`                                                                               |
+  | "a grievance was recorded by HR"                                                       | Holders of `grievance-management:View`, except the HR user who recorded it                                           |
+  | "HR recorded a grievance for you"                                                      | The employee HR recorded it for (links `/grievances/my/{id}`)                                                        |
+  | "the employee responded"                                                               | Holders of `grievance-management:View`, and the case's active investigators (link `/grievances/investigations/{id}`) |
+  | "you were assigned to investigate it"                                                  | The assigned investigator                                                                                            |
+  | "a resolution was proposed"; "it was escalated as urgent" (immediate escalations only) | Holders of `grievance-review:Approve`                                                                                |
+  | "there is an update on your grievance"                                                 | A **named** submitter, on any history step they can see, an HR message or a Shared file                              |
 
   Never the anonymous submitter (unread badge only), never the subject employee; an event caused by the case team
   leaves out the actor.
@@ -537,7 +597,7 @@ review View) has no department filter. Excel: export-only `grievance-cases` (see
 
 Import wizard (template → upload → columns → review → confirm → result), import history with problem
 details and a downloadable validation report, and an Export dialog on lists. **Implemented for**
-employees, companies, branches, departments, job grades, positions, leave balances, shift assignments
-and salary assignments, in the demo build and in the API. The KPI reports offer three export-only modules (`kpi-scorecards`,
+employees, companies, branches, departments, job grades, positions, leave balances, shift assignments,
+salary assignments and monthly pay items, in the demo build and in the API. The KPI reports offer three export-only modules (`kpi-scorecards`,
 `kpi-ranking`, `kpi-target-vs-actual`), and the grievance report one (`grievance-cases`), in the demo build too. See [EXCEL-IMPORT-EXPORT.md](EXCEL-IMPORT-EXPORT.md) for the
 rules (strategies, all-or-nothing vs partial, formula safety, limits).

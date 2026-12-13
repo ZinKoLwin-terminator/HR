@@ -378,6 +378,30 @@ export const NAVIGATION: NavItem[] = [
         group: 'Setup',
       },
       {
+        label: 'Pay Items',
+        icon: 'playlist_add',
+        route: '/payroll/pay-items',
+        group: 'Operations',
+      },
+      {
+        label: 'Attendance Bonus',
+        icon: 'emoji_events',
+        route: '/payroll/attendance-bonus',
+        group: 'Operations',
+      },
+      {
+        label: 'Absence Deduction',
+        icon: 'event_busy',
+        route: '/payroll/absence-deduction',
+        group: 'Operations',
+      },
+      {
+        label: 'Salary Proration',
+        icon: 'date_range',
+        route: '/payroll/salary-proration',
+        group: 'Operations',
+      },
+      {
         label: 'Payroll Processing',
         icon: 'calculate',
         route: '/payroll/processing',

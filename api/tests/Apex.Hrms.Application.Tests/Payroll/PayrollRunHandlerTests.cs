@@ -211,7 +211,7 @@ public sealed class PayrollRunHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task An_employee_without_a_salary_assignment_or_a_bank_account_is_skipped_with_a_warning()
+    public async Task An_employee_without_a_salary_assignment_is_skipped_and_one_without_a_bank_account_is_paid_in_cash()
     {
         var (seed, run) = await SeedWithRunAsync();
         var noSalary = await host.CreatePayrollEmployeeAsync(seed.Org, "nosalary.test@example.test");
@@ -220,14 +220,46 @@ public sealed class PayrollRunHandlerTests : IDisposable
 
         var processed = await host.ProcessedAsync(run);
 
-        Assert.Equal(1, processed.EmployeeCount);
+        Assert.Equal(2, processed.EmployeeCount);
         Assert.Equal(
             [
                 $"{noSalary.EmployeeCode} has no salary assignment and was skipped.",
-                $"{noBank.EmployeeCode} has no usable bank account and was skipped.",
+                "1 payslip is paid in cash: the employee has no usable bank account.",
             ],
             processed.Warnings);
         Assert.Equal(processed.Warnings, ResultAssert.Succeeded(await host.GetRun(run.Id)).Warnings);
+
+        var payslips = ResultAssert.Succeeded(await host.Payslips(new PayslipFilter(RunId: run.Id))).Items;
+        var cash = Assert.Single(payslips, payslip => payslip.EmployeeId == noBank.Id);
+        Assert.Equal("Cash", cash.PaymentMethod);
+        Assert.Null(cash.BankName);
+        Assert.Null(cash.AccountMasked);
+        Assert.Equal(1000m, cash.BasicSalary);
+        var bank = Assert.Single(payslips, payslip => payslip.EmployeeId == seed.Employee.Id);
+        Assert.Equal("Bank", bank.PaymentMethod);
+        Assert.Equal("•••• 7890", bank.AccountMasked);
+        Assert.Equal(payslips.Sum(payslip => payslip.NetSalary), processed.TotalNet);
+    }
+
+    [Fact]
+    public async Task A_bank_account_whose_number_cannot_be_masked_gives_a_cash_payslip_and_a_warning()
+    {
+        var (seed, run) = await SeedWithRunAsync();
+        var account = host.Repository<Apex.Hrms.Domain.Employees.Employee>().Items.Single(employee => employee.Id == seed.Employee.Id).BankAccount!;
+        typeof(Apex.Hrms.Domain.Employees.EmployeeBankAccount).GetProperty(nameof(account.AccountNumber))!.SetValue(account, "12");
+
+        var processed = await host.ProcessedAsync(run);
+
+        Assert.Equal(
+            [
+                $"{seed.Employee.EmployeeCode}: the bank account number is not usable; the payslip is marked Cash.",
+                "1 payslip is paid in cash: the employee has no usable bank account.",
+            ],
+            processed.Warnings);
+        var payslip = await OnlyPayslipAsync(run.Id);
+        Assert.Equal("Cash", payslip.PaymentMethod);
+        Assert.Null(payslip.BankName);
+        Assert.Null(payslip.AccountMasked);
     }
 
     [Fact]

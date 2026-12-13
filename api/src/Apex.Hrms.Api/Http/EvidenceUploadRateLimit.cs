@@ -58,7 +58,7 @@ internal static class AnnouncementUploadRateLimit
 }
 
 /// <summary>
-/// The limiter shared by the KPI evidence, grievance and announcement uploads: a fixed window of a minute per signed-in account (the account id of the
+/// The limiter shared by the KPI evidence, grievance, announcement and employee photo uploads: a fixed window of a minute per signed-in account (the account id of the
 /// session; a request without one falls back to its client IP and is refused by authorization anyway), no queue. Each policy has its
 /// own counters.
 /// </summary>
@@ -97,6 +97,30 @@ internal static class GrievanceUploadRateLimit
     public const string PermitsPerMinuteKey = "Grievance:FileUploadsPerMinute";
 
     public const string RejectedMessage = "Too many file uploads. Wait a minute and try again.";
+
+    public static int PermitsPerMinute(IConfiguration configuration) =>
+        int.TryParse(configuration[PermitsPerMinuteKey], NumberStyles.None, CultureInfo.InvariantCulture, out var configured) && configured > 0
+            ? configured
+            : DefaultPermitsPerMinute;
+
+    public static void Add(RateLimiterOptions options, IConfiguration configuration) =>
+        PerAccountUploadLimit.Add(options, Policy, PermitsPerMinute(configuration));
+}
+
+/// <summary>
+/// The rate limit of the employee photo upload (<c>POST /api/employees/{id}/photo</c>): the same rule as the KPI evidence upload (per
+/// signed-in account, fixed window of a minute, no queue, every attempt counts), with its own counter and setting
+/// <see cref="PermitsPerMinuteKey"/>.
+/// </summary>
+internal static class EmployeePhotoUploadRateLimit
+{
+    public const string Policy = "employee-photo-upload";
+
+    public const int DefaultPermitsPerMinute = 10;
+
+    public const string PermitsPerMinuteKey = "Employee:PhotoUploadsPerMinute";
+
+    public const string RejectedMessage = "Too many photo uploads. Wait a minute and try again.";
 
     public static int PermitsPerMinute(IConfiguration configuration) =>
         int.TryParse(configuration[PermitsPerMinuteKey], NumberStyles.None, CultureInfo.InvariantCulture, out var configured) && configured > 0

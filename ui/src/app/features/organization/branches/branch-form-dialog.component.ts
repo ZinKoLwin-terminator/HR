@@ -12,6 +12,7 @@ import { Branch, BranchType } from '../../../core/models/organization.models';
 import { BranchDataService } from '../../../core/services/data/organization-data.services';
 import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
 import { FormFieldComponent } from '../../../shared/components/form-field/form-field.component';
+import { LocationPickerComponent } from '../../../shared/components/location-picker/location-picker.component';
 import {
   FieldFormGroup,
   buildFormGroup,
@@ -48,6 +49,7 @@ export interface BranchFormDialogData {
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     FormFieldComponent,
+    LocationPickerComponent,
   ],
   templateUrl: './branch-form-dialog.component.html',
   styleUrl: './branch-form-dialog.component.scss',
@@ -89,6 +91,7 @@ export class BranchFormDialogComponent {
     this.sections = BRANCH_FORM_SECTIONS.map((s) => ({
       title: s.title,
       fields: s.keys.map((k) => byKey.get(k)!),
+      withMap: s.keys.includes('latitude'),
     }));
     const initial: FormValues = this.data.branch
       ? { ...(this.data.branch as unknown as FormValues), ...geofenceValues(this.data.branch) }

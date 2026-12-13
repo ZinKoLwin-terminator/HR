@@ -1,9 +1,13 @@
 using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
+using Apex.Hrms.Application.Payroll.Absences;
 using Apex.Hrms.Application.Payroll.Assignments;
+using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Components;
+using Apex.Hrms.Application.Payroll.Items;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Application.Payroll.Payslips;
+using Apex.Hrms.Application.Payroll.Proration;
 using Apex.Hrms.Application.Payroll.Runs;
 using Apex.Hrms.Application.Payroll.Structures;
 using Apex.Hrms.Application.UseCases;
@@ -43,6 +47,10 @@ internal static class PayrollEndpoints
             .RequireAuthorization(Module.PolicyName(Permission.View));
 
         MapAssignments(app);
+        MapPayItems(app);
+        MapAttendanceBonus(app);
+        MapAbsenceDeduction(app);
+        MapProration(app);
         MapOvertimePolicies(app);
         MapRuns(app);
         MapPayslips(app);
@@ -82,6 +90,111 @@ internal static class PayrollEndpoints
                 async ([FromBody] SalaryPreviewRequest? request, ISalaryPreviewHandler handler, CancellationToken cancellationToken) =>
                     (await handler.HandleAsync(request ?? new SalaryPreviewRequest(0, 0, 0, default), cancellationToken)).ToOk())
             .RequireAuthorization(view);
+    }
+
+    /// <summary>
+    /// Monthly pay items: one-off earnings and deductions of an employee in a month, in a salary component. Reads need payroll:View
+    /// and follow the salary scope (payroll:Approve sees everyone's items, anyone else only their own); create needs payroll:Create,
+    /// update and delete payroll:Edit. Items of a month whose payroll period is past draft are locked (409).
+    /// </summary>
+    private static void MapPayItems(IEndpointRouteBuilder app)
+    {
+        var group = app.MapCrud<PayItemDto, PayItemCreateRequest, PayItemUpdateRequest, PayItemFilter>(
+            "/api/pay-items",
+            Tag,
+            Module,
+            CrudOperations.Create | CrudOperations.Update);
+        MapDeleteWithEdit<PayItemDto>(group);
+
+        var view = Module.PolicyName(Permission.View);
+        group.MapGet(
+            "/query",
+            async (
+                [AsParameters] PageQuery page,
+                [AsParameters] PayItemFilter filter,
+                IQueryHandler<PayItemDto, PayItemFilter> handler,
+                CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+        group.MapGet("/{id:int}", async (int id, IGetByIdHandler<PayItemDto> handler, CancellationToken cancellationToken) =>
+            (await handler.HandleAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+
+        // The header of the screen for one month: totals per component and type, and the payroll period of the month (locked or not).
+        group.MapGet("/summary", async (int? year, int? month, IPayItemSummaryHandler handler, CancellationToken cancellationToken) =>
+            (await handler.HandleAsync(year, month, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+    }
+
+    /// <summary>
+    /// The attendance bonus: its rules (one for every company, one per company that has its own; only a company's own rule can be
+    /// deleted) and the generator that turns a month's attendance into pay items. The generator answers with salary figures, so its
+    /// handler also requires payroll:Approve (403 otherwise); save false only shows what would happen.
+    /// </summary>
+    private static void MapAttendanceBonus(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/bonus-policies").WithTags(Tag);
+        group.MapGet("/", async (IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (AttendanceBonusPolicyRequest request, IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/bonus-policies/{dto.Id}"))
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+        group.MapPut("/{id:int}", async (int id, AttendanceBonusPolicyRequest request, IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IAttendanceBonusPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+
+        app.MapPost(
+                "/api/pay-items/generate-attendance-bonus",
+                async ([FromBody] AttendanceBonusGenerateRequest? body, IAttendanceBonusGenerator generator, CancellationToken cancellationToken) =>
+                    (await generator.GenerateAsync(body?.Year ?? 0, body?.Month ?? 0, body?.Save ?? false, cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+    }
+
+    /// <summary>
+    /// The absence deduction rules (one for every company, one per company that has its own; only a company's own rule can be
+    /// deleted). Payroll processing applies them; the rules hold no salary figures.
+    /// </summary>
+    private static void MapAbsenceDeduction(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/absence-policies").WithTags(Tag);
+        group.MapGet("/", async (IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (AbsenceDeductionPolicyRequest request, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/absence-policies/{dto.Id}"))
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+        group.MapPut("/{id:int}", async (int id, AbsenceDeductionPolicyRequest request, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IAbsenceDeductionPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+    }
+
+    /// <summary>
+    /// The salary proration rules (one for every company, one per company that has its own; only a company's own rule can be
+    /// deleted). Payroll processing applies them to a part month; the rules hold no salary figures.
+    /// </summary>
+    private static void MapProration(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/proration-policies").WithTags(Tag);
+        group.MapGet("/", async (IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (ProrationPolicyRequest request, IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/proration-policies/{dto.Id}"))
+            .RequireAuthorization(Module.PolicyName(Permission.Create));
+        group.MapPut("/{id:int}", async (int id, ProrationPolicyRequest request, IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, IProrationPolicyHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
     }
 
     /// <summary>

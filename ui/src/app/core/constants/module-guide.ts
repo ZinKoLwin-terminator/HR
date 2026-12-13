@@ -616,6 +616,38 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Pay Items',
+        route: '/payroll/pay-items',
+        text: {
+          en: 'One-off earnings and deductions of a month per employee, added by payroll as entered.',
+          my: 'ဝန်ထမ်းတစ်ဦးချင်း လအလိုက် တစ်ကြိမ်သာ ဝင်ငွေ/နုတ်ငွေများ — Payroll က ထည့်သွင်းထားသည့်အတိုင်း ပေါင်း/နုတ်သည်။',
+        },
+      },
+      {
+        label: 'Attendance Bonus',
+        route: '/payroll/attendance-bonus',
+        text: {
+          en: 'The monthly bonus by days of leave and absence. Generate it on Pay Items.',
+          my: 'ခွင့်ရက်နှင့် ပျက်ကွက်ရက်အလိုက် လစဉ် တက်ရောက်မှုဆုကြေး — Pay Items တွင် Generate လုပ်ပါ။',
+        },
+      },
+      {
+        label: 'Absence Deduction',
+        route: '/payroll/absence-deduction',
+        text: {
+          en: 'Payroll deducts each absent day at basic ÷ a divisor (for example 30). Off without a rule.',
+          my: 'ပျက်ကွက်ရက်တစ်ရက်လျှင် အခြေခံလစာ ÷ စားကိန်း (ဥပမာ 30) ဖြင့် Payroll က နုတ်သည် — စည်းမျဉ်းမရှိလျှင် မနုတ်ပါ။',
+        },
+      },
+      {
+        label: 'Salary Proration',
+        route: '/payroll/salary-proration',
+        text: {
+          en: 'How a part month is prorated: by calendar days, or on a fixed month (for example 30 days).',
+          my: 'လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာကို ပြက္ခဒိန်ရက်ဖြင့် သို့မဟုတ် သတ်မှတ်ရက် (ဥပမာ 30) ဖြင့် အချိုးချ တွက်ပုံ။',
+        },
+      },
+      {
         label: 'Payroll Processing',
         route: '/payroll/processing',
         text: {

@@ -10,8 +10,12 @@
   <section class="hero" aria-label="Employee summary" [class.no-print]="printing()">
     <div class="hero__top">
       <div class="hero__avatar">
-        @if (v.employee.photoUrl) {
-          <img [src]="v.employee.photoUrl" [alt]="v.name" />
+        @if (v.employee.photoUrl && v.employee.photoUrl !== brokenPhoto()) {
+          <img
+            [src]="v.employee.photoUrl"
+            [alt]="v.name"
+            (error)="brokenPhoto.set(v.employee.photoUrl)"
+          />
         } @else {
           <span role="img" [attr.aria-label]="v.name">{{ v.initials }}</span>
         }

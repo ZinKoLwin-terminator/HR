@@ -9,7 +9,8 @@ namespace Apex.Hrms.Application.Payroll.Fines;
 
 /// <summary>
 /// What processing a payroll run deducts: approved fines up to the end of the period that still have something left, whose type
-/// carries its approval. One monthly limit counts for every type together.
+/// carries its approval. Staff (manual) fines have a monthly limit (the rule's cap on basic); attendance (late) fines do not count
+/// toward it, and all fines together never take deductions past half of gross.
 /// </summary>
 internal sealed class DueFines(
     IRepository<Fine> fines,
@@ -60,10 +61,11 @@ internal sealed class DueFineSet(
 {
     public IReadOnlyList<string> Warnings => warnings;
 
-    /// <summary>The payslip lines and charges of the employee's due fines, within the limit of the month.</summary>
+    /// <summary>The payslip lines and charges of the employee's due fines, within the limits of the month.</summary>
     public FineSettlement Settle(Employee employee, PayResult pay) => FineSettlement.Of(
         byEmployee[employee.Id],
         types,
+        LateFineRules.Room(pay),
         LateFineRules.Limit(pay, FinePolicy.For(rules, employee.CompanyId)?.CapPercent));
 }
 

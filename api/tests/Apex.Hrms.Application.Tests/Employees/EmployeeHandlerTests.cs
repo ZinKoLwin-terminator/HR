@@ -104,19 +104,19 @@ public sealed class EmployeeHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_requires_age_18_in_the_business_calendar()
+    public async Task Create_requires_age_16_in_the_business_calendar()
     {
         var host = NewHost();
         var org = await host.SeedOrgAsync();
         var today = host.Clock.Today;
         var request = EmployeeFixtures.NewEmployee(org);
 
-        var exactly18 = await host.CreateEmployee(request with { DateOfBirth = today.AddYears(-18), EmployeeCode = "EMP018" });
-        var oneDayShort = await host.CreateEmployee(request with { DateOfBirth = today.AddYears(-18).AddDays(1), WorkEmail = "young@example.test" });
+        var exactly16 = await host.CreateEmployee(request with { DateOfBirth = today.AddYears(-16), EmployeeCode = "EMP016" });
+        var oneDayShort = await host.CreateEmployee(request with { DateOfBirth = today.AddYears(-16).AddDays(1), WorkEmail = "young@example.test" });
         var future = await host.CreateEmployee(request with { DateOfBirth = today.AddDays(1), WorkEmail = "future@example.test" });
 
-        Assert.True(exactly18.IsSuccess);
-        ResultAssert.FailedOnField(oneDayShort, "dateOfBirth", "Employees must be at least 18 years old.");
+        Assert.True(exactly16.IsSuccess);
+        ResultAssert.FailedOnField(oneDayShort, "dateOfBirth", "Employees must be at least 16 years old.");
         ResultAssert.FailedOnField(future, "dateOfBirth", "The date of birth cannot be in the future.");
     }
 

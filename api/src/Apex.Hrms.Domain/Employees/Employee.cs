@@ -10,7 +10,10 @@ namespace Apex.Hrms.Domain.Employees;
 public sealed class Employee : AuditedEntity
 {
     public const int CodeMaxLength = 12;
-    public const int MinimumAge = 18;
+    public const int MinimumAge = 16;
+
+    /// <summary>The longest photo address (hr.Employee.PhotoUrl is nvarchar(400)).</summary>
+    public const int PhotoUrlMaxLength = 400;
 
     private readonly List<EmploymentHistoryEntry> history = [];
     private readonly List<EmployeeShiftAssignment> shiftAssignments = [];
@@ -164,7 +167,7 @@ public sealed class Employee : AuditedEntity
         return violations.ToResult();
     }
 
-    /// <summary>Checks the personal data: required values, and that the employee is at least 18 on <paramref name="today"/>.</summary>
+    /// <summary>Checks the personal data: required values, and that the employee is at least <see cref="MinimumAge"/> on <paramref name="today"/>.</summary>
     public static Result ValidatePersonal(PersonalDetails personal, DateOnly today)
     {
         var normalized = personal.Normalized();
@@ -173,7 +176,7 @@ public sealed class Employee : AuditedEntity
             .AddIf(
                 normalized.DateOfBirth <= today && AgeOn(normalized.DateOfBirth, today) < MinimumAge,
                 "dateOfBirth",
-                "Employees must be at least 18 years old.")
+                $"Employees must be at least {MinimumAge} years old.")
             .Require("nationality", "Nationality", normalized.Nationality)
             .Require("nationalId", "National ID", normalized.NationalId)
             .Require("phone", "Phone", normalized.Phone)
@@ -222,6 +225,25 @@ public sealed class Employee : AuditedEntity
         }
 
         ApplyPersonal(personal.Normalized());
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Sets the profile photo to the address of an uploaded picture, or removes it (null or blank). Only the photo changes; the
+    /// address is at most <see cref="PhotoUrlMaxLength"/> characters (the hr.Employee.PhotoUrl column).
+    /// </summary>
+    public Result ChangePhoto(string? photoUrl)
+    {
+        var cleaned = TextNormalization.CleanOptional(photoUrl);
+        if (cleaned is { Length: > PhotoUrlMaxLength })
+        {
+            return Result.Failure(AppError.Validation(
+                $"Photo must be at most {PhotoUrlMaxLength} characters.",
+                "photoUrl",
+                $"Photo must be at most {PhotoUrlMaxLength} characters."));
+        }
+
+        PhotoUrl = cleaned;
         return Result.Success();
     }
 
@@ -389,6 +411,11 @@ public sealed class Employee : AuditedEntity
         return violations.ToError();
     }
 
+    /// <summary>
+    /// Applies the employment details. <see cref="EmployeeDetails.PhotoUrl"/> is deliberately NOT applied: the photo address is
+    /// server-managed and changes only through <see cref="ChangePhoto"/> (the photo upload and remove), so create starts without a
+    /// photo and an update keeps the current one whatever the request says.
+    /// </summary>
     private void ApplyDetails(EmployeeDetails details)
     {
         EmployeeCode = details.EmployeeCode!;
@@ -396,7 +423,6 @@ public sealed class Employee : AuditedEntity
         LastName = details.LastName;
         Gender = details.Gender;
         WorkEmail = details.WorkEmail;
-        PhotoUrl = details.PhotoUrl;
         CompanyId = details.CompanyId;
         BranchId = details.BranchId;
         DepartmentId = details.DepartmentId;
