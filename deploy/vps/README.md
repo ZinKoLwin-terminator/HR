@@ -34,7 +34,9 @@ scp -i $env:USERPROFILE\.ssh\hrms-vps $env:USERPROFILE\.ssh\hrms-vps-ci.pub root
 ssh -i $env:USERPROFILE\.ssh\hrms-vps root@<IP> "bash /root/hrms-setup/setup-vps.sh <IP> /root/hrms-setup/ci.pub"
 ```
 
-ထပ် run လည်း ရပါတယ်။ ရှိပြီးသား `hrms.env`၊ SQL container နဲ့ certificate တွေကို မထိပါဘူး။ Script က လုပ်ပေးမယ့်အရာတွေကို `server/setup-vps.sh` ရဲ့ ထိပ်ဆုံးမှာ ရေးထားပါတယ်။
+ထပ် run လည်း ရပါတယ်။ ရှိပြီးသား `hrms.env`၊ SQL container နဲ့ certificate တွေကို မထိပါဘူး။ နောက်မှ ထပ်ထည့်တဲ့ setting (ဥပမာ `Employee__PhotoFolder`) ကိုတော့ ရှိပြီးသား `hrms.env` ထဲ backup ယူပြီး ထည့်ကာ run နေတဲ့ API တွေကို restart လုပ်ပါတယ်။ Script က လုပ်ပေးမယ့်အရာတွေကို `server/setup-vps.sh` ရဲ့ ထိပ်ဆုံးမှာ ရေးထားပါတယ်။
+
+**Employee photo folder (setup လုပ်ပြီးသား VPS မှာ):** Employee profile photo upload (`POST /api/employees/{id}/photo`) က ပုံကို `/var/lib/hrms/employee-photos` (owner `hrms`၊ mode 700) ထဲ သိမ်းပါတယ်။ `hrms.env` ထဲမှာ `Employee__PhotoFolder` မရှိရင် API က read-only ဖြစ်တဲ့ release folder ထဲ သိမ်းဖို့ ကြိုးစားလို့ upload က 500 error ဖြစ်ပါတယ်။ ဒီ feature မပါခင်က setup လုပ်ထားတဲ့ VPS ဆိုရင် အပေါ်က command သုံးကြောင်းကို တစ်ခါ ပြန် run ပါ (folder ဖန်တီး၊ setting ထည့်၊ API restart)။ စစ်ရန်: `ssh -i $env:USERPROFILE\.ssh\hrms-vps root@<IP> "grep PhotoFolder /etc/hrms/hrms.env; ls -ld /var/lib/hrms/employee-photos"`။ Nightly backup က `/var/lib/hrms` တစ်ခုလုံးကို ယူလို့ ဓာတ်ပုံတွေ (personal data) ပါပြီးသားပါ။
 
 ## 2. Database
 
@@ -59,7 +61,7 @@ Post-deployment script က reference data (permission၊ role၊ default setting
    sqlpackage /Action:Import /SourceFile:HR.bacpac /TargetServerName:"127.0.0.1,14330" /TargetDatabaseName:HR /TargetUser:sa /TargetTrustServerCertificate:True
    ```
 3. EC2 ပေါ်က `/etc/hrms/hrms.env` ထဲမှာရှိတဲ့ **`Grievance__PseudonymKey`** ကို VPS ရဲ့ `/etc/hrms/hrms.env` ထဲ ကူးထည့်ပါ။ မကူးရင် အမည်မဖော်ဘဲ တင်ထားတဲ့ grievance တွေက တင်သူနဲ့ ချိတ်ဆက်မှု ပျက်ပါမယ်
-4. EC2 ရဲ့ `/var/lib/hrms/` ထဲက file folder တွေ (`kpi-evidence`၊ `grievance-files`၊ `announcement-files`၊ `excel-uploads`) ကို VPS ရဲ့ folder တူတူထဲ ကူးပါ။ ပြီးရင် owner ကို `chown -R hrms:hrms /var/lib/hrms` လုပ်ပါ
+4. EC2 ရဲ့ `/var/lib/hrms/` ထဲက file folder တွေ (`kpi-evidence`၊ `grievance-files`၊ `announcement-files`၊ `excel-uploads`၊ ရှိရင် `employee-photos`) ကို VPS ရဲ့ folder တူတူထဲ ကူးပါ။ ပြီးရင် owner ကို `chown -R hrms:hrms /var/lib/hrms` လုပ်ပါ
 
 **ပြီးရင် (က/ခ နှစ်ခုလုံးအတွက်):** API ရဲ့ SQL login ကို ဆောက်ပါ။ Password ကို server ပေါ်မှာပဲ ထုတ်ပြီး `hrms.env` ထဲ ထည့်ပါတယ်။ ဘယ်မှာမှ မပြပါဘူး:
 ```powershell

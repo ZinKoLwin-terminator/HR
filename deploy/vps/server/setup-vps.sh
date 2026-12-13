@@ -8,8 +8,11 @@
 #   - SQL Server 2022 Express in Docker (container hrms-sql), on 127.0.0.1:1433 only; data in /var/lib/hrms-mssql;
 #     the sa password is generated here into /etc/hrms/mssql.env (root 600) and never printed; nightly backups
 #   - ASP.NET Core 10 runtime; service user hrms; systemd units hrms-api (127.0.0.1:5000) and hrms-mobile-api (5001)
+#   - /var/lib/hrms: the file folders (KPI evidence, grievance and announcement files, Excel uploads, employee photos)
+#     and the data protection key ring
 #   - /etc/hrms/hrms.env (root 600): settings and a new Grievance pseudonym key. The connection string is added later by
-#     create-db-login.sh. An existing hrms.env is never overwritten.
+#     create-db-login.sh. An existing hrms.env is never overwritten; a setting added since it was made (such as
+#     Employee__PhotoFolder) is appended to it, with a backup, and the running APIs are restarted.
 #   - nginx + Let's Encrypt for <ip-with-dashes>.sslip.io: UI at /, web API at /api/, mobile API at /api/v1/
 #   - CI user "deploy": SSH key login only, forced to hrms-ci-gate, which may only run hrms-deploy (sudo)
 set -euo pipefail
@@ -97,6 +100,9 @@ install -d -o hrms -g hrms -m 750 /var/lib/hrms
 for d in keys kpi-evidence grievance-files announcement-files excel-uploads; do
   install -d -o hrms -g hrms -m 750 "/var/lib/hrms/$d"
 done
+# Employee profile photos are personal data: only the service user can read them.
+install -d -o hrms -g hrms -m 700 /var/lib/hrms/employee-photos
+ENV_CHANGED=0
 if [ ! -f /etc/hrms/hrms.env ]; then
   (
   umask 077
@@ -111,6 +117,7 @@ Kpi__EvidenceFolder=/var/lib/hrms/kpi-evidence
 Grievance__FileFolder=/var/lib/hrms/grievance-files
 Announcement__FileFolder=/var/lib/hrms/announcement-files
 Excel__StorageFolder=/var/lib/hrms/excel-uploads
+Employee__PhotoFolder=/var/lib/hrms/employee-photos
 # Moving data from another server? Replace this with that server's key, or anonymous grievances lose their submitter.
 Grievance__PseudonymKey=$(openssl rand -base64 48 | tr -d '\n')
 OpenApi__Enabled=false
@@ -124,6 +131,17 @@ ENV
   )
   echo "Created /etc/hrms/hrms.env (new Grievance pseudonym key)."
 fi
+# Settings added after a server was first set up: appended to an existing hrms.env (one backup per run). Without
+# Employee__PhotoFolder the APIs fall back to a folder inside the read-only release, and photo uploads fail.
+add_env() {
+  if ! grep -q "^$1=" /etc/hrms/hrms.env; then
+    [ "$ENV_CHANGED" = 1 ] || cp -a /etc/hrms/hrms.env "/etc/hrms/hrms.env.bak.$(date +%Y%m%d%H%M%S)"
+    echo "$1=$2" >> /etc/hrms/hrms.env
+    ENV_CHANGED=1
+    echo "Added $1 to /etc/hrms/hrms.env (backup kept)."
+  fi
+}
+add_env Employee__PhotoFolder /var/lib/hrms/employee-photos
 if [ ! -f /etc/hrms/hrms-mobile.env ]; then
   ( umask 077; printf 'MobileAuth__SigningKey=%s\n' "$(openssl rand -base64 48 | tr -d '\n')" > /etc/hrms/hrms-mobile.env )
   echo "Created /etc/hrms/hrms-mobile.env (new token signing key)."
@@ -181,6 +199,11 @@ unit hrms-mobile-api "APEX HRMS mobile API" mobile-api Apex.Hrms.MobileApi.dll 5
 systemctl daemon-reload
 systemctl enable hrms-api hrms-mobile-api >/dev/null 2>&1
 echo "hrms-api and hrms-mobile-api enabled (they start with the first release from GitHub Actions)."
+# A running API reads hrms.env only when it starts: restart the ones already running so an added setting takes effect.
+if [ "$ENV_CHANGED" = 1 ]; then
+  systemctl try-restart hrms-api hrms-mobile-api
+  echo "Restarted the running APIs to apply the new settings."
+fi
 
 step "7/9  nginx and HTTPS for $HOST"
 install -d -o root -g root -m 755 /var/www/acme /var/www/hrms /var/www/hrms/releases
