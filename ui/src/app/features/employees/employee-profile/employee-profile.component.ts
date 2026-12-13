@@ -126,6 +126,9 @@ export class EmployeeProfileComponent {
     };
   });
 
+  /** The photo URL that failed to load (gone, or not served to this user): the initials show instead. */
+  protected readonly brokenPhoto = signal<string | null>(null);
+
   /** Number of documents, shown on the Documents tab (only for roles that may see them). */
   protected readonly documents = rxResource({
     params: () =>

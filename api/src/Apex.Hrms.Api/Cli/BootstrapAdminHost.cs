@@ -45,6 +45,7 @@ internal static class BootstrapAdminHost
             .AddEvidenceStorage(configuration, contentRootPath)
             .AddGrievanceFileStorage(configuration, contentRootPath)
             .AddAnnouncementFileStorage(configuration, contentRootPath)
+            .AddEmployeePhotoStorage(configuration, contentRootPath)
             .AddGrievancePseudonyms(configuration)
             .UseSystemIdentity();
 

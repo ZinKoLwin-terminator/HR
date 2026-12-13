@@ -137,7 +137,7 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 | `MobileAuth:RateLimit:PermitsPerMinute` | Per client IP for login, refresh and change-password; 20 by default. |
 | `Business:TimeZone`, `Business:WeekendDays` | As in the web API (punch times, today, working days); the two hosts must agree. |
 | `Grievance:PseudonymKey` | **Required.** The web API's key, the very same one, or anonymous grievances lose their submitter. Development has the labelled development value, accepted only with a local database; anywhere else set it with user-secrets or `Grievance__PseudonymKey`. |
-| `Grievance:FileFolder`, `Kpi:EvidenceFolder`, `Announcement:FileFolder` | The web API's folders. |
+| `Grievance:FileFolder`, `Kpi:EvidenceFolder`, `Announcement:FileFolder`, `Employee:PhotoFolder` | The web API's folders. The employee photo folder is registered because the shared employee use cases need it; the mobile API serves no photo route. |
 | `Hosting:ForwardedHeaders` | As in the web API; enable behind a load balancer or every caller shares one rate-limit bucket. |
 | `AllowedHosts` | Exact host names outside Development; wildcards refuse to start. |
 

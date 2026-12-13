@@ -12,6 +12,28 @@ internal static class EvidenceSamples
 
     public static byte[] Jpeg(int length = 64) => Padded([0xFF, 0xD8, 0xFF, 0xE0], length);
 
+    /// <summary>A PNG header that declares a size: the signature and an <c>IHDR</c> chunk of <paramref name="width"/> × <paramref name="height"/>, padded to <paramref name="length"/>.</summary>
+    public static byte[] PngImage(int width = 64, int height = 64, int length = 64) => Padded(
+        [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+            .. BigEndian32(width), .. BigEndian32(height),
+            8, 6, 0, 0, 0, 0, 0, 0, 0,
+        ],
+        length);
+
+    /// <summary>
+    /// A JPEG header that declares a size: start of image, an APP0 segment (so the frame is not the first segment) and a baseline
+    /// start-of-frame segment of <paramref name="width"/> × <paramref name="height"/>, padded to <paramref name="length"/>.
+    /// </summary>
+    public static byte[] JpegImage(int width = 64, int height = 64, int length = 64) => Padded(
+        [
+            0xFF, 0xD8,
+            0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+            0xFF, 0xC0, 0x00, 0x11, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+        ],
+        length);
+
     /// <summary>A zip with the parts of a Word document.</summary>
     public static byte[] Docx() => Zip("[Content_Types].xml", "word/document.xml");
 
@@ -48,6 +70,8 @@ internal static class EvidenceSamples
     public static byte[] Executable() => Padded([0x4D, 0x5A, 0x90, 0x00], 64);
 
     public static byte[] Svg() => Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>");
+
+    private static byte[] BigEndian32(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
     private static byte[] Padded(byte[] header, int length)
     {

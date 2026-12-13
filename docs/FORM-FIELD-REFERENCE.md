@@ -302,6 +302,12 @@ Edit မှာ permission မရှိတဲ့ field ကို ဖျောက�
 
 **Profile photo:** PNG/JPG၊ ≤ 1 MB (`"Choose a PNG or JPG image."`၊ `"The image is larger than 1 MB."`)။
 
+- **API mode:** ဓာတ်ပုံကို employee record ရဲ့ JSON ထဲ မထည့်ပါ။ Employee save ပြီးမှ `POST /api/employees/{id}/photo` (multipart, `file` + `rowVersion`) နဲ့ သီးသန့် upload လုပ်ပါတယ် (update မှာ employment → personal → bank → status ပြီးမှ နောက်ဆုံး)။ ဓာတ်ပုံကို server ပေါ်မှာ **file** အဖြစ် သိမ်းပြီး database မှာ `/api/employees/{id}/photo/{key}` URL ပဲ သိမ်းပါတယ်။ Server က type/size ကို ထပ်စစ်ပြီး အထက်က message နှစ်ခုကို ပြန်ပေးပါတယ်။ ဒါ့အပြင် ပုံရဲ့ အကျယ် ဒါမှမဟုတ် အမြင့် 4096 pixel ကျော်ရင် `"The image must be at most 4096 × 4096 pixels."` (server မှာပဲ စစ်ပါတယ်)။ ဓာတ်ပုံကို **ဒီ endpoint တွေကနေပဲ** ပြောင်းလို့ရပါတယ်။ `PUT /api/employees/{id}`၊ create နဲ့ Excel import က `photoUrl` ကို လျစ်လျူရှုပါတယ်။ Browser က ပုံကို 30 မိနစ်ပဲ cache လုပ်ပါတယ် (`private, max-age=1800`)။ EXIF (GPS စတဲ့) metadata ကိုတော့ upload လုပ်တဲ့အတိုင်း ထားပါတယ်။
+- Update မှာ upload မအောင်ရင် `"Photo not saved. <message>"` (ဥပမာ `"Photo not saved. The image is larger than 1 MB."`၊ rowVersion ဟောင်းဆို `"Photo not saved. The record changed. Reload and try again."`)။ Create မှာ employee ဖန်တီးပြီးမှ upload မအောင်ရင် `"The employee was created (<code>), but the photo was not saved. <message>"`။
+- **Remove** လုပ်ပြီး save ရင် `DELETE /api/employees/{id}/photo` နဲ့ server ပေါ်က file ကိုပါ ဖျက်ပါတယ်။ ဓာတ်ပုံ မပြောင်းရင် photo request မပို့ပါ။ Employee ကို ဖျက်ရင်လည်း ဓာတ်ပုံ file ကို ဖျက်ပါတယ်။
+- ဓာတ်ပုံကို ကြည့်ခွင့်မရှိရင် (row scope အပြင် ဒါမှမဟုတ် `employees:View` မရှိ) သို့မဟုတ် file မရှိတော့ရင် avatar က နာမည် initials ကို ပြပါတယ်။
+- Mock mode: ဓာတ်ပုံကို browser ထဲမှာ data URL အဖြစ်ပဲ သိမ်းပါတယ် (ယခင်အတိုင်း)။
+
 **Documents (ဖောင်ထဲ):** Document type (*)၊ Title (optional, ≤ 80၊ အလွတ်ဆို type နာမည်)၊ File (*, PDF/Word/PNG/JPG ≤ 5 MB)။ Employee save ပြီးမှ document တွေကို ယနေ့ရက်နဲ့ ထည့်ပါတယ်။
 
 - Save မအောင်ရင် banner မှာ `"N fields need your attention"`၊ အောက်ခြေ action bar မှာ `"N fields to fix before saving"` ပြပြီး ပထမ အမှားဆီ scroll လုပ်ပါတယ်။ ဘယ်ဘက် section စာရင်းမှာ အမှားရှိတဲ့ section တွေကို အနီရောင်နဲ့ ပြပါတယ်။

@@ -41,8 +41,23 @@ internal static class EvidenceUploadReader
     /// Like <see cref="ReadAsync"/>, with one more short text part named <paramref name="extraField"/> (the grievance upload's
     /// <c>visibility</c>), read at most once and cut at 256 characters like the row version. Other text parts are ignored.
     /// </summary>
-    public static async Task<Result<EvidenceUploadForm>> ReadFormAsync(HttpRequest request, string? extraField, CancellationToken cancellationToken)
+    public static Task<Result<EvidenceUploadForm>> ReadFormAsync(HttpRequest request, string? extraField, CancellationToken cancellationToken) =>
+        ReadFormAsync(request, extraField, UploadLimits.Evidence, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="ReadFormAsync(HttpRequest, string?, CancellationToken)"/>, with the file and request limits of <paramref name="limits"/>
+    /// (the employee photo is smaller than evidence): a file over <see cref="UploadLimits.MaxFileBytes"/> is a 400 on <c>file</c> with
+    /// <see cref="UploadLimits.TooLargeMessage"/>, and the request is capped at <see cref="UploadLimits.MaxRequestBytes"/>.
+    /// </summary>
+    public static async Task<Result<EvidenceUploadForm>> ReadFormAsync(
+        HttpRequest request,
+        string? extraField,
+        UploadLimits limits,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(limits);
+        var maxRequestBytes = limits.MaxRequestBytes;
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !string.Equals(mediaType.MediaType.Value, "multipart/form-data", StringComparison.OrdinalIgnoreCase))
         {
@@ -55,7 +70,7 @@ internal static class EvidenceUploadReader
             return Refuse(Malformed);
         }
 
-        if (request.ContentLength > MaxRequestBytes)
+        if (request.ContentLength > maxRequestBytes)
         {
             throw TooLarge();
         }
@@ -63,19 +78,20 @@ internal static class EvidenceUploadReader
         var feature = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
         if (feature is { IsReadOnly: false })
         {
-            feature.MaxRequestBodySize = MaxRequestBytes;
+            feature.MaxRequestBodySize = maxRequestBytes;
         }
 
-        request.Body = new CountingStream(request.Body, MaxRequestBytes);
+        request.Body = new CountingStream(request.Body, maxRequestBytes);
         try
         {
             return await ReadSectionsAsync(
                 extraField,
+                limits,
                 new MultipartReader(boundary, request.Body)
                 {
                     HeadersCountLimit = 8,
                     HeadersLengthLimit = 8 * 1024,
-                    BodyLengthLimit = MaxRequestBytes,
+                    BodyLengthLimit = maxRequestBytes,
                 },
                 cancellationToken);
         }
@@ -85,7 +101,11 @@ internal static class EvidenceUploadReader
         }
     }
 
-    private static async Task<Result<EvidenceUploadForm>> ReadSectionsAsync(string? extraField, MultipartReader reader, CancellationToken cancellationToken)
+    private static async Task<Result<EvidenceUploadForm>> ReadSectionsAsync(
+        string? extraField,
+        UploadLimits limits,
+        MultipartReader reader,
+        CancellationToken cancellationToken)
     {
         string? rowVersion = null;
         string? extra = null;
@@ -108,10 +128,10 @@ internal static class EvidenceUploadReader
                 }
 
                 fileName = (disposition.FileNameStar.HasValue ? disposition.FileNameStar : HeaderUtilities.RemoveQuotes(disposition.FileName)).Value;
-                content = await ReadFileAsync(section.Body, cancellationToken);
+                content = await ReadFileAsync(section.Body, limits.MaxFileBytes, cancellationToken);
                 if (content is null)
                 {
-                    return Refuse(EvidenceFiles.TooLargeMessage);
+                    return Refuse(limits.TooLargeMessage);
                 }
             }
             else if (name == RowVersionField)
@@ -150,9 +170,9 @@ internal static class EvidenceUploadReader
     /// file. So an upload costs one exact-size array, and repeated uploads reuse the working buffer instead of allocating 16 MB of
     /// growing streams each time.
     /// </summary>
-    private static async Task<byte[]?> ReadFileAsync(Stream body, CancellationToken cancellationToken)
+    private static async Task<byte[]?> ReadFileAsync(Stream body, long maxFileBytes, CancellationToken cancellationToken)
     {
-        const int limit = (int)EvidenceFiles.MaxBytes + 1;
+        var limit = checked((int)(maxFileBytes + 1));
         var buffer = ArrayPool<byte>.Shared.Rent(limit);
         var filled = 0;
         try
@@ -163,7 +183,7 @@ internal static class EvidenceUploadReader
                 filled += read;
             }
 
-            return filled > EvidenceFiles.MaxBytes ? null : buffer.AsSpan(0, filled).ToArray();
+            return filled > maxFileBytes ? null : buffer.AsSpan(0, filled).ToArray();
         }
         finally
         {
@@ -234,3 +254,21 @@ internal static class EvidenceUploadReader
 
 /// <summary>A read upload: the file with its row version and name, and the optional extra text part.</summary>
 internal sealed record EvidenceUploadForm(EvidenceUploadRequest Upload, string? Extra);
+
+/// <summary>
+/// The limits of one kind of upload: the largest file (a larger one is a 400 on <c>file</c> with <see cref="TooLargeMessage"/>) and the
+/// whole request, which is the file limit plus a megabyte for the multipart framing (a body over it is a 413).
+/// </summary>
+internal sealed record UploadLimits(long MaxFileBytes, string TooLargeMessage)
+{
+    /// <summary>What the multipart framing and the text parts may add to the file.</summary>
+    public const long FramingBytes = 1024 * 1024;
+
+    /// <summary>KPI evidence, grievance and announcement files: 10 MB (<see cref="EvidenceUploadReader.MaxRequestBytes"/> in all).</summary>
+    public static UploadLimits Evidence { get; } = new(EvidenceFiles.MaxBytes, EvidenceFiles.TooLargeMessage);
+
+    /// <summary>An employee profile photo: 1 MB, so the request is at most 2 MB.</summary>
+    public static UploadLimits EmployeePhoto { get; } = new(Domain.Employees.EmployeePhoto.MaxBytes, Domain.Employees.EmployeePhoto.TooLargeMessage);
+
+    public long MaxRequestBytes => MaxFileBytes + FramingBytes;
+}
