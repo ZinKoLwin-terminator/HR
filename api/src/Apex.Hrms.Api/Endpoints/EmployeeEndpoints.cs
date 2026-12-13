@@ -1,6 +1,7 @@
 using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
 using Apex.Hrms.Application.Employees;
+using Apex.Hrms.Application.Employees.Photos;
 using Apex.Hrms.Application.Employees.Salary;
 using Apex.Hrms.Application.Employees.ShiftAssignments;
 using Apex.Hrms.Application.UseCases;
@@ -32,6 +33,7 @@ internal static class EmployeeEndpoints
         MapBankAccount(group);
         MapCommands(group);
         MapShiftAssignments(group);
+        MapPhoto(group);
         return app;
     }
 
@@ -123,6 +125,52 @@ internal static class EmployeeEndpoints
                 (await handler.HandleAsync(request ?? new ShiftAssignmentRequest(null, null, null), cancellationToken)).ToOk())
             .WithMetadata(new RequestSizeLimitAttribute(ShiftAssignmentBodyLimit))
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
+
+    /// <summary>
+    /// The profile photo. Upload and remove need the same permission as <c>PUT /api/employees/{id}</c> (employees:Edit) and reach only the
+    /// employees that PUT reaches (the caller's access scope; outside it the employee does not exist). The upload is multipart: one file
+    /// part <c>file</c> (PNG or JPEG by content, at most 1 MB) and the text part <c>rowVersion</c>; the employee is checked before a byte
+    /// of the body is read. The picture is served from the address stored in <c>photoUrl</c>, inline (it is an <c>img</c> source on the
+    /// same origin), with the type its bytes show; its key is new on every upload, so the browser may keep it for a session window (<see cref="PrivateSessionCache"/>).
+    /// </summary>
+    private static void MapPhoto(RouteGroupBuilder group)
+    {
+        var edit = Module.PolicyName(Permission.Edit);
+
+        group.MapPost(
+            "/{id:int}/photo",
+            async (int id, HttpRequest request, IEmployeePhotoHandler handler, CancellationToken cancellationToken) =>
+            {
+                var allowed = await handler.PrecheckUploadAsync(id, cancellationToken);
+                if (allowed.IsFailure)
+                {
+                    return Results.Problem(ApiProblems.From(allowed.Error));
+                }
+
+                var form = await EvidenceUploadReader.ReadFormAsync(request, extraField: null, UploadLimits.EmployeePhoto, cancellationToken);
+                return form.IsFailure
+                    ? Results.Problem(ApiProblems.From(form.Error))
+                    : (await handler.UploadAsync(id, form.Value.Upload, cancellationToken)).ToOk();
+            })
+            .RequireAuthorization(edit)
+            .RequireRateLimiting(EmployeePhotoUploadRateLimit.Policy);
+
+        group.MapDelete("/{id:int}/photo", async (int id, [FromBody] VersionedBody? body, IEmployeePhotoHandler handler, CancellationToken cancellationToken) =>
+            (await handler.RemoveAsync(id, body?.RowVersion, cancellationToken)).ToOk())
+            .RequireAuthorization(edit);
+
+        group.MapGet(
+            "/{id:int}/photo/{key:regex(^(?-i)[0-9a-f]{{32}}$)}",
+            async (int id, string key, IEmployeePhotoHandler handler, CancellationToken cancellationToken) =>
+            {
+                var photo = await handler.OpenAsync(id, key, cancellationToken);
+                return photo.IsSuccess
+                    ? Results.File(photo.Value.Content, photo.Value.ContentType)
+                    : Results.Problem(ApiProblems.From(photo.Error));
+            })
+            .RequireAuthorization(Module.PolicyName(Permission.View))
+            .WithMetadata(PrivateSessionCache.Instance);
+    }
 
     /// <summary>Body of <c>POST /api/employees/{id}/exit</c>: <c>status</c> is Resigned or Terminated.</summary>
     private sealed record ExitBody(string? RowVersion, DateOnly? ExitDate, string? Status);

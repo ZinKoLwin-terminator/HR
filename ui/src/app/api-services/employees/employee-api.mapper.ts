@@ -114,6 +114,14 @@ export const EMPLOYMENT_KEYS = [
   'probationEndDate',
 ] as const satisfies readonly (keyof Employee)[];
 
+/**
+ * The employment keys a change is compared on. The photo is not one of them: the PUT only carries the
+ * server's current `photoUrl`, and a new or removed photo goes to `/{id}/photo` instead.
+ */
+export const EMPLOYMENT_CHANGE_KEYS = EMPLOYMENT_KEYS.filter(
+  (key): key is Exclude<(typeof EMPLOYMENT_KEYS)[number], 'photoUrl'> => key !== 'photoUrl',
+);
+
 export const PERSONAL_KEYS = [
   'dateOfBirth',
   'maritalStatus',
@@ -165,6 +173,28 @@ export function maskAccount(accountNumber: string): string {
 
 export function isMasked(accountNumber: string): boolean {
   return accountNumber.includes('*');
+}
+
+/** True for the `data:` URL the employee form holds after the user picked a new photo. */
+export function isPhotoDataUrl(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.startsWith('data:');
+}
+
+/**
+ * The picked photo as the `file` part of the upload: the MIME type comes from the data URL and the
+ * name is `photo.png` or `photo.jpg`. The server checks the type and size again.
+ */
+export function photoFileFromDataUrl(dataUrl: string): File {
+  const comma = dataUrl.indexOf(',');
+  const header = comma < 0 ? dataUrl.slice(5) : dataUrl.slice(5, comma);
+  const payload = comma < 0 ? '' : dataUrl.slice(comma + 1);
+  const [type, ...params] = header.split(';');
+  const mime = type.trim().toLowerCase() || 'application/octet-stream';
+  const bytes: Uint8Array<ArrayBuffer> = params.includes('base64')
+    ? Uint8Array.from(atob(payload), (char) => char.charCodeAt(0))
+    : new TextEncoder().encode(decodeURIComponent(payload));
+  const extension = mime === 'image/png' ? 'png' : mime === 'image/jpeg' ? 'jpg' : 'bin';
+  return new File([bytes], `photo.${extension}`, { type: mime });
 }
 
 /** List row from the list DTO. Copies named fields only, so nothing else can leak into a table row. */

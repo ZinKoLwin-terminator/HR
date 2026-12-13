@@ -73,6 +73,12 @@ public static class ActivityMessages
 
     public static string RemovedFromDoNotRehire(string employeeCode) => $"Employee {employeeCode} removed from the do-not-rehire list";
 
+    /// <summary>A new profile photo was uploaded: <c>Employee "EMP001" photo changed</c>. Nothing about the file.</summary>
+    public static string PhotoChanged(string label, string subject) => $"{label} \"{subject}\" photo changed";
+
+    /// <summary>The profile photo was removed: <c>Employee "EMP001" photo removed</c>.</summary>
+    public static string PhotoRemoved(string label, string subject) => $"{label} \"{subject}\" photo removed";
+
     /// <summary>An administrator approved a hire although the candidate matches the list: the application, never the reason or the employee.</summary>
     public static string HireApprovedDespiteMatch(string applicationNo) =>
         $"Hire of {applicationNo} approved despite a do-not-rehire match";

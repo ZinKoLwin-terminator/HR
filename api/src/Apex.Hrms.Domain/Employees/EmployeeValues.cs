@@ -66,6 +66,7 @@ public sealed record BankDetails(string BankName, string? BranchName, string Acc
 /// <summary>The part of an employee that is not personal data: who they are at work and where they sit in the organization.</summary>
 /// <param name="EmployeeCode">Null on create asks the server to generate one; an explicit code is stored upper case.</param>
 /// <param name="ManagerId">The employee this one reports to (hr.Employee.ManagerEmployeeId).</param>
+/// <param name="PhotoUrl">Ignored by create and update (kept for the request shape): the photo is set only by <see cref="Employee.ChangePhoto"/>.</param>
 public sealed record EmployeeDetails(
     string? EmployeeCode,
     string FirstName,

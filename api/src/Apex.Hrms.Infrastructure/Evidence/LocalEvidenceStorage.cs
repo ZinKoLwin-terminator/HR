@@ -53,7 +53,10 @@ internal sealed class LocalEvidenceStorage : IEvidenceStorage
         var path = PathOf(key);
         try
         {
-            Stream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            // FileShare.Delete: removing a file that is no longer referenced is never blocked by a download still reading it (the
+            // reader keeps the content it opened; keys are never reused, so no new file can meet the old name).
+            Stream stream = new FileStream(
+                path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
             return Task.FromResult<Stream?>(stream);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)

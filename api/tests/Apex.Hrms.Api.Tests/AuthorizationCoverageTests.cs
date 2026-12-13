@@ -411,11 +411,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Employees_map_eighteen_endpoints_and_no_unpaged_list()
+    public void Employees_map_twenty_one_endpoints_and_no_unpaged_list()
     {
         var endpoints = ApiEndpoints().Where(IsEmployeeRoute).ToList();
 
-        Assert.Equal(18, endpoints.Count);
+        Assert.Equal(21, endpoints.Count);
         Assert.DoesNotContain(
             endpoints,
             endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Contains(HttpMethods.Get)
@@ -446,6 +446,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/status"]);
         Assert.Equal("employees:Edit", policies["POST /api/employees/shift-assignments"]);
         Assert.Equal("payroll:View", policies["GET /api/employees/{id:int}/salary-summary"]);
+
+        // The profile photo: changed with the power of PUT, read with the power of GET.
+        Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/photo"]);
+        Assert.Equal("employees:Edit", policies["DELETE /api/employees/{id:int}/photo"]);
+        Assert.Equal("employees:View", policies["GET /api/employees/{id:int}/photo/{key:regex(^(?-i)[0-9a-f]{{32}}$)}"]);
     }
 
     private Dictionary<string, string> PoliciesOf(Func<RouteEndpoint, bool> filter) => ApiEndpoints().Where(filter)

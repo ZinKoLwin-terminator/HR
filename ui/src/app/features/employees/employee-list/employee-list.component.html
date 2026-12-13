@@ -410,8 +410,13 @@
                 </td>
                 <td>
                   <a class="person" [routerLink]="['/employees', row.id]">
-                    @if (row.photoUrl) {
-                      <img class="person__avatar" [src]="row.photoUrl" alt="" />
+                    @if (showPhoto(row.photoUrl)) {
+                      <img
+                        class="person__avatar"
+                        [src]="row.photoUrl"
+                        alt=""
+                        (error)="photoFailed(row.photoUrl)"
+                      />
                     } @else {
                       <span
                         class="person__avatar"
@@ -485,8 +490,13 @@
           <li>
             <a class="ecard" [routerLink]="['/employees', row.id]">
               <span class="ecard__top">
-                @if (row.photoUrl) {
-                  <img class="ecard__avatar" [src]="row.photoUrl" alt="" />
+                @if (showPhoto(row.photoUrl)) {
+                  <img
+                    class="ecard__avatar"
+                    [src]="row.photoUrl"
+                    alt=""
+                    (error)="photoFailed(row.photoUrl)"
+                  />
                 } @else {
                   <span
                     class="ecard__avatar"

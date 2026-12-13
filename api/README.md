@@ -216,9 +216,9 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `GET /api/employees/{id}` | `employees:View` | none | `EmployeeDto` |
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
-| `POST /api/employees` | `employees:Create` | `EmployeeCreateRequest` (employment and personal fields, `employmentStatus`) | `201` + `Location`, `EmployeeDto` |
-| `PUT /api/employees/{id}` | `employees:Edit` | `EmployeeUpdateRequest` (employment fields + `rowVersion`) | `EmployeeDto` |
-| `DELETE /api/employees/{id}` | `employees:Delete` | `{ "rowVersion" }` | `204` |
+| `POST /api/employees` | `employees:Create` | `EmployeeCreateRequest` (employment and personal fields, `employmentStatus`; `photoUrl` is ignored) | `201` + `Location`, `EmployeeDto` |
+| `PUT /api/employees/{id}` | `employees:Edit` | `EmployeeUpdateRequest` (employment fields + `rowVersion`; `photoUrl` is ignored, the current photo is kept) | `EmployeeDto` |
+| `DELETE /api/employees/{id}` | `employees:Delete` | `{ "rowVersion" }` | `204`; the photo file, if any, is deleted after the commit |
 | `GET /api/employees/{id}/personal` | `employees:ViewSensitive` | none | `EmployeePersonalDto` |
 | `PUT /api/employees/{id}/personal` | `employees:EditSensitive` | personal fields + `rowVersion` | `EmployeePersonalDto` |
 | `GET /api/employees/{id}/bank-account` | `employees:ViewBank` | none | `BankAccountDto` with the full number; `404` when none |
@@ -227,9 +227,34 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `POST /api/employees/{id}/reinstate` | `employees:Edit` | `{ rowVersion, status? }` (default `Active`) | `EmployeeDto` |
 | `POST /api/employees/{id}/status` | `employees:Edit` | `{ rowVersion, status }` (Active, Probation, On Leave, Suspended) | `EmployeeDto` |
 | `POST /api/employees/shift-assignments` | `employees:Edit` | `{ employeeIds, shiftId, effectiveFrom }` (at most 16 KiB) | `ShiftAssignmentResultDto`; see "Shift assignments (effective-dated)" |
+| `POST /api/employees/{id}/photo` | `employees:Edit` | `multipart/form-data`: file part `file` (PNG or JPEG by content, at most 1 MB and 4096 × 4096 pixels) and text part `rowVersion` | `EmployeeDto` with the new `photoUrl` and `rowVersion`; see "Profile photo" |
+| `DELETE /api/employees/{id}/photo` | `employees:Edit` | `{ "rowVersion" }` | `EmployeeDto` with `photoUrl: null` (unchanged, `200`, when there is no photo) |
+| `GET /api/employees/{id}/photo/{key}` | `employees:View` | none | The picture, inline, `image/png` or `image/jpeg`; `404` unless `{key}` is the employee's current photo |
 
 * **No unpaged list.** There is deliberately no `GET /api/employees` (it answers `405`): employees are only read in
   pages of at most 200, so one call cannot dump the workforce.
+* **Profile photo.** The picture is a file of its own, never part of the employee JSON, and `photoUrl` is
+  **server-managed**: it holds only the address that serves the picture, `/api/employees/{id}/photo/{key}` (`{key}` is a
+  new 32-character lower-case hex storage key on every upload, so the address changes with the picture), and only these
+  two routes change it. `POST /api/employees` and `PUT /api/employees/{id}` still accept `photoUrl` in their body (at
+  most 400 characters, for compatibility) but ignore it: a new employee has no photo, and a PUT keeps the current one
+  whatever it sends. The Excel import has no photo column and never changes it either. Upload and remove need
+  `employees:Edit` and reach the employees PUT reaches; the picture needs `employees:View` and the scope of `GET /{id}`;
+  outside the scope each answers `404`. The upload is checked before its body is read (`404` for an unknown or
+  out-of-scope employee), the whole request is capped at 2 MB (`413`), and the file must be a PNG or JPEG by content
+  whose header gives its size (`400` on `file`, "Choose a PNG or JPG image."), of at most 1 MB (`400` on `file`, "The
+  image is larger than 1 MB.") and at most 4096 pixels wide and tall (`400` on `file`, "The image must be at most 4096 ×
+  4096 pixels."; read from the PNG `IHDR` chunk or the JPEG start-of-frame segment). `rowVersion` is the employee's
+  (`400` when missing, `409` when stale); the answer carries the new one. The new file is saved first and discarded when
+  the change is not committed; the previous file is deleted after the commit. Deleting the employee
+  (`DELETE /api/employees/{id}`) deletes the photo file after the commit too. A failed file delete only leaves an
+  orphan file and a warning with the employee id. Uploads are rate limited per account
+  (`Employee:PhotoUploadsPerMinute`, default 10, then `429`). The activity feed records `Employee "EMP001" photo
+  changed` and `... photo removed`, nothing about the file. The picture is served inline (not as a download) with the
+  type detected from the stored bytes, `X-Content-Type-Options: nosniff` and `Cache-Control: private, max-age=1800`
+  (kept by the browser for about a session, never by a shared cache; errors stay `no-store`). Files live in
+  `Employee:PhotoFolder` (docs/DEPLOYMENT.md, "Employee photo folder"). The image is stored as uploaded: metadata such
+  as EXIF (which can hold a location) is **not** removed.
 * **Status never changes through PUT.** `employmentStatus` is only sent on create (Active, Probation, On Leave or
   Suspended); leaving, returning and the other status moves are the three commands above, and each leaves a history
   entry. Activate and deactivate do not exist for employees.

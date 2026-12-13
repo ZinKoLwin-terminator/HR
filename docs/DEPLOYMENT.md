@@ -59,6 +59,8 @@ items) or the host's secret store. Configuration is read at startup; restart aft
 | `Grievance__RetentionYears` | Years a Closed or Rejected grievance is kept (`RetentionUntil`), default 7, accepted 1 to 100; anything else stops startup. |
 | `Grievance__FileUploadsPerMinute` | Grievance uploads one signed-in account may start per minute, default 10 (its own counter, apart from the KPI one). In memory per instance (section 5). |
 | `Grievance__SubmitterDailyUploadBytes` | Bytes one account may upload as a grievance submitter per business day, default 104857600 (100 MB), accepted 1 MB to 10 GB; anything else stops startup. In memory per instance (section 5). |
+| `Employee__PhotoFolder` | Absolute directory for the employee profile photos (`POST /api/employees/{id}/photo`), kept **permanently**. Configured paths: `D:\HrmsData\employee-photos` in `appsettings.json` and `D:\HrmsDev\employee-photos` in `appsettings.Development.json`; without any setting the code falls back to `App_Data/employee-photos` under the content root, which is wrong for a published folder that gets replaced. It must not be the KPI evidence, grievance or announcement folder (startup refuses). The web API and the mobile API must use the same folder. See "Employee photo folder" below. |
+| `Employee__PhotoUploadsPerMinute` | Photo uploads one signed-in account may start per minute, default 10 (its own counter). Every attempt counts; the next one is `429` with `Retry-After`. In memory per instance (section 5). |
 
 A suggested `appsettings.Production.json` (placeholders only, no secrets, no connection string) is in
 section 9. Prefer environment variables for everything host-specific.
@@ -111,6 +113,23 @@ interview material), so treat the folder at least as strictly as the KPI evidenc
   malware scan before real data.
 * Retention: close and reject set `RetentionUntil` (`Grievance__RetentionYears`); a case on legal hold is never
   archived. Nothing deletes grievance rows or files in v1 (no purge).
+
+**Employee photo folder.** `hr.Employee.PhotoUrl` keeps only the address of an uploaded photo
+(`/api/employees/{id}/photo/{key}`); the bytes are in `Employee__PhotoFolder` under a server-generated key. A photo of a
+person is **personal data**:
+
+* Outside any web root and never served directly: the picture goes only through `GET /api/employees/{id}/photo/{key}`,
+  which checks `employees:View` and the caller's employee scope and answers only the employee's current key.
+* Give the API's runtime identity (and nobody else) read and write access. Keep it **out of the published folder** (it
+  would be replaced on the next deploy, and every photo would then answer `404`) and out of git.
+* Back it up **together with the database**: a restored database without its photos shows broken pictures; photos
+  without their rows are orphans. Encrypt it at rest together with its backups.
+* Several instances, and the mobile API on the same server, must share it.
+* The API accepts only PNG or JPEG by content, at most 1 MB and 4096 × 4096 pixels (2 MB for the whole request); set the reverse proxy's
+  request-size limit to allow that. A replaced or removed photo's file, and the photo of a deleted employee, is deleted after the change is saved (a failed
+  delete leaves an orphan file and a warning in the log with the employee id only).
+* Photos are stored as uploaded: EXIF and other metadata (which can include where a phone photo was taken) are not
+  removed. Served pictures may stay in the signed-in browser's private cache for 30 minutes (`private, max-age=1800`).
 
 **Grievance pseudonym key.** `Grievance__PseudonymKey` links an anonymous case to its submitter without storing who
 they are; the database holds only `HMACSHA256(key, ...)`.
@@ -260,7 +279,7 @@ Per-instance, in memory today (FUTURE-TODO 3.3):
   `ShiftAssignments__ActivatorEnabled=false` on all but one. It also applies every due row in one transaction; split it
   into chunks if many moves fall due on the same day.
 
-With more than one instance: share `DataProtection__KeysPath`, `Kpi__EvidenceFolder` and `Grievance__FileFolder`, use the same `Grievance__PseudonymKey` everywhere, use a proxy without session affinity needs (cookie
+With more than one instance: share `DataProtection__KeysPath`, `Kpi__EvidenceFolder`, `Grievance__FileFolder` and `Employee__PhotoFolder`, use the same `Grievance__PseudonymKey` everywhere, use a proxy without session affinity needs (cookie
 sessions are stateless), and replace the in-memory stores with a shared store (for example a distributed cache or
 Redis, or SQL-backed counters) behind the existing abstractions. Until then run a single instance, or accept the weaker
 throttling.
