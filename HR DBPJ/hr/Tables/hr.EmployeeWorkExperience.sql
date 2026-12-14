@@ -22,5 +22,6 @@ CREATE TABLE [hr].[EmployeeWorkExperience]
 );
 GO
 
--- The profile lists an employee's experience newest first.
+-- Finds an employee's rows (the API reads them by EmployeeId and sorts newest first in memory). StartDate is a trailing key
+-- for queries that filter or order one employee's experience by date; nothing relies on it today.
 CREATE NONCLUSTERED INDEX [IX_EmployeeWorkExperience_EmployeeId_StartDate] ON [hr].[EmployeeWorkExperience] ([EmployeeId], [StartDate]);

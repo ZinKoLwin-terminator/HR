@@ -26,27 +26,22 @@ internal sealed class EmployeeBackgroundStore(
         await qualifications.ListForChangeAsync(qualification => qualification.EmployeeId == employeeId, cancellationToken));
 
     /// <summary>
-    /// Stages the planned changes for the next save. Each kept row is also checked against the row version it was read with,
-    /// so a change that slipped in since is a Conflict rather than lost.
+    /// Stages the planned changes for the next save. The kept rows are tracked and already changed in place, so they need nothing
+    /// more: the save writes them with the row version they were read with, under the lock.
     /// </summary>
     public void Stage(EmployeeBackgroundChanges changes)
     {
-        Stage(family, changes.Added.Family, changes.Removed.Family, changes.Kept.Family);
-        Stage(workExperience, changes.Added.WorkExperience, changes.Removed.WorkExperience, changes.Kept.WorkExperience);
-        Stage(qualifications, changes.Added.Qualifications, changes.Removed.Qualifications, changes.Kept.Qualifications);
+        Stage(family, changes.Added.Family, changes.Removed.Family);
+        Stage(workExperience, changes.Added.WorkExperience, changes.Removed.WorkExperience);
+        Stage(qualifications, changes.Added.Qualifications, changes.Removed.Qualifications);
     }
 
-    private static void Stage<TRow>(IRepository<TRow> repository, IReadOnlyList<TRow> added, IReadOnlyList<TRow> removed, IReadOnlyList<TRow> kept)
+    private static void Stage<TRow>(IRepository<TRow> repository, IReadOnlyList<TRow> added, IReadOnlyList<TRow> removed)
         where TRow : AuditedEntity
     {
         foreach (var row in removed)
         {
             repository.Remove(row);
-        }
-
-        foreach (var row in kept)
-        {
-            repository.ExpectRowVersion(row, row.RowVersion);
         }
 
         foreach (var row in added)
@@ -56,10 +51,15 @@ internal sealed class EmployeeBackgroundStore(
     }
 }
 
-/// <summary>GET /api/employees/{id}/background. Outside the caller's employee scope the employee does not exist (404).</summary>
+/// <summary>
+/// GET /api/employees/{id}/background. Outside the caller's employee scope the employee does not exist (404). The three tables
+/// are read under the same per-employee lock as a save, so a read never sees half of a save: its version token always names a
+/// state that really existed (a mixed state could share the count and highest row version of a later one).
+/// </summary>
 internal sealed class EmployeeBackgroundGetHandler(
     EntityLoader<Employee> loader,
-    EmployeeBackgroundStore store) : IGetByIdHandler<EmployeeBackgroundDto>
+    EmployeeBackgroundStore store,
+    IUnitOfWork unitOfWork) : IGetByIdHandler<EmployeeBackgroundDto>
 {
     public async Task<Result<EmployeeBackgroundDto>> HandleAsync(int id, CancellationToken cancellationToken)
     {
@@ -69,7 +69,15 @@ internal sealed class EmployeeBackgroundGetHandler(
             return Result.Failure<EmployeeBackgroundDto>(loaded.Error);
         }
 
+        var begun = await unitOfWork.BeginTransactionAsync(EmployeeBackgroundUpdateHandler.LockFor(id), cancellationToken);
+        if (begun.IsFailure)
+        {
+            return Result.Failure<EmployeeBackgroundDto>(begun.Error);
+        }
+
+        await using var transaction = begun.Value;
         var rows = await store.ListAsync(id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Result.Success(EmployeeBackgroundMapping.ToDto(id, rows));
     }
 }
@@ -132,7 +140,7 @@ internal sealed class EmployeeBackgroundUpdateHandler(
         }
 
         store.Stage(planned.Value);
-        activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(mapper.Label, mapper.ActivitySubject(loaded.Value)));
+        activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(ActivityLabel, mapper.ActivitySubject(loaded.Value)));
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         if (saved.IsFailure)
@@ -144,6 +152,10 @@ internal sealed class EmployeeBackgroundUpdateHandler(
         return Result.Success(EmployeeBackgroundMapping.ToDto(id, planned.Value.After));
     }
 
+    /// <summary>The activity entry reads <c>Employee background "EMP-0007" updated</c>: the code only, never a name or a row.</summary>
+    public const string ActivityLabel = "Employee background";
+
+    /// <summary>Held by every read and save of one employee's background until its transaction ends.</summary>
     public static ApplicationLock LockFor(int employeeId) => new(
         string.Create(CultureInfo.InvariantCulture, $"employee-background-{employeeId}"),
         "Another change to this employee's background is in progress. Try again.");

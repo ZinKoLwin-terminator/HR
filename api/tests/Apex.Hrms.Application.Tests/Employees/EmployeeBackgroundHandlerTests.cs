@@ -106,7 +106,7 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
 
         ResultAssert.Succeeded(await Put(employee.Id, Request([Member("Test Spouse", phone: "+95 9 555 0199")], [Job("Example Trading Co")])));
 
-        Assert.Equal($"Employee \"{employee.EmployeeCode}\" updated", host.ActivityLog.LastMessage);
+        Assert.Equal($"Employee background \"{employee.EmployeeCode}\" updated", host.ActivityLog.LastMessage);
         Assert.Equal("employee", host.ActivityLog.Entries[^1].Category);
         Assert.DoesNotContain(host.ActivityLog.Messages, message => message.Contains("Spouse", StringComparison.Ordinal) || message.Contains("Example", StringComparison.Ordinal));
     }
@@ -159,7 +159,9 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
     {
         var employee = await EmployeeAsync();
         var first = ResultAssert.Succeeded(await Put(employee.Id, Request([Member()])));
-        var second = ResultAssert.Succeeded(await Put(employee.Id, Request([Member("Changed", id: first.Family[0].Id)], version: first.Version)));
+        // The second save also adds a row: the in-memory fake gives new row versions only to added rows, while SQL Server also
+        // stamps a row changed in place, so a row added is what moves the token in both.
+        var second = ResultAssert.Succeeded(await Put(employee.Id, Request([Member("Changed", id: first.Family[0].Id), Member("Test Child", "Child")], version: first.Version)));
 
         ResultAssert.Failed(await Put(employee.Id, Request([Member()], version: first.Version)), ErrorType.Conflict);
         ResultAssert.Failed(await Put(employee.Id, Request([Member()], version: null)), ErrorType.Conflict);
@@ -169,7 +171,7 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
         // A well-formed token for an employee who has no rows yet is not current either.
         var other = await EmployeeAsync("bo.test@example.test");
         ResultAssert.Failed(await Put(other.Id, Request([Member()], version: second.Version)), ErrorType.Conflict);
-        Assert.Equal("Changed", Assert.Single(host.Repository<EmployeeFamilyMember>().Items).Name);
+        Assert.Equal(["Changed", "Test Child"], host.Repository<EmployeeFamilyMember>().Items.Select(member => member.Name));
     }
 
     [Fact]
@@ -215,16 +217,66 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Lists_are_capped_at_twenty_rows_and_a_null_row_is_refused()
+    public async Task A_list_of_more_than_twenty_rows_is_refused()
     {
         var employee = await EmployeeAsync();
 
         var tooMany = await Put(employee.Id, Request([.. Enumerable.Range(0, 21).Select(_ => Member())]));
-        var nullRow = await Put(employee.Id, Request([Member(), null, Member(phone: "call me")]));
-        var twenty = await Put(employee.Id, Request([.. Enumerable.Range(0, 20).Select(_ => Member())]));
 
         Assert.Equal(["Add at most 20 family members."], ResultAssert.FailedOnField(tooMany, "family").FieldErrors!["family"]);
+    }
+
+    [Fact]
+    public async Task A_list_over_the_limit_gets_only_its_list_error_and_its_rows_are_not_checked()
+    {
+        var employee = await EmployeeAsync();
+        IReadOnlyList<FamilyMemberRequest?> emptyFamily = [.. Enumerable.Range(0, 25).Select(_ => new FamilyMemberRequest(null, null, null, null, null, null, null))];
+        IReadOnlyList<QualificationRequest?> nullQualifications = [.. Enumerable.Range(0, 25).Select(_ => (QualificationRequest?)null)];
+
+        var result = await Put(employee.Id, Request(emptyFamily, [Job(), null], nullQualifications));
+
+        // The work experience list is within the limit, so its rows are still checked.
+        var errors = ResultAssert.Failed(result, ErrorType.Validation).FieldErrors!;
+        Assert.Equal(["family", "qualifications", "workExperience.1"], errors.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["Add at most 20 qualifications."], errors["qualifications"]);
+    }
+
+    [Fact]
+    public async Task A_null_row_is_refused_and_the_rows_after_it_are_still_checked()
+    {
+        var employee = await EmployeeAsync();
+
+        var nullRow = await Put(employee.Id, Request([Member(), null, Member(phone: "call me")]));
+
         Assert.Equal(["family.1", "family.2.phone"], ResultAssert.FailedOnField(nullRow, "family.1").FieldErrors!.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_read_holds_the_lock_of_its_employee_so_it_never_sees_half_of_a_save()
+    {
+        var employee = await EmployeeAsync();
+        var name = $"employee-background-{employee.Id}";
+        var commits = host.UnitOfWork.Commits;
+
+        ResultAssert.Succeeded(await Get(employee.Id));
+        Assert.Equal(name, host.UnitOfWork.TransactionLocks[^1]);
+        Assert.Equal(commits + 1, host.UnitOfWork.Commits);
+
+        host.UnitOfWork.HeldElsewhere.Add(name);
+        ResultAssert.Failed(await Get(employee.Id), ErrorType.Conflict, "Another change to this employee's background is in progress. Try again.");
+
+        // Outside the scope the lock is never asked for: the 404 comes first.
+        var locks = host.UnitOfWork.TransactionLocks.Count;
+        ResultAssert.Failed(await Get(9999), ErrorType.NotFound);
+        Assert.Equal(locks, host.UnitOfWork.TransactionLocks.Count);
+    }
+
+    [Fact]
+    public async Task Lists_of_exactly_twenty_rows_are_accepted()
+    {
+        var employee = await EmployeeAsync();
+        var twenty = await Put(employee.Id, Request([.. Enumerable.Range(0, 20).Select(_ => Member())]));
+
         Assert.Equal(20, ResultAssert.Succeeded(twenty).Family.Count);
     }
 
@@ -261,12 +313,12 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
         var name = $"employee-background-{employee.Id}";
         var commits = host.UnitOfWork.Commits;
 
-        ResultAssert.Succeeded(await Put(employee.Id, Request([Member()])));
+        var saved = ResultAssert.Succeeded(await Put(employee.Id, Request([Member()])));
         Assert.Equal(name, host.UnitOfWork.TransactionLocks[^1]);
         Assert.Equal(commits + 1, host.UnitOfWork.Commits);
 
         host.UnitOfWork.HeldElsewhere.Add(name);
-        var busy = await Put(employee.Id, Request(version: ResultAssert.Succeeded(await Get(employee.Id)).Version));
+        var busy = await Put(employee.Id, Request(version: saved.Version));
 
         ResultAssert.Failed(busy, ErrorType.Conflict, "Another change to this employee's background is in progress. Try again.");
         Assert.Single(host.Repository<EmployeeFamilyMember>().Items);
