@@ -262,6 +262,36 @@ permission modules and the 10 default categories):
 * `grv.Case` is deliberately **not** system-versioned (draft revisions and deleted drafts leave no trace); the audit
   trail is `grv.StatusHistory` and `grv.AuditLog`.
 
+**Employee background** (`hr.EmployeeFamilyMember`, `hr.EmployeeWorkExperience`, `hr.EmployeeQualification` in the SSDT
+project in `HR DBPJ/`; not system-versioned; each row is removed with its employee by `ON DELETE CASCADE`; one change to
+`Security/hrms_report.Permissions.sql`). Reference: the employee background rows in [FEATURES.md](FEATURES.md).
+
+* **Publish the database first, then deploy the API.** Only `GET` and `PUT /api/employees/{id}/background` read the new
+  tables: `Employee` has no navigation property to them and nothing includes them automatically, so the rest of the
+  employee API (list, profile, create, edit, delete) keeps working without them. An API deployed before the publish fails
+  only those two calls. The profile's Background tab shows "Background could not be loaded". When editing, the employee
+  form shows a notice in place of the background sections. When adding, the employee is created, but the background
+  rows are not saved and a toast reports this.
+* **The health check does not notice a missing table.** `/health/ready` only checks that the database can be reached, so
+  a release deployed before the publish passes it and is **not** rolled back. On UAT the API deploys itself on a push to
+  `uat_deploy` that changes `api/` (`deploy-vps-api.yml`), so a human publishes the schema (`deploy/vps/publish-schema.ps1`)
+  before that push.
+* **No post-deployment data.** The post-deployment script adds no rows and no permission modules: the endpoints reuse
+  `employees:ViewSensitive` (read) and `employees:EditSensitive` (save), so no role gains or loses access by this release.
+* **Reporting.** The family table holds personal data of people who are not employees (names, dates of birth, phones), so
+  `hrms_report` gets `DENY SELECT` on `hr.EmployeeFamilyMember`, like `hr.EmployeeBankAccount`. Work experience and
+  qualifications hold free text (responsibilities, reason for leaving), so `hr.EmployeeWorkExperience` and
+  `hr.EmployeeQualification` are denied too, even if a broader grant on `hr` is added later. The API is the only way to
+  read the three tables. `hrms_api` needs nothing new, as it already holds the schema-level grant on `hr`.
+* **Retention job.** The API release starts `FamilyMemberCleaner`, which deletes every day the family-member rows of
+  employees who are Resigned or Terminated with an exit date more than 365 days ago. This deletes data on its own once
+  the release is live. To change the period set `EmployeeBackground__FamilyRetentionDaysAfterExit` in the server's
+  `/etc/hrms/hrms.env` and restart the API; to stop it set `EmployeeBackground__FamilyCleanerEnabled=false`. Work experience and
+  qualifications are not purged. Backups still hold purged rows until they expire.
+* **No self-editing.** Nobody can change their own background, HR Administrator included (`403`). An HR user who needs
+  their own family details changed asks another HR user.
+* "Dependent" (`IsDependent`) is informational only: payroll does not read it.
+
 ## 5. Multi-instance notes
 
 Per-instance, in memory today (FUTURE-TODO 3.3):

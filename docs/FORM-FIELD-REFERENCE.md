@@ -236,7 +236,7 @@ Permission: `organization:Create` / `Edit` / `Delete`။ Row scoping မရှ�
 
 ### Employee form (`/employees/new`၊ `/employees/:id/edit`)
 
-အပိုင်း ၇ ခု (Personal၊ Contact၊ Address၊ Emergency contact၊ Employment၊ Organization assignment၊ Bank) နဲ့ **Profile photo**၊ **Documents** ပါပါတယ်။
+အပိုင်း ၇ ခု (Personal၊ Contact၊ Address၊ Emergency contact၊ Employment၊ Organization assignment၊ Bank)၊ ထပ်ခါထည့်လို့ရတဲ့ background အပိုင်း ၃ ခု (**Family**၊ **Work experience**၊ **Qualifications**၊ [Employee background](#employee-background) မှာ ကြည့်ပါ) နဲ့ **Profile photo**၊ **Documents** ပါပါတယ်။
 Permission: `employees:Create` / `Edit`၊ ကိုယ်ရေး data `ViewSensitive` / `EditSensitive`၊ bank `ViewBank` / `EditBank`။
 Edit မှာ permission မရှိတဲ့ field ကို ဖျောက် ဒါမှမဟုတ် read-only လုပ်ပါတယ် (UX သာ၊ API ကစစ်)။ Create မှာ `employees:Create` တစ်ခုတည်းနဲ့ အကုန်ဖြည့်လို့ရပါတယ်။
 
@@ -312,6 +312,52 @@ Edit မှာ permission မရှိတဲ့ field ကို ဖျောက�
 
 - Save မအောင်ရင် banner မှာ `"N fields need your attention"`၊ အောက်ခြေ action bar မှာ `"N fields to fix before saving"` ပြပြီး ပထမ အမှားဆီ scroll လုပ်ပါတယ်။ ဘယ်ဘက် section စာရင်းမှာ အမှားရှိတဲ့ section တွေကို အနီရောင်နဲ့ ပြပါတယ်။
 - Create အောင်ရင် history မှာ `Joined as <position>` ရေးပါတယ်။ ကျန် history type: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 3။
+
+### Employee background
+
+Employee form ရဲ့ **Family**၊ **Work experience**၊ **Qualifications** အပိုင်း ၃ ခု (data အပိုင်းတွေနောက်၊ Profile photo ရှေ့) နဲ့ profile ရဲ့ **Background** tab (ကြည့်ရုံ)။
+List တစ်ခုစီမှာ row တစ်ကြောင်းကို `<fieldset>` တစ်ခု ("Family member 2" စသဖြင့်) အဖြစ် ပြပြီး **Add family member** / **Add work experience** / **Add qualification** နဲ့ ထည့်၊ row ဘေးက ဖျက်ခလုတ် (`"Remove family member 2: <name>"`) နဲ့ ဖျက်ပါတယ်။
+List တစ်ခုကို **row ၂၀** အထိပဲ ထည့်လို့ရပါတယ် (၂၀ ပြည့်ရင် Add ခလုတ် ပိတ်ပြီး `"Limit reached: up to 20 family members."`)။ API: `"Add at most 20 family members."`။
+
+- **Permission:** API က ကြည့်ဖို့ `employees:ViewSensitive`၊ save ဖို့ `employees:EditSensitive` ကို request တိုင်း စစ်ပြီး `SelfService` scope (ကိုယ့် record၊ ကိုယ့်လက်အောက်၊ အားလုံး) အပြင်က ဝန်ထမ်းကို 404 ပြန်ပါတယ်။ ဖောင်က Edit မှာ `ViewSensitive` မရှိရင် အပိုင်း ၃ ခုကို ဖျောက်၊ `EditSensitive` မရှိရင် read-only ပြ၊ Create မှာ `EditSensitive` ရှိမှ ပြပါတယ် (UX သာ၊ API ကစစ်)။ Mock မှာ ဘာမှ မတားပါ။
+- **Personal data:** Family member တွေက ဝန်ထမ်းမဟုတ်တဲ့ လူတွေရဲ့ ကိုယ်ရေး data ပါ။ Employee list/detail response၊ Excel import/export၊ activity စာသား၊ mobile API နဲ့ `hrms_report` reporting login မှာ မပါပါ။ Activity မှာ `Employee background "EMP001" updated` လို့ ဝန်ထမ်းကုဒ်ပဲ ရေးပါတယ်။
+- Error key တွေက `family.0.name`၊ `workExperience.1.endDate`၊ `qualifications.0.yearCompleted` (row index က 0 ကစ) ဖြစ်ပြီး ဖောင်က သက်ဆိုင်ရာ row ရဲ့ field အောက်မှာ ပြပါတယ်။
+
+**Family**
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Name | အမည် | * | ≤ 80။ `Sample Spouse One` |
+| Relationship | ဆွေမျိုးတော်စပ်ပုံ | * | Spouse / Child / Father / Mother / Sibling / Other |
+| Date of birth | မွေးသက္ကရာဇ် | | not in future |
+| Occupation | အလုပ်အကိုင် | | ≤ 80 |
+| Phone | ဖုန်း | | ≤ 25၊ phone ပုံစံ (`+95 9 000 000 101`) |
+| Dependent | မှီခိုသူ ဟုတ်/မဟုတ် (toggle) | | Default No။ **မှတ်တမ်းသက်သက်ပါ၊ payroll မှာ မသုံးပါ** |
+
+**Work experience** (ဝန်ထမ်းအဖြစ် မဝင်ခင်က အလုပ်တွေ)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Company | ကုမ္ပဏီ | * | ≤ 120။ `Example Trading Co.` |
+| Job title | ရာထူး | * | ≤ 100 |
+| Start date | စတင်ရက် | * | not in future |
+| End date | ပြီးဆုံးရက် | | not in future၊ Start date ထက် စောမရ (UI: `"End date must be on or after the start date."`၊ API: `"End date cannot be before the start date."`)။ မရှိရင် အလွတ်ထား ("Leave empty if there is none") |
+| Responsibilities | တာဝန်များ | | ≤ 1000 (textarea) |
+| Reason for leaving | ထွက်ရသည့်အကြောင်း | | ≤ 300 |
+
+**Qualifications**
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Type | အမျိုးအစား | * | Degree / Diploma / Certificate / Training |
+| Qualification name | ဘွဲ့/လက်မှတ် အမည် | * | ≤ 150။ `B.Sc. Physics` |
+| Institution | ကျောင်း/အဖွဲ့အစည်း | * | ≤ 150 |
+| Field of study | ဘာသာရပ် | | ≤ 100 |
+| Year completed | ပြီးဆုံးသည့်နှစ် | | 1900 မှ ယခုနှစ်အထိ၊ ဂဏန်းပြည့်။ UI: `"Year completed must be between 1900 and <ယခုနှစ်>."` / `"Enter a whole year."`၊ API: `"Enter a year from 1900 to <ယခုနှစ်>."` |
+| Grade / result | အဆင့်/ရလဒ် | | ≤ 40 |
+
+- စာသား field တွေကို ရှေ့နောက် space ဖြတ်ပြီးမှ သိမ်းပါတယ်။ ရက်စွဲ "ယနေ့" ကို API က business time zone နဲ့ တွက်ပါတယ်။
+- **Version (API သာ):** List ၃ ခုလုံးအတွက် `version` တစ်ခုတည်း ရှိပါတယ်။ တခြားတစ်ယောက်က ကြားထဲ save ပြီးသွားရင် 409 Conflict နဲ့ ငြင်းပါတယ်။ Reload လုပ်ပြီး ပြန်ပြင်ရပါတယ်။
 
 ### Exit နဲ့ Reinstate (Employee form ရဲ့ Status ကနေ)
 

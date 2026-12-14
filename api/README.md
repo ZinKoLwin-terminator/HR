@@ -208,7 +208,7 @@ A position cannot report to itself or, directly or indirectly, to a position tha
 The first module with personal data. Which response holds which field is a security decision (review H1/H2), pinned by
 tests: **the list row and the detail never contain a national id, date of birth, marital status, nationality, personal
 email, phones, address or emergency contact.** Those live behind `/personal`; the salary bank account behind
-`/bank-account`.
+`/bank-account`; family members, work experience and qualifications behind `/background`.
 
 | Route | Policy | Body | Returns |
 | --- | --- | --- | --- |
@@ -223,6 +223,8 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `PUT /api/employees/{id}/personal` | `employees:EditSensitive` | personal fields + `rowVersion` | `EmployeePersonalDto` |
 | `GET /api/employees/{id}/bank-account` | `employees:ViewBank` | none | `BankAccountDto` with the full number; `404` when none |
 | `PUT /api/employees/{id}/bank-account` | `employees:EditBank` | `{ bankName, branchName?, accountName, accountNumber, rowVersion? }` | `BankAccountDto` |
+| `GET /api/employees/{id}/background` | `employees:ViewSensitive` | none | `EmployeeBackgroundDto` (`employeeId, family[], workExperience[], qualifications[], version`), sorted; `404` outside the caller's scope; `409` when a save of the same employee holds the lock for more than 15 seconds; see "Employee background" |
+| `PUT /api/employees/{id}/background` | `employees:EditSensitive` | `{ family?, workExperience?, qualifications?, version? }`, rows with `id` (null for a new row), at most 256 KiB | `EmployeeBackgroundDto` after the save; `400` with keys like `family.0.name`; `403` for the caller's own record; `409` when `version` is stale, a row `id` is unknown or repeated, or the lock is busy; `413` over the size cap |
 | `POST /api/employees/{id}/exit` | `employees:Edit` | `{ rowVersion, exitDate, status: "Resigned"\|"Terminated" }` | `EmployeeDto` |
 | `POST /api/employees/{id}/reinstate` | `employees:Edit` | `{ rowVersion, status? }` (default `Active`) | `EmployeeDto` |
 | `POST /api/employees/{id}/status` | `employees:Edit` | `{ rowVersion, status }` (Active, Probation, On Leave, Suspended) | `EmployeeDto` |
@@ -264,6 +266,44 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
   account of an employee needs none. The number is 8 to 20 digits, so a masked value sent back is refused (`400` on
   `accountNumber`) and never stored. The UI's edit form accepts the masked value unchanged: it then sends no bank PUT, or
   (when another bank field changed) reads the full number with `employees:ViewBank` and sends that.
+* **Employee background:** three tables (`hr.EmployeeFamilyMember`, `hr.EmployeeWorkExperience`,
+  `hr.EmployeeQualification`, not temporal, removed with the employee) read and saved as one sub-resource. Personal data,
+  and for family members the personal data of people who are not employees: it is in no other response (not
+  `EmployeeDto`, the list, Excel, the activity text or the mobile API), and `hrms_report` cannot read it (`DENY` on all
+  three tables). Both routes load the employee in the caller's scope first (`SelfService` rows:
+  own record, direct reports or everyone), so an employee outside it answers `404`.
+  * **PUT replaces each list.** A row with an `id` changes that stored row, a row without one is added, and a stored row
+    left out is deleted, all in one transaction. A missing list counts as empty. An `id` that is not a row of this
+    employee and list, or is sent twice, is a `409` ("The employee's background was changed by someone else. Reload it
+    and try again.") and nothing changes.
+  * **One `version` for the three lists:** base64 of 12 bytes, the highest `RowVersion` among the employee's rows followed
+    by the row count. `null` while the employee has no rows; a first save may send `null` (or nothing), any later save
+    must send the current value (`409` when stale, `400` on `version` when it is not 12 bytes of base64). Changed rows also keep
+    their own row-version check.
+  * **Lock.** GET and PUT of one employee take the same application lock (`employee-background-{id}`, at most 15 seconds of
+    waiting, then `409` "Another change to this employee's background is in progress. Try again."), so a read never sees
+    half of a save.
+  * **Order of the answer:** family by `id`, work experience newest `startDate` first, qualifications newest
+    `yearCompleted` first (no year last). The PUT answer uses the same order, not the order sent.
+  * **Rules** (all reported at once, keyed `family.{i}.field`, `workExperience.{i}.field`, `qualifications.{i}.field` with a
+    zero-based index; the list name itself when it is too long): at most 20 rows per list. Family: `name` required, at
+    most 80; `relationship` Spouse, Child, Father, Mother, Sibling or Other; `dateOfBirth` not in the future; `occupation`
+    at most 80; `phone` at most 25 and the shared optional-phone format; `isDependent` defaults to false and is
+    informational only (payroll does not read it). Work experience: `companyName` (at most 120), `jobTitle` (at most 100)
+    and `startDate` required; start and end not in the future; end not before start; `responsibilities` at most 1000;
+    `reasonForLeaving` at most 300. Qualifications: `type` (Degree, Diploma, Certificate or Training), `name` (at most
+    150) and `institution` (at most 150) required; `fieldOfStudy` at most 100; `yearCompleted` 1900 to the current year;
+    `grade` at most 40. Texts are trimmed; "today" is the business-time-zone date.
+  * **Activity:** `Employee background "EMP001" updated`, the employee code only, never a name or a row.
+  * **Not your own record.** A PUT for the caller's own employee is `403` ("You cannot change your own family, work
+    experience or qualifications."), whatever the role, HR Administrator included. Only a caller with no linked employee
+    (the built-in administrator) is never refused. Reading one's own background is allowed. Order of the answers to a PUT:
+    `404` outside the scope, then `403` own record, then `400`, then `409`.
+  * **Retention.** `FamilyMemberCleaner` (a hosted service in the web host, daily, first run one minute after start)
+    deletes the family-member rows of employees who are Resigned or Terminated and whose exit date is more than
+    `EmployeeBackground:FamilyRetentionDaysAfterExit` days (default 365, at least 1) before today. It works in batches of
+    500 and logs counts only. Work experience and qualifications are kept. `EmployeeBackground:FamilyCleanerEnabled`
+    (default true) switches it off.
 * **Employee code:** optional on create. Without one the server takes the next number of `hr.EmployeeCodeSeq`, formats it
   `EMP` + at least 3 digits and skips codes already in use. An explicit code is trimmed and stored upper case; at most 12
   characters of `A-Z`, `0-9` and `-`. The work email is trimmed and stored lower case. Both are unique (`400` on

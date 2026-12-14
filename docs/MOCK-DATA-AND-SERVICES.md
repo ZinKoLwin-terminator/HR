@@ -7,7 +7,7 @@ All sample data is centralized here; no screen contains business data.
 | Folder          | Contents                                                                                           |
 | --------------- | -------------------------------------------------------------------------------------------------- |
 | `organization/` | 2 companies, branches, 11 departments, sections, positions, job grades (with salary bands)         |
-| `employees/`    | 60 fictional employees (one CEO with no manager), documents, employment history                    |
+| `employees/`    | 60 fictional employees (one CEO with no manager), documents, employment history, and the background (family members, work experience, qualifications) of employees 1 to 10 (`background.mock.ts`; none in empty-data mode) |
 | `attendance/`   | Shifts, holidays, generated attendance records, overtime, adjustments, schedules                   |
 | `leave/`        | Leave types, policies, applications                                                                |
 | `payroll/`      | Salary components/structures/assignments, two overtime policies (`overtime-policies.mock.ts`: `Default` for everyone from 2000-01-01, seeded in empty-data mode too, and the ended `Contract staff 2020` at 1,500 per hour), six paid payroll periods + one draft, generated payslips with their overtime details, two components used only as monthly pay items (`DIFF-PLUS` earning, `DIFF-MINUS` deduction, in no structure) and four fictional pay items in the current draft month (`pay-items.mock.ts`; none in empty-data mode), the `ATT-BONUS` earning component and one fictional attendance bonus rule for every company (`attendance-bonus.mock.ts`: active from last month, 0 days 60,000, 0.5–1 day 30,000, 1.5+ nothing, grade G9 excluded; none in empty-data mode), one fictional absence deduction rule for every company (`absence-deduction.mock.ts`: from next month, basic ÷ 30 per absent day, so the periods already in the demo keep their figures), and one fictional salary proration rule for every company (`proration.mock.ts`: from next month, a part month on a fixed 30-day month, so the periods already in the demo keep their figures) |
@@ -57,6 +57,7 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 | `LeaveApplicationMockService`             | Submit/decide workflow, day counting, overlap and balance checks                       |
 | `Overtime` / `AttendanceAdjustment` mocks | Pending → approved/rejected. Overtime: limits of the overtime policy of the date (`limits`), no overlap with a shift the employee works |
 | `ShiftAssignmentMockService`              | Effective-dated shift timeline: assign now or schedule, Since / next move, applying due moves (see below) |
+| `EmployeeBackgroundMockService`           | Family members, work experience and qualifications of one employee: `get`, `save` (replaces the three lists), `removeForEmployee` (see below) |
 | `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay`, overtime with `overtimeForRun` (see below); the payment method with `payslipPayment` (`payroll-calc.ts`, as the API): employees without bank details get Cash payslips (no bank fields) instead of being skipped, an unmaskable number adds a warning, and the run notes how many are Cash |
 | `OvertimePolicyMockService`               | Versions per group: create, update, `revise`, `end`, delete, `preview` (see below)     |
 | `OvertimeContextMockService`              | Not a contract: policy, shift and kind of day of an employee's date, for the other mocks |
@@ -110,6 +111,36 @@ Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.servi
   and an exit deletes the employee's scheduled move, so a leaver keeps their shift.
 - **Differences from the API:** the activity text differs (`Shift "…" from today: EMP001, …`), and the `employeeIds`
   error shows either "not found" or "has left", not both.
+
+### Employee background
+
+Contract `EmployeeBackgroundDataService` (`core/services/data/employee-background-data.service.ts`, `get(employeeId)` and
+`save(employeeId, background)`), bound to `EmployeeBackgroundMockService`
+(`mock-services/employees/employee-background-mock.service.ts`) or to the HTTP adapter `EmployeeBackgroundHttpService`
+(`GET` and `PUT /api/employees/{id}/background`). Models in `core/models/employee-background.models.ts`; shared rules in
+`core/utilities/employee-background.ts` (`normalizeBackground`, `validateBackground`, the twin of the API's
+`EmployeeBackgroundRules`, with errors keyed `family.0.name`).
+
+- **Seed:** `mock-data/employees/background.mock.ts` gives employees 1 to 10 up to three family members, up to two earlier
+  jobs and one or two qualifications each. Every person, company and school is invented ("Sample Spouse One", "Example
+  Trading Co.", "Sample State University"), and the phone numbers are placeholder zeros (`+95 9 000 000 101`). The other
+  50 employees start with no background. Empty-data mode starts with none.
+- **Store:** one entry per employee `{ employeeId, family, workExperience, qualifications, revision }`, persisted under the key
+  `employee_background` when browser persistence is on (a new key, so `STORAGE_PREFIX` was not changed).
+- **Rules it repeats:** each list is replaced as a whole (rows with an `id` are kept and changed, rows without one get the
+  next free id of that list, rows left out are deleted); the field rules and the 20-row limit of `validateBackground`
+  (`Validation`, every field error at once); `NotFound` for an unknown employee; one opaque `version` for the three lists,
+  `null` only while the employee has no rows, otherwise a stale one is a `Conflict`; an `id` that is not one of the
+  employee's rows of that list, or is sent twice, is a `Conflict`; saving the signed-in user's own background is a
+  `Forbidden` ("You cannot change your own family, work experience or qualifications.", `isOwnBackground`), as the API
+  refuses it for every role. The activity feed records `Employee background "<code>" updated` (the code only, like the API).
+- **Other mocks:** `EmployeeMockService.delete` calls `removeForEmployee`, like the API's cascade delete.
+- **Differences from the API:** no permission or scope is checked (a browser simulation: it protects nothing; the own-record
+  refusal only imitates the screen's behaviour); the API's daily purge of family members 365 days after an exit has no mock
+  counterpart; rows come back
+  in the order they were saved, where the API sorts them (family by id, work experience newest start first, qualifications
+  newest year first); there is no lock against simultaneous saves; the version is not the API's row-version token; some
+  messages differ (`"Name cannot exceed 80 characters."` where the API says `"... must be at most 80 characters."`).
 
 ### Overtime policies
 

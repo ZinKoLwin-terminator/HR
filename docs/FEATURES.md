@@ -21,9 +21,32 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
 ## Employees
 
 - **List** with search, filters, sorting and paging; **form** for add/edit with validation (phone,
-  age, dates, uniqueness); **profile** with tabs (overview, employment, history, documents, salary
-  summary, attendance, leave); **documents** library (file name only is stored).
+  age, dates, uniqueness); **profile** with tabs (overview, employment, background, documents,
+  history, attendance, leave, salary summary); **documents** library (file name only is stored).
 - The profile **Salary** tab is calculated from the employee's current salary assignment.
+- **Employee background** (family members, work experience, qualifications): three repeatable sections
+  on the employee form (Family, Work experience, Qualifications, after the data sections and before
+  Profile photo) and a read-only **Background** profile tab with one table per list, an empty state per
+  list and an "Edit" link to the form for roles with `employees:Edit` and `employees:EditSensitive`.
+  Each list holds at most 20 rows; field rules are in
+  [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md#employee-background) and the save flow in
+  [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md#employee-background).
+  - **Who can see it.** It is personal data, and family members are people who are not employees. With
+    the API, reading needs `employees:ViewSensitive` and saving `employees:EditSensitive`, limited to
+    the employees the role's `SelfService` scope reaches (own record, direct reports or everyone). It is
+    left out of the employee list and detail responses, the Excel import and export, the activity text
+    (`Employee background "EMP001" updated`, the code only), the mobile API and the `hrms_report`
+    reporting login.
+  - Nobody can change their own background, whatever the role (the API answers `403`; the form shows it
+    read-only). Family members of employees who are Resigned or Terminated are deleted by a daily server job
+    365 days after the exit date. Work experience and qualifications are kept.
+  - Without `employees:ViewSensitive` the tab shows a locked "Not available" state and the form leaves
+    the sections out; without `employees:EditSensitive` the form shows them read-only (editing) or not at
+    all (adding). In the mock build this is screen behaviour only and protects nothing.
+  - "Dependent" is for information only: payroll does not read it.
+  - Work experience is listed newest start date first. With the API, qualifications are listed newest
+    year first and family members in the order they were added; the mock keeps the order they were
+    saved in.
 
 ## Attendance
 

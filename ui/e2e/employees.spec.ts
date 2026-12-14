@@ -165,7 +165,7 @@ test.describe('add, edit and delete an employee', () => {
     await page.getByLabel('Date of birth').fill('2015-01-01');
     await page.getByLabel('Mobile phone').fill('abc');
     await page.getByLabel('Last name').click();
-    await expect(page.getByText('Employee must be at least 18 years old.')).toBeVisible();
+    await expect(page.getByText('Employee must be at least 16 years old.')).toBeVisible();
     await expect(page.getByText(/Enter a valid phone number/)).toBeVisible();
     await page.getByLabel('Probation end date').fill('2020-01-01');
     await page.getByLabel('Last name').click();

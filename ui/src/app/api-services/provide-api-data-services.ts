@@ -31,6 +31,7 @@ import {
   SectionDataService,
 } from '../core/services/data/organization-data.services';
 import { BlacklistDataService } from '../core/services/data/blacklist-data.service';
+import { EmployeeBackgroundDataService } from '../core/services/data/employee-background-data.service';
 import {
   EmployeeDataService,
   EmployeeLookupDataService,
@@ -137,6 +138,7 @@ import {
   ExcelImportHttpService,
 } from './excel/excel-http.service';
 import { BlacklistHttpService } from './employees/blacklist-http.service';
+import { EmployeeBackgroundHttpService } from './employees/employee-background-http.service';
 import { EmployeeHttpService } from './employees/employee-http.service';
 import { EmployeeLookupHttpService } from './employees/employee-lookup-http.service';
 import { EmployeeDocumentHttpService } from './employees/employee-document-http.service';
@@ -210,7 +212,7 @@ function bind<T>(contract: AbstractType<T>, implementation: Type<T>): Provider {
 }
 
 /**
- * Binds ONLY the Organization, Employee (employees, history, documents, salary summary), Leave, Attendance, Recruitment, Settings, Excel, Dashboard, Activity, Notification, Payroll, KPI and Grievance contracts to HTTP. Only the demo-data contract stays on its mock
+ * Binds ONLY the Organization, Employee (employees, history, documents, salary summary, background), Leave, Attendance, Recruitment, Settings, Excel, Dashboard, Activity, Notification, Payroll, KPI and Grievance contracts to HTTP. Only the demo-data contract stays on its mock
  * (the adapter is per dependency cluster). Register it AFTER `provideMockDataServices()` so
  * these bindings win; `app.config.ts` does that and the switch defaults to off.
  */
@@ -242,6 +244,8 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     // Documents (metadata only, personal-data keys) and the server-computed salary summary.
     bind(EmployeeDocumentDataService, EmployeeDocumentHttpService),
     bind(EmployeeSalaryDataService, EmployeeSalaryHttpService),
+    // Background (family, work experience, qualifications): personal-data keys, one PUT for all three lists.
+    bind(EmployeeBackgroundDataService, EmployeeBackgroundHttpService),
     // Leave: types, policies, applications (with the submit/approve/reject/cancel commands), balances, calendar.
     bind(LeaveTypeDataService, LeaveTypeHttpService),
     bind(LeavePolicyDataService, LeavePolicyHttpService),

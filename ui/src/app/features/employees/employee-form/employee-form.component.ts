@@ -17,20 +17,27 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { Observable, catchError, forkJoin, map, of, startWith, switchMap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, startWith, switchMap, throwError } from 'rxjs';
 import { CreateModel, isAppError } from '../../../core/models/common.models';
 import { DOCUMENT_TYPES, DocumentType } from '../../../core/models/employee-extras.models';
+import {
+  EmployeeBackground,
+  EmployeeBackgroundUpdate,
+  OWN_BACKGROUND_MESSAGE,
+} from '../../../core/models/employee-background.models';
 import { Employee } from '../../../core/models/employee.models';
 import { ADMIN_ROLE_NAME, AppUser } from '../../../core/models/settings.models';
 import { MIN_PASSWORD_LENGTH, SERVER_SESSION } from '../../../core/services/auth.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
+import { EmployeeBackgroundDataService } from '../../../core/services/data/employee-background-data.service';
 import { EmployeeDocumentDataService } from '../../../core/services/data/employee-extras-data.services';
 import {
   RoleDataService,
   UserDataService,
 } from '../../../core/services/data/settings-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
+import { isOwnBackground } from '../../../core/utilities/employee-background';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
 import { FormFieldComponent } from '../../../shared/components/form-field/form-field.component';
@@ -43,6 +50,16 @@ import {
 } from '../../../shared/forms/form-builder';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
+import { EmployeeBackgroundSectionComponent } from './employee-background-section.component';
+import { BackgroundSectionConfig, buildBackgroundSections } from './employee-background.config';
+import {
+  BackgroundForm,
+  applyBackgroundErrors,
+  backgroundFormHasRows,
+  backgroundFromForm,
+  buildBackgroundForm,
+  refillBackgroundForm,
+} from './employee-background.form';
 import { FormSection, EmployeeFormLookups, buildEmployeeSections } from './employee-form.config';
 import { toEmployeeModel, toFormValues } from './employee-form.mapper';
 
@@ -52,15 +69,38 @@ export interface EmployeeFormData {
   employee: Employee | null;
   /** Suggested code for new employees. */
   suggestedCode: string | null;
+  /**
+   * Family, work experience and qualifications when editing and the role may read them; null when
+   * creating, or when they are not available (the background sections are then left out).
+   */
+  background: EmployeeBackground | null;
+  /**
+   * Why the background of the employee being edited could not be read (shown instead of the
+   * sections); null when it was read, not asked for, or refused (403: the sections are just left out).
+   */
+  backgroundLoadError: string | null;
 }
 
-/** What the form saved: the employee, and how the optional user account went (create only). */
+/**
+ * What the form saved: the employee, and how the optional user account (create only) and the
+ * background went.
+ */
 export interface EmployeeSaveResult {
   employee: Employee;
   /** `none` when no account was asked for; `failed` keeps the reason in `accountError`. */
   account: 'none' | 'created' | 'failed';
   accountError?: string;
+  /**
+   * `none` when nothing was sent. `failed` happens only when creating (the employee exists, the
+   * background was refused) and keeps the reason in `backgroundError`; when editing, a refused
+   * background is a form error instead.
+   */
+  background: 'none' | 'saved' | 'failed';
+  backgroundError?: string;
 }
+
+/** How the background step went, carried to the end of the save. */
+type BackgroundOutcome = Pick<EmployeeSaveResult, 'background' | 'backgroundError'>;
 
 interface AccountRequest {
   roleId: number;
@@ -83,6 +123,8 @@ interface NavItem {
   icon: string;
   /** Present for data sections, used to flag validation errors. */
   section?: FormSection;
+  /** Present for the repeatable background lists. */
+  background?: BackgroundSectionConfig;
 }
 
 /** Progress of one section, shown in the side navigation and on the section card. */
@@ -136,6 +178,7 @@ const BANK_FIELDS: ReadonlySet<string> = new Set([
     MatSlideToggleModule,
     FormFieldComponent,
     AvatarComponent,
+    EmployeeBackgroundSectionComponent,
   ],
   templateUrl: './employee-form.component.html',
   styleUrl: './employee-form.component.scss',
@@ -147,6 +190,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
 
   private readonly employeesApi = inject(EmployeeDataService);
   private readonly documentsApi = inject(EmployeeDocumentDataService);
+  private readonly backgroundApi = inject(EmployeeBackgroundDataService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly permissions = inject(PermissionService);
@@ -171,6 +215,21 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   protected readonly formError = signal('');
   protected readonly submitted = signal(false);
   protected readonly isEdit = computed(() => this.data().employee !== null);
+
+  // Background: family, work experience and qualifications. A form of its own (three FormArrays),
+  // saved with PUT /employees/{id}/background after the employee. Personal data: shown when editing
+  // with employees:ViewSensitive (read-only without EditSensitive), and when adding with
+  // EditSensitive. UX only; the server enforces.
+  protected backgroundSections: BackgroundSectionConfig[] = [];
+  protected backgroundForm: BackgroundForm = buildBackgroundForm([], null);
+  protected backgroundReadonly = false;
+  /** Why the background sections are read-only (shown under each section title). */
+  protected backgroundReadonlyNote: string | null = null;
+  /** Shown where the background sections would be when the page could not read them. */
+  protected backgroundLoadError: string | null = null;
+  /** The version read with the background; replaced after each successful save. */
+  private backgroundVersion: string | null = null;
+  private backgroundState!: Signal<unknown>;
 
   // Profile photo
   protected readonly photoUrl = signal<string | null>(null);
@@ -238,7 +297,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   private completed = false;
 
   ngOnInit(): void {
-    const { lookups, employee, suggestedCode } = this.data();
+    const { lookups, employee, suggestedCode, background, backgroundLoadError } = this.data();
     const allSections = buildEmployeeSections(lookups);
     this.allFields = allSections.flatMap((s) => s.fields);
     // Editing: fields the role may not read are left out and fields it may not change are read-only
@@ -257,12 +316,19 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     this.sections = allSections
       .map((section) => ({ ...section, fields: section.fields.filter((f) => !hidden.has(f.key)) }))
       .filter((section) => section.fields.length > 0);
+    this.setUpBackground(employee, background, backgroundLoadError);
     this.navItems = [
       ...this.sections.map((section) => ({
         id: section.id,
         title: section.title,
         icon: section.icon,
         section,
+      })),
+      ...this.backgroundSections.map((section) => ({
+        id: section.id,
+        title: section.title,
+        icon: section.icon,
+        background: section,
       })),
       { id: 'photo', title: 'Profile photo', icon: 'photo_camera' },
       { id: 'documents', title: 'Documents', icon: 'folder_shared' },
@@ -290,6 +356,10 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       initialValue: null,
     });
     this.formState = toSignal(this.form.events.pipe(startWith(null)), {
+      injector: this.injector,
+      initialValue: null,
+    });
+    this.backgroundState = toSignal(this.backgroundForm.events.pipe(startWith(null)), {
       injector: this.injector,
       initialValue: null,
     });
@@ -346,6 +416,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     }
     return (
       this.form.dirty ||
+      this.backgroundForm.dirty ||
       this.photoChanged ||
       this.pendingDocuments().length > 0 ||
       this.createAccount()
@@ -402,6 +473,101 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       });
   }
 
+  /**
+   * The background sections. Editing: only when the background was loaded (the page reads it with
+   * employees:ViewSensitive), read-only without EditSensitive, and read-only for the signed-in
+   * user's own record (nobody changes their own background, whatever the role). Adding: only with
+   * EditSensitive. When it could not be read, the sections stay out (a save can never replace rows
+   * the user did not see) and a notice takes their place.
+   */
+  private setUpBackground(
+    employee: Employee | null,
+    background: EmployeeBackground | null,
+    loadError: string | null,
+  ): void {
+    if (employee && background === null) {
+      this.backgroundLoadError = loadError;
+    }
+    const canEdit = this.permissions.can('employees:EditSensitive');
+    const show = employee
+      ? background !== null && this.permissions.can('employees:ViewSensitive')
+      : canEdit;
+    if (!show) {
+      return;
+    }
+    this.backgroundSections = buildBackgroundSections();
+    const own =
+      employee !== null && isOwnBackground(employee.id, this.currentUser.current().employeeId);
+    this.backgroundReadonly = employee !== null && (!canEdit || own);
+    this.backgroundReadonlyNote = !this.backgroundReadonly
+      ? null
+      : own
+        ? OWN_BACKGROUND_MESSAGE
+        : 'Your role can view this but not change it.';
+    this.backgroundVersion = background?.version ?? null;
+    this.backgroundForm = buildBackgroundForm(
+      this.backgroundSections,
+      background,
+      this.backgroundReadonly,
+    );
+  }
+
+  /** What to save of the background, or null when nothing needs saving. */
+  private backgroundRequest(editing: boolean): EmployeeBackgroundUpdate | null {
+    if (this.backgroundSections.length === 0 || this.backgroundReadonly) {
+      return null;
+    }
+    const changed = editing
+      ? this.backgroundForm.dirty
+      : backgroundFormHasRows(this.backgroundForm);
+    return changed
+      ? backgroundFromForm(this.backgroundForm, this.backgroundSections, this.backgroundVersion)
+      : null;
+  }
+
+  /**
+   * Saves the background of a just-saved employee. Creating: never fails the save (the employee is
+   * stored), the refusal is reported. Editing: a refusal is a form error that says the rest was
+   * saved. After a save the rows get their ids and the new version, so saving again is safe.
+   */
+  private saveBackgroundFor(
+    employee: Employee,
+    request: EmployeeBackgroundUpdate | null,
+    editing: boolean,
+  ): Observable<BackgroundOutcome> {
+    if (!request) {
+      return of({ background: 'none' });
+    }
+    return this.backgroundApi.save(employee.id, request).pipe(
+      map((saved): BackgroundOutcome => {
+        // The server returns the lists sorted, not in the order sent: rebuild the rows from the
+        // response so every row keeps its own id (and the form shows the profile's order).
+        this.backgroundVersion = saved.version;
+        refillBackgroundForm(
+          this.backgroundForm,
+          this.backgroundSections,
+          saved,
+          this.backgroundReadonly,
+        );
+        return { background: 'saved' };
+      }),
+      catchError((error: unknown) => {
+        const message = isAppError(error) ? error.message : undefined;
+        if (!editing) {
+          return of<BackgroundOutcome>({ background: 'failed', backgroundError: message });
+        }
+        return throwError(() =>
+          isAppError(error)
+            ? {
+                ...error,
+                message: `The employee details were saved, but the background was not. ${error.message}`,
+              }
+            : error,
+        );
+      }),
+    );
+  }
+
   protected toggleAccount(on: boolean): void {
     this.createAccount.set(on);
     if (on) {
@@ -435,7 +601,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   private createAccountFor(
     employee: Employee,
     request: AccountRequest | null,
-  ): Observable<EmployeeSaveResult> {
+  ): Observable<Omit<EmployeeSaveResult, keyof BackgroundOutcome>> {
     if (!request) {
       return of({ employee, account: 'none' });
     }
@@ -448,9 +614,9 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
         : {}),
     } as unknown as CreateModel<AppUser>;
     return this.usersApi.create(model).pipe(
-      map((): EmployeeSaveResult => ({ employee, account: 'created' })),
+      map(() => ({ employee, account: 'created' as const })),
       catchError((error: unknown) =>
-        of<EmployeeSaveResult>({
+        of<Omit<EmployeeSaveResult, keyof BackgroundOutcome>>({
           employee,
           account: 'failed',
           accountError: isAppError(error) ? error.message : undefined,
@@ -502,6 +668,9 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
         ? { state: 'complete', label: `${plural(count, 'file')} to attach`, errors: 0 }
         : { state: 'todo', label: 'Optional', errors: 0 };
     }
+    if (item.background) {
+      return this.backgroundStatus(item.background);
+    }
     const fields = item.section?.fields ?? [];
     const controls = fields.map((f) => this.form.controls[f.key]);
     const invalid = controls.filter((c) => c.invalid);
@@ -517,6 +686,29 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     return { state: 'todo', label: required ? 'Required' : 'Optional', errors: 0 };
   }
 
+  /** The field controls of every row of a background list. */
+  private backgroundControls(section: BackgroundSectionConfig): AbstractControl[] {
+    return this.backgroundForm.controls[section.key].controls.flatMap((row) =>
+      section.fields.map((f) => row.controls[f.key]),
+    );
+  }
+
+  private backgroundStatus(section: BackgroundSectionConfig): SectionStatus {
+    this.backgroundState();
+    const rows = this.backgroundForm.controls[section.key].length;
+    if (!rows) {
+      return { state: 'todo', label: 'Optional', errors: 0 };
+    }
+    const invalid = this.backgroundControls(section).filter((c) => c.invalid);
+    const errors = invalid.filter((c) => this.submitted() || c.touched).length;
+    if (errors) {
+      return { state: 'error', label: `${plural(errors, 'field')} to fix`, errors };
+    }
+    return invalid.length
+      ? { state: 'todo', label: 'In progress', errors: 0 }
+      : { state: 'complete', label: `${rows} added`, errors: 0 };
+  }
+
   /** Sections done, for the progress bar and the action bar. */
   protected progress(): { done: number; total: number; percent: number } {
     const total = this.navItems.length;
@@ -527,12 +719,17 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
   /** After a failed save attempt: how many fields and sections still need fixing. */
   protected validationSummary(): { fields: number; sections: number } | null {
     this.formState();
+    this.backgroundState();
     if (!this.submitted()) {
       return null;
     }
     const fields =
       this.allFields.filter((f) => this.form.controls[f.key].invalid).length +
-      this.accountFields.filter((f) => this.accountForm.controls[f.key].invalid).length;
+      this.accountFields.filter((f) => this.accountForm.controls[f.key].invalid).length +
+      this.backgroundSections.reduce(
+        (sum, section) => sum + this.backgroundControls(section).filter((c) => c.invalid).length,
+        0,
+      );
     if (!fields) {
       return null;
     }
@@ -632,8 +829,9 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     this.formError.set('');
     this.form.markAllAsTouched();
     this.accountForm.markAllAsTouched();
-    // A switched-off (disabled) account form is never invalid.
-    if (this.form.invalid || this.accountForm.invalid) {
+    this.backgroundForm.markAllAsTouched();
+    // A switched-off (disabled) account form, or a read-only background, is never invalid.
+    if (this.form.invalid || this.accountForm.invalid || this.backgroundForm.invalid) {
       // The summary banner (validationSummary) explains what is wrong; take the user to the first field.
       queueMicrotask(() => {
         const invalid = document.querySelector<HTMLElement>(
@@ -653,18 +851,25 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     const existing = this.data().employee;
     const documents = this.pendingDocuments();
     const account = existing ? null : this.accountRequest();
+    const background = this.backgroundRequest(existing !== null);
 
+    // Order: employee, background, documents, then the user account.
     const request = existing
       ? this.employeesApi.update(existing.id, model)
       : this.employeesApi.create(model);
     request
       .pipe(
         switchMap((employee) =>
+          this.saveBackgroundFor(employee, background, existing !== null).pipe(
+            map((outcome) => ({ employee, outcome })),
+          ),
+        ),
+        switchMap((step) =>
           documents.length
             ? forkJoin(
                 documents.map((d) =>
                   this.documentsApi.create({
-                    employeeId: employee.id,
+                    employeeId: step.employee.id,
                     type: d.type,
                     title: d.title,
                     fileName: d.fileName,
@@ -672,10 +877,14 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
                     expiryDate: null,
                   }),
                 ),
-              ).pipe(map(() => employee))
-            : of(employee),
+              ).pipe(map(() => step))
+            : of(step),
         ),
-        switchMap((employee) => this.createAccountFor(employee, account)),
+        switchMap(({ employee, outcome }) =>
+          this.createAccountFor(employee, account).pipe(
+            map((result): EmployeeSaveResult => ({ ...result, ...outcome })),
+          ),
+        ),
       )
       .subscribe({
         next: (result) => {
@@ -686,10 +895,17 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
           this.saving.set(false);
           if (isAppError(error)) {
             this.formError.set(error.message);
+            const backgroundErrors: Record<string, string> = {};
             for (const [key, message] of Object.entries(error.fieldErrors ?? {})) {
-              this.form.controls[key]?.setErrors({ server: message });
-              this.form.controls[key]?.markAsTouched();
+              const control = this.form.controls[key];
+              if (control) {
+                control.setErrors({ server: message });
+                control.markAsTouched();
+              } else {
+                backgroundErrors[key] = message; // `family.0.name` and the like
+              }
             }
+            applyBackgroundErrors(this.backgroundForm, backgroundErrors);
           } else {
             this.formError.set('The employee could not be saved. Please try again.');
           }
