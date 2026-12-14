@@ -152,7 +152,9 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 - Opened date က optional ပါ (အလွတ်ထားလို့ရ)။ ထည့်ရင် အနာဂတ် မဖြစ်ရပါ။
 - **Attendance location (geofence):** Location check `Off` (default) / `Monitor` / `Enforce`၊ Allowed radius 30–5000 m (default 150)၊ Latitude/Longitude။
   - Latitude နဲ့ Longitude ကို နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံး မထည့်ရ။ Monitor/Enforce ဆိုရင် မဖြစ်မနေ လိုပါတယ်: "Latitude is required."
-  - Map ပေါ်မှာ click (ဒါမှမဟုတ် pin ကို drag) လုပ်ရင် Latitude/Longitude ဖြည့်ပေးပါတယ် (ဒသမ ၆ နေရာ)။ "Use my location" က browser position ကို ယူပါတယ်။ Coordinate ရိုက်ထည့်ရင် pin ရွှေ့ပါတယ်။ Allowed radius ကို စက်ဝိုင်းနဲ့ ပြပါတယ်။ Map tiles က OpenStreetMap ကနေ လာလို့ internet လိုပါတယ်။
+  - Map ပေါ်က search bar မှာ နေရာအမည် ဒါမှမဟုတ် လိပ်စာ ရိုက်ရှာလို့ရပါတယ် (စာလုံး ၃ လုံးကနေ စရှာ၊ Photon)။ ရွေးလိုက်ရင် Latitude/Longitude ဖြည့်ပြီး အဲဒီနေရာကို zoom လုပ်ပါတယ်။ Arrow key နဲ့ ရွေး၊ Enter နဲ့ ယူ၊ Esc နဲ့ ပိတ်ပါတယ် (Enter က form ကို submit မလုပ်ပါ)။
+  - Map ပေါ်မှာ click (ဒါမှမဟုတ် pin ကို drag) လုပ်ရင် Latitude/Longitude ဖြည့်ပေးပါတယ် (ဒသမ ၆ နေရာ)။ "Use my location" က browser position ကို ယူပါတယ်။ Coordinate ရိုက်ထည့်ရင် pin ရွှေ့ပါတယ်။ Allowed radius ကို စက်ဝိုင်းနဲ့ ပြပါတယ်။
+  - Map က MapLibre (OpenFreeMap vector tiles) ပါ။ "Map / Satellite" ပြောင်းလို့ရ (Satellite = Esri imagery)၊ zoom ခလုတ်၊ fullscreen၊ scale bar ပါပါတယ်။ Ctrl + scroll (ဖုန်းမှာ လက်နှစ်ချောင်း) နဲ့ zoom လုပ်ပါတယ်။ Map နဲ့ search က internet လိုပါတယ်။ WebGL မရှိရင် ဒါမှမဟုတ် offline ဆိုရင် coordinate ကို ရိုက်ထည့်လို့ ရပါသေးတယ်။
   - Location field မပါတဲ့ update က သိမ်းထားတာကို မပြောင်းပါ။
   - Check in မှာ ဘာဖြစ်လဲ: section 4 "Check In / Out" နဲ့ [modules/geofence.md](modules/geofence.md)။
 
