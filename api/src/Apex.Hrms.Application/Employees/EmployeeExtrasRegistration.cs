@@ -26,6 +26,7 @@ internal static class EmployeeExtrasRegistration
         services.AddScoped<EmployeeBackgroundStore>();
         services.AddScoped<IGetByIdHandler<EmployeeBackgroundDto>, EmployeeBackgroundGetHandler>();
         services.AddScoped<IUpdateHandler<EmployeeBackgroundUpdateRequest, EmployeeBackgroundDto>, EmployeeBackgroundUpdateHandler>();
+        services.AddScoped<IFamilyMemberRetention, FamilyMemberRetention>();
         return services;
     }
 }

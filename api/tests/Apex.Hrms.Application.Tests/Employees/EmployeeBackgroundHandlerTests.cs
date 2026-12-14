@@ -346,4 +346,88 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
         Assert.False(BackgroundVersion.IsWellFormed(Convert.ToBase64String(new byte[8])));
         Assert.True(BackgroundVersion.IsWellFormed(Convert.ToBase64String(new byte[12])));
     }
+
+    // ---- Nobody changes their own background ----
+
+    [Fact]
+    public async Task Changing_ones_own_background_is_forbidden_for_every_role_and_writes_nothing()
+    {
+        var employee = await EmployeeAsync();
+        host.User.EmployeeId = employee.Id;
+        var (saves, locks) = (host.UnitOfWork.SaveCount, host.UnitOfWork.TransactionLocks.Count);
+
+        // The test host grants every permission: an HR Administrator linked to this employee.
+        var own = await Put(employee.Id, Request([Member()]));
+        var invalidOwn = await Put(employee.Id, Request([Member(name: " ")], version: "not-a-token"));
+
+        ResultAssert.Failed(own, ErrorType.Forbidden, EmployeeBackgroundAccess.OwnBackgroundMessage);
+        Assert.Equal("You cannot change your own family, work experience or qualifications.", own.Error.Message);
+        ResultAssert.Failed(invalidOwn, ErrorType.Forbidden);
+        Assert.Empty(host.Repository<EmployeeFamilyMember>().Items);
+        Assert.Equal((saves, locks), (host.UnitOfWork.SaveCount, host.UnitOfWork.TransactionLocks.Count));
+
+        // Reading it stays allowed.
+        Assert.Empty(ResultAssert.Succeeded(await Get(employee.Id)).Family);
+    }
+
+    [Fact]
+    public async Task A_linked_caller_changes_another_employees_background_and_an_unlinked_caller_any()
+    {
+        var caller = await EmployeeAsync("maya@example.test");
+        var other = await EmployeeAsync("ria@example.test");
+
+        host.User.EmployeeId = caller.Id;
+        ResultAssert.Succeeded(await Put(other.Id, Request([Member("Test Spouse")])));
+
+        // The built-in administrator has no employee: never refused for this.
+        host.User.EmployeeId = null;
+        ResultAssert.Succeeded(await Put(caller.Id, Request([Member("Test Spouse")])));
+        Assert.Equal(2, host.Repository<EmployeeFamilyMember>().Items.Count);
+    }
+
+    [Fact]
+    public async Task Outside_the_scope_ones_own_rule_does_not_matter_the_record_is_not_found()
+    {
+        ResultAssert.Failed(await Put(9999, Request([Member()])), ErrorType.NotFound);
+        host.User.EmployeeId = 9999;
+        ResultAssert.Failed(await Put(9999, Request([Member()])), ErrorType.NotFound);
+    }
+
+    // ---- Family members of former employees ----
+
+    private async Task<EmployeeDto> ExitAsync(EmployeeDto employee, DateOnly exitDate, string status = "Resigned") =>
+        ResultAssert.Succeeded(await host.Command<ExitEmployeeCommand, EmployeeDto>(
+            new ExitEmployeeCommand(employee.Id, Requests.Version(employee.RowVersion), exitDate, status)));
+
+    [Fact]
+    public async Task Family_members_of_employees_who_left_before_the_cutoff_are_removed_and_nothing_else()
+    {
+        // Today is 2026-11-09; with 365 days the cutoff is 2025-11-09 (exit dates before it are past the period).
+        var cutoff = new DateOnly(2025, 11, 9);
+        var longGone = await EmployeeAsync("gone@example.test");
+        var onTheCutoff = await EmployeeAsync("edge@example.test");
+        var reinstated = await EmployeeAsync("back@example.test");
+        var current = await EmployeeAsync("here@example.test");
+        foreach (var employee in new[] { longGone, onTheCutoff, reinstated, current })
+        {
+            ResultAssert.Succeeded(await Put(employee.Id, Request([Member("Test Spouse"), Member("Test Child", "Child")], [Job()], [Qualification()])));
+        }
+
+        await ExitAsync(longGone, cutoff.AddDays(-1), "Terminated");
+        await ExitAsync(onTheCutoff, cutoff);
+        var left = await ExitAsync(reinstated, new DateOnly(2025, 1, 31));
+        ResultAssert.Succeeded(await host.Command<ReinstateEmployeeCommand, EmployeeDto>(
+            new ReinstateEmployeeCommand(reinstated.Id, Requests.Version(left.RowVersion), "Active")));
+
+        var retention = host.Get<IFamilyMemberRetention>();
+        var removed = await retention.RemoveAsync(cutoff, default);
+        var again = await retention.RemoveAsync(cutoff, default);
+
+        Assert.Equal(2, removed);
+        Assert.Equal(0, again);
+        Assert.DoesNotContain(host.Repository<EmployeeFamilyMember>().Items, member => member.EmployeeId == longGone.Id);
+        Assert.Equal(6, host.Repository<EmployeeFamilyMember>().Items.Count);
+        Assert.Equal(4, host.Repository<EmployeeWorkExperience>().Items.Count);
+        Assert.Equal(4, host.Repository<EmployeeQualification>().Items.Count);
+    }
 }
