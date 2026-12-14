@@ -411,11 +411,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Employees_map_twenty_one_endpoints_and_no_unpaged_list()
+    public void Employees_map_twenty_three_endpoints_and_no_unpaged_list()
     {
         var endpoints = ApiEndpoints().Where(IsEmployeeRoute).ToList();
 
-        Assert.Equal(21, endpoints.Count);
+        Assert.Equal(23, endpoints.Count);
         Assert.DoesNotContain(
             endpoints,
             endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Contains(HttpMethods.Get)
@@ -434,6 +434,10 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employees:EditSensitive", policies["PUT /api/employees/{id:int}/personal"]);
         Assert.Equal("employees:ViewBank", policies["GET /api/employees/{id:int}/bank-account"]);
         Assert.Equal("employees:EditBank", policies["PUT /api/employees/{id:int}/bank-account"]);
+
+        // Family, work experience and qualifications are personal data: the sensitive permissions, as for /personal.
+        Assert.Equal("employees:ViewSensitive", policies["GET /api/employees/{id:int}/background"]);
+        Assert.Equal("employees:EditSensitive", policies["PUT /api/employees/{id:int}/background"]);
         Assert.Equal("employees:View", policies["GET /api/employees/query"]);
         Assert.Equal("employees:View", policies["GET /api/employees/{id:int}"]);
         Assert.Equal("employees:View", policies["GET /api/employees/{id:int}/history"]);
