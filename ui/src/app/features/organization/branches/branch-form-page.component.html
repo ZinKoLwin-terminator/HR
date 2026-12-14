@@ -80,15 +80,16 @@
               </div>
             </div>
           }
-          @if (section.withMap) {
-            <app-location-picker
-              class="span-all"
-              [latitude]="s.form.controls['latitude']"
-              [longitude]="s.form.controls['longitude']"
-              [radius]="s.form.controls['geofenceRadiusMeters']"
-            />
-          }
         </div>
+        @if (section.withMap) {
+          <!-- The whole width of the card, under the coordinates: easier to place a pin on. -->
+          <app-location-picker
+            class="section__wide"
+            [latitude]="s.form.controls['latitude']"
+            [longitude]="s.form.controls['longitude']"
+            [radius]="s.form.controls['geofenceRadiusMeters']"
+          />
+        }
       </section>
     }
 

@@ -29,6 +29,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "{maplibre-gl-worker.mjs,maplibre-gl.css}",
+                "input": "node_modules/maplibre-gl/dist",
+                "output": "maplibre"
               }
             ],
             "styles": [
@@ -37,10 +42,9 @@
               "@fontsource/inter/600.css",
               "@fontsource/inter/700.css",
               "@fontsource/inter/800.css",
-              "leaflet/dist/leaflet.css",
               "src/styles.scss"
             ],
-            "allowedCommonJsDependencies": ["exceljs", "qrcode", "leaflet"]
+            "allowedCommonJsDependencies": ["exceljs", "qrcode"]
           },
           "configurations": {
             "production": {

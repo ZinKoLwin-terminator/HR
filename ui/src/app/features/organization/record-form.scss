@@ -131,6 +131,11 @@
   padding: 16px 18px 8px;
 }
 
+// Spans the intro and the fields columns (e.g. the branch location map).
+.section__wide {
+  grid-column: 1 / -1;
+}
+
 .section__intro,
 .switch-card {
   h2 {
