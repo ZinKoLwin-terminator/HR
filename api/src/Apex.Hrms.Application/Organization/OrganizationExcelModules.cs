@@ -174,7 +174,7 @@ internal sealed class BranchExcelModule(BranchHandlers handlers)
         Col("city", "City", "City.", "Yangon", c => c with { Required = true, MaxLength = 60 }),
         Col("country", "Country", "Country.", "Myanmar", c => c with { Required = true, MaxLength = 60 }),
         Col("managerCode", "Manager Employee Code", "Employee Code of the branch manager (optional).", "EMP003", c => c with { MaxLength = 12, Example = null }),
-        Col("openedDate", "Opened Date", "Date the branch opened.", "2018-01-15", c => c with { Required = true, Type = ExcelColumnType.Date }),
+        Col("openedDate", "Opened Date", "Date the branch opened (optional).", "2018-01-15", c => c with { Type = ExcelColumnType.Date }),
         OrganizationExcelColumns.Status(),
     ];
 
@@ -228,7 +228,7 @@ internal sealed class BranchExcelModule(BranchHandlers handlers)
             ? null
             : new BranchCreateRequest(
                 company.Id, row.Text("code"), row.Text("name"), row.Text("type"), Opt(row.Text("email")), Opt(row.Text("phone")),
-                Opt(row.Text("address")), row.Text("city"), row.Text("country"), manager, Date(row.Text("openedDate")), StatusOrActive(row));
+                Opt(row.Text("address")), row.Text("city"), row.Text("country"), manager, DateOrNull(row.Text("openedDate")), StatusOrActive(row));
     }
 
     protected override async Task<BranchUpdateRequest?> BuildUpdateAsync(ParsedRow row, BranchDto current, RowProblems problems, CancellationToken cancellationToken)
@@ -240,7 +240,8 @@ internal sealed class BranchExcelModule(BranchHandlers handlers)
             : new BranchUpdateRequest(
                 company.Id, current.Code, row.Text("name"), row.Text("type"), Opt(Pick(row, "email", current.Email)), Opt(Pick(row, "phone", current.Phone)),
                 Opt(Pick(row, "address", current.Address)), row.Text("city"), row.Text("country"),
-                row.Has("managerCode") ? manager : current.ManagerEmployeeId, Date(row.Text("openedDate")), Convert.ToBase64String(current.RowVersion));
+                row.Has("managerCode") ? manager : current.ManagerEmployeeId,
+                row.Has("openedDate") ? DateOrNull(row.Text("openedDate")) : current.OpenedDate, Convert.ToBase64String(current.RowVersion));
     }
 
     protected override async Task<IReadOnlyList<Dictionary<string, object?>>> ToRecordsAsync(IReadOnlyList<BranchDto> dtos, CancellationToken cancellationToken)

@@ -16,7 +16,7 @@ internal sealed class BranchQuerySpecification : IQuerySpecification<Branch, Bra
             ["type"] = b => b.Type,
             ["city"] = b => b.City,
             ["country"] = b => b.Country,
-            ["openedDate"] = b => b.OpenedDate,
+            ["openedDate"] = b => b.OpenedDate!,
             ["status"] = b => b.Status,
         };
 

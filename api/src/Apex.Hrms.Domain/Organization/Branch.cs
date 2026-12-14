@@ -58,7 +58,7 @@ public sealed record BranchDetails(
     string City,
     string Country,
     int? ManagerEmployeeId,
-    DateOnly OpenedDate,
+    DateOnly? OpenedDate,
     BranchGeofence? Geofence = null)
 {
     /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
@@ -99,7 +99,7 @@ public sealed class Branch : CodedRecord
 
     public int? ManagerEmployeeId { get; private set; }
 
-    public DateOnly OpenedDate { get; private set; }
+    public DateOnly? OpenedDate { get; private set; }
 
     public GeofenceMode GeofenceMode { get; private set; } = GeofenceMode.Off;
 

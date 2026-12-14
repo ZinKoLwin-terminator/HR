@@ -304,8 +304,7 @@ const BRANCH_COLUMNS: readonly ExcelColumn[] = [
       maxLength: 12,
     },
   ),
-  column('openedDate', 'Opened Date', 'Date the branch opened.', '2018-01-15', {
-    required: true,
+  column('openedDate', 'Opened Date', 'Date the branch opened (optional).', '2018-01-15', {
     type: 'date',
   }),
   statusColumn(),

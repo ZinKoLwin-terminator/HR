@@ -49,6 +49,15 @@ public sealed class BranchTests
     }
 
     [Fact]
+    public void Create_accepts_a_branch_without_an_opened_date()
+    {
+        var result = Branch.Create(Details() with { OpenedDate = null }, RecordStatus.Active, Today);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.OpenedDate);
+    }
+
+    [Fact]
     public void Create_keeps_the_company_and_type()
     {
         var branch = Branch.Create(Details(), RecordStatus.Active, Today).Value;

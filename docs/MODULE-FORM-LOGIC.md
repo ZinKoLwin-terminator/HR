@@ -149,7 +149,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 ### Branch
 
 - Company ရွေးရပါမယ်။ Company က active ဖြစ်ရပါမယ်။
-- Opened date က အနာဂတ် မဖြစ်ရပါ။
+- Opened date က optional ပါ (အလွတ်ထားလို့ရ)။ ထည့်ရင် အနာဂတ် မဖြစ်ရပါ။
 - **Attendance location (geofence):** Location check `Off` (default) / `Monitor` / `Enforce`၊ Allowed radius 30–5000 m (default 150)၊ Latitude/Longitude။
   - Latitude နဲ့ Longitude ကို နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံး မထည့်ရ။ Monitor/Enforce ဆိုရင် မဖြစ်မနေ လိုပါတယ်: "Latitude is required."
   - Map ပေါ်မှာ click (ဒါမှမဟုတ် pin ကို drag) လုပ်ရင် Latitude/Longitude ဖြည့်ပေးပါတယ် (ဒသမ ၆ နေရာ)။ "Use my location" က browser position ကို ယူပါတယ်။ Coordinate ရိုက်ထည့်ရင် pin ရွှေ့ပါတယ်။ Allowed radius ကို စက်ဝိုင်းနဲ့ ပြပါတယ်။ Map tiles က OpenStreetMap ကနေ လာလို့ internet လိုပါတယ်။

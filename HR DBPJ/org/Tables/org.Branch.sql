@@ -11,7 +11,7 @@ CREATE TABLE [org].[Branch]
     [City]              nvarchar(60)   NOT NULL,
     [Country]           nvarchar(60)   NOT NULL,
     [ManagerEmployeeId] int            NULL,
-    [OpenedDate]        date           NOT NULL,
+    [OpenedDate]        date           NULL,
     [Status]            varchar(30)    NOT NULL CONSTRAINT [DF_Branch_Status] DEFAULT ('Active'),
     [CreatedAtUtc]      datetime2(3)   NOT NULL CONSTRAINT [DF_Branch_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()),
     [CreatedByUserId]   int            NULL,

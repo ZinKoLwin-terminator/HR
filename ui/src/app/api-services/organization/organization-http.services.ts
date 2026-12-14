@@ -1,4 +1,6 @@
 import { Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { CreateModel, UpdateModel } from '../../core/models/common.models';
 import {
   Branch,
   Company,
@@ -29,6 +31,19 @@ export class CompanyHttpService extends HttpCrudService<Company> implements Comp
 export class BranchHttpService extends HttpCrudService<Branch> implements BranchDataService {
   protected readonly resource = 'branches';
   protected readonly filterKeys = ['companyId', 'type', 'status'] as const;
+
+  override create(model: CreateModel<Branch>): Observable<Branch> {
+    return super.create(withOptionalOpenedDate(model));
+  }
+
+  override update(id: number, changes: UpdateModel<Branch>): Observable<Branch> {
+    return super.update(id, withOptionalOpenedDate(changes));
+  }
+}
+
+/** The opened date is optional: a blank one is sent as null (the API cannot read an empty date). */
+function withOptionalOpenedDate<T extends Partial<Branch>>(model: T): T {
+  return 'openedDate' in model ? { ...model, openedDate: model.openedDate || null } : model;
 }
 
 @Injectable({ providedIn: 'root' })

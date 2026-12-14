@@ -138,7 +138,6 @@ export class BranchesPageComponent extends OrganizationPageBase<Branch> {
           key: 'openedDate',
           label: 'Opened date',
           type: 'date',
-          required: true,
           notInFuture: true,
         },
         {
