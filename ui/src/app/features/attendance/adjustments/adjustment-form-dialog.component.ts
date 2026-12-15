@@ -413,6 +413,14 @@ const MISSING_DAY_TIMES =
       width: 16px;
       height: 16px;
     }
+    /* The tint of the "No record" note, so the action reads as its companion. */
+    .shift-hint .shift-hint__use {
+      background-color: light-dark(#dbeafe, rgb(59 130 246 / 18%));
+      color: light-dark(#1e40af, #bfdbfe);
+    }
+    .shift-hint .shift-hint__use:hover {
+      background-color: light-dark(#bfdbfe, rgb(59 130 246 / 28%));
+    }
     .effect-box[data-state='same'],
     .effect-box[data-state='order-warn'] {
       background: light-dark(#fef3c7, rgb(245 158 11 / 18%));
