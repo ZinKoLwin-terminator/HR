@@ -57,6 +57,12 @@ internal static class ApiServiceCollectionExtensions
             services.AddHostedService<PunchLocationCleaner>();
         }
 
+        // Removes the family members of employees who left more than the retention period ago. The web host only, too.
+        if (configuration.GetValue(FamilyMemberCleaner.EnabledKey, true))
+        {
+            services.AddHostedService<FamilyMemberCleaner>();
+        }
+
         return services;
     }
 }

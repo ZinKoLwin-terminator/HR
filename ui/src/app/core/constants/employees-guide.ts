@@ -54,6 +54,14 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         en: 'New employees start as Probation.',
         my: 'ဝန်ထမ်းအသစ်သည် Probation ဖြင့် စသည်။',
       },
+      {
+        en: 'Family, Work experience and Qualifications are lists you add rows to (up to 20 each). They appear only if your role may see personal data, and can be changed only if it may edit it.',
+        my: 'Family၊ Work experience၊ Qualifications တို့သည် အတန်းများ ထပ်ထည့်နိုင်သော စာရင်းများ ဖြစ်သည် (တစ်ခုလျှင် အများဆုံး ၂၀)။ သင့် Role က ကိုယ်ရေးအချက်အလက် မြင်ခွင့်ရှိမှသာ ပေါ်ပြီး ပြင်ခွင့်ရှိမှသာ ပြင်နိုင်သည်။',
+      },
+      {
+        en: 'You cannot change your own family, work experience or qualifications, whatever your role: on your own record they are read-only.',
+        my: 'သင့် Role မည်သို့ပင်ဖြစ်စေ ကိုယ်ပိုင် Family၊ Work experience၊ Qualifications ကို မပြင်နိုင်ပါ။ ကိုယ့်မှတ်တမ်းတွင် ကြည့်ရုံသာ ဖြစ်သည်။',
+      },
     ],
   },
   {
@@ -75,7 +83,7 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         { en: 'Date of birth', my: 'မွေးသက္ကရာဇ်' },
         {
           en: 'Not in the future; the employee must be at least 16.',
-          my: 'အနာဂတ်မရ၊ အသက် ၁၈ နှစ်နှင့်အထက်ဖြစ်ရမည်။',
+          my: 'အနာဂတ်မရ၊ အသက် ၁၆ နှစ်နှင့်အထက်ဖြစ်ရမည်။',
         },
       ],
       [
@@ -163,6 +171,13 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         {
           en: 'Employment details, the organization chain (company to position and grade) and direct reports.',
           my: 'အလုပ်အကိုင်အသေးစိတ်၊ ဖွဲ့စည်းပုံ (ကုမ္ပဏီမှ ရာထူးနှင့် Grade)၊ လက်အောက်ဝန်ထမ်းများ။',
+        },
+      ],
+      [
+        same('Background'),
+        {
+          en: 'Family members, work experience and qualifications (read only; Edit opens the employee form). Only for roles that may see personal data.',
+          my: 'မိသားစုဝင်များ၊ လုပ်ငန်းအတွေ့အကြုံနှင့် ပညာအရည်အချင်းများ (ကြည့်ရုံသာ၊ Edit က ဝန်ထမ်းဖောင်ကို ဖွင့်သည်)။ ကိုယ်ရေးအချက်အလက် မြင်ခွင့်ရှိသော Role အတွက်သာ။',
         },
       ],
       [

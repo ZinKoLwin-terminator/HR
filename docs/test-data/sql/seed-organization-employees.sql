@@ -7,6 +7,8 @@
 -- LOCAL DEVELOPMENT DATABASE ONLY. A human runs this (Claude Code is not allowed to):
 --   sqlcmd -S "(localdb)\MSSQLLocalDB" -d HR -E -b -i docs\test-data\sql\seed-organization-employees.sql
 -- (or open it in SSMS / VS Code connected to the local HR database and execute).
+-- The database must be published from the current HR DBPJ project first: the script names every table it empties
+-- (for example hr.EmployeeFamilyMember), so on an older schema it stops with "Invalid object name" and rolls back.
 -- Then run docs\test-data\sql\seed-modules.sql for the sample data of the other modules (leave, attendance, payroll,
 -- recruitment, KPI, grievances, activity). Without it every module except Organization and Employees stays empty.
 --
@@ -18,7 +20,7 @@
 --      notifications and Excel import history. The history tables of the temporal tables involved are emptied too.
 --      The payroll and grievance "final" triggers are disabled for the delete and enabled again afterwards.
 --   2. Deletes all Organization and Employees data (companies to positions, employees, bank accounts, documents,
---      employment history, do-not-rehire list).
+--      employment history, family members, work experience, qualifications, do-not-rehire list).
 --   3. Inserts 3 companies, 6 branches, 11 departments, 16 sections, 9 job grades, 33 positions,
 --      60 employees with bank accounts, 213 documents, 182 history entries and 1 do-not-rehire entry.
 --
@@ -147,6 +149,9 @@ BEGIN TRY
     ALTER TABLE [hr].[EmployeeBlacklist]     SET (SYSTEM_VERSIONING = OFF);
 
     DELETE FROM [hr].[EmployeeBlacklist];
+    DELETE FROM [hr].[EmployeeFamilyMember];
+    DELETE FROM [hr].[EmployeeWorkExperience];
+    DELETE FROM [hr].[EmployeeQualification];
     DELETE FROM [hr].[EmployeeDocument];
     DELETE FROM [hr].[EmploymentHistory];
     DELETE FROM [hr].[EmployeeBankAccount];
@@ -202,6 +207,9 @@ BEGIN TRY
     (N'hr', N'EmployeeDocument'),
     (N'hr', N'EmploymentHistory'),
     (N'hr', N'EmployeeBlacklist'),
+    (N'hr', N'EmployeeFamilyMember'),
+    (N'hr', N'EmployeeWorkExperience'),
+    (N'hr', N'EmployeeQualification'),
     (N'att', N'AttendanceRecord'),
     (N'att', N'AttendanceAdjustment'),
     (N'att', N'OvertimeRecord'),
@@ -1182,6 +1190,9 @@ UNION ALL SELECT N'hr.EmployeeBankAccount', COUNT(*) FROM [hr].[EmployeeBankAcco
 UNION ALL SELECT N'hr.EmployeeDocument', COUNT(*) FROM [hr].[EmployeeDocument]
 UNION ALL SELECT N'hr.EmploymentHistory', COUNT(*) FROM [hr].[EmploymentHistory]
 UNION ALL SELECT N'hr.EmployeeBlacklist', COUNT(*) FROM [hr].[EmployeeBlacklist]
+UNION ALL SELECT N'hr.EmployeeFamilyMember', COUNT(*) FROM [hr].[EmployeeFamilyMember]
+UNION ALL SELECT N'hr.EmployeeWorkExperience', COUNT(*) FROM [hr].[EmployeeWorkExperience]
+UNION ALL SELECT N'hr.EmployeeQualification', COUNT(*) FROM [hr].[EmployeeQualification]
 UNION ALL SELECT N'hr.Employee without shift', COUNT(*) FROM [hr].[Employee] WHERE [ShiftId] IS NULL;
 
 SELECT u.[Email], u.[DisplayName], e.[EmployeeCode]

@@ -142,6 +142,21 @@
         </div>
       </ng-template>
     </mat-tab>
+    <mat-tab label="Background">
+      <ng-template matTabContent>
+        <div class="tab-content">
+          @if (permissions.can('employees:ViewSensitive')) {
+            <app-profile-background-tab [employeeId]="v.employee.id" />
+          } @else {
+            <app-empty-state
+              icon="lock"
+              title="Not available"
+              message="Your role does not include access to this information."
+            />
+          }
+        </div>
+      </ng-template>
+    </mat-tab>
     <mat-tab>
       <ng-template mat-tab-label>
         Documents

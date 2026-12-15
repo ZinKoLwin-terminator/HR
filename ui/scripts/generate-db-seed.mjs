@@ -246,6 +246,8 @@ function sql(data) {
 -- LOCAL DEVELOPMENT DATABASE ONLY. A human runs this (Claude Code is not allowed to):
 --   sqlcmd -S "(localdb)\\MSSQLLocalDB" -d HR -E -b -i docs\\test-data\\sql\\seed-organization-employees.sql
 -- (or open it in SSMS / VS Code connected to the local HR database and execute).
+-- The database must be published from the current HR DBPJ project first: the script names every table it empties
+-- (for example hr.EmployeeFamilyMember), so on an older schema it stops with "Invalid object name" and rolls back.
 -- Then run docs\\test-data\\sql\\seed-modules.sql for the sample data of the other modules (leave, attendance, payroll,
 -- recruitment, KPI, grievances, activity). Without it every module except Organization and Employees stays empty.
 --
@@ -257,7 +259,7 @@ function sql(data) {
 --      notifications and Excel import history. The history tables of the temporal tables involved are emptied too.
 --      The payroll and grievance "final" triggers are disabled for the delete and enabled again afterwards.
 --   2. Deletes all Organization and Employees data (companies to positions, employees, bank accounts, documents,
---      employment history, do-not-rehire list).
+--      employment history, family members, work experience, qualifications, do-not-rehire list).
 --   3. Inserts ${data.MOCK_COMPANIES.length} companies, ${data.MOCK_BRANCHES.length} branches, ${data.MOCK_DEPARTMENTS.length} departments, ${data.MOCK_SECTIONS.length} sections, ${data.MOCK_JOB_GRADES.length} job grades, ${data.MOCK_POSITIONS.length} positions,
 --      ${employees.length} employees with bank accounts, ${data.MOCK_EMPLOYEE_DOCUMENTS.length} documents, ${data.MOCK_EMPLOYMENT_HISTORY.length} history entries and ${data.MOCK_BLACKLIST.length} do-not-rehire entry.
 --
@@ -311,6 +313,9 @@ ${deleteModuleData('1. Data of the other modules')}
     ALTER TABLE [hr].[EmployeeBlacklist]     SET (SYSTEM_VERSIONING = OFF);
 
     DELETE FROM [hr].[EmployeeBlacklist];
+    DELETE FROM [hr].[EmployeeFamilyMember];
+    DELETE FROM [hr].[EmployeeWorkExperience];
+    DELETE FROM [hr].[EmployeeQualification];
     DELETE FROM [hr].[EmployeeDocument];
     DELETE FROM [hr].[EmploymentHistory];
     DELETE FROM [hr].[EmployeeBankAccount];
@@ -712,6 +717,9 @@ UNION ALL SELECT N'hr.EmployeeBankAccount', COUNT(*) FROM [hr].[EmployeeBankAcco
 UNION ALL SELECT N'hr.EmployeeDocument', COUNT(*) FROM [hr].[EmployeeDocument]
 UNION ALL SELECT N'hr.EmploymentHistory', COUNT(*) FROM [hr].[EmploymentHistory]
 UNION ALL SELECT N'hr.EmployeeBlacklist', COUNT(*) FROM [hr].[EmployeeBlacklist]
+UNION ALL SELECT N'hr.EmployeeFamilyMember', COUNT(*) FROM [hr].[EmployeeFamilyMember]
+UNION ALL SELECT N'hr.EmployeeWorkExperience', COUNT(*) FROM [hr].[EmployeeWorkExperience]
+UNION ALL SELECT N'hr.EmployeeQualification', COUNT(*) FROM [hr].[EmployeeQualification]
 UNION ALL SELECT N'hr.Employee without shift', COUNT(*) FROM [hr].[Employee] WHERE [ShiftId] IS NULL;
 
 SELECT u.[Email], u.[DisplayName], e.[EmployeeCode]
@@ -743,6 +751,9 @@ const ORG_TABLES = [
   'hr.EmployeeDocument',
   'hr.EmploymentHistory',
   'hr.EmployeeBlacklist',
+  'hr.EmployeeFamilyMember',
+  'hr.EmployeeWorkExperience',
+  'hr.EmployeeQualification',
 ];
 
 /** The module tables both scripts empty (the ones with an identity column). */

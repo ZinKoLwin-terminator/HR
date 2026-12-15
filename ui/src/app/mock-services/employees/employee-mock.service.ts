@@ -15,6 +15,7 @@ import { ShiftMockService } from '../attendance/attendance-mock.services';
 import { ShiftAssignmentMockService } from '../attendance/shift-assignment-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { BlacklistMockService } from './blacklist-mock.service';
+import { EmployeeBackgroundMockService } from './employee-background-mock.service';
 // Import cycle with the extras file is safe: classes are only used inside methods / injection.
 import {
   EmployeeDocumentMockService,
@@ -317,6 +318,8 @@ export class EmployeeMockService
       tap(() => {
         this.documents.removeForEmployee(id);
         this.history.removeForEmployee(id);
+        // Resolved lazily: the background service looks employees up through this one.
+        this.injector.get(EmployeeBackgroundMockService).removeForEmployee(id);
         this.assignments().removeForEmployee(id);
       }),
     );

@@ -59,6 +59,26 @@ public enum DocumentType
     Other,
 }
 
+/// <summary>How a family member is related to the employee (hr.EmployeeFamilyMember).</summary>
+public enum FamilyRelationship
+{
+    Spouse,
+    Child,
+    Father,
+    Mother,
+    Sibling,
+    Other,
+}
+
+/// <summary>The kind of an employee qualification (hr.EmployeeQualification).</summary>
+public enum QualificationType
+{
+    Degree,
+    Diploma,
+    Certificate,
+    Training,
+}
+
 public enum HistoryEventType
 {
     Joined,
@@ -197,6 +217,42 @@ public static class DocumentTypeText
     public static DocumentType Parse(string? text) => Map.Parse(text);
 
     public static bool TryParse(string? text, out DocumentType value) => Map.TryParse(text, out value);
+}
+
+public static class FamilyRelationshipText
+{
+    public static readonly TextMap<FamilyRelationship> Map = new(new Dictionary<FamilyRelationship, string>
+    {
+        [FamilyRelationship.Spouse] = "Spouse",
+        [FamilyRelationship.Child] = "Child",
+        [FamilyRelationship.Father] = "Father",
+        [FamilyRelationship.Mother] = "Mother",
+        [FamilyRelationship.Sibling] = "Sibling",
+        [FamilyRelationship.Other] = "Other",
+    });
+
+    public static string ToText(FamilyRelationship value) => Map.ToText(value);
+
+    public static FamilyRelationship Parse(string? text) => Map.Parse(text);
+
+    public static bool TryParse(string? text, out FamilyRelationship value) => Map.TryParse(text, out value);
+}
+
+public static class QualificationTypeText
+{
+    public static readonly TextMap<QualificationType> Map = new(new Dictionary<QualificationType, string>
+    {
+        [QualificationType.Degree] = "Degree",
+        [QualificationType.Diploma] = "Diploma",
+        [QualificationType.Certificate] = "Certificate",
+        [QualificationType.Training] = "Training",
+    });
+
+    public static string ToText(QualificationType value) => Map.ToText(value);
+
+    public static QualificationType Parse(string? text) => Map.Parse(text);
+
+    public static bool TryParse(string? text, out QualificationType value) => Map.TryParse(text, out value);
 }
 
 public static class HistoryEventTypeText

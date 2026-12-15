@@ -1,5 +1,7 @@
 -- Read-only reporting (security H1). SELECT only; no write, DDL or EXECUTE permission is granted.
 -- Not granted: sec (accounts and permissions), app (activity, notifications, imports), auth (credentials), grv (grievances) and ann (announcements and who read them).
+-- Denied outright (below): bank accounts, punch locations, credentials, grievances and the employee background tables
+-- (hr.EmployeeFamilyMember, hr.EmployeeWorkExperience, hr.EmployeeQualification).
 
 GRANT SELECT ON SCHEMA::[org] TO [hrms_report];
 GO
@@ -31,6 +33,15 @@ GO
 
 -- Bank details stay out of reporting even if a broader grant is added later.
 DENY SELECT ON OBJECT::[hr].[EmployeeBankAccount] TO [hrms_report];
+GO
+
+-- The employee background (family members, earlier jobs, qualifications) is personal data, and family members are people who
+-- are not employees: denied even if a broader grant is added later. The API is the only way to read them.
+DENY SELECT ON OBJECT::[hr].[EmployeeFamilyMember] TO [hrms_report];
+GO
+DENY SELECT ON OBJECT::[hr].[EmployeeWorkExperience] TO [hrms_report];
+GO
+DENY SELECT ON OBJECT::[hr].[EmployeeQualification] TO [hrms_report];
 GO
 
 -- Where people punched from is for HR staff only, through the API.

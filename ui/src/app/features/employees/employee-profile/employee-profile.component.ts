@@ -29,6 +29,7 @@ import { OrganizationLookupService, nameMap } from '../../organization/organizat
 import { ProfileBlacklistSectionComponent } from './profile-blacklist-section.component';
 import { ProfilePrintComponent } from './profile-print.component';
 import { ProfileAttendanceTabComponent } from './tabs/profile-attendance-tab.component';
+import { ProfileBackgroundTabComponent } from './tabs/profile-background-tab.component';
 import { ProfileDocumentsTabComponent } from './tabs/profile-documents-tab.component';
 import { ProfileEmploymentTabComponent } from './tabs/profile-employment-tab.component';
 import { ProfileHistoryTabComponent } from './tabs/profile-history-tab.component';
@@ -38,7 +39,16 @@ import { ProfileSalaryTabComponent } from './tabs/profile-salary-tab.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
-const TABS = ['overview', 'employment', 'documents', 'history', 'attendance', 'leave', 'salary'];
+const TABS = [
+  'overview',
+  'employment',
+  'background',
+  'documents',
+  'history',
+  'attendance',
+  'leave',
+  'salary',
+];
 
 @Component({
   selector: 'app-employee-profile',
@@ -54,6 +64,7 @@ const TABS = ['overview', 'employment', 'documents', 'history', 'attendance', 'l
     EmptyStateComponent,
     ProfileOverviewTabComponent,
     ProfileEmploymentTabComponent,
+    ProfileBackgroundTabComponent,
     ProfileDocumentsTabComponent,
     ProfileHistoryTabComponent,
     ProfileAttendanceTabComponent,

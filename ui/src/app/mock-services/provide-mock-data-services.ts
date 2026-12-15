@@ -26,6 +26,7 @@ import {
 import { AuthDataService } from '../core/services/data/auth-data.service';
 import { AuthMockService } from './auth/auth-mock.service';
 import { DashboardDataService } from '../core/services/data/dashboard-data.service';
+import { EmployeeBackgroundDataService } from '../core/services/data/employee-background-data.service';
 import { BlacklistDataService } from '../core/services/data/blacklist-data.service';
 import {
   EmployeeDataService,
@@ -157,6 +158,7 @@ import { DemoDataMockService } from './demo-data/demo-data-mock.service';
 import { setPersistence } from './persistence';
 import { setEmptyData } from './seed-mode';
 import { BlacklistMockService } from './employees/blacklist-mock.service';
+import { EmployeeBackgroundMockService } from './employees/employee-background-mock.service';
 import { EmployeeLookupMockService } from './employees/employee-lookup-mock.service';
 import { EmployeeMockService } from './employees/employee-mock.service';
 import {
@@ -250,6 +252,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(EmployeeDocumentDataService, EmployeeDocumentMockService),
     bind(EmploymentHistoryDataService, EmploymentHistoryMockService),
     bind(EmployeeSalaryDataService, EmployeeSalaryMockService),
+    bind(EmployeeBackgroundDataService, EmployeeBackgroundMockService),
     bind(ShiftDataService, ShiftMockService),
     bind(ShiftLookupDataService, ShiftLookupMockService),
     bind(ShiftAssignmentDataService, ShiftAssignmentMockService),

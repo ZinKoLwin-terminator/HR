@@ -25,6 +25,7 @@ internal static partial class TestRows
     /// <summary>The rows owned by an employee, removed before the employee (the database would cascade; this is explicit).</summary>
     private static readonly string[] EmployeeChildTables =
     [
+        "hr.EmployeeFamilyMember", "hr.EmployeeWorkExperience", "hr.EmployeeQualification",
         "hr.EmployeeDocument", "hr.EmploymentHistory", "hr.EmployeeBankAccount", "hr.EmployeeBlacklist", "att.EmployeeShiftAssignment",
     ];
 

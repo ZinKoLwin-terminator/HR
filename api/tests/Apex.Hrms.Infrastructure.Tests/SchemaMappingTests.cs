@@ -39,6 +39,9 @@ public sealed class SchemaMappingTests : IDisposable
     [InlineData(typeof(EmployeeShiftAssignment), "att", "EmployeeShiftAssignment")]
     [InlineData(typeof(Apex.Hrms.Domain.Attendance.RotationPattern), "att", "RotationPattern")]
     [InlineData(typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep), "att", "RotationPatternStep")]
+    [InlineData(typeof(EmployeeFamilyMember), "hr", "EmployeeFamilyMember")]
+    [InlineData(typeof(EmployeeWorkExperience), "hr", "EmployeeWorkExperience")]
+    [InlineData(typeof(EmployeeQualification), "hr", "EmployeeQualification")]
     public void Tables_map_to_the_ssdt_schema_and_name(Type entity, string schema, string table)
     {
         var type = context.Model.FindEntityType(entity)!;
@@ -176,6 +179,7 @@ public sealed class SchemaMappingTests : IDisposable
         {
             typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay), typeof(Apex.Hrms.Domain.Attendance.PunchLocation),
             typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep),
+            typeof(EmployeeFamilyMember), typeof(EmployeeWorkExperience), typeof(EmployeeQualification),
             typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>), typeof(IdentityUserToken<string>),
             typeof(RoleGrant), typeof(Apex.Hrms.Domain.Excel.ImportIssue),
             typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView), typeof(Apex.Hrms.Domain.Payroll.FinePolicyTier), typeof(Apex.Hrms.Domain.Payroll.FineCharge),
@@ -277,6 +281,64 @@ public sealed class SchemaMappingTests : IDisposable
     }
 
     [Fact]
+    public void Employee_background_tables_match_ssdt_columns_keys_and_indexes()
+    {
+        AssertForeignKey<EmployeeFamilyMember>("FK_EmployeeFamilyMember_Employee", "EmployeeId");
+        AssertForeignKey<EmployeeWorkExperience>("FK_EmployeeWorkExperience_Employee", "EmployeeId");
+        AssertForeignKey<EmployeeQualification>("FK_EmployeeQualification_Employee", "EmployeeId");
+        AssertIndex<EmployeeFamilyMember>("IX_EmployeeFamilyMember_EmployeeId", "EmployeeId");
+        AssertIndex<EmployeeWorkExperience>("IX_EmployeeWorkExperience_EmployeeId_StartDate", "EmployeeId", "StartDate");
+        AssertIndex<EmployeeQualification>("IX_EmployeeQualification_EmployeeId", "EmployeeId");
+
+        foreach (var type in new[] { Entity<EmployeeFamilyMember>(), Entity<EmployeeWorkExperience>(), Entity<EmployeeQualification>() })
+        {
+            Assert.Equal($"PK_{type.GetTableName()}", type.FindPrimaryKey()!.GetName());
+            Assert.Equal(ValueGenerated.OnAdd, type.FindProperty("Id")!.ValueGenerated);
+            Assert.True(type.FindProperty("RowVersion")!.IsConcurrencyToken, type.Name);
+            Assert.Equal(ValueGenerated.OnAddOrUpdate, type.FindProperty("RowVersion")!.ValueGenerated);
+            Assert.Equal("datetime2(3)", type.FindProperty("ModifiedAtUtc")!.GetColumnType());
+
+            // Never part of the employee aggregate: no navigation from Employee, nothing loaded automatically.
+            Assert.Empty(type.GetNavigations());
+            Assert.DoesNotContain(Entity<Employee>().GetNavigations(), navigation => navigation.TargetEntityType == type);
+        }
+
+        var family = Entity<EmployeeFamilyMember>();
+        Assert.Equal("nvarchar(80)", family.FindProperty("Name")!.GetColumnType());
+        Assert.Equal("varchar(30)", family.FindProperty("Relationship")!.GetColumnType());
+        Assert.Equal("date", family.FindProperty("DateOfBirth")!.GetColumnType());
+        Assert.Equal("nvarchar(80)", family.FindProperty("Occupation")!.GetColumnType());
+        Assert.Equal("nvarchar(25)", family.FindProperty("Phone")!.GetColumnType());
+        Assert.Equal("bit", family.FindProperty("IsDependent")!.GetColumnType());
+
+        var experience = Entity<EmployeeWorkExperience>();
+        Assert.Equal("nvarchar(120)", experience.FindProperty("CompanyName")!.GetColumnType());
+        Assert.Equal("nvarchar(100)", experience.FindProperty("JobTitle")!.GetColumnType());
+        Assert.Equal("date", experience.FindProperty("StartDate")!.GetColumnType());
+        Assert.Equal("date", experience.FindProperty("EndDate")!.GetColumnType());
+        Assert.Equal("nvarchar(1000)", experience.FindProperty("Responsibilities")!.GetColumnType());
+        Assert.Equal("nvarchar(300)", experience.FindProperty("ReasonForLeaving")!.GetColumnType());
+
+        var qualification = Entity<EmployeeQualification>();
+        Assert.Equal("varchar(30)", qualification.FindProperty("Type")!.GetColumnType());
+        Assert.Equal("nvarchar(150)", qualification.FindProperty("Name")!.GetColumnType());
+        Assert.Equal("nvarchar(150)", qualification.FindProperty("Institution")!.GetColumnType());
+        Assert.Equal("nvarchar(100)", qualification.FindProperty("FieldOfStudy")!.GetColumnType());
+        Assert.Equal("smallint", qualification.FindProperty("YearCompleted")!.GetColumnType());
+        Assert.Equal("nvarchar(40)", qualification.FindProperty("Grade")!.GetColumnType());
+    }
+
+    [Fact]
+    public void Loading_an_employee_does_not_touch_the_background_tables()
+    {
+        var sql = context.Set<Employee>().Where(employee => employee.Id == 1).ToQueryString();
+
+        Assert.DoesNotContain("EmployeeFamilyMember", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("EmployeeWorkExperience", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("EmployeeQualification", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Employee_list_query_with_search_filter_and_sort_translates_to_sql_without_personal_columns()
     {
         var status = EmploymentStatus.OnLeave;
@@ -350,6 +412,14 @@ public sealed class SchemaMappingTests : IDisposable
         var index = Entity<T>().GetIndexes().SingleOrDefault(candidate => candidate.GetDatabaseName() == name);
         Assert.NotNull(index);
         Assert.True(index.IsUnique);
+        Assert.Equal(columns, index.Properties.Select(property => property.Name));
+    }
+
+    private void AssertIndex<T>(string name, params string[] columns)
+    {
+        var index = Entity<T>().GetIndexes().SingleOrDefault(candidate => candidate.GetDatabaseName() == name);
+        Assert.NotNull(index);
+        Assert.False(index.IsUnique);
         Assert.Equal(columns, index.Properties.Select(property => property.Name));
     }
 

@@ -1,6 +1,7 @@
 using Apex.Hrms.Api.Authorization;
 using Apex.Hrms.Api.Http;
 using Apex.Hrms.Application.Employees;
+using Apex.Hrms.Application.Employees.Background;
 using Apex.Hrms.Application.Employees.Photos;
 using Apex.Hrms.Application.Employees.Salary;
 using Apex.Hrms.Application.Employees.ShiftAssignments;
@@ -15,6 +16,11 @@ internal static class EmployeeEndpoints
     private const string Tag = "Employees";
 
     private const int ShiftAssignmentBodyLimit = 16 * 1024;
+    /// <summary>
+    /// 60 rows at their longest are about 140 KB of UTF-8 when the text is in a script of 3 bytes a character (Myanmar), so the
+    /// cap leaves room for that and nothing much more.
+    /// </summary>
+    private const int BackgroundBodyLimit = 256 * 1024;
 
     private static readonly PermissionModule Module = PermissionModule.Employees;
 
@@ -31,6 +37,7 @@ internal static class EmployeeEndpoints
         MapReads(group);
         MapPersonal(group);
         MapBankAccount(group);
+        MapBackground(group);
         MapCommands(group);
         MapShiftAssignments(group);
         MapPhoto(group);
@@ -97,6 +104,24 @@ internal static class EmployeeEndpoints
             async (int id, BankAccountUpdateRequest request, IUpdateHandler<BankAccountUpdateRequest, BankAccountDto> handler, CancellationToken cancellationToken) =>
                 (await handler.HandleAsync(id, request, cancellationToken)).ToOk())
             .RequireAuthorization(Module.PolicyName(Permission.EditBank));
+    }
+
+    /// <summary>
+    /// The employee's background (family members, earlier jobs, qualifications): personal data, so it has the sensitive permissions and
+    /// no other endpoint returns it. PUT replaces the three lists at once; the body is at most 60 rows, so it is capped (<see cref="BackgroundBodyLimit"/>).
+    /// </summary>
+    private static void MapBackground(RouteGroupBuilder group)
+    {
+        group.MapGet("/{id:int}/background", async (int id, IGetByIdHandler<EmployeeBackgroundDto> handler, CancellationToken cancellationToken) =>
+            (await handler.HandleAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.ViewSensitive));
+
+        group.MapPut(
+            "/{id:int}/background",
+            async (int id, EmployeeBackgroundUpdateRequest request, IUpdateHandler<EmployeeBackgroundUpdateRequest, EmployeeBackgroundDto> handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(id, request, cancellationToken)).ToOk())
+            .WithMetadata(new RequestSizeLimitAttribute(BackgroundBodyLimit))
+            .RequireAuthorization(Module.PolicyName(Permission.EditSensitive));
     }
 
     /// <summary>Status never changes through PUT: leaving, returning and the other status moves are commands.</summary>

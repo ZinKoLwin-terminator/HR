@@ -4,12 +4,15 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
+import { isAppError } from '../../../core/models/common.models';
 import { fullName } from '../../../core/models/employee.models';
 import { Shift } from '../../../core/models/attendance.models';
+import { EmployeeBackgroundDataService } from '../../../core/services/data/employee-background-data.service';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
 import { ShiftDataService } from '../../../core/services/data/attendance-data.services';
+import { PermissionService } from '../../../core/services/permission.service';
 import { UiNotificationService } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
@@ -19,6 +22,13 @@ import {
   EmployeeSaveResult,
 } from './employee-form.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+
+/** What the page read of the background: the lists, or why they are missing. */
+type BackgroundLoad = Pick<EmployeeFormData, 'background' | 'backgroundLoadError'>;
+
+/** Shown where the background sections would be when they could not be read. */
+export const BACKGROUND_LOAD_ERROR =
+  'Family, work experience and qualifications could not be loaded. Reload the page to edit them.';
 
 /** Routed wrapper: loads lookups (and the employee when editing), then shows the form. */
 @Component({
@@ -114,6 +124,8 @@ import { safeValue } from '../../../shared/utilities/resource-value';
 export class EmployeeFormPageComponent implements HasUnsavedChanges {
   private readonly employeesApi = inject(EmployeeDataService);
   private readonly shiftsApi = inject(ShiftDataService);
+  private readonly backgroundApi = inject(EmployeeBackgroundDataService);
+  private readonly permissions = inject(PermissionService);
   private readonly lookupService = inject(OrganizationLookupService);
   private readonly router = inject(Router);
   private readonly toast = inject(UiNotificationService);
@@ -133,8 +145,31 @@ export class EmployeeFormPageComponent implements HasUnsavedChanges {
         shifts: this.shiftsApi.getAll().pipe(catchError(() => of([] as Shift[]))),
         employee: params.id ? this.employeesApi.getById(params.id) : of(null),
         suggestedCode: params.id ? of(null) : this.employeesApi.nextEmployeeCode(),
+        background: this.loadBackground(params.id),
       }),
   });
+
+  /**
+   * The background of the employee being edited, for roles that may read it. Null when adding, or
+   * when it cannot be read: the form then leaves the background sections out instead of failing,
+   * so a save can never replace rows the user did not see. A refusal (403) just hides them; any
+   * other failure also carries a notice, so the missing sections are not taken for deleted data.
+   */
+  private loadBackground(id: number | null): Observable<BackgroundLoad> {
+    if (!id || !this.permissions.can('employees:ViewSensitive')) {
+      return of({ background: null, backgroundLoadError: null });
+    }
+    return this.backgroundApi.get(id).pipe(
+      map((background): BackgroundLoad => ({ background, backgroundLoadError: null })),
+      catchError((error: unknown) =>
+        of<BackgroundLoad>({
+          background: null,
+          backgroundLoadError:
+            isAppError(error) && error.code === 'Forbidden' ? null : BACKGROUND_LOAD_ERROR,
+        }),
+      ),
+    );
+  }
 
   protected readonly formData = computed<EmployeeFormData | null>(() => {
     const v = safeValue(this.resource);
@@ -143,6 +178,8 @@ export class EmployeeFormPageComponent implements HasUnsavedChanges {
           lookups: { org: v.org, shifts: v.shifts },
           employee: v.employee,
           suggestedCode: v.suggestedCode,
+          background: v.background.background,
+          backgroundLoadError: v.background.backgroundLoadError,
         }
       : null;
   });
@@ -164,9 +201,26 @@ export class EmployeeFormPageComponent implements HasUnsavedChanges {
     return this.form()?.hasUnsavedChanges() ?? false;
   }
 
-  protected onSaved({ employee, account, accountError }: EmployeeSaveResult): void {
+  protected onSaved({
+    employee,
+    account,
+    accountError,
+    background,
+    backgroundError,
+  }: EmployeeSaveResult): void {
     const saved = `Employee "${fullName(employee)}" ${this.employeeId() ? 'updated' : 'created'}`;
-    if (account === 'failed') {
+    if (background === 'failed') {
+      // The employee is stored; only the background was refused. One toast, so it is not replaced.
+      const accountNote =
+        account === 'failed'
+          ? ` The user account was not created either${accountError ? `: ${accountError}` : '.'} Add it from Settings > Users.`
+          : account === 'created'
+            ? ' The user account was created.'
+            : '';
+      this.toast.error(
+        `${saved}, but the family, work experience and qualifications were not saved${backgroundError ? `: ${backgroundError}` : '.'} Add them by editing the employee.${accountNote}`,
+      );
+    } else if (account === 'failed') {
       // The employee is stored; only the account was refused. One toast, so it is not replaced.
       this.toast.error(
         `${saved}, but the user account was not created${accountError ? `: ${accountError}` : '.'} Add it from Settings > Users.`,

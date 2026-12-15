@@ -63,6 +63,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting(Apex.Hrms.Api.Hosting.ShiftAssignmentActivator.EnabledKey, "false");
         builder.UseSetting(Apex.Hrms.Api.Hosting.PunchLocationCleaner.EnabledKey, "false");
         builder.UseSetting(Apex.Hrms.Api.Hosting.AnnouncementPublisher.EnabledKey, "false");
+        builder.UseSetting(Apex.Hrms.Api.Hosting.FamilyMemberCleaner.EnabledKey, "false");
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?> { [Key] = SqlServerEnvironment.ConnectionString }));
     }

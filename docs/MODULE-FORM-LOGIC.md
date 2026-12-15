@@ -205,7 +205,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 | Permission | လုပ်နိုင်တာ |
 | --- | --- |
 | `employees:Create` / `Edit` | အခြေခံ data |
-| `ViewSensitive` / `EditSensitive` | ကိုယ်ရေး data (DOB၊ NRC၊ လိပ်စာ…) |
+| `ViewSensitive` / `EditSensitive` | ကိုယ်ရေး data (DOB၊ NRC၊ လိပ်စာ…)၊ Family / Work experience / Qualifications (အောက်က [Employee background](#employee-background)) |
 | `ViewBank` / `EditBank` | Bank account |
 
 **Code:**
@@ -263,12 +263,66 @@ Manager       : ကိုယ့်ကိုယ်ကို မဖြစ်ရ၊
 
 **Save လုပ်ရင်:** `hr.Employee`၊ history rows နဲ့ activity entry ကို **transaction တစ်ခုတည်း**နဲ့ ရေးပါတယ်။ တစ်ခု ကျရင် အကုန် ပြန်ရုပ်ပါတယ်။
 
-### Profile tab ၇ ခု
+### Employee background
+
+Employee form ရဲ့ **Family**၊ **Work experience**၊ **Qualifications** အပိုင်း ၃ ခုနဲ့ profile ရဲ့ **Background** tab။ Field တစ်ခုချင်း: [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md#employee-background)။
+
+**ဘာလဲ:** API မှာ table ၃ ခု (`hr.EmployeeFamilyMember`၊ `hr.EmployeeWorkExperience`၊ `hr.EmployeeQualification`) ဖြစ်ပြီး `GET` / `PUT /api/employees/{id}/background` တစ်ခုတည်းနဲ့ ဖတ်/သိမ်းပါတယ်။ Employee record (`PUT /api/employees/{id}`) ထဲမှာ မပါပါ။ Mock မှာ `EmployeeBackgroundMockService` (browser storage)။
+
+**ဘယ်သူ (UX သာ၊ API ကစစ်):**
+
+| ဖောင် | `ViewSensitive` | `EditSensitive` | ဖောင်မှာ ဖြစ်ပုံ |
+| --- | --- | --- | --- |
+| Edit | မရှိ | — | အပိုင်း ၃ ခု မပေါ် (background ကို မဖတ်) |
+| Edit | ရှိ | မရှိ | Read-only ပြ၊ Add/Remove ခလုတ် မပေါ်၊ save မှာ မပို့ |
+| Edit | ရှိ | ရှိ | ပြင်လို့ရ |
+| Create | — | မရှိ | အပိုင်း ၃ ခု မပေါ် |
+| Create | — | ရှိ | ပြင်လို့ရ |
+| Edit (ကိုယ့် record) | ရှိ | ဘာဖြစ်ဖြစ် | Read-only ပြ၊ "You cannot change your own family, work experience or qualifications." hint ပြ၊ save မှာ မပို့ |
+
+- **ကိုယ့် background ကို ကိုယ်ပြင်လို့ မရပါ။** HR Administrator အပါအဝင် role အားလုံးအတွက်ပါ။ ဒီ rule ကို API ကလည်း စစ်ပါတယ် (PUT က `403` ပြန်ပါတယ်)။ ကိုယ့် background ကို ကြည့်တာကတော့ ရပါတယ်။ Profile tab မှာလည်း ကိုယ့် record ဆိုရင် "Edit →" link မပေါ်ပါဘူး။
+- **Retention:** အလုပ်ထွက်ပြီး (Resigned/Terminated) exit date ကနေ ၃၆၅ ရက်ကျော်ရင် server job က family member row တွေကို နေ့တိုင်း ဖျက်ပါတယ်။ Work experience နဲ့ qualification ကိုတော့ မဖျက်ပါဘူး။ Mock မှာ ဒီ job မရှိပါဘူး။
+
+- Edit ဖောင် ဖွင့်ချိန် background ကို ဖတ်မရရင် အပိုင်း ၃ ခုကို ချန်ထားပါတယ်။ ဒါကြောင့် save လုပ်တဲ့အခါ မမြင်ရတဲ့ row တွေကို အစားထိုးမိတာ မဖြစ်ပါဘူး။ 403 (Forbidden) ဖြစ်ရင် ဘာမှ မပြပါဘူး။ တခြား error (500၊ lock စောင့်ရင်း 409၊ network) ဖြစ်ရင် အပိုင်းတွေ ရှိရမဲ့နေရာမှာ "Family, work experience and qualifications could not be loaded. Reload the page to edit them." ဆိုတဲ့ notice (`role="status"`) ကို ပြပါတယ်။
+- Create မှာ background နဲ့ user account နှစ်ခုလုံး မအောင်မြင်ရင် toast တစ်ခုတည်းမှာ အကြောင်းပြချက် နှစ်ခုလုံးကို ပြပါတယ်။
+- Profile ရဲ့ Background tab ကို `ViewSensitive` မရှိရင် lock ("Not available") ပြပါတယ်။ Tab ထဲက "Edit →" link က `employees:Edit` နဲ့ `EditSensitive` နှစ်ခုလုံး ရှိမှ ပေါ်ပါတယ်။
+- API က request တိုင်းမှာ permission ကို စစ်ပြီး `SelfService` scope အပြင်က ဝန်ထမ်းကို 404 ပြန်ပါတယ်။ Mock မှာ ဘာမှ မတားပါ (security မဟုတ်)။
+
+**List တစ်ခုချင်း:** row **၂၀** အထိ။ Add နှိပ်ရင် row အသစ်ရဲ့ ပထမ field ကို focus လုပ်ပြီး Remove နှိပ်ရင် နေရာရောက်လာတဲ့ row (မရှိရင် Add ခလုတ်) ကို focus လုပ်ပါတယ်။ Add/Remove က ဖောင်ကို "မသိမ်းရသေး" (dirty) အဖြစ် မှတ်ပါတယ်။
+
+**Save အစဉ်:**
+
+```
+1. Employee (create ဒါမှမဟုတ် update)
+2. Background — Edit: အပိုင်း ၃ ခုထဲ တစ်ခုခု ပြောင်းမှ (dirty)
+                Create: row တစ်ကြောင်းကြောင်း ရှိမှ
+                Read-only ဆို မပို့
+3. Documents (ဖောင်ထဲမှာ ထည့်ထားတာ)
+4. User account (Create သာ)
+```
+
+- **PUT က list ၃ ခုလုံးကို အစားထိုးပါတယ်:** `id` ပါတဲ့ row ကို ပြင်၊ `id` မပါတဲ့ row ကို ထည့်၊ ပို့တဲ့ထဲ မပါတော့တဲ့ row ကို ဖျက်ပါတယ် (transaction တစ်ခုတည်း)။ ကိုယ်မသိတဲ့ `id` ဆို 409။
+- **Version:** List ၃ ခုလုံးအတွက် `version` တစ်ခုတည်း (ဖတ်ခဲ့တဲ့ တန်ဖိုးကို ပြန်ပို့)။ Row မရှိသေးရင် `null`။ ကြားထဲ တခြားသူ save သွားရင် 409။
+- **Save အောင်ရင်:** Server ပြန်ပေးတဲ့ အစဉ်အတိုင်း (API: work experience စတင်ရက် နောက်ဆုံးက အရင်၊ qualification နှစ် နောက်ဆုံးက အရင်၊ family ထည့်ခဲ့တဲ့ အစဉ်) row တွေကို ပြန်တည်ဆောက်ပြီး `id` အသစ်နဲ့ `version` အသစ်ကို ယူပါတယ်။ ဒါကြောင့် ဖောင်ထဲက row အစဉ် ပြောင်းသွားနိုင်ပြီး ဆက်ပြီး save ထပ်လုပ်လို့ ရပါတယ်။
+- **Activity:** `Employee background "EMP001" updated` (ဝန်ထမ်းကုဒ်ပဲ၊ နာမည်/row မပါ)။
+
+**Background save မအောင်ရင်:**
+
+| | ဖြစ်ပုံ |
+| --- | --- |
+| **Create** | Employee ကို သိမ်းပြီးသား။ Save က မကျပါ: documents နဲ့ user account ဆက်လုပ်ပြီး ဝန်ထမ်းရဲ့ profile ကို သွားကာ error toast တစ်ခုတည်းနဲ့ `"Employee "<name>" created, but the family, work experience and qualifications were not saved: <message> Add them by editing the employee."` ပြပါတယ် (account မအောင်ရင်လည်း အဲဒီ toast ထဲမှာ ထည့်ပြော)။ |
+| **Edit** | ဖောင်မှာ ဆက်ရှိပြီး ထိပ်မှာ `"The employee details were saved, but the background was not. <message>"` ပြပါတယ်။ Field error (`family.0.name` စသဖြင့်) ကို သက်ဆိုင်ရာ row ရဲ့ field အောက်မှာ ပြပါတယ်။ ဖောင်ထဲမှာ ထည့်ထားတဲ့ **documents ကိုလည်း မထည့်ရသေးပါ** (background step မှာ ရပ်သွားလို့)။ ပြင်ပြီး ပြန် save ရပါတယ်။ |
+
+- "Dependent" က မှတ်တမ်းသက်သက်ပါ၊ payroll မှာ မသုံးပါ။
+- ဝန်ထမ်းကို ဖျက်ရင် background row တွေကိုပါ ဖျက်ပါတယ် (API: `ON DELETE CASCADE`၊ mock: `removeForEmployee`)။
+
+### Profile tab ၈ ခု
 
 | Tab | ဘာပြလဲ | Permission |
 | --- | --- | --- |
 | Overview | အခြေခံ data | ကိုယ်ရေးနဲ့ bank အပိုင်းက `ViewSensitive` / `ViewBank` |
 | Employment | အလုပ်အကိုင်၊ shift | — |
+| Background | Family၊ work experience၊ qualifications (ကြည့်ရုံ၊ list တစ်ခုစီ ဇယားတစ်ခု) | `ViewSensitive` |
 | Documents | စာရွက်စာတမ်း | `ViewSensitive` |
 | History | အထက်က history | `employees:View` |
 | Attendance | Attendance records | `attendance:View` |

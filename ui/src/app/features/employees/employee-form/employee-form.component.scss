@@ -345,6 +345,25 @@
   font: var(--mat-sys-body-small);
 }
 
+.form-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+
+  > mat-icon {
+    flex: none;
+  }
+
+  p {
+    margin: 0;
+    font: var(--mat-sys-body-medium);
+  }
+}
+
 // ---- Profile photo -----------------------------------------------------------
 
 .photo {

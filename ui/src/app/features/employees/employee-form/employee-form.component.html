@@ -123,6 +123,47 @@
       </section>
     }
 
+    <!-- Background: family, work experience, qualifications (personal data) -->
+    @if (backgroundLoadError) {
+      <div class="card form-notice" role="status">
+        <mat-icon aria-hidden="true">info</mat-icon>
+        <p>{{ backgroundLoadError }}</p>
+      </div>
+    }
+    @for (bg of backgroundSections; track bg.id) {
+      @let bst = status(navItems[sections.length + $index]);
+      <section
+        class="card form-section"
+        [class.form-section--error]="bst.state === 'error'"
+        [id]="'sec-' + bg.id"
+        tabindex="-1"
+        [attr.aria-labelledby]="'h-' + bg.id"
+      >
+        <header class="section-head">
+          <span class="section-icon" aria-hidden="true"
+            ><mat-icon>{{ bg.icon }}</mat-icon></span
+          >
+          <div class="section-head__text">
+            <h2 [id]="'h-' + bg.id">{{ bg.title }}</h2>
+            <p>
+              {{ bg.description }}
+              @if (backgroundReadonlyNote) {
+                {{ backgroundReadonlyNote }}
+              }
+            </p>
+          </div>
+          @if (bst.state === 'error') {
+            <span class="section-pill section-pill--error">{{ bst.label }}</span>
+          }
+        </header>
+        <app-employee-background-section
+          [section]="bg"
+          [rows]="backgroundForm.controls[bg.key]"
+          [readonly]="backgroundReadonly"
+        />
+      </section>
+    }
+
     <!-- Profile photo -->
     <section class="card form-section" id="sec-photo" tabindex="-1" aria-labelledby="h-photo">
       <header class="section-head">
