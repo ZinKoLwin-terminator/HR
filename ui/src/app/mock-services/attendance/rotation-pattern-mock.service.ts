@@ -10,6 +10,7 @@ import {
   rotationStepsError,
 } from '../../core/utilities/shift-rotation';
 import { MOCK_ROTATION_PATTERNS } from '../../mock-data/attendance/rotation-patterns.mock';
+import { normalizeCode } from '../../shared/utilities/code.util';
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { ShiftMockService } from './attendance-mock.services';
 import { ShiftAssignmentMockService } from './shift-assignment-mock.service';
@@ -20,7 +21,7 @@ export const ROTATION_PATTERN_LIMITS = LIMITS;
 export const ROTATION_PATTERN_MESSAGES = {
   codeRequired: 'Code is required.',
   codeTooLong: `Code must be at most ${LIMITS.codeMaxLength} characters.`,
-  codeInvalid: 'Use upper-case letters, numbers and dashes only.',
+  codeInvalid: 'Use letters, numbers and dashes only.',
   codeTaken: 'This code is already used.',
   nameRequired: 'Name is required.',
   nameTooLong: `Name must be at most ${LIMITS.nameMaxLength} characters.`,
@@ -36,7 +37,7 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 /**
  * Rotation patterns, the same rules as the API:
  *
- *  - code 1–20 upper-case letters, digits and dashes, unique; name required (at most 60); colour
+ *  - code 1–20 letters, digits and dashes (stored upper case), unique; name required (at most 60); colour
  *    `#rrggbb`;
  *  - 1 to 366 steps, each 1 to 90 days, the cycle at most 366 days, at least one working step, and
  *    every step shift existing and active;
@@ -117,7 +118,7 @@ export class RotationPatternMockService
   }
 
   protected override prepare(candidate: RotationPattern): void {
-    candidate.code = (candidate.code ?? '').trim();
+    candidate.code = normalizeCode(candidate.code ?? '');
     candidate.name = (candidate.name ?? '').trim();
     candidate.color = (candidate.color ?? '').trim();
     candidate.steps = normalizeSteps(candidate.steps ?? []);

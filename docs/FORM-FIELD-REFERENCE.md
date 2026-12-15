@@ -435,7 +435,7 @@ Dialog ဖောင် (Add pattern / Edit / Copy)။ Permission: ပြင်�
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
 |---|---|---|---|
-| Code | ကုဒ် | * | 1–20 လုံး၊ A–Z၊ 0–9၊ `-` (code rule)။ `"Code is required."`၊ `"Use upper-case letters, numbers and dashes only."`၊ API `"Code must be at most 20 characters."`၊ မထပ်ရ: `"This code is already used."`။ Edit မှာလည်း ပြင်လို့ရ။ `7A7B` |
+| Code | ကုဒ် | * | 1–20 လုံး၊ စာလုံး၊ 0–9၊ `-` (code rule၊ စာလုံးအသေး ရိုက်လည်း စာလုံးကြီးနဲ့ သိမ်း)။ `"Code is required."`၊ `"Use letters, numbers and dashes only."`၊ API `"Code must be at most 20 characters."`၊ မထပ်ရ: `"This code is already used."`။ Edit မှာလည်း ပြင်လို့ရ။ `7A7B` |
 | Name | အမည် | * | ≤ 60။ `"Name is required."` (UI `"Name cannot exceed 60 characters."`၊ API `"Name must be at most 60 characters."`)။ `Two-week day/evening` |
 | Steps › Shift | step ရဲ့ shift ဒါမှမဟုတ် Off | * | Shift list ဒါမှမဟုတ် **"Off (day off)"**။ UI `"Shift is required."`။ Inactive shift ကို "(inactive)" နဲ့ ပြပြီး ရွေးမရ။ API `"Choose an active shift."` (`steps` မှာ) |
 | Steps › Days | ရက်အရေအတွက် | * | ကိန်းပြည့် 1–90။ Field အောက်မှာ `"Days must be between 1 and 90."`၊ step list အောက်မှာ API နဲ့ တူတဲ့ `"Each step lasts 1 to 90 days."` |

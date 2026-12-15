@@ -32,6 +32,8 @@ import {
   ROTATION_PATTERN_LIMITS,
   rotationStepsError,
 } from '../../../core/utilities/shift-rotation';
+import { UpperCaseInputDirective } from '../../../shared/forms/upper-case-input.directive';
+import { normalizeCode } from '../../../shared/utilities/code.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import { SHIFT_COLORS, contrastText } from '../shifts/shift-utils';
 import {
@@ -115,6 +117,7 @@ function withoutId(pattern: RotationPattern): Omit<RotationPattern, 'id'> {
     MatSelectModule,
     MatSlideToggleModule,
     FieldErrorComponent,
+    UpperCaseInputDirective,
   ],
   templateUrl: './rotation-pattern-dialog.component.html',
   styleUrl: './rotation-pattern-dialog.component.scss',
@@ -294,7 +297,7 @@ export class RotationPatternDialogComponent {
     this.formError.set('');
     const v = this.form.getRawValue();
     const values = {
-      code: v.code.trim(),
+      code: normalizeCode(v.code),
       name: v.name.trim(),
       color: v.color,
       status: v.active ? ('Active' as const) : ('Inactive' as const),

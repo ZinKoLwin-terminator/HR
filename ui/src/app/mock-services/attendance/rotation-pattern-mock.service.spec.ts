@@ -121,7 +121,9 @@ describe('RotationPatternMockService', () => {
     const field = async (model: CreateModel<RotationPattern>, key: string) =>
       (await fail(firstValueFrom(patterns.create(model)))).fieldErrors?.[key];
 
-    expect(await field(pattern('7a7b', [[GEN, 1]]), 'code')).toBe(m.codeInvalid);
+    expect(await field(pattern('7a 7b', [[GEN, 1]]), 'code')).toBe(m.codeInvalid);
+    // Any letter case is accepted and stored upper case, so "7a7b" is the existing "7A7B".
+    expect(await field(pattern('7a7b', [[GEN, 1]]), 'code')).toBe(m.codeTaken);
     expect(await field(pattern('7A7B', [[GEN, 1]]), 'code')).toBe(m.codeTaken);
     expect(await field(pattern('A'.repeat(21), [[GEN, 1]]), 'code')).toBe(m.codeTooLong);
     expect(await field(pattern('', [[GEN, 1]]), 'code')).toBe(m.codeRequired);
@@ -201,7 +203,7 @@ describe('RotationPatternMockService', () => {
     expect(m.tooManySteps).toBe('A cycle can have at most 366 steps.');
 
     // The request shape stops first: a bad code hides a bad colour and bad steps.
-    expect(await errors(pattern('bad', [[null, 0]], { color: 'blue' }))).toEqual({
+    expect(await errors(pattern('ba d', [[null, 0]], { color: 'blue' }))).toEqual({
       code: m.codeInvalid,
     });
     // Then the record: the colour and the steps together, before the code is checked as unique.

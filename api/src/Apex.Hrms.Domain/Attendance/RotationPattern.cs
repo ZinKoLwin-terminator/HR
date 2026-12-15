@@ -11,10 +11,10 @@ public sealed record RotationStepDetails(int? ShiftId, int Days);
 /// </summary>
 public sealed record RotationPatternDetails(string Code, string Name, string Color, IReadOnlyList<RotationStepDetails> Steps)
 {
-    /// <summary>Trims text and replaces missing steps with none. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and replaces missing steps with none. Idempotent.</summary>
     public RotationPatternDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code ?? string.Empty),
+        Code = RecordCodeRules.Normalize(Code ?? string.Empty),
         Name = TextNormalization.Clean(Name ?? string.Empty),
         Color = TextNormalization.Clean(Color ?? string.Empty),
         Steps = [.. Steps ?? []],
