@@ -107,7 +107,7 @@ export function adjustmentChanges(a: Times): AdjustmentChange[] {
 }
 
 export type EffectKind =
-  'missing-in' | 'missing-out' | 'late-removed' | 'late-added' | 'status' | 'worked';
+  'new-record' | 'missing-in' | 'missing-out' | 'late-removed' | 'late-added' | 'status' | 'worked';
 
 /** What approving a request does to the day, as short labels. */
 export interface AdjustmentEffect {
@@ -118,15 +118,25 @@ export interface AdjustmentEffect {
 /**
  * The effects of a request: a missing punch filled, a late mark removed or added (needs the
  * shift), a status set, or the change in time at work (only when both days are complete and no
- * status is set).
+ * status is set). `noRecord`: the day has no attendance record yet, so approving creates it: only
+ * "Creates the attendance record" is shown then (with the status chip), no missing punches.
  */
-export function adjustmentEffects(a: Times, shift: LateRule | null): AdjustmentEffect[] {
+export function adjustmentEffects(
+  a: Times,
+  shift: LateRule | null,
+  noRecord = false,
+): AdjustmentEffect[] {
   const effects: AdjustmentEffect[] = [];
   const newIn = a.requestedCheckIn ?? a.currentCheckIn;
   const newOut = a.requestedCheckOut ?? a.currentCheckOut;
-  if (!a.currentCheckIn && newIn) effects.push({ kind: 'missing-in', label: 'Missing check-in' });
-  if (!a.currentCheckOut && newOut) {
-    effects.push({ kind: 'missing-out', label: 'Missing check-out' });
+  if (noRecord) {
+    // Nothing is missing from a record that does not exist yet: approval creates it.
+    effects.push({ kind: 'new-record', label: 'Creates the attendance record' });
+  } else {
+    if (!a.currentCheckIn && newIn) effects.push({ kind: 'missing-in', label: 'Missing check-in' });
+    if (!a.currentCheckOut && newOut) {
+      effects.push({ kind: 'missing-out', label: 'Missing check-out' });
+    }
   }
   if (shift && a.currentCheckIn && newIn) {
     const lateAfter = toMinutes(shift.startTime) + shift.graceMinutes;

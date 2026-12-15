@@ -118,6 +118,7 @@ internal static class AttendanceServiceCollectionExtensions
         services.AddScoped<ICreateHandler<AdjustmentCreateRequest, AdjustmentDto>, AdjustmentCreateHandler>();
         services.AddScoped<IDeleteHandler<AdjustmentDto>, ApprovalDeleteHandler<AttendanceAdjustment, AdjustmentDto>>();
         services.AddScoped<ICommandHandler<ApproveAdjustmentCommand, AdjustmentDto>, ApproveAdjustmentHandler>();
+        services.AddScoped<IAdjustmentBulkHandler, AdjustmentBulkHandler>();
         return services.AddDecisionCommand<AttendanceAdjustment, RejectAdjustmentCommand, AdjustmentDto>();
     }
 

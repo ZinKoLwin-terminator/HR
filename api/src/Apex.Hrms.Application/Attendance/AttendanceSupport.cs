@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
@@ -14,6 +15,61 @@ internal sealed class AttendanceLookup(
     IRepository<LeaveApplication> leave,
     ShiftScheduleLoader schedules)
 {
+    /// <summary>True when the employee has approved whole-day leave on the date (half-day leave does not count).</summary>
+    public Task<bool> IsOnFullDayLeaveAsync(int employeeId, DateOnly date, CancellationToken cancellationToken) =>
+        leave.AnyAsync(FullDayLeaveOn(date).And(application => application.EmployeeId == employeeId), cancellationToken);
+
+    /// <summary>The employees among <paramref name="employeeIds"/> with approved whole-day leave on the date, in one query.</summary>
+    public async Task<IReadOnlySet<int>> OnFullDayLeaveAsync(IReadOnlyCollection<int> employeeIds, DateOnly date, CancellationToken cancellationToken)
+    {
+        if (employeeIds.Count == 0)
+        {
+            return new HashSet<int>();
+        }
+
+        var ids = employeeIds.ToArray();
+        var found = await leave.ListAsync(FullDayLeaveOn(date).And(application => ids.Contains(application.EmployeeId)), cancellationToken);
+        return found.Select(application => application.EmployeeId).ToHashSet();
+    }
+
+    /// <summary>
+    /// The shift a day without a record is judged by, as a punch on that day would open it: the shift the employee's schedule
+    /// gives the date (a fixed shift or a rotation step, <see cref="ShiftScheduleLoader"/>), else (a rotation's days off, no
+    /// shift) the employee's current one, resolved like <see cref="ShiftForAsync"/> (the first shift when none applies). Null only
+    /// when no shift exists at all.
+    /// </summary>
+    public async Task<Shift?> ShiftOnAsync(Employee employee, DateOnly date, CancellationToken cancellationToken)
+    {
+        var day = (await schedules.LoadAsync(employee.Id, date, cancellationToken)).DayOf(employee, date);
+        return await ShiftForAsync(day.ShiftId ?? employee.ShiftId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The shift each employee's day is judged by, set-based: the shift of the day's record when <paramref name="dayRecords"/>
+    /// holds one for the employee (as a single request does), otherwise the shift a punch would open the day with
+    /// (<see cref="ShiftOnAsync"/>). The value is null only when no shift exists at all.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<int, Shift?>> ShiftsForDayAsync(
+        IReadOnlyCollection<Employee> people,
+        DateOnly date,
+        IReadOnlyDictionary<int, AttendanceRecord> dayRecords,
+        CancellationToken cancellationToken)
+    {
+        var all = await shifts.ListAsync(Predicates.Always<Shift>(), cancellationToken);
+        var loaded = await schedules.LoadAsync(people.Select(employee => employee.Id).ToArray(), date, cancellationToken, all);
+        var byId = all.ToDictionary(shift => shift.Id);
+        var fallback = all.Count == 0 ? null : all[0];
+        return people.ToDictionary(
+            employee => employee.Id,
+            employee =>
+            {
+                var shiftId = dayRecords.TryGetValue(employee.Id, out var record)
+                    ? record.ShiftId
+                    : loaded.DayOf(employee, date).ShiftId ?? employee.ShiftId;
+                return shiftId is { } id && byId.TryGetValue(id, out var shift) ? shift : fallback;
+            });
+    }
+
     /// <summary>
     /// Holiday when att.Holiday has a holiday on the date that applies to the employee's company (one for every company or
     /// for that company), Weekend when the day is not a working day of the employee's schedule (<paramref name="isWorkDay"/>: a
@@ -75,6 +131,28 @@ internal sealed class AttendanceLookup(
         var found = await records.ListAsync(record => record.EmployeeId == employeeId && record.Date == date, cancellationToken);
         return found.Count == 0 ? null : await records.FindAsync(found[0].Id, cancellationToken);
     }
+
+    /// <summary>The records of the employees on the date (read only), by employee: at most one each.</summary>
+    public async Task<IReadOnlyDictionary<int, AttendanceRecord>> RecordsOnAsync(
+        IReadOnlyCollection<int> employeeIds,
+        DateOnly date,
+        CancellationToken cancellationToken)
+    {
+        if (employeeIds.Count == 0)
+        {
+            return new Dictionary<int, AttendanceRecord>();
+        }
+
+        var ids = employeeIds.ToArray();
+        var found = await records.ListAsync(record => record.Date == date && ids.Contains(record.EmployeeId), cancellationToken);
+        return found.GroupBy(record => record.EmployeeId).ToDictionary(group => group.Key, group => group.First());
+    }
+
+    private static Expression<Func<LeaveApplication, bool>> FullDayLeaveOn(DateOnly date) =>
+        application => application.Status == LeaveStatus.Approved
+            && !application.HalfDay
+            && application.StartDate <= date
+            && application.EndDate >= date;
 }
 
 /// <summary>Who is acting, taken from the signed-in user.</summary>

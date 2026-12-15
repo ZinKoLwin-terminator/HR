@@ -1,10 +1,15 @@
+import { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { throwError } from 'rxjs';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
+import { AuthService } from '../../../core/services/auth.service';
+import { CurrentUser, CurrentUserService } from '../../../core/services/current-user.service';
 import { AttendanceAdjustmentDataService } from '../../../core/services/data/attendance-data.services';
+import { AttendanceAdjustmentMockService } from '../../../mock-services/attendance/attendance-workflow-mock.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { adjustmentChanges, adjustmentEffects, adjustmentRef } from './adjustment-utils';
 import { AdjustmentFormData } from './adjustment-form-dialog.component';
@@ -18,7 +23,7 @@ async function settle(fixture: ComponentFixture<unknown>, rounds = 8) {
   }
 }
 
-async function renderPage() {
+async function renderPage(setup?: () => void) {
   TestBed.configureTestingModule({
     imports: [MatDialogModule],
     providers: [
@@ -29,6 +34,7 @@ async function renderPage() {
       { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
     ],
   });
+  setup?.();
   const fixture = TestBed.createComponent(AdjustmentsPageComponent);
   await settle(fixture);
   const el = fixture.nativeElement as HTMLElement;
@@ -81,6 +87,152 @@ describe('AdjustmentsPageComponent', () => {
     button(dialog, 'Reject').click();
     await settle(fixture, 2);
     expect(dialog.textContent).toContain('Add a reason so the employee knows why.');
+  });
+
+  describe('approving and rejecting many', () => {
+    const tick = (root: ParentNode, selector: string) =>
+      root.querySelector<HTMLInputElement>(`${selector} input[type="checkbox"]`)!.click();
+    const prompt = () => document.querySelector('app-prompt-dialog') as HTMLElement;
+    const toastText = () => document.querySelector('.mat-mdc-snack-bar-label')?.textContent ?? '';
+
+    it('approves every decidable request on the page, one after another', async () => {
+      const { fixture, el, pendingCount } = await renderPage();
+      const decide = vi.spyOn(TestBed.inject(AttendanceAdjustmentDataService), 'decide');
+      const before = pendingCount();
+      const decidable = el.querySelectorAll('tr.adj-row td.check mat-checkbox').length;
+      expect(decidable).toBeGreaterThan(1);
+      expect(el.querySelector('.selection')).toBeNull();
+
+      tick(el, 'thead th.check');
+      await settle(fixture, 2);
+      expect(el.querySelector('.selection__count')?.textContent).toContain(`${decidable} selected`);
+      button(el, 'Approve selected').click();
+      await settle(fixture, 2);
+      expect(prompt().textContent).toContain(`Approve ${decidable} requests?`);
+      button(prompt(), 'Approve').click();
+      await settle(fixture, 6);
+
+      expect(decide).toHaveBeenCalledTimes(decidable);
+      expect(decide.mock.calls.every(([, decision]) => decision === 'Approved')).toBe(true);
+      expect(toastText()).toContain(`Approved ${decidable} requests.`);
+      expect(pendingCount()).toBe(before - decidable);
+      expect(el.querySelector('.selection')).toBeNull();
+    });
+
+    it('needs remarks to reject the selected requests', async () => {
+      const { fixture, el } = await renderPage();
+      const decide = vi.spyOn(TestBed.inject(AttendanceAdjustmentDataService), 'decide');
+      tick(el, 'tr.adj-row td.check');
+      await settle(fixture, 2);
+      button(el, 'Reject selected').click();
+      await settle(fixture, 2);
+      button(prompt(), 'Reject').click();
+      await settle(fixture, 2);
+      expect(prompt().textContent).toContain('Remarks is required.');
+      expect(decide).not.toHaveBeenCalled();
+
+      const box = prompt().querySelector('textarea')!;
+      box.value = 'No evidence';
+      box.dispatchEvent(new Event('input'));
+      button(prompt(), 'Reject').click();
+      await settle(fixture, 6);
+      expect(decide).toHaveBeenCalledWith(expect.any(Number), 'Rejected', 'No evidence');
+      expect(toastText()).toContain('Rejected 1 request.');
+    });
+
+    it('reports the failures in one notification', async () => {
+      const { fixture, el } = await renderPage();
+      const service = TestBed.inject(AttendanceAdjustmentDataService);
+      const real = service.decide.bind(service);
+      let calls = 0;
+      vi.spyOn(service, 'decide').mockImplementation((id, decision, remarks) =>
+        ++calls === 1
+          ? throwError(() => ({ code: 'Conflict', message: 'This request was already approved.' }))
+          : real(id, decision, remarks),
+      );
+      const boxes = el.querySelectorAll<HTMLInputElement>(
+        'tr.adj-row td.check input[type="checkbox"]',
+      );
+      boxes[0].click();
+      boxes[1].click();
+      await settle(fixture, 2);
+      button(el, 'Approve selected').click();
+      await settle(fixture, 2);
+      button(prompt(), 'Approve').click();
+      await settle(fixture, 6);
+      expect(toastText()).toContain('Approved 1, 1 failed: This request was already approved.');
+    });
+
+    it("does not offer the user's own requests for selection", async () => {
+      let own = 0;
+      const { el } = await renderPage(() => {
+        own = TestBed.inject(AttendanceAdjustmentMockService)
+          .records()
+          .find((a) => a.status === 'Pending')!.employeeId;
+        const auth = TestBed.inject(AuthService) as unknown as {
+          state: WritableSignal<CurrentUser | null>;
+        };
+        auth.state.set({ ...TestBed.inject(CurrentUserService).current(), employeeId: own });
+      });
+      const ownRows = Array.from(el.querySelectorAll('tr.adj-row')).filter((r) =>
+        TestBed.inject(AttendanceAdjustmentMockService)
+          .records()
+          .some(
+            (a) =>
+              a.employeeId === own && r.getAttribute('aria-label')?.startsWith(adjustmentRef(a)),
+          ),
+      );
+      expect(ownRows.length).toBeGreaterThan(0);
+      for (const row of ownRows) {
+        expect(row.querySelector('td.check mat-checkbox')).toBeNull();
+        expect(row.querySelector('.decide__approve')).toBeNull();
+      }
+      expect(el.querySelectorAll('tr.adj-row td.check mat-checkbox').length).toBe(
+        el.querySelectorAll('tr.adj-row').length - ownRows.length,
+      );
+    });
+
+    it('does not offer a request in its undo window for selection', async () => {
+      const { fixture, el } = await renderPage();
+      const boxes = () => el.querySelectorAll('tr.adj-row td.check mat-checkbox').length;
+      const before = boxes();
+      const first = el.querySelector('tr.adj-row')!;
+      const label = first.getAttribute('aria-label');
+      first.querySelector<HTMLButtonElement>('.decide__approve')!.click();
+      await settle(fixture, 2);
+      // Held as approved: it leaves the Pending tab and no checkbox remains for it.
+      expect(boxes()).toBe(before - 1);
+      expect(
+        Array.from(el.querySelectorAll('tr.adj-row')).some(
+          (r) => r.getAttribute('aria-label') === label,
+        ),
+      ).toBe(false);
+      tick(el, 'thead th.check');
+      await settle(fixture, 2);
+      expect(el.querySelector('.selection__count')?.textContent).toContain(
+        `${before - 1} selected`,
+      );
+      // On All it is still listed, as approved, without a checkbox or decide buttons.
+      button(el, 'All').click();
+      await settle(fixture, 2);
+      const held = Array.from(el.querySelectorAll('tr.adj-row')).find(
+        (r) => r.getAttribute('aria-label') === label,
+      )!;
+      expect(held).toBeTruthy();
+      expect(held.querySelector('td.check mat-checkbox')).toBeNull();
+      expect(held.querySelector('.decide__approve')).toBeNull();
+      document.querySelector<HTMLButtonElement>('.mat-mdc-snack-bar-action')!.click();
+      await settle(fixture, 4);
+    });
+
+    it('opens the bulk adjustment dialog for HR', async () => {
+      const { fixture, el } = await renderPage();
+      button(el, 'Bulk adjustment').click();
+      await settle(fixture, 2);
+      const dialog = document.querySelector('app-adjustment-bulk-dialog') as HTMLElement;
+      expect(dialog.querySelectorAll('.pick-list mat-checkbox').length).toBeGreaterThan(0);
+      TestBed.inject(MatDialog).closeAll();
+    });
   });
 
   it('asks for the required fields in a new request', async () => {
@@ -167,6 +319,20 @@ describe('adjustment helpers', () => {
       'Removes late mark',
       'Half day',
     ]);
+    // A day without a record: only the new record (and a status), no missing punches.
+    const empty = {
+      currentCheckIn: null,
+      currentCheckOut: null,
+      requestedCheckIn: '09:00',
+      requestedCheckOut: '18:00',
+      requestedStatus: null,
+    };
+    expect(adjustmentEffects(empty, shift, true).map((e) => e.label)).toEqual([
+      'Creates the attendance record',
+    ]);
+    expect(
+      adjustmentEffects({ ...empty, requestedStatus: 'Half Day' }, shift, true).map((e) => e.label),
+    ).toEqual(['Creates the attendance record', 'Half day']);
   });
 
   it('names a request', () => {

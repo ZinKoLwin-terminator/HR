@@ -1532,8 +1532,10 @@ test(
   'ATT-RS-05: adjustment requests are checked; a rejection needs a reason and changes nothing',
   flow(
     'ATT-RS-05',
-    'An adjustment corrects an existing attendance record of a past day, so the system refuses ' +
-      'a future date, a day with no record, and a request that changes nothing. The approver ' +
+    'An adjustment corrects the attendance of a past day, so the system refuses a future date ' +
+      'and a request that changes nothing. A day with no attendance record at all can be ' +
+      'requested too, but only with both a check-in and a check-out time: it is saved as Pending ' +
+      'with no recorded times (approval would create the record). The approver ' +
       'may reject a request but must say why; the record stays as it was. A request that is ' +
       'still pending can be withdrawn (deleted) after confirmation.',
   ),
@@ -1552,16 +1554,55 @@ test(
       await loaded(page);
       present = await daysOf(page, 'Present');
       expect(present.length, 'two present days without a pending request').toBeGreaterThan(1);
-      // A Tuesday well before the first record: there is nothing to correct on it.
+      // A past working weekday (Tuesday to Thursday, no holiday) after she joined, with no
+      // attendance record and no pending request: first before her first record, else a gap
+      // between her first record and last week.
       const id = await employeeId(page);
+      const people = await api<Paged<{ employeeCode: string; joiningDate: string }>>(
+        page,
+        'GET',
+        `/api/employees/query?search=${EMPLOYEE_CODE}&pageSize=5`,
+      );
+      const joined = people.json.items.find((e) => e.employeeCode === EMPLOYEE_CODE)!.joiningDate;
       const first = await api<Paged<RecordRow>>(
         page,
         'GET',
         `/api/attendance-records/query?employeeId=${id}&pageSize=1&sort=date:asc`,
       );
-      let d = addDays(new Date(`${first.json.items[0].date}T00:00:00`), -35);
-      while (d.getDay() !== 2) d = addDays(d, 1);
-      noRecordDay = isoDate(d);
+      const firstRecord = new Date(`${first.json.items[0].date}T00:00:00`);
+      const lastWeek = addDays(startOfToday(), -7);
+      const holidays = await api<{ date: string }[]>(
+        page,
+        'GET',
+        `/api/holidays?dateFrom=${joined}&dateTo=${isoDate(lastWeek)}`,
+      );
+      const off = new Set((holidays.json ?? []).map((h) => h.date));
+      const free = async (d: Date): Promise<boolean> => {
+        const day = isoDate(d);
+        if (![2, 3, 4].includes(d.getDay()) || day <= joined || off.has(day)) return false;
+        const range = `employeeId=${id}&dateFrom=${day}&dateTo=${day}&pageSize=1`;
+        const records = await api<Paged<RecordRow>>(
+          page,
+          'GET',
+          `/api/attendance-records/query?${range}`,
+        );
+        const requests = await api<Paged<RequestRow>>(
+          page,
+          'GET',
+          `/api/attendance-adjustments/query?${range}&status=Pending`,
+        );
+        return records.json.total === 0 && requests.json.total === 0;
+      };
+      const candidates: Date[] = [];
+      for (let back = 1; back <= 60; back++) candidates.push(addDays(firstRecord, -back));
+      for (let d = addDays(firstRecord, 1); d < lastWeek; d = addDays(d, 1)) candidates.push(d);
+      for (const d of candidates) {
+        if (await free(d)) {
+          noRecordDay = isoDate(d);
+          break;
+        }
+      }
+      expect(noRecordDay, 'a past working day of hers without a record').not.toBe('');
     });
 
     await step('A request for tomorrow is refused: the date cannot be in the future', async () => {
@@ -1580,24 +1621,61 @@ test(
       expect(writes, 'nothing is sent for a future date').toEqual([]);
     });
 
+    const missingDay = `${RUN_ID} missing day: forgot both punches`;
     await step(
-      `A request for ${noRecordDay}, a day with no attendance record, is refused`,
+      `A request for ${noRecordDay}, a day with no attendance record, needs both times`,
       async () => {
+        const before = writes.length;
         await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(noRecordDay);
         await expect(dialog(page).locator('.recorded')).toHaveAttribute('data-state', 'none', {
           timeout: 15_000,
         });
-        await expect(dialog(page).locator('.recorded')).toContainText('No record on this date');
+        await expect(dialog(page).locator('.recorded')).toContainText(
+          'No record: one is created on approval',
+        );
         await dialog(page).getByLabel('Correct check-in').fill('09:00');
-        await dialog(page).getByLabel('Correct check-out').fill('18:00');
+        await dialog(page).getByLabel('Correct check-out').fill('');
+        await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(missingDay);
         await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
         await expect(
           dialog(page)
-            .getByText('There is no attendance record for this employee on that date.')
+            .getByText(
+              'A day without an attendance record needs both a check-in and a check-out time.',
+            )
             .first(),
         ).toBeVisible();
-        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-        await expect(dialog(page)).toHaveCount(0);
+        expect(writes.length, 'nothing is sent with only a check-in').toBe(before);
+      },
+    );
+
+    await step(
+      `With both times the request for ${noRecordDay} is saved as Pending, with no recorded times`,
+      async () => {
+        await dialog(page).getByLabel('Correct check-out').fill('18:00');
+        await expect(dialog(page).locator('.effect-box')).toContainText(
+          'Creates the attendance record',
+        );
+        await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+        await expect(page.getByText(/ADJ-\d{4} submitted for approval\./)).toBeVisible();
+        const row = await searchRow(page, search, missingDay);
+        await expect(row).toContainText('no check-in – no check-out');
+        await expect(row).toContainText('09:00');
+        await expect(row).toContainText('18:00');
+        const id = await employeeId(page);
+        const saved = await api<
+          Paged<RequestRow & { currentCheckIn: string | null; currentCheckOut: string | null }>
+        >(
+          page,
+          'GET',
+          `/api/attendance-adjustments/query?employeeId=${id}&dateFrom=${noRecordDay}` +
+            `&dateTo=${noRecordDay}&status=Pending&pageSize=5`,
+        );
+        const request = saved.json.items.find((r) => r.reason === missingDay)!;
+        expect(request).toMatchObject({ currentCheckIn: null, currentCheckOut: null });
+        // Withdrawn again, so the day stays without a record.
+        await openDetails(page, row);
+        await deleteFromDetails(page, row, /ADJ-\d{4} deleted\./);
+        await expect(rows(page).filter({ hasText: missingDay })).toHaveCount(0);
       },
     );
 

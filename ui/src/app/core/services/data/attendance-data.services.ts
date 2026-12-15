@@ -1,5 +1,7 @@
 import { Observable } from 'rxjs';
 import {
+  AdjustmentBulkRequest,
+  AdjustmentBulkResult,
   ApprovalStatus,
   AttendanceAdjustment,
   AttendanceFilter,
@@ -69,12 +71,20 @@ export abstract class AttendanceRecordDataService extends CrudDataService<
 }
 
 export abstract class AttendanceAdjustmentDataService extends CrudDataService<AttendanceAdjustment> {
-  /** Approving applies the requested times to the attendance record. */
+  /**
+   * Approving applies the requested times to the attendance record, or creates the record when
+   * the day has none.
+   */
   abstract decide(
     id: number,
     decision: Exclude<ApprovalStatus, 'Pending'>,
     remarks: string,
   ): Observable<AttendanceAdjustment>;
+  /**
+   * Pending requests for many employees on one date (attendance:Approve). A validation failure
+   * saves nothing; otherwise each employee is Created or Skipped (with the reason).
+   */
+  abstract createMany(request: AdjustmentBulkRequest): Observable<AdjustmentBulkResult>;
 }
 
 export abstract class OvertimeDataService extends CrudDataService<OvertimeRecord> {

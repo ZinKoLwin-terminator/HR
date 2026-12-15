@@ -35,6 +35,11 @@
     color: light-dark(#92400e, #fcd34d);
   }
 
+  &[data-kind='new-record'] {
+    background: light-dark(#dbeafe, rgb(59 130 246 / 20%));
+    color: light-dark(#1d4ed8, #bfdbfe);
+  }
+
   &[data-kind='status'] {
     background: light-dark(#ede9fe, rgb(139 92 246 / 20%));
     color: light-dark(#6d28d9, #ddd6fe);

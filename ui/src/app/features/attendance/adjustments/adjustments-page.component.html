@@ -8,6 +8,18 @@
   <button pageActions mat-stroked-button type="button" class="no-print" (click)="exportCsv()">
     <mat-icon>download</mat-icon>Export
   </button>
+  @if (canApprove()) {
+    <button
+      pageActions
+      mat-stroked-button
+      type="button"
+      class="no-print"
+      [disabled]="people.isLoading()"
+      (click)="openBulk()"
+    >
+      <mat-icon>group_add</mat-icon>Bulk adjustment
+    </button>
+  }
   @if (canCreate()) {
     <!-- Disabled until the employees are loaded, so the form never opens with an empty list. -->
     <button
@@ -101,10 +113,50 @@
   </section>
 } @else {
   <section class="panel">
+    @if (selectedRows().length) {
+      <div class="selection no-print" role="group" aria-label="Selected requests">
+        <span class="selection__count" aria-live="polite">
+          {{ selectedRows().length }} selected
+        </span>
+        <span class="selection__spacer"></span>
+        <button mat-button type="button" [disabled]="deciding()" (click)="clearSelection()">
+          Clear
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
+          class="selection__reject"
+          [disabled]="deciding()"
+          (click)="decideSelected('Rejected')"
+        >
+          <mat-icon>close</mat-icon>Reject selected
+        </button>
+        <button
+          mat-flat-button
+          type="button"
+          class="selection__approve"
+          [disabled]="deciding()"
+          (click)="decideSelected('Approved')"
+        >
+          <mat-icon>check</mat-icon>Approve selected
+        </button>
+      </div>
+    }
     <div class="table-wrap">
       <table class="approval-table" aria-label="Adjustment requests">
         <thead>
           <tr>
+            @if (canApprove()) {
+              <th scope="col" class="check no-print">
+                <mat-checkbox
+                  aria-label="Select every request you can decide on this page"
+                  [checked]="allSelected()"
+                  [indeterminate]="selectedRows().length > 0 && !allSelected()"
+                  [disabled]="!selectable().length || deciding()"
+                  (change)="toggleAll()"
+                />
+              </th>
+            }
             <th scope="col">Employee</th>
             <th scope="col">Times</th>
             <th scope="col" class="hide-sm">Effect</th>
@@ -122,6 +174,20 @@
               (click)="openDetails(row)"
               (keydown.enter)="openDetails(row)"
             >
+              @if (canApprove()) {
+                <td class="check no-print">
+                  @if (row.decidable) {
+                    <mat-checkbox
+                      [aria-label]="'Select ' + row.ref + ' for ' + row.name"
+                      [checked]="isSelected(row)"
+                      [disabled]="deciding()"
+                      (change)="toggle(row)"
+                      (click)="$event.stopPropagation()"
+                      (keydown.enter)="$event.stopPropagation()"
+                    />
+                  }
+                </td>
+              }
               <td>
                 <div class="who">
                   <app-avatar [name]="row.name" [size]="34" />
@@ -168,6 +234,7 @@
                     <button
                       type="button"
                       class="decide__reject"
+                      [disabled]="deciding()"
                       [attr.aria-label]="'Reject ' + row.ref + ' for ' + row.name"
                       title="Reject"
                       (click)="$event.stopPropagation(); openDetails(row, true)"
@@ -178,6 +245,7 @@
                     <button
                       type="button"
                       class="decide__approve"
+                      [disabled]="deciding()"
                       [attr.aria-label]="'Approve ' + row.ref + ' for ' + row.name"
                       (click)="$event.stopPropagation(); approve(row)"
                       (keydown.enter)="$event.stopPropagation()"

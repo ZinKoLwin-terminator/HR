@@ -24,7 +24,7 @@
     CONSTRAINT [CK_AttendanceAdjustment_RequestedStatus] CHECK ([RequestedStatus]='Weekend' OR [RequestedStatus]='Holiday' OR [RequestedStatus]='On Leave' OR [RequestedStatus]='Half Day' OR [RequestedStatus]='Late' OR [RequestedStatus]='Absent' OR [RequestedStatus]='Present'),
     CONSTRAINT [CK_AttendanceAdjustment_SomethingRequested] CHECK ([RequestedCheckIn] IS NOT NULL OR [RequestedCheckOut] IS NOT NULL OR [RequestedStatus] IS NOT NULL),
     CONSTRAINT [CK_AttendanceAdjustment_Status] CHECK ([Status]='Rejected' OR [Status]='Approved' OR [Status]='Pending'),
-    CONSTRAINT [FK_AttendanceAdjustment_AttendanceRecord] FOREIGN KEY ([EmployeeId], [Date]) REFERENCES [att].[AttendanceRecord] ([EmployeeId], [Date])
+    CONSTRAINT [FK_AttendanceAdjustment_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id])
 );
 
 

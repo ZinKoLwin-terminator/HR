@@ -538,6 +538,75 @@ describe('Attendance HTTP adapters', () => {
       await done;
     });
 
+    it('createMany posts the bulk body to /bulk, as HH:mm, and returns the outcomes', async () => {
+      const { http, adjustments } = setup();
+      const done = firstValueFrom(
+        adjustments.createMany({
+          employeeIds: [2, 7],
+          date: '2026-11-03',
+          requestedCheckIn: '09:00:00',
+          requestedCheckOut: '18:00',
+          requestedStatus: 'Half Day',
+          reason: 'Device was offline',
+        }),
+      );
+      const req = http.expectOne('/api/attendance-adjustments/bulk');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({
+        employeeIds: [2, 7],
+        date: '2026-11-03',
+        requestedCheckIn: '09:00',
+        requestedCheckOut: '18:00',
+        requestedStatus: 'Half Day',
+        reason: 'Device was offline',
+      });
+      const result = {
+        date: '2026-11-03',
+        created: 1,
+        skipped: 1,
+        employees: [
+          { employeeId: 2, outcome: 'Created', adjustmentId: 41, message: null },
+          {
+            employeeId: 7,
+            outcome: 'Skipped',
+            adjustmentId: null,
+            message: 'On approved leave on this date.',
+          },
+        ],
+      };
+      req.flush(result);
+      expect(await done).toEqual(result);
+    });
+
+    it('createMany maps a 400 to field errors', async () => {
+      const { http, adjustments } = setup();
+      const failed = rejection(
+        firstValueFrom(
+          adjustments.createMany({
+            employeeIds: [],
+            date: '2026-11-03',
+            requestedCheckIn: '09:00',
+            requestedCheckOut: '18:00',
+            requestedStatus: null,
+            reason: 'x',
+          }),
+        ),
+      );
+      const req = http.expectOne('/api/attendance-adjustments/bulk');
+      expect(req.request.body.requestedStatus).toBeNull();
+      req.flush(
+        {
+          detail: 'Choose at least one employee.',
+          code: 'Validation',
+          errors: { employeeIds: ['Choose at least one employee.'] },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      const error = await failed;
+      expect(error.code).toBe('Validation');
+      expect(error.fieldErrors?.['employeeIds']).toBe('Choose at least one employee.');
+    });
+
     it('queries with filters and sort, and refuses update without a request', async () => {
       const { http, adjustments } = setup();
       const first = firstValueFrom(

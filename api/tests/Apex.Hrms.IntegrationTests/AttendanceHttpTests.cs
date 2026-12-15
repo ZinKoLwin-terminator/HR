@@ -193,6 +193,49 @@ public sealed class AttendanceHttpTests : DatabaseTest, IDisposable
     }
 
     [IntegrationFact]
+    public async Task A_bulk_adjustment_over_http_answers_one_line_per_employee_and_refuses_a_future_date()
+    {
+        var shift = await CreateShiftAsync();
+        var (employeeId, _, _) = await SeedWorkerAsync(shift.GetProperty("id").GetInt32());
+        var today = DateOnly.FromDateTime(BusinessNow);
+
+        var future = await client.PostAsJsonAsync("/api/attendance-adjustments/bulk", new
+        {
+            employeeIds = new[] { employeeId },
+            date = today.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            requestedCheckIn = "09:00",
+            requestedCheckOut = "18:00",
+            requestedStatus = (string?)null,
+            reason = "Reader was down",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, future.StatusCode);
+        Assert.Equal("Choose today or an earlier date.", (await ReadAsync(future)).GetProperty("errors").GetProperty("date")[0].GetString());
+
+        var response = await client.PostAsJsonAsync("/api/attendance-adjustments/bulk", new
+        {
+            employeeIds = new[] { employeeId, employeeId },
+            date = today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            requestedCheckIn = "09:00",
+            requestedCheckOut = "18:00",
+            requestedStatus = (string?)null,
+            reason = "Reader was down",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await ReadAsync(response);
+        Assert.Equal(1, result.GetProperty("created").GetInt32());
+        Assert.Equal(0, result.GetProperty("skipped").GetInt32());
+        var line = Assert.Single(result.GetProperty("employees").EnumerateArray());
+        Assert.Equal(employeeId, line.GetProperty("employeeId").GetInt32());
+        Assert.Equal("Created", line.GetProperty("outcome").GetString());
+        Assert.Equal(JsonValueKind.Null, line.GetProperty("message").ValueKind);
+        var adjustment = await ReadAsync(await client.GetAsync($"/api/attendance-adjustments/{line.GetProperty("adjustmentId").GetInt32()}"));
+        Assert.Equal("Pending", adjustment.GetProperty("status").GetString());
+        Assert.Equal("09:00", adjustment.GetProperty("requestedCheckIn").GetString());
+        Assert.Equal(JsonValueKind.Null, adjustment.GetProperty("currentCheckIn").ValueKind);
+    }
+
+    [IntegrationFact]
     public async Task Overtime_over_http_derives_minutes_and_is_approved_with_a_command()
     {
         var shift = await CreateShiftAsync();

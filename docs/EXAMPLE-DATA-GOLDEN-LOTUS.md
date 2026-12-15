@@ -13,7 +13,7 @@ email၊ NRC၊ bank account အားလုံး ဖန်တီးထား�
 |---|---|---|
 | 1 | Job opening ရဲ့ hiring manager နဲ့ interviewer က **ရှိပြီးသား employee** ဖြစ်ရမယ် | Recruitment ကို employee ၄ ယောက် (EMP-001 ကနေ 004) ထည့်ပြီးမှ လုပ်ရမယ်။ EMP-005 ကို Recruitment ပြီးမှ ထည့်မယ် |
 | 2 | Roles + Permissions က seed မှာ ပါပြီးသား (HR Administrator၊ HR Officer၊ Department Manager၊ Payroll Officer၊ Recruiter၊ Employee၊ Auditor) | Role အသစ် မဖန်တီးပါနဲ့။ ရှိတာကို သုံးပါ |
-| 3 | Attendance record ကို **Check In / Out page** ကနေပဲ ဖန်တီးလို့ရတယ်။ **ယနေ့ရက် + browser နာရီ** ပဲ သုံးတယ်။ Attendance Records page က ဖတ်ရုံသက်သက် | အောက်တိုဘာ ရက်စဉ် In/Out တွေကို app ထဲ ထည့်လို့ **မရပါ**။ §9 မှာ reference table အဖြစ်ပဲ ပေးထားတယ်။ Adjustment ကလည်း record ရှိမှ တင်လို့ရတယ် |
+| 3 | Attendance record ကို **Check In / Out page** (ယနေ့ရက် + browser နာရီ) နဲ့ approve လုပ်ထားတဲ့ adjustment ကနေပဲ ဖန်တီးလို့ရတယ်။ Attendance Records page က ဖတ်ရုံသက်သက် | အောက်တိုဘာ ရက်စဉ် In/Out တွေကို တိုက်ရိုက် ထည့်လို့ **မရပါ**။ §9 မှာ reference table အဖြစ် ပေးထားတယ်။ လိုအပ်ရင် Adjustment (bulk adjustment လည်း ရ) နဲ့ ရက်တစ်ရက်ချင်း တင်ပြီး approve လုပ်ရပါတယ် |
 | 4 | Leave balance ကို **ယနေ့ရက်** နဲ့ တွက်တယ် (Monthly accrual = ရက် × လ ÷ 12) | 2026-11-07 မှာ Casual = 6 × 11 ÷ 12 = **5.5**။ လပြောင်းရင် ဂဏန်းပြောင်းမယ် |
 | 5 | Seed ထဲက admin user က **employee id 2** နဲ့ ချိတ်ထားတယ်။ Leave ကို **ကိုယ့်ကိုယ်ကိုယ် Approve မရ** | ဒါကြောင့် ဦးကျော်ဇင် (EMP-002) ကို **ဒုတိယအဖြစ်** ဖန်တီးပါ။ သူ့မှာ ခွင့်မရှိလို့ ပြဿနာမရှိဘူး။ Leave တွေကို seed admin အဖြစ် Approve လုပ်ပါ |
 | 6 | Job opening ကို Publish လုပ်ဖို့ **closing date က ယနေ့ ဒါမှမဟုတ် နောက်** ဖြစ်ရမယ် | Closing = 2026-11-30 ထည့်ထားတယ် |

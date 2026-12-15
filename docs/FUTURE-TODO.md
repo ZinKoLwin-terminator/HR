@@ -122,6 +122,14 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 
 ### Attendance and leave
 - [ ] **P3** Edit a pending adjustment or overtime request (the API has no PUT; today: delete and create again).
+- [ ] **P2** Who files an adjustment may also approve it: only the subject employee is refused. With bulk adjustment one
+      HR user or manager can file and approve up to 200 days alone. Option: refuse when the decider created the request
+      (`CreatedByUserId`); this also stops HR from filing and approving a single correction alone (decision needed).
+- [ ] **P2** Adjustment approval is not blocked in a locked (approved or paid) payroll period, unlike overtime. Approving a
+      request for a day without a record now also opens an attendance record there (proposed priority).
+- [ ] **P3** The bulk adjustment picker lists the employees of the employees scope and current employees only; the API
+      uses the attendance scope and accepts former employees for past days, so a mismatch refuses the whole request
+      ("N of the selected employees were not found.") (proposed priority).
 - [ ] **P2** Re-request after a rejected overtime entry: one entry per employee and date, whatever its status, so a Rejected
       entry blocks a corrected one (proposed priority).
 - [ ] **P3** Overtime minutes of a punch on a rest day or holiday: the record shows none (status Present, "Worked on a

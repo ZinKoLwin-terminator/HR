@@ -2,12 +2,19 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, filter, of } from 'rxjs';
-import { AttendanceAdjustment, Shift } from '../../../core/models/attendance.models';
+import { catchError, concatMap, filter, from, map, of, toArray } from 'rxjs';
+import {
+  AdjustmentBulkResult,
+  ApprovalStatus,
+  AttendanceAdjustment,
+  Shift,
+} from '../../../core/models/attendance.models';
+import { CURRENT_EMPLOYMENT_STATUSES, fullName } from '../../../core/models/employee.models';
 import { AuthService } from '../../../core/services/auth.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
@@ -32,6 +39,11 @@ import {
   OrganizationLookupService,
   employeeOptions,
 } from '../../organization/organization-lookups';
+import {
+  AdjustmentBulkData,
+  AdjustmentBulkDialogComponent,
+  BulkEmployee,
+} from './adjustment-bulk-dialog.component';
 import {
   AdjustmentDetailsData,
   AdjustmentDetailsDialogComponent,
@@ -77,6 +89,7 @@ interface Row {
   imports: [
     DatePipe,
     MatButtonModule,
+    MatCheckboxModule,
     MatIconModule,
     MatProgressBarModule,
     AvatarComponent,
@@ -250,6 +263,42 @@ export class AdjustmentsPageComponent {
 
   protected readonly visible = computed(() => this.filtered().slice(0, this.limit()));
 
+  // ---- Selection (approve / reject many) -------------------------------------------------
+
+  /** Ids ticked by the user; only those still decidable and shown count (see `selectedRows`). */
+  private readonly selected = signal<ReadonlySet<number>>(new Set());
+  /** A many-request decision is being sent. */
+  protected readonly deciding = signal(false);
+  /** Rows on the page the user may decide: the ones with a checkbox. */
+  protected readonly selectable = computed(() => this.visible().filter((row) => row.decidable));
+  protected readonly selectedRows = computed(() => {
+    const ids = this.selected();
+    return this.selectable().filter((row) => ids.has(row.request.id));
+  });
+  protected readonly allSelected = computed(
+    () => this.selectable().length > 0 && this.selectedRows().length === this.selectable().length,
+  );
+
+  protected isSelected(row: Row): boolean {
+    return this.selected().has(row.request.id);
+  }
+
+  protected toggle(row: Row): void {
+    const next = new Set(this.selected());
+    if (!next.delete(row.request.id)) next.add(row.request.id);
+    this.selected.set(next);
+  }
+
+  protected toggleAll(): void {
+    this.selected.set(
+      this.allSelected() ? new Set() : new Set(this.selectable().map((row) => row.request.id)),
+    );
+  }
+
+  protected clearSelection(): void {
+    this.selected.set(new Set());
+  }
+
   protected readonly loadError = computed(() =>
     this.requests.error() ? errorMessage(this.requests.error()) : '',
   );
@@ -259,11 +308,13 @@ export class AdjustmentsPageComponent {
   protected setTab(tab: Tab): void {
     this.tab.set(tab);
     this.limit.set(PAGE_SIZE);
+    this.clearSelection();
   }
 
   protected setSearch(value: string): void {
     this.search.set(value);
     this.limit.set(PAGE_SIZE);
+    this.clearSelection();
   }
 
   protected showMore(): void {
@@ -280,7 +331,8 @@ export class AdjustmentsPageComponent {
       code: row.code,
       changes: row.changes,
       effects: row.effects,
-      canDecide: row.decidable,
+      // Not while a decision on many requests is being sent: a row is never decided twice.
+      canDecide: row.decidable && !this.deciding(),
       canDelete: this.canDelete() && a.status === 'Pending' && !this.held().has(a.id),
       rejecting,
     };
@@ -305,6 +357,7 @@ export class AdjustmentsPageComponent {
 
   /** Shows the approval at once and sends it (which applies it) when the Undo window closes. */
   protected approve(row: Row, remarks = ''): void {
+    if (this.deciding()) return;
     const id = row.request.id;
     this.held.update((s) => new Set(s).add(id));
     this.toast
@@ -330,6 +383,7 @@ export class AdjustmentsPageComponent {
   }
 
   private reject(row: Row, remarks: string): void {
+    if (this.deciding()) return;
     this.adjustments.decide(row.request.id, 'Rejected', remarks).subscribe({
       next: (saved) => {
         this.replace(saved);
@@ -355,6 +409,98 @@ export class AdjustmentsPageComponent {
           error: (error: unknown) => this.toast.error(error),
         }),
       );
+  }
+
+  /**
+   * Approves or rejects the selected requests one after another with the same remarks (required to
+   * reject, as for one request), then reports once and reloads the list.
+   */
+  protected decideSelected(decision: Exclude<ApprovalStatus, 'Pending'>): void {
+    const rows = this.selectedRows();
+    if (!rows.length || this.deciding()) return;
+    const n = rows.length;
+    const requests = `${n} request${n === 1 ? '' : 's'}`;
+    const approving = decision === 'Approved';
+    this.confirm
+      .prompt({
+        title: `${approving ? 'Approve' : 'Reject'} ${requests}?`,
+        message: approving
+          ? 'Each request is applied to its attendance record.'
+          : 'The attendance records stay unchanged. The remarks are shown to each employee.',
+        label: approving ? 'Remarks (optional)' : 'Remarks',
+        required: !approving,
+        confirmText: approving ? 'Approve' : 'Reject',
+        destructive: !approving,
+      })
+      .pipe(filter((remarks): remarks is string => remarks !== null))
+      .subscribe((remarks) => {
+        if (!approving && !remarks.trim()) return;
+        this.deciding.set(true);
+        from(rows.map((row) => row.request.id))
+          .pipe(
+            concatMap((id) =>
+              this.adjustments.decide(id, decision, remarks).pipe(
+                map(() => null),
+                catchError((error: unknown) => of(errorMessage(error))),
+              ),
+            ),
+            toArray(),
+          )
+          .subscribe((outcomes) => {
+            this.deciding.set(false);
+            this.clearSelection();
+            this.requests.reload();
+            const failures = outcomes.filter((m): m is string => m !== null);
+            const done = n - failures.length;
+            if (!failures.length) {
+              this.toast.success(`${decision} ${requests}.`);
+            } else {
+              this.toast.error(`${decision} ${done}, ${failures.length} failed: ${failures[0]}`);
+            }
+          });
+      });
+  }
+
+  /** Bulk adjustment for many employees on one date (attendance:Approve); then the list reloads. */
+  protected openBulk(): void {
+    const people = safeValue(this.people);
+    const records = people?.employeeRecords ?? [];
+    // The full records give the department and branch filters; otherwise only the names.
+    const employees: BulkEmployee[] = records.length
+      ? records
+          .filter((e) => CURRENT_EMPLOYMENT_STATUSES.includes(e.employmentStatus))
+          .map((e) => ({
+            id: e.id,
+            employeeCode: e.employeeCode,
+            name: fullName(e),
+            departmentId: e.departmentId,
+            branchId: e.branchId,
+          }))
+      : (people?.employees ?? []).map((e) => ({
+          id: e.id,
+          employeeCode: e.employeeCode,
+          name: e.displayName,
+          departmentId: null,
+          branchId: null,
+        }));
+    employees.sort((a, b) => a.name.localeCompare(b.name));
+    this.dialog
+      .open<AdjustmentBulkDialogComponent, AdjustmentBulkData, AdjustmentBulkResult>(
+        AdjustmentBulkDialogComponent,
+        {
+          data: { employees },
+          width: '640px',
+          maxWidth: '96vw',
+          disableClose: true,
+          autoFocus: 'first-tabbable',
+        },
+      )
+      .afterClosed()
+      .pipe(filter((result): result is AdjustmentBulkResult => !!result))
+      .subscribe((result) => {
+        this.requests.reload();
+        if (result.created > 0) this.setTab('Pending');
+      });
   }
 
   protected openForm(initial?: AdjustmentFormData['initial']): void {

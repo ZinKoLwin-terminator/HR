@@ -70,6 +70,13 @@ public static class ActivityMessages
     public static string AdjustmentDecided(string label, string decision, DateOnly date) =>
         $"{label} {decision.ToLowerInvariant()} for {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
 
+    /// <summary>
+    /// Adjustment requests filed for many employees at once: <c>3 adjustment requests filed for 2026-11-09</c> (one:
+    /// <c>1 adjustment request filed for 2026-11-09</c>). No names: the entries of the request list say who.
+    /// </summary>
+    public static string AdjustmentsFiled(int count, DateOnly date) =>
+        $"{count.ToString(CultureInfo.InvariantCulture)} adjustment {(count == 1 ? "request" : "requests")} filed for {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
     /// <summary>An overtime request decided: <c>OT-0004 approved</c>.</summary>
     public static string OvertimeDecided(string label, string decision) => $"{label} {decision.ToLowerInvariant()}";
 

@@ -1,4 +1,5 @@
--- Request to correct an attendance record; approval applies it to the record.
+-- Request to correct an employee's attendance on a day; approval applies it to the record of that day, opening one
+-- when the day has none (a day without any punch).
 CREATE TABLE [att].[AttendanceAdjustment]
 (
     [Id]                int            IDENTITY (1, 1) NOT NULL,
@@ -23,8 +24,9 @@ CREATE TABLE [att].[AttendanceAdjustment]
     [ModifiedByUserId]  int            NULL,
     [RowVersion]        rowversion     NOT NULL,
     CONSTRAINT [PK_AttendanceAdjustment] PRIMARY KEY CLUSTERED ([Id]),
-    -- The record being corrected must exist; the API resolves recordId through this key.
-    CONSTRAINT [FK_AttendanceAdjustment_AttendanceRecord] FOREIGN KEY ([EmployeeId], [Date]) REFERENCES [att].[AttendanceRecord] ([EmployeeId], [Date]),
+    -- Linked to the employee, not to a record: a request may be for a day with no attendance record yet (no punch);
+    -- approving it opens the record. The API finds the record, when there is one, by employee and date.
+    CONSTRAINT [FK_AttendanceAdjustment_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]),
     CONSTRAINT [CK_AttendanceAdjustment_RequestedStatus] CHECK ([RequestedStatus] IN ('Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Holiday', 'Weekend')),
     CONSTRAINT [CK_AttendanceAdjustment_SomethingRequested] CHECK ([RequestedCheckIn] IS NOT NULL OR [RequestedCheckOut] IS NOT NULL OR [RequestedStatus] IS NOT NULL),
     CONSTRAINT [CK_AttendanceAdjustment_Status] CHECK ([Status] IN ('Pending', 'Approved', 'Rejected')),

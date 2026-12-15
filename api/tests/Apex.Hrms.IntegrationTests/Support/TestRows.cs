@@ -262,8 +262,8 @@ internal static partial class TestRows
     private const string TaggedPatterns = "SELECT Id FROM att.RotationPattern WHERE Code LIKE @pattern";
 
     /// <summary>
-    /// Child to parent, before the employees (and the shifts) they point at: adjustment requests (they reference the record of
-    /// their employee and day), then the day records of tagged employees or tagged shifts, then overtime entries.
+    /// Child to parent, before the employees (and the shifts) they point at: adjustment requests (they reference their
+    /// employee), then the day records of tagged employees or tagged shifts, then overtime entries.
     /// </summary>
     private static async Task DeleteAttendanceOfEmployeesAsync(SqlConnection connection, string pattern)
     {

@@ -8,7 +8,8 @@ namespace Apex.Hrms.Application.Attendance.Adjustments;
 
 /// <summary>
 /// Mirrors AttendanceAdjustment in attendance.models.ts, without <c>recordId</c> (the record is the one of
-/// <c>employeeId</c> and <c>date</c>). <c>DecidedBy</c> is the name of whoever decided, as it was then.
+/// <c>employeeId</c> and <c>date</c>, if the day has one). <c>CurrentCheckIn</c> and <c>CurrentCheckOut</c> are null for a request
+/// made for a day without a record. <c>DecidedBy</c> is the name of whoever decided, as it was then.
 /// </summary>
 public sealed record AdjustmentDto(
     int Id,
@@ -28,8 +29,10 @@ public sealed record AdjustmentDto(
     byte[] RowVersion) : IIdentified;
 
 /// <summary>
-/// POST body. The request starts Pending. The employee must already have an attendance record on <c>date</c> (records
-/// come from punches). At least one of the times or the status is required; <c>requestedStatus</c> is one of the
+/// POST body. The request starts Pending. <c>date</c> lies in the employee's employment period and not in the future. When the
+/// employee has an attendance record on <c>date</c> (records come from punches), at least one of the times or the status is
+/// required. When the day has no record (no punch at all), both <c>requestedCheckIn</c> and <c>requestedCheckOut</c> are required,
+/// the day may not be approved whole-day leave, and approving the request creates the record. <c>requestedStatus</c> is one of the
 /// attendance statuses ("Present", "Late", "Half Day" ...).
 /// </summary>
 public sealed record AdjustmentCreateRequest(
