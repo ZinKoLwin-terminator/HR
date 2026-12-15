@@ -44,6 +44,13 @@ holiday and no rest day). When the policy pays no overtime to the employee, the 
 filed. The overtime minutes a check-out leaves on a record start after the policy's punch threshold (30 in the Default
 policy); they are shown, never paid.
 
+**Attendance adjustments.** A request corrects one employee's day and is applied to the record when approved (source
+Manual). A day with no punch at all can be corrected too: the request needs both times and may not fall on approved
+whole-day leave, and approval opens the day's record with the shift in force on that date. HR and managers
+(`attendance:Approve`) can file a **bulk adjustment**: one date and the same times for up to 200 employees. It creates one
+Pending request per employee, fills only the missing times, and lists the employees it skipped and why (not employed, on
+leave, already pending, already complete). Several pending requests can be approved or rejected at once from the list.
+
 **Attendance records and Late & early.** Records lists the day records (last 7 days by default, days
 off and holidays hidden) with a period, department and search filter, status chips with counts, and
 10 rows per page. Late & early has two summary cards (late arrivals / early departures, with the

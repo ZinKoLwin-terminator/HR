@@ -294,19 +294,75 @@ public sealed class AttendanceTests : DatabaseTest
     }
 
     [IntegrationFact]
-    public async Task An_adjustment_needs_an_existing_record_and_a_rejection_needs_remarks()
+    public async Task An_adjustment_without_a_record_needs_both_times_and_a_rejection_needs_remarks()
     {
         var org = await SeedOrganizationAsync();
         var shift = await SeedShiftAsync();
         var employee = await SeedWorkerAsync(org, shift.Id);
 
-        FailedOnField(await CreateAdjustment(employee.Id, checkIn: new TimeOnly(14, 0)), "date");
+        // A day without a record used to be refused on date; it now needs both times.
+        FailedOnField(await CreateAdjustment(employee.Id, checkIn: new TimeOnly(14, 0)), "requestedCheckOut");
 
         Succeeded(await Punch(employee.Id, "CheckIn"));
         var adjustment = Succeeded(await CreateAdjustment(employee.Id, status: "Half Day"));
         FailedOnField(
             await RunCommand<RejectAdjustmentCommand, AdjustmentDto>(new RejectAdjustmentCommand(adjustment.Id, Requests.Version(adjustment.RowVersion), null)),
             "remarks");
+    }
+
+    [IntegrationFact]
+    public async Task A_request_for_a_day_without_a_record_is_saved_and_its_approval_opens_the_record()
+    {
+        var org = await SeedOrganizationAsync();
+        var shift = await SeedShiftAsync();
+        var employee = await SeedWorkerAsync(org, shift.Id);
+        var friday = Monday.AddDays(-3);
+
+        // FK_AttendanceAdjustment_Employee: the row needs no attendance record of that day.
+        var adjustment = Succeeded(await CreateAdjustment(employee.Id, new TimeOnly(14, 0), new TimeOnly(22, 0), date: friday));
+        Assert.Null(adjustment.CurrentCheckIn);
+        Assert.Equal(0, await Sql.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM att.AttendanceRecord WHERE EmployeeId = @id", ("@id", employee.Id)));
+
+        Succeeded(await RunCommand<ApproveAdjustmentCommand, AdjustmentDto>(
+            new ApproveAdjustmentCommand(adjustment.Id, Requests.Version(adjustment.RowVersion), null)));
+
+        Assert.Equal("Present|Manual|450|14:00:00|22:00:00", await Sql.ScalarAsync<string>(
+            "SELECT CONCAT([Status], '|', [Source], '|', WorkedMinutes, '|', CONVERT(varchar(8), CheckIn), '|', CONVERT(varchar(8), CheckOut)) FROM att.AttendanceRecord WHERE EmployeeId = @id AND [Date] = '2026-11-06' AND ShiftId = @shift",
+            ("@id", employee.Id),
+            ("@shift", shift.Id)));
+    }
+
+    [IntegrationFact]
+    public async Task A_bulk_request_fills_what_each_day_misses_and_saves_once()
+    {
+        var org = await SeedOrganizationAsync();
+        var shift = await SeedShiftAsync();
+        var punched = await SeedWorkerAsync(org, shift.Id);
+        var absent = await SeedWorkerAsync(org, shift.Id, "2", "ben");
+        Succeeded(await Punch(punched.Id, "CheckIn")); // 14:30
+
+        var result = Succeeded(await InScopeAsync(sp => sp.GetRequiredService<IAdjustmentBulkHandler>().HandleAsync(
+            new AdjustmentBulkRequest([absent.Id, punched.Id], Monday, new TimeOnly(14, 0), new TimeOnly(22, 0), null, "Reader was down"),
+            default)));
+
+        Assert.Equal((2, 0), (result.Created, result.Skipped));
+        Assert.Equal([punched.Id, absent.Id], result.Employees.Select(line => line.EmployeeId));
+        Assert.Equal(
+            "NULL|22:00:00",
+            await Sql.ScalarAsync<string>(
+                "SELECT CONCAT(ISNULL(CONVERT(varchar(8), RequestedCheckIn), 'NULL'), '|', CONVERT(varchar(8), RequestedCheckOut)) FROM att.AttendanceAdjustment WHERE EmployeeId = @id AND Status = 'Pending'",
+                ("@id", punched.Id)));
+        Assert.Equal(
+            "14:00:00|22:00:00",
+            await Sql.ScalarAsync<string>(
+                "SELECT CONCAT(CONVERT(varchar(8), RequestedCheckIn), '|', CONVERT(varchar(8), RequestedCheckOut)) FROM att.AttendanceAdjustment WHERE EmployeeId = @id AND Status = 'Pending'",
+                ("@id", absent.Id)));
+
+        var again = Succeeded(await InScopeAsync(sp => sp.GetRequiredService<IAdjustmentBulkHandler>().HandleAsync(
+            new AdjustmentBulkRequest([absent.Id], Monday, new TimeOnly(14, 0), new TimeOnly(22, 0), null, "Reader was down"),
+            default)));
+        Assert.Equal("A pending request already exists for this date.", Assert.Single(again.Employees).Message);
     }
 
     [IntegrationFact]

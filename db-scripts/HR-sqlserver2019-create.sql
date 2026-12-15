@@ -5065,12 +5065,12 @@ ALTER TABLE [att].[EmployeeShiftAssignment]
 
 
 GO
-PRINT N'Creating Foreign Key [att].[FK_AttendanceAdjustment_AttendanceRecord]...';
+PRINT N'Creating Foreign Key [att].[FK_AttendanceAdjustment_Employee]...';
 
 
 GO
 ALTER TABLE [att].[AttendanceAdjustment]
-    ADD CONSTRAINT [FK_AttendanceAdjustment_AttendanceRecord] FOREIGN KEY ([EmployeeId], [Date]) REFERENCES [att].[AttendanceRecord] ([EmployeeId], [Date]);
+    ADD CONSTRAINT [FK_AttendanceAdjustment_Employee] FOREIGN KEY ([EmployeeId]) REFERENCES [hr].[Employee] ([Id]);
 
 
 GO

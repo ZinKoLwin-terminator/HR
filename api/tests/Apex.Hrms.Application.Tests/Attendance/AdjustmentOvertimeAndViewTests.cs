@@ -30,14 +30,15 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
     // ---- Adjustments ----
 
     [Fact]
-    public async Task An_adjustment_needs_an_attendance_record_for_that_day()
+    public async Task An_adjustment_for_a_day_without_an_attendance_record_needs_both_times()
     {
+        // Days without a record used to be refused outright; they may now be requested with both times
+        // (see AdjustmentMissingDayAndBulkTests).
         var (_, employee, _) = await SeedWorkerAsync();
 
         var result = await host.CreateAdjustment(employee.Id, Monday, At(9, 0));
 
-        var error = ResultAssert.FailedOnField(result, "date");
-        Assert.Equal("There is no attendance record for this employee on that date.", error.Message);
+        ResultAssert.FailedOnField(result, "requestedCheckOut", "A day without an attendance record needs both a check-in and a check-out time.");
     }
 
     [Fact]

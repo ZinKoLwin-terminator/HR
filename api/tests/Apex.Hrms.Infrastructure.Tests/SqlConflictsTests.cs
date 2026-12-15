@@ -63,6 +63,17 @@ public sealed class SqlConflictsTests
         Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_punch_that_opened_the_day_while_an_adjustment_was_approved_is_a_conflict()
+    {
+        // Approving a request for a day without a record opens that record; a punch may have opened it first.
+        var error = SqlConflicts.Translate(2627, DuplicateKey.Replace("{0}", "UQ_AttendanceRecord_EmployeeId_Date", StringComparison.Ordinal))!;
+
+        Assert.Equal(ErrorType.Conflict, error.Type);
+        Assert.Equal("Attendance for this employee and day was just recorded. Reload and try again.", error.Message);
+        Assert.DoesNotContain("SECRET-VALUE", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("UQ_OvertimePolicy_Group_EffectiveFrom", "effectiveFrom")]
     [InlineData("UQ_OvertimePolicyRate_Tier", "rates")]

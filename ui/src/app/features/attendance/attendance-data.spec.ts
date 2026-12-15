@@ -365,11 +365,21 @@ describe('attendance data', () => {
 
     it('validates the request', async () => {
       const { model } = await request();
+      // A day without a record needs both times; a day before joining is refused.
       const missingRecord = await expectError(
-        firstValueFrom(adjustments.create({ ...model, date: '2020-01-01' })),
+        firstValueFrom(
+          adjustments.create({ ...model, date: '2020-01-01', requestedCheckOut: null }),
+        ),
         'Validation',
       );
-      expect(missingRecord.fieldErrors?.['date']).toBeTruthy();
+      expect(missingRecord.fieldErrors?.['requestedCheckOut']).toBeTruthy();
+      const beforeJoining = await expectError(
+        firstValueFrom(adjustments.create({ ...model, date: '2010-01-01' })),
+        'Validation',
+      );
+      expect(beforeJoining.fieldErrors?.['date']).toBe(
+        'Choose a date within the employment period.',
+      );
       await expectError(
         firstValueFrom(
           adjustments.create({ ...model, requestedCheckIn: null, requestedCheckOut: null }),

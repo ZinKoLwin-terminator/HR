@@ -237,7 +237,7 @@ erDiagram
 
 <details><summary>Tables in other modules that point here</summary>
 
-- `hr.Employee` ← `ann.Audience`, `att.AttendanceRecord`, `att.EmployeeShiftAssignment`, `att.OvertimeRecord`, `att.PunchLocation`, `grv.Assignment`, `grv.Case`, `grv.CaseSubmitter`, `grv.Communication`, `grv.InvestigationNote`, `grv.ResolutionProposal`, `grv.StatusHistory`, `kpi.ReviewAction`, `kpi.Scorecard`, `lve.LeaveApplication`, `org.Branch`, `org.Department`, `org.Section`, `pay.Fine`, `pay.Payslip`, `pay.SalaryAssignment`, `rec.Interview`, `rec.JobOpening`, `sec.AppUser`
+- `hr.Employee` ← `ann.Audience`, `att.AttendanceAdjustment`, `att.AttendanceRecord`, `att.EmployeeShiftAssignment`, `att.OvertimeRecord`, `att.PunchLocation`, `grv.Assignment`, `grv.Case`, `grv.CaseSubmitter`, `grv.Communication`, `grv.InvestigationNote`, `grv.ResolutionProposal`, `grv.StatusHistory`, `kpi.ReviewAction`, `kpi.Scorecard`, `lve.LeaveApplication`, `org.Branch`, `org.Department`, `org.Section`, `pay.Fine`, `pay.Payslip`, `pay.SalaryAssignment`, `rec.Interview`, `rec.JobOpening`, `sec.AppUser`
 
 </details>
 
@@ -264,7 +264,7 @@ erDiagram
   AttendanceAdjustment {
     int Id PK
     int EmployeeId FK
-    date Date FK
+    date Date
   }
   AttendanceRecord {
     bigint Id PK
@@ -320,7 +320,7 @@ erDiagram
   org_Company {
     int Id PK
   }
-  AttendanceRecord ||--o{ AttendanceAdjustment : "EmployeeId, Date"
+  hr_Employee ||--o{ AttendanceAdjustment : "EmployeeId"
   hr_Employee ||--o{ AttendanceRecord : "EmployeeId"
   Shift |o--o{ AttendanceRecord : "ShiftId"
   hr_Employee ||--o{ EmployeeShiftAssignment : "EmployeeId"
