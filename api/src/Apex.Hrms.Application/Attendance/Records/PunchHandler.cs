@@ -5,7 +5,6 @@ using Apex.Hrms.Application.Security;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
-using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Application.Attendance.Records;
 
@@ -34,7 +33,6 @@ public interface IPunchHandler
 /// </summary>
 internal sealed class PunchHandler(
     IRepository<Employee> employees,
-    IRepository<LeaveApplication> leave,
     IRepository<AttendanceRecord> records,
     IRepository<PunchLocation> locations,
     PunchGeofence geofence,
@@ -132,7 +130,7 @@ internal sealed class PunchHandler(
         var isNew = record is null;
         if (record is null)
         {
-            if (await IsOnLeaveAsync(employee.Id, workDate, cancellationToken))
+            if (await lookup.IsOnFullDayLeaveAsync(employee.Id, workDate, cancellationToken))
             {
                 return Result.Failure<AttendanceRecordDto>(AppError.Conflict("You are on approved leave on this day."));
             }
@@ -205,13 +203,4 @@ internal sealed class PunchHandler(
         position is { Latitude: { } latitude, Longitude: { } longitude }
             ? new PunchCoordinates(latitude, longitude, position.AccuracyMeters, position.IsMocked)
             : null;
-
-    private Task<bool> IsOnLeaveAsync(int employeeId, DateOnly date, CancellationToken cancellationToken) =>
-        leave.AnyAsync(
-            application => application.EmployeeId == employeeId
-                && application.Status == LeaveStatus.Approved
-                && !application.HalfDay
-                && application.StartDate <= date
-                && application.EndDate >= date,
-            cancellationToken);
 }

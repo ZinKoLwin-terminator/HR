@@ -96,6 +96,9 @@ public sealed class Employee : AuditedEntity
 
     public bool HasLeft => Status.HasLeft();
 
+    /// <summary>True when <paramref name="date"/> lies in the employment period: on or after joining and, once there is an exit date, on or before it.</summary>
+    public bool WasEmployedOn(DateOnly date) => date >= JoiningDate && (ExitDate is not { } exit || date <= exit);
+
     /// <summary>Whole years between the date of birth and <paramref name="today"/>.</summary>
     public static int AgeOn(DateOnly dateOfBirth, DateOnly today)
     {

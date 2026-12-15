@@ -290,6 +290,34 @@ export class AttendanceRecordMockService
     );
   }
 
+  /** Whether the employee has approved full-day leave covering the date. */
+  onFullDayLeave(employeeId: number, date: string): boolean {
+    return this.injector
+      .get(LeaveApplicationMockService)
+      .records()
+      .some(
+        (l) =>
+          l.employeeId === employeeId &&
+          l.status === 'Approved' &&
+          !l.halfDay &&
+          hasDates(l) &&
+          l.startDate <= date &&
+          l.endDate >= date,
+      );
+  }
+
+  /** The employee's record of a date, if there is one. */
+  recordOn(employeeId: number, date: string): AttendanceRecord | undefined {
+    return this.store().find((r) => r.employeeId === employeeId && r.date === date);
+  }
+
+  /** Synchronous insert used by other mock services (an approved adjustment of a missing day). */
+  addRecord(record: Omit<AttendanceRecord, 'id'>): AttendanceRecord {
+    const created: AttendanceRecord = { ...record, id: this.nextId() };
+    this.store.update((items) => [...items, created]);
+    return created;
+  }
+
   /** Holiday or Weekend when the record's date is a day off for its employee and shift. */
   dayOffOf(
     record: Pick<AttendanceRecord, 'employeeId' | 'date' | 'shiftId'>,

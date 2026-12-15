@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -27,10 +27,13 @@ import { ADJUSTMENT_REASONS, adjustmentEffects } from './adjustment-utils';
 
 export interface AdjustmentFormData {
   employees: readonly FieldOption[];
-  /** The employee's shift, for the late-mark effect; null when unknown. */
+  /**
+   * The employee's shift, for the late-mark effect and the times of a day without a record; null
+   * when unknown.
+   */
   shiftOf: (
     employeeId: number,
-  ) => Pick<Shift, 'startTime' | 'graceMinutes' | 'isNightShift'> | null;
+  ) => Pick<Shift, 'startTime' | 'endTime' | 'graceMinutes' | 'isNightShift'> | null;
   /** A pending request exists for this employee and date (an early warning; the server refuses it). */
   hasPending: (employeeId: number, date: string) => boolean;
   /** Prefilled employee and date (e.g. "Request an adjustment" from an attendance record). */
@@ -38,6 +41,9 @@ export interface AdjustmentFormData {
 }
 
 type Day = 'full' | 'half';
+
+const MISSING_DAY_TIMES =
+  'A day without an attendance record needs both a check-in and a check-out time.';
 
 /**
  * Add an adjustment request: the recorded day next to the date, the corrected times (filled with
@@ -61,7 +67,7 @@ type Day = 'full' | 'half';
       <span class="tile" aria-hidden="true"><mat-icon>add</mat-icon></span>
       <div class="head__text">
         <h2 mat-dialog-title>Add adjustment request</h2>
-        <p>Correct a missed or wrong check-in or check-out</p>
+        <p>Correct a missed or wrong check-in or check-out, or add a day with no record</p>
       </div>
       <button mat-icon-button type="button" aria-label="Close" mat-dialog-close>
         <mat-icon>close</mat-icon>
@@ -123,7 +129,8 @@ type Day = 'full' | 'half';
                   Looking up…
                 }
                 @case ('none') {
-                  No record on this date
+                  <mat-icon aria-hidden="true">info</mat-icon>
+                  <span>No record: one is created on approval</span>
                 }
                 @case ('found') {
                   @let rec = record()!;
@@ -137,7 +144,7 @@ type Day = 'full' | 'half';
             </div>
             <span class="hint">
               @if (recordState() === 'none') {
-                Only an existing record can be corrected
+                Enter the times worked
               } @else {
                 From the attendance record
               }
@@ -179,6 +186,15 @@ type Day = 'full' | 'half';
             </mat-form-field>
           </div>
         </div>
+        @if (recordState() === 'none' && shift(); as s) {
+          <p class="shift-hint">
+            <mat-icon aria-hidden="true">schedule</mat-icon>
+            <span>Shift {{ s.startTime }} – {{ s.endTime }}</span>
+            <button mat-button type="button" class="shift-hint__use" (click)="useShiftTimes()">
+              Use shift times
+            </button>
+          </p>
+        }
 
         <div class="day" role="group" aria-label="Day">
           @for (d of days; track d.value) {
@@ -212,6 +228,13 @@ type Day = 'full' | 'half';
             @case ('order') {
               <mat-icon aria-hidden="true">error</mat-icon>
               <span>Check-out must be after check-in.</span>
+            }
+            @case ('order-warn') {
+              <mat-icon aria-hidden="true">warning</mat-icon>
+              <span>
+                Check-out is not after check-in. That is right only for a night shift: it is checked
+                against the shift of this date when you submit.
+              </span>
             }
             @case ('no-record') {
               <mat-icon aria-hidden="true">schedule</mat-icon>
@@ -300,8 +323,20 @@ type Day = 'full' | 'half';
       font-weight: 600;
     }
     .recorded[data-state='none'] {
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
+      height: auto;
+      min-height: 40px;
+      padding: 6px 12px;
+      background: light-dark(#dbeafe, rgb(59 130 246 / 18%));
+      color: light-dark(#1e40af, #bfdbfe);
+      font-size: 12px;
+      line-height: 16px;
+      white-space: normal;
+    }
+    .recorded mat-icon {
+      flex: none;
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
     }
     .hint {
       margin-top: 4px;
@@ -365,7 +400,21 @@ type Day = 'full' | 'half';
       background: var(--mat-sys-error-container);
       color: var(--mat-sys-on-error-container);
     }
-    .effect-box[data-state='same'] {
+    .shift-hint {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: -8px 0 0;
+      font-size: 12px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .shift-hint mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+    }
+    .effect-box[data-state='same'],
+    .effect-box[data-state='order-warn'] {
       background: light-dark(#fef3c7, rgb(245 158 11 / 18%));
       color: light-dark(#92400e, #fcd34d);
     }
@@ -485,17 +534,39 @@ export class AdjustmentFormDialogComponent {
     };
   });
 
-  protected readonly effects = computed(() => adjustmentEffects(this.request(), this.shift()));
+  /** Without a record the effects are against an empty day, and approval creates the record. */
+  protected readonly effects = computed(() =>
+    adjustmentEffects(this.request(), this.shift(), this.recordState() === 'none'),
+  );
 
   protected readonly effectState = computed(() => {
     const v = this.values();
     if (!v.requestedCheckIn || !v.requestedCheckOut) return 'waiting';
-    if (v.requestedCheckOut <= v.requestedCheckIn && !this.shift()?.isNightShift) return 'order';
-    if (this.recordState() !== 'found') return 'no-record';
+    const state = this.recordState();
+    if (v.requestedCheckOut <= v.requestedCheckIn && !this.shift()?.isNightShift) {
+      // `shiftOf` is the current shift; the server judges a day without a record by the shift in
+      // force on that date (maybe a night shift), so then it only warns and the server decides.
+      return state === 'none' ? 'order-warn' : 'order';
+    }
+    if (state !== 'found' && state !== 'none') return 'no-record';
     const r = this.request();
     if (!r.requestedCheckIn && !r.requestedCheckOut && !r.requestedStatus) return 'same';
     return 'ok';
   });
+
+  /**
+   * The times the form starts from: the recorded ones; empty for a day without a record (the user
+   * enters the times worked, or takes the shift's with "Use shift times"). Null while the record is
+   * being looked up.
+   */
+  private readonly startTimes = computed(
+    () => {
+      if (this.lookup.isLoading()) return null;
+      const rec = this.record();
+      return { checkIn: rec?.checkIn ?? '', checkOut: rec?.checkOut ?? '' };
+    },
+    { equal: (a, b) => a?.checkIn === b?.checkIn && a?.checkOut === b?.checkOut },
+  );
 
   constructor() {
     // A server message may depend on any field: editing anything lets the user try again.
@@ -504,12 +575,29 @@ export class AdjustmentFormDialogComponent {
     });
     // Start the corrected times from the recorded ones, unless the user has typed their own.
     effect(() => {
-      if (this.lookup.isLoading()) return;
-      const rec = this.record();
-      const { requestedCheckIn: inCtrl, requestedCheckOut: outCtrl } = this.form.controls;
-      if (inCtrl.pristine) inCtrl.setValue(rec?.checkIn ?? '');
-      if (outCtrl.pristine) outCtrl.setValue(rec?.checkOut ?? '');
+      const start = this.startTimes();
+      if (!start) return;
+      untracked(() => {
+        const { requestedCheckIn: inCtrl, requestedCheckOut: outCtrl } = this.form.controls;
+        if (inCtrl.pristine) inCtrl.setValue(start.checkIn);
+        if (outCtrl.pristine) outCtrl.setValue(start.checkOut);
+      });
     });
+  }
+
+  /** Fills both times with the employee's shift (a day without a record). */
+  protected useShiftTimes(): void {
+    const shift = this.shift();
+    if (!shift) return;
+    const { requestedCheckIn: inCtrl, requestedCheckOut: outCtrl } = this.form.controls;
+    for (const [control, value] of [
+      [inCtrl, shift.startTime],
+      [outCtrl, shift.endTime],
+    ] as const) {
+      control.setValue(value);
+      control.markAsDirty();
+      control.markAsTouched();
+    }
   }
 
   protected pickReason(reason: string): void {
@@ -522,6 +610,12 @@ export class AdjustmentFormDialogComponent {
   protected submit(): void {
     if (this.saving()) return;
     this.form.markAllAsTouched();
+    const typed = this.values();
+    if (this.recordState() === 'none' && (!typed.requestedCheckIn || !typed.requestedCheckOut)) {
+      // The server's message for the same case.
+      this.formError.set(MISSING_DAY_TIMES);
+      return;
+    }
     const state = this.effectState();
     if (this.form.invalid || state === 'order' || state === 'same') return;
     this.saving.set(true);

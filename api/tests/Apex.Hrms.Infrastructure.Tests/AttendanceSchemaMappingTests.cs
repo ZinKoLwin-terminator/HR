@@ -95,4 +95,16 @@ public sealed class AttendanceSchemaMappingTests : IDisposable
         var pending = Assert.Single(Entity<AttendanceAdjustment>().GetIndexes(), index => index.IsUnique);
         Assert.Equal("[Status] = 'Pending'", pending.GetFilter());
     }
+
+    [Fact]
+    public void An_adjustment_belongs_to_its_employee_not_to_a_record()
+    {
+        // A request may be for a day without an attendance record: the table links to hr.Employee only.
+        var key = Assert.Single(Entity<AttendanceAdjustment>().GetForeignKeys());
+
+        Assert.Equal("FK_AttendanceAdjustment_Employee", key.GetConstraintName());
+        Assert.Equal(typeof(Apex.Hrms.Domain.Employees.Employee), key.PrincipalEntityType.ClrType);
+        Assert.Equal(["EmployeeId"], key.Properties.Select(property => property.Name));
+        Assert.Equal(DeleteBehavior.NoAction, key.DeleteBehavior);
+    }
 }

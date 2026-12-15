@@ -235,8 +235,12 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
     type: 'list',
     items: [
       {
-        en: 'Ask to correct a wrong record (new check-in/out times or status) with a reason. The record must already exist and the date cannot be in the future.',
-        my: 'မှားယွင်းသောမှတ်တမ်းကို အကြောင်းပြချက်ဖြင့် ပြင်ရန်တောင်းဆိုပါ (အချိန်အသစ် သို့ Status)။ မှတ်တမ်းရှိပြီးသားဖြစ်ရမည်၊ အနာဂတ်ရက်မရ။',
+        en: 'Ask to correct a wrong record (new check-in/out times or status) with a reason. The date cannot be in the future and must be within the employment period.',
+        my: 'မှားယွင်းသောမှတ်တမ်းကို အကြောင်းပြချက်ဖြင့် ပြင်ရန်တောင်းဆိုပါ (အချိန်အသစ် သို့ Status)။ အနာဂတ်ရက်မရ၊ အလုပ်ခန့်ထားသည့်ကာလအတွင်း ဖြစ်ရမည်။',
+      },
+      {
+        en: 'A day with no record (no punch at all) can be requested too: enter both times (they start from the shift). Approval creates the record. Not on a day of approved full-day leave.',
+        my: 'မှတ်တမ်းမရှိသောရက် (Punch လုံးဝမရှိ) ကိုလည်း တောင်းဆိုနိုင်သည်- အချိန်နှစ်ခုလုံး ထည့်ပါ (Shift အချိန်ဖြင့် ကြိုဖြည့်ထားသည်)။ ခွင့်ပြုလျှင် မှတ်တမ်းအသစ် ဖန်တီးသည်။ တစ်ရက်လုံးခွင့် ခွင့်ပြုထားသောရက်တွင် မရ။',
       },
       {
         en: 'One Pending request per employee per date.',
@@ -245,6 +249,14 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
       {
         en: 'When approved, the record is recalculated and marked Manual.',
         my: 'ခွင့်ပြုလျှင် မှတ်တမ်းကို ပြန်တွက်ပြီး Manual အဖြစ်မှတ်သည်။',
+      },
+      {
+        en: 'Bulk adjustment (HR and managers with attendance:Approve; managers: their direct reports): one date and one pair of times for up to 200 employees. Only missing times are filled; employees who already have both times, are on approved leave, were not employed on the date or already have a pending request are skipped with the reason. The requests are created as Pending and need a decision.',
+        my: 'Bulk adjustment (attendance:Approve ရှိသော HR နှင့် Manager များ၊ Manager များမှာ မိမိလက်အောက်ဝန်ထမ်းများသာ)- ရက်တစ်ရက်နှင့် အချိန်တစ်စုံကို ဝန်ထမ်း ၂၀၀ အထိ တစ်ပြိုင်နက်။ မရှိသေးသောအချိန်ကိုသာ ဖြည့်သည်၊ အချိန်နှစ်ခုလုံးရှိပြီးသူ၊ ခွင့်ယူထားသူ၊ ထိုရက်တွင် အလုပ်မခန့်ထားသူ သို့ Pending ရှိပြီးသူကို အကြောင်းပြချက်ဖြင့် ကျော်သည်။ တောင်းဆိုမှုများကို Pending အဖြစ် ဖန်တီးပြီး ဆုံးဖြတ်ချက် လိုအပ်သည်။',
+      },
+      {
+        en: 'Tick requests on the list to approve or reject many at once; rejecting needs remarks.',
+        my: 'စာရင်းတွင် တောင်းဆိုမှုများကို ရွေးပြီး တစ်ပြိုင်နက် ခွင့်ပြု/ပယ်ချနိုင်သည်၊ ပယ်ချလျှင် မှတ်ချက် လိုအပ်သည်။',
       },
     ],
   },

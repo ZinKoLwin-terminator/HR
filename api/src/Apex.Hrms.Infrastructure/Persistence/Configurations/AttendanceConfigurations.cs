@@ -129,8 +129,9 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
 }
 
 /// <summary>
-/// Maps att.AttendanceAdjustment. The table links to the record by employee and date (FK_AttendanceAdjustment_AttendanceRecord);
-/// that foreign key is left to the database. The filtered unique index of pending requests is too: the handler explains a
+/// Maps att.AttendanceAdjustment. The table links to the employee (FK_AttendanceAdjustment_Employee), not to a record: a request
+/// may be for a day without an attendance record, and approving it opens one. The record of a request, when there is one, is
+/// found by employee and date. The filtered unique index of pending requests is left to the database: the handler explains a
 /// clash first and the save translates the rest into a conflict.
 /// </summary>
 internal sealed class AttendanceAdjustmentConfiguration : IEntityTypeConfiguration<AttendanceAdjustment>
@@ -168,6 +169,11 @@ internal sealed class AttendanceAdjustmentConfiguration : IEntityTypeConfigurati
             .IsUnique()
             .HasFilter("[Status] = 'Pending'")
             .HasDatabaseName("UQ_AttendanceAdjustment_EmployeeId_Date_Pending");
+
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(adjustment => adjustment.EmployeeId)
+            .HasConstraintName("FK_AttendanceAdjustment_Employee")
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }
 

@@ -848,11 +848,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Attendance_maps_thirty_six_endpoints_and_no_way_to_write_a_record_directly()
+    public void Attendance_maps_thirty_seven_endpoints_and_no_way_to_write_a_record_directly()
     {
         var policies = AttendancePolicies();
 
-        Assert.Equal(36, policies.Count);
+        Assert.Equal(37, policies.Count);
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/attendance-records", StringComparison.Ordinal)
             && !key.StartsWith("GET ", StringComparison.Ordinal));
         Assert.DoesNotContain("GET /api/attendance-adjustments/", policies.Keys);
@@ -876,6 +876,8 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("attendance:Create", policies["POST /api/attendance-adjustments/"]);
         Assert.Equal("attendance:Approve", policies["POST /api/attendance-adjustments/{id:int}/approve"]);
         Assert.Equal("attendance:Approve", policies["POST /api/attendance-adjustments/{id:int}/reject"]);
+        // Filing requests for many employees at once is a decider's power; each request still needs its own approval.
+        Assert.Equal("attendance:Approve", policies["POST /api/attendance-adjustments/bulk"]);
         Assert.Equal("attendance:Create", policies["POST /api/overtime-records/"]);
         Assert.Equal("attendance:Approve", policies["POST /api/overtime-records/{id:int}/approve"]);
         Assert.Equal("attendance:Approve", policies["POST /api/overtime-records/{id:int}/reject"]);

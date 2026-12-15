@@ -2,6 +2,8 @@ import { HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, catchError, tap, throwError } from 'rxjs';
 import {
+  AdjustmentBulkRequest,
+  AdjustmentBulkResult,
   ApprovalStatus,
   AttendanceAdjustment,
   OvertimeRecord,
@@ -79,6 +81,23 @@ export class AttendanceAdjustmentHttpService
     'requestedOn',
     'decidedOn',
   ] as const;
+
+  /**
+   * `POST bulk`: Pending requests for many employees on one date. The server fills missing times
+   * only and answers with each employee's outcome; a validation failure saves nothing.
+   */
+  createMany(request: AdjustmentBulkRequest): Observable<AdjustmentBulkResult> {
+    return this.http
+      .post<AdjustmentBulkResult>(`${this.url}/bulk`, {
+        employeeIds: request.employeeIds,
+        date: request.date,
+        requestedCheckIn: hhmm(request.requestedCheckIn),
+        requestedCheckOut: hhmm(request.requestedCheckOut),
+        requestedStatus: request.requestedStatus || null,
+        reason: request.reason,
+      })
+      .pipe(catchError((e) => this.fail(e)));
+  }
 
   /** Only the create fields. There is no recordId: the record is the one of employee and date. */
   protected createBody(model: Record<string, unknown>): Record<string, unknown> {

@@ -49,6 +49,8 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "POST", "/api/employees/shift-assignments", "employees:Edit" },
         { "POST", "/api/leave-applications/1/approve", "leave:Approve" },
         { "POST", "/api/attendance-adjustments/1/approve", "attendance:Approve" },
+        // Filing for many employees at once needs Approve, not the Create every employee holds to file their own.
+        { "POST", "/api/attendance-adjustments/bulk", "attendance:Approve" },
         // Every employee holds attendance:Create to punch, so creating shifts and holidays needs Edit.
         { "POST", "/api/shifts", "attendance:Edit" },
         { "POST", "/api/holidays", "attendance:Edit" },

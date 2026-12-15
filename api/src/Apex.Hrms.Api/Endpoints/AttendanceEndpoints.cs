@@ -16,6 +16,9 @@ internal static class AttendanceEndpoints
 {
     private const string Tag = "Attendance";
 
+    /// <summary>At most 200 ids, two times, a status and a reason of 250 characters: well under 16 KiB.</summary>
+    private const int BulkAdjustmentBodyLimit = 16 * 1024;
+
     private static readonly PermissionModule Module = PermissionModule.Attendance;
 
     public static IEndpointRouteBuilder MapAttendanceEndpoints(this IEndpointRouteBuilder app)
@@ -126,7 +129,22 @@ internal static class AttendanceEndpoints
                 Module,
                 (id, body) => new RejectAdjustmentCommand(id, body?.RowVersion, body?.Remarks),
                 Permission.Approve);
+        MapBulkAdjustments(group);
     }
+
+    /// <summary>
+    /// Files one pending request for each of many employees for a date (HR filling the days a group did not punch, or did not
+    /// finish). Filing for others in bulk is a decider's power, so it needs attendance:Approve; the handler limits the employees
+    /// to the caller's attendance scope (a manager reaches their direct reports, HR everyone). The requests still need an
+    /// approval each. A literal segment, never read as an id.
+    /// </summary>
+    private static void MapBulkAdjustments(RouteGroupBuilder group) =>
+        group.MapPost(
+            "/bulk",
+            async ([FromBody] AdjustmentBulkRequest? request, IAdjustmentBulkHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(request ?? new AdjustmentBulkRequest(null, null, null, null, null, null), cancellationToken)).ToOk())
+            .WithMetadata(new RequestSizeLimitAttribute(BulkAdjustmentBodyLimit))
+            .RequireAuthorization(Module.PolicyName(Permission.Approve));
 
     private static void MapOvertime(IEndpointRouteBuilder app)
     {

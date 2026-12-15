@@ -162,7 +162,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | ATT-20 | X | Change EMP012 Zaw Lin Oo from WH-AM to WH-PM, then check old and new records | New punches use the new shift; existing records keep the old `shiftId`, not recalculated |
 | ADJ-01 | + | Create a request for EMP017 Phyu Sin Thant on a day with a record (a Pending one already exists) | Pending; current times captured |
 | ADJ-02 | − | Request for a future date | "cannot be in the future" |
-| ADJ-03 | − | Request for a date with no attendance record | "no attendance record for this employee on that date" |
+| ADJ-03 | B | Request for a date with no attendance record | Accepted only with both times ("needs both a check-in and a check-out time"); approval creates the record |
 | ADJ-04 | − | Request with no time and no status | "Request at least one change" |
 | ADJ-05 | − | Day shift: requested out ≤ in | Rejected |
 | ADJ-06 | − | Create a second Pending request for EMP017 on the date of her seeded Pending request | Rejected |
@@ -696,7 +696,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | ATT-20 | X | EMP012 Zaw Lin Oo ကို WH-AM မှ WH-PM သို့ပြောင်းပြီး record အဟောင်း/အသစ်ကြည့် | Punch အသစ်များက shift အသစ်သုံး၊ ရှိပြီးသား record များက `shiftId` အဟောင်းကျန်ပြီး ပြန်မတွက် |
 | ADJ-01 | + | Record ရှိသောရက်အတွက် EMP017 Phyu Sin Thant ၏ request ဖန်တီး (Pending တစ်ခုရှိပြီးသား) | Pending; လက်ရှိအချိန်များမှတ်သားထား |
 | ADJ-02 | − | အနာဂတ်ရက်အတွက်တောင်းဆို | "cannot be in the future" |
-| ADJ-03 | − | Attendance record မရှိသောရက်အတွက် | "no attendance record for this employee on that date" |
+| ADJ-03 | B | Attendance record မရှိသောရက်အတွက် | Time နှစ်ခုလုံးပါမှ လက်ခံ ("needs both a check-in and a check-out time")၊ approve လုပ်ရင် record အသစ် ဖွင့် |
 | ADJ-04 | − | အချိန်လည်းမပါ၊ status လည်းမပါ | "Request at least one change" |
 | ADJ-05 | − | Day shift: တောင်းဆိုသော out ≤ in | ငြင်း |
 | ADJ-06 | − | EMP017 ၏ seed Pending request ရက်စွဲတွင် ဒုတိယ Pending request ဖန်တီး | ငြင်း |

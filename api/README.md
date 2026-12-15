@@ -508,7 +508,8 @@ needs `rowVersion` as described for the organization module.
 | `GET /api/attendance/punch-location-policy` | Create | `{ mode: Off\|Monitor\|Enforce, webCheckInAllowed }` of the caller's branch, so a client asks for a position only where one is used. |
 | `GET /api/attendance/punch-locations/query` | Approve | The location log, newest first; HR staff only (`attendance:Approve` and `employees:Edit`, otherwise `403`). Filters: `employeeId, verdict, accepted, dateFrom, dateTo`; `search` matches employee name or code. Rows are removed after `PunchLocations:RetentionDays` (default 90) by a daily job of the web host (`PunchLocations:CleanerEnabled`). |
 | `GET /api/attendance-adjustments/query`, `/{id}`; `POST`; `DELETE /{id}` (pending only) | View, Create, Delete | Body `{ employeeId, date, requestedCheckIn?, requestedCheckOut?, requestedStatus?, reason }`. |
-| `POST /api/attendance-adjustments/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`; reject needs remarks. Approve applies the request to the record in the same save. |
+| `POST /api/attendance-adjustments/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`; reject needs remarks. Approve applies the request to the record in the same save, opening the record first for a day that has none. |
+| `POST /api/attendance-adjustments/bulk` | Approve | Body `{ employeeIds, date, requestedCheckIn, requestedCheckOut, requestedStatus?, reason }` (1 to 200 ids, at most 16 KiB). Returns `{ date, created, skipped, employees: [{ employeeId, outcome: "Created"\|"Skipped", adjustmentId, message }] }`, by employee id. See "Adjustments" below. |
 | `GET /api/overtime-records/query`, `/{id}`; `POST`; `DELETE /{id}` (pending only) | View, Create, Delete | Body `{ employeeId, date, startTime, endTime, reason }`; `minutes` is derived. |
 | `GET /api/overtime-records/limits?employeeId&date` | View | `{ minMinutes, maxMinutes, isEligible }` of the employee's policy on the date, scoped like filing a request (`403`). No rates and no pay figures; `isEligible` says nothing about a salary limit. |
 | `POST /api/overtime-records/{id}/approve`, `/reject` | Approve | Body `{ rowVersion, remarks? }`. |
@@ -527,9 +528,25 @@ Rules (the attendance rules are demonstrations, not statutory calculations):
   open record. A day of approved whole-day leave refuses punches (`409`); working on a holiday (one that applies to the
   employee's company) or a day off makes the day
   Present with no late or early minutes and a "Worked on a ..." remark. The shift is the employee's own or the first one.
-* **Adjustments:** the employee needs a record on that date (the table links to it), the date may not be in the future,
-  something must be requested, the check-out must follow the check-in unless night shift, and one pending request per
-  employee and date. Nobody decides their own request (`409`); `decidedBy` is the approver's name at that time.
+* **Adjustments:** the date may not be in the future and must lie in the employment period (joining to exit date),
+  the check-out must follow the check-in unless night shift, and one pending request per employee and date. A day with a
+  record needs something requested. A day without a record (no punch at all; the table links to the employee, not to a record)
+  needs both times and may not be a day of approved whole-day leave; its night-shift rule uses the shift in force on that date
+  (shift timeline), and approving it opens the record (that shift, Absent or the calendar's Weekend / Holiday) and applies the
+  request in the same save (`409` if the employee was no longer employed on the date or the day became leave; a punch that
+  opens the day during the save is a `409` from the unique key).
+  Every request starts Pending and needs a decision by someone with `attendance:Approve`; nobody decides their own request
+  (`409`); `decidedBy` is the approver's name at that time.
+  **A punch wins over a time that was missing at filing:** on approval a requested check-in is ignored when the request's
+  snapshot had no check-in (`currentCheckIn` null) and the record now has one (punched after filing), and the same for the
+  check-out. A requested time that corrects a time the record already had at filing still applies. If nothing is left to
+  apply (no time, no status), the request is still approved and the record is left as it is.
+* **Bulk adjustments:** for HR and managers with `attendance:Approve` (a manager reaches their direct reports, HR everyone).
+  The whole request is a `400` (nothing saved) for a bad shape, a future date or an id outside the caller's attendance scope
+  ("N of the selected employees were not found."). Each employee is then Created (Pending, needing a decision like a single
+  request) or Skipped with a message: not employed on the date, on approved whole-day leave, a pending request
+  already exists, the record already has both times, or the check-out would not follow the check-in for that employee's shift.
+  Only what the day misses is requested: the check-in when it has none, the check-out likewise. One save, one activity entry.
 * **Overtime:** the minimum to maximum minutes of the overtime policy of the date (15 minutes to 12 hours without one and at
   most; start to end, across midnight), one entry per employee and date, date not in the future, and no overlap with a shift the
   employee works (the shifts in force on the day before, the date and the day after, each only on a working day:

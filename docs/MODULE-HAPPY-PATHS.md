@@ -224,6 +224,9 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
 - [ ] Su Myat Noe: **Attendance Adjustments > Add** နဲ့ request တင်ပါ။ Pending ဖြစ်ပါမယ် (ATT-21)။
   - Data: Employee EMP006 Hnin Ei Phyu၊ Date = record ရှိတဲ့ ပြီးခဲ့တဲ့ ကြားရက် (ဥပမာ `2026-11-18`)၊ Requested check-in `09:05`၊ Reason `Fictional: forgot to punch`
 - [ ] Su Myat Noe: အဲဒီ request ကို **Approve** လုပ်ပါ။ Record မှာ check-in 09:05၊ source Manual၊ remark "Adjusted (ADJ-NNNN)" ပေါ်ပါမယ် (ATT-25)။
+- [ ] Su Myat Noe: **Attendance Adjustments > Bulk adjustment** နဲ့ record မရှိတဲ့ ရက်အတွက် ဝန်ထမ်း ၂ ယောက်ကို တစ်ခါတည်း တင်ပါ။ ရလဒ်မှာ "2 created" ပေါ်ပြီး Pending request ၂ ခု ဖြစ်ပါမယ်။ Punch ရှိပြီးသား (In/Out နှစ်ခုလုံး) ဝန်ထမ်းကို ထည့်ရင် "Already has a check-in and a check-out on this date." နဲ့ ကျော်ပါမယ်။
+  - Data: EMP046 Hein Thant Zin နဲ့ EMP056 Sai Htoo Aung၊ Date = punch မလုပ်ခဲ့တဲ့ ပြီးခဲ့တဲ့ ကြားရက်၊ `08:00`–`16:00`၊ Reason `Fictional: device was down`
+- [ ] Su Myat Noe: List မှာ အဲဒီ request ၂ ခုကို ရွေးပြီး **Approve selected** လုပ်ပါ။ Attendance record ၂ ခု အသစ် ဖွင့်ပြီး source Manual ဖြစ်ပါမယ်။ အဲဒီရက်ကို absent အဖြစ် မတွက်တော့ပါ။
 - [ ] Su Myat Noe: **Overtime > Add** နဲ့ ထည့်ပါ။ 120 minutes, Pending ဖြစ်ပါမယ် (ATT-29)။ ပြီးရင် **Approve** လုပ်ပါ (ATT-33)။
   - Data: Employee EMP006၊ Date = ဒီလထဲက ပြီးခဲ့တဲ့ရက် (ဥပမာ `2026-11-19`)၊ `18:00`–`20:00`
   - ဒီ overtime ကို section 6 ရဲ့ November payroll မှာ "Overtime pay" (Default policy) အဖြစ် ပြန်တွေ့ရပါမယ်။

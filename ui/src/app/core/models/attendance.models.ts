@@ -202,7 +202,10 @@ export interface PunchLocationFilter {
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 export const APPROVAL_STATUSES: readonly ApprovalStatus[] = ['Pending', 'Approved', 'Rejected'];
 
-/** A request to correct an attendance record. Approval applies it to the record. */
+/**
+ * A request to correct an attendance record. Approval applies it to the record. A day without a
+ * record can be requested too (both times required): approval creates the record.
+ */
 export interface AttendanceAdjustment extends Entity {
   employeeId: number;
   date: string;
@@ -220,6 +223,42 @@ export interface AttendanceAdjustment extends Entity {
   decidedBy: string | null;
   decidedOn: string | null;
   remarks: string;
+}
+
+/**
+ * One adjustment request for many employees on one date (`POST /api/attendance-adjustments/bulk`),
+ * for HR and managers with attendance:Approve (managers: their direct reports). It fills missing
+ * times only: an employee who already has a check-in keeps it (and the
+ * same for the check-out). Requests are created as Pending and need a decision, like a single one.
+ */
+export interface AdjustmentBulkRequest {
+  employeeIds: number[];
+  /** yyyy-MM-dd, today or earlier. */
+  date: string;
+  /** HH:mm, both required. */
+  requestedCheckIn: string;
+  requestedCheckOut: string;
+  /** e.g. 'Half Day'; null derives the status from the times. */
+  requestedStatus: AttendanceStatus | null;
+  reason: string;
+}
+
+/** Created: a Pending request was made. Skipped: nothing was made (see the message). */
+export type AdjustmentBulkOutcome = 'Created' | 'Skipped';
+
+export interface AdjustmentBulkResult {
+  date: string;
+  created: number;
+  skipped: number;
+  /** One entry per requested employee, by employee id. */
+  employees: {
+    employeeId: number;
+    outcome: AdjustmentBulkOutcome;
+    /** The request made; null when skipped. */
+    adjustmentId: number | null;
+    /** Why the employee was skipped; null when created. */
+    message: string | null;
+  }[];
 }
 
 export interface OvertimeRecord extends Entity {

@@ -421,14 +421,26 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
 - **Create rule:**
   - Scope အတွင်းက ဝန်ထမ်းပဲ ရွေးလို့ရပါတယ် (Own / Team / All)။
   - ရက်က အနာဂတ် မဖြစ်ရပါ: "The date cannot be in the future."
-  - **အဲဒီရက်မှာ attendance record ရှိပြီးသား** ဖြစ်ရပါမယ်: "There is no attendance record for this employee on that date."
-  - Time ဒါမှမဟုတ် status တစ်ခုခု ရိုက်ရပါမယ်: "Enter a time or choose a status."
+  - အလုပ်ဝင်ရက်နဲ့ ထွက်ရက်ကြားမှာ ဖြစ်ရပါမယ်: "The employee was not employed on this date."
+  - **Attendance record ရှိတဲ့ရက်:** time ဒါမှမဟုတ် status တစ်ခုခု ရိုက်ရပါမယ်: "Enter a time or choose a status."
+  - **Record မရှိတဲ့ရက်** (တစ်နေ့လုံး punch မလုပ်ခဲ့ရင်):
+    - Check-in ကော check-out ကော ရိုက်ရပါမယ်: "A day without an attendance record needs both a check-in and a check-out time."
+    - အဲဒီရက်က approved whole-day leave မဖြစ်ရပါ: "The employee is on approved leave on this date."
+    - Night shift စစ်ဖို့ အဲဒီရက်မှာ သက်ရောက်နေတဲ့ shift ကို shift timeline ကနေ ယူပါတယ်။
   - ဝန်ထမ်း + ရက် တစ်ခုမှာ Pending request တစ်ခုပဲ ရှိရပါမယ်။
 - **Number:** `ADJ-NNNN` ကို database id ကနေ ပြတာပါ။ သီးသန့် column မဟုတ်ပါ။
 - **Approve လုပ်ရင်:**
-  1. Record ရဲ့ လက်ရှိ time နဲ့ ပြန်တိုက်စစ်ပါတယ်။ မကိုက်တော့ရင် "The requested times no longer fit the record…" ပေါ်ပါတယ်။
+  1. Record ရဲ့ လက်ရှိ time နဲ့ ပြန်တိုက်စစ်ပါတယ်။ မကိုက်တော့ရင် "The requested times no longer fit the record…" ပေါ်ပါတယ်။ **Request တင်တုန်းက မရှိခဲ့တဲ့ time ကို နောက်မှ punch လုပ်ထားရင် punch ကို ယူပြီး requested time ကို လျစ်လျူရှုပါတယ်** (ဥပမာ bulk ကို ဒီနေ့အတွက် တင်ပြီးမှ ဝန်ထမ်းက 09:40 မှာ check in လုပ်ရင် 09:40 ကျန်ပါတယ်)။ ရှိပြီးသား time ကို ပြင်ဖို့ request ကတော့ ဆက်သက်ရောက်ပါတယ်။
   2. Time ကို အစားထိုးပြီး status နဲ့ minutes ကို ပြန်တွက်ပါတယ် (status ရိုက်ထားရင် အဲဒါကို ယူပါတယ်)။
   3. Record source က **Manual** ဖြစ်ပြီး remark "Adjusted (ADJ-NNNN)" ရပါတယ်။
+  4. Record မရှိတဲ့ရက်အတွက် request ဆိုရင် record အသစ်ကို save တစ်ခါတည်းမှာ ဖွင့်ပါတယ်။ Shift က အဲဒီရက်မှာ သက်ရောက်နေတဲ့ shift ဖြစ်ပြီး၊ ပိတ်ရက် (weekend/holiday) မှာ အလုပ်ဆင်းခဲ့ရင် Present ဖြစ်ပါတယ်။ ကြားထဲမှာ leave approve ဖြစ်သွားရင် "The employee is on approved leave on this date." နဲ့ ငြင်းပါတယ်။ Punch ကြောင့် record တစ်ပြိုင်နက် ဝင်လာရင် save ကို ငြင်းပြီး request က Pending အတိုင်း ကျန်ပါတယ် ("Attendance for this employee and day was just recorded. Reload and try again.")။
+- **Bulk adjustment** (`attendance:Approve`၊ API: `POST /api/attendance-adjustments/bulk`):
+  - ဝန်ထမ်း ၁ ယောက်ကနေ ၂၀၀ အထိ၊ ရက်တစ်ရက်၊ check-in/check-out (နှစ်ခုလုံး လို၊ မတူရ)၊ Full/Half day၊ reason။
+  - Scope ထဲမှာ မပါတဲ့ ဝန်ထမ်းပါရင် ဘာမှ မသိမ်းဘဲ ငြင်းပါတယ်: "N of the selected employees were not found."
+  - ဝန်ထမ်းတစ်ယောက်ချင်းစီအတွက် Pending request သီးသန့် ဖန်တီးပါတယ် (`attendance:Approve` ရှိသူက ဆုံးဖြတ်ရ)။ **ပျောက်နေတဲ့ time ကိုပဲ ဖြည့်ပါတယ်**: punch လုပ်ထားတဲ့ time ကို မပြောင်းပါ။
+  - သတိ: တင်တဲ့သူကိုယ်တိုင် approve လုပ်လို့ ရနေပါသေးတယ် (ဝန်ထမ်းကိုယ်တိုင်ရဲ့ request ကိုပဲ တားထားတာ)။ FUTURE-TODO မှာ မှတ်ထားပါတယ်။
+  - အောက်ပါ ဝန်ထမ်းတွေကို ကျော်ပြီး အကြောင်းပြပါတယ်: "Not employed on this date." / "On approved leave on this date." / "A pending request already exists for this date." / "Already has a check-in and a check-out on this date." / "Check-out must be after check-in for this employee's shift."
+- **ရွေးပြီး approve/reject:** list မှာ ဆုံးဖြတ်ခွင့်ရှိတဲ့ Pending row တွေကို ရွေးပြီး တစ်ခါတည်း ဆုံးဖြတ်လို့ရပါတယ်။ Request တစ်ခုချင်းစီကို အစဉ်လိုက် ဆုံးဖြတ်ပြီး မအောင်မြင်တာရှိရင် အကြောင်းပြပါတယ်။
 - **ကိုယ့် request ကို ကိုယ် ဆုံးဖြတ်လို့ မရပါ:** "You cannot decide your own request."
 - **ဘယ်သူ approve လုပ်ရမလဲ:** Approver သတ်မှတ်ထားတာ မရှိပါ။ `attendance:Approve` ရှိပြီး scope ထဲမှာ အဲဒီ ဝန်ထမ်း ပါရင် ဆုံးဖြတ်လို့ရပါတယ်:
   - Manager က direct reports ကို ဆုံးဖြတ်နိုင်ပါတယ်။

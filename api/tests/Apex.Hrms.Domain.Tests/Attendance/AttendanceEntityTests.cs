@@ -376,6 +376,83 @@ public sealed class AttendanceEntityTests
         Assert.Equal(Today, adjustment.RequestedOn);
     }
 
+    // ---- Adjustment requests for a day without a record ----
+
+    [Fact]
+    public void A_day_without_a_record_needs_both_times()
+    {
+        var neither = AttendanceAdjustment.Create(AdjustmentOf(status: AttendanceStatus.Present), null, false, Today);
+        var noCheckOut = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0)), null, false, Today);
+        var noCheckIn = AttendanceAdjustment.Create(AdjustmentOf(checkOut: At(18, 0)), null, false, Today);
+
+        AssertFailure(neither, ErrorType.Validation);
+        Assert.Equal(AttendanceAdjustment.MissingDayTimesMessage, neither.Error.Message);
+        Assert.Equal("A day without an attendance record needs both a check-in and a check-out time.", neither.Error.Message);
+        Assert.Equal(["Enter the check-in time: this date has no attendance record."], neither.Error.FieldErrors!["requestedCheckIn"]);
+        Assert.Equal(["Enter the check-out time: this date has no attendance record."], neither.Error.FieldErrors["requestedCheckOut"]);
+        Assert.Equal(["requestedCheckOut"], noCheckOut.Error.FieldErrors!.Keys);
+        Assert.Equal(AttendanceAdjustment.MissingDayTimesMessage, noCheckOut.Error.Message);
+        Assert.Equal(["requestedCheckIn"], noCheckIn.Error.FieldErrors!.Keys);
+    }
+
+    [Fact]
+    public void A_missing_time_is_the_overall_message_even_with_another_problem()
+    {
+        var result = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0), reason: " "), null, false, Today);
+
+        Assert.Equal(AttendanceAdjustment.MissingDayTimesMessage, result.Error.Message);
+        Assert.Contains("reason", result.Error.FieldErrors!.Keys);
+        Assert.Contains("requestedCheckOut", result.Error.FieldErrors.Keys);
+    }
+
+    [Fact]
+    public void A_day_without_a_record_keeps_the_check_out_after_the_check_in_unless_the_shift_is_a_night_shift()
+    {
+        var dayShift = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(22, 0), checkOut: At(6, 0)), null, false, Today);
+        var nightShift = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(22, 0), checkOut: At(6, 0)), null, true, Today);
+
+        AssertFailure(dayShift, ErrorType.Validation, "requestedCheckOut");
+        Assert.Equal("The check-out time must be after the check-in time.", dayShift.Error.Message);
+        Assert.True(nightShift.IsSuccess);
+    }
+
+    [Fact]
+    public void A_request_for_a_day_without_a_record_has_no_snapshot()
+    {
+        var adjustment = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0), checkOut: At(18, 0)), null, false, Today).Value;
+
+        Assert.Equal(ApprovalStatus.Pending, adjustment.Status);
+        Assert.Null(adjustment.CurrentCheckIn);
+        Assert.Null(adjustment.CurrentCheckOut);
+        Assert.Equal(At(9, 0), adjustment.RequestedCheckIn);
+        Assert.Equal(At(18, 0), adjustment.RequestedCheckOut);
+    }
+
+    [Fact]
+    public void A_record_opened_for_an_approved_request_is_manual_and_derived()
+    {
+        var record = AttendanceRecord.Open(1, Today, 1, AttendanceStatus.Absent);
+
+        Assert.True(record.ApplyAdjustment(At(9, 0), At(18, 0), null, Day, "ADJ-0001").IsSuccess);
+
+        Assert.Equal(AttendanceStatus.Present, record.Status);
+        Assert.Equal(480, record.WorkedMinutes);
+        Assert.Equal(AttendanceSource.Manual, record.Source);
+        Assert.Equal("Adjusted (ADJ-0001)", record.Remarks);
+    }
+
+    [Fact]
+    public void A_record_opened_on_a_day_off_for_an_approved_request_is_present()
+    {
+        var record = AttendanceRecord.Open(1, Today, 1, AttendanceStatus.Weekend);
+
+        Assert.True(record.ApplyAdjustment(At(10, 0), At(14, 0), null, Day, "ADJ-0002", AttendanceStatus.Weekend).IsSuccess);
+
+        Assert.Equal(AttendanceStatus.Present, record.Status);
+        Assert.Equal(0, record.LateMinutes);
+        Assert.Equal(0, record.EarlyLeaveMinutes);
+    }
+
     // ---- Overtime requests ----
 
     private static OvertimeDetails OvertimeOf(TimeOnly start, TimeOnly end, DateOnly? date = null) =>
