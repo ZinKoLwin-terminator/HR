@@ -342,6 +342,9 @@ public abstract class DatabaseTest : IAsyncLifetime
         services.AddSingleton<TimeProvider>(Time);
         services.AddApplication().AddInfrastructure(configuration);
 
+        // The API host registers the photo folder; here the photos stay in memory (deleting an employee removes its photo file).
+        services.AddSingleton<IEmployeePhotoStorage, MemoryEmployeePhotoStorage>();
+
         // No request here, so there is no cookie: a fake signed-in TST- user stands in (the audit rule rejects anonymous writes).
         services.AddScoped<ICurrentUser>(_ => new TestCurrentUser(CurrentUserId ?? TestAdministrator.AccountId, CurrentUserName ?? $"{Tag} Test User", employeeId: CurrentEmployeeId));
 

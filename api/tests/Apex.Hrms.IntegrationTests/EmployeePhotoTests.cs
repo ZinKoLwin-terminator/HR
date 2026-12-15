@@ -59,7 +59,9 @@ public sealed class EmployeePhotoTests : DatabaseTest
         Assert.Equal([secondKey], files.Content.Keys);
         Assert.Equal(ErrorType.NotFound, (await Photos(handler => handler.OpenAsync(employee.Id, firstKey, default))).Error.Type);
         var served = Succeeded(await Photos(handler => handler.OpenAsync(employee.Id, secondKey, default)));
-        Assert.Equal(("image/jpeg", Jpeg), (served.ContentType, served.Content));
+        // Separately: a tuple compares the byte arrays by reference, and the served content is a copy.
+        Assert.Equal("image/jpeg", served.ContentType);
+        Assert.Equal(Jpeg, served.Content);
 
         var removed = Succeeded(await Photos(handler => handler.RemoveAsync(employee.Id, Version(second), default)));
         Assert.Null(removed.PhotoUrl);

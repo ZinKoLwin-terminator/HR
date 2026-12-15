@@ -103,15 +103,16 @@ public sealed class FineTests : PayrollTestBase
     {
         var world = await SeedPayrollAsync();
         var type = await TypeAsync(carryOver: true);
-        var fine = await ApprovedFineAsync(world.Employee.Id, type.Id, 600m);
+        var fine = await ApprovedFineAsync(world.Employee.Id, type.Id, 1200m);
         var run = await ProcessedAsync(await CreateRunAsync(1));
 
+        // No rule limit here, so the fine takes what is left of the gross of 1150 after the other deductions of 80.50 (net 0).
         var payslip = Assert.Single(Succeeded(await PayslipsOfAsync(run.Id)).Items);
-        Assert.Equal((494.5m, 575m), (payslip.Deductions[^1].Amount, payslip.TotalDeductions)); // half of 1150
-        Assert.Equal(("In payroll", 105.5m), (Succeeded(await Fine(fine.Id)).State, Succeeded(await Fine(fine.Id)).Remaining));
+        Assert.Equal((1069.5m, 1150m), (payslip.Deductions[^1].Amount, payslip.TotalDeductions));
+        Assert.Equal(("In payroll", 130.5m), (Succeeded(await Fine(fine.Id)).State, Succeeded(await Fine(fine.Id)).Remaining));
 
         var draft = Succeeded(await ReturnToDraftAsync(run));
-        Assert.Equal(("Approved", 600m), (Succeeded(await Fine(fine.Id)).State, Succeeded(await Fine(fine.Id)).Remaining));
+        Assert.Equal(("Approved", 1200m), (Succeeded(await Fine(fine.Id)).State, Succeeded(await Fine(fine.Id)).Remaining));
 
         run = await ProcessedAsync(draft);
         await ActAsSecondUserAsync();
@@ -122,7 +123,7 @@ public sealed class FineTests : PayrollTestBase
         Assert.Equal(51006, locked.Number);
 
         var february = await ProcessedAsync(await CreateRunAsync(2));
-        Assert.Equal(105.5m, Assert.Single(Succeeded(await PayslipsOfAsync(february.Id)).Items).Deductions[^1].Amount);
+        Assert.Equal(130.5m, Assert.Single(Succeeded(await PayslipsOfAsync(february.Id)).Items).Deductions[^1].Amount);
         Assert.Equal(0m, Succeeded(await Fine(fine.Id)).Remaining);
     }
 

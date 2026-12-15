@@ -215,7 +215,9 @@ public sealed class EmployeeBackgroundHttpTests : DatabaseTest, IDisposable
         var now = await ReadAsync(await admin.GetAsync(Url(employee.Id)));
         Assert.Equal(v2, now.GetProperty("version").GetString());
         Assert.Equal("Aye Testwell-Two", Assert.Single(now.GetProperty("family").EnumerateArray()).GetProperty("name").GetString());
-        Assert.Equal(1, now.GetProperty("workExperience").GetArrayLength());
+        // Each list replaces the stored one, so the accepted save (only a family member) dropped the job and the qualification.
+        Assert.Equal(0, now.GetProperty("workExperience").GetArrayLength());
+        Assert.Equal(1, await RowCountAsync(employee.Id));
         Assert.Equal(theirs.GetProperty("version").GetString(), (await ReadAsync(await admin.GetAsync(Url(other.Id)))).GetProperty("version").GetString());
         Assert.Equal(3, await RowCountAsync(other.Id));
     }

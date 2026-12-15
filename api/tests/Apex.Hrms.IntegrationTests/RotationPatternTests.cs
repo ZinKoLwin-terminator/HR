@@ -125,7 +125,7 @@ public sealed class RotationPatternTests : DatabaseTest
         Assert.Equal(RotationPattern.InUseStepsMessage, Failed(update, ErrorType.Conflict).Message);
         Assert.Equal(51201, await Sql.ErrorNumberOfAsync("UPDATE att.RotationPatternStep SET Days = 5 WHERE RotationPatternId = @id AND Sequence = 1", ("@id", pattern.Id)));
         Assert.Equal(51201, await Sql.ErrorNumberOfAsync("INSERT INTO att.RotationPatternStep (RotationPatternId, Sequence, ShiftId, Days) VALUES (@id, 9, NULL, 1)", ("@id", pattern.Id)));
-        Assert.Equal(2, await Sql.ScalarAsync<int>("SELECT Days FROM att.RotationPatternStep WHERE RotationPatternId = @id AND Sequence = 1", ("@id", pattern.Id)));
+        Assert.Equal((short)2, await Sql.ScalarAsync<short>("SELECT Days FROM att.RotationPatternStep WHERE RotationPatternId = @id AND Sequence = 1", ("@id", pattern.Id)));
         Assert.Equal("This rotation pattern is in use and cannot be deleted. Deactivate it instead.", Failed(await Delete<RotationPatternDto>(pattern.Id, Requests.Version(current.RowVersion)), ErrorType.Conflict).Message);
     }
 
