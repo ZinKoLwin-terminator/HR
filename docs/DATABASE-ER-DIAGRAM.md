@@ -4,6 +4,11 @@ Entity relationship diagrams for the SQL Server project in `HR DBPJ/`: 82 tables
 
 Generated on 2026-12-03 from `HR DBPJ/<schema>/Tables/*.sql` on branch `integrate/all-features`. The `.sql` files are the source of truth: when a table changes, regenerate this file rather than editing it by hand.
 
+> **Hand edit, 2026-12-15 (branch `feature/shift-rotation`):** only the Attendance section and its count in the module
+> diagram were updated, for `att.RotationPattern`, `att.RotationPatternStep` and the two rotation columns of
+> `att.EmployeeShiftAssignment`. The totals in the first line and the other sections are still those of 2026-12-03 and
+> are already behind the `.sql` files (the `pay` schema has more tables now). Regenerate the file to refresh them.
+
 ## How to read the diagrams
 
 - Each diagram shows the key columns only: primary keys (`PK`), foreign keys (`FK`) and unique columns (`UK`). The table's `.sql` file lists every column.
@@ -44,7 +49,7 @@ An arrow points from a module to the module it references. The number is how man
 flowchart LR
   org["Organization<br/><code>org</code> · 6 tables"]
   hr["Employees<br/><code>hr</code> · 5 tables"]
-  att["Attendance<br/><code>att</code> · 8 tables"]
+  att["Attendance<br/><code>att</code> · 10 tables"]
   lve["Leave<br/><code>lve</code> · 3 tables"]
   pay["Payroll and fines<br/><code>pay</code> · 18 tables"]
   rec["Recruitment<br/><code>rec</code> · 4 tables"]
@@ -238,16 +243,19 @@ erDiagram
 
 ## Attendance (`att`)
 
-Shifts and work days, shift assignments, punches with location, daily records, adjustments, overtime and holidays.
+Shifts and work days, rotation patterns, shift assignments, punches with location, daily records, adjustments, overtime
+and holidays.
 
 | Table | Columns | Notes |
 | --- | ---: | --- |
 | [`att.AttendanceAdjustment`](../HR%20DBPJ/att/Tables/att.AttendanceAdjustment.sql) | 20 |  |
 | [`att.AttendanceRecord`](../HR%20DBPJ/att/Tables/att.AttendanceRecord.sql) | 18 |  |
-| [`att.EmployeeShiftAssignment`](../HR%20DBPJ/att/Tables/att.EmployeeShiftAssignment.sql) | 10 | temporal |
+| [`att.EmployeeShiftAssignment`](../HR%20DBPJ/att/Tables/att.EmployeeShiftAssignment.sql) | 12 | temporal |
 | [`att.Holiday`](../HR%20DBPJ/att/Tables/att.Holiday.sql) | 10 |  |
 | [`att.OvertimeRecord`](../HR%20DBPJ/att/Tables/att.OvertimeRecord.sql) | 18 | referenced by 1 table(s) in other modules |
 | [`att.PunchLocation`](../HR%20DBPJ/att/Tables/att.PunchLocation.sql) | 12 |  |
+| [`att.RotationPattern`](../HR%20DBPJ/att/Tables/att.RotationPattern.sql) | 10 | temporal |
+| [`att.RotationPatternStep`](../HR%20DBPJ/att/Tables/att.RotationPatternStep.sql) | 5 | temporal |
 | [`att.Shift`](../HR%20DBPJ/att/Tables/att.Shift.sql) | 16 | referenced by 1 table(s) in other modules |
 | [`att.ShiftWorkDay`](../HR%20DBPJ/att/Tables/att.ShiftWorkDay.sql) | 2 |  |
 
@@ -269,6 +277,7 @@ erDiagram
     int EmployeeId FK, UK
     int ShiftId FK "nullable"
     date EffectiveFrom UK
+    int RotationPatternId FK "nullable"
   }
   Holiday {
     int Id PK
@@ -283,6 +292,16 @@ erDiagram
     int Id PK
     int EmployeeId FK
     int BranchId FK "nullable"
+  }
+  RotationPattern {
+    int Id PK
+    nvarchar(20) Code UK
+  }
+  RotationPatternStep {
+    int Id PK
+    int RotationPatternId FK, UK
+    smallint Sequence UK
+    int ShiftId FK "nullable"
   }
   Shift {
     int Id PK
@@ -306,12 +325,30 @@ erDiagram
   Shift |o--o{ AttendanceRecord : "ShiftId"
   hr_Employee ||--o{ EmployeeShiftAssignment : "EmployeeId"
   Shift |o--o{ EmployeeShiftAssignment : "ShiftId"
+  RotationPattern |o--o{ EmployeeShiftAssignment : "RotationPatternId"
   org_Company |o--o{ Holiday : "CompanyId"
   hr_Employee ||--o{ OvertimeRecord : "EmployeeId"
   hr_Employee ||--o{ PunchLocation : "EmployeeId"
   org_Branch |o--o{ PunchLocation : "BranchId"
+  RotationPattern ||--o{ RotationPatternStep : "RotationPatternId"
+  Shift |o--o{ RotationPatternStep : "ShiftId"
   Shift ||--o{ ShiftWorkDay : "ShiftId"
 ```
+
+Rotation notes (not shown by the diagram):
+
+- A timeline row of `att.EmployeeShiftAssignment` is one of three kinds: **Fixed** (`ShiftId` set), **Rotation**
+  (`RotationPatternId` and `RotationAnchorDate` set, `ShiftId` NULL) or **Removed** (all three NULL).
+  `CK_EmployeeShiftAssignment_Rotation` keeps them apart and requires `RotationAnchorDate <= EffectiveFrom`. The two
+  rotation columns come after the period columns, so publishing adds them with `ALTER TABLE` (no table rebuild).
+- `RotationAnchorDate` (`date`, nullable) is the day the cycle's first step falls on. No per-day rows are stored: the API
+  works out the shift of each day from the steps.
+- `att.RotationPatternStep`: `Sequence` 1 to 366, `Days` 1 to 90, `ShiftId` NULL for days off. The steps are removed with
+  their pattern (`ON DELETE CASCADE`). The trigger `att.TR_RotationPatternStep_InUseIsFixed` refuses any insert, update or
+  delete of the steps of a pattern that a timeline row names (THROW 51201).
+- `FK_EmployeeShiftAssignment_RotationPattern` and `FK_RotationPatternStep_Shift` have no cascade: a pattern that was ever
+  assigned, and a shift that a step uses, cannot be deleted. Indexes: `IX_EmployeeShiftAssignment_RotationPatternId`,
+  `IX_RotationPatternStep_ShiftId`, and `RotationPatternId` in the INCLUDE list of `IX_EmployeeShiftAssignment_Due`.
 
 <details><summary>Tables in other modules that point here</summary>
 

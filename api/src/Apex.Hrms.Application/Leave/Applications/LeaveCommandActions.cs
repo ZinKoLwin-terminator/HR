@@ -104,7 +104,7 @@ internal sealed class ApproveLeaveAction(
         if (await attendance.RecordOfAsync(application.EmployeeId, date, cancellationToken) is not { CheckIn: not null } record
             || await employees.FindAsync(application.EmployeeId, cancellationToken) is not { } employee
             || await attendance.ShiftForAsync(record.ShiftId, cancellationToken) is not { } shift
-            || await attendance.CalendarDayAsync(employee.CompanyId, shift, date, cancellationToken) is not null)
+            || await attendance.CalendarDayAsync(employee, shift, date, cancellationToken) is not null)
         {
             return;
         }

@@ -24,13 +24,14 @@ public interface IAttendanceOverviewHandler
 /// The day-level attendance dashboard. Records exist only for days someone punched, so the day is built from the
 /// employees expected to work, not from the records alone:
 /// <list type="bullet">
-/// <item>Expected: employed on the date (joined, not yet exited), in the branch when one is given, on a working weekday of
-/// their shift, and the date is not a holiday that applies to them (one for every company or for their company).</item>
+/// <item>Expected: employed on the date (joined, not yet exited), in the branch when one is given, on a working day of their
+/// schedule (<see cref="ShiftSchedule"/>: a working weekday of the shift in force, or a working step of their rotation), and the
+/// date is not a holiday that applies to them (one for every company or for their company).</item>
 /// <item>The status of an employee with a record is the record's status (a Weekend or Holiday record that nobody worked is not counted).</item>
 /// <item>Without a record: On Leave when approved whole-day leave covers the date, otherwise Absent. A future date has no absences:
 /// nothing is counted for it. For today, "absent" means "has not checked in yet".</item>
 /// <item>The late and absent lists carry the check-in, the late minutes and the start and end of the shift used for the day
-/// (the record's shift, else the employee's). The on-leave list holds those on leave (the leave type of the approved leave
+/// (the record's shift, else the scheduled one). The on-leave list holds those on leave (the leave type of the approved leave
 /// covering the date, or "On leave" when only the record says so), then those on a half day (the record's remarks, or its
 /// times).</item>
 /// <item>The trend is exactly the <see cref="TrendDays"/> calendar days ending on the date, oldest first, including days nobody
@@ -44,6 +45,7 @@ internal sealed class AttendanceOverviewHandler(
     ICurrentUser user,
     IRepository<Department> departments,
     IRepository<Shift> shifts,
+    ShiftScheduleLoader schedules,
     IRepository<AttendanceRecord> records,
     IRepository<Holiday> holidays,
     IRepository<LeaveApplication> leave,
@@ -105,12 +107,29 @@ internal sealed class AttendanceOverviewHandler(
             : await leave.ListAsync(
                 a => a.Status == LeaveStatus.Approved && !a.HalfDay && a.StartDate <= date && a.EndDate >= from && ids.Contains(a.EmployeeId),
                 cancellationToken);
+        var schedule = await schedules.LoadAsync(ids, date, cancellationToken, shiftList);
+
+        // The shift of an employee's day and whether it is worked (holidays aside): the shift of the schedule (a rotation step
+        // decides by itself, whatever the weekday); without one (a rotation's days off, no shift) the employee's current shift, else
+        // the first one. Null only when no shift exists at all.
+        (Shift Shift, bool Works)? PlanOf(Employee employee, DateOnly day)
+        {
+            var planned = schedule.DayOf(employee, day);
+            var scheduledShift = schedule.ShiftOf(planned);
+            var shift = scheduledShift ?? shiftById.GetValueOrDefault(employee.ShiftId ?? -1) ?? fallback;
+            if (shift is null)
+            {
+                return null;
+            }
+
+            return (shift, scheduledShift is not null || planned.Source == ScheduleSource.Rotation ? planned.IsWorkDay : shift.WorksOnWeekday(day));
+        }
 
         LeaveApplication? LeaveOn(int employeeId, DateOnly day) =>
             leaves.FirstOrDefault(a => a.EmployeeId == employeeId && a.StartDate <= day && a.EndDate >= day);
 
         var today = clock.Today;
-        Outcome OutcomeOn(Employee employee, Shift shift, DateOnly day)
+        Outcome OutcomeOn(Employee employee, bool works, DateOnly day)
         {
             if (recordByDay.TryGetValue((employee.Id, day), out var record))
             {
@@ -126,7 +145,7 @@ internal sealed class AttendanceOverviewHandler(
             }
 
             if (employee.JoiningDate > day || (employee.ExitDate is { } exit && exit < day)
-                || holidaysByDate[day].Any(holiday => holiday.AppliesToCompany(employee.CompanyId)) || !shift.WorksOn(day))
+                || holidaysByDate[day].Any(holiday => holiday.AppliesToCompany(employee.CompanyId)) || !works)
             {
                 return Outcome.None;
             }
@@ -139,18 +158,10 @@ internal sealed class AttendanceOverviewHandler(
             return day <= today ? Outcome.Absent : Outcome.None;
         }
 
-        var scheduled = new List<(Employee Employee, Shift Shift)>();
-        foreach (var employee in people)
-        {
-            var shift = shiftById.GetValueOrDefault(employee.ShiftId ?? -1) ?? fallback;
-            if (shift is not null)
-            {
-                scheduled.Add((employee, shift));
-            }
-        }
-
-        var day = scheduled
-            .Select(entry => (entry.Employee, entry.Shift, Outcome: OutcomeOn(entry.Employee, entry.Shift, date)))
+        var day = people
+            .Select(employee => (Employee: employee, Plan: PlanOf(employee, date)))
+            .Where(entry => entry.Plan is not null)
+            .Select(entry => (entry.Employee, entry.Plan!.Value.Shift, Outcome: OutcomeOn(entry.Employee, entry.Plan!.Value.Works, date)))
             .Where(entry => entry.Outcome != Outcome.None)
             .ToList();
         int Count(Outcome outcome) => day.Count(entry => entry.Outcome == outcome);
@@ -237,7 +248,11 @@ internal sealed class AttendanceOverviewHandler(
         var trend = new List<AttendanceTrendDayDto>();
         for (var d = from; d <= date; d = d.AddDays(1))
         {
-            var outcomes = scheduled.Select(entry => OutcomeOn(entry.Employee, entry.Shift, d)).Where(o => o != Outcome.None).ToList();
+            var trendDay = d;
+            var outcomes = people
+                .Select(employee => PlanOf(employee, trendDay) is { } plan ? OutcomeOn(employee, plan.Works, trendDay) : Outcome.None)
+                .Where(o => o != Outcome.None)
+                .ToList();
             trend.Add(new AttendanceTrendDayDto(
                 d,
                 outcomes.Count,

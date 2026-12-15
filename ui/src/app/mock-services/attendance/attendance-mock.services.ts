@@ -21,6 +21,7 @@ import {
   ShiftDataService,
 } from '../../core/services/data/attendance-data.services';
 import { dayOffOn, deriveAttendance, runsOvernight } from '../../core/utilities/attendance-calc';
+import { dayRulesFor } from '../../core/utilities/shift-rotation';
 import { holidayAppliesTo, holidayClash } from '../../core/utilities/holiday-scope';
 import { MOCK_ATTENDANCE_RECORDS } from '../../mock-data/attendance/attendance-records.mock';
 import { MOCK_HOLIDAYS } from '../../mock-data/attendance/holidays.mock';
@@ -30,6 +31,7 @@ import { matchesEqualityFilters } from '../../shared/utilities/query.util';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { LeaveApplicationMockService } from '../leave/leave-mock.services';
+import { RotationPatternMockService } from './rotation-pattern-mock.service';
 import { ShiftAssignmentMockService } from './shift-assignment-mock.service';
 import { mockError } from '../mock-response';
 import {
@@ -87,9 +89,12 @@ export class ShiftMockService extends InMemoryCrudService<Shift> implements Shif
       .filter((e) => e.shiftId === entity.id).length;
     // Like the API's foreign key: past and scheduled assignments keep the shift too.
     const history = this.injector.get(ShiftAssignmentMockService).countForShift(entity.id);
+    // Like the API: a step of a rotation pattern keeps the shift too (a 409, never a server error).
+    const patterns = this.injector.get(RotationPatternMockService).countForShift(entity.id);
     this.ensureNotReferenced(entity.name, [
       ['assigned employee(s)', assigned],
       ['shift assignment(s)', history],
+      ['rotation pattern(s)', patterns],
     ]);
   }
 }
@@ -290,13 +295,26 @@ export class AttendanceRecordMockService
     );
   }
 
-  /** Holiday or Weekend when the record's date is a day off for its employee and shift. */
+  /**
+   * Holiday or Weekend when the record's date is a day off for its employee: a holiday of the
+   * company wins; on a rotation the cycle decides (an Off step is a Weekend, any weekday of a
+   * working step is a working day); otherwise the weekdays of the record's shift.
+   */
   dayOffOf(
     record: Pick<AttendanceRecord, 'employeeId' | 'date' | 'shiftId'>,
   ): 'Holiday' | 'Weekend' | null {
     const shift = this.shifts.findById(record.shiftId ?? -1) ?? null;
-    const companyId = this.employees.findById(record.employeeId)?.companyId;
-    return dayOffOn(record.date, shift, this.holidays.records(), companyId)?.status ?? null;
+    const employee = this.employees.findById(record.employeeId);
+    const rules = employee
+      ? dayRulesFor(this.assignments().scheduledDay(employee, record.date), shift)
+      : shift;
+    return (
+      dayOffOn(record.date, rules, this.holidays.records(), employee?.companyId)?.status ?? null
+    );
+  }
+
+  private assignments(): ShiftAssignmentMockService {
+    return this.injector.get(ShiftAssignmentMockService);
   }
 
   /** Works the minutes and status out again, e.g. after half-day leave on that day was approved. */
@@ -325,26 +343,41 @@ export class AttendanceRecordMockService
       if (!employee) {
         throw mockError('NotFound', `Employee #${request.employeeId} was not found.`);
       }
+      // The employee's shift (on a rotation the representative one, D3): the rules of a punch on a
+      // day without a scheduled shift, such as a rotation Off day (fallback as before).
       const ownShift = this.shifts.findById(employee.shiftId ?? -1) ?? this.shifts.records()[0];
       const recordOn = (day: string) =>
         this.store().find((r) => r.employeeId === request.employeeId && r.date === day);
-      const shiftOf = (r: AttendanceRecord | undefined) =>
-        (r && this.shifts.findById(r.shiftId ?? -1)) || ownShift;
+      const context = this.assignments().scheduleContext();
+      const scheduled = (day: string) => this.assignments().scheduledDay(employee, day, context);
+      /** The record's shift, else the shift the resolver schedules that day (null: none). */
+      const scheduledShift = (day: string, r: AttendanceRecord | undefined) =>
+        (r && this.shifts.findById(r.shiftId ?? -1)) ||
+        this.shifts.findById(scheduled(day).shiftId ?? -1) ||
+        null;
       // Overnight shifts belong to the day they start: a check-in after midnight, before the shift
-      // ends, is for the night before, and so is the check-out that closes it.
+      // ends, is for the night before, and so is the check-out that closes it. Yesterday's shift
+      // comes from the resolver (a rotation's night step), never from the employee's own shift.
       const yesterday = addDays(request.date, -1);
       const nightRecord = recordOn(yesterday);
-      const nightShift = shiftOf(nightRecord);
+      const nightShift = scheduledShift(yesterday, nightRecord);
       const forLastNight =
+        !!nightShift &&
         runsOvernight(nightShift) &&
         (request.kind === 'in'
           ? request.time < nightShift.endTime
           : !recordOn(request.date)?.checkIn && !!nightRecord?.checkIn && !nightRecord.checkOut);
       const date = forLastNight ? yesterday : request.date;
       let record = recordOn(date);
-      const shift = shiftOf(record);
+      const shift = scheduledShift(date, record) ?? ownShift;
+      // A rotation Off day is a weekly day off (Weekend); a working step works any weekday.
       const calendarDay =
-        dayOffOn(date, shift, this.holidays.records(), employee.companyId)?.status ?? null;
+        dayOffOn(
+          date,
+          dayRulesFor(scheduled(date), shift),
+          this.holidays.records(),
+          employee.companyId,
+        )?.status ?? null;
       const leaveHalf = this.leaveHalfOn(request.employeeId, date);
       if (!record) {
         record = {

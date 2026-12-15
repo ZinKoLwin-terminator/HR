@@ -22,16 +22,24 @@ public sealed record BonusCount(
 
 /// <summary>
 /// What the count of one month needs that is the same for everybody: the month, the last day whose attendance counts (the day
-/// before today in the current month), the shifts by id, the holidays of the month and the business weekend.
+/// before today in the current month), the shifts by id, the holidays of the month, the business weekend and the rotation patterns
+/// the timelines name.
 /// </summary>
 public sealed record AttendanceBonusCalendar(
     DateOnly MonthStart,
     DateOnly LastCountedDay,
     IReadOnlyDictionary<int, Shift> Shifts,
     IReadOnlyList<Holiday> Holidays,
-    IReadOnlySet<DayOfWeek> WeekendDays)
+    IReadOnlySet<DayOfWeek> WeekendDays,
+    IReadOnlyList<RotationPattern>? Patterns = null)
 {
     public DateOnly MonthEnd => MonthStart.AddMonths(1).AddDays(-1);
+
+    /// <summary>
+    /// What <see cref="ShiftSchedule"/> reads: the shifts, the patterns and the weekend. Built anew on every call: build it once per
+    /// month and pass it to <see cref="AttendanceBonusDays.Count"/> for every person.
+    /// </summary>
+    public ShiftCatalog ToCatalog() => new(Shifts.Values, Patterns ?? [], WeekendDays);
 }
 
 /// <summary>
@@ -49,8 +57,9 @@ public sealed record AttendanceBonusPerson(
 
 /// <summary>
 /// Counts the days that lower the attendance bonus, day by day. Only scheduled days count: a day is scheduled when it is a
-/// normal day for the shift in force on it (<see cref="OvertimeDayClassifier"/>: holidays that apply to the company and days the
-/// shift does not work are never counted; without a shift, the business weekend is off). On a scheduled day:
+/// normal day of the employee's schedule (<see cref="ShiftSchedule"/> and <see cref="OvertimeDayClassifier"/>: holidays that apply to
+/// the company, days the shift does not work and a rotation's days off are never counted; without a shift, the business weekend is
+/// off). On a scheduled day:
 /// <list type="bullet">
 /// <item>before joining or after exit: 1 not employed;</item>
 /// <item>approved whole-day leave: 1 leave;</item>
@@ -63,15 +72,19 @@ public sealed record AttendanceBonusPerson(
 /// </summary>
 public static class AttendanceBonusDays
 {
-    public static BonusCount Count(AttendanceBonusPerson person, AttendanceBonusCalendar calendar)
+    /// <param name="person">The employee.</param>
+    /// <param name="calendar">The month.</param>
+    /// <param name="catalog">The calendar's catalog (<see cref="AttendanceBonusCalendar.ToCatalog"/>), built once for the whole month; null builds it here.</param>
+    public static BonusCount Count(AttendanceBonusPerson person, AttendanceBonusCalendar calendar, ShiftCatalog? catalog = null)
     {
         decimal leave = 0m, absent = 0m, notEmployed = 0m;
         var absentDates = new List<DateOnly>();
         var notes = new List<string>();
         var records = person.Records.GroupBy(record => record.Date).ToDictionary(group => group.Key, group => group.First());
+        catalog ??= calendar.ToCatalog();
         for (var date = calendar.MonthStart; date <= calendar.MonthEnd; date = date.AddDays(1))
         {
-            if (!IsScheduled(person, calendar, date))
+            if (!IsScheduled(person, calendar, date, catalog))
             {
                 continue;
             }
@@ -118,12 +131,14 @@ public static class AttendanceBonusDays
         return new BonusCount(leave, absent, notEmployed, absentDates, notes);
     }
 
-    /// <summary>A normal day for the shift in force on <paramref name="date"/> (holidays and rest days are not).</summary>
-    public static bool IsScheduled(AttendanceBonusPerson person, AttendanceBonusCalendar calendar, DateOnly date)
+    /// <summary>A normal day of the employee's schedule on <paramref name="date"/> (<see cref="ShiftSchedule"/>; holidays and rest days are not).</summary>
+    /// <param name="person">The employee.</param>
+    /// <param name="calendar">The month.</param>
+    /// <param name="date">The day.</param>
+    /// <param name="catalog">The calendar's catalog, built once by a caller that asks about many days; null builds it here.</param>
+    public static bool IsScheduled(AttendanceBonusPerson person, AttendanceBonusCalendar calendar, DateOnly date, ShiftCatalog? catalog = null)
     {
-        var shift = OvertimeDayClassifier.ShiftIdOn(person.ShiftId, person.Timeline, date) is { } id
-            ? calendar.Shifts.GetValueOrDefault(id)
-            : null;
-        return OvertimeDayClassifier.Classify(date, person.CompanyId, shift, calendar.Holidays, calendar.WeekendDays) == OvertimeDayType.Normal;
+        var day = ShiftSchedule.DayOn(date, person.ShiftId, person.Timeline, catalog ?? calendar.ToCatalog());
+        return OvertimeDayClassifier.Classify(date, person.CompanyId, day, calendar.Holidays) == OvertimeDayType.Normal;
     }
 }

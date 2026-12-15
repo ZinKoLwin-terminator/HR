@@ -164,6 +164,29 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
   - **Approval needed:** schema change (fine rules, payslip fine lines). **Ask the consultant first** whether fines
     are allowed under the wage law that applies, and their limits; payroll rules need sign-off (see Payroll, P1).
 
+### Shift rotation (Phase 2 and 3)
+Phase 1 (rotation patterns, assigning a rotation with a cycle start, the shared resolver for the work schedule,
+punches, overtime, late fines and the attendance bonus) is on `feature/shift-rotation`. See FEATURES.md, "Rotation
+patterns". Proposed priorities:
+- [ ] **P2** Per-day overrides (swap or cancel one day of a rotation for one employee) and **resume in phase**:
+      after a fixed shift or a leave of absence, go back to the same rotation with the cycle continuing from the old
+      cycle start. Today a new assignment with the old cycle start does the same by hand. Needs a schema decision.
+- [ ] **P2** Leave and payroll working-day counts still use the business weekend (`Business:WeekendDays`), not the
+      cycle: leave days of a rotating employee and the payroll `ActualWorkingDays` can differ from the schedule.
+      Decide whether they follow the resolver (payroll rules are demonstrations; sign-off needed).
+- [ ] **P2** The Check In / Out day-off note before the punch uses the employee's representative shift (the first
+      working step), so on an Off step of a rotation it may say nothing, or on a working Sunday call the day off.
+      The punch itself follows the cycle. Use the resolver for the note.
+- [ ] **P2** Product decision: should the employee form and the Excel import keep a rotation? Today a changed Work
+      shift there ends the rotation **today** with a fixed row, without a warning (an unchanged shift keeps it).
+      Options: warn before saving, or leave rotations to Shift Assignment only.
+- [ ] **P3** Excel import and export of rotations (the `shift-assignments` sheet has a shift code only, no pattern or
+      cycle start, so a rotation cannot be imported).
+- [ ] **P3** Labels in the Flutter employee app for rotations (for example the pattern name and cycle day) with
+      Burmese strings. The app's schedule shows the mobile API cells, which already follow the cycle and show Off.
+- [ ] **P3** The shift cards on Shift Assignment count a rotating employee under the representative shift. Consider
+      a card for rotations.
+
 ### KPI and performance
 - [x] **P2** KPI setup, assignments and plan, results with evidence, review and HR final review, dashboards, reports,
       Excel export and print (API, API-mode screens and the demo mock). Proposed priorities below.
@@ -297,8 +320,10 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
 - [ ] **P2** Module guides: `docs/modules/` has only Organization, Payroll and Performance. Add Employees, Leave, Attendance,
       Recruitment, Settings, Excel. Printing and the do-not-rehire list need a guide too (proposed).
 - [ ] **P2** Keep `docs/E2E-TEST-SCENARIOS.md` updated with every behaviour change (470 scenarios as of 2026-11-18,
-      including KPI-01 to KPI-47).
+      including KPI-01 to KPI-47; shift rotation added ATT-88 to ATT-96).
 - [x] **P2** KPI module guide: `docs/modules/performance.md`.
+- [ ] **P3** Regenerate `docs/DATABASE-ER-DIAGRAM.md` from the `HR DBPJ` project: its totals are stale (for example the
+      pay schema). The shift rotation tables were added by hand.
 - [ ] **P3** Audit the in-app guides in `ui/src/app/core/constants` for any remaining "mock only" wording, and check the
       printing and Excel guides against the code.
 - [ ] **P3** Host-specific deployment steps once hosting is decided (the host-neutral guide is `docs/DEPLOYMENT.md`).

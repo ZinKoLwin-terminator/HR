@@ -63,6 +63,11 @@ RECRUITMENT: Job Opening ◄─ Application ─► Candidate        Application 
 **နောက်ထပ် module တွေ**
 
 ```
+SHIFT ROTATION (section ၄)
+Shift ◄── Rotation Pattern Step (shift ဒါမှမဟုတ် Off × ရက်) ──► Rotation Pattern
+Employee ◄── Shift timeline row (Fixed: Shift / Rotation: Pattern + cycle start / Removed) ──► Shift? · Rotation Pattern?
+Shift timeline ┄┄► ရက်တစ်ရက်ရဲ့ shift (resolver) ┄┄► Check in · Overview · Work schedule · Overtime · Fines · Attendance bonus
+
 PERFORMANCE (KPI)
 KPI Category ◄─ KPI Template ──► Department? (ဒီဌာနသားပဲ assign ရ)
 Company ◄─ Evaluation Period            Rating Band (score → label)
@@ -141,8 +146,9 @@ Action အရေးကြီးတိုင်း ──► Activity log ──�
   Job opening/Interview မှာ ရွေးလို့မရတော့ (လက်ရှိဝန်ထမ်းသာ)။
 - `employmentType` → Leave Policy ရွေးပုံ (Intern ဆို policy ကွဲ)။
 - `jobGradeId` → Salary band စစ်၊ Leave Policy ရွေးပုံ။
-- `shiftId` → Check in/out မှာ Late တွက်တဲ့ စည်းမျဉ်း၊ ဘယ်ရက်က အလုပ်ရက်လဲ။ Shift မချထားရင် ပထမဆုံး shift (id အငယ်ဆုံး) ကို သုံးတယ်
-  (`Attendance/AttendanceSupport.cs`)။
+- `shiftId` → လက်ရှိ shift။ Shift timeline row မရှိတဲ့ ရက်တွေအတွက် Check in/out မှာ Late တွက်တဲ့ စည်းမျဉ်း၊ ဘယ်ရက်က အလုပ်ရက်လဲ။
+  Shift မချထားရင် ပထမဆုံး shift (id အငယ်ဆုံး) ကို သုံးတယ် (`Attendance/AttendanceSupport.cs`)။ **Rotation ပေါ်ရှိရင်** ဒီ field က
+  pattern ရဲ့ ပထမ working step ရဲ့ shift (**representative shift**) ပါ။ "ဒီနေ့ ဆင်းရမယ့် shift" မဟုတ်ပါ (section ၄)။
 - `bank` → Payslip မှာ account အဆုံး ၄ လုံးပဲပြ (`•••• 0011`)။ Bank account မရှိရင် Payroll က အဲဒီလူကို ကျော်ပြီး warning ပေးတယ်။
 - `managerId` → Reporting Structure၊ **Team tier** (manager က direct reports ရဲ့ attendance/leave/KPI ကို ကြည့်ပြီး ဆုံးဖြတ်နိုင်)၊
   KPI reviewer (plan finalize တုန်းက manager)။ Approval ကို တစ်ယောက်ယောက်ဆီ "ပို့" တာ မရှိပါ။ Scope ထဲမှာ ပါပြီး Approve
@@ -154,8 +160,9 @@ Action အရေးကြီးတိုင်း ──► Activity log ──�
 
 | ဖောင် | ဘာလဲ | လက်တွေ့မှာ ဘာကြောင့်လိုလဲ | ဘာကို မှီတယ် | ဘယ်ဟာတွေက မှီလဲ |
 |---|---|---|---|---|
-| **Shift** | အလုပ်ချိန် template (စ၊ ဆုံး၊ break၊ grace၊ အလုပ်ရက်၊ night shift) | "ဘယ်အချိန်ရောက်ရင် နောက်ကျလဲ" ဆိုတာကို အားလုံးအတွက် တူညီစွာ သတ်မှတ်ဖို့။ ကုမ္ပဏီမှာ ရုံးဆိုင်း/ဂိုဒေါင်ဆိုင်း/ညဆိုင်း ကွဲလို့ | – | Employee (shiftId)၊ Attendance record၊ Work Schedules၊ Attendance dashboard |
-| **Shift Assignment** | ဝန်ထမ်းတွေကို shift တစ်ခု ချပေးတဲ့ screen | လူတစ်ယောက်ချင်း profile ဖွင့်ပြင်စရာ မလိုဘဲ အစုလိုက် ချဖို့ | Shift၊ Employee (ဝန်ထမ်းရဲ့ `shiftId` ကို ပြင်တာမို့ `employees:Edit` လို) | Check in rule၊ Dashboard Scheduled၊ Work schedule။ Effective date နဲ့ history မရှိ။ Record ဟောင်းတွေ မပြောင်း |
+| **Shift** | အလုပ်ချိန် template (စ၊ ဆုံး၊ break၊ grace၊ အလုပ်ရက်၊ night shift) | "ဘယ်အချိန်ရောက်ရင် နောက်ကျလဲ" ဆိုတာကို အားလုံးအတွက် တူညီစွာ သတ်မှတ်ဖို့။ ကုမ္ပဏီမှာ ရုံးဆိုင်း/ဂိုဒေါင်ဆိုင်း/ညဆိုင်း ကွဲလို့ | – | Employee (shiftId)၊ Shift timeline၊ **Rotation pattern step**၊ Attendance record၊ Work Schedules၊ Attendance dashboard |
+| **Rotation Pattern** | Shift (ဒါမှမဟုတ် Off) × ရက် ဆိုတဲ့ step တွေရဲ့ ထပ်ခါထပ်ခါ လည်တဲ့ cycle (ဥပမာ `7A7B`၊ `4ON2OFF`) | ဂိုဒေါင်၊ လုံခြုံရေး၊ စက်ရုံလို အလှည့်ကျ ဆင်းတဲ့နေရာမှာ "ဒီပတ် နေ့ဆိုင်း၊ နောက်ပတ် ညနေဆိုင်း" ကို ရက်တိုင်း လက်နဲ့ မချရအောင် | Shift (step တိုင်းရဲ့ shift က Active ဖြစ်ရ) | Shift timeline (Rotation row)။ သုံးနေရင် step မပြောင်းရ (Copy လုပ်)၊ မဖျက်ရ (Deactivate) |
+| **Shift Assignment** | ဝန်ထမ်းတွေကို shift ဒါမှမဟုတ် rotation pattern ကို ရက်တစ်ရက်ကစ ချပေးတဲ့ screen | လူတစ်ယောက်ချင်း profile ဖွင့်ပြင်စရာ မလိုဘဲ အစုလိုက် ချဖို့၊ နောက်ရက်အတွက် ကြိုချထားဖို့ | Shift ဒါမှမဟုတ် Rotation Pattern၊ Employee (ဝန်ထမ်းရဲ့ shift ကို ပြင်တာမို့ `employees:Edit` လို) | **Shift timeline** (`att.EmployeeShiftAssignment`၊ effective-dated၊ history ရှိ) → Check in rule၊ Dashboard Scheduled၊ Work schedule၊ Overtime၊ Fines၊ Attendance bonus။ Record ဟောင်းတွေ မပြောင်း |
 | **Holiday Calendar** | ရုံးပိတ်ရက် (Date၊ Name၊ Public/Company) | အစိုးရရုံးပိတ်ရက်နဲ့ ကုမ္ပဏီပိတ်ရက်ကို တစ်နေရာတည်းမှာ သတ်မှတ်ဖို့ | – (ရက်တစ်ရက် တစ်ခုပဲ၊ ဝန်ထမ်းအားလုံးကို သက်ရောက်) | Leave ရက်တွက်၊ Payroll working days၊ Check in၊ Attendance dashboard၊ Work schedule၊ Leave calendar |
 | **Check in / out** | ရောက်/ထွက် မှတ်တမ်း | ကိုယ်တိုင် စာရင်းထိန်းမယ့်အစား ဒေတာအစစ်ကို စုပေါင်းဖို့ (လက်တွေ့မှာ fingerprint/mobile နဲ့ ဝင်လာမယ်) | Employee၊ Shift၊ Holiday၊ Approved leave | Attendance record |
 | **Attendance record** | တစ်လူတစ်ရက် မှတ်တမ်း (Late/Worked/OT/Status) | စည်းကမ်းစစ်ဆေးမှု၊ report | Employee၊ Shift (ဖွင့်တုန်းက shift ကို မှတ်ထား) | Adjustment၊ Dashboard၊ Late & Early report။ **Payroll က မဖတ်ပါ** (overtime policy က punch အချိန်အထိ ကန့်သတ်ထားမှသာ In/Out ကို ဖတ်) |
@@ -173,10 +180,45 @@ Action အရေးကြီးတိုင်း ──► Activity log ──�
   (`Application/Attendance/Approvals/ApprovalCommands.cs`)။ လက်တွေ့မှာလည်း "စက်ကပြတဲ့ အချိန်ပို" ကို ခွင့်ပြုချက်မရှိဘဲ မပေးကြပါဘူး။
 - **Holiday ဒါမှမဟုတ် shift ရဲ့ day off မှာ check in လုပ်ရင်** Present လို့ မှတ်ပြီး late မိနစ် မတွက်ပါ
   (`dayOffOn` in `ui/src/app/core/utilities/attendance-calc.ts`)။
-- **Dashboard ရဲ့ Scheduled (API mode):** အလုပ်ဆင်းရမယ့်သူ = လက်ရှိဝန်ထမ်း + အဲဒီရက်က သူ့ shift ရဲ့ အလုပ်ရက် + holiday မဟုတ်။
+- **Dashboard ရဲ့ Scheduled (API mode):** အလုပ်ဆင်းရမယ့်သူ = လက်ရှိဝန်ထမ်း + အဲဒီရက်က သူ့ shift timeline အရ အလုပ်ရက် (rotation ဆို working step) + holiday မဟုတ်။
   Record မရှိရင် whole-day leave approved ရှိရင် On Leave၊ မရှိရင် Absent။ Rate = (Present + Late + Half Day) ÷ Scheduled
   (ဒဿမ ၁ နေရာ) (`Application/Attendance/Views/AttendanceOverviewHandler.cs`)။ **Mock mode** က record တွေကိုပဲ ရေတွက်တယ်။
 - **ကိုယ့် request ကို ကိုယ် မဆုံးဖြတ်ရ:** Adjustment နဲ့ Overtime ("You cannot decide your own request.")။
+
+**Shift၊ Rotation pattern၊ Shift timeline နဲ့ Attendance ဆက်စပ်ပုံ**
+
+```
+Shift (စ/ဆုံး၊ grace၊ working weekdays)
+  ▲                     ▲
+  │ step                │ Fixed row
+Rotation Pattern ◄── Rotation row (pattern + cycle start/anchor) ── Shift timeline (ဝန်ထမ်းတစ်ယောက်၊ EffectiveFrom အလိုက်)
+                                                                         │
+                                         resolver (API ShiftSchedule.DayOn = UI core/utilities/shift-rotation.ts)
+                                                                         ▼
+                              ရက် D ရဲ့ { shift?, အလုပ်ရက်လား } ──► Holiday (အမြဲ အနိုင်) ──► Check in status / Overview / Work schedule /
+                                                                                         Overtime / Late fines / Attendance bonus
+```
+
+- **Shift timeline row ၃ မျိုး:** Fixed (shift တစ်ခု)၊ Rotation (pattern + cycle start)၊ Removed (ဒီရက်ကစ shift မရှိ)။ ရက် D ရဲ့ shift ကို
+  EffectiveFrom ≤ D ဖြစ်တဲ့ နောက်ဆုံး row က ဆုံးဖြတ်ပါတယ်။ Per-day row **မသိမ်းပါ**။ ရက်တိုင်း step ကနေ တွက်ပါတယ်။
+- **Rotation ပေါ်ဆိုရင် Off step တွေက နားရက်ကို ဆုံးဖြတ်ပြီး shift ရဲ့ working weekdays ကို မကြည့်ပါ။** Working step ဆို စနေ/တနင်္ဂနွေ
+  ဖြစ်ဖြစ် ပုံမှန်အလုပ်ရက်ပါ။ Off step က weekly day off နဲ့ အတူတူ (calendar status Weekend)၊ ဆင်းရင် Present + late မရှိ။
+- **Holiday က အမြဲ အနိုင်ရပါတယ်:** ဝန်ထမ်းရဲ့ company ကို သက်ရောက်တဲ့ holiday ဆို working step ပေါ်ကျလည်း holiday ပါ။
+- **Cycle start (anchor):** cycle ရဲ့ step 1 ကျတဲ့ရက်။ Row ရဲ့ EffectiveFrom ထက် မနောက်ရ (default = EffectiveFrom)။ Pattern တစ်ခုတည်းကို
+  anchor မတူအောင် ချရင် အဖွဲ့တွေက phase မတူဘဲ လည်ပါတယ်။ ဥပမာ `7A7B` (A × 7၊ B × 7) ကို anchor `2027-01-04` နဲ့ အဖွဲ့ A၊
+  `2026-12-28` နဲ့ အဖွဲ့ B ချရင် 2027-01-11 (Mon) မှာ A အဖွဲ့က B shift၊ B အဖွဲ့က A shift ဆင်းပါတယ်။
+- **`Employee.ShiftId` က representative shift ပါ:** pattern ရဲ့ ပထမ working step ရဲ့ shift ကို rotation row apply လုပ်တဲ့အချိန် တစ်ကြိမ်ပဲ
+  ထည့်ပါတယ်။ **ဒီနေ့ရဲ့ shift မဟုတ်ပါ။** Shift card count၊ employee form၊ Excel export နဲ့ Check In screen ရဲ့ day-off စာကြောင်းက ဒါကို
+  ဖတ်ပါတယ်။ Off ရက်မှာ check in ရင် record ရဲ့ late/break rule အတွက်လည်း ဒါကို သုံးပါတယ်။
+- **Rotation က နောက် timeline row စမှပဲ ဆုံးပါတယ်** (end date မရှိ)။ Shift assignment screen ကနေ နောက် row ချလို့ရပါတယ်။ **Employee form
+  ဒါမှမဟုတ် Excel import က shift ကို ပြောင်းရင် rotation ကို ဒီနေ့ ဆုံးစေပါတယ်** (fixed row အသစ်၊ warning မရှိ)။ Shift မပြောင်းဘဲ save ရင်
+  rotation ဆက်ရှိပါတယ်။
+- **Pattern ကို သုံးနေရင်** (timeline row တစ်ခုခုက ကိုးကား) step မပြောင်းရ၊ ဖျက်မရပါ။ ဒါမှ ရက်ဟောင်းတွေရဲ့ schedule မပြောင်းသွားမှာ ဖြစ်ပါတယ်။
+  ပြောင်းချင်ရင် Copy လုပ်ပြီး အသစ်ကို နောက် row အဖြစ် ချပါ။
+- **Rotation ကို မသုံးသေးတဲ့ နေရာ:** Leave application ရဲ့ ရက်ရေတွက်ချက်နဲ့ payroll ရဲ့ working days (`ActualWorkingDays` divisor) က business
+  weekend (`Business:WeekendDays`) ကိုပဲ သုံးပါတယ် ([FUTURE-TODO.md](FUTURE-TODO.md))။
+- **Mock mode:** resolver တူတူ သုံးပါတယ် (Check in၊ Work schedule၊ Overtime၊ Attendance bonus)။ Attendance dashboard ကတော့ record တွေကိုပဲ
+  ရေတွက်ပါတယ်။ Permission ကို ဘာမှ မကာကွယ်ပါ။
 
 **ဘယ်သူ ဘာလုပ်ရလဲ (starter grant)**
 
@@ -452,6 +494,9 @@ Excel အသေးစိတ်: [EXCEL-IMPORT-EXPORT.md](EXCEL-IMPORT-EXPORT.md)
 | 2027 ခွင့်က `LV-2026-…` နံပါတ်ရပြီး 2027 balance ထဲ ဘာလို့ ဝင်လဲ | နံပါတ်က တင်တဲ့နှစ်၊ balance က ခွင့်စတဲ့နှစ် |
 | Adjustment ဘာလို့ မတင်နိုင်လဲ | အဲဒီရက်မှာ attendance record မရှိ၊ အနာဂတ်ရက်၊ ဘာမှ မပြောင်းထား၊ ဒါမှမဟုတ် အဲဒီရက်အတွက် Pending တစ်ခု ရှိပြီး |
 | Holiday မှာ check in လုပ်တာ ဘာလို့ Late မဖြစ်လဲ | Holiday နဲ့ shift day off မှာ ဆင်းရင် Present လို့ မှတ်ပြီး late မတွက်လို့ |
+| Rotation ပေါ်က ဝန်ထမ်း တနင်္ဂနွေ ဆင်းတာ ဘာလို့ "Worked on a weekend" မဖြစ်လဲ | Rotation ရဲ့ working step ဆို ဘယ်နေ့ဖြစ်ဖြစ် ပုံမှန်အလုပ်ရက်မို့ (shift ရဲ့ working weekdays ကို မကြည့်)။ Off step ဆိုမှ Weekend |
+| Rotation pattern ရဲ့ step ကို ဘာလို့ ပြင်မရလဲ | Timeline row တစ်ခုခု (အတိတ်ပါ) က သုံးထားလို့။ ပြင်ရင် ရက်ဟောင်းတွေရဲ့ schedule ပြောင်းသွားမှာမို့ Copy လုပ်ပြီး အသစ်ကို ချပါ |
+| Shift card မှာ rotation ပေါ်ကလူ ဘာလို့ ပါနေလဲ | Card က `Employee.ShiftId` (representative shift = ပထမ working step ရဲ့ shift) နဲ့ ရေတွက်လို့ |
 | Absent ဖြစ်တာ လစာ ဘာလို့ မဖြတ်လဲ | Payroll က attendance record ကို မဖတ်ပါ။ **Approved unpaid leave** ကိုပဲ ဖြတ်တယ် |
 | Overtime Approve လုပ်ပြီး ဘာလို့ Attendance record မပြောင်းလဲ | OT approval က Payroll အတွက်ပဲ၊ Attendance record နဲ့ သီးသန့် |
 | Overtime တင်တာ ဘာလို့ ပယ်လဲ | အနာဂတ်ရက်၊ အဲဒီရက်မှာ entry ရှိပြီး (Rejected ပါ)၊ overtime policy ရဲ့ ကြာချိန် ကန့်သတ်ချက်ပြင်ပ၊ ဒါမှမဟုတ် လုပ်ရမယ့် shift နဲ့ ထပ်နေ |

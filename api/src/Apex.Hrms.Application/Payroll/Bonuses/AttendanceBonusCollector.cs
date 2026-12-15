@@ -1,4 +1,5 @@
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Attendance;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
@@ -17,7 +18,7 @@ internal sealed class AttendanceBonusCollector(
     IRepository<Holiday> holidays,
     IRepository<LeaveApplication> leaves,
     IRepository<EmployeeShiftAssignment> timelines,
-    IBusinessWeek week)
+    ShiftScheduleLoader schedules)
 {
     public async Task<AttendanceBonusMonth> LoadAsync(DateOnly monthStart, DateOnly lastCountedDay, CancellationToken cancellationToken)
     {
@@ -36,8 +37,13 @@ internal sealed class AttendanceBonusCollector(
 
         // As payroll overtime: applied and scheduled rows that start by the end of the month.
         var rows = await timelines.ListAsync(row => row.EffectiveFrom <= monthEnd, cancellationToken);
+
+        // Every shift, the rotation patterns those rows name and the business weekend, once for the whole month (the loader reads the
+        // patterns with their steps in one query, none when no row is a rotation).
+        var catalog = await schedules.CatalogAsync(rows, allShifts, cancellationToken);
         return new AttendanceBonusMonth(
-            new AttendanceBonusCalendar(monthStart, lastCountedDay, allShifts.ToDictionary(shift => shift.Id), daysOff, week.WeekendDays),
+            new AttendanceBonusCalendar(monthStart, lastCountedDay, catalog.Shifts, daysOff, catalog.WeekendDays, [.. catalog.Patterns.Values]),
+            catalog,
             monthRecords.ToLookup(record => record.EmployeeId),
             monthLeaves.Where(leave => leave.Status == LeaveStatus.Approved).ToLookup(leave => leave.EmployeeId),
             rows.ToLookup(row => row.EmployeeId),
@@ -67,6 +73,7 @@ internal sealed class AttendanceBonusCollector(
 /// <summary>The month the attendance bonus is worked out for, and what every employee's count reads.</summary>
 internal sealed class AttendanceBonusMonth(
     AttendanceBonusCalendar calendar,
+    ShiftCatalog catalog,
     ILookup<int, AttendanceRecord> records,
     ILookup<int, LeaveApplication> approvedLeaves,
     ILookup<int, EmployeeShiftAssignment> timelines,
@@ -83,7 +90,8 @@ internal sealed class AttendanceBonusMonth(
             [.. timelines[employee.Id]],
             [.. records[employee.Id]],
             [.. approvedLeaves[employee.Id]]),
-        calendar);
+        calendar,
+        catalog);
 
     /// <summary>A pending attendance adjustment or leave request touches a day that counted as absent.</summary>
     public bool IsDisputed(int employeeId, BonusCount count) => DisputedDates(employeeId, count).Count > 0;

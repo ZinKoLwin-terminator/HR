@@ -5,6 +5,7 @@ using Apex.Hrms.Application.Attendance.Approvals;
 using Apex.Hrms.Application.Attendance.Holidays;
 using Apex.Hrms.Application.Attendance.Overtime;
 using Apex.Hrms.Application.Attendance.Records;
+using Apex.Hrms.Application.Attendance.Rotations;
 using Apex.Hrms.Application.Attendance.Shifts;
 using Apex.Hrms.Application.Attendance.Views;
 using Apex.Hrms.Application.UseCases;
@@ -22,6 +23,11 @@ internal static class AttendanceEndpoints
     {
         app.MapCrud<ShiftDto, ShiftCreateRequest, ShiftUpdateRequest, ShiftFilter>("/api/shifts", Tag, Module, CrudOperations.All, Permission.Edit)
             .MapStatusCommands<ShiftDto>(Module);
+
+        // Shift rotation patterns, managed like shifts (create needs Edit, because every employee holds attendance:Create to punch).
+        app.MapCrud<RotationPatternDto, RotationPatternCreateRequest, RotationPatternUpdateRequest, RotationPatternFilter>(
+                "/api/rotation-patterns", Tag, Module, CrudOperations.All, Permission.Edit)
+            .MapStatusCommands<RotationPatternDto>(Module);
 
         // The shift names an employee profile shows, for roles without attendance:View (Payroll Officer): id, code, name, times,
         // work days, night shift and status of every shift, and nothing else. Any signed-in user, like /api/organization/lookup.

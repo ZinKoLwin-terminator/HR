@@ -242,6 +242,20 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ဤ Setting များက Late၊ Half Day နှင့် OT တွက်ချက်မှုကို ဆုံးဖြတ်သည်။ Inactive Shift ကို အသစ်မခွဲပေးနိုင်။',
     ),
   ],
+  '/attendance/rotation-patterns': [
+    b(
+      'Define rotation patterns: a cycle of steps, each a shift or Off for 1 to 90 days (at most 366 days per cycle). The preview shows four weeks of the cycle.',
+      'Rotation Pattern သတ်မှတ်သည် — အဆင့်တစ်ခုစီသည် Shift သို့မဟုတ် Off ဖြစ်ပြီး ၁ ရက်မှ ၉၀ ရက်အထိ (စက်ဝန်းတစ်ခု အများဆုံး ၃၆၆ ရက်)။ Preview တွင် စက်ဝန်း၏ လေးပတ်စာကို ပြသည်။',
+    ),
+    b(
+      'On a rotation the cycle decides the working days: a working step counts on any weekday and an Off step is a day off (shown as Weekend); the shift’s own working days are ignored. Holidays still apply.',
+      'Rotation တွင် အလုပ်ရက်ကို စက်ဝန်းက ဆုံးဖြတ်သည် — အလုပ်အဆင့်သည် မည်သည့်နေ့မဆို အလုပ်ရက်ဖြစ်ပြီး Off အဆင့်သည် နားရက် (Weekend ဟုပြ) ဖြစ်သည်။ Shift ၏ ကိုယ်ပိုင်အလုပ်ရက်များကို မသုံးပါ။ အားလပ်ရက်များ ဆက်လက်သက်ရောက်သည်။',
+    ),
+    b(
+      'Once a shift assignment uses a pattern its steps cannot change: copy it to make a changed version. A pattern in use cannot be deleted; deactivate it instead.',
+      'Shift Assignment က အသုံးပြုပြီးသော Pattern ၏ အဆင့်များကို မပြောင်းနိုင်ပါ — ပြောင်းလိုလျှင် Copy လုပ်ပါ။ အသုံးပြုနေသော Pattern ကို မဖျက်နိုင်ပါ — Deactivate လုပ်ပါ။',
+    ),
+  ],
   '/attendance/holidays': [
     b(
       'Add, edit or delete public and company holidays. A company holiday is for all companies or one company. A date holds one holiday for all companies, or one per company.',
@@ -256,6 +270,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'Assign a shift to employees (one at a time or in bulk).',
       'ဝန်ထမ်းများကို Shift ခွဲပေးသည် (တစ်ဦးချင်း သို့ အစုလိုက်)။',
+    ),
+    b(
+      'Or choose Rotation and a rotation pattern. The cycle start is the day the first step falls on: empty means the start date; an earlier date (up to 366 days before) lets two teams run the same pattern in different phases. The Current shift column shows the rotation in force today.',
+      'သို့မဟုတ် Rotation နှင့် Rotation Pattern ကို ရွေးပါ။ Cycle start သည် ပထမအဆင့် စသည့်ရက်ဖြစ်သည် — ဗလာဆိုလျှင် စမည့်ရက်ကို သုံးသည်။ စောသောရက် (၃၆၆ ရက်အတွင်း) ကို ရွေးလျှင် အဖွဲ့နှစ်ဖွဲ့သည် Pattern တစ်ခုတည်းကို အဆင့်မတူဘဲ လည်ပတ်နိုင်သည်။ Current shift ကော်လံတွင် ယနေ့ သက်ရောက်နေသော Rotation ကို ပြသည်။',
     ),
     b(
       'Choose when the new shift starts. Today applies at once; a later date (up to a year ahead) schedules the move: the Since column then shows “Moves to … on …”, and the shift changes when that day begins. A new assignment replaces a scheduled move; an employee who leaves keeps their shift and the scheduled move is cancelled.',

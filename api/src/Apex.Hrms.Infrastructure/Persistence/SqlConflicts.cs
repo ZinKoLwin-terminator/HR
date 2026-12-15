@@ -19,7 +19,8 @@ internal static partial class SqlConflicts
     private const int ConstraintConflict = 547;
 
     // THROW numbers raised by the payroll lock triggers in the database project (pay schema): an approved run and its
-    // payslips are locked, a paid run is final. 51101 is the grievance case lock, 51102 the grievance file lock (grv schema).
+    // payslips are locked, a paid run is final. 51101 is the grievance case lock, 51102 the grievance file lock (grv schema), 51201
+    // the rotation pattern step lock (att schema).
     private static readonly Dictionary<int, string> FinalityMessages = new Dictionary<int, string>
     {
         [51001] = "A paid payroll run is final, and an approved one can only be marked as paid or returned to draft.",
@@ -33,6 +34,9 @@ internal static partial class SqlConflicts
         // fixes, cannot change. As for every SQL error, the trigger text is never copied into the answer.
         [51101] = "This grievance case can no longer be changed this way. Reload it and try again.",
         [51102] = "A file of a grievance case cannot be changed or removed.",
+        // att.TR_RotationPatternStep_InUseIsFixed: the steps of a rotation pattern a shift timeline row names cannot change (a row
+        // that names it was added after the API checked). The API's own check gives the same answer.
+        [51201] = Domain.Attendance.RotationPattern.InUseStepsMessage,
     };
 
     // Check constraints whose name does not end in the field they guard.
@@ -67,6 +71,7 @@ internal static partial class SqlConflicts
         ["CK_OvertimePolicyRate_Range"] = "rates",
         ["CK_OvertimePolicyRate_RateType"] = "rates",
         ["CK_OvertimePolicyRate_Value"] = "rates",
+        ["CK_EmployeeShiftAssignment_Rotation"] = "rotationAnchorDate",
     };
 
     private static readonly AppError ShiftJustChanged = AppError.Conflict("The shift of this employee was just changed. Reload and try again.");

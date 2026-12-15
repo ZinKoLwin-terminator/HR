@@ -4,6 +4,7 @@ using Apex.Hrms.Application.Attendance.Approvals;
 using Apex.Hrms.Application.Attendance.Holidays;
 using Apex.Hrms.Application.Attendance.Overtime;
 using Apex.Hrms.Application.Attendance.Records;
+using Apex.Hrms.Application.Attendance.Rotations;
 using Apex.Hrms.Application.Attendance.Shifts;
 using Apex.Hrms.Application.Attendance.Views;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
@@ -22,12 +23,14 @@ internal static class AttendanceServiceCollectionExtensions
     public static IServiceCollection AddAttendance(this IServiceCollection services)
     {
         services.AddScoped<AttendanceLookup>();
+        services.AddScoped<ShiftScheduleLoader>();
         services.AddScoped<IAttendanceOverviewHandler, AttendanceOverviewHandler>();
         services.AddScoped<IWorkScheduleHandler, WorkScheduleHandler>();
         services.AddScoped<IShiftLookupHandler, ShiftLookupHandler>();
 
         return services
             .AddShifts()
+            .AddRotationPatterns()
             .AddHolidays()
             .AddAttendanceRecords()
             .AddAdjustments()
@@ -37,6 +40,43 @@ internal static class AttendanceServiceCollectionExtensions
 
     private static IServiceCollection AddShifts(this IServiceCollection services) => services
         .AddCrudResource<Shift, ShiftDetails, ShiftCreateRequest, ShiftUpdateRequest, ShiftDto, ShiftFilter, ShiftMapping, ShiftSaveRules, ShiftQuerySpecification>();
+
+    /// <summary>
+    /// Rotation patterns: the CRUD resource and the status commands of a coded record, but every answer about an existing pattern
+    /// says whether it is in use (a query the generic mapper cannot make), an update passes that to the domain (steps of a pattern
+    /// in use are fixed), and a delete of a pattern in use has its own message.
+    /// </summary>
+    private static IServiceCollection AddRotationPatterns(this IServiceCollection services)
+    {
+        services.AddScoped<RotationPatternMapping>();
+        services.AddScoped<IEntityDescriptor<RotationPattern>>(provider => provider.GetRequiredService<RotationPatternMapping>());
+        services.AddScoped<IDtoMapper<RotationPattern, RotationPatternDto>>(provider => provider.GetRequiredService<RotationPatternMapping>());
+        services.AddScoped<IEntityFactory<RotationPattern, RotationPatternDetails>>(provider => provider.GetRequiredService<RotationPatternMapping>());
+        services.AddScoped<IQuerySpecification<RotationPattern, RotationPatternFilter>, RotationPatternQuerySpecification>();
+        services.TryAddScoped<EntityLoader<RotationPattern>>();
+        services.AddScoped<RotationPatternUsage>();
+
+        services.AddScoped<GetAllHandler<RotationPattern, RotationPatternDto>>();
+        services.AddScoped<GetByIdHandler<RotationPattern, RotationPatternDto>>();
+        services.AddScoped<QueryHandler<RotationPattern, RotationPatternDto, RotationPatternFilter>>();
+        services.AddScoped<IGetAllHandler<RotationPatternDto>, RotationPatternGetAllHandler>();
+        services.AddScoped<IGetByIdHandler<RotationPatternDto>, RotationPatternGetByIdHandler>();
+        services.AddScoped<IQueryHandler<RotationPatternDto, RotationPatternFilter>, RotationPatternQueryHandler>();
+        services.AddScoped<IUpdateHandler<RotationPatternUpdateRequest, RotationPatternDto>, RotationPatternUpdateHandler>();
+        services.AddScoped<IDeleteHandler<RotationPatternDto>, RotationPatternDeleteHandler>();
+
+        services.AddScoped<RotationPatternStatusActivity>();
+        services.AddScoped<ICommandActivity<RotationPattern, ActivateCommand>>(provider => provider.GetRequiredService<RotationPatternStatusActivity>());
+        services.AddScoped<ICommandActivity<RotationPattern, DeactivateCommand>>(provider => provider.GetRequiredService<RotationPatternStatusActivity>());
+        services.AddScoped<ICommandAction<RotationPattern, ActivateCommand>, ActivateAction<RotationPattern>>();
+        services.AddScoped<ICommandAction<RotationPattern, DeactivateCommand>, DeactivateAction<RotationPattern>>();
+        services.AddScoped<CommandHandler<RotationPattern, ActivateCommand, RotationPatternDto>>();
+        services.AddScoped<CommandHandler<RotationPattern, DeactivateCommand, RotationPatternDto>>();
+        services.AddScoped<ICommandHandler<ActivateCommand, RotationPatternDto>, RotationPatternStatusHandler<ActivateCommand>>();
+        services.AddScoped<ICommandHandler<DeactivateCommand, RotationPatternDto>, RotationPatternStatusHandler<DeactivateCommand>>();
+
+        return services.AddCreate<RotationPattern, RotationPatternDetails, RotationPatternCreateRequest, RotationPatternDto, RotationPatternSaveRules>();
+    }
 
     /// <summary>Holidays have no status, so they are registered piece by piece: reads, create, update and delete.</summary>
     private static IServiceCollection AddHolidays(this IServiceCollection services) => services
@@ -122,14 +162,15 @@ internal static class AttendanceServiceCollectionExtensions
     }
 
     /// <summary>
-    /// What attendance records block: deleting a shift (employees assigned to it, its rows in the shift timelines, attendance
-    /// records that used it), deleting an employee (their records, adjustment requests and overtime entries) and deleting a
+    /// What attendance records block: deleting a shift (employees assigned to it, its rows in the shift timelines, rotation patterns
+    /// with a step on it, attendance records that used it), deleting an employee (their records, adjustment requests and overtime entries) and deleting a
     /// company (holidays for that company).
     /// </summary>
     private static IServiceCollection AddAttendanceReferences(this IServiceCollection services) => services
         .AddReference<Shift, Employee>("assigned employee(s)", ReferenceUse.Delete, ownerId => employee => employee.ShiftId == ownerId)
         .AddReference<Shift, AttendanceRecord>("attendance record(s)", ReferenceUse.Delete, ownerId => record => record.ShiftId == ownerId)
         .AddReference<Shift, EmployeeShiftAssignment>("shift assignment(s)", ReferenceUse.Delete, ownerId => assignment => assignment.ShiftId == ownerId)
+        .AddReference<Shift, RotationPattern>("rotation pattern(s)", ReferenceUse.Delete, ownerId => pattern => pattern.Steps.Any(step => step.ShiftId == ownerId))
         .AddReference<Employee, AttendanceRecord>("attendance record(s)", ReferenceUse.Delete, ownerId => record => record.EmployeeId == ownerId)
         .AddReference<Employee, AttendanceAdjustment>("attendance adjustment(s)", ReferenceUse.Delete, ownerId => adjustment => adjustment.EmployeeId == ownerId)
         .AddReference<Employee, OvertimeRecord>("overtime entry(ies)", ReferenceUse.Delete, ownerId => overtime => overtime.EmployeeId == ownerId)

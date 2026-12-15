@@ -11,41 +11,34 @@ namespace Apex.Hrms.Application.Attendance.Overtime;
 
 /// <summary>
 /// An overtime request may not overlap a shift the employee works: the shifts in force on the day before, the date and the day
-/// after, each only when that day is a normal working day (no holiday and no rest day). The details were validated before: the
+/// after, each only when that day is a normal working day (no holiday and no rest day; on a rotation the cycle step decides, see
+/// <see cref="ShiftSchedule"/>). The details were validated before: the
 /// date is given and not in the future, so the day before and the day after always exist.
 /// </summary>
 internal sealed class OvertimeShiftOverlap(
-    IRepository<Shift> shifts,
-    IRepository<EmployeeShiftAssignment> assignments,
-    IRepository<Holiday> holidays,
-    IBusinessWeek week)
+    ShiftScheduleLoader schedules,
+    IRepository<Holiday> holidays)
 {
     private const int MinutesPerDay = 1440;
 
     public async Task<Result> CheckAsync(Employee employee, OvertimeDetails details, CancellationToken cancellationToken)
     {
-        var employeeId = employee.Id;
         var first = details.Date.AddDays(-1);
         var last = details.Date.AddDays(1);
-        var timeline = await assignments.ListAsync(row => row.EmployeeId == employeeId && row.EffectiveFrom <= last, cancellationToken);
-        var shiftIds = Enumerable.Range(0, 3)
-            .Select(day => OvertimeDayClassifier.ShiftIdOn(employee.ShiftId, timeline, first.AddDays(day)))
-            .ToList();
-        var ids = shiftIds.OfType<int>().Distinct().ToArray();
-        if (ids.Length == 0)
+        var schedule = await schedules.LoadAsync(employee.Id, last, cancellationToken);
+        var days = Enumerable.Range(0, 3).Select(day => schedule.DayOf(employee, first.AddDays(day))).ToList();
+        if (days.All(day => day.ShiftId is null))
         {
             return Result.Success();
         }
 
-        var shiftById = (await shifts.ListAsync(shift => ids.Contains(shift.Id), cancellationToken)).ToDictionary(shift => shift.Id);
         var nearby = await holidays.ListAsync(holiday => holiday.Date >= first && holiday.Date <= last, cancellationToken);
         var start = AttendanceRules.ToMinutes(details.StartTime);
         var end = start + AttendanceRules.MinutesBetween(details.StartTime, details.EndTime);
-        for (var day = 0; day < shiftIds.Count; day++)
+        for (var day = 0; day < days.Count; day++)
         {
-            if (shiftIds[day] is not { } id
-                || shiftById.GetValueOrDefault(id) is not { } shift
-                || OvertimeDayClassifier.Classify(first.AddDays(day), employee.CompanyId, shift, nearby, week.WeekendDays) != OvertimeDayType.Normal)
+            if (schedule.ShiftOf(days[day]) is not { } shift
+                || OvertimeDayClassifier.Classify(first.AddDays(day), employee.CompanyId, days[day], nearby) != OvertimeDayType.Normal)
             {
                 continue;
             }

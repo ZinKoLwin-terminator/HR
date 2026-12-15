@@ -22,6 +22,7 @@ import { CurrentUserService } from '../../core/services/current-user.service';
 import { PayItemDataService } from '../../core/services/data/payroll-data.services';
 import { bonusAmountFor, countBonusDays } from '../../core/utilities/attendance-bonus';
 import { payItemLines, round2 } from '../../core/utilities/payroll-calc';
+import { dayRulesFor } from '../../core/utilities/shift-rotation';
 import { monthName } from '../../core/utilities/payroll-period';
 import { MOCK_PAY_ITEMS, StoredPayItem } from '../../mock-data/payroll/pay-items.mock';
 import { addDays, endOfMonth, todayIso } from '../../shared/utilities/date.util';
@@ -33,6 +34,7 @@ import {
   ShiftMockService,
 } from '../attendance/attendance-mock.services';
 import { AttendanceAdjustmentMockService } from '../attendance/attendance-workflow-mock.services';
+import { ShiftAssignmentMockService } from '../attendance/shift-assignment-mock.service';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { LeaveApplicationMockService } from '../leave/leave-mock.services';
 import { mockError, mockResponse } from '../mock-response';
@@ -322,7 +324,15 @@ export class PayItemMockService implements PayItemDataService {
     const leaves = this.injector.get(LeaveApplicationMockService).records();
     const adjustments = this.injector.get(AttendanceAdjustmentMockService).records();
     const employeeId = employee.id;
-    const shift = this.injector.get(ShiftMockService).findById(employee.shiftId ?? -1) ?? null;
+    // The shift scheduled day by day (the shared resolver), so a rotation's Off steps are days off
+    // and its working steps count on any weekday, as the API's AttendanceBonusCollector.
+    const assignments = this.injector.get(ShiftAssignmentMockService);
+    const shifts = this.injector.get(ShiftMockService);
+    const context = assignments.scheduleContext();
+    const shiftOn = (date: string) => {
+      const day = assignments.scheduledDay(employee, date, context);
+      return dayRulesFor(day, day.shiftId === null ? null : (shifts.findById(day.shiftId) ?? null));
+    };
     const mine = leaves.filter(
       (l) => l.employeeId === employeeId && hasDates(l) && l.startDate <= end && l.endDate >= start,
     );
@@ -342,7 +352,7 @@ export class PayItemMockService implements PayItemDataService {
       joiningDate: employee.joiningDate,
       exitDate: employee.exitDate,
       companyId: employee.companyId,
-      shiftOn: () => shift,
+      shiftOn,
       holidays: this.injector.get(HolidayMockService).records(),
       weekendDays: this.weekendDays,
       leaves: mine

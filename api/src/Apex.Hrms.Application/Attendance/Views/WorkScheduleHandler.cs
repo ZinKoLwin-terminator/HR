@@ -5,7 +5,6 @@ using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
 using Apex.Hrms.Domain.Organization;
-using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Application.Attendance.Views;
 
@@ -23,9 +22,10 @@ public interface IWorkScheduleHandler
 /// several holidays on one date (company holidays of different companies).
 /// </summary>
 /// <remarks>
-/// The shift is looked up day by day, so a week can hold more than one: the latest <see cref="EmployeeShiftAssignment"/>
-/// starting on or before the day decides it (applied or still scheduled), and before the employee's first row it is their
-/// current shift. A day with no shift in force is "NoShift"; there is no fallback to another shift.
+/// The shift is looked up day by day through <see cref="ShiftSchedule"/>, so a week can hold more than one: the latest
+/// <see cref="EmployeeShiftAssignment"/> starting on or before the day decides it (applied or still scheduled), and before the
+/// employee's first row it is their current shift. On a rotation the cycle step decides: a shift step is a working day whatever
+/// the weekday, an off step is "Off" (no shift id). A day with no shift in force is "NoShift"; there is no fallback to another shift.
 /// </remarks>
 internal sealed class WorkScheduleHandler(
     IRepository<Employee> employees,
@@ -35,7 +35,7 @@ internal sealed class WorkScheduleHandler(
     IRepository<Department> departments,
     IRepository<Branch> branches,
     IRepository<Shift> shifts,
-    IRepository<EmployeeShiftAssignment> assignments,
+    ShiftScheduleLoader schedules,
     IRepository<Holiday> holidays,
     IRepository<LeaveApplication> leave,
     IRepository<LeaveType> leaveTypes) : IWorkScheduleHandler
@@ -67,7 +67,8 @@ internal sealed class WorkScheduleHandler(
         }
 
         var people = await employees.ListAsync(predicate, cancellationToken);
-        var shiftById = (await shifts.ListAsync(Predicates.Always<Shift>(), cancellationToken)).ToDictionary(shift => shift.Id);
+        var shiftList = await shifts.ListAsync(Predicates.Always<Shift>(), cancellationToken);
+        var shiftById = shiftList.ToDictionary(shift => shift.Id);
         var departmentNames = (await departments.ListAsync(Predicates.Always<Department>(), cancellationToken))
             .ToDictionary(department => department.Id, department => department.Name);
         var branchNames = (await branches.ListAsync(Predicates.Always<Branch>(), cancellationToken))
@@ -84,22 +85,17 @@ internal sealed class WorkScheduleHandler(
             ? []
             : (await leaveTypes.ListAsync(Predicates.Always<LeaveType>(), cancellationToken))
                 .ToDictionary(type => type.Id, type => type.Name);
-        var timelines = ids.Count == 0
-            ? []
-            : (await assignments.ListAsync(a => a.EffectiveFrom <= weekEnd && ids.Contains(a.EmployeeId), cancellationToken))
-                .GroupBy(a => a.EmployeeId)
-                .ToDictionary(group => group.Key, group => group.OrderBy(a => a.EffectiveFrom).ThenBy(a => a.Id).ToList());
+        var schedule = await schedules.LoadAsync(ids, weekEnd, cancellationToken, shiftList);
 
         var usedShifts = new HashSet<int>();
         var rows = new List<ScheduleRowDto>();
         foreach (var employee in people)
         {
-            var timeline = timelines.GetValueOrDefault(employee.Id);
             var cells = days
                 .Select(date =>
                 {
-                    var shift = OvertimeDayClassifier.ShiftIdOn(employee.ShiftId, timeline, date) is { } id ? shiftById.GetValueOrDefault(id) : null;
-                    return CellFor(employee, shift, date, holidaysByDate, leaves, leaveTypeNames);
+                    var day = schedule.DayOf(employee, date);
+                    return CellFor(employee, day, schedule.ShiftOf(day), date, holidaysByDate, leaves, leaveTypeNames);
                 })
                 .ToList();
             var worked = cells
@@ -154,6 +150,7 @@ internal sealed class WorkScheduleHandler(
 
     private static ScheduleCellDto CellFor(
         Employee employee,
+        ScheduledDay day,
         Shift? shift,
         DateOnly date,
         ILookup<DateOnly, Holiday> holidaysByDate,
@@ -171,12 +168,18 @@ internal sealed class WorkScheduleHandler(
             return new ScheduleCellDto(date, "Leave", leaveTypeNames.GetValueOrDefault(onLeave.LeaveTypeId) ?? "On leave", shift?.Id);
         }
 
+        if (day.IsRotationOff)
+        {
+            // A rotation's days off look like a weekly day off.
+            return new ScheduleCellDto(date, "Off", "Off");
+        }
+
         if (shift is null)
         {
             return new ScheduleCellDto(date, "NoShift", "No shift");
         }
 
-        return shift.WorksOn(date)
+        return day.IsWorkDay
             ? new ScheduleCellDto(
                 date,
                 "Shift",

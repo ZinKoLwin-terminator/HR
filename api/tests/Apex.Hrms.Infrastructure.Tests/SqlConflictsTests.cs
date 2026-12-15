@@ -145,6 +145,7 @@ public sealed class SqlConflictsTests
     [InlineData("CK_OvertimePolicy_HoursPerDay", "hoursPerDay")]
     [InlineData("CK_OvertimePolicy_WeeklyCapMinutes", "weeklyCapMinutes")]
     [InlineData("CK_OvertimePolicyRate_Range", "rates")]
+    [InlineData("CK_EmployeeShiftAssignment_Rotation", "rotationAnchorDate")]
     public void The_overtime_checks_name_their_field(string constraint, string field)
     {
         var error = SqlConflicts.Translate(547, $"The INSERT statement conflicted with the CHECK constraint \"{constraint}\".")!;
@@ -180,6 +181,7 @@ public sealed class SqlConflictsTests
     [InlineData(51005, "Overtime details of an approved or paid payroll run are locked.")]
     [InlineData(51006, "Fines of an approved or paid payroll run are locked.")]
     [InlineData(51007, "Pay items of an approved or paid payroll run are locked.")]
+    [InlineData(51201, "The steps of a rotation pattern in use cannot change. Copy the pattern instead.")]
     public void Payroll_finality_triggers_are_conflicts(int number, string message)
     {
         var error = SqlConflicts.Translate(number, "raw trigger text with PII")!;

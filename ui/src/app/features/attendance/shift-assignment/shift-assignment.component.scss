@@ -164,6 +164,17 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+.shift-pill--rotation {
+  border-color: var(--app-color-primary);
+}
+
+.shift-pill__icon {
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+  color: var(--app-color-primary);
+}
+
 .shift-pill--none {
   border-style: dashed;
   background: transparent;
@@ -281,6 +292,41 @@
   font-size: 11.5px;
   font-weight: 600;
   color: #fecaca;
+}
+
+.assign__hint--plain {
+  color: #fff;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.assign__kind {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 50%);
+  border-radius: 8px;
+
+  button {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &.is-on {
+      background: #fff;
+      color: var(--app-color-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: -4px;
+    }
+  }
 }
 
 .assign__cancel {

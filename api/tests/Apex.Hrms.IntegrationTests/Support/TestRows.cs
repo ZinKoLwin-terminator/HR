@@ -90,6 +90,7 @@ internal static partial class TestRows
         await CountInto(counts, connection, "lve.LeavePolicy", "Name LIKE @pattern", pattern);
         await CountInto(counts, connection, "lve.LeaveType", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "att.Holiday", "Name LIKE @pattern", pattern);
+        await CountInto(counts, connection, "att.RotationPattern", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "att.Shift", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "att.AttendanceRecord", $"EmployeeId IN ({TaggedEmployees}) OR ShiftId IN ({TaggedShifts})", pattern);
         await CountInto(counts, connection, "att.AttendanceAdjustment", $"EmployeeId IN ({TaggedEmployees})", pattern);
@@ -257,6 +258,8 @@ internal static partial class TestRows
 
     private const string TaggedShifts = "SELECT Id FROM att.Shift WHERE Code LIKE @pattern";
 
+    private const string TaggedPatterns = "SELECT Id FROM att.RotationPattern WHERE Code LIKE @pattern";
+
     /// <summary>
     /// Child to parent, before the employees (and the shifts) they point at: adjustment requests (they reference the record of
     /// their employee and day), then the day records of tagged employees or tagged shifts, then overtime entries.
@@ -268,9 +271,15 @@ internal static partial class TestRows
         await ExecuteAsync(connection, pattern, $"DELETE FROM att.OvertimeRecord WHERE EmployeeId IN ({TaggedEmployees})");
     }
 
-    /// <summary>The tagged shifts, after the employees and day records that point at them (the work days go with the shift).</summary>
+    /// <summary>
+    /// The tagged rotation patterns (their steps go with them) and then the tagged shifts, after the employees and day records that
+    /// point at them (the work days go with the shift). Timeline rows that name a tagged pattern go first: the step trigger refuses
+    /// to delete the steps of a pattern in use.
+    /// </summary>
     private static async Task DeleteShiftsAsync(SqlConnection connection, string pattern)
     {
+        await ExecuteAsync(connection, pattern, $"DELETE FROM att.EmployeeShiftAssignment WHERE RotationPatternId IN ({TaggedPatterns})");
+        await ExecuteAsync(connection, pattern, "DELETE FROM att.RotationPattern WHERE Code LIKE @pattern");
         await ExecuteAsync(connection, pattern, $"DELETE FROM att.EmployeeShiftAssignment WHERE ShiftId IN ({TaggedShifts})");
         await ExecuteAsync(connection, pattern, $"DELETE FROM att.ShiftWorkDay WHERE ShiftId IN ({TaggedShifts})");
         await ExecuteAsync(connection, pattern, "DELETE FROM att.Shift WHERE Code LIKE @pattern");

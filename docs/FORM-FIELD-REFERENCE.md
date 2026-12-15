@@ -289,7 +289,7 @@ Edit မှာ permission မရှိတဲ့ field ကို ဖျောက�
 | Position | ရာထူး | * | Department ရဲ့ position သာ (`"This position belongs to a different department."`) |
 | Job grade | လစာအဆင့် | * | **Position ရွေးတာနဲ့ အဲဒီ position ရဲ့ grade ကို အလိုအလျောက်ဖြည့်** (ပြန်ပြောင်းလို့ရ၊ server က grade ဘာမဆို လက်ခံ) |
 | Reporting manager | ကိုယ့်အထက်လူ | | လက်ရှိ ဝန်ထမ်းသာ၊ ကိုယ့်ကိုယ်ကိုယ် မရ (`"An employee cannot be their own manager."`)၊ loop မရ (`"Choose a manager who does not report to this employee, directly or indirectly."`) |
-| Work shift | အလုပ်ချိန် | | Active shift သာ ပေါ် |
+| Work shift | အလုပ်ချိန် | | Active shift သာ ပေါ်။ ပြောင်းရင် **ဒီနေ့ကစ** သက်ရောက်ပြီး schedule လုပ်ထားတဲ့ move ကို ဖျက်။ Rotation ပေါ်က ဝန်ထမ်းဆို pattern ရဲ့ ပထမ working step ရဲ့ shift (representative shift) ကို ပြ၊ မပြောင်းဘဲ save ရင် rotation ဆက်ရှိ၊ **ပြောင်းရင် rotation ဒီနေ့ ဆုံး** (warning မပြ) |
 
 **Bank information** (sample data only)
 
@@ -368,7 +368,7 @@ Reason ကို ဒီ section နဲ့ list screen မှာပဲ ပြပ�
 
 ## ၄။ Attendance
 
-Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create အတွက်လည်း)၊ Check in/out၊ adjustment၊ overtime တင်ဖို့ `attendance:Create`၊ ဆုံးဖြတ်ဖို့ `attendance:Approve`၊ ဖျက်ဖို့ `attendance:Delete`။ API မှာ Own / Team / All scope ချ။
+Permission: Shift၊ Rotation pattern၊ Holiday ပြင်ဖို့ `attendance:Edit` (create အတွက်လည်း)၊ Check in/out၊ adjustment၊ overtime တင်ဖို့ `attendance:Create`၊ ဆုံးဖြတ်ဖို့ `attendance:Approve`၊ ဖျက်ဖို့ `attendance:Delete`။ API မှာ Own / Team / All scope ချ။
 
 ### Shift (`/attendance/shifts`)
 
@@ -383,19 +383,47 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 | Calendar colour | schedule grid အရောင် | | `#rrggbb` (`"Use a colour like #3f6fd8."`) |
 | Status | | * | Inactive shift ကို dropdown ကဖျောက်ရုံ (server က status မစစ်) |
 
+### Rotation pattern (`/attendance/rotation-patterns`)
+
+Dialog ဖောင် (Add pattern / Edit / Copy)။ Permission: ပြင်ဖို့ `attendance:Edit` (create အတွက်လည်း)၊ ဖျက်ဖို့ `attendance:Delete`။ UI message နဲ့ API message တူအောင် ညှိထားပါတယ် (ကွာရင် ဇယားမှာ ရေးထား)။ ဥပမာ data: `7A7B` / `Two-week day/evening` (WH-AM × 7၊ WH-PM × 7)၊ `4ON2OFF` / `Four on, two off` (SUP × 4၊ Off × 2)။
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း / ဥပမာ |
+|---|---|---|---|
+| Code | ကုဒ် | * | 1–20 လုံး၊ A–Z၊ 0–9၊ `-` (code rule)။ `"Code is required."`၊ `"Use upper-case letters, numbers and dashes only."`၊ API `"Code must be at most 20 characters."`၊ မထပ်ရ: `"This code is already used."`။ Edit မှာလည်း ပြင်လို့ရ။ `7A7B` |
+| Name | အမည် | * | ≤ 60။ `"Name is required."` (UI `"Name cannot exceed 60 characters."`၊ API `"Name must be at most 60 characters."`)။ `Two-week day/evening` |
+| Steps › Shift | step ရဲ့ shift ဒါမှမဟုတ် Off | * | Shift list ဒါမှမဟုတ် **"Off (day off)"**။ UI `"Shift is required."`။ Inactive shift ကို "(inactive)" နဲ့ ပြပြီး ရွေးမရ။ API `"Choose an active shift."` (`steps` မှာ) |
+| Steps › Days | ရက်အရေအတွက် | * | ကိန်းပြည့် 1–90။ Field အောက်မှာ `"Days must be between 1 and 90."`၊ step list အောက်မှာ API နဲ့ တူတဲ့ `"Each step lasts 1 to 90 days."` |
+| Steps (အားလုံး) | cycle | * | Step list အောက်မှာ API ရဲ့ `steps` message **တစ်ခုပဲ** ပြ (API အစဉ်အတိုင်း): step 1–366 ခု (`"A cycle can have at most 366 steps."`၊ Add step ခလုတ် 366 ရောက်ရင် ပိတ်)၊ step ရက် 1–90၊ ရက်ပေါင်း ≤ 366 (`"A cycle can be at most 366 days."`)၊ Shift ပါတဲ့ step ≥ 1 (`"Add at least one working step."`)။ "Cycle: N days" ကို တိုက်ရိုက်ပြ |
+| Cycle starts (preview) | preview ရဲ့ day 1 | | Preview အတွက်ပဲ (default ဒီနေ့)၊ **မသိမ်းပါ**။ ၄ ပတ်စာ (Monday ကစ) ကို shift code / Off နဲ့ ပြ |
+| Colour | list နဲ့ chip အရောင် | | Swatch ထဲက ရွေး (`#rrggbb`)။ API `"Use a colour like #3f6fd8."` |
+| Active | assign လုပ်လို့ရမရ | | Default on။ Inactive ဆို Shift assignment မှာ ရွေးမရ (သုံးနေသူတွေ ဆက်လည်) |
+
+- **In use** (timeline row တစ်ခုခုက ကိုးကား): Steps ကို ပိတ် (read-only)၊ **Copy** ခလုတ် ပေါ်။ API: step ပြောင်းရင် 409 `"The steps of a rotation pattern in use cannot change. Copy the pattern instead."`၊ ဖျက်ရင် 409 `"This rotation pattern is in use and cannot be deleted. Deactivate it instead."`။ Code၊ Name၊ Colour၊ Status ပြင်လို့ရ။
+- **Copy:** code `<CODE>-2` (ယူပြီးသားဆို `-3`…)၊ name `"<Name> (copy)"`၊ step အတူတူ။ Save မှ ဖန်တီး။
+- Toast: `Rotation pattern "<name>" created successfully.` / `updated successfully.` / `activated.` / `deactivated.` / `deleted.`
+- API က save မအောင်မြင်ရင် field error ကို field အောက် (step error ကို step list အောက်) ပြပြီး ထိပ်မှာ message ပြ။ Mock က API နဲ့ message တူတူ ပြန်ပါတယ်။
+
 ### Shift assignment (`/attendance/shift-assignment`)
 
-ဖောင်မဟုတ်ဘဲ list + assign bar ပါ။
+ဖောင်မဟုတ်ဘဲ list + assign bar ပါ။ Permission: **`employees:Edit`** (ဝန်ထမ်းရဲ့ shift ကို ပြောင်းတာမို့)။ API: `POST /api/employees/shift-assignments`။
 
 | Control | ဆိုလိုတာ | စည်းမျဉ်း |
 |---|---|---|
-| Search / Department / Branch / Current shift | ဝန်ထမ်း filter | |
-| Row checkbox | ဝန်ထမ်းရွေး | အများကြီး ရွေးလို့ရ |
-| Assign shift | ဘယ် shift ပေးမလဲ | Active shift သာ |
-| Assign to selected | သိမ်း | ဝန်ထမ်း ≥ 1 နဲ့ shift ရွေးမှ ဖွင့်။ **`employees:Edit` လို** (ဝန်ထမ်းတစ်ယောက်ချင်းရဲ့ `shiftId` ကို update လုပ်တာမို့) |
+| Shift cards / No shift yet | ဝန်ထမ်း filter | Card တစ်ခုက ထို shift ရဲ့ ဝန်ထမ်းကို ပြ (`Employee.ShiftId` နဲ့ filter လုပ်တာမို့ rotation ပေါ်ကလူကို representative shift ရဲ့ card မှာ ရေတွက်) |
+| Search / Department / Branch | ဝန်ထမ်း filter | |
+| Row checkbox | ဝန်ထမ်းရွေး | Page ကျော်ပြီး အများကြီး ရွေးလို့ရ၊ ≤ 200: `"Select at most 200 employees at a time."` (API `"Choose at most 200 employees at a time."`) |
+| Assign: Shift / Rotation | ဘာပေးမလဲ | Toggle။ Default Shift |
+| Assign shift | ဘယ် shift | Shift ရွေးထားရင်။ Active shift သာ (inactive ကို "(inactive)" နဲ့ ပြ၊ ရွေးမရ)။ API `"Choose an active shift."` |
+| Rotation pattern | ဘယ် pattern | Rotation ရွေးထားရင်။ `7A7B · Two-week day/evening (14 days)`။ Active pattern သာ။ ရွေးပြီးရင် step အကျဉ်း (`WH-AM 7d · WH-PM 7d`) ပြ။ API `"Choose an active rotation."` |
+| Cycle starts | cycle ရဲ့ day 1 (anchor) | Rotation ရွေးထားရင်။ **ဗလာ = Starts on ရက်** ("Empty: the start date is day 1")။ Starts on ထက် မနောက်ရ: `"The cycle start cannot be after the start date."`၊ 366 ရက်ထက် မစောရ: `"The cycle start can be at most 366 days before the start date."`။ ရွေးထားသူအားလုံး pattern တူတူပေါ်မှာ cycle start တစ်ခုတည်းနဲ့ ရှိနေရင် အဲဒီ cycle start ကို ကြိုဖြည့် (hint `"Keeps the current cycle"`၊ ပြန် assign ရင် Skipped)။ ဥပမာ Starts on `2027-01-04`၊ Cycle starts `2026-12-28` |
+| Starts on | စမယ့်ရက် | Default ဒီနေ့။ ဒီနေ့ ~ +365 ရက်: `"The start date cannot be before today."` / `"The start date cannot be more than a year ahead."`။ ဗလာ: `"Enter the date the shift starts."` |
+| Assign to N employees | သိမ်း | Shift / pattern ရွေးမှ၊ ရက်မှန်မှ၊ ပြောင်းမယ့်သူ ≥ 1 ရှိမှ ဖွင့်။ Skipped ဖြစ်မယ့်သူ (target အတူတူ) ကို မရေတွက် |
+| Change / Assign (row menu) | တစ်ယောက်ချင်း | **Fixed shift ပဲ**၊ **ဒီနေ့ကစ**။ Rotation ပေါ်ကလူကို ဘယ် shift ပေးပေး rotation ဆုံး |
 
-- Effective date နဲ့ history မရှိပါ။ အသစ်က အဟောင်းကို အစားထိုးပြီး ရက်ဟောင်း attendance ကို ပြန်မတွက်ပါ။
-- Excel import (`shift-assignments`) ကတော့ `attendance:Approve` + `employees:Edit` လိုပါတယ်။
+- **API ရဲ့ field error တွေ:** `shiftId`: `"Choose a shift or a rotation."` (shift နဲ့ pattern နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံး မပါ)၊ `rotationAnchorDate`: `"Only a rotation has a cycle start."`။ Starts on နဲ့ Cycle starts ရဲ့ error ကို field အောက်မှာ ပြ၊ ကျန်တာ toast။
+- Toast: `"2 employees move to rotation 7A7B · Two-week day/evening from 4 Jan 2027"`၊ `"· 1 skipped, already on it"`။
+- Attendance record ဟောင်းတွေကို ပြန်မတွက်ပါ။ Logic အပြည့်: [MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) "Shift assignment / Work schedules"။
+- Excel import (`shift-assignments`) ကတော့ `attendance:Approve` + `employees:Edit` လိုပါတယ်။ Rotation ကို import / export မလုပ်နိုင်သေးပါ (export က representative shift ကို ပြ)။
 
 ### Holiday Calendar (`/attendance/holidays`)
 
@@ -415,7 +443,7 @@ Permission: Shift၊ Holiday ပြင်ဖို့ `attendance:Edit` (create 
 | Acting as (demo) | ဝန်ထမ်း ဘယ်သူမဆို ရွေးပြီး punch | Server က **ကိုယ့် record ပဲ** လက်ခံ: `"You can only record your own attendance."` |
 | Check in / Check out | **browser နာရီ** + ယနေ့ | **server နာရီ** |
 
-- Holiday ဒါမှမဟုတ် shift ရဲ့ working day မဟုတ်တဲ့နေ့ဆို screen က `"Today is a holiday: <name>. Working today is recorded as Present, with no late minutes."` (ဒါမှမဟုတ် `"Today is not a working day of the <shift>. …"`) ပြပြီး Present၊ late မရှိ။
+- Holiday ဒါမှမဟုတ် shift ရဲ့ working day မဟုတ်တဲ့နေ့ဆို screen က `"Today is a holiday: <name>. Working today is recorded as Present, with no late minutes."` (ဒါမှမဟုတ် `"Today is not a working day of the <shift>. …"`) ပြပြီး Present၊ late မရှိ။ Rotation ပေါ်က ဝန်ထမ်းဆို ဒီစာကြောင်းက representative shift (`Employee.ShiftId`) ရဲ့ working days ကိုပဲ ကြည့်ပါတယ် (known gap)။ Record ရဲ့ status ကိုတော့ rotation ရဲ့ step က ဆုံးဖြတ်ပါတယ် (Off step = Weekend)။
 - API ငြင်းချက်: `"This employee has left and cannot record attendance."`၊ `"No shift exists yet. Create a shift before recording attendance."`၊ `"You are on approved leave on this day."` (half-day leave ဆို ရ)၊ `"Already checked in at 08:05."`
 - **Location (API သာ):** ကိုယ့် branch ရဲ့ Location check (section ၂ Branch) Monitor / Enforce ဆိုရင် browser က location ခွင့် မေးပြီး position ပို့ပါတယ် (Off ဆို မမေးပါ)။ Enforce ဆိုရင် web မှာ Check in ခလုတ် မပေါ်ဘဲ `"Check-in at your branch needs the mobile app, because your location is checked."` ပြပါတယ်။ Check out က ရပါတယ်။ Mobile app ကနေ radius အပြင်: `"You are about 420 m from Yangon Head Office. Check-in is allowed within 150 m."`။ Mock က location ကို ဘယ်တော့မှ မဖတ်ပါ။ အပြည့်: [modules/geofence.md](modules/geofence.md)။
 - **Location Log** (`/attendance/punch-locations`၊ ဖောင်မဟုတ်): Result / From / To filter။ API က `attendance:Approve` + `employees:Edit` (HR) ပဲ ပြ၊ ရက် ၉၀ ထိ သိမ်း။

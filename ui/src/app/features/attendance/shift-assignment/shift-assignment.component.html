@@ -1,6 +1,6 @@
 <app-page-header
   title="Shift assignment"
-  description="Select employees and give them a shift from today or a later date. Schedules and attendance rules follow the new shift from its start date."
+  description="Select employees and give them a shift or a rotation from today or a later date. Schedules and attendance rules follow it from its start date."
 >
   <app-excel-actions
     pageTools
@@ -123,7 +123,18 @@
     (sortChange)="query.setSort($event)"
   >
     <ng-template appCellTemplate="shiftName" let-row>
-      @if (shiftOf(row); as s) {
+      @if (rotationOf(row); as r) {
+        <span class="shift-pill shift-pill--rotation">
+          <mat-icon class="shift-pill__icon" aria-hidden="true">sync</mat-icon>
+          <span class="shift-pill__name">{{ r.code }}</span>
+          <span class="shift-pill__time">{{ r.name }}</span>
+        </span>
+        @if (row.rotationAnchorDate) {
+          <span class="since__next"
+            >Rotation, cycle from {{ row.rotationAnchorDate | appDate }}</span
+          >
+        }
+      } @else if (shiftOf(row); as s) {
         <span class="shift-pill" [style.--shift-color]="s.color">
           <span class="shift-pill__dot" aria-hidden="true"></span>
           <span class="shift-pill__name">{{ s.shift.name }}</span>
@@ -140,8 +151,10 @@
       <span class="since">{{ row.shiftSince ? (row.shiftSince | appDate) : '—' }}</span>
       @if (row.nextShiftFrom) {
         <span class="since__next">
-          Moves to {{ row.nextShiftId === null ? 'no shift' : shiftName(row.nextShiftId) }} on
-          {{ row.nextShiftFrom | appDate }}
+          Moves to {{ nextName(row) }} on {{ row.nextShiftFrom | appDate }}
+          @if (row.nextRotationPatternId !== null && row.nextRotationAnchorDate) {
+            (cycle from {{ row.nextRotationAnchorDate | appDate }})
+          }
         </span>
       }
     </ng-template>
@@ -169,10 +182,10 @@
       <button
         mat-menu-item
         type="button"
-        [disabled]="row.shiftId === shift.id || shift.status !== 'Active'"
+        [disabled]="isOnShift(row, shift) || shift.status !== 'Active'"
         (click)="change(row, shift)"
       >
-        <mat-icon>{{ row.shiftId === shift.id ? 'check' : 'schedule' }}</mat-icon>
+        <mat-icon>{{ isOnShift(row, shift) ? 'check' : 'schedule' }}</mat-icon>
         <span
           >{{ shift.name }} · {{ shift.startTime }} – {{ shift.endTime
           }}{{ shift.status !== 'Active' ? ' (inactive)' : '' }}</span
@@ -201,23 +214,106 @@
       }
     </div>
     <div class="assign__field">
-      <span class="assign__label" aria-hidden="true">Assign shift</span>
-      <mat-form-field subscriptSizing="dynamic" class="assign__shift">
-        <mat-select
-          aria-label="Assign shift"
-          placeholder="Choose a shift"
-          [value]="targetShiftId()"
-          (selectionChange)="targetShiftId.set($event.value)"
+      <span class="assign__label" id="assign-kind-label">Assign</span>
+      <div class="assign__kind" role="group" aria-labelledby="assign-kind-label">
+        <button
+          type="button"
+          [class.is-on]="kind() === 'shift'"
+          [attr.aria-pressed]="kind() === 'shift'"
+          (click)="setKind('shift')"
         >
-          @for (shift of pickerShifts(); track shift.id) {
-            <mat-option [value]="shift.id" [disabled]="shift.status !== 'Active'"
-              >{{ shift.name }} · {{ shift.startTime }}–{{ shift.endTime
-              }}{{ shift.status !== 'Active' ? ' (inactive)' : '' }}</mat-option
-            >
-          }
-        </mat-select>
-      </mat-form-field>
+          Shift
+        </button>
+        <button
+          type="button"
+          [class.is-on]="kind() === 'rotation'"
+          [attr.aria-pressed]="kind() === 'rotation'"
+          (click)="setKind('rotation')"
+        >
+          Rotation
+        </button>
+      </div>
     </div>
+    @if (kind() === 'shift') {
+      <div class="assign__field">
+        <span class="assign__label" aria-hidden="true">Assign shift</span>
+        <mat-form-field subscriptSizing="dynamic" class="assign__shift">
+          <mat-select
+            aria-label="Assign shift"
+            placeholder="Choose a shift"
+            [value]="targetShiftId()"
+            (selectionChange)="targetShiftId.set($event.value)"
+          >
+            @for (shift of pickerShifts(); track shift.id) {
+              <mat-option [value]="shift.id" [disabled]="shift.status !== 'Active'"
+                >{{ shift.name }} · {{ shift.startTime }}–{{ shift.endTime
+                }}{{ shift.status !== 'Active' ? ' (inactive)' : '' }}</mat-option
+              >
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    } @else {
+      <div class="assign__field">
+        <span class="assign__label" aria-hidden="true">Rotation pattern</span>
+        <mat-form-field subscriptSizing="dynamic" class="assign__shift">
+          <mat-select
+            aria-label="Rotation pattern"
+            placeholder="Choose a rotation"
+            [value]="targetPatternId()"
+            (selectionChange)="targetPatternId.set($event.value)"
+          >
+            @for (pattern of pickerPatterns(); track pattern.id) {
+              <mat-option [value]="pattern.id" [disabled]="pattern.status !== 'Active'"
+                >{{ pattern.code }} · {{ pattern.name }} ({{ pattern.cycleDays }} days){{
+                  pattern.status !== 'Active' ? ' (inactive)' : ''
+                }}</mat-option
+              >
+            } @empty {
+              <mat-option [value]="null" disabled>No rotation patterns</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        @if (targetPatternSteps()) {
+          <span class="assign__hint assign__hint--plain">{{ targetPatternSteps() }}</span>
+        }
+      </div>
+      <div class="assign__field">
+        <label class="assign__label" for="rotation-cycle-start">Cycle starts</label>
+        <mat-form-field subscriptSizing="dynamic" class="assign__date">
+          <input
+            id="rotation-cycle-start"
+            matInput
+            placeholder="Start date"
+            autocomplete="off"
+            [matDatepicker]="cycleStartPicker"
+            [formControl]="anchorControl"
+            [min]="earliestAnchor()"
+            [max]="effectiveFrom()"
+            [errorStateMatcher]="anchorErrorState"
+            [attr.aria-describedby]="
+              anchorMessage() ? 'rotation-cycle-start-error' : 'rotation-cycle-start-hint'
+            "
+            (click)="cycleStartPicker.open()"
+          />
+          <mat-datepicker-toggle matIconSuffix [for]="cycleStartPicker" />
+          <mat-datepicker #cycleStartPicker />
+        </mat-form-field>
+        @if (anchorMessage()) {
+          <span id="rotation-cycle-start-error" class="assign__error" role="alert">{{
+            anchorMessage()
+          }}</span>
+        } @else if (keepsCycle()) {
+          <span id="rotation-cycle-start-hint" class="assign__hint assign__hint--plain"
+            >Keeps the current cycle</span
+          >
+        } @else {
+          <span id="rotation-cycle-start-hint" class="assign__hint assign__hint--plain"
+            >Empty: the start date is day 1</span
+          >
+        }
+      </div>
+    }
     <div class="assign__field">
       <label class="assign__label" for="shift-starts-on">Starts on</label>
       <mat-form-field subscriptSizing="dynamic" class="assign__date">
@@ -252,7 +348,8 @@
       type="button"
       class="assign__go"
       [disabled]="
-        targetShiftId() === null ||
+        target() === null ||
+        (kind() === 'rotation' && !!anchorMessage()) ||
         effectiveFrom() === null ||
         toAssign().length === 0 ||
         tooMany() ||
@@ -261,7 +358,7 @@
       (click)="assign()"
     >
       {{
-        targetShiftId() === null
+        target() === null
           ? 'Assign to selected'
           : 'Assign to ' + toAssign().length + ' employee' + (toAssign().length === 1 ? '' : 's')
       }}

@@ -163,6 +163,10 @@ export interface DayOff {
  * company wins (see {@link holidayAppliesTo}), then the shift's working days decide (no shift:
  * every day is a working day). Working on a day off is recorded as Present, with no late or
  * early-leave minutes. Returns null on a working day.
+ *
+ * `shift` is the day's working-weekday rule: pass `dayRulesFor(day, shift)` from
+ * `shift-rotation.ts`, so on a rotation the cycle decides (an Off step is a Weekend, a working step
+ * works any weekday) and the shift's own weekdays are ignored.
  */
 export function dayOffOn(
   date: string,

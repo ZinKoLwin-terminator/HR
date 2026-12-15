@@ -1,0 +1,283 @@
+<header class="head">
+  <span class="tile" [style.background]="color()" [style.color]="tileText()" aria-hidden="true">
+    {{ tileLabel() }}
+  </span>
+  <div class="head__text">
+    <h2 mat-dialog-title>{{ isEdit ? 'Edit rotation pattern' : 'Add rotation pattern' }}</h2>
+    <p>
+      @if (isEdit) {
+        {{ data.pattern?.code }} · {{ data.pattern?.name }}
+      } @else {
+        A repeating cycle of shifts and days off
+      }
+    </p>
+  </div>
+  <button mat-icon-button type="button" aria-label="Close" mat-dialog-close>
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content class="body">
+    @if (formError()) {
+      <div class="banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ formError() }}</span>
+      </div>
+    }
+
+    <div class="row">
+      <div class="field">
+        <label class="label" for="pattern-code">
+          Code <span class="req" aria-hidden="true">*</span>
+        </label>
+        <mat-form-field subscriptSizing="dynamic">
+          <input
+            matInput
+            id="pattern-code"
+            formControlName="code"
+            [maxlength]="codeMax"
+            autocomplete="off"
+            placeholder="e.g. 4ON2OFF"
+            cdkFocusInitial
+          />
+          <mat-hint>Upper-case letters, numbers and dashes</mat-hint>
+          <mat-error><app-field-error [control]="form.controls.code" label="Code" /></mat-error>
+        </mat-form-field>
+      </div>
+      <div class="field">
+        <label class="label" for="pattern-name">
+          Name <span class="req" aria-hidden="true">*</span>
+        </label>
+        <mat-form-field subscriptSizing="dynamic">
+          <input
+            matInput
+            id="pattern-name"
+            formControlName="name"
+            [maxlength]="nameMax"
+            autocomplete="off"
+            placeholder="e.g. Four on, two off"
+          />
+          <mat-error><app-field-error [control]="form.controls.name" label="Name" /></mat-error>
+        </mat-form-field>
+      </div>
+    </div>
+
+    <section class="panel" aria-labelledby="pattern-steps-heading">
+      <div class="panel__head">
+        <h3 id="pattern-steps-heading">Steps</h3>
+        <span class="cycle" aria-live="polite">Cycle: {{ cycleDays() }} days</span>
+      </div>
+
+      @if (stepsLocked) {
+        <div class="note" role="note">
+          <mat-icon aria-hidden="true">lock</mat-icon>
+          <span
+            >This pattern is in use, so its steps cannot change. Copy it to make a changed version;
+            the name, colour and status can still change here.</span
+          >
+          <button mat-stroked-button type="button" (click)="copy()">
+            <mat-icon>content_copy</mat-icon>Copy
+          </button>
+        </div>
+      }
+
+      <ol class="steps" formArrayName="steps">
+        @for (
+          step of steps.controls;
+          track step;
+          let i = $index;
+          let first = $first;
+          let last = $last
+        ) {
+          <li class="step" [formGroupName]="i">
+            <span class="step__no" aria-hidden="true">{{ i + 1 }}</span>
+            <mat-form-field subscriptSizing="dynamic" class="step__shift">
+              <mat-select
+                formControlName="shiftId"
+                placeholder="Shift or Off"
+                [aria-label]="'Step ' + (i + 1) + ' shift'"
+              >
+                <mat-option [value]="OFF">Off (day off)</mat-option>
+                @for (shift of shiftOptions; track shift.id) {
+                  <mat-option
+                    [value]="shift.id"
+                    [disabled]="
+                      shift.status !== 'Active' && step.controls.shiftId.value !== shift.id
+                    "
+                    >{{ shiftLabel(shift.id)
+                    }}{{ shift.status !== 'Active' ? ' (inactive)' : '' }}</mat-option
+                  >
+                }
+              </mat-select>
+              <mat-error
+                ><app-field-error [control]="step.controls.shiftId" label="Shift"
+              /></mat-error>
+            </mat-form-field>
+            <mat-form-field subscriptSizing="dynamic" class="step__days">
+              <input
+                matInput
+                type="number"
+                min="1"
+                max="90"
+                step="1"
+                formControlName="days"
+                [attr.aria-label]="'Step ' + (i + 1) + ' days'"
+              />
+              <span matTextSuffix class="unit">days</span>
+              <mat-error><app-field-error [control]="step.controls.days" label="Days" /></mat-error>
+            </mat-form-field>
+            @if (!stepsLocked) {
+              <span class="step__actions">
+                <button
+                  mat-icon-button
+                  type="button"
+                  data-action="up"
+                  [attr.data-step]="i"
+                  [disabled]="first"
+                  [attr.aria-label]="'Move step ' + (i + 1) + ' up'"
+                  (click)="moveStep(i, -1, $event)"
+                >
+                  <mat-icon>arrow_upward</mat-icon>
+                </button>
+                <button
+                  mat-icon-button
+                  type="button"
+                  data-action="down"
+                  [attr.data-step]="i"
+                  [disabled]="last"
+                  [attr.aria-label]="'Move step ' + (i + 1) + ' down'"
+                  (click)="moveStep(i, 1, $event)"
+                >
+                  <mat-icon>arrow_downward</mat-icon>
+                </button>
+                <button
+                  mat-icon-button
+                  type="button"
+                  [disabled]="steps.length <= 1"
+                  [attr.aria-label]="'Remove step ' + (i + 1)"
+                  (click)="removeStep(i)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </span>
+            }
+          </li>
+        }
+      </ol>
+      @if (stepsError()) {
+        <p class="error" role="alert">{{ stepsError() }}</p>
+      }
+      @if (!stepsLocked) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="add"
+          [disabled]="steps.length >= maxSteps"
+          (click)="addStep()"
+        >
+          <mat-icon>add</mat-icon>Add step
+        </button>
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="pattern-preview-heading">
+      <div class="panel__head">
+        <h3 id="pattern-preview-heading">4-week preview</h3>
+        <label class="preview-from">
+          <span>Cycle starts</span>
+          <input
+            type="date"
+            [value]="previewAnchor()"
+            (change)="setPreviewAnchor($any($event.target).value)"
+          />
+        </label>
+      </div>
+      @if (preview().length) {
+        <table class="preview" aria-describedby="pattern-preview-note">
+          <caption class="sr-only">
+            Four weeks of the cycle from the week of the cycle start
+          </caption>
+          <thead>
+            <tr>
+              @for (d of weekdays; track d) {
+                <th scope="col">{{ d }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (week of preview(); track week[0].date) {
+              <tr>
+                @for (cell of week; track cell.date) {
+                  <td
+                    [class.is-off]="!cell.shift"
+                    [class.is-anchor]="cell.isAnchor"
+                    [style.background]="cell.shift?.color ?? null"
+                    [style.color]="cell.shift ? textFor(cell.shift.color) : null"
+                    [title]="cell.date + ': ' + (cell.shift?.name ?? 'Off')"
+                  >
+                    <span class="preview__day">{{ cell.day }}</span>
+                    <span class="preview__code">{{ cell.shift?.code ?? 'Off' }}</span>
+                    @if (cell.isAnchor) {
+                      <span class="sr-only">(day 1 of the cycle)</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p id="pattern-preview-note" class="hint">
+          The outlined day is day 1 of the cycle. Each employee's assignment sets its own cycle
+          start; holidays still apply.
+        </p>
+      } @else {
+        <p class="hint">Choose a shift (or Off) and the days for every step to see the preview.</p>
+      }
+    </section>
+
+    <div class="row row--bottom">
+      <div class="field">
+        <span class="label" id="pattern-colour-label">Colour</span>
+        <div class="swatches" role="radiogroup" aria-labelledby="pattern-colour-label">
+          @for (c of colors; track c) {
+            <button
+              type="button"
+              role="radio"
+              class="swatch"
+              [class.swatch--on]="color() === c"
+              [style.background]="c"
+              [style.color]="textFor(c)"
+              [attr.aria-checked]="color() === c"
+              [attr.aria-label]="c"
+              (click)="setColor(c)"
+            >
+              @if (color() === c) {
+                <mat-icon aria-hidden="true">check</mat-icon>
+              }
+            </button>
+          }
+        </div>
+      </div>
+      <div class="active">
+        <div>
+          <span class="active__title">Active</span>
+          <span class="active__hint">Can be assigned to employees</span>
+        </div>
+        <mat-slide-toggle formControlName="active" aria-label="Active" />
+      </div>
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="foot">
+    <span class="foot__note">Fields marked * are required</span>
+    <span class="spacer"></span>
+    <button mat-stroked-button type="button" mat-dialog-close [disabled]="saving()">Cancel</button>
+    <button mat-flat-button type="submit" [disabled]="saving()">
+      @if (saving()) {
+        <mat-spinner diameter="18" aria-hidden="true" />
+      }
+      <span>{{ saving() ? 'Saving…' : isEdit ? 'Save changes' : 'Create pattern' }}</span>
+    </button>
+  </mat-dialog-actions>
+</form>

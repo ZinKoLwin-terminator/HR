@@ -113,7 +113,8 @@ export function resolveOvertimePolicy<T extends PolicyVersion>(
 
 /**
  * A holiday of the employee's company wins, then a weekday the shift does not work; without a shift
- * the business weekend is the rest day.
+ * the business weekend is the rest day. On a rotation pass `dayRulesFor(day, shift)` from
+ * `shift-rotation.ts` as `shift`: an Off step is then a rest day, a working step a normal day.
  */
 export function classifyOvertimeDay(
   date: string,

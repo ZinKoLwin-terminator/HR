@@ -16,6 +16,7 @@ import {
   HolidayDataService,
   OvertimeDataService,
   PunchLocationDataService,
+  RotationPatternDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
@@ -126,6 +127,7 @@ import {
 import { HolidayHttpService, ShiftHttpService } from './attendance/attendance-http.services';
 import { ShiftLookupHttpService } from './attendance/shift-lookup-http.service';
 import { ShiftAssignmentHttpService } from './attendance/shift-assignment-http.service';
+import { RotationPatternHttpService } from './attendance/rotation-pattern-http.service';
 import { AttendanceRecordHttpService } from './attendance/attendance-record-http.service';
 import {
   AttendanceOverviewHttpService,
@@ -303,6 +305,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     bind(ShiftDataService, ShiftHttpService),
     bind(ShiftLookupDataService, ShiftLookupHttpService),
     bind(ShiftAssignmentDataService, ShiftAssignmentHttpService),
+    bind(RotationPatternDataService, RotationPatternHttpService),
     bind(HolidayDataService, HolidayHttpService),
     bind(AttendanceRecordDataService, AttendanceRecordHttpService),
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentHttpService),

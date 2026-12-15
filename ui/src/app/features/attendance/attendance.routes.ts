@@ -58,6 +58,15 @@ export const ATTENDANCE_ROUTES: Routes = [
       import('./shifts/shifts-page.component').then((m) => m.ShiftsPageComponent),
   },
   {
+    path: 'rotation-patterns',
+    title: 'Rotation Patterns',
+    data: { breadcrumb: 'Rotation Patterns' },
+    loadComponent: () =>
+      import('./rotation-patterns/rotation-patterns-page.component').then(
+        (m) => m.RotationPatternsPageComponent,
+      ),
+  },
+  {
     path: 'holidays',
     title: 'Holiday Calendar',
     data: { breadcrumb: 'Holiday Calendar' },

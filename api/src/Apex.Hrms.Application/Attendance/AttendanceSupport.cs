@@ -11,20 +11,33 @@ internal sealed class AttendanceLookup(
     IRepository<Shift> shifts,
     IRepository<AttendanceRecord> records,
     IRepository<Holiday> holidays,
-    IRepository<LeaveApplication> leave)
+    IRepository<LeaveApplication> leave,
+    ShiftScheduleLoader schedules)
 {
     /// <summary>
     /// Holiday when att.Holiday has a holiday on the date that applies to the employee's company (one for every company or
-    /// for that company), Weekend when the shift does not work that weekday, otherwise null.
+    /// for that company), Weekend when the day is not a working day of the employee's schedule (<paramref name="isWorkDay"/>: a
+    /// weekday the shift does not work, or a rotation's days off), otherwise null.
     /// </summary>
-    public async Task<AttendanceStatus?> CalendarDayAsync(int companyId, Shift shift, DateOnly date, CancellationToken cancellationToken)
+    public async Task<AttendanceStatus?> CalendarDayAsync(int companyId, bool isWorkDay, DateOnly date, CancellationToken cancellationToken)
     {
         if (await holidays.AnyAsync(Holiday.AppliesTo(companyId).And(holiday => holiday.Date == date), cancellationToken))
         {
             return AttendanceStatus.Holiday;
         }
 
-        return shift.WorksOn(date) ? null : AttendanceStatus.Weekend;
+        return isWorkDay ? null : AttendanceStatus.Weekend;
+    }
+
+    /// <summary>
+    /// The calendar day of an existing record that keeps the shift it was opened with (<paramref name="recordShift"/>): on a
+    /// rotation the cycle step of the date decides whether it is a working day; otherwise the weekdays of the record's shift do,
+    /// as before rotations existed (<see cref="ScheduledDay.WorksWith"/>).
+    /// </summary>
+    public async Task<AttendanceStatus?> CalendarDayAsync(Employee employee, Shift recordShift, DateOnly date, CancellationToken cancellationToken)
+    {
+        var day = (await schedules.LoadAsync(employee.Id, date, cancellationToken)).DayOf(employee, date);
+        return await CalendarDayAsync(employee.CompanyId, day.WorksWith(recordShift, date) ?? day.IsWorkDay, date, cancellationToken);
     }
 
     /// <summary>The half of the day the employee has approved half-day leave on; null when none (or recorded without its half).</summary>

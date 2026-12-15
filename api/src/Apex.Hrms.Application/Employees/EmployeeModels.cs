@@ -12,6 +12,11 @@ namespace Apex.Hrms.Application.Employees;
 /// One row of the employee list. Mirrors the list item of employee.models.ts; names of the organization records are resolved
 /// by the client from their own endpoints. <see cref="ShiftSince"/> is the start of the current shift (the latest applied row
 /// of the shift timeline); <see cref="NextShiftId"/> and <see cref="NextShiftFrom"/> describe a scheduled move (null when none).
+/// <see cref="ShiftId"/> stays hr.Employee.ShiftId: for an employee on a rotation it is the pattern's first working shift.
+/// <see cref="RotationPatternId"/> and <see cref="RotationAnchorDate"/> are set when the current row (the latest applied one) is
+/// a rotation; <see cref="NextRotationPatternId"/> and <see cref="NextRotationAnchorDate"/> when the scheduled row is one.
+/// <see cref="NextShiftFrom"/> is the start of any scheduled row: <see cref="NextShiftId"/> (fixed) or
+/// <see cref="NextRotationPatternId"/> (rotation) says what it is, both null for a scheduled removal.
 /// <see cref="ManagerId"/> is the reporting line (org placement, not personal data; <see cref="EmployeeDto"/> has it too), so the
 /// reporting structure can be drawn from the list.
 /// </summary>
@@ -37,7 +42,11 @@ public sealed record EmployeeListItemDto(
     DateOnly? ShiftSince,
     int? NextShiftId,
     DateOnly? NextShiftFrom,
-    byte[] RowVersion) : IIdentified;
+    byte[] RowVersion,
+    int? RotationPatternId = null,
+    DateOnly? RotationAnchorDate = null,
+    int? NextRotationPatternId = null,
+    DateOnly? NextRotationAnchorDate = null) : IIdentified;
 
 /// <summary>One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>.</summary>
 public sealed record EmployeeDto(

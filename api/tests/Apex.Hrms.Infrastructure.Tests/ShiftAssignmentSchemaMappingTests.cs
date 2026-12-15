@@ -61,15 +61,19 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
         // INCLUDE columns are design-time metadata: the read-optimized model does not keep them.
         var designDue = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(EmployeeShiftAssignment))!
             .GetIndexes().Single(index => index.GetDatabaseName() == "IX_EmployeeShiftAssignment_Due");
-        Assert.Equal(["EmployeeId", "ShiftId"], designDue.GetIncludeProperties()!);
+        Assert.Equal(["EmployeeId", "ShiftId", "RotationPatternId"], designDue.GetIncludeProperties()!);
 
         var byShift = Index("IX_EmployeeShiftAssignment_ShiftId");
         Assert.False(byShift.IsUnique);
         Assert.Equal(["ShiftId"], byShift.Properties.Select(property => property.Name));
+
+        var byPattern = Index("IX_EmployeeShiftAssignment_RotationPatternId");
+        Assert.False(byPattern.IsUnique);
+        Assert.Equal(["RotationPatternId"], byPattern.Properties.Select(property => property.Name));
     }
 
     [Fact]
-    public void The_rows_go_with_the_employee_but_never_with_the_shift()
+    public void The_rows_go_with_the_employee_but_never_with_the_shift_or_the_rotation_pattern()
     {
         var keys = Timeline.GetForeignKeys().ToList();
 
@@ -85,7 +89,13 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
         Assert.Equal(DeleteBehavior.NoAction, shift.DeleteBehavior);
         Assert.False(shift.IsRequired);
 
-        Assert.Equal(2, keys.Count);
+        var pattern = Assert.Single(keys, key => key.GetConstraintName() == "FK_EmployeeShiftAssignment_RotationPattern");
+        Assert.Equal(typeof(RotationPattern), pattern.PrincipalEntityType.ClrType);
+        Assert.Equal(["RotationPatternId"], pattern.Properties.Select(property => property.Name));
+        Assert.Equal(DeleteBehavior.NoAction, pattern.DeleteBehavior);
+        Assert.False(pattern.IsRequired);
+
+        Assert.Equal(3, keys.Count);
     }
 
     [Fact]
@@ -96,6 +106,9 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
         Assert.True(Timeline.FindProperty(nameof(EmployeeShiftAssignment.AppliedOn))!.IsNullable);
         Assert.True(Timeline.FindProperty(nameof(EmployeeShiftAssignment.ShiftId))!.IsNullable);
         Assert.False(Timeline.FindProperty(nameof(EmployeeShiftAssignment.EmployeeId))!.IsNullable);
+        Assert.True(Timeline.FindProperty(nameof(EmployeeShiftAssignment.RotationPatternId))!.IsNullable);
+        Assert.Equal("date", Timeline.FindProperty(nameof(EmployeeShiftAssignment.RotationAnchorDate))!.GetColumnType());
+        Assert.True(Timeline.FindProperty(nameof(EmployeeShiftAssignment.RotationAnchorDate))!.IsNullable);
 
         var rowVersion = Timeline.FindProperty("RowVersion")!;
         Assert.True(rowVersion.IsConcurrencyToken);
@@ -111,6 +124,7 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
         Assert.DoesNotContain("ValidFromUtc", names);
         Assert.DoesNotContain("ValidToUtc", names);
         Assert.DoesNotContain(nameof(EmployeeShiftAssignment.IsPending), names);
+        Assert.DoesNotContain(nameof(EmployeeShiftAssignment.Kind), names);
     }
 
     [Fact]
@@ -125,18 +139,20 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
     // ---- The queries of the timeline code translate to SQL (a query EF cannot translate would throw here). ----
 
     [Fact]
-    public void The_open_rows_query_reads_the_scheduled_rows_and_todays_rows_of_the_chosen_employees()
+    public void The_open_rows_query_reads_the_scheduled_rows_and_the_rows_up_to_today_of_the_chosen_employees()
     {
         int[] ids = [12, 13];
         var today = new DateOnly(2026, 11, 9);
 
         var sql = context.Set<EmployeeShiftAssignment>()
-            .Where(row => ids.Contains(row.EmployeeId) && (row.AppliedOn == null || row.EffectiveFrom == today))
+            .Where(row => ids.Contains(row.EmployeeId) && (row.AppliedOn == null || row.EffectiveFrom <= today))
             .ToQueryString();
 
         Assert.Contains("[att].[EmployeeShiftAssignment]", sql, StringComparison.Ordinal);
         Assert.Contains("[AppliedOn] IS NULL", sql, StringComparison.Ordinal);
-        Assert.Contains("[EffectiveFrom] = ", sql, StringComparison.Ordinal);
+        Assert.Contains("[EffectiveFrom] <= ", sql, StringComparison.Ordinal);
+        Assert.Contains("[RotationPatternId]", sql, StringComparison.Ordinal);
+        Assert.Contains("[RotationAnchorDate]", sql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -146,7 +162,7 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
 
         var sql = context.Set<EmployeeShiftAssignment>()
             .Where(row => ids.Contains(row.EmployeeId))
-            .Select(row => new { row.EmployeeId, row.ShiftId, row.EffectiveFrom, row.AppliedOn })
+            .Select(row => new { row.EmployeeId, row.ShiftId, row.EffectiveFrom, row.AppliedOn, row.RotationPatternId, row.RotationAnchorDate })
             .ToQueryString();
 
         Assert.Contains("[att].[EmployeeShiftAssignment]", sql, StringComparison.Ordinal);

@@ -8,7 +8,7 @@ All sample data is centralized here; no screen contains business data.
 | --------------- | -------------------------------------------------------------------------------------------------- |
 | `organization/` | 2 companies, branches, 11 departments, sections, positions, job grades (with salary bands)         |
 | `employees/`    | 60 fictional employees (one CEO with no manager), documents, employment history                    |
-| `attendance/`   | Shifts, holidays, generated attendance records, overtime, adjustments, schedules                   |
+| `attendance/`   | Shifts, holidays, generated attendance records, overtime, adjustments, schedules, two rotation patterns (`rotation-patterns.mock.ts`: `7A7B` "Two-week day/evening", Warehouse Morning × 7 then Warehouse Evening × 7; `4ON2OFF` "Four on, two off", Support Rotational × 4 then Off × 2; both Active and not in use; none in empty-data mode) |
 | `leave/`        | Leave types, policies, applications                                                                |
 | `payroll/`      | Salary components/structures/assignments, two overtime policies (`overtime-policies.mock.ts`: `Default` for everyone from 2000-01-01, seeded in empty-data mode too, and the ended `Contract staff 2020` at 1,500 per hour), six paid payroll periods + one draft, generated payslips with their overtime details, two components used only as monthly pay items (`DIFF-PLUS` earning, `DIFF-MINUS` deduction, in no structure) and four fictional pay items in the current draft month (`pay-items.mock.ts`; none in empty-data mode), the `ATT-BONUS` earning component and one fictional attendance bonus rule for every company (`attendance-bonus.mock.ts`: active from last month, 0 days 60,000, 0.5–1 day 30,000, 1.5+ nothing, grade G9 excluded; none in empty-data mode), one fictional absence deduction rule for every company (`absence-deduction.mock.ts`: from next month, basic ÷ 30 per absent day, so the periods already in the demo keep their figures), and one fictional salary proration rule for every company (`proration.mock.ts`: from next month, a part month on a fixed 30-day month, so the periods already in the demo keep their figures) |
 | `recruitment/`  | 8 job openings, 22 candidates, 22 applications, 14 interviews                                      |
@@ -56,12 +56,13 @@ grievance contracts (the same way, with the `GRIEVANCE_*_METHODS` lists) and the
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `LeaveApplicationMockService`             | Submit/decide workflow, day counting, overlap and balance checks                       |
 | `Overtime` / `AttendanceAdjustment` mocks | Pending → approved/rejected. Overtime: limits of the overtime policy of the date (`limits`), no overlap with a shift the employee works |
-| `ShiftAssignmentMockService`              | Effective-dated shift timeline: assign now or schedule, Since / next move, applying due moves (see below) |
+| `ShiftAssignmentMockService`              | Effective-dated shift timeline (fixed shifts and rotations): assign now or schedule, Since / next move, applying due moves, the day-by-day resolver for the other mocks (see below) |
+| `RotationPatternMockService`              | Rotation patterns with the API's rules and messages; `inUse` and `cycleDays` worked out on every read; steps of a pattern in use fixed, delete refused (see below) |
 | `PayrollRunMockService`                   | `process`, `approve`, `markPaid`, `returnToDraft`; builds payslips with `calculatePay`, overtime with `overtimeForRun` (see below); the payment method with `payslipPayment` (`payroll-calc.ts`, as the API): employees without bank details get Cash payslips (no bank fields) instead of being skipped, an unmaskable number adds a warning, and the run notes how many are Cash |
 | `OvertimePolicyMockService`               | Versions per group: create, update, `revise`, `end`, delete, `preview` (see below)     |
 | `OvertimeContextMockService`              | Not a contract: policy, shift and kind of day of an employee's date, for the other mocks |
 | `PayslipMockService`                      | Read-only; replaced/removed by payroll processing; `overtime` (details of one payslip) |
-| `PayItemMockService`                      | Monthly pay items: one per employee, month and component; active component (an update may keep a component deactivated later); employed in the month; locked once the month's period is past Draft; never your own; the employee of an item cannot change; amounts never in the activity feed; `summary` (totals per component, period status). `PayrollRunMockService.process` puts the items on the payslip (`payItemLines`), warns when deductions pass half of gross or net is negative, and about items of employees without a payslip. `generateAttendanceBonus(year, month, save)`: the API's generator (rules in `core/utilities/attendance-bonus.ts`); saved items are `source` `AttendanceBonus`, any HR save makes an item `Manual`. Demo simplification: the employee's current `shiftId` is used for every day of the month, where the API follows the shift assignments day by day |
+| `PayItemMockService`                      | Monthly pay items: one per employee, month and component; active component (an update may keep a component deactivated later); employed in the month; locked once the month's period is past Draft; never your own; the employee of an item cannot change; amounts never in the activity feed; `summary` (totals per component, period status). `PayrollRunMockService.process` puts the items on the payslip (`payItemLines`), warns when deductions pass half of gross or net is negative, and about items of employees without a payslip. `generateAttendanceBonus(year, month, save)`: the API's generator (rules in `core/utilities/attendance-bonus.ts`); saved items are `source` `AttendanceBonus`, any HR save makes an item `Manual`. The working days of the count follow the shift timeline day by day through `ShiftAssignmentMockService.scheduledDay` (rotations included), as the API does |
 | `AbsenceDeductionPolicyMockService`       | Absence deduction rules: one per scope, an existing company, a known divisor method (days 1–31 only for `FixedDays`, dropped otherwise; `absencePolicyErrors`); the rule for every company cannot be deleted. `PayrollRunMockService.process` deducts the absent days of `PayItemMockService.bonusDays` (the attendance bonus count) as the `ABS` line (`absenceLine` in `payroll-calc.ts`) when a rule applies, with the same warnings as the API |
 | `ProrationPolicyMockService`              | Salary proration rules: one per scope, an existing company, a known method (days 28–31 only for `FixedDays`, dropped otherwise; `prorationPolicyErrors`); the rule for every company cannot be deleted. `PayrollRunMockService.process` passes `basisFor(companyId, month)` to `calculatePay` (`proration`), which prorates the basic and Fixed components on the fixed month (`core/utilities/proration.ts`) |
 | `AttendanceBonusPolicyMockService`        | Attendance bonus rules: one per scope (every company or one company), active earning component, existing job grades, valid tiers (`bonusPolicyErrors`); the rule for every company cannot be deleted |
@@ -90,26 +91,71 @@ each other, to avoid circular construction).
 Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.services.ts`, one method `assign`), bound to
 `ShiftAssignmentMockService` (`mock-services/attendance/shift-assignment-mock.service.ts`) or to the HTTP adapter
 `ShiftAssignmentHttpService` (`POST /api/employees/shift-assignments`). Shared rules in `core/utilities/shift-assignment.ts`
-(200 employees, 365 days ahead, `isUnchangedShiftAssignment`, and `shiftOnDate`, the work schedule's day-by-day lookup).
+(200 employees, 365 days ahead, a cycle start at most 366 days before the start date, `assignmentTarget`,
+`isUnchangedShiftAssignment`, `shiftStartError`, `rotationAnchorError`) and the day-by-day resolver in
+`core/utilities/shift-rotation.ts` (`resolveScheduledDay`, the same rules and golden cases as the API's `ShiftSchedule`).
 
-- **Store:** timeline rows `{ id, employeeId, shiftId, effectiveFrom, appliedOn }` (`appliedOn` null = scheduled), persisted
-  under the key `shift_assignments` when browser persistence is on. There is no seed: an employee without rows has been on
-  the current shift since joining, so Since falls back to the joining date.
+- **Store:** timeline rows `{ id, employeeId, shiftId, rotationPatternId, rotationAnchorDate, effectiveFrom, appliedOn }`
+  (`appliedOn` null = scheduled), persisted under the key `shift_assignments` when browser persistence is on. A row is
+  Fixed (`shiftId`), Rotation (`rotationPatternId` and `rotationAnchorDate`, no `shiftId`) or Removed (neither). Rows saved
+  before rotations existed have no rotation fields and read as Fixed or Removed. There is no seed: an employee without rows
+  has been on the current shift since joining, so Since falls back to the joining date.
 - **Rules it repeats** (the API's, with the API's field messages): all or nothing; 1 to 200 employees, none unknown or
-  exited; an active shift; a start date from today to a year ahead; Assigned, Scheduled or Skipped as the API decides; one
-  scheduled move per employee, replaced by any new assignment; a second change on the same day rewrites today's row.
+  exited; exactly one of an active shift and an active rotation pattern ("Choose a shift or a rotation."); a start date
+  from today to a year ahead; a cycle start only with a rotation, defaulting to the start date, on or before it and at
+  most 366 days earlier; Assigned, Scheduled or Skipped as the API decides, comparing the whole target (kind, shift,
+  pattern and cycle start); one scheduled move per employee, replaced by any new assignment; a second change on the same
+  day rewrites today's row. A rotation sets the employee's `shiftId` to the pattern's first working shift (the
+  representative shift) when the row is applied.
+- **The resolver for the other mocks:** `scheduledDay(employee, date, context?)` gives the employee's shift and whether
+  the day is a working day, from every row of the employee (applied and scheduled); `scheduleContext()` builds the lookups
+  once per operation. Used by `WorkScheduleMockService` (an Off step is the cell "Off"), punches and `dayOffOf` in
+  `AttendanceRecordMockService` (an Off step is Weekend; a night shift after midnight is resolved for yesterday), the
+  overtime policy mock (kind of day and shift overlap) and `PayItemMockService.bonusDays` (attendance bonus and absence
+  deduction), through `dayRulesFor` (a working step works on every weekday, an Off step on none).
 - **Imitating the activator:** the API applies due moves with a background job. The mock applies them on read instead:
   `EmployeeMockService.applyDueShifts()` runs before every employee-service call, every `filterNow` and every assignment,
-  marks the due rows applied and copies their shifts to the employees.
-- **Other mocks:** `EmployeeMockService` adds `shiftSince`, `nextShiftId` and `nextShiftFrom` to the list items, filters
-  `withoutShift`, records a row when an employee is created with a shift (from the joining date, or today for a future joiner) or the
-  shift changes on the form or by an Excel import (today, cancelling the scheduled move), removes the rows with the employee,
-  and snapshots them with the employees for all-or-nothing imports. `ShiftMockService` refuses to delete a shift that any
-  row names. `WorkScheduleMockService` reads the timeline day by day.
+  marks the due rows applied and copies their shifts (for a rotation, the representative shift) to the employees.
+- **Other mocks:** `EmployeeMockService` adds `shiftSince`, `nextShiftId`, `nextShiftFrom`, `rotationPatternId`,
+  `rotationAnchorDate`, `nextRotationPatternId` and `nextRotationAnchorDate` to the list items, filters `withoutShift`,
+  records a row when an employee is created with a shift (from the joining date, or today for a future joiner) or the
+  shift changes on the form or by an Excel import (a fixed row today, cancelling the scheduled move and ending a
+  rotation), removes the rows with the employee, and snapshots them with the employees for all-or-nothing imports.
+  `ShiftMockService` refuses to delete a shift that any row or any rotation pattern step names.
 - **Leavers, as in the API:** the due move of an employee who has left (Resigned or Terminated) is deleted, never applied,
   and an exit deletes the employee's scheduled move, so a leaver keeps their shift.
-- **Differences from the API:** the activity text differs (`Shift "…" from today: EMP001, …`), and the `employeeIds`
-  error shows either "not found" or "has left", not both.
+- **Activity text, as in the API:** one entry per assignment, `Shift "<name>" assigned to EMP001, EMP002 from today` or
+  `Rotation "<pattern name>" assigned to … from 2027-01-04` (ten codes, then "and N more"; the cycle start is not shown).
+- **Differences from the API:** the `employeeIds` error shows either "not found" or "has left", not both, and the attendance overview mock counts stored records only (it does
+  not ask the resolver who was scheduled).
+
+### Rotation patterns
+
+Contract `RotationPatternDataService` (`core/services/data/attendance-data.services.ts`, the CRUD contract), bound to
+`RotationPatternMockService` (`mock-services/attendance/rotation-pattern-mock.service.ts`) or to the HTTP adapter
+`RotationPatternHttpService` (`/api/rotation-patterns`; a status-only update calls `activate` or `deactivate`, and the PUT
+body never carries `status`, `cycleDays` or `inUse`).
+
+- **Store:** an `InMemoryCrudService` seeded with `MOCK_ROTATION_PATTERNS` (`mock-data/attendance/rotation-patterns.mock.ts`,
+  fictional `7A7B` and `4ON2OFF`), persisted under the key `rotation_patterns` when browser persistence is on. Empty-data
+  mode starts with no patterns. Steps are stored as `{ sequence, shiftId, days }`; the sequence is rewritten from the array
+  order on every save. `cycleDays` and `inUse` are worked out on every read, never trusted from the caller.
+- **Rules it repeats** (`ROTATION_PATTERN_LIMITS` and `ROTATION_STEP_MESSAGES` in `core/utilities/shift-rotation.ts`,
+  `ROTATION_PATTERN_MESSAGES`; the API's wording): code required, at most 20 characters, upper-case letters, digits and
+  dashes, unique; name required, at most 60; colour `#rrggbb`; at least one working step; each step 1 to 90 days; at most
+  366 steps and 366 days; every step shift existing and Active (checked only when the steps change, so a pattern whose
+  shift was deactivated later can still be renamed). It checks in the API's stages, each returning every field message
+  it found: the request shape (code, name, step count), then the record (colour and one `steps` message, in the order of
+  `RotationPattern.Validate`, shared with the form through `rotationStepsError`), then the in-use conflict on an update,
+  then the code's uniqueness and the active shifts.
+- **In use:** a pattern is in use while any timeline row of `ShiftAssignmentMockService` names it
+  (`countForPattern`). Changing its steps is a Conflict ("The steps of a rotation pattern in use cannot change. Copy the
+  pattern instead."); deleting it is a Conflict ("This rotation pattern is in use and cannot be deleted. Deactivate it
+  instead."). Name, colour and status still change. `countForShift` lets `ShiftMockService` refuse to delete a shift a
+  step uses.
+- **Differences from the API:** the code uniqueness check ignores case (codes are upper-case anyway), and the activity
+  text names the pattern as `7A7B · Two-week day/evening`. The mock enforces no permission: the page hides its buttons
+  without `attendance:Edit` or `attendance:Delete`, and only the API refuses the call.
 
 ### Overtime policies
 

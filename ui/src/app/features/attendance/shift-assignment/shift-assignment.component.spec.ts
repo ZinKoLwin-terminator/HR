@@ -27,6 +27,9 @@ async function settle(fixture: ComponentFixture<unknown>, rounds = 8) {
 interface Internals {
   selected: { (): ReadonlySet<number>; set(v: ReadonlySet<number>): void };
   targetShiftId: { set(v: number | null): void };
+  targetPatternId: { set(v: number | null): void };
+  setKind(kind: 'shift' | 'rotation'): void;
+  setAnchor(value: string | null): void;
   setEffectiveFrom(value: string | null): void;
   query: ListQuery<EmployeeFilter>;
   assign(): void;
@@ -304,5 +307,94 @@ describe('ShiftAssignmentComponent', { timeout: 15_000 }, () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
     const [error] = toast.error.mock.calls[0] as [{ fieldErrors?: Record<string, string> }];
     expect(error.fieldErrors?.['employeeIds']).toBe(`${left.employeeCode} has left.`);
+  });
+
+  it('assigns a rotation (the cycle starts on the start date by default) and lists it', async () => {
+    const { fixture, el, internals } = await render();
+    internals.selected.set(new Set([2, 3]));
+    internals.setKind('rotation');
+    internals.targetPatternId.set(2);
+    await settle(fixture, 2);
+    expect(el.querySelector('section.assign')?.textContent).toContain('SUP 4d · Off 2d');
+    expect(assignButton(el).textContent).toContain('Assign to 2 employees');
+    assignButton(el).click();
+    await settle(fixture);
+
+    expect(toast.success).toHaveBeenCalledWith(
+      '2 employees move to rotation 4ON2OFF · Four on, two off from today',
+    );
+    const row = rows(fixture).find((r) => r.textContent?.includes('EMP002'))!;
+    expect(row.querySelector('.shift-pill--rotation')?.textContent).toContain('4ON2OFF');
+    expect(row.textContent).toContain('Rotation, cycle from');
+    const employee = await firstValueFrom(TestBed.inject(EmployeeDataService).getById(2));
+    // D3: the employee's shift is the pattern's first working shift (Support Rotational).
+    expect(employee.shiftId).toBe(4);
+
+    // The same rotation again is skipped: the preview says so before saving.
+    internals.selected.set(new Set([2]));
+    internals.setKind('rotation');
+    internals.targetPatternId.set(2);
+    await settle(fixture, 2);
+    expect(assignButton(el).disabled).toBe(true);
+    expect(el.querySelector('.assign__summary')?.textContent).toContain('1 skipped');
+  });
+
+  it('refuses a cycle start after the start date before calling the server', async () => {
+    const { fixture, el, internals } = await render();
+    const assign = vi.spyOn(TestBed.inject(ShiftAssignmentDataService), 'assign');
+    internals.selected.set(new Set([2]));
+    internals.setKind('rotation');
+    internals.targetPatternId.set(1);
+    internals.setAnchor(addDays(todayIso(), 2));
+    await settle(fixture, 2);
+    expect(el.querySelector('#rotation-cycle-start-error')?.textContent).toContain(
+      'The cycle start cannot be after the start date.',
+    );
+    expect(assignButton(el).disabled).toBe(true);
+    internals.assign();
+    expect(assign).not.toHaveBeenCalled();
+
+    internals.setAnchor(addDays(todayIso(), -3));
+    await settle(fixture, 2);
+    expect(el.querySelector('#rotation-cycle-start-error')).toBeNull();
+    expect(assignButton(el).disabled).toBe(false);
+  });
+
+  it('prefills the cycle start that keeps the current cycle when the pattern is the same', async () => {
+    const anchor = addDays(todayIso(), -3);
+    await firstValueFrom(
+      TestBed.inject(ShiftAssignmentDataService).assign({
+        employeeIds: [2],
+        shiftId: null,
+        rotationPatternId: 2,
+        rotationAnchorDate: anchor,
+        effectiveFrom: todayIso(),
+      }),
+    );
+    const { fixture, el, internals } = await render();
+
+    // The same pattern from a later date: the field shows the employee's cycle start, so
+    // nothing would change (skipped) rather than the cycle restarting.
+    internals.selected.set(new Set([2]));
+    internals.setEffectiveFrom(addDays(todayIso(), 10));
+    internals.setKind('rotation');
+    internals.targetPatternId.set(2);
+    await settle(fixture, 2);
+    const input = el.querySelector<HTMLInputElement>('#rotation-cycle-start')!;
+    expect(input.value).not.toBe('');
+    expect(el.querySelector('#rotation-cycle-start-hint')?.textContent).toContain(
+      'Keeps the current cycle',
+    );
+    expect(el.querySelector('.assign__summary')?.textContent).toContain('1 skipped');
+    expect(assignButton(el).disabled).toBe(true);
+
+    // Another pattern: no suggestion, the start date is day 1 again.
+    internals.targetPatternId.set(1);
+    await settle(fixture, 2);
+    expect(input.value).toBe('');
+    expect(el.querySelector('#rotation-cycle-start-hint')?.textContent).toContain(
+      'Empty: the start date is day 1',
+    );
+    expect(assignButton(el).disabled).toBe(false);
   });
 });

@@ -49,9 +49,68 @@ internal sealed class ShiftWorkDayConfiguration : IEntityTypeConfiguration<Shift
 }
 
 /// <summary>
+/// Maps att.RotationPattern. The table is system-versioned (att.RotationPatternHistory, kept by SQL Server), so the history table
+/// and the period columns are not mapped. CHECK constraints and defaults stay in the SSDT project.
+/// </summary>
+internal sealed class RotationPatternConfiguration : IEntityTypeConfiguration<RotationPattern>
+{
+    public void Configure(EntityTypeBuilder<RotationPattern> builder)
+    {
+        builder.ToTable("RotationPattern", "att");
+        builder.HasKey(pattern => pattern.Id).HasName("PK_RotationPattern");
+        builder.Property(pattern => pattern.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+        builder.Ignore(pattern => pattern.OrderedSteps);
+        builder.Ignore(pattern => pattern.CycleDays);
+        builder.Ignore(pattern => pattern.FirstWorkingShiftId);
+
+        builder.Property(pattern => pattern.Code).HasMaxLength(20);
+        builder.HasIndex(pattern => pattern.Code).IsUnique().HasDatabaseName("UQ_RotationPattern_Code");
+        builder.Property(pattern => pattern.Status).HasConversion<string>().HasMaxLength(30).IsUnicode(false);
+        builder.Property(pattern => pattern.Name).HasMaxLength(60);
+        builder.Property(pattern => pattern.Color).HasMaxLength(7).IsUnicode(false);
+
+        // Owned by the pattern: the database removes them with it (ON DELETE CASCADE). Always loaded with the pattern.
+        builder.HasMany(pattern => pattern.Steps).WithOne()
+            .HasForeignKey(step => step.RotationPatternId)
+            .HasConstraintName("FK_RotationPatternStep_RotationPattern")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(pattern => pattern.Steps).AutoInclude().UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+/// <summary>
+/// Maps att.RotationPatternStep (system-versioned like its pattern; the history is not mapped). Its trigger
+/// TR_RotationPatternStep_InUseIsFixed refuses (THROW 51201) any change to the steps of a pattern a timeline row names; EF is told
+/// about it so it does not use OUTPUT without INTO on the table.
+/// </summary>
+internal sealed class RotationPatternStepConfiguration : IEntityTypeConfiguration<RotationPatternStep>
+{
+    public void Configure(EntityTypeBuilder<RotationPatternStep> builder)
+    {
+        builder.ToTable("RotationPatternStep", "att", table => table.HasTrigger("TR_RotationPatternStep_InUseIsFixed"));
+        builder.HasKey(step => step.Id).HasName("PK_RotationPatternStep");
+        builder.Property(step => step.Id).UseIdentityColumn();
+        builder.Ignore(step => step.IsOff);
+
+        builder.Property(step => step.Sequence).HasColumnType("smallint");
+        builder.Property(step => step.Days).HasColumnType("smallint");
+        builder.HasIndex(step => new { step.RotationPatternId, step.Sequence }).IsUnique().HasDatabaseName("UQ_RotationPatternStep_Sequence");
+        builder.HasIndex(step => step.ShiftId).HasDatabaseName("IX_RotationPatternStep_ShiftId");
+
+        // No cascade: a shift a step uses cannot be deleted (the API reports it as in use).
+        builder.HasOne<Shift>().WithMany()
+            .HasForeignKey(step => step.ShiftId)
+            .HasConstraintName("FK_RotationPatternStep_Shift")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>
 /// Maps att.EmployeeShiftAssignment, the shift timeline of the employee aggregate (the relationship to the employee is
 /// configured with it). The table is system-versioned: SQL Server keeps att.EmployeeShiftAssignmentHistory itself, so the
-/// history table and the period columns are not mapped.
+/// history table and the period columns are not mapped. A row is a fixed shift, a rotation (pattern and cycle start) or a removal;
+/// CK_EmployeeShiftAssignment_Rotation in the SSDT project keeps the three apart.
 /// </summary>
 internal sealed class EmployeeShiftAssignmentConfiguration : IEntityTypeConfiguration<EmployeeShiftAssignment>
 {
@@ -64,9 +123,11 @@ internal sealed class EmployeeShiftAssignmentConfiguration : IEntityTypeConfigur
         builder.Property(assignment => assignment.Id).UseIdentityColumn();
         builder.ConfigureAudit();
         builder.Ignore(assignment => assignment.IsPending);
+        builder.Ignore(assignment => assignment.Kind);
 
         builder.Property(assignment => assignment.EffectiveFrom).HasColumnType("date");
         builder.Property(assignment => assignment.AppliedOn).HasColumnType("date");
+        builder.Property(assignment => assignment.RotationAnchorDate).HasColumnType("date");
 
         builder.HasIndex(assignment => new { assignment.EmployeeId, assignment.EffectiveFrom })
             .IsUnique()
@@ -76,14 +137,19 @@ internal sealed class EmployeeShiftAssignmentConfiguration : IEntityTypeConfigur
             .HasFilter(PendingFilter)
             .HasDatabaseName("UQ_EmployeeShiftAssignment_OnePending");
         builder.HasIndex(assignment => assignment.EffectiveFrom)
-            .IncludeProperties(assignment => new { assignment.EmployeeId, assignment.ShiftId })
+            .IncludeProperties(assignment => new { assignment.EmployeeId, assignment.ShiftId, assignment.RotationPatternId })
             .HasFilter(PendingFilter)
             .HasDatabaseName("IX_EmployeeShiftAssignment_Due");
         builder.HasIndex(assignment => assignment.ShiftId).HasDatabaseName("IX_EmployeeShiftAssignment_ShiftId");
+        builder.HasIndex(assignment => assignment.RotationPatternId).HasDatabaseName("IX_EmployeeShiftAssignment_RotationPatternId");
 
         builder.HasOne<Shift>().WithMany()
             .HasForeignKey(assignment => assignment.ShiftId)
             .HasConstraintName("FK_EmployeeShiftAssignment_Shift")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<RotationPattern>().WithMany()
+            .HasForeignKey(assignment => assignment.RotationPatternId)
+            .HasConstraintName("FK_EmployeeShiftAssignment_RotationPattern")
             .OnDelete(DeleteBehavior.NoAction);
     }
 }

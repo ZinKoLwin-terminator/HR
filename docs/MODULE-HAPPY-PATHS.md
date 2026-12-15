@@ -213,6 +213,19 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
   - Data: Code `TST-DAY`၊ Name `Test Day Shift`၊ `08:00`–`16:00`၊ Break `60`၊ Grace `10`၊ Monday–Friday၊ Active
 - [ ] **Shift assignment** မှာ `TST-DAY` ကို ဝန်ထမ်း ၂ ယောက်ကို တစ်ခါတည်း assign လုပ်ပါ။ Work Schedules မှာ ပေါ်ပါမယ် (ATT-38)။
   - Data: EMP046 Hein Thant Zin နဲ့ EMP056 Sai Htoo Aung (Daniel နဲ့ EMP006 ကို မပြောင်းပါနဲ့)
+- [ ] **Shift rotation: pattern ဖန်တီးပါ။** **Attendance > Setup > Rotation Patterns > Add pattern**။ "Cycle: 14 days" ပေါ်ပြီး 4-week preview မှာ WH-AM ၇ ရက်၊ WH-PM ၇ ရက် ပြပါမယ်။ **Create pattern** နှိပ်ပြီးရင် toast `Rotation pattern "Two-week day/evening" created successfully.`၊ row မှာ "14 days"၊ Active၊ "Not used" ပေါ်ပါမယ် (ATT-88)။
+  - Data: Code `7A7B`၊ Name `Two-week day/evening`၊ Step 1 `WH-AM` Warehouse Morning `7` days၊ **Add step**၊ Step 2 `WH-PM` Warehouse Evening `7` days၊ Colour default၊ Active
+  - Demo build (mock) မှာ `7A7B` နဲ့ `4ON2OFF` က sample data အဖြစ် ရှိပြီးသားမို့ ဖန်တီးစရာ မလိုပါ (ဖန်တီးရင် "This code is already used.")။
+- [ ] **Shift rotation: ဝန်ထမ်း ၂ ယောက်ကို cycle start မတူအောင် assign လုပ်ပါ။** **Shift Assignment** မှာ ဝန်ထမ်းတစ်ယောက်ချင်း ရွေးပြီး **Assign: Rotation** → Rotation pattern `7A7B · Two-week day/evening (14 days)` → Starts on၊ Cycle starts ဖြည့် → **Assign to 1 employee**။ Toast "1 employee moves to rotation 7A7B · Two-week day/evening from …"၊ Since column မှာ "Moves to rotation 7A7B · Two-week day/evening on … (cycle from …)" ပေါ်ပါမယ် (ရက်စွဲက app ရဲ့ date format)။ Current shift က မပြောင်းသေးပါ (ATT-90)။
+  - Data (ဝန်ထမ်း ၁): EMP012 Zaw Lin Oo၊ Starts on `2027-01-04`၊ Cycle starts **ဗလာ** (= `2027-01-04`)
+  - Data (ဝန်ထမ်း ၂): EMP013 Nandar Hlaing၊ Starts on `2027-01-04`၊ Cycle starts `2026-12-28`
+  - `2027-01-04` ကျော်ပြီးမှ စစ်ရင် နောက် Monday ကို Starts on ထားပြီး ဝန်ထမ်း ၂ ရဲ့ Cycle starts ကို အဲဒီရက် − 7 ရက် ထားပါ။
+- [ ] **Work Schedules** မှာ `2027-01-04` ပတ်နဲ့ နောက်တစ်ပတ်ကို ကြည့်ပါ (ATT-91)။
+  - `2027-01-04` (Mon) က ၂ ယောက်လုံး **Holiday "Independence Day"** (seed holiday၊ holiday က rotation ကို အနိုင်ရ)။
+  - `2027-01-05`–`2027-01-10`: EMP012 က **Warehouse Morning** နေ့တိုင်း (WH-AM ရဲ့ working days မှာ မပါတဲ့ Sunday `2027-01-10` ပါ)၊ EMP013 က **Warehouse Evening** နေ့တိုင်း။
+  - `2027-01-11`–`2027-01-17`: ပြောင်းပြန် (EMP012 Evening၊ EMP013 Morning)။
+  - DB: `SELECT EmployeeId, ShiftId, RotationPatternId, RotationAnchorDate, EffectiveFrom, AppliedOn FROM att.EmployeeShiftAssignment WHERE RotationPatternId IS NOT NULL` မှာ row ၂ ခု (`ShiftId` NULL၊ anchor `2027-01-04` နဲ့ `2026-12-28`၊ `AppliedOn` NULL = scheduled)။
+- [ ] **Rotation Patterns** ကို ပြန်ဖွင့်ပါ။ `7A7B` က **In use** (lock icon) ဖြစ်ပြီး Edit ဖွင့်ရင် step တွေ ပြင်မရ၊ "This pattern is in use, so its steps cannot change. Copy it …" စာနဲ့ **Copy** ခလုတ် ပေါ်ပါမယ်။ Menu ရဲ့ Delete က "Delete (in use)" နဲ့ ပိတ်ထားပါမယ် (ATT-94)။
 - [ ] **Holiday Calendar > Add holiday** နဲ့ ထည့်ပါ။ Work Schedules မှာ အဲဒီရက်ကို Holiday အဖြစ် ပြပါမယ် (ATT-09)။
   - Data: Date `2027-03-20`၊ Name `Test Holiday`၊ Type Company
 - [ ] **Location check (optional, Daniel check in မလုပ်ခင်):** Su Myat Noe: Daniel ရဲ့ branch (EMP005 profile > Employment မှာ ကြည့်ပါ) ကို **Organization > Branches** မှာ Edit လုပ်ပြီး "Attendance location" ကို ဖြည့်ပါ။ Branch detail မှာ "Monitor · 150 m" ပေါ်ပါမယ်။ ([modules/geofence.md](modules/geofence.md))
@@ -233,6 +246,8 @@ Step တိုင်းအောက်မှာ `Data:` နဲ့ ဖြည့�
 **နားလည်ရမယ့်အချက်:**
 
 - Real system မှာ check in ကို **ကိုယ့်အတွက်ပဲ** လုပ်လို့ရပါတယ်။
+- **Rotation ပေါ်ရှိရင် cycle ကပဲ အလုပ်ရက်ကို ဆုံးဖြတ်ပါတယ်:** working step ဆို ဘယ်နေ့ဖြစ်ဖြစ် အလုပ်ရက်၊ Off step ဆို နားရက် (Weekend)။ Holiday က အမြဲ အနိုင်ရပါတယ်။ Pattern တစ်ခုတည်းကို cycle start မတူအောင် ချရင် အဖွဲ့တွေ phase မတူဘဲ လည်ပါတယ်။
+- Rotation ပေါ်က ဝန်ထမ်းရဲ့ `Employee.ShiftId` က pattern ရဲ့ ပထမ working step ရဲ့ shift (representative shift) ပါ၊ ဒီနေ့ရဲ့ shift မဟုတ်ပါ။ Employee form ဒါမှမဟုတ် Excel import က shift ကို ပြောင်းရင် rotation **ဒီနေ့** ဆုံးပါတယ်။
 - Branch ကို **Enforce** ထားရင် check in ကို mobile app ကနေ radius အတွင်းမှာပဲ လုပ်လို့ရပါတယ်။ Web မှာ Check in ခလုတ် မပေါ်ပါ။ Check out ကိုတော့ ဘယ်တော့မှ မငြင်းပါ။
 - ကိုယ့် adjustment နဲ့ overtime ကို ကိုယ် approve လုပ်လို့ မရပါ (ATT-47)။
 - Approve လုပ်ထားတဲ့ overtime ပဲ လစာထဲ ဝင်ပါတယ် (X-09)။ နှုန်း၊ ကြာချိန် ကန့်သတ်ချက်၊ cap စတာတွေကို overtime policy က ဆုံးဖြတ်ပါတယ်။

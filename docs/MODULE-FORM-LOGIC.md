@@ -340,20 +340,89 @@ Transaction တစ်ခုတည်းမှာ:
     - 08:09 ရောက်ရင် Present ပါ။
     - 08:11 ရောက်ရင် Late ဖြစ်ပြီး **11 မိနစ်** late ပါ။
 - **Inactive shift:** UI dropdown ကပဲ ဖျောက်ထားပါတယ်။ Server က status ကို မစစ်ပါ။
-- **Delete:** ဝန်ထမ်း assign ထားရင် ဒါမှမဟုတ် attendance record က သုံးထားရင် ဖျက်မရပါ။
+- **Delete:** ဝန်ထမ်း assign ထားရင်၊ shift timeline row (အတိတ်၊ လက်ရှိ၊ schedule လုပ်ထား) က ကိုးကားရင်၊ rotation pattern ရဲ့ step တစ်ခုက သုံးထားရင် ဒါမှမဟုတ် attendance record က သုံးထားရင် ဖျက်မရပါ (409၊ "... used by N rotation pattern(s)" စသည်)။ Deactivate လုပ်ပါ။
+
+### Rotation pattern ဖောင်
+
+Attendance > Setup > **Rotation Patterns** (`/attendance/rotation-patterns`)။ Shift တွေကို အလှည့်ကျ ပြောင်းဆင်းရတဲ့ ဝန်ထမ်းအတွက် **ထပ်ခါထပ်ခါ လည်နေတဲ့ cycle** တစ်ခုပါ။ ဥပမာ `7A7B` (Warehouse Morning ၇ ရက်၊ ပြီးရင် Warehouse Evening ၇ ရက်၊ cycle 14 ရက်)၊ `4ON2OFF` (shift ၄ ရက်၊ ပြီးရင် Off ၂ ရက်၊ cycle 6 ရက်)။
+
+- **Permission:** ကြည့်ဖို့ `attendance:View`၊ Add / Edit / Copy / Activate / Deactivate ဖို့ `attendance:Edit` (create အတွက်လည်း Edit ပဲ၊ Shift နဲ့ တူ)၊ ဖျက်ဖို့ `attendance:Delete`။
+- **Field နဲ့ rule:**
+  - **Code:** 1–20 လုံး၊ A–Z၊ 0–9 နဲ့ `-` ပဲ၊ စာလုံး ဒါမှမဟုတ် ဂဏန်းနဲ့ စ၊ မထပ်ရ: "This code is already used."
+  - **Name:** မဖြည့်မနေရ၊ 60 လုံးအထိ။
+  - **Colour:** swatch ထဲက ရွေး (`#rrggbb`)။ API ကို တိုက်ရိုက် မှားပို့ရင် "Use a colour like #3f6fd8."
+  - **Active toggle:** Active pattern ကိုပဲ ဝန်ထမ်းကို assign လုပ်လို့ရပါတယ်။
+  - **Steps:** step တစ်ခုစီက **Shift တစ်ခု ဒါမှမဟုတ် "Off (day off)"** + **ရက်အရေအတွက် (1–90)** ပါ။ Add step၊ Remove၊ ↑ ↓ (အစဉ်ရွှေ့) လုပ်လို့ရပါတယ်။ Step ရဲ့ အစဉ် (sequence) က list ထဲက နေရာပါ (1 ကစ)။
+    - Step 1–366 ခု: "A cycle can have at most 366 steps."၊ cycle တစ်ခုလုံး 366 ရက်အထိ: "A cycle can be at most 366 days."
+    - Step တစ်ခုစီ 1–90 ရက်: "Each step lasts 1 to 90 days." (days field အောက်မှာ "Days must be between 1 and 90.")
+    - Step rule တွေကို API (`RotationPattern.Validate`) အစဉ်အတိုင်း စစ်ပြီး `steps` message **တစ်ခုပဲ** ပြပါတယ်။ Form၊ mock နဲ့ API က message တူပါတယ်။
+    - Shift ပါတဲ့ step အနည်းဆုံး ၁ ခု ရှိရမယ် (Off ချည်းပဲ မရ): "Add at least one working step."
+    - Step ရဲ့ shift က ရှိပြီး **Active** ဖြစ်ရမယ်: "Choose an active shift." (Inactive shift ကို dropdown မှာ "(inactive)" နဲ့ ပြပြီး ရွေးလို့ မရပါ)
+  - Header မှာ "Cycle: N days" (step ရက်ပေါင်း) ကို တိုက်ရိုက် ပြပါတယ်။
+- **4-week preview:** Monday ကစတဲ့ ၄ ပတ်စာ ဇယားမှာ ရက်တိုင်းရဲ့ shift code ဒါမှမဟုတ် "Off" ကို shift အရောင်နဲ့ ပြပါတယ်။ "Cycle starts" (preview အတွက်ပဲ၊ default ဒီနေ့) ရက်ကို outline နဲ့ ပြပြီး အဲဒီနေ့က cycle ရဲ့ day 1 ပါ။ ဒီရက်ကို မသိမ်းပါ။ ဝန်ထမ်းတစ်ယောက်ချင်းရဲ့ တကယ့် cycle start ကို Shift assignment မှာ သတ်မှတ်ပါတယ်။ Preview က schedule နဲ့ attendance rule တွေ သုံးတဲ့ resolver တစ်ခုတည်းနဲ့ တွက်တာပါ။
+- **In use (သုံးနေပြီ):** shift timeline row (အတိတ်၊ လက်ရှိ၊ schedule လုပ်ထား) တစ်ခုခုက pattern ကို ကိုးကားရင် "In use" (🔒) ဖြစ်ပါတယ်။
+  - **Step တွေကို ပြင်လို့ မရတော့ပါ။** Form မှာ step တွေကို read-only ပြပြီး "This pattern is in use, so its steps cannot change. Copy it to make a changed version; the name, colour and status can still change here." နဲ့ **Copy** ခလုတ် ပြပါတယ်။ API ကို တိုက်ရိုက် ပြင်ရင် 409 "The steps of a rotation pattern in use cannot change. Copy the pattern instead."။ Database trigger `att.TR_RotationPatternStep_InUseIsFixed` ကလည်း ထပ်ကာထားပါတယ်။
+  - Code၊ Name၊ Colour၊ Status ကိုတော့ ပြင်လို့ရပါတယ်။ Step မပြောင်းရင် shift active ဖြစ်မဖြစ် ထပ်မစစ်ပါ (shift ကို နောက်မှ deactivate လုပ်ထားလည်း နာမည်ပြောင်းလို့ရ)။
+  - **ဖျက်မရပါ:** 409 "This rotation pattern is in use and cannot be deleted. Deactivate it instead." (menu ထဲမှာ "Delete (in use)" disabled)။
+- **Copy:** pattern အသစ်ကို step အတူတူ၊ code နောက်မှာ `-2` (ယူပြီးသားဆို `-3`…၊ 20 လုံးထဲ ဆံ့အောင် ဖြတ်)၊ name နောက်မှာ " (copy)" နဲ့ ဖွင့်ပေးပါတယ်။ Save မှ ဖန်တီးပါတယ်။
+- **Activate / Deactivate:** list ရဲ့ menu ကနေ status ပဲ ပြောင်းပါတယ် (API: `POST /api/rotation-patterns/{id}/activate`၊ `/deactivate`)။ Inactive pattern ကို assign အသစ် မလုပ်ရတော့ပေမဲ့ သုံးနေတဲ့ ဝန်ထမ်းတွေက ဆက်လည်ပါတယ်။ Schedule လုပ်ထားတဲ့ row လည်း ရက်ရောက်ရင် apply ဖြစ်ပါတယ်။
+- **Rotation က ဘာကို ဆုံးဖြတ်လဲ:** rotation ပေါ်ရှိနေရင် **cycle ကပဲ အလုပ်ရက်ကို ဆုံးဖြတ်ပါတယ်**။ Shift ပါတဲ့ step ဆို ဘယ်နေ့ (စနေ/တနင်္ဂနွေ ပါ) ဖြစ်ဖြစ် အလုပ်ရက်ပါ။ Shift ရဲ့ Working days ကို မကြည့်ပါ။ Off step ဆို နားရက်ပါ။ Calendar status က **Weekend** (status အသစ် မရှိ)။ Company ရဲ့ **Holiday က အမြဲ ဦးစားပေး**ပါတယ်။
+- **Activity log (API):** `Rotation pattern "Two-week day/evening" created` / `updated` / `activated` / `deactivated` / `deleted` (category `attendance`)။ Assign လုပ်ရင် assign တစ်ကြိမ်ကို entry တစ်ခု: `Rotation "Two-week day/evening" assigned to EMP012, EMP013 from 2027-01-04` (ဒီနေ့ဆို `from today`၊ code ၁၀ ခုထိ ပြပြီး ကျန်တာကို "and N more"၊ cycle start မပါ)။ Fixed shift ဆို `Shift "<name>" assigned to … from …`။ Mock ကလည်း စာသား အတူတူ ရေးပါတယ်။
 
 ### Shift assignment / Work schedules
 
-- **Assignment table သီးသန့် မရှိပါ။** ဝန်ထမ်းရဲ့ `ShiftId` field တစ်ခုပါ။
-  - Effective date မရှိပါ။ History မရှိပါ။
-  - အသစ် assign လုပ်ရင် အဟောင်းကို အစားထိုးပါတယ်။
-- "ဝန်ထမ်း ၂ ယောက် တစ်ခါတည်း" ဆိုတာ UI က ဝန်ထမ်းတစ်ယောက်ချင်းကို update လုပ်တာပါ။ ဒါကြောင့် **`employees:Edit`** လိုပါတယ်။
+Attendance > Setup > **Shift Assignment** (`/attendance/shift-assignment`)။ Contract: `api/README.md` "Shift assignments (effective-dated)" နဲ့ "Shift rotations"။
+
+- **Shift timeline (`att.EmployeeShiftAssignment`):** ဝန်ထမ်းတစ်ယောက်ရဲ့ shift ကို **စမယ့်ရက် (EffectiveFrom)** နဲ့ row တွေအဖြစ် သိမ်းပါတယ် (history ရှိ)။ Row အမျိုးအစား ၃ ခု:
+
+  | Kind | ShiftId | RotationPatternId | RotationAnchorDate |
+  | --- | --- | --- | --- |
+  | Fixed | ရှိ | NULL | NULL |
+  | Rotation | NULL | ရှိ | ရှိ (EffectiveFrom ထက် မနောက်ရ) |
+  | Removed ("ဒီရက်ကစ shift မရှိ") | NULL | NULL | NULL |
+
+  `ShiftId` တစ်ခုတည်းကို ကြည့်ပြီး row အမျိုးအစား မဆုံးဖြတ်ရပါ။
+- **Permission:** `employees:Edit` (ဝန်ထမ်းရဲ့ shift ကို ပြောင်းတာမို့)။ API: `POST /api/employees/shift-assignments`။
+- **Bulk assign bar:** ဝန်ထမ်းရွေးပြီး (page အများကြီး ကျော်ရွေးရ၊ 200 ယောက်အထိ):
+  1. **Assign: Shift / Rotation** toggle ကို ရွေးပါ။
+  2. **Shift** ဆို Active shift တစ်ခု၊ **Rotation** ဆို Active rotation pattern တစ်ခု ("7A7B · Two-week day/evening (14 days)" ပုံစံ၊ ရွေးပြီးရင် "WH-AM 7d · WH-PM 7d" လို step အကျဉ်း ပြ)။
+  3. **Rotation ဆိုရင် Cycle starts (anchor):** cycle ရဲ့ step 1 ကျမယ့်ရက်ပါ။
+     - **ဗလာထားရင် Starts on ရက်ကို ယူပါတယ်** (hint: "Empty: the start date is day 1")။
+     - **ရှိပြီးသား cycle ကို ဆက်ထိန်း:** ရွေးထားတဲ့ ဝန်ထမ်းအားလုံးက ရွေးတဲ့ pattern ပေါ်မှာ (ဒါမှမဟုတ် schedule လုပ်ထား) ရှိပြီး cycle start တစ်ခုတည်း မျှသုံးနေရင် အဲဒီ cycle start ကို ကြိုဖြည့်ပေးပါတယ် (Starts on မတိုင်ခင် ရနိုင်တဲ့ နောက်ဆုံးရက်ဆီ cycle အပြည့်အလိုက် ရွှေ့)၊ hint "Keeps the current cycle"။ ဒါကြောင့် pattern တူတူ ပြန် assign လုပ်ရင် phase မပြောင်းဘဲ Skipped ဖြစ်ပါတယ် (cycle ပြန်မစ)။ Server/mock ရဲ့ default (ဗလာ = Starts on) ကတော့ မပြောင်းပါ။
+     - Starts on ထက် **မနောက်ရ**: "The cycle start cannot be after the start date."
+     - Starts on မတိုင်ခင် **366 ရက်အထိ** စောလို့ရ: "The cycle start can be at most 366 days before the start date."
+     - ဘာအတွက်လဲ: pattern တစ်ခုတည်းကို အဖွဲ့ ၂ ဖွဲ့က **phase မတူဘဲ** လည်စေဖို့။ ဥပမာ `7A7B` ကို Starts on `2027-01-04` နဲ့ အဖွဲ့ A ကို cycle start ဗလာ (= 2027-01-04)၊ အဖွဲ့ B ကို `2026-12-28` ထားရင် 2027-01-04 ပတ်မှာ A က Morning၊ B က Evening ဆင်းပြီး နောက်တစ်ပတ် ပြောင်းပြန်ဖြစ်ပါတယ်။
+  4. **Starts on:** ဒီနေ့ကနေ ၁ နှစ် (365 ရက်) အထိ: "The start date cannot be before today." / "The start date cannot be more than a year ahead."
+- **Request rule (API):**
+  - Shift နဲ့ rotation **တစ်ခုပဲ** ပို့ရမယ်: "Choose a shift or a rotation." (`shiftId` မှာ)
+  - Pattern က ရှိပြီး Active ဖြစ်ရမယ်: "Choose an active rotation." (`rotationPatternId`)
+  - Cycle start ကို rotation မှာပဲ ပို့ရ: "Only a rotation has a cycle start." (`rotationAnchorDate`)
+  - All or nothing: ဝန်ထမ်း၊ shift၊ pattern၊ ရက် တစ်ခုမှားရင် တစ်ခုမှ မသိမ်းပါ။
+- **Outcome ၃ မျိုး:**
+  - **Assigned:** Starts on = ဒီနေ့။ ချက်ချင်း သက်ရောက်ပြီး ဒီနေ့ row ရေးပါတယ်။
+  - **Scheduled:** နောက်ရက်။ ဝန်ထမ်းတစ်ယောက်မှာ schedule row **တစ်ခုပဲ** ရှိရပါတယ်။ အသစ်က အဟောင်းကို အစားထိုးပါတယ်။ ရက်ရောက်ရင် API ရဲ့ background job (activator) က apply လုပ်ပါတယ်။
+  - **Skipped:** ဘာမှ မပြောင်းဘူး ဆိုရင်။ "တူတယ်" ဆိုတာ **row အမျိုးအစား၊ shift၊ pattern၊ cycle start အကုန်** တူမှပါ (`ShiftId` တစ်ခုတည်း မဟုတ်)။ ဥပမာ rotation ပေါ်က ဝန်ထမ်းကို သူ့ representative shift နဲ့ fixed assign လုပ်ရင် Skipped မဟုတ်ဘဲ ပြောင်းပါတယ်။
+- **Representative shift (`Employee.ShiftId`):** rotation ပေါ်ရောက်ရင် ဝန်ထမ်း record ရဲ့ `ShiftId` ကို **pattern ရဲ့ ပထမ working step ရဲ့ shift** နဲ့ row apply လုပ်တဲ့အချိန် (ဒီနေ့ ဒါမှမဟုတ် activator) **တစ်ကြိမ်ပဲ** ထည့်ပါတယ်။ နေ့တိုင်း မပြောင်းပါ။ **"ဒီနေ့ ဆင်းရမယ့် shift" မဟုတ်ပါ။** Shift card ရဲ့ count၊ employee form၊ Excel module တွေက ဒါကို ဖတ်ပါတယ်။
+- **Rotation ဘယ်တော့ ဆုံးလဲ:** end date မရှိပါ။ **နောက် timeline row စတဲ့နေ့** မှပဲ ဆုံးပါတယ်။
+  - Employee form ဒါမှမဟုတ် Excel import က shift ကို **ပြောင်းလိုက်ရင်** rotation ကို **ဒီနေ့ကစ** fixed row နဲ့ ဆုံးစေပြီး schedule row ကိုလည်း ဖျက်ပါတယ်။ Warning မပြပါ။
+  - Form ကို shift မပြောင်းဘဲ save လုပ်ရင် (representative shift အတိုင်း) rotation ဆက်ရှိပါတယ်။
+  - Row ရဲ့ Change / Assign menu က fixed shift ပဲ ပေးပါတယ် (ဒီနေ့ကစ)။ Rotation ပေါ်က ဝန်ထမ်းကို ဘယ် shift ရွေးရွေး (representative shift ပါ) rotation ဆုံးပါတယ်။
+  - Exit လုပ်ရင် schedule row (rotation ဖြစ်ဖြစ် fixed ဖြစ်ဖြစ်) ကို ဖျက်ပါတယ်။
+- **List မှာ ပြပုံ:** Current shift column မှာ rotation ဆို pattern code + name (sync icon) နဲ့ "Rotation, cycle from {date}"၊ Since column အောက်မှာ "Moves to rotation 7A7B · … on {date} (cycle from {date})"။
 - Attendance record တစ်ခုက ဖွင့်တုန်းက shift ကို မှတ်ထားပါတယ်။ ဒါကြောင့် shift ပြောင်းလိုက်ရင် ရက်ဟောင်းတွေကို ပြန်မတွက်ပါ။
+- **ရက်တစ်ရက်ရဲ့ shift ကို ဘယ်လို တွက်လဲ (resolver):** per-day row မသိမ်းပါ။ API domain (`ShiftSchedule.DayOn`) နဲ့ UI utility (`core/utilities/shift-rotation.ts`) က rule တူတူ တွက်ပါတယ်:
+  1. Row = EffectiveFrom ≤ ထိုရက် ဖြစ်တဲ့ နောက်ဆုံး row (apply ပြီး ဒါမှမဟုတ် schedule ထား၊ ရက်တူရင် Id ကြီးတာ)။
+  2. Row မရှိ: ဝန်ထမ်းရဲ့ လက်ရှိ shift + သူ့ working days (shift မရှိရင် business weekend မဟုတ်တဲ့နေ့)။
+  3. Fixed: row ရဲ့ shift + working days။ Removed: shift မရှိ။
+  4. Rotation: L = step ရက်ပေါင်း၊ i = ((ထိုရက် − anchor) mod L + L) mod L၊ step တွေကို အစဉ်လိုက် နုတ်သွားပြီး ကျတဲ့ step ကို ယူ။ Shift step ဆို အလုပ်ရက် (ဘယ်နေ့ဖြစ်ဖြစ်)၊ Off step ဆို နားရက်။
+  5. Holiday ကို နောက်က consumer တွေက အရင်လိုပဲ အနိုင်ပေးပါတယ်။
+  - ဥပမာ `7A7B`၊ anchor `2027-01-04`: 2027-01-04 (Mon) A၊ 2027-01-10 (Sun) A (အလုပ်ရက်)၊ 2027-01-11 (Mon) B၊ 2027-01-18 (Mon) A။ Anchor `2026-12-28` ဆို 2027-01-11 က A၊ 2027-01-18 က B။
 - **Work schedule မှာ ရက်တစ်ရက်ကို ပြတဲ့ ဦးစားပေးအစဉ်:**
   1. Holiday
   2. Approved leave ("On leave")
-  3. Shift working day ဆိုရင် shift time
-  4. ကျန်တာ "Off"
+  3. Rotation ရဲ့ Off step ဆို "Off"
+  4. Shift working day ဆိုရင် shift time (rotation working step ဆို ဘယ်နေ့ဖြစ်ဖြစ်)
+  5. ကျန်တာ "Off"၊ shift မရှိရင် "No shift"
 
 ### Holiday Calendar ဖောင်
 
@@ -393,7 +462,9 @@ overtime minutes = shift end ကျော်တဲ့ မိနစ် (ထို
 ```
 
 - **"Weekend" ဆိုတာ:** စနေ/တနင်္ဂနွေ မဟုတ်ပါ။ **ဝန်ထမ်းရဲ့ shift working days အပြင်က ရက်**ပါ။ အဲဒီရက် ဆင်းရင် Present + "Worked on a weekend" ဖြစ်ပါတယ်။
-- **Night shift:** ဒီနေ့ record မရှိဘဲ check out လုပ်ရင် မနေ့က ဖွင့်ထားတဲ့ night shift record ကို ပိတ်ပါတယ်။
+  - **Rotation ပေါ်ဆိုရင်** ထိုရက်ရဲ့ step က ဆုံးဖြတ်ပါတယ်: **Off step = Weekend** (late/early မရှိ)၊ working step ဆို ဘယ်နေ့ဖြစ်ဖြစ် ပုံမှန်အလုပ်ရက်ပါ။ Off ရက်မှာ check in ရင် record ရဲ့ shift rule အတွက် representative shift (`Employee.ShiftId`) ကို သုံးပါတယ်။
+  - Check In / Out screen ရဲ့ "Not a scheduled day." စာကြောင်းက representative shift ရဲ့ working days ကိုပဲ ကြည့်ပါတယ် (rotation ကို မကြည့်သေး)။ Record ရဲ့ status ကိုတော့ server က rotation အတိုင်း ဆုံးဖြတ်ပါတယ်။
+- **Night shift:** ဒီနေ့ record မရှိဘဲ check out လုပ်ရင် မနေ့က ဖွင့်ထားတဲ့ night shift record ကို ပိတ်ပါတယ်။ Shift က စတဲ့နေ့ရဲ့ ဟာပါ: သန်းခေါင်ကျော်ပြီး **မနေ့ရဲ့ (resolver နဲ့ တွက်ထားတဲ့) shift** မဆုံးခင် check in ရင် မနေ့ record ပါ (rotation ရဲ့ night step ဆိုလည်း)။
 - **Absent နဲ့ On Leave:** Check in က ဒီ status ၂ ခုကို ဘယ်တော့မှ မရေးပါ။ Overview က record မရှိတဲ့ ရက်တွေအတွက် ပြတဲ့အချိန်မှာ တွက်ပြတာပါ။
 - **Location check (geofence):** ဝန်ထမ်းရဲ့ **ကိုယ်ပိုင် branch** က ဆုံးဖြတ်ပါတယ် (reference: [modules/geofence.md](modules/geofence.md))။
   - `Off`: position ကို မဖတ်၊ မသိမ်းပါ။ Screen က browser ကို location မမေးပါ။
@@ -454,7 +525,7 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
 
 - **Scheduled:**
   - လက်ရှိ ဝန်ထမ်းပဲ ရေတွက်ပါတယ်။
-  - အဲဒီရက်က သူ့ shift ရဲ့ working day ဖြစ်ရပါမယ်။
+  - အဲဒီရက်က သူ့ shift ရဲ့ working day ဖြစ်ရပါမယ် (shift timeline အရ ရက်အလိုက် တွက်၊ rotation ဆို working step ဖြစ်ရမယ်၊ Off step ဆို မရေတွက်)။
   - Holiday ဆိုရင် မရေတွက်ပါ။
 - **Record ရှိရင်:** Record ထဲက status ကို ယူပါတယ်။
 - **Record မရှိရင်:**

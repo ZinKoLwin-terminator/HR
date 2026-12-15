@@ -85,8 +85,11 @@ public sealed class Shift : CodedRecord
     /// <summary>The working weekdays, 0 = Sunday ... 6 = Saturday, ascending.</summary>
     public IReadOnlyList<int> WorkDayNumbers => [.. workDays.Select(day => (int)day.DayOfWeek).Order()];
 
-    /// <summary>True when <paramref name="date"/> falls on one of the working weekdays of the shift.</summary>
-    public bool WorksOn(DateOnly date) => workDays.Any(day => day.DayOfWeek == (int)date.DayOfWeek);
+    /// <summary>
+    /// True when <paramref name="date"/> falls on one of the working weekdays of the shift. On a rotation the weekdays do not count:
+    /// ask <see cref="ShiftSchedule"/> for the day instead.
+    /// </summary>
+    public bool WorksOnWeekday(DateOnly date) => workDays.Any(day => day.DayOfWeek == (int)date.DayOfWeek);
 
     public static bool IsValidColor(string? color) =>
         color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);

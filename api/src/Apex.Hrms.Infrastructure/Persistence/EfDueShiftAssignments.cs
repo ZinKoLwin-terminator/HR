@@ -16,9 +16,10 @@ namespace Apex.Hrms.Infrastructure.Persistence;
 /// it back). A due move of an employee who has left (Resigned or Terminated, as <see cref="EmploymentStatusText.HasLeft"/>
 /// defines it) is deleted, never applied. The other due rows are marked applied (OUTPUT collects them) and their shifts are
 /// copied to hr.Employee, attributed to the user who last scheduled the move (the row's ModifiedByUserId: rescheduling changes
-/// the row in place). An employee whose shift already matches is left alone, so an open employee form is not made stale for
-/// nothing. When anything was applied, one app.ActivityLog entry naming the employees by code is written in the same
-/// transaction, as the system (no user id, actor "System"), because one run can apply moves scheduled by several users.
+/// the row in place). A rotation row copies the shift of the pattern's first working step (decision D3: a representative shift,
+/// never refreshed daily); a removal copies NULL. An employee whose shift already matches is left alone, so an open employee form
+/// is not made stale for nothing. When anything was applied, one app.ActivityLog entry naming the employees by code is written
+/// in the same transaction, as the system (no user id, actor "System"), because one run can apply moves scheduled by several users.
 /// None of this is a change tracker save, so the audit interceptor is not involved.
 /// </summary>
 internal sealed class EfDueShiftAssignments(HrmsDbContext context) : IDueShiftAssignments
@@ -26,7 +27,7 @@ internal sealed class EfDueShiftAssignments(HrmsDbContext context) : IDueShiftAs
     private const string BatchTemplate = """
         SET XACT_ABORT ON;
         SET NOCOUNT ON;
-        DECLARE @due TABLE ([EmployeeId] int NOT NULL PRIMARY KEY, [ShiftId] int NULL, [UserId] int NULL);
+        DECLARE @due TABLE ([EmployeeId] int NOT NULL PRIMARY KEY, [ShiftId] int NULL, [RotationPatternId] int NULL, [UserId] int NULL);
 
         DELETE s
         FROM [att].[EmployeeShiftAssignment] AS s
@@ -35,16 +36,21 @@ internal sealed class EfDueShiftAssignments(HrmsDbContext context) : IDueShiftAs
 
         UPDATE [att].[EmployeeShiftAssignment]
         SET [AppliedOn] = @today, [ModifiedAtUtc] = @now
-        OUTPUT inserted.[EmployeeId], inserted.[ShiftId], inserted.[ModifiedByUserId] INTO @due ([EmployeeId], [ShiftId], [UserId])
+        OUTPUT inserted.[EmployeeId], inserted.[ShiftId], inserted.[RotationPatternId], inserted.[ModifiedByUserId]
+            INTO @due ([EmployeeId], [ShiftId], [RotationPatternId], [UserId])
         WHERE [AppliedOn] IS NULL AND [EffectiveFrom] <= @today;
 
         UPDATE e
-        SET e.[ShiftId] = d.[ShiftId], e.[ModifiedAtUtc] = @now, e.[ModifiedByUserId] = d.[UserId]
+        SET e.[ShiftId] = t.[ShiftId], e.[ModifiedAtUtc] = @now, e.[ModifiedByUserId] = d.[UserId]
         FROM [hr].[Employee] AS e
         INNER JOIN @due AS d ON d.[EmployeeId] = e.[Id]
-        WHERE e.[ShiftId] <> d.[ShiftId]
-           OR (e.[ShiftId] IS NULL AND d.[ShiftId] IS NOT NULL)
-           OR (e.[ShiftId] IS NOT NULL AND d.[ShiftId] IS NULL);
+        CROSS APPLY (SELECT COALESCE(d.[ShiftId], (SELECT TOP (1) st.[ShiftId]
+                                                   FROM [att].[RotationPatternStep] AS st
+                                                   WHERE st.[RotationPatternId] = d.[RotationPatternId] AND st.[ShiftId] IS NOT NULL
+                                                   ORDER BY st.[Sequence])) AS [ShiftId]) AS t
+        WHERE e.[ShiftId] <> t.[ShiftId]
+           OR (e.[ShiftId] IS NULL AND t.[ShiftId] IS NOT NULL)
+           OR (e.[ShiftId] IS NOT NULL AND t.[ShiftId] IS NULL);
 
         SELECT e.[EmployeeCode]
         FROM @due AS d

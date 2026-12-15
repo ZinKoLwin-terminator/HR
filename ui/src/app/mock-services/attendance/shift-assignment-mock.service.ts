@@ -1,4 +1,4 @@
-import { Injectable, Injector, inject } from '@angular/core';
+import { Injectable, Injector, computed, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { APP_CONFIG } from '../../core/configuration/app-config';
 import {
@@ -9,26 +9,45 @@ import {
 import { Employee } from '../../core/models/employee.models';
 import { ShiftAssignmentDataService } from '../../core/services/data/attendance-data.services';
 import {
+  EmployeeShiftState,
   MAX_SHIFT_ASSIGNMENT_EMPLOYEES,
+  ShiftAssignmentTarget,
+  assignmentTarget,
+  isCurrentAssignment,
   isUnchangedShiftAssignment,
+  rotationAnchorError,
+  sameAssignmentTarget,
   shiftStartError,
 } from '../../core/utilities/shift-assignment';
+import {
+  ScheduleContext,
+  ScheduledDay,
+  representativeShiftId,
+  resolveScheduledDay,
+  scheduleContext,
+} from '../../core/utilities/shift-rotation';
 import { todayIso } from '../../shared/utilities/date.util';
 import { ActivityMockService } from '../activity/activity-mock.service';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { mockError, mockResponse } from '../mock-response';
 import { persistedSignal } from '../persistence';
 import { ShiftMockService } from './attendance-mock.services';
+import { RotationPatternMockService } from './rotation-pattern-mock.service';
 
 /**
- * One step of an employee's shift timeline (mirrors `att.EmployeeShiftAssignment`). `appliedOn` null
- * means scheduled: not yet the employee's current shift. At most one such row per employee.
+ * One row of an employee's shift timeline (mirrors `att.EmployeeShiftAssignment`). `appliedOn` null
+ * means scheduled: not yet in force. At most one such row per employee. The kind: Fixed (a shift),
+ * Rotation (a pattern and its anchor, no shift) or Removed (neither). Rows saved before rotations
+ * existed have no rotation fields: read them as null.
  */
 export interface ShiftAssignmentRow {
   id: number;
   employeeId: number;
-  /** Null: the shift was removed from this date. */
+  /** Null with a rotation, and when the shift was removed from this date. */
   shiftId: number | null;
+  rotationPatternId?: number | null;
+  /** yyyy-MM-dd, on or before `effectiveFrom`; set with a rotation only. */
+  rotationAnchorDate?: string | null;
   effectiveFrom: string;
   appliedOn: string | null;
 }
@@ -38,21 +57,55 @@ export interface ShiftTimeline {
   shiftSince: string | null;
   nextShiftId: number | null;
   nextShiftFrom: string | null;
+  rotationPatternId: number | null;
+  rotationAnchorDate: string | null;
+  nextRotationPatternId: number | null;
+  nextRotationAnchorDate: string | null;
+}
+
+/** The kind of a row as an assignment target. */
+function targetOf(row: ShiftAssignmentRow): ShiftAssignmentTarget {
+  const rotationPatternId = row.rotationPatternId ?? null;
+  return rotationPatternId === null
+    ? { shiftId: row.shiftId, rotationPatternId: null, rotationAnchorDate: null }
+    : {
+        shiftId: null,
+        rotationPatternId,
+        rotationAnchorDate: row.rotationAnchorDate ?? row.effectiveFrom,
+      };
+}
+
+const FIXED = (shiftId: number | null): ShiftAssignmentTarget => ({
+  shiftId,
+  rotationPatternId: null,
+  rotationAnchorDate: null,
+});
+
+/** The API's list of codes in an activity entry: ten named, the rest counted. */
+function employeeCodes(codes: readonly string[]): string {
+  const listed = 10;
+  const named = codes.slice(0, listed).join(', ');
+  return codes.length > listed ? `${named} and ${codes.length - listed} more` : named;
 }
 
 const EXITED = new Set<Employee['employmentStatus']>(['Resigned', 'Terminated']);
 
 /**
- * Effective-dated shift assignment, the same rules as the API:
+ * Effective-dated shift and rotation assignment, the same rules as the API:
  *
- *  - all or nothing; 1 to 200 employees, every one existing and not exited; an active shift; a start
- *    date from today up to a year ahead;
+ *  - all or nothing; 1 to 200 employees, every one existing and not exited; exactly one of an
+ *    active shift and an active rotation pattern; a start date from today up to a year ahead; a
+ *    cycle start (rotation only, default the start date) on or before the start date and at most
+ *    366 days earlier;
  *  - a new assignment always cancels the employee's pending move, and there is at most one;
  *  - today changes the current shift at once (a second change on the same day rewrites today's row,
  *    and changing back to the shift held before today removes it); a later date stores a pending row;
- *  - Skipped when nothing would change: already on the shift with nothing pending, or already
- *    scheduled for the same shift and date. On the shift with a move elsewhere pending: the move is
- *    cancelled and the outcome is Assigned.
+ *  - Skipped when nothing would change, comparing the whole kind (shift, pattern and anchor): the
+ *    row in force today already is the target with nothing pending, or the same target is already
+ *    scheduled for the same date. On the target with a move elsewhere pending: the move is cancelled
+ *    and the outcome is Assigned;
+ *  - D3: the employee's shift (`hr.Employee.ShiftId`) of a rotation is the pattern's first working
+ *    shift, set once when the row is applied (today, or by the job); never refreshed daily.
  *
  * The API applies due moves with a background job at business midnight. The mock imitates it with
  * {@link takeDue}, which the employee service runs before every read or write. An employee who left
@@ -66,9 +119,24 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
   /** Resolved lazily: both depend on this service. */
   private readonly employees = () => this.injector.get(EmployeeMockService);
   private readonly shifts = () => this.injector.get(ShiftMockService);
+  private readonly patterns = () => this.injector.get(RotationPatternMockService);
 
   /** No seed: an employee without rows has been on the current shift since joining. */
   private readonly rows = persistedSignal<ShiftAssignmentRow[]>('shift_assignments', () => []);
+  /** Each employee's rows, rebuilt only when the rows change. */
+  private readonly rowsByEmployee = computed(() => {
+    const map = new Map<number, ShiftAssignmentRow[]>();
+    for (const row of this.rows()) {
+      const list = map.get(row.employeeId);
+      if (list) list.push(row);
+      else map.set(row.employeeId, [row]);
+    }
+    return map;
+  });
+  /** The default lookups, rebuilt only when the patterns or the shifts change. */
+  private readonly defaultContext = computed(() =>
+    scheduleContext(this.patterns().records(), this.shifts().records()),
+  );
 
   assign(request: ShiftAssignmentRequest): Observable<ShiftAssignmentResult> {
     return mockResponse(() => {
@@ -77,6 +145,7 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
       const today = todayIso();
       const ids = [...new Set(request.employeeIds ?? [])];
       const found = this.validate(request, ids, today);
+      const target = assignmentTarget(request);
 
       const results: ShiftAssignmentResult['employees'] = [];
       const counts: Record<ShiftAssignmentOutcome, number> = {
@@ -85,23 +154,27 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
         Skipped: 0,
       };
       const changed: string[] = [];
-      for (const employee of found) {
-        const outcome = this.change(employee, request.shiftId, request.effectiveFrom, today);
+      // By id, like the API (results and the activity entry).
+      for (const employee of [...found].sort((a, b) => a.id - b.id)) {
+        const outcome = this.change(employee, target, request.effectiveFrom, today);
         results.push({ employeeId: employee.id, outcome });
         counts[outcome]++;
         if (outcome !== 'Skipped') changed.push(employee.employeeCode);
       }
 
       if (changed.length > 0) {
-        const shift = this.shifts().findById(request.shiftId);
         const when = request.effectiveFrom === today ? 'today' : request.effectiveFrom;
+        // One entry for the whole assignment, the API's text (ActivityMessages.ShiftAssigned /
+        // RotationAssigned): the cycle start is not part of it.
         this.activity.record(
           'attendance',
-          `Shift "${shift?.name ?? request.shiftId}" from ${when}: ${changed.join(', ')}`,
+          `${this.label(target)} assigned to ${employeeCodes(changed)} from ${when}`,
         );
       }
       return {
-        shiftId: request.shiftId,
+        shiftId: target.shiftId,
+        rotationPatternId: target.rotationPatternId,
+        rotationAnchorDate: target.rotationAnchorDate,
         effectiveFrom: request.effectiveFrom,
         assigned: counts.Assigned,
         scheduled: counts.Scheduled,
@@ -113,21 +186,47 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
 
   // ---- For other mock services ------------------------------------------------------------
 
-  /** Since and the pending move of one employee (Since falls back to the joining date). */
+  /**
+   * Since, the rotation in force today and the pending move of one employee (Since falls back to
+   * the joining date).
+   */
   timelineOf(employee: Pick<Employee, 'id' | 'shiftId' | 'joiningDate'>): ShiftTimeline {
-    let applied: ShiftAssignmentRow | undefined;
-    let pending: ShiftAssignmentRow | undefined;
-    for (const row of this.rows()) {
-      if (row.employeeId !== employee.id) continue;
-      if (row.appliedOn === null) pending = row;
-      else if (!applied || row.effectiveFrom > applied.effectiveFrom) applied = row;
-    }
+    const applied = this.appliedRow(employee.id);
+    const pending = this.pendingRow(employee.id);
+    const now = applied ? targetOf(applied) : null;
+    const next = pending ? targetOf(pending) : null;
     return {
       shiftSince:
         applied?.effectiveFrom ?? (employee.shiftId !== null ? employee.joiningDate : null),
-      nextShiftId: pending?.shiftId ?? null,
+      nextShiftId: next?.shiftId ?? null,
       nextShiftFrom: pending?.effectiveFrom ?? null,
+      rotationPatternId: now?.rotationPatternId ?? null,
+      rotationAnchorDate: now?.rotationAnchorDate ?? null,
+      nextRotationPatternId: next?.rotationPatternId ?? null,
+      nextRotationAnchorDate: next?.rotationAnchorDate ?? null,
     };
+  }
+
+  /**
+   * The lookups the resolver needs, built once per operation (the patterns with their steps and
+   * the shifts). Pass it to {@link scheduledDay} in loops.
+   */
+  scheduleContext(weekendDays?: readonly number[]): ScheduleContext {
+    if (weekendDays === undefined) return this.defaultContext();
+    return scheduleContext(this.patterns().records(), this.shifts().records(), weekendDays);
+  }
+
+  /**
+   * The employee's scheduled day on `date`: the shared resolver over every timeline row of the
+   * employee (applied and scheduled), see `core/utilities/shift-rotation.ts`.
+   */
+  scheduledDay(
+    employee: Pick<Employee, 'id' | 'shiftId'>,
+    date: string,
+    context: ScheduleContext = this.scheduleContext(),
+  ): ScheduledDay {
+    const timeline = this.rowsByEmployee().get(employee.id) ?? [];
+    return resolveScheduledDay(timeline, employee.shiftId ?? null, date, context);
   }
 
   /**
@@ -152,7 +251,11 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
         .filter((r) => !dropped.has(r.id))
         .map((r) => (appliedIds.has(r.id) ? { ...r, appliedOn: today } : r)),
     );
-    return applied.map((r) => ({ employeeId: r.employeeId, shiftId: r.shiftId }));
+    // D3: a rotation sets the pattern's first working shift (a removed shift sets none).
+    return applied.map((r) => ({
+      employeeId: r.employeeId,
+      shiftId: this.employeeShift(targetOf(r)),
+    }));
   }
 
   /**
@@ -162,7 +265,7 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
   recordCreate(employee: Pick<Employee, 'id' | 'shiftId' | 'joiningDate'>, today: string): void {
     if (employee.shiftId === null) return;
     const from = startOf(employee, today);
-    this.rows.update((rows) => upsertApplied(rows, employee.id, employee.shiftId, from));
+    this.rows.update((rows) => upsertApplied(rows, employee.id, FIXED(employee.shiftId), from));
   }
 
   /**
@@ -178,7 +281,7 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
       applyToday(
         rows.filter((r) => !(r.employeeId === before.id && r.appliedOn === null)),
         before,
-        shiftId,
+        FIXED(shiftId),
         today,
       ),
     );
@@ -191,21 +294,14 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
     );
   }
 
-  /** Each employee's timeline rows up to `until` (yyyy-MM-dd), oldest first: the work schedule's input. */
-  timelinesUntil(until: string): Map<number, ShiftAssignmentRow[]> {
-    const byEmployee = new Map<number, ShiftAssignmentRow[]>();
-    const rows = this.rows()
-      .filter((r) => r.effectiveFrom <= until)
-      .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id);
-    for (const row of rows) {
-      byEmployee.set(row.employeeId, [...(byEmployee.get(row.employeeId) ?? []), row]);
-    }
-    return byEmployee;
-  }
-
   /** Assignment rows that name the shift (blocks deleting it, like the API's foreign key). */
   countForShift(shiftId: number): number {
     return this.rows().filter((r) => r.shiftId === shiftId).length;
+  }
+
+  /** Assignment rows that name the pattern (it is in use: steps fixed, delete refused). */
+  countForPattern(patternId: number): number {
+    return this.rows().filter((r) => (r.rotationPatternId ?? null) === patternId).length;
   }
 
   removeForEmployee(employeeId: number): void {
@@ -248,14 +344,31 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
       }
     }
 
-    const shift = this.shifts().findById(request.shiftId);
-    if (!shift || shift.status !== 'Active') {
-      errors['shiftId'] = 'Choose an active shift.';
+    const hasShift = request.shiftId != null;
+    const hasPattern = request.rotationPatternId != null;
+    if (hasShift === hasPattern) {
+      errors['shiftId'] = 'Choose a shift or a rotation.';
+    } else if (hasShift) {
+      const shift = this.shifts().findById(request.shiftId!);
+      if (!shift || shift.status !== 'Active') {
+        errors['shiftId'] = 'Choose an active shift.';
+      }
+    } else {
+      const pattern = this.patterns().findById(request.rotationPatternId!);
+      if (!pattern || pattern.status !== 'Active') {
+        errors['rotationPatternId'] = 'Choose an active rotation.';
+      }
     }
 
     const dateError = shiftStartError(request.effectiveFrom, today);
     if (dateError) {
       errors['effectiveFrom'] = dateError;
+    }
+    if (request.rotationAnchorDate && !hasPattern) {
+      errors['rotationAnchorDate'] = 'Only a rotation has a cycle start.';
+    } else if (hasPattern) {
+      const anchorError = rotationAnchorError(request.rotationAnchorDate, request.effectiveFrom);
+      if (anchorError) errors['rotationAnchorDate'] = anchorError;
     }
 
     const messages = Object.values(errors);
@@ -268,32 +381,73 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
   /** Applies one employee's change and returns its outcome. */
   private change(
     employee: Employee,
-    shiftId: number,
+    target: ShiftAssignmentTarget,
     from: string,
     today: string,
   ): ShiftAssignmentOutcome {
-    const pending = this.rows().find((r) => r.employeeId === employee.id && r.appliedOn === null);
-    const state = {
+    const pending = this.pendingRow(employee.id);
+    const state: EmployeeShiftState = {
+      ...this.timelineOf(employee),
       shiftId: employee.shiftId,
-      nextShiftId: pending?.shiftId ?? null,
-      nextShiftFrom: pending?.effectiveFrom ?? null,
     };
-    if (isUnchangedShiftAssignment(state, shiftId, from)) return 'Skipped';
+    if (isUnchangedShiftAssignment(state, target, from)) return 'Skipped';
 
-    // Any other assignment replaces the pending move; on the shift already, that is the whole change.
+    // Any other assignment replaces the pending move; on the target already, that is the whole change.
     this.rows.update((rows) => rows.filter((r) => r !== pending));
-    if (employee.shiftId === shiftId) return 'Assigned';
+    if (isCurrentAssignment(state, target)) return 'Assigned';
 
     if (from === today) {
-      this.rows.update((rows) => applyToday(rows, employee, shiftId, today));
-      this.employees().setShift(employee.id, shiftId);
+      this.rows.update((rows) => applyToday(rows, employee, target, today));
+      this.employees().setShift(employee.id, this.employeeShift(target));
       return 'Assigned';
     }
     this.rows.update((rows) => [
       ...rows,
-      { id: nextId(rows), employeeId: employee.id, shiftId, effectiveFrom: from, appliedOn: null },
+      {
+        id: nextId(rows),
+        employeeId: employee.id,
+        ...target,
+        effectiveFrom: from,
+        appliedOn: null,
+      },
     ]);
     return 'Scheduled';
+  }
+
+  /** The employee's shift a target sets: the shift, or the pattern's first working shift (D3). */
+  private employeeShift(target: ShiftAssignmentTarget): number | null {
+    return target.rotationPatternId === null
+      ? target.shiftId
+      : representativeShiftId(this.patterns().findById(target.rotationPatternId));
+  }
+
+  private label(target: ShiftAssignmentTarget): string {
+    if (target.rotationPatternId !== null) {
+      const pattern = this.patterns().findById(target.rotationPatternId);
+      return `Rotation "${pattern?.name ?? target.rotationPatternId}"`;
+    }
+    const shift = target.shiftId === null ? undefined : this.shifts().findById(target.shiftId);
+    return `Shift "${shift?.name ?? target.shiftId}"`;
+  }
+
+  /** The latest applied row: the one in force today. */
+  private appliedRow(employeeId: number): ShiftAssignmentRow | undefined {
+    let applied: ShiftAssignmentRow | undefined;
+    for (const row of this.rows()) {
+      if (row.employeeId !== employeeId || row.appliedOn === null) continue;
+      if (
+        !applied ||
+        row.effectiveFrom > applied.effectiveFrom ||
+        (row.effectiveFrom === applied.effectiveFrom && row.id > applied.id)
+      ) {
+        applied = row;
+      }
+    }
+    return applied;
+  }
+
+  private pendingRow(employeeId: number): ShiftAssignmentRow | undefined {
+    return this.rows().find((r) => r.employeeId === employeeId && r.appliedOn === null);
   }
 }
 
@@ -303,24 +457,25 @@ function startOf(employee: Pick<Employee, 'joiningDate'>, today: string): string
 }
 
 /**
- * Writes today's applied row for a shift change made today (pending rows already removed).
+ * Writes today's applied row for a change made today (pending rows already removed).
  *
  *  - An employee without rows (sample data) first gets the row the API's backfill would hold: the
  *    shift they had, from the joining date.
- *  - Changing back to the shift held before today removes today's row, so Since keeps the earlier
- *    date; otherwise today's row is added or rewritten.
+ *  - Changing back to what was in force before today (the same kind, shift, pattern and anchor)
+ *    removes today's row, so Since keeps the earlier date; otherwise today's row is added or
+ *    rewritten.
  */
 function applyToday(
   rows: ShiftAssignmentRow[],
   before: Pick<Employee, 'id' | 'shiftId' | 'joiningDate'>,
-  shiftId: number | null,
+  target: ShiftAssignmentTarget,
   today: string,
 ): ShiftAssignmentRow[] {
   let next = rows;
   const own = () => next.filter((r) => r.employeeId === before.id && r.appliedOn !== null);
   const from = startOf(before, today);
   if (own().length === 0 && before.shiftId !== null && from < today) {
-    next = upsertApplied(next, before.id, before.shiftId, from);
+    next = upsertApplied(next, before.id, FIXED(before.shiftId), from);
   }
   const earlier = own()
     .filter((r) => r.effectiveFrom < today)
@@ -328,28 +483,31 @@ function applyToday(
       (latest, r) => (!latest || r.effectiveFrom > latest.effectiveFrom ? r : latest),
       undefined,
     );
-  if (earlier && earlier.shiftId === shiftId) {
+  if (earlier && sameAssignmentTarget(targetOf(earlier), target)) {
     return next.filter(
       (r) => !(r.employeeId === before.id && r.appliedOn !== null && r.effectiveFrom === today),
     );
   }
-  return upsertApplied(next, before.id, shiftId, today);
+  return upsertApplied(next, before.id, target, today);
 }
 
 /** Adds an applied row for `date`, or rewrites the one already there (one row per day). */
 function upsertApplied(
   rows: ShiftAssignmentRow[],
   employeeId: number,
-  shiftId: number | null,
+  target: ShiftAssignmentTarget,
   date: string,
 ): ShiftAssignmentRow[] {
   const existing = rows.find((r) => r.employeeId === employeeId && r.effectiveFrom === date);
   if (existing) {
     return rows.map((r) =>
-      r === existing ? { ...r, shiftId, appliedOn: r.appliedOn ?? date } : r,
+      r === existing ? { ...r, ...target, appliedOn: r.appliedOn ?? date } : r,
     );
   }
-  return [...rows, { id: nextId(rows), employeeId, shiftId, effectiveFrom: date, appliedOn: date }];
+  return [
+    ...rows,
+    { id: nextId(rows), employeeId, ...target, effectiveFrom: date, appliedOn: date },
+  ];
 }
 
 function nextId(rows: readonly ShiftAssignmentRow[]): number {
