@@ -10,6 +10,7 @@ import { filter } from 'rxjs';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
 import {
   ADMIN_ROLE_NAME,
+  PERMISSION_ACTION_LABELS,
   PERMISSION_ACTIONS,
   PERMISSION_MODULES,
   PermissionAction,
@@ -111,7 +112,7 @@ const normalise = (grants: PermissionGrants): string =>
               <tr>
                 <th scope="col">Module</th>
                 @for (action of actions; track action) {
-                  <th scope="col">{{ action }}</th>
+                  <th scope="col">{{ labels[action] }}</th>
                 }
               </tr>
             </thead>
@@ -125,7 +126,7 @@ const normalise = (grants: PermissionGrants): string =>
                         <mat-checkbox
                           [checked]="has(module.key, action)"
                           [disabled]="locked()"
-                          [aria-label]="module.label + ' ' + action"
+                          [aria-label]="module.label + ' ' + labels[action]"
                           (change)="toggle(module.key, action, $event.checked)"
                         />
                       } @else {
@@ -178,7 +179,7 @@ const normalise = (grants: PermissionGrants): string =>
     .matrix {
       width: 100%;
       border-collapse: collapse;
-      min-width: 520px;
+      min-width: 720px;
     }
     .matrix th,
     .matrix td {
@@ -220,6 +221,7 @@ export class PermissionsPageComponent implements HasUnsavedChanges {
 
   protected readonly modules = PERMISSION_MODULES;
   protected readonly actions = PERMISSION_ACTIONS;
+  protected readonly labels = PERMISSION_ACTION_LABELS;
   protected readonly adminRole = ADMIN_ROLE_NAME;
 
   protected readonly roles = rxResource({ stream: () => this.rolesApi.getAll() });
@@ -255,16 +257,22 @@ export class PermissionsPageComponent implements HasUnsavedChanges {
     return (this.grants()[moduleKey] ?? []).includes(action);
   }
 
-  /** Granting anything needs View; removing View removes everything else in the module. */
+  /**
+   * Granting anything needs View; removing View removes everything else in the module. Likewise
+   * Edit sensitive brings View sensitive along, and removing View sensitive removes Edit sensitive
+   * (editing personal data you cannot see is never useful; the API itself only requires View).
+   */
   protected toggle(moduleKey: string, action: PermissionAction, checked: boolean): void {
     const current = new Set(this.grants()[moduleKey] ?? []);
     if (checked) {
       current.add(action);
       current.add('View');
+      if (action === 'EditSensitive') current.add('ViewSensitive');
     } else if (action === 'View') {
       current.clear();
     } else {
       current.delete(action);
+      if (action === 'ViewSensitive') current.delete('EditSensitive');
     }
     this.grants.update((g) => ({ ...g, [moduleKey]: [...current] }));
   }

@@ -23,7 +23,8 @@ export interface Role extends Entity {
   status: 'Active' | 'Inactive';
 }
 
-export type PermissionAction = 'View' | 'Create' | 'Edit' | 'Delete' | 'Approve';
+export type PermissionAction =
+  'View' | 'Create' | 'Edit' | 'Delete' | 'Approve' | 'ViewSensitive' | 'EditSensitive';
 
 export interface PermissionModule {
   key: string;
@@ -35,7 +36,12 @@ export interface PermissionModule {
 export const PERMISSION_MODULES: readonly PermissionModule[] = [
   { key: 'dashboard', label: 'Dashboard', actions: ['View'] },
   { key: 'organization', label: 'Organization', actions: ['View', 'Create', 'Edit', 'Delete'] },
-  { key: 'employees', label: 'Employees', actions: ['View', 'Create', 'Edit', 'Delete'] },
+  // ViewSensitive / EditSensitive: personal data (documents, background, personal fields of the form).
+  {
+    key: 'employees',
+    label: 'Employees',
+    actions: ['View', 'Create', 'Edit', 'Delete', 'ViewSensitive', 'EditSensitive'],
+  },
   { key: 'attendance', label: 'Attendance', actions: ['View', 'Create', 'Edit', 'Approve'] },
   { key: 'leave', label: 'Leave', actions: ['View', 'Create', 'Edit', 'Delete', 'Approve'] },
   { key: 'payroll', label: 'Payroll', actions: ['View', 'Create', 'Edit', 'Approve'] },
@@ -81,7 +87,20 @@ export const PERMISSION_ACTIONS: readonly PermissionAction[] = [
   'Edit',
   'Delete',
   'Approve',
+  'ViewSensitive',
+  'EditSensitive',
 ];
+
+/** The column heading of each action on the Permissions screen. */
+export const PERMISSION_ACTION_LABELS: Readonly<Record<PermissionAction, string>> = {
+  View: 'View',
+  Create: 'Create',
+  Edit: 'Edit',
+  Delete: 'Delete',
+  Approve: 'Approve',
+  ViewSensitive: 'View sensitive',
+  EditSensitive: 'Edit sensitive',
+};
 
 /** module key → granted actions */
 export type PermissionGrants = Record<string, PermissionAction[]>;

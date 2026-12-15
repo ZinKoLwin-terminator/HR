@@ -102,11 +102,12 @@ Row menu ရဲ့ **Edit permissions** က Permissions screen ကို အဲ�
 | Control | ဆိုလိုတာ | စည်းမျဉ်း |
 |---|---|---|
 | Role | ဘယ် role ရဲ့ permission လဲ | မသိမ်းရသေးတဲ့ အပြောင်းအလဲရှိရင် `Discard unsaved changes?` မေး |
-| Module × View / Create / Edit / Delete / Approve | checkbox matrix | Module မှာ မရှိတဲ့ action က `—`။ တစ်ခုခု tick ရင် **View ကို အလိုအလျောက် tick**၊ View ဖြုတ်ရင် အဲဒီ module အကုန်ဖြုတ် |
+| Module × View / Create / Edit / Delete / Approve / View sensitive / Edit sensitive | checkbox matrix | Module မှာ မရှိတဲ့ action က `—` (View sensitive / Edit sensitive က Employees မှာပဲ ရှိ)။ တစ်ခုခု tick ရင် **View ကို အလိုအလျောက် tick**၊ View ဖြုတ်ရင် အဲဒီ module အကုန်ဖြုတ်။ Edit sensitive tick ရင် View sensitive ပါ tick၊ View sensitive ဖြုတ်ရင် Edit sensitive ပါ ဖြုတ် (UI သာ၊ API က View ကိုပဲ စစ်) |
 | Reset / Save permissions | | Save ဖို့ `settings:Edit` လို |
 
 - Matrix ရဲ့ module တွေ: Dashboard၊ Organization၊ Employees၊ Attendance၊ Leave၊ Payroll၊ Recruitment၊ Settings၊ KPI Setup (`kpi-setup`)၊ Performance (`kpi`)၊ Grievances နဲ့ grievance case-team module ၃ ခု။
-  `employees:ViewSensitive`/`EditSensitive`/`ViewBank`/`EditBank`/`ViewBlacklist`/`EditBlacklist`၊ `excel:*`၊ `activity:View` ကို ဒီ screen မှာ မပြပါ။
+  `employees:ViewSensitive` / `EditSensitive` က View sensitive / Edit sensitive column (ကိုယ်ရေး data: employee documents၊ background၊ form ရဲ့ ကိုယ်ရေး field တွေ)။
+  `employees:ViewBank`/`EditBank`/`ViewBlacklist`/`EditBlacklist`၊ `excel:*`၊ `activity:View` ကို ဒီ screen မှာ မပြပါ (save က မထိဘဲ ပြန်ပို့ပါတယ်)။
 - **API:** View မပါဘဲ တခြား action ပေးရင် `"{Module}: View is required to grant other permissions."`။ HR Administrator ကို ပြင်ရင် `"HR Administrator always has full access and cannot be changed."` (UI ကလည်း matrix ကို lock လုပ်ထား)။ Save ပြီးတာနဲ့ server မှာ နောက် request ကစ သက်ရောက်ပါတယ်။
 - **Mock:** `"Simulation only — these permissions are stored in memory and are not enforced anywhere in this demo."` ဆိုတဲ့ notice ပြပါတယ်။
 
