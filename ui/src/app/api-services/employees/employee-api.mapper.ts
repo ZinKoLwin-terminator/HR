@@ -39,6 +39,12 @@ export interface EmployeeListItemApi {
   shiftSince?: string | null;
   nextShiftId?: number | null;
   nextShiftFrom?: string | null;
+  /** List rows only: today's row is a rotation (pattern and yyyy-MM-dd cycle start). */
+  rotationPatternId?: number | null;
+  rotationAnchorDate?: string | null;
+  /** List rows only: the scheduled row is a rotation. */
+  nextRotationPatternId?: number | null;
+  nextRotationAnchorDate?: string | null;
   rowVersion: string;
 }
 
@@ -227,7 +233,33 @@ export function toListItem(
     shiftSince: dto.shiftSince ? dto.shiftSince.slice(0, 10) : null,
     nextShiftId: dto.nextShiftId ?? null,
     nextShiftFrom: dto.nextShiftFrom ? dto.nextShiftFrom.slice(0, 10) : null,
+    // A pattern without its cycle start (or the reverse) is not a rotation: both or neither.
+    ...rotation(
+      dto.rotationPatternId,
+      dto.rotationAnchorDate,
+      'rotationPatternId',
+      'rotationAnchorDate',
+    ),
+    ...rotation(
+      dto.nextRotationPatternId,
+      dto.nextRotationAnchorDate,
+      'nextRotationPatternId',
+      'nextRotationAnchorDate',
+    ),
   };
+}
+
+function rotation<P extends string, A extends string>(
+  patternId: number | null | undefined,
+  anchor: string | null | undefined,
+  patternKey: P,
+  anchorKey: A,
+): Record<P, number | null> & Record<A, string | null> {
+  const set = patternId != null && !!anchor;
+  return {
+    [patternKey]: set ? patternId : null,
+    [anchorKey]: set && anchor ? anchor.slice(0, 10) : null,
+  } as Record<P, number | null> & Record<A, string | null>;
 }
 
 /** Normalises the optional members of the employment DTO. */

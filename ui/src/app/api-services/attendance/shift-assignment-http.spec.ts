@@ -12,6 +12,8 @@ import { ShiftAssignmentHttpService } from './shift-assignment-http.service';
 
 const URL = '/api/employees/shift-assignments';
 const request = { employeeIds: [12, 13, 14], shiftId: 4, effectiveFrom: '2026-12-01' };
+/** What goes on the wire for `request`: the rotation fields are always sent, null with a shift. */
+const body = { ...request, rotationPatternId: null, rotationAnchorDate: null };
 
 function setup(options: ApiDataOptions = { enabled: true }) {
   TestBed.configureTestingModule({
@@ -59,9 +61,11 @@ describe('shift assignment HTTP adapter', () => {
     const result = firstValueFrom(api.assign(request));
     const req = http.expectOne(URL);
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual(request);
+    expect(req.request.body).toEqual(body);
     req.flush({
       shiftId: 4,
+      rotationPatternId: null,
+      rotationAnchorDate: null,
       effectiveFrom: '2026-12-01',
       assigned: 0,
       scheduled: 1,
@@ -74,6 +78,8 @@ describe('shift assignment HTTP adapter', () => {
     });
     expect(await result).toEqual({
       shiftId: 4,
+      rotationPatternId: null,
+      rotationAnchorDate: null,
       effectiveFrom: '2026-12-01',
       assigned: 0,
       scheduled: 1,
@@ -92,7 +98,7 @@ describe('shift assignment HTTP adapter', () => {
     const result = firstValueFrom(api.assign(extra));
     const req = http.expectOne(URL);
     expect(Object.keys(req.request.body).sort()).toEqual(
-      ['effectiveFrom', 'employeeIds', 'shiftId'].sort(),
+      ['effectiveFrom', 'employeeIds', 'rotationAnchorDate', 'rotationPatternId', 'shiftId'].sort(),
     );
     req.flush({ ...request, assigned: 3, scheduled: 0, skipped: 0, employees: [] });
     await result;
@@ -125,6 +131,8 @@ describe('shift assignment HTTP adapter', () => {
     http.expectOne(URL).flush({ assigned: 0, scheduled: 3, skipped: 0 });
     expect(await result).toEqual({
       shiftId: 4,
+      rotationPatternId: null,
+      rotationAnchorDate: null,
       effectiveFrom: '2026-12-01',
       assigned: 0,
       scheduled: 3,
@@ -144,6 +152,87 @@ describe('shift assignment HTTP adapter', () => {
       skipped: 3,
     });
     expect((await result).employees).toEqual([]);
+  });
+
+  it('POSTs a rotation with a null shift and returns the stored cycle start', async () => {
+    const { http, api } = setup();
+    const rotation = {
+      employeeIds: [12, 13],
+      shiftId: null,
+      rotationPatternId: 2,
+      rotationAnchorDate: '2026-11-28',
+      effectiveFrom: '2026-12-01',
+    };
+    const result = firstValueFrom(api.assign(rotation));
+    const req = http.expectOne(URL);
+    expect(req.request.body).toEqual(rotation);
+    req.flush({
+      shiftId: null,
+      rotationPatternId: 2,
+      rotationAnchorDate: '2026-11-28T00:00:00',
+      effectiveFrom: '2026-12-01',
+      assigned: 0,
+      scheduled: 2,
+      skipped: 0,
+      employees: [
+        { employeeId: 12, outcome: 'Scheduled' },
+        { employeeId: 13, outcome: 'Scheduled' },
+      ],
+    });
+    expect(await result).toMatchObject({
+      shiftId: null,
+      rotationPatternId: 2,
+      rotationAnchorDate: '2026-11-28',
+      scheduled: 2,
+    });
+  });
+
+  it('sends a null anchor for the default and falls back to the start date on a sparse result', async () => {
+    const { http, api } = setup();
+    const rotation = {
+      employeeIds: [12],
+      shiftId: null,
+      rotationPatternId: 2,
+      effectiveFrom: '2026-12-01',
+    };
+    const result = firstValueFrom(api.assign(rotation));
+    const req = http.expectOne(URL);
+    expect(req.request.body).toEqual({ ...rotation, rotationAnchorDate: null });
+    req.flush({ assigned: 1, scheduled: 0, skipped: 0 });
+    expect(await result).toMatchObject({
+      shiftId: null,
+      rotationPatternId: 2,
+      rotationAnchorDate: '2026-12-01',
+    });
+  });
+
+  it('maps the rotation field errors of a 400', async () => {
+    const { http, api } = setup();
+    const result = rejection(
+      firstValueFrom(
+        api.assign({
+          employeeIds: [12],
+          shiftId: null,
+          rotationPatternId: 2,
+          rotationAnchorDate: '2026-12-05',
+          effectiveFrom: '2026-12-01',
+        }),
+      ),
+    );
+    http.expectOne(URL).flush(
+      {
+        title: 'One or more validation errors occurred.',
+        errors: {
+          RotationPatternId: ['Choose an active rotation.'],
+          RotationAnchorDate: ['The cycle start cannot be after the start date.'],
+        },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    expect((await result).fieldErrors).toEqual({
+      rotationPatternId: 'Choose an active rotation.',
+      rotationAnchorDate: 'The cycle start cannot be after the start date.',
+    });
   });
 
   it('maps a 400 to a Validation error with the field errors of each key', async () => {

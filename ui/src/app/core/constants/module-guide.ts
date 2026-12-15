@@ -242,6 +242,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         text: { en: 'Define shifts and their rules.', my: 'Shift နှင့် စည်းမျဉ်းများ သတ်မှတ်ရန်။' },
       },
       {
+        label: 'Rotation Patterns',
+        route: '/attendance/rotation-patterns',
+        text: {
+          en: 'Repeating cycles of shifts and days off (for example 7 days A, 7 days B).',
+          my: 'Shift နှင့် နားရက်များ ထပ်ခါထပ်ခါ လည်ပတ်သော စက်ဝန်းများ (ဥပမာ A ၇ ရက်၊ B ၇ ရက်)။',
+        },
+      },
+      {
         label: 'Holiday Calendar',
         route: '/attendance/holidays',
         text: {
@@ -252,7 +260,10 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
       {
         label: 'Shift Assignment',
         route: '/attendance/shift-assignment',
-        text: { en: 'Assign shifts to employees.', my: 'ဝန်ထမ်းများကို Shift ခွဲပေးရန်။' },
+        text: {
+          en: 'Assign shifts or rotation patterns to employees.',
+          my: 'ဝန်ထမ်းများကို Shift သို့မဟုတ် Rotation Pattern ခွဲပေးရန်။',
+        },
       },
       {
         label: 'Work Schedules',

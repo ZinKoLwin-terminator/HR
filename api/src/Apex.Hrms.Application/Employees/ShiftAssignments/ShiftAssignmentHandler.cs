@@ -10,15 +10,16 @@ using FluentValidation;
 namespace Apex.Hrms.Application.Employees.ShiftAssignments;
 
 /// <summary>
-/// POST /api/employees/shift-assignments: moves the chosen employees to an active shift from a date, all or nothing. An id
-/// that matches no employee in the caller's scope is reported as not found (out of scope looks the same as missing); an
-/// employee who has left cannot be moved. Each employee goes through <see cref="Employee.ChangeShift"/>, which decides whether
-/// the move applies today, is scheduled or changes nothing; everything is saved at once with one activity entry.
+/// POST /api/employees/shift-assignments: moves the chosen employees to an active shift or an active rotation pattern from a date,
+/// all or nothing. An id that matches no employee in the caller's scope is reported as not found (out of scope looks the same as
+/// missing); an employee who has left cannot be moved. Each employee goes through <see cref="Employee.ChangeSchedule"/>, which
+/// decides whether the move applies today, is scheduled or changes nothing; everything is saved at once with one activity entry.
 /// </summary>
 internal sealed class ShiftAssignmentHandler(
     IValidator<ShiftAssignmentRequest> validator,
     IRepository<Employee> employees,
     IRepository<Shift> shifts,
+    IRepository<RotationPattern> patterns,
     IAccessScope<Employee> scope,
     ICurrentUser user,
     ShiftTimeline timeline,
@@ -38,25 +39,32 @@ internal sealed class ShiftAssignmentHandler(
         }
 
         var today = clock.Today;
-        var shiftId = request.ShiftId!.Value;
         var effectiveFrom = request.EffectiveFrom!.Value;
         var ids = request.EmployeeIds!.Distinct().ToArray();
 
-        var shift = await shifts.FindAsync(shiftId, cancellationToken);
+        var shift = request.ShiftId is { } shiftId ? await shifts.FindAsync(shiftId, cancellationToken) : null;
+        var pattern = request.RotationPatternId is { } patternId
+            ? await patterns.FindAsync(patternId, Predicates.Always<RotationPattern>(), cancellationToken)
+            : null;
         var found = await employees.ListForChangeAsync(
             scope.PredicateFor(user).And(employee => ids.Contains(employee.Id)),
             cancellationToken);
-        var violations = Check(shift, found, ids.Length, effectiveFrom, today);
+        var violations = Check(request, shift, pattern, found, ids.Length, effectiveFrom, today);
         if (violations.Any)
         {
             return Result.Failure<ShiftAssignmentResultDto>(violations.ToError());
         }
 
+        var anchor = pattern is null ? (DateOnly?)null : request.RotationAnchorDate ?? effectiveFrom;
+        var target = pattern is null
+            ? ScheduleTarget.Shift(shift!.Id)
+            : ScheduleTarget.Rotation(pattern.Id, anchor!.Value, pattern.FirstWorkingShiftId);
+
         var openRows = await timeline.OpenRowsAsync(ids, today, cancellationToken);
         var outcomes = new List<(Employee Employee, ShiftAssignmentOutcome Outcome)>();
         foreach (var employee in found.OrderBy(employee => employee.Id))
         {
-            var change = employee.ChangeShift(shiftId, effectiveFrom, openRows, today);
+            var change = employee.ChangeSchedule(target, effectiveFrom, openRows, today);
             if (change.IsFailure)
             {
                 return Result.Failure<ShiftAssignmentResultDto>(change.Error);
@@ -69,7 +77,11 @@ internal sealed class ShiftAssignmentHandler(
         var moved = outcomes.Where(entry => entry.Outcome != ShiftAssignmentOutcome.Skipped).Select(entry => entry.Employee.EmployeeCode).ToList();
         if (moved.Count > 0)
         {
-            activity.Record(ActivityCategories.Attendance, ActivityMessages.ShiftAssigned(shift!.Name, moved, effectiveFrom, today));
+            activity.Record(
+                ActivityCategories.Attendance,
+                pattern is null
+                    ? ActivityMessages.ShiftAssigned(shift!.Name, moved, effectiveFrom, today)
+                    : ActivityMessages.RotationAssigned(pattern.Name, moved, effectiveFrom, today));
             var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
             if (saved.IsFailure)
             {
@@ -78,7 +90,9 @@ internal sealed class ShiftAssignmentHandler(
         }
 
         return Result.Success(new ShiftAssignmentResultDto(
-            shiftId,
+            shift?.Id,
+            pattern?.Id,
+            anchor,
             effectiveFrom,
             outcomes.Count(entry => entry.Outcome == ShiftAssignmentOutcome.Assigned),
             outcomes.Count(entry => entry.Outcome == ShiftAssignmentOutcome.Scheduled),
@@ -86,7 +100,14 @@ internal sealed class ShiftAssignmentHandler(
             [.. outcomes.Select(entry => new ShiftAssignmentEmployeeDto(entry.Employee.Id, ShiftAssignmentOutcomeText.ToText(entry.Outcome)))]));
     }
 
-    private static Violations Check(Shift? shift, IReadOnlyList<Employee> found, int requested, DateOnly effectiveFrom, DateOnly today)
+    private static Violations Check(
+        ShiftAssignmentRequest request,
+        Shift? shift,
+        RotationPattern? pattern,
+        IReadOnlyList<Employee> found,
+        int requested,
+        DateOnly effectiveFrom,
+        DateOnly today)
     {
         var violations = new Violations();
         var missing = requested - found.Count;
@@ -109,7 +130,8 @@ internal sealed class ShiftAssignmentHandler(
         }
 
         return violations
-            .AddIf(shift is null || !shift.IsActive, "shiftId", "Choose an active shift.")
+            .AddIf(request.ShiftId is not null && shift is not { IsActive: true }, "shiftId", "Choose an active shift.")
+            .AddIf(request.RotationPatternId is not null && pattern is not { IsActive: true }, "rotationPatternId", "Choose an active rotation.")
             .AddIf(effectiveFrom < today, "effectiveFrom", "The start date cannot be before today.")
             .AddIf(effectiveFrom > today.AddDays(MaxDaysAhead), "effectiveFrom", "The start date cannot be more than a year ahead.");
     }

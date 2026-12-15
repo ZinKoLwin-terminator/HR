@@ -111,9 +111,22 @@ export interface EmployeeListItem extends Entity {
   shiftName: string;
   /** yyyy-MM-dd the current shift (or the lack of one) started; null when nothing is recorded. */
   shiftSince: string | null;
-  /** A scheduled move (both set or both null): the shift and the day it starts. */
+  /**
+   * A scheduled move: `nextShiftFrom` is the day it starts (null: nothing scheduled); then
+   * `nextShiftId` (a fixed shift) or `nextRotationPatternId` (a rotation) says what it is; both
+   * null means the shift is removed from that day.
+   */
   nextShiftId: number | null;
   nextShiftFrom: string | null;
+  /**
+   * The rotation in force today and its cycle start; both null when today's row is a fixed shift
+   * (or none). `shiftId` is then the pattern's first working shift, a representative, not today's.
+   */
+  rotationPatternId: number | null;
+  rotationAnchorDate: string | null;
+  /** The scheduled row is a rotation: the pattern and its cycle start (both null otherwise). */
+  nextRotationPatternId: number | null;
+  nextRotationAnchorDate: string | null;
 }
 
 /** Minimal, non-personal employee row for pickers (no email, phone, dates or salary). */

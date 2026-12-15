@@ -427,6 +427,26 @@ public sealed class FineHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task On_a_rotation_a_working_sunday_is_fined_and_a_day_off_of_the_cycle_is_not()
+    {
+        var seed = await SeedAsync();
+        var shift = await host.CreateShiftAsync(); // Monday to Friday; the rotation ignores its weekdays
+        var pattern = ResultAssert.Succeeded(await host.Get<ICreateHandler<Apex.Hrms.Application.Attendance.Rotations.RotationPatternCreateRequest, Apex.Hrms.Application.Attendance.Rotations.RotationPatternDto>>()
+            .HandleAsync(new("4ON2OFF", "Four on, two off", "#3f6fd8", "Active", [new(shift.Id, 4), new(null, 2)]), default));
+        ResultAssert.Succeeded(await host.Get<Apex.Hrms.Application.Employees.ShiftAssignments.IShiftAssignmentHandler>().HandleAsync(
+            new([seed.Employee.Id], null, Monday, pattern.Id, Monday), default));
+        await AddLateAsync(seed.Employee.Id, Monday.AddDays(4)); // Friday: a day off of the cycle
+        await AddLateAsync(seed.Employee.Id, Monday.AddDays(5)); // Saturday: a day off of the cycle
+        await AddLateAsync(seed.Employee.Id, Monday.AddDays(6)); // Sunday: a working day of the cycle
+        await AddRule();
+        host.Clock.Today = Monday.AddDays(7); // fines are generated up to today
+
+        var row = Assert.Single((await Generate(save: false)).Rows);
+
+        Assert.Equal((Monday.AddDays(6), 20, "New"), (row.Date, row.LateMinutes, row.Action));
+    }
+
+    [Fact]
     public async Task An_adjustment_to_present_on_a_day_off_or_half_day_leave_clears_late_minutes()
     {
         var seed = await SeedAsync();

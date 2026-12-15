@@ -237,8 +237,8 @@ public sealed class AttendanceEntityTests
         var shift = Shift.Create(ShiftOf(days: [5, 1, 3, 1]), RecordStatus.Active).Value;
 
         Assert.Equal([1, 3, 5], shift.WorkDayNumbers);
-        Assert.True(shift.WorksOn(new DateOnly(2026, 11, 9))); // Monday
-        Assert.False(shift.WorksOn(new DateOnly(2026, 11, 10))); // Tuesday
+        Assert.True(shift.WorksOnWeekday(new DateOnly(2026, 11, 9))); // Monday
+        Assert.False(shift.WorksOnWeekday(new DateOnly(2026, 11, 10))); // Tuesday
     }
 
     [Fact]

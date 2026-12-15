@@ -1,0 +1,166 @@
+<app-page-header
+  title="Rotation patterns"
+  description="Repeating cycles of shifts and days off, such as one week of days then one week of evenings. Give them to employees on Shift Assignment."
+>
+  @if (canEdit()) {
+    <button pageActions mat-flat-button type="button" (click)="openForm()">
+      <mat-icon>add</mat-icon>Add pattern
+    </button>
+  }
+</app-page-header>
+
+<div class="bar">
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search code or name"
+      aria-label="Search by code or name"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
+  <div class="chips" role="group" aria-label="Status">
+    @for (tab of statusTabs; track tab.value) {
+      <button
+        type="button"
+        class="chip-btn"
+        [class.is-on]="status() === tab.value"
+        [attr.aria-pressed]="status() === tab.value"
+        (click)="status.set(tab.value)"
+      >
+        {{ tab.label }}
+      </button>
+    }
+  </div>
+  <span class="bar__count">{{ rows().length }} of {{ all().length }} patterns</span>
+</div>
+
+@if (data.isLoading() && !all().length) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading rotation patterns" />
+} @else if (data.error()) {
+  <section class="panel">
+    <app-empty-state
+      icon="error"
+      title="Rotation patterns could not be loaded"
+      [message]="errorText()"
+    >
+      <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+    </app-empty-state>
+  </section>
+} @else {
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="pattern-table" aria-label="Rotation patterns">
+        <thead>
+          <tr>
+            <th scope="col">Pattern</th>
+            <th scope="col" class="hide-sm">Steps</th>
+            <th scope="col">Cycle</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="hide-sm">In use</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of rows(); track p.id) {
+            <tr class="pattern-row" [class.is-inactive]="p.status !== 'Active'">
+              <td>
+                <div class="name">
+                  <span class="name__bar" [style.background]="p.color" aria-hidden="true"></span>
+                  <div class="name__text">
+                    <span class="name__title">{{ p.name }}</span>
+                    <span class="code">{{ p.code }}</span>
+                  </div>
+                </div>
+              </td>
+              <td class="hide-sm">
+                <span class="steps" aria-hidden="true">
+                  @for (c of chips(p); track c.sequence) {
+                    <span
+                      class="step-chip"
+                      [class.step-chip--off]="!c.color"
+                      [style.--chip-color]="c.color"
+                      [title]="c.title"
+                      >{{ c.label }} <b>{{ c.days }}d</b></span
+                    >
+                  }
+                </span>
+                <span class="sr-only">{{ stepsText(p) }}</span>
+              </td>
+              <td class="strong">{{ p.cycleDays }} days</td>
+              <td>
+                <span class="status" [class.status--on]="p.status === 'Active'">{{
+                  p.status
+                }}</span>
+              </td>
+              <td class="hide-sm">
+                @if (p.inUse) {
+                  <span class="in-use"><mat-icon aria-hidden="true">lock</mat-icon>In use</span>
+                } @else {
+                  <span class="muted">Not used</span>
+                }
+              </td>
+              <td class="actions">
+                @if (canEdit() || canDelete()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [matMenuTriggerFor]="menu"
+                    [matMenuTriggerData]="{ p }"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Actions for ' + p.code"
+                  >
+                    <mat-icon>more_vert</mat-icon>
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="none">
+                @if (all().length) {
+                  No rotation patterns match the search.
+                } @else {
+                  No rotation patterns yet.
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <p class="note">
+    A rotation decides the working days by its cycle: a working step counts on any weekday, an Off
+    step is a day off (shown as Weekend). Holidays still apply. The steps of a pattern in use cannot
+    change: copy it instead.
+  </p>
+}
+
+<mat-menu #menu="matMenu" xPosition="before">
+  <ng-template matMenuContent let-p="p">
+    @if (canEdit()) {
+      <button mat-menu-item type="button" (click)="openForm(p)">
+        <mat-icon>edit</mat-icon><span>Edit</span>
+      </button>
+      <button mat-menu-item type="button" (click)="copy(p)">
+        <mat-icon>content_copy</mat-icon><span>Copy</span>
+      </button>
+      @if (p.status === 'Active') {
+        <button mat-menu-item type="button" (click)="setStatus(p, 'Inactive')">
+          <mat-icon>toggle_off</mat-icon><span>Deactivate</span>
+        </button>
+      } @else {
+        <button mat-menu-item type="button" (click)="setStatus(p, 'Active')">
+          <mat-icon>toggle_on</mat-icon><span>Activate</span>
+        </button>
+      }
+    }
+    @if (canDelete()) {
+      <button mat-menu-item type="button" [disabled]="p.inUse" (click)="remove(p)">
+        <mat-icon>delete</mat-icon><span>{{ p.inUse ? 'Delete (in use)' : 'Delete' }}</span>
+      </button>
+    }
+  </ng-template>
+</mat-menu>

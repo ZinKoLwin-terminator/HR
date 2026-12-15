@@ -27,8 +27,8 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
 
 ## Attendance
 
-Overview dashboard, check in/out (simulated in the demo build), records, late & early exceptions, shifts, shift
-assignment, work schedules (weekly grid), overtime requests and attendance adjustments with an
+Overview dashboard, check in/out (simulated in the demo build), records, late & early exceptions, shifts, rotation
+patterns, shift assignment, work schedules (weekly grid), overtime requests and attendance adjustments with an
 approval workflow. Daily status is derived from shift rules, holidays and approved leave.
 
 **Check-in location (API only).** A branch can turn on a location check (`Off`, `Monitor` or `Enforce`) with its
@@ -52,34 +52,84 @@ a delay bar per row. A row opens the record dialog: the day on a timeline agains
 early / overtime minutes, the grace rule, and links to the employee's attendance history and to a
 prefilled adjustment request.
 
+**Rotation patterns (shift rotation, phase 1).** A rotation pattern is a repeating cycle of steps, each a shift or
+**Off** (days off) for a number of days, for example `7A7B` (a morning shift for 7 days, then an evening shift for 7
+days; a 14-day cycle) or `4ON2OFF` (a shift for 4 days, then 2 days off; a 6-day cycle). Contract: `api/README.md`,
+"Shift rotations".
+
+- **Screen** (Attendance > Setup > Rotation Patterns, `/attendance/rotation-patterns`): search by code or name, status
+  chips All / Active / Inactive, and a table with the steps as coloured chips (shift code or Off, and the days), the cycle
+  length, the status and **In use** (a lock) or "Not used". The menu of a row offers Edit, Copy, Activate or Deactivate
+  (`attendance:Edit`) and Delete (`attendance:Delete`; disabled while the pattern is in use). The buttons are hidden
+  without the permission; only the API enforces it.
+- **Form:** code (1 to 20 upper-case letters, digits and `-`, unique), name (at most 60), colour, Active, and the steps:
+  1 to 366 steps, each a shift or Off for 1 to 90 days, at most 366 days in all, with at least one working step. Every
+  step shift must be active. Steps can be added, removed and moved up or down. A **4-week preview** (Monday first) shows
+  the cycle from a "Cycle starts" date chosen in the preview only; the outlined day is day 1 of the cycle.
+- **In use** means that a shift assignment row (past, current or scheduled) names the pattern. Its steps are then locked
+  ("Copy the pattern instead"): the form shows them read-only with a **Copy** button. Name, colour and status can still
+  change. A pattern in use cannot be deleted: deactivate it. **Copy** opens a new pattern with the same steps, the code
+  with `-2` (or the next free number) and the name with " (copy)".
+- **What a rotation decides:** on a rotation the cycle alone decides the working days. A working step is a working day on
+  any weekday (the shift's own working weekdays are ignored); an Off step is a day off, treated exactly like a weekly day
+  off (calendar status Weekend). Holidays of the employee's company still win over a working step. On Work Schedules a
+  holiday comes first, then approved leave, then the rotation's step.
+- **Not in phase 1:** per-day overrides (swapping a single day), Excel import or export of rotations, and any change in
+  the mobile app. The mobile API reuses the work schedule, so an Off step reaches the app as an "Off" day; the app's own
+  labels are unchanged. See `docs/FUTURE-TODO.md`.
+
 **Shift assignment (effective-dated).** Each employee has a shift timeline; the current shift is the one in force today.
-Contract: `api/README.md`, "Shift assignments (effective-dated)".
+A timeline row is a fixed shift, a rotation, or "no shift from this date". Contract: `api/README.md`, "Shift assignments
+(effective-dated)" and "Shift rotations".
 
 - **Screen** (Attendance > Shift assignment): cards for All employees, each active shift (with its count) and **No shift
   yet** (employees without a shift, highlighted when there are any); each card filters the list. Search, department and
   branch filters. Columns: Employee, Department · Branch, Current shift, **Since** (the day the current shift began, with
   "Moves to {shift} on {date}" under it when a move is scheduled; not sortable) and a Change / Assign menu on each row.
-- **Bulk assign:** select employees (any pages), choose an active shift (inactive ones are listed but disabled) and
-  **Starts on** (default today, from today up to a year ahead). Today applies at once; a later date schedules the move
-  and the shift changes when that day begins in the organization's time zone. The bar previews the selection ("Now: 2 on
-  Warehouse Morning, 1 on no shift · 2 skipped, already on it") and the button counts only the employees that would
-  change. More than 200 selected disables the button with a hint. A refused date is shown under the Starts on field.
-- **Row Change / Assign** always starts today.
-- **Outcomes:** Assigned (from today), Scheduled (later date) or Skipped (already on the shift with nothing scheduled, or
-  already moving to it on that date). All or nothing: one bad employee, shift or date refuses the whole request. The toast
-  says, for example, "2 employees move to Warehouse Morning from 1 Dec 2026 · 1 skipped, already on it"; changed rows show
-  "Updated".
+  An employee on a rotation shows the pattern (code and name, with a rotation icon) and "Rotation, cycle from {date}" in
+  Current shift; a scheduled rotation shows "Moves to rotation {code · name} on {date} (cycle from {date})".
+- **Bulk assign:** select employees (any pages), choose **Shift** or **Rotation**, then an active shift or an active
+  rotation pattern (inactive ones are listed but disabled), and **Starts on** (default today, from today up to a year
+  ahead). For a rotation, **Cycle starts** is the day the cycle's first step falls on: empty means the start date; it can
+  be up to 366 days before the start date, never after it. Two teams on the same pattern with different cycle starts run
+  in different phases. When every selected employee is already on (or scheduled for) the chosen pattern with one shared
+  cycle start, **Cycle starts** is prefilled with it (moved by whole cycles to the latest valid day on or before the start
+  date) and shows "Keeps the current cycle", so assigning the same pattern again keeps the phase and counts as skipped
+  instead of restarting the cycle. Today applies at once; a later date schedules the move and the shift changes when that day begins
+  in the organization's time zone. The bar previews the selection ("Now: 2 on Warehouse Morning, 1 on no shift · 2
+  skipped, already on it") and the button counts only the employees that would change. More than 200 selected disables
+  the button with a hint. A refused date or cycle start is shown under its field.
+- **Row Change / Assign** always starts today and offers fixed shifts only. On a rotating employee every active shift
+  can be chosen, including the rotation's first shift: it ends the rotation today.
+- **Outcomes:** Assigned (from today), Scheduled (later date) or Skipped (already on the same target with nothing
+  scheduled, or already moving to it on that date). "The same" compares the whole target: kind, shift, pattern and cycle
+  start. All or nothing: one bad employee, shift, pattern or date refuses the whole request. The toast says, for example,
+  "2 employees move to Warehouse Morning from 1 Dec 2026 · 1 skipped, already on it"; changed rows show "Updated".
+- **Representative shift:** an employee on a rotation keeps one shift on the employee record (`Employee.ShiftId`): the
+  shift of the pattern's first working step, set when the rotation row is applied. It is not "today's shift". The shift
+  cards and their counts, the employee form and the Excel modules read it.
 - **One scheduled move per employee.** Any new assignment replaces it: this screen, the employee form and Excel imports
-  (which start today). Assigning the shift the employee is already on cancels a move elsewhere. Exiting an employee
+  (which start today). Assigning the target the employee is already on cancels a move elsewhere. Exiting an employee
   cancels it too (API). Changing a shift and changing it back on the same day keeps the earlier Since date.
+- **A rotation ends only when the next row starts.** There is no end date. A change on the employee form or by an Excel
+  import that changes the shift ends a rotation **today** with a fixed row, without a warning; saving the form with the
+  shift unchanged keeps the rotation.
 - **Work Schedules** looks the shift up day by day from the timeline, so a scheduled move shows from its start date; a
-  day with no shift shows "No shift" (no fallback to another shift).
-- **Shift delete** is refused while any assignment, past, current or scheduled, names the shift. Deactivate it instead.
+  day with no shift shows "No shift" (no fallback to another shift); a rotation's Off step shows "Off".
+- **Which screens follow the timeline:** in the API build, punches, the attendance overview, Work Schedules, overtime
+  requests and payroll overtime, late fines and the attendance bonus (and so the absence deduction) work out each day
+  from the timeline, rotations included. Attendance adjustments and leave on a day record keep the shift the record was
+  opened with and only ask whether the day is a working day. In the demo build, punches, Work Schedules, overtime and the
+  attendance bonus do the same; the attendance overview counts the stored records only.
+- **Shift delete** is refused while any assignment, past, current or scheduled, or any rotation pattern step names the
+  shift. Deactivate it instead.
 - **Known limitations:** Excel import has no "Starts on" column (a row that changes the shift applies today and silently
-  cancels a scheduled move) and the export has no Since or Next columns; punches and the attendance overview use the
-  current shift only, so a scheduled move counts for them once it has been applied; a move applied late (the server was
-  down at midnight) shows its intended start date as Since. In the API build the moves are applied by a background job
-  shortly after business midnight; the demo build applies due moves whenever the employee data is read.
+  cancels a scheduled move) and the export has no Since or Next columns; rotations cannot be imported or exported (the
+  export shows a rotating employee's representative shift); a move applied late (the server was down at midnight) shows
+  its intended start date as Since. In the API build the moves are applied by a background job shortly after business
+  midnight; the demo build applies due moves whenever the employee data is read. Leave day counts and payroll working
+  days still use the business weekend, not the rotation, and the day-off line on Check In / Out reads the representative
+  shift's weekdays (`docs/FUTURE-TODO.md`).
 
 ## Leave
 
@@ -143,7 +193,8 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
   month; Save only while the month's payroll period is Draft. Saving writes one item per employee, month and component
   (note "Attendance bonus: N day(s)"), updates or removes earlier generated items, never touches Manual items or the
   caller's own. Known gap: a generated item HR deleted is made again by the next Save (shown as New in the preview).
-  Demo: the employee's current shift is used for every day of the month (the API follows the shift assignments).
+  Both builds follow the shift timeline day by day, so on a rotation the Off steps are days off and the working steps
+  count on any weekday.
 - **Absence deduction** (sample rules; rule at `/payroll/absence-deduction`, `payroll:View`, change `payroll:Edit`; API
   `/api/absence-policies`): one rule for every company plus one per company that differs (the company's own rule wins, even
   inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months are never

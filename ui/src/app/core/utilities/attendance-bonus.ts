@@ -90,7 +90,10 @@ export interface BonusDaysInput {
   joiningDate: string;
   exitDate: string | null;
   companyId: number | null;
-  /** The employee's shift on a date; null: the business weekend decides. */
+  /**
+   * The working-weekday rule of the employee's day (the shared resolver, through `dayRulesFor` of
+   * `shift-rotation.ts`: a rotation's cycle decides); null: the business weekend decides.
+   */
   shiftOn: (date: string) => Pick<Shift, 'workDays'> | null | undefined;
   holidays: readonly Pick<Holiday, 'date' | 'name' | 'type' | 'companyId'>[];
   /** Non-working weekdays without a shift (0 = Sunday). */

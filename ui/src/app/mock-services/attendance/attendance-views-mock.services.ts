@@ -21,8 +21,7 @@ import {
   WorkScheduleDataService,
 } from '../../core/services/data/attendance-data.services';
 import { holidaysFor } from '../../core/utilities/holiday-scope';
-import { shiftOnDate } from '../../core/utilities/shift-assignment';
-import { addDays, dayOfWeek } from '../../shared/utilities/date.util';
+import { addDays } from '../../shared/utilities/date.util';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { LeaveApplicationMockService, LeaveTypeMockService } from '../leave/leave-mock.services';
 import { mockResponse } from '../mock-response';
@@ -216,8 +215,10 @@ export class WorkScheduleMockService implements WorkScheduleDataService {
   /**
    * Same rules as the API: holiday (one for every company or for the employee's company, see
    * {@link holidaysFor}), then approved leave, then the shift in force that day (looked
-   * up day by day from the effective-dated timeline, see {@link shiftOnDate}): its hours on a
-   * working day, Off otherwise, NoShift when there is none. No fallback to another shift.
+   * up day by day with the shared resolver, see `core/utilities/shift-rotation.ts`): its hours on a
+   * working day, Off otherwise, NoShift when there is none. On a rotation the cycle decides: a
+   * working step shows its shift on any weekday, an Off step is Off (no shift in force). No
+   * fallback to another shift.
    */
   getWeek(query: ScheduleQuery): Observable<WorkSchedule> {
     return mockResponse(() => {
@@ -234,7 +235,7 @@ export class WorkScheduleMockService implements WorkScheduleDataService {
         .filter(
           (l) => l.status === 'Approved' && l.startDate <= weekEnd && l.endDate >= query.weekStart,
         );
-      const timelines = this.assignments.timelinesUntil(weekEnd);
+      const context = this.assignments.scheduleContext();
       const used = new Set<number>();
 
       const rows: ScheduleRow[] = this.employees
@@ -247,12 +248,11 @@ export class WorkScheduleMockService implements WorkScheduleDataService {
             (query.branchId === null || e.branchId === query.branchId),
         )
         .map((e) => {
-          const timeline = timelines.get(e.id) ?? [];
           // Only the holidays for every company or for the employee's own company.
           const holidays = holidaysFor(weekHolidays, e.companyId);
           const cells: ScheduleCell[] = days.map((date) => {
-            const shiftId = shiftOnDate(timeline, e.shiftId ?? null, date);
-            const shift = shiftId === null ? undefined : this.shifts.findById(shiftId);
+            const day = this.assignments.scheduledDay(e, date, context);
+            const shift = day.shiftId === null ? undefined : this.shifts.findById(day.shiftId);
             const inForce = shift?.id ?? null;
             const holiday = holidays.find((h) => h.date === date)?.name;
             if (holiday) return { date, kind: 'Holiday', label: holiday, shiftId: inForce };
@@ -263,8 +263,11 @@ export class WorkScheduleMockService implements WorkScheduleDataService {
               const type = this.leaveTypes.findById(leave.leaveTypeId)?.name ?? 'On leave';
               return { date, kind: 'Leave', label: type, shiftId: inForce };
             }
+            if (day.source === 'Rotation' && day.shiftId === null) {
+              return { date, kind: 'Off', label: 'Off', shiftId: null };
+            }
             if (!shift) return { date, kind: 'NoShift', label: 'No shift', shiftId: null };
-            return shift.workDays.includes(dayOfWeek(date))
+            return day.isWorkDay
               ? {
                   date,
                   kind: 'Shift',

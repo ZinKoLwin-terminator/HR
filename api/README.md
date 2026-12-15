@@ -182,7 +182,9 @@ Database errors that slip past the rules are translated by constraint name, neve
 | `UQ_Scorecard_EmployeeId_PeriodId`, `UQ_ScorecardItem_ScorecardId_TemplateId`, `CK_Scorecard_NotOwnReviewer` | `409` Conflict |
 | `UQ_LeaveApplication_ApplicationNo`, `CK_LeaveApplication_NotOwnApprover` | `409` Conflict |
 | `UQ_EmployeeShiftAssignment_OnePending`, `UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom`, `CK_EmployeeShiftAssignment_AppliedOn` | `409` Conflict "The shift of this employee was just changed. Reload and try again." |
+| `CK_EmployeeShiftAssignment_Rotation` (a rotation row needs a pattern and a cycle start on or before its start, and no shift) | `400` Validation on `rotationAnchorDate` |
 | THROW 51001-51005 (an approved payroll run, its payslips and their overtime details are locked, a paid run is final) | `409` Conflict |
+| THROW 51201 (`att.TR_RotationPatternStep_InUseIsFixed`: the steps of a rotation pattern a timeline row names are fixed) | `409` Conflict "The steps of a rotation pattern in use cannot change. Copy the pattern instead." |
 
 `traceId` is `Activity.Current.Id` or the request trace identifier. The server log for an unexpected error has the
 exception type chain, the SQL error number and the stack trace, never the exception message.
@@ -318,9 +320,12 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 
 An employee's shift has a timeline, `att.EmployeeShiftAssignment` (system-versioned): one row per employee and start date
 (`EffectiveFrom`), and `AppliedOn` NULL for a move that is scheduled but not applied yet (at most one per employee, filtered
-unique index `UQ_EmployeeShiftAssignment_OnePending`). `hr.Employee.ShiftId` stays the **current** shift, and punches, the
-attendance overview and the Excel modules keep reading it. Every way of changing the shift goes through one domain method,
-`Employee.ChangeShift`.
+unique index `UQ_EmployeeShiftAssignment_OnePending`). A row is one of three kinds: **Fixed** (`ShiftId` set), **Rotation**
+(`RotationPatternId` and `RotationAnchorDate` set, `ShiftId` NULL; see "Shift rotations") or **Removed** (all three NULL);
+`CK_EmployeeShiftAssignment_Rotation` keeps them apart, so never read `ShiftId` alone to tell them apart.
+`hr.Employee.ShiftId` stays the **current** shift (for a rotation: the shift of the pattern's first working step), and the
+Excel modules keep reading it. Every way of changing the shift goes through one domain method, `Employee.ChangeSchedule`
+(`ChangeShift` is its fixed-shift form).
 
 `POST /api/employees/shift-assignments` (policy `employees:Edit`, the same permission as `PUT /api/employees/{id}`, which can
 already change the shift) moves 1 to 200 employees to an active shift from a start date, all or nothing:
@@ -371,7 +376,9 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
   | Key | Messages |
   | --- | --- |
   | `employeeIds` | "Choose at least one employee." / "Choose at most 200 employees at a time." / "Every employee id must be a positive number." / "1 of the selected employees was not found." / "2 of the selected employees were not found." / "EMP012 has left." / "EMP012, EMP013 have left." |
-  | `shiftId` | "Choose an active shift." (missing, unknown or inactive) |
+  | `shiftId` | "Choose a shift or a rotation." (neither or both of `shiftId` and `rotationPatternId`) / "Choose an active shift." (not positive, unknown or inactive) |
+  | `rotationPatternId` | "Choose an active rotation." (not positive, unknown or inactive) |
+  | `rotationAnchorDate` | "Only a rotation has a cycle start." / "The cycle start cannot be after the start date." / "The cycle start can be at most 366 days before the start date." |
   | `effectiveFrom` | "Enter the date the shift starts." / "The start date cannot be before today." / "The start date cannot be more than a year ahead." |
 
   `403` without `employees:Edit`. `409` when another request or the activator changed the same employee's shift at the same
@@ -382,12 +389,52 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
   timeline row, so the day the current shift began, or the day the shift was removed; null for an employee with no timeline
   row), `nextShiftId` and `nextShiftFrom` (the scheduled move; both null when none). They are read for the ids of the page in
   one query (`EmployeeListQueryHandler`, a decorator over the generic list handler) and cannot be sorted or filtered on.
-  `withoutShift=true` filters on `hr.Employee.ShiftId IS NULL`.
-* **Work schedule.** `GET /api/attendance/schedule` looks the shift up day by day: the latest timeline row starting on or
-  before the day decides (applied or still scheduled), so a scheduled move shows from its start date; before an employee's
-  first row it is the current shift.
-* **Shift delete.** A shift named by any timeline row (past, current or scheduled) cannot be deleted (`409`, "... used by N
-  shift assignment(s)"; the foreign key has no cascade). Deactivate it instead.
+  They are followed (last, after all other fields) by `rotationPatternId` and `rotationAnchorDate` (the latest applied row
+  when it is a rotation, else null) and `nextRotationPatternId` and `nextRotationAnchorDate` (the scheduled row when it is a
+  rotation, else null; `nextShiftFrom` is its start, `nextShiftId` is null for it). `withoutShift=true` filters on
+  `hr.Employee.ShiftId IS NULL`.
+* **Work schedule.** `GET /api/attendance/schedule` resolves the shift day by day (see "Shift rotations"): the latest timeline
+  row starting on or before the day decides (applied or still scheduled), so a scheduled move shows from its start date;
+  before an employee's first row it is the current shift. A rotation's day off is the cell `{ kind: "Off", label: "Off" }`
+  with no `shiftId`.
+* **Shift delete.** A shift named by any timeline row (past, current or scheduled) or by a rotation pattern step cannot be
+  deleted (`409`, "... used by N shift assignment(s)" / "... N rotation pattern(s)"; the foreign keys have no cascade).
+  Deactivate it instead.
+
+### Shift rotations
+
+A rotation pattern (`att.RotationPattern`, steps in `att.RotationPatternStep`) is a cycle of 1 to 366 steps, each a shift or
+days off (`shiftId` null) for 1 to 90 days, at most 366 days in all, with at least one working step. An employee follows it
+through a Rotation row of the timeline from its start date; the cycle's first step falls on `rotationAnchorDate` (on or
+before the start date, at most 366 days before; default the start date), so a team can start in another phase. No per-day
+rows are stored.
+
+* **CRUD.** `/api/rotation-patterns` (see the attendance table). Body: `{ code, name, color, status, steps: [{ shiftId,
+  days }] }` (no `status` on PUT, which needs `rowVersion`); the step's position is its sequence. Response: `{ id, code, name,
+  color, status, steps: [{ sequence, shiftId, days }], cycleDays, inUse, rowVersion }`. Step errors are keyed `steps`
+  ("Add at least one working step.", "Each step lasts 1 to 90 days.", "A cycle can have at most 366 steps.", "A cycle can be
+  at most 366 days.", "Choose an active shift."); a used code is `400` on `code` ("This code is already used.").
+* **In use.** While any timeline row (past, current or scheduled) names a pattern, `inUse` is true, its steps cannot change
+  (`409` "The steps of a rotation pattern in use cannot change. Copy the pattern instead."; the trigger
+  `att.TR_RotationPatternStep_InUseIsFixed`, THROW 51201, guards the table too) and it cannot be deleted (`409` "This rotation
+  pattern is in use and cannot be deleted. Deactivate it instead."). Name, colour and status can still change. Shifts of
+  unchanged steps are not checked again on update.
+* **Assigning.** `POST /api/employees/shift-assignments` with `{ employeeIds, rotationPatternId, rotationAnchorDate?,
+  effectiveFrom }` (exactly one of `shiftId` and `rotationPatternId`). The result carries `rotationPatternId` and
+  `rotationAnchorDate` (null for a fixed shift; `shiftId` is null for a rotation). The outcomes are the same; "the same"
+  compares the whole target (kind, shift, pattern and cycle start), so moving a rotation employee to the fixed shift that is
+  their representative shift is a change. `hr.Employee.ShiftId` becomes the first working step's shift. Activity:
+  `Rotation "Two-week day/night" assigned to EMP012 from 2026-12-01`. The pattern must be Active.
+* **The resolver.** `ShiftSchedule.DayOn` (Domain; `ShiftScheduleLoader` loads the timelines, patterns and shifts of many
+  employees in one query each) gives an employee's shift on a date: the latest row starting on or before the date (ties: the
+  highest id); no row: the current shift by its weekdays (no shift: not on the business weekend); Fixed: its shift by its
+  weekdays; Removed: no shift; Rotation: the step at `((date - anchor) mod L + L) mod L` (L = cycle days), whatever the
+  weekday. A rotation's day off is treated exactly like a weekly day off (calendar status Weekend). Holidays still win over
+  a working step. Punches, the attendance overview, the work schedule, overtime requests and payroll overtime, late fines and
+  the attendance bonus all use it. Attendance adjustments and leave keep the shift the day record was opened with and only
+  ask the resolver whether the day is a working day.
+* **Night steps.** A check-in after midnight before the end of yesterday's night step belongs to yesterday (also when today
+  is a day off); after a day off it belongs to today.
 
 **Activator.** `ShiftAssignmentActivator` (`Api/Hosting`, a `BackgroundService` of the web host only; the `bootstrap-admin`
 command never starts it) applies the scheduled moves that are due. It runs 10 seconds after startup, then a few seconds after
@@ -396,7 +443,7 @@ transaction (`Infrastructure/Persistence/EfDueShiftAssignments.cs`, one paramete
 
 1. A due move of an employee who has left is deleted, never applied.
 2. Every other row with `AppliedOn` NULL and `EffectiveFrom` on or before today gets `AppliedOn` = today.
-3. Its shift is copied to `hr.Employee.ShiftId`, with `ModifiedByUserId` = the user who last scheduled the move (an employee
+3. Its shift (for a rotation row: the shift of the pattern's first working step) is copied to `hr.Employee.ShiftId`, with `ModifiedByUserId` = the user who last scheduled the move (an employee
    already on that shift is left alone, so an open employee form does not go stale for nothing).
 4. When anything was applied, one activity entry (category `attendance`, actor "System", no user id):
    `2 scheduled shift move(s) applied: EMP012, EMP013`.
@@ -408,8 +455,10 @@ was scheduled.
 
 **Known limitations and accepted risks:**
 
-* Punches and the attendance overview read the current shift only: a scheduled move counts for them from the moment the
-  activator applies it. The work schedule shows it from its start date (above).
+* The Excel modules read `hr.Employee.ShiftId` only: for an employee on a rotation the export shows the representative
+  shift (the first working step), a row with that shift changes nothing (the rotation stays), and a row with another shift
+  ends the rotation today with a fixed row. Rotations cannot be imported or exported.
+* Exit (`POST /api/employees/{id}/exit`) deletes any scheduled row, rotation or fixed.
 * Excel import has no "Starts on" column: a `shift-assignments` row (or an employee row) that changes the shift applies it
   **today** and silently deletes a scheduled move; the preview does not warn. The `shift-assignments` export has no Since or
   Next columns.
@@ -499,8 +548,9 @@ needs `rowVersion` as described for the organization module.
 
 | Route | Policy | Notes |
 | --- | --- | --- |
-| `/api/shifts` (get all, `/query`, `/{id}`, POST, PUT, DELETE, `/{id}/activate`, `/{id}/deactivate`) | View, Edit (create), Edit, Delete, Edit | Like an organization resource, but create needs Edit (every employee holds Create to punch). Fields: `code, name, startTime, endTime, breakMinutes, graceMinutes, workDays (0 = Sunday ... 6), isNightShift, color, status`. Delete is refused (`409`) while employees are assigned, a shift assignment row names it (past, current or scheduled; see "Shift assignments (effective-dated)") or attendance records used the shift. |
+| `/api/shifts` (get all, `/query`, `/{id}`, POST, PUT, DELETE, `/{id}/activate`, `/{id}/deactivate`) | View, Edit (create), Edit, Delete, Edit | Like an organization resource, but create needs Edit (every employee holds Create to punch). Fields: `code, name, startTime, endTime, breakMinutes, graceMinutes, workDays (0 = Sunday ... 6), isNightShift, color, status`. Delete is refused (`409`) while employees are assigned, a shift assignment row names it (past, current or scheduled; see "Shift assignments (effective-dated)"), a rotation pattern step uses it or attendance records used the shift. |
 | `GET /api/shifts/lookup` | signed in | Every shift (inactive too) by name: `id, code, name, startTime, endTime, workDays, isNightShift, status` only. See "Shift lookup (any signed-in user)". |
+| `/api/rotation-patterns` (get all, `/query?status`, `/{id}`, POST, PUT, DELETE, `/{id}/activate`, `/{id}/deactivate`) | View, Edit (create), Edit, Delete, Edit | Shift rotation patterns: `{ code, name, color, status, steps: [{ shiftId, days }] }`; the response adds `steps[].sequence`, `cycleDays` and `inUse`. Steps of a pattern in use are fixed and a pattern in use cannot be deleted (`409`). See "Shift rotations". |
 | `/api/holidays` (get all, `/query?dateFrom&dateTo&type&companyId`, `/{id}`, POST, PUT, DELETE) | View, Edit (create), Edit, Delete | `{ date, name, type: Public\|Company, companyId }` (create needs Edit). `companyId` is the company a Company holiday is for; `null` means every company, and a Public holiday must leave it `null` (`400` on `companyId`), as must an unknown company. The `companyId` filter returns the holidays that apply to that company (its own and those for every company). A holiday applies to an employee when it is for every company or for the employee's company. Two holidays on one date clash (`400` on `date`) when either is for every company or both are for the same company, so a date holds one holiday for every company or any number of company holidays for different companies; the table has no unique index, so this is checked by the API only. Deleting a company that holidays are for is refused (`409`). |
 | `GET /api/attendance-records/query`, `GET /api/attendance-records/{id}` | View | Read only, list shape with names and the record's shift times (`shiftName, shiftStart, shiftEnd` as `HH:mm` or `null`, `graceMinutes`, 0 without a shift). Filters: `employeeId, departmentId, branchId, status, dateFrom, dateTo, lateOnly, earlyOnly, overtimeOnly, minLateMinutes, minEarlyMinutes, workingDaysOnly` (`minLateMinutes` / `minEarlyMinutes`: at least that many minutes late / early, a negative value is a `400` on that field; `workingDaysOnly=true` leaves out Weekend and Holiday records); `search` matches employee name or code; sort by `date, employeeId, checkIn, checkOut, workedMinutes, lateMinutes, earlyLeaveMinutes, overtimeMinutes, status`. The Excel export of attendance records takes the same filters. |
 | `GET /api/attendance-records/summary` | View | Counts for the list's cards and status chips: `{ total, statusCounts: [{ status, count }], late, latePeople, early, earlyPeople }`. Same scope, `search` and `employeeId, departmentId, branchId, dateFrom, dateTo, workingDaysOnly` as the list; `status, lateOnly, earlyOnly, overtimeOnly, minLateMinutes, minEarlyMinutes` are ignored. `statusCounts` holds only statuses with records, in the order Present, Absent, Late, Half Day, On Leave, Holiday, Weekend; `late` / `early` count records with late / early-leave minutes and `latePeople` / `earlyPeople` the distinct employees among them. |

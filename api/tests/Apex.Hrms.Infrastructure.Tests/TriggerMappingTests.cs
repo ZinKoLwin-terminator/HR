@@ -32,6 +32,7 @@ public sealed partial class TriggerMappingTests : IDisposable
         ("grv.TR_Case_ClosedIsFinal", "grv.Case"),
         ("grv.TR_Case_SubmittedIsFixed", "grv.Case"),
         ("grv.TR_Attachment_Fixed", "grv.Attachment"),
+        ("att.TR_RotationPatternStep_InUseIsFixed", "att.RotationPatternStep"),
     ];
 
     private readonly HrmsDbContext context = new(

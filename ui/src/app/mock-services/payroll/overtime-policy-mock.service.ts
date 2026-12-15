@@ -33,7 +33,7 @@ import {
   violationErrors,
   violationSummary,
 } from '../../core/utilities/overtime-policy-rules';
-import { shiftOnDate } from '../../core/utilities/shift-assignment';
+import { dayRulesFor } from '../../core/utilities/shift-rotation';
 import {
   DEFAULT_OVERTIME_POLICY,
   MOCK_OVERTIME_POLICIES,
@@ -439,23 +439,27 @@ export class OvertimeContextMockService {
     };
   }
 
-  /** The shift in force on a date: the shift timeline, else the employee's current shift. */
+  /**
+   * The shift scheduled on a date (the shared resolver: the timeline, a rotation's step, else the
+   * employee's current shift); null without one, and on a rotation Off day.
+   */
   shiftOn(employee: Pick<Employee, 'id' | 'shiftId'>, date: string): Shift | null {
-    const timeline = this.injector
-      .get(ShiftAssignmentMockService)
-      .timelinesUntil(date)
-      .get(employee.id);
-    const id = shiftOnDate(timeline ?? [], employee.shiftId, date);
+    const id = this.injector.get(ShiftAssignmentMockService).scheduledDay(employee, date).shiftId;
     return id === null ? null : (this.injector.get(ShiftMockService).findById(id) ?? null);
   }
 
+  /** The kind of day: a rotation's cycle decides rest days (an Off step is a rest day). */
   dayOf(employee: Pick<Employee, 'id' | 'shiftId' | 'companyId'>, date: string): OvertimeDay {
-    const shift = this.shiftOn(employee, date);
+    const day = this.injector.get(ShiftAssignmentMockService).scheduledDay(employee, date);
+    const shift =
+      day.shiftId === null
+        ? null
+        : (this.injector.get(ShiftMockService).findById(day.shiftId) ?? null);
     return {
       dayType: classifyOvertimeDay(
         date,
         employee.companyId,
-        shift,
+        dayRulesFor(day, shift),
         this.injector.get(HolidayMockService).records(),
         this.weekendDays,
       ),

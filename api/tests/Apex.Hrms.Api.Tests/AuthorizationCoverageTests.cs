@@ -324,7 +324,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     private static bool IsLeaveRoute(RouteEndpoint endpoint) =>
         endpoint.RoutePattern.RawText!.StartsWith("/api/leave", StringComparison.Ordinal);
 
-    private static readonly string[] AttendancePrefixes = ["/api/shifts", "/api/holidays", "/api/attendance", "/api/overtime-records"];
+    private static readonly string[] AttendancePrefixes = ["/api/shifts", "/api/rotation-patterns", "/api/holidays", "/api/attendance", "/api/overtime-records"];
 
     private static readonly string[] RecruitmentPrefixes = ["/api/job-openings", "/api/candidates", "/api/applications", "/api/interviews", "/api/recruitment"];
 
@@ -848,11 +848,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Attendance_maps_thirty_six_endpoints_and_no_way_to_write_a_record_directly()
+    public void Attendance_maps_forty_four_endpoints_and_no_way_to_write_a_record_directly()
     {
         var policies = AttendancePolicies();
 
-        Assert.Equal(36, policies.Count);
+        Assert.Equal(44, policies.Count);
         Assert.DoesNotContain(policies.Keys, key => key.Contains("/api/attendance-records", StringComparison.Ordinal)
             && !key.StartsWith("GET ", StringComparison.Ordinal));
         Assert.DoesNotContain("GET /api/attendance-adjustments/", policies.Keys);
@@ -886,6 +886,14 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("attendance:Edit", policies["PUT /api/holidays/{id:int}"]);
         Assert.Equal("attendance:View", policies["GET /api/shifts/{id:int}"]);
         Assert.Equal("attendance:View", policies["GET /api/shifts/"]);
+        Assert.Equal("attendance:View", policies["GET /api/rotation-patterns/"]);
+        Assert.Equal("attendance:View", policies["GET /api/rotation-patterns/query"]);
+        Assert.Equal("attendance:View", policies["GET /api/rotation-patterns/{id:int}"]);
+        Assert.Equal("attendance:Edit", policies["POST /api/rotation-patterns/"]);
+        Assert.Equal("attendance:Edit", policies["PUT /api/rotation-patterns/{id:int}"]);
+        Assert.Equal("attendance:Delete", policies["DELETE /api/rotation-patterns/{id:int}"]);
+        Assert.Equal("attendance:Edit", policies["POST /api/rotation-patterns/{id:int}/activate"]);
+        Assert.Equal("attendance:Edit", policies["POST /api/rotation-patterns/{id:int}/deactivate"]);
 
         // The shift names of an employee profile: any signed-in user, like the organization lookup.
         Assert.Equal("signed-in", policies["GET /api/shifts/lookup"]);

@@ -90,7 +90,7 @@ public sealed class Employee : AuditedEntity
 
     /// <summary>
     /// The shift timeline (att.EmployeeShiftAssignment). Not loaded with the employee: a use case that changes the shift loads
-    /// the rows <see cref="ChangeShift"/> needs and passes them in.
+    /// the rows <see cref="ChangeSchedule"/> needs and passes them in.
     /// </summary>
     public IReadOnlyCollection<EmployeeShiftAssignment> ShiftAssignments => shiftAssignments;
 
@@ -140,7 +140,7 @@ public sealed class Employee : AuditedEntity
             // The first step of the shift timeline: from the joining date, or from today for a future joiner (the row is
             // applied today, and a row is never applied before it starts).
             var from = employee.JoiningDate < context.Today ? employee.JoiningDate : context.Today;
-            employee.shiftAssignments.Add(EmployeeShiftAssignment.Create(0, shiftId, from, context.Today));
+            employee.shiftAssignments.Add(EmployeeShiftAssignment.Create(0, ScheduleTarget.Shift(shiftId), from, context.Today));
         }
 
         return Result.Success(employee);
@@ -324,20 +324,32 @@ public sealed class Employee : AuditedEntity
     }
 
     /// <summary>
-    /// Moves the employee to <paramref name="shiftId"/> (null removes the shift) from <paramref name="effectiveFrom"/> on. Today
-    /// applies at once (<see cref="ShiftId"/> changes and the timeline gets a row for today, or today's row is changed); a later
-    /// date is stored as the one scheduled row and applied when it is due. Any new assignment replaces or cancels the scheduled
-    /// move. Nothing changes (Skipped) when the employee is already on the shift with nothing scheduled, or is already scheduled
-    /// for the same shift and date. A second change on the same day that goes back to the shift before today removes today's
-    /// row, so the employee is on that shift since its original start. <paramref name="openRows"/> are the rows of this employee
-    /// the caller loaded for change: the scheduled one, today's one and, when there is a row for today, the applied rows before
-    /// today (rows of other employees are ignored). The caller deletes <see cref="ShiftChange.Remove"/> and adds
-    /// <see cref="ShiftChange.Add"/>; the other rows are changed in place. A row that is added never shares a unique key (one
-    /// row per employee and date, one scheduled row per employee) with a row that is deleted, so the save may write them in
-    /// any order.
+    /// Moves the employee to the fixed shift <paramref name="shiftId"/> (null removes the shift) from <paramref name="effectiveFrom"/>
+    /// on: <see cref="ChangeSchedule"/> with a fixed (or removed) target.
     /// </summary>
     public Result<ShiftChange> ChangeShift(
         int? shiftId,
+        DateOnly effectiveFrom,
+        IReadOnlyCollection<EmployeeShiftAssignment> openRows,
+        DateOnly today) =>
+        ChangeSchedule(ScheduleTarget.Shift(shiftId), effectiveFrom, openRows, today);
+
+    /// <summary>
+    /// Moves the employee to <paramref name="target"/> (a fixed shift, a rotation or no shift) from <paramref name="effectiveFrom"/>
+    /// on. Today applies at once (<see cref="ShiftId"/> becomes <see cref="ScheduleTarget.EmployeeShiftId"/> and the timeline gets a
+    /// row for today, or today's row is changed); a later date is stored as the one scheduled row and applied when it is due. Any new
+    /// assignment replaces or cancels the scheduled move. Nothing changes (Skipped) when the employee is already on the target with
+    /// nothing scheduled, or is already scheduled for the same target and date. "The same" compares the whole target (kind, shift,
+    /// pattern and cycle start), never the shift alone: the current target is the rotation of the latest applied row when that row is
+    /// a rotation, otherwise <see cref="ShiftId"/>. A second change on the same day that goes back to the target before today removes
+    /// today's row, so the employee is on it since its original start. <paramref name="openRows"/> are the rows of this employee the
+    /// caller loaded for change: the scheduled one, today's one and the applied rows before today (rows of other employees are
+    /// ignored). The caller deletes <see cref="ShiftChange.Remove"/> and adds <see cref="ShiftChange.Add"/>; the other rows are
+    /// changed in place. A row that is added never shares a unique key (one row per employee and date, one scheduled row per
+    /// employee) with a row that is deleted, so the save may write them in any order.
+    /// </summary>
+    public Result<ShiftChange> ChangeSchedule(
+        ScheduleTarget target,
         DateOnly effectiveFrom,
         IReadOnlyCollection<EmployeeShiftAssignment> openRows,
         DateOnly today)
@@ -354,21 +366,27 @@ public sealed class Employee : AuditedEntity
                 "The start date cannot be before today.", "effectiveFrom", "The start date cannot be before today."));
         }
 
+        if (target.RotationAnchorDate is { } anchor && anchor > effectiveFrom)
+        {
+            return Result.Failure<ShiftChange>(AppError.Validation(
+                "The cycle start cannot be after the start date.", "rotationAnchorDate", "The cycle start cannot be after the start date."));
+        }
+
         var mine = openRows.Where(row => row.EmployeeId == Id).ToList();
         var pending = mine.FirstOrDefault(row => row.IsPending);
         var todays = mine.FirstOrDefault(row => !row.IsPending && row.EffectiveFrom == today);
 
-        if (ShiftId == shiftId)
+        if (CurrentTarget(mine, today).SameAs(target))
         {
-            // Already on the shift: cancel a scheduled move elsewhere, otherwise there is nothing to do.
+            // Already on the target: cancel a scheduled move elsewhere, otherwise there is nothing to do.
             return pending is null
                 ? Result.Success(new ShiftChange(ShiftAssignmentOutcome.Skipped, [], null))
                 : Result.Success(new ShiftChange(ShiftAssignmentOutcome.Assigned, [pending], null));
         }
 
         return effectiveFrom == today
-            ? Result.Success(ApplyShiftToday(shiftId, mine, pending, todays, today))
-            : Result.Success(ScheduleShift(shiftId, effectiveFrom, pending));
+            ? Result.Success(ApplyToday(target, mine, pending, todays, today))
+            : Result.Success(Schedule(target, effectiveFrom, pending));
     }
 
     /// <summary>Sets or replaces the salary bank account. The caller passes the row version check of the account.</summary>
@@ -449,19 +467,28 @@ public sealed class Employee : AuditedEntity
         EmergencyContact = personal.EmergencyContact;
     }
 
-    private ShiftChange ApplyShiftToday(
-        int? shiftId,
+    /// <summary>The employee's target today: the rotation of the latest applied row when it is one, otherwise the current shift.</summary>
+    private ScheduleTarget CurrentTarget(List<EmployeeShiftAssignment> mine, DateOnly today) =>
+        mine.Where(row => !row.IsPending && row.EffectiveFrom <= today)
+            .OrderBy(row => row.EffectiveFrom)
+            .ThenBy(row => row.Id)
+            .LastOrDefault() is { Kind: ShiftAssignmentKind.Rotation } row
+            ? ScheduleTarget.Rotation(row.RotationPatternId!.Value, row.RotationAnchorDate!.Value, ShiftId)
+            : ScheduleTarget.Shift(ShiftId);
+
+    private ShiftChange ApplyToday(
+        ScheduleTarget target,
         List<EmployeeShiftAssignment> mine,
         EmployeeShiftAssignment? pending,
         EmployeeShiftAssignment? todays,
         DateOnly today)
     {
-        ShiftId = shiftId;
+        ShiftId = target.EmployeeShiftId;
 
         // A scheduled row that starts today and is not applied yet becomes today's row (one row per employee and date).
         if (pending is not null && pending.EffectiveFrom == today)
         {
-            pending.Reassign(shiftId);
+            pending.Reassign(target);
             pending.MarkApplied(today);
             return new ShiftChange(ShiftAssignmentOutcome.Assigned, [], null);
         }
@@ -469,38 +496,38 @@ public sealed class Employee : AuditedEntity
         List<EmployeeShiftAssignment> remove = pending is null ? [] : [pending];
         if (todays is not null)
         {
-            // A second change on the same day replaces the first one; going back to the shift before today undoes it.
+            // A second change on the same day replaces the first one; going back to the target before today undoes it.
             var previous = mine.Where(row => !row.IsPending && row.EffectiveFrom < today).MaxBy(row => row.EffectiveFrom);
-            if (previous is not null && previous.ShiftId == shiftId)
+            if (previous is not null && target.Matches(previous))
             {
                 remove.Add(todays);
             }
             else
             {
-                todays.Reassign(shiftId);
+                todays.Reassign(target);
             }
 
             return new ShiftChange(ShiftAssignmentOutcome.Assigned, remove, null);
         }
 
-        return new ShiftChange(ShiftAssignmentOutcome.Assigned, remove, EmployeeShiftAssignment.Create(Id, shiftId, today, today));
+        return new ShiftChange(ShiftAssignmentOutcome.Assigned, remove, EmployeeShiftAssignment.Create(Id, target, today, today));
     }
 
-    private ShiftChange ScheduleShift(int? shiftId, DateOnly effectiveFrom, EmployeeShiftAssignment? pending)
+    private ShiftChange Schedule(ScheduleTarget target, DateOnly effectiveFrom, EmployeeShiftAssignment? pending)
     {
         if (pending is null)
         {
-            return new ShiftChange(ShiftAssignmentOutcome.Scheduled, [], EmployeeShiftAssignment.Create(Id, shiftId, effectiveFrom, null));
+            return new ShiftChange(ShiftAssignmentOutcome.Scheduled, [], EmployeeShiftAssignment.Create(Id, target, effectiveFrom, null));
         }
 
-        if (pending.ShiftId == shiftId && pending.EffectiveFrom == effectiveFrom)
+        if (target.Matches(pending) && pending.EffectiveFrom == effectiveFrom)
         {
             return new ShiftChange(ShiftAssignmentOutcome.Skipped, [], null);
         }
 
         // The scheduled row is changed in place rather than deleted and inserted, so the "one scheduled row per employee"
         // index never sees two rows at once, whatever order the save writes them in.
-        pending.Reschedule(shiftId, effectiveFrom);
+        pending.Reschedule(target, effectiveFrom);
         return new ShiftChange(ShiftAssignmentOutcome.Scheduled, [], null);
     }
 

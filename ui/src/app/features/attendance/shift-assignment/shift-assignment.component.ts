@@ -11,11 +11,16 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
-import { Shift, ShiftAssignmentResult } from '../../../core/models/attendance.models';
+import {
+  RotationPattern,
+  Shift,
+  ShiftAssignmentResult,
+} from '../../../core/models/attendance.models';
 import { PagedResult, isAppError } from '../../../core/models/common.models';
 import { EmployeeFilter, EmployeeListItem } from '../../../core/models/employee.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import {
+  RotationPatternDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
 } from '../../../core/services/data/attendance-data.services';
@@ -23,9 +28,15 @@ import { EmployeeDataService } from '../../../core/services/data/employee-data.s
 import { PermissionService } from '../../../core/services/permission.service';
 import {
   EmployeeShiftState,
+  MAX_ROTATION_ANCHOR_DAYS_BEFORE,
   MAX_SHIFT_ASSIGNMENT_EMPLOYEES,
+  ShiftAssignmentTarget,
+  assignmentTarget,
+  isCurrentAssignment,
   isUnchangedShiftAssignment,
+  keptRotationAnchor,
   latestShiftStart,
+  rotationAnchorError,
   shiftStartError,
 } from '../../../core/utilities/shift-assignment';
 import {
@@ -42,7 +53,7 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
-import { todayIso } from '../../../shared/utilities/date.util';
+import { addDays, todayIso } from '../../../shared/utilities/date.util';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService, options } from '../../organization/organization-lookups';
@@ -57,7 +68,13 @@ interface ShiftCard {
   count: number | null;
 }
 
-/** Assign a shift to one or many employees at once, from today or a later date. */
+/** What the selection bar assigns: one fixed shift, or a rotation pattern. */
+type AssignKind = 'shift' | 'rotation';
+
+/**
+ * Assign a shift or a rotation pattern to one or many employees at once, from today or a later
+ * date. A rotation's cycle start (anchor) defaults to the start date.
+ */
 @Component({
   selector: 'app-shift-assignment',
   imports: [
@@ -91,6 +108,7 @@ export class ShiftAssignmentComponent {
   private readonly employeesApi = inject(EmployeeDataService);
   private readonly assignmentsApi = inject(ShiftAssignmentDataService);
   private readonly shiftsApi = inject(ShiftDataService);
+  private readonly patternsApi = inject(RotationPatternDataService);
   private readonly settings = inject(AppSettingsService);
   private readonly lookupService = inject(OrganizationLookupService);
   private readonly toast = inject(UiNotificationService);
@@ -109,6 +127,7 @@ export class ShiftAssignmentComponent {
       forkJoin({
         org: this.lookupService.organization(),
         shifts: this.shiftsApi.getAll().pipe(catchError(() => of([] as Shift[]))),
+        patterns: this.patternsApi.getAll().pipe(catchError(() => of([] as RotationPattern[]))),
       }),
   });
   protected readonly departmentOptions = computed(() =>
@@ -125,6 +144,18 @@ export class ShiftAssignmentComponent {
     [...this.allShifts()].sort(
       (a, b) => Number(a.status !== 'Active') - Number(b.status !== 'Active'),
     ),
+  );
+  private readonly allPatterns = computed(() => safeValue(this.lookups)?.patterns ?? []);
+  /** Every pattern for the picker, active first; inactive ones are listed but can't be chosen. */
+  protected readonly pickerPatterns = computed(() =>
+    [...this.allPatterns()].sort(
+      (a, b) =>
+        Number(a.status !== 'Active') - Number(b.status !== 'Active') ||
+        a.code.localeCompare(b.code),
+    ),
+  );
+  private readonly patternById = computed(
+    () => new Map(this.allPatterns().map((p) => [p.id, p] as const)),
   );
   private readonly shiftById = computed(
     () => new Map(this.allShifts().map((s, i) => [s.id, { shift: s, color: colorOf(s, i) }])),
@@ -189,6 +220,67 @@ export class ShiftAssignmentComponent {
   /** Shift and scheduled move of every employee seen so far, so a selection can span pages. */
   private readonly knownShift = signal<ReadonlyMap<number, EmployeeShiftState>>(new Map());
   protected readonly targetShiftId = signal<number | null>(null);
+  protected readonly kind = signal<AssignKind>('shift');
+  protected readonly targetPatternId = signal<number | null>(null);
+  /**
+   * The cycle start that keeps the phase: when the chosen pattern is the one every selected
+   * employee is on (or moving to) with one shared anchor. Null otherwise.
+   */
+  protected readonly keptAnchor = computed(() => {
+    if (this.kind() !== 'rotation') return null;
+    const patternId = this.targetPatternId();
+    const known = this.knownShift();
+    const states: EmployeeShiftState[] = [];
+    for (const id of this.selected()) {
+      const state = known.get(id);
+      if (!state) return null;
+      states.push(state);
+    }
+    const cycleDays = this.patternById().get(patternId ?? -1)?.cycleDays ?? 0;
+    return keptRotationAnchor(states, patternId, cycleDays, this.effectiveFrom());
+  });
+  /**
+   * The cycle start (yyyy-MM-dd); null: the start date (the server's default). Prefilled with
+   * {@link keptAnchor}, so assigning the same pattern again keeps the cycle (and is skipped)
+   * instead of restarting it; the user can still change it.
+   */
+  protected readonly anchor = linkedSignal<string | null>(() => this.keptAnchor());
+  /** True while the cycle start is the one that keeps the current cycle. */
+  protected readonly keepsCycle = computed(
+    () => this.keptAnchor() !== null && this.anchor() === this.keptAnchor(),
+  );
+  /** The "Cycle starts" input (null while empty or not a date); mirrors `anchor`. */
+  protected readonly anchorControl = new FormControl<string | null>(null);
+  /** The server's message about the cycle start. */
+  protected readonly anchorServerError = signal('');
+  protected readonly anchorMessage = computed(
+    () => this.anchorServerError() || rotationAnchorError(this.anchor(), this.effectiveFrom()),
+  );
+  protected readonly anchorErrorState: ErrorStateMatcher = {
+    isErrorState: () => !!this.anchorMessage(),
+  };
+  /** Earliest cycle start the picker offers: 366 days before the start date. */
+  protected readonly earliestAnchor = computed(() => {
+    const from = this.effectiveFrom() ?? this.today();
+    return addDays(from, -MAX_ROTATION_ANCHOR_DAYS_BEFORE);
+  });
+  /** What the bar would assign; null until a shift or a pattern is chosen. */
+  protected readonly target = computed<ShiftAssignmentTarget | null>(() => {
+    const from = this.effectiveFrom() ?? this.today();
+    if (this.kind() === 'shift') {
+      const shiftId = this.targetShiftId();
+      return shiftId === null ? null : assignmentTarget({ shiftId, effectiveFrom: from });
+    }
+    const rotationPatternId = this.targetPatternId();
+    return rotationPatternId === null
+      ? null
+      : assignmentTarget({
+          shiftId: null,
+          rotationPatternId,
+          rotationAnchorDate: this.anchor(),
+          effectiveFrom: from,
+        });
+  });
   /** Today in the organization's time zone: the earliest start date. */
   protected readonly today = signal(todayIso());
   protected readonly latestStart = computed(() => latestShiftStart(this.today()));
@@ -223,20 +315,25 @@ export class ShiftAssignmentComponent {
   protected readonly targetShiftName = computed(
     () => this.shifts().find((s) => s.id === this.targetShiftId())?.name ?? '',
   );
+  /** The chosen pattern's steps in short ("WH-AM 7d · WH-PM 7d"). */
+  protected readonly targetPatternSteps = computed(() => {
+    const pattern = this.patternById().get(this.targetPatternId() ?? -1);
+    return pattern ? this.stepsText(pattern) : '';
+  });
 
   /**
    * Selected employees the assignment would change (a preview: the server decides). The others
    * are already on the chosen shift, or already moving to it on that date.
    */
   protected readonly toAssign = computed(() => {
-    const target = this.targetShiftId();
+    const target = this.target();
     return [...this.selected()].filter((id) => !this.wouldSkip(id, target));
   });
 
   /** "Now: 2 on Warehouse morning, 1 on no shift · 2 skipped, already on it" */
   protected readonly selectionSummary = computed(() => {
     const known = this.knownShift();
-    const target = this.targetShiftId();
+    const target = this.target();
     const tally = new Map<string, number>();
     let skipped = 0;
     for (const id of this.selected()) {
@@ -244,8 +341,14 @@ export class ShiftAssignmentComponent {
         skipped++;
         continue;
       }
-      const shiftId = known.get(id)?.shiftId ?? null;
-      const name = shiftId === null ? 'no shift' : this.shiftName(shiftId);
+      const state = known.get(id);
+      const shiftId = state?.shiftId ?? null;
+      const name =
+        state?.rotationPatternId != null
+          ? this.patternName(state.rotationPatternId)
+          : shiftId === null
+            ? 'no shift'
+            : this.shiftName(shiftId);
       tally.set(name, (tally.get(name) ?? 0) + 1);
     }
     const now = [...tally].map(([name, n]) => `${n} on ${name}`).join(', ');
@@ -283,6 +386,16 @@ export class ShiftAssignmentComponent {
     this.dateControl.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe((value) => this.setEffectiveFrom(value));
+    this.anchorControl.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((value) => this.setAnchor(value));
+    // A prefilled cycle start shows in the field too.
+    effect(() => {
+      const anchor = this.anchor();
+      if (this.anchorControl.value !== anchor) {
+        this.anchorControl.setValue(anchor, { emitEvent: false });
+      }
+    });
     effect(() => {
       const value = safeValue(this.page);
       if (value && value.pageIndex !== this.query.pageIndex()) {
@@ -298,6 +411,10 @@ export class ShiftAssignmentComponent {
             shiftId: row.shiftId,
             nextShiftId: row.nextShiftId,
             nextShiftFrom: row.nextShiftFrom,
+            rotationPatternId: row.rotationPatternId,
+            rotationAnchorDate: row.rotationAnchorDate,
+            nextRotationPatternId: row.nextRotationPatternId,
+            nextRotationAnchorDate: row.nextRotationAnchorDate,
           });
         }
         return next;
@@ -313,7 +430,56 @@ export class ShiftAssignmentComponent {
     return this.shiftById().get(id)?.shift.name ?? `Shift #${id}`;
   }
 
-  private wouldSkip(id: number, target: number | null): boolean {
+  /** The rotation in force today, or null when the row is a fixed shift (or none). */
+  protected rotationOf(
+    row: EmployeeListItem,
+  ): RotationPattern | { id: number; code: string; name: string } | null {
+    if (row.rotationPatternId === null) return null;
+    return (
+      this.patternById().get(row.rotationPatternId) ?? {
+        id: row.rotationPatternId,
+        code: `#${row.rotationPatternId}`,
+        name: 'Rotation',
+      }
+    );
+  }
+
+  protected patternName(id: number): string {
+    const pattern = this.patternById().get(id);
+    return pattern ? `${pattern.code} · ${pattern.name}` : `Rotation #${id}`;
+  }
+
+  /** What a scheduled move goes to: a rotation, a shift, or no shift. */
+  protected nextName(row: EmployeeListItem): string {
+    if (row.nextRotationPatternId !== null)
+      return `rotation ${this.patternName(row.nextRotationPatternId)}`;
+    return row.nextShiftId === null ? 'no shift' : this.shiftName(row.nextShiftId);
+  }
+
+  protected stepsText(pattern: Pick<RotationPattern, 'steps'>): string {
+    return [...pattern.steps]
+      .sort((a, b) => a.sequence - b.sequence)
+      .map(
+        (s) =>
+          `${s.shiftId === null ? 'Off' : (this.shiftById().get(s.shiftId)?.shift.code ?? `#${s.shiftId}`)} ${s.days}d`,
+      )
+      .join(' · ');
+  }
+
+  protected setKind(kind: AssignKind): void {
+    this.kind.set(kind);
+    this.anchorServerError.set('');
+  }
+
+  protected setAnchor(value: string | null): void {
+    this.anchor.set(value);
+    if (this.anchorControl.value !== value) {
+      this.anchorControl.setValue(value, { emitEvent: false });
+    }
+    this.anchorServerError.set('');
+  }
+
+  private wouldSkip(id: number, target: ShiftAssignmentTarget | null): boolean {
     const from = this.effectiveFrom();
     const state = this.knownShift().get(id);
     return (
@@ -355,6 +521,8 @@ export class ShiftAssignmentComponent {
   protected clearSelection(): void {
     this.selected.set(new Set());
     this.targetShiftId.set(null);
+    this.targetPatternId.set(null);
+    this.setAnchor(null);
     this.today.set(todayIso());
     this.setEffectiveFrom(this.today());
     this.dateTouched.set(false);
@@ -362,27 +530,53 @@ export class ShiftAssignmentComponent {
 
   /** Bulk assign from the selection bar: the whole selection, from the chosen date. */
   protected assign(): void {
-    const shiftId = this.targetShiftId();
+    const target = this.target();
     const from = this.effectiveFrom();
-    if (shiftId === null || from === null || this.tooMany() || this.toAssign().length === 0) {
+    if (target === null || from === null || this.tooMany() || this.toAssign().length === 0) {
       return;
     }
-    this.save([...this.selected()], shiftId, from, true);
+    if (target.rotationPatternId !== null && this.anchorMessage()) return;
+    this.save([...this.selected()], target, from, true);
+  }
+
+  /** True when the row already is on the fixed shift (a rotation is never "on" one shift). */
+  protected isOnShift(row: EmployeeListItem, shift: Shift): boolean {
+    return row.rotationPatternId === null && row.shiftId === shift.id;
   }
 
   /** "Change" (or "Assign") on one row: the new shift starts today. */
   protected change(row: EmployeeListItem, shift: Shift): void {
-    if (row.shiftId === shift.id || shift.status !== 'Active') return;
-    this.save([row.id], shift.id, todayIso(), false);
+    if (this.isOnShift(row, shift) || shift.status !== 'Active') return;
+    const today = todayIso();
+    this.save(
+      [row.id],
+      assignmentTarget({ shiftId: shift.id, effectiveFrom: today }),
+      today,
+      false,
+    );
   }
 
-  private save(ids: number[], shiftId: number, effectiveFrom: string, bulk: boolean): void {
+  private save(
+    ids: number[],
+    target: ShiftAssignmentTarget,
+    effectiveFrom: string,
+    bulk: boolean,
+  ): void {
     if (ids.length === 0 || this.saving()) return;
     this.saving.set(true);
     this.dateError.set('');
+    this.anchorServerError.set('');
     // Shifts before the save: tells a cancelled scheduled move apart from a real move.
     const before = this.knownShift();
-    this.assignmentsApi.assign({ employeeIds: ids, shiftId, effectiveFrom }).subscribe({
+    const request = {
+      employeeIds: ids,
+      shiftId: target.shiftId,
+      rotationPatternId: target.rotationPatternId,
+      // Null asks for the default: the start date.
+      rotationAnchorDate: target.rotationPatternId === null ? null : this.anchor(),
+      effectiveFrom,
+    };
+    this.assignmentsApi.assign(request).subscribe({
       next: (result) => {
         this.saving.set(false);
         this.toast.success(this.describe(result, before));
@@ -395,9 +589,12 @@ export class ShiftAssignmentComponent {
       },
       error: (error: unknown) => {
         this.saving.set(false);
-        const dateError = isAppError(error) ? error.fieldErrors?.['effectiveFrom'] : undefined;
-        if (bulk && dateError) {
-          this.dateError.set(dateError);
+        const fields = isAppError(error) ? error.fieldErrors : undefined;
+        const dateError = fields?.['effectiveFrom'];
+        const anchorError = fields?.['rotationAnchorDate'];
+        if (bulk && (dateError || anchorError)) {
+          this.dateError.set(dateError ?? '');
+          this.anchorServerError.set(anchorError ?? '');
         } else {
           this.toast.error(error);
         }
@@ -416,9 +613,15 @@ export class ShiftAssignmentComponent {
     result: ShiftAssignmentResult,
     before: ReadonlyMap<number, EmployeeShiftState>,
   ): string {
-    const cancelled = result.employees.filter(
-      (e) => e.outcome === 'Assigned' && before.get(e.employeeId)?.shiftId === result.shiftId,
-    ).length;
+    const target: ShiftAssignmentTarget = {
+      shiftId: result.shiftId,
+      rotationPatternId: result.rotationPatternId,
+      rotationAnchorDate: result.rotationAnchorDate,
+    };
+    const cancelled = result.employees.filter((e) => {
+      const state = before.get(e.employeeId);
+      return e.outcome === 'Assigned' && !!state && isCurrentAssignment(state, target);
+    }).length;
     const moved = Math.max(0, result.assigned + result.scheduled - cancelled);
     const parts: string[] = [];
     if (moved > 0) {
@@ -426,7 +629,12 @@ export class ShiftAssignmentComponent {
         result.effectiveFrom <= todayIso()
           ? 'today'
           : this.settings.formatDate(result.effectiveFrom);
-      const name = this.shiftName(result.shiftId);
+      const name =
+        result.rotationPatternId !== null
+          ? `rotation ${this.patternName(result.rotationPatternId)}`
+          : result.shiftId === null
+            ? 'no shift'
+            : this.shiftName(result.shiftId);
       parts.push(`${moved} employee${moved === 1 ? ' moves' : 's move'} to ${name} from ${when}`);
     }
     if (cancelled > 0) {

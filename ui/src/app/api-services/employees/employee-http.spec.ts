@@ -277,6 +277,48 @@ describe('EmployeeHttpService', () => {
       http.verify();
     });
 
+    it('maps the rotation fields of a list row, both of a pair or neither', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.query({ pageIndex: 0, pageSize: 10 }));
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            {
+              ...listItem,
+              rotationPatternId: 2,
+              rotationAnchorDate: '2026-11-30T00:00:00',
+              nextShiftId: null,
+              nextShiftFrom: '2027-01-04',
+              nextRotationPatternId: 1,
+              nextRotationAnchorDate: '2027-01-01',
+            },
+            // A pattern without its cycle start is not a rotation.
+            { ...listItem, id: 6, employeeCode: 'EMP006', rotationPatternId: 2 },
+          ],
+          total: 2,
+          pageIndex: 0,
+          pageSize: 10,
+        });
+      answerLookups(http);
+      const [rotating, odd] = (await promise).items;
+      expect(rotating).toMatchObject({
+        rotationPatternId: 2,
+        rotationAnchorDate: '2026-11-30',
+        nextShiftId: null,
+        nextShiftFrom: '2027-01-04',
+        nextRotationPatternId: 1,
+        nextRotationAnchorDate: '2027-01-01',
+      });
+      expect(odd).toMatchObject({
+        rotationPatternId: null,
+        rotationAnchorDate: null,
+        nextRotationPatternId: null,
+        nextRotationAnchorDate: null,
+      });
+      http.verify();
+    });
+
     it('maps the shift timeline fields of a list row (Since and the scheduled move)', async () => {
       const { http, service } = setup();
       const promise = firstValueFrom(service.query({ pageIndex: 0, pageSize: 10 }));

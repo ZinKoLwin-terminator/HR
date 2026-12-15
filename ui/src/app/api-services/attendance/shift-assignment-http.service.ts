@@ -14,8 +14,10 @@ const OUTCOMES: readonly ShiftAssignmentOutcome[] = ['Assigned', 'Scheduled', 'S
 
 /**
  * HTTP implementation of shift assignment: `POST /api/employees/shift-assignments` (employees:Edit)
- * with `{ employeeIds, shiftId, effectiveFrom }`. The server decides every outcome; a 400 carries
- * field errors on `employeeIds`, `shiftId` or `effectiveFrom`, a 409 means a row changed meanwhile.
+ * with `{ employeeIds, shiftId, rotationPatternId, rotationAnchorDate, effectiveFrom }` (exactly one
+ * of a shift and a pattern; the anchor only with a pattern, null for the start date). The server
+ * decides every outcome; a 400 carries field errors on `employeeIds`, `shiftId`,
+ * `rotationPatternId`, `rotationAnchorDate` or `effectiveFrom`, a 409 means a row changed meanwhile.
  */
 @Injectable({ providedIn: 'root' })
 export class ShiftAssignmentHttpService implements ShiftAssignmentDataService {
@@ -24,15 +26,23 @@ export class ShiftAssignmentHttpService implements ShiftAssignmentDataService {
 
   assign(request: ShiftAssignmentRequest): Observable<ShiftAssignmentResult> {
     return this.http
-      .post<ShiftAssignmentResult>(`${this.baseUrl}/employees/shift-assignments`, {
+      .post<Partial<ShiftAssignmentResult>>(`${this.baseUrl}/employees/shift-assignments`, {
         employeeIds: request.employeeIds,
-        shiftId: request.shiftId,
+        shiftId: request.shiftId ?? null,
+        rotationPatternId: request.rotationPatternId ?? null,
+        rotationAnchorDate: request.rotationAnchorDate ?? null,
         effectiveFrom: request.effectiveFrom,
       })
       .pipe(
         // The save is committed once the server answers 200: a sparse body never becomes an error.
         map((result) => ({
-          shiftId: result.shiftId ?? request.shiftId,
+          // Undefined means an older or sparse body: fall back to the request (null stays null).
+          shiftId: result.shiftId === undefined ? (request.shiftId ?? null) : result.shiftId,
+          rotationPatternId:
+            result.rotationPatternId === undefined
+              ? (request.rotationPatternId ?? null)
+              : result.rotationPatternId,
+          rotationAnchorDate: anchorOf(result, request),
           effectiveFrom: (result.effectiveFrom ?? request.effectiveFrom).slice(0, 10),
           assigned: result.assigned ?? 0,
           scheduled: result.scheduled ?? 0,
@@ -46,4 +56,14 @@ export class ShiftAssignmentHttpService implements ShiftAssignmentDataService {
         catchError((e) => throwError(() => mapHttpError(e))),
       );
   }
+}
+
+/** The stored cycle start: the server's (trimmed to the date), else the request's or its start date. */
+function anchorOf(
+  result: Partial<ShiftAssignmentResult>,
+  request: ShiftAssignmentRequest,
+): string | null {
+  if (result.rotationAnchorDate) return result.rotationAnchorDate.slice(0, 10);
+  if (result.rotationAnchorDate === null || request.rotationPatternId == null) return null;
+  return (request.rotationAnchorDate || request.effectiveFrom).slice(0, 10);
 }

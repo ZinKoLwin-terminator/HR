@@ -111,7 +111,7 @@ internal sealed class FineIssueFinder(
         foreach (var fine in charged.OrderBy(fine => fine.Date).ThenBy(fine => fine.EmployeeId))
         {
             var employee = people[fine.EmployeeId];
-            var now = days.Of(employee.Id, employee.CompanyId, fine.Date, fine.Date).Days;
+            var now = days.Of(employee, fine.Date, fine.Date).Days;
             var kind = now.Count == 0 || now[0].LateMinutes != fine.LateMinutes
                 ? Changed
                 : days.IsDisputed(employee.Id, fine.Date) ? Pending : null;

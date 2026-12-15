@@ -51,6 +51,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "POST", "/api/attendance-adjustments/1/approve", "attendance:Approve" },
         // Every employee holds attendance:Create to punch, so creating shifts and holidays needs Edit.
         { "POST", "/api/shifts", "attendance:Edit" },
+        { "POST", "/api/rotation-patterns", "attendance:Edit" },
         { "POST", "/api/holidays", "attendance:Edit" },
         { "POST", "/api/attendance/punches", "attendance:Create" },
         { "GET", "/api/job-openings/query", "recruitment:View" },
@@ -178,6 +179,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
 
     [Theory]
     [InlineData("/api/shifts")]
+    [InlineData("/api/rotation-patterns")]
     [InlineData("/api/holidays")]
     public async Task An_employee_role_with_only_view_and_create_cannot_create_shifts_or_holidays_but_can_punch(string createUrl)
     {

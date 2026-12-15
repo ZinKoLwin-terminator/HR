@@ -121,6 +121,12 @@ export const NAVIGATION: NavItem[] = [
         group: 'Setup',
       },
       {
+        label: 'Rotation Patterns',
+        icon: 'sync',
+        route: '/attendance/rotation-patterns',
+        group: 'Setup',
+      },
+      {
         label: 'Holiday Calendar',
         icon: 'event',
         route: '/attendance/holidays',

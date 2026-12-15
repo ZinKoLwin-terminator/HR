@@ -14,6 +14,7 @@ import {
   PunchLocationFilter,
   PunchLocationPolicy,
   PunchRequest,
+  RotationPattern,
   ScheduleQuery,
   Shift,
   ShiftAssignmentRequest,
@@ -36,9 +37,17 @@ export abstract class ShiftLookupDataService {
   abstract getLookup(): Observable<ShiftRef[]>;
 }
 /**
- * Gives employees a shift from a date, all or nothing. The server decides each employee's outcome
- * (Assigned today, Scheduled for later, or Skipped when nothing would change); a validation failure
- * names the field (`employeeIds`, `shiftId` or `effectiveFrom`).
+ * Rotation patterns: repeating cycles of shifts and days off. Status changes are a status-only
+ * update (the API's activate / deactivate commands). The server refuses to change the steps of a
+ * pattern in use (409, copy it instead) or to delete one (409, deactivate it instead).
+ */
+export abstract class RotationPatternDataService extends CrudDataService<RotationPattern> {}
+
+/**
+ * Gives employees a shift or a rotation from a date, all or nothing. The server decides each
+ * employee's outcome (Assigned today, Scheduled for later, or Skipped when nothing would change); a
+ * validation failure names the field (`employeeIds`, `shiftId`, `rotationPatternId`,
+ * `rotationAnchorDate` or `effectiveFrom`).
  */
 export abstract class ShiftAssignmentDataService {
   abstract assign(request: ShiftAssignmentRequest): Observable<ShiftAssignmentResult>;

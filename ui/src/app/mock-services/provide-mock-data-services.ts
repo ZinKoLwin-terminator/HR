@@ -17,6 +17,7 @@ import {
   HolidayDataService,
   OvertimeDataService,
   PunchLocationDataService,
+  RotationPatternDataService,
   ShiftAssignmentDataService,
   ShiftDataService,
   ShiftLookupDataService,
@@ -141,6 +142,7 @@ import {
 } from './attendance/attendance-mock.services';
 import { ShiftLookupMockService } from './attendance/shift-lookup-mock.service';
 import { ShiftAssignmentMockService } from './attendance/shift-assignment-mock.service';
+import { RotationPatternMockService } from './attendance/rotation-pattern-mock.service';
 import {
   AttendanceAdjustmentMockService,
   OvertimeMockService,
@@ -251,6 +253,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(ShiftDataService, ShiftMockService),
     bind(ShiftLookupDataService, ShiftLookupMockService),
     bind(ShiftAssignmentDataService, ShiftAssignmentMockService),
+    bind(RotationPatternDataService, RotationPatternMockService),
     bind(HolidayDataService, HolidayMockService),
     bind(AttendanceRecordDataService, AttendanceRecordMockService),
     bind(AttendanceAdjustmentDataService, AttendanceAdjustmentMockService),

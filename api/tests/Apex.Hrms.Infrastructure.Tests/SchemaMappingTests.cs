@@ -37,6 +37,8 @@ public sealed class SchemaMappingTests : IDisposable
     [InlineData(typeof(EmployeeDocument), "hr", "EmployeeDocument")]
     [InlineData(typeof(EmploymentHistoryEntry), "hr", "EmploymentHistory")]
     [InlineData(typeof(EmployeeShiftAssignment), "att", "EmployeeShiftAssignment")]
+    [InlineData(typeof(Apex.Hrms.Domain.Attendance.RotationPattern), "att", "RotationPattern")]
+    [InlineData(typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep), "att", "RotationPatternStep")]
     public void Tables_map_to_the_ssdt_schema_and_name(Type entity, string schema, string table)
     {
         var type = context.Model.FindEntityType(entity)!;
@@ -169,9 +171,11 @@ public sealed class SchemaMappingTests : IDisposable
         // owns (claims, logins, tokens), for the grants of a role, for the issues of an import batch and for the rows a payroll
         // structure, run or payslip owns, for the items of a scorecard and the attachments of an item (a KPI item cascades from its scorecard, not from the template or category it names).
         // A grievance draft takes its submitter row and its files with it (only a draft is ever deleted: TR_Case_SubmittedIsFixed).
+        // A rotation pattern takes its steps with it, never the shift a step names (that one blocks deleting the shift).
         var cascading = new[]
         {
             typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay), typeof(Apex.Hrms.Domain.Attendance.PunchLocation),
+            typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep),
             typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>), typeof(IdentityUserToken<string>),
             typeof(RoleGrant), typeof(Apex.Hrms.Domain.Excel.ImportIssue),
             typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView), typeof(Apex.Hrms.Domain.Payroll.FinePolicyTier), typeof(Apex.Hrms.Domain.Payroll.FineCharge),
@@ -196,6 +200,7 @@ public sealed class SchemaMappingTests : IDisposable
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.AttendanceBonusPolicyExcludedGrade) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.AttendanceBonusPolicy))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Announcements.AnnouncementAudience) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Announcements.Announcement))
                     && (type.ClrType != typeof(EmployeeShiftAssignment) || key.PrincipalEntityType.ClrType == typeof(Employee))
+                    && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Attendance.RotationPattern))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.PunchLocation) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     ? DeleteBehavior.Cascade
                     // A location check outlives the branch it was closest to (ON DELETE SET NULL).

@@ -106,7 +106,7 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
 
         var error = ResultAssert.FailedOnField(await Assign([mia.Id], null, null), "shiftId");
 
-        Assert.Equal(["Choose an active shift."], MessagesOn(error, "shiftId"));
+        Assert.Equal(["Choose a shift or a rotation."], MessagesOn(error, "shiftId"));
         Assert.Equal(["Enter the date the shift starts."], MessagesOn(error, "effectiveFrom"));
         Assert.DoesNotContain("employeeIds", error.FieldErrors!.Keys);
     }

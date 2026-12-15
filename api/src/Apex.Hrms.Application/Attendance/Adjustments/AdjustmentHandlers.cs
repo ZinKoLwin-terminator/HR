@@ -160,7 +160,7 @@ internal sealed class ApproveAdjustmentHandler(
         var rules = employee is null ? shift.Rules : await policies.RulesAsync(shift, employee, record.Date, cancellationToken);
         var calendarDay = employee is null
             ? null
-            : await lookup.CalendarDayAsync(employee.CompanyId, shift, record.Date, cancellationToken);
+            : await lookup.CalendarDayAsync(employee, shift, record.Date, cancellationToken);
         var leaveHalf = await lookup.LeaveHalfAsync(record.EmployeeId, record.Date, cancellationToken);
         var applied = record.ApplyAdjustment(
             adjustment.RequestedCheckIn,

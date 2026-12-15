@@ -378,24 +378,68 @@ export interface ScheduleQuery {
   companyId?: number | null;
 }
 
+// ---- Rotation patterns ---------------------------------------------------------
+
+/** One step of a rotation cycle: a shift (or Off, with `shiftId` null) for a number of days. */
+export interface RotationPatternStep {
+  /** 1-based position in the cycle (the array order). */
+  sequence: number;
+  /** Null: days off (attendance shows Weekend). */
+  shiftId: number | null;
+  /** 1 to 90. */
+  days: number;
+}
+
+/**
+ * A repeating cycle of shifts and days off (`/api/rotation-patterns`). An employee on a rotation
+ * works the step the cycle is on that day, counted from the assignment's cycle start (anchor); the
+ * shift's own working weekdays are ignored. The steps of a pattern a shift assignment uses cannot
+ * change (copy the pattern instead); name, colour and status still can.
+ */
+export interface RotationPattern extends Entity {
+  code: string;
+  name: string;
+  /** #rrggbb */
+  color: string;
+  status: RecordStatus;
+  steps: RotationPatternStep[];
+  /** Sum of the step days (read-only, from the server). */
+  cycleDays: number;
+  /** A shift assignment row names the pattern (read-only, from the server). */
+  inUse: boolean;
+}
+
 // ---- Shift assignment ----------------------------------------------------------
 
 /**
- * Gives employees a shift from a date (`POST /api/employees/shift-assignments`). Today applies at
- * once; a later date schedules a move that becomes the current shift at the start of that day.
+ * Gives employees a shift, or a rotation pattern, from a date (`POST
+ * /api/employees/shift-assignments`). Exactly one of `shiftId` and `rotationPatternId` is set.
+ * Today applies at once; a later date schedules a move that becomes current at the start of that
+ * day.
  */
 export interface ShiftAssignmentRequest {
   employeeIds: number[];
-  shiftId: number;
+  /** A fixed shift; null with a rotation. */
+  shiftId: number | null;
+  /** A rotation pattern; null (or left out) with a fixed shift. */
+  rotationPatternId?: number | null;
+  /**
+   * The day the cycle's first step falls on (yyyy-MM-dd), only with a rotation: on or before
+   * `effectiveFrom` and at most 366 days earlier. Null or left out: `effectiveFrom`.
+   */
+  rotationAnchorDate?: string | null;
   /** yyyy-MM-dd, from today up to a year ahead (the server's business date decides "today"). */
   effectiveFrom: string;
 }
 
-/** Assigned: the shift changed today. Scheduled: the move waits for its date. Skipped: no change. */
+/** Assigned: changed today. Scheduled: the move waits for its date. Skipped: no change. */
 export type ShiftAssignmentOutcome = 'Assigned' | 'Scheduled' | 'Skipped';
 
 export interface ShiftAssignmentResult {
-  shiftId: number;
+  shiftId: number | null;
+  rotationPatternId: number | null;
+  /** The cycle start stored (the default filled in); null with a fixed shift. */
+  rotationAnchorDate: string | null;
   effectiveFrom: string;
   assigned: number;
   scheduled: number;

@@ -51,6 +51,10 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
         en: 'An inactive shift cannot be newly assigned.',
         my: 'Inactive Shift ကို အသစ်မခွဲပေးနိုင်ပါ။',
       },
+      {
+        en: 'For shift work that rotates, build a rotation pattern under Rotation Patterns: steps of a shift or Off, each 1 to 90 days. On a rotation the cycle decides the working days (an Off step shows as Weekend); holidays still apply. The steps of a pattern in use cannot change: copy it.',
+        my: 'အလှည့်ကျ Shift အတွက် Rotation Patterns တွင် Rotation Pattern တည်ဆောက်ပါ — Shift သို့မဟုတ် Off အဆင့်များ၊ တစ်ခုလျှင် ၁ ရက်မှ ၉၀ ရက်။ Rotation တွင် အလုပ်ရက်ကို စက်ဝန်းက ဆုံးဖြတ်သည် (Off အဆင့်ကို Weekend ဟုပြ)၊ အားလပ်ရက်များ ဆက်လက်သက်ရောက်သည်။ အသုံးပြုနေသော Pattern ၏ အဆင့်များကို မပြောင်းနိုင် — Copy လုပ်ပါ။',
+      },
     ],
   },
   {
@@ -67,6 +71,10 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
       {
         en: 'A change applies to future punches only; existing records keep their old shift.',
         my: 'ပြောင်းလဲမှုသည် အနာဂတ် Punch များအတွက်သာ — ရှိပြီးသားမှတ်တမ်းများသည် Shift အဟောင်းအတိုင်း ကျန်ပါတယ်။',
+      },
+      {
+        en: 'Choose Shift or Rotation. A rotation also has a cycle start (empty: the start date), so different teams can run the same pattern in different phases.',
+        my: 'Shift သို့မဟုတ် Rotation ကို ရွေးပါ။ Rotation တွင် Cycle start လည်းရှိသည် (ဗလာဆိုလျှင် စမည့်ရက်) — အဖွဲ့များသည် Pattern တစ်ခုတည်းကို အဆင့်မတူဘဲ လည်ပတ်နိုင်သည်။',
       },
       {
         en: 'Pick the day the new shift starts: today changes it at once; a later date (up to a year ahead) schedules the move, shown as “Moves to … on …” until that day begins.',

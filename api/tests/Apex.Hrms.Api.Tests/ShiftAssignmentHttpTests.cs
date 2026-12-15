@@ -25,6 +25,8 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
 {
     private const string Route = "/api/employees/shift-assignments";
 
+    private static readonly int[] OneEmployee = [12];
+
     private HttpClient ClientWith(params string[] grants)
     {
         var host = SignedInHost.Cached(
@@ -69,8 +71,12 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(["shiftId", "effectiveFrom", "assigned", "scheduled", "skipped", "employees"], PropertiesOf(body));
+        Assert.Equal(
+            ["shiftId", "rotationPatternId", "rotationAnchorDate", "effectiveFrom", "assigned", "scheduled", "skipped", "employees"],
+            PropertiesOf(body));
         Assert.Equal(4, body.GetProperty("shiftId").GetInt32());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("rotationPatternId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("rotationAnchorDate").ValueKind);
         Assert.Equal("2026-12-01", body.GetProperty("effectiveFrom").GetString());
         Assert.Equal(0, body.GetProperty("assigned").GetInt32());
         Assert.Equal(1, body.GetProperty("scheduled").GetInt32());
@@ -81,6 +87,41 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
         Assert.Equal(
             [(12, "Scheduled"), (13, "Skipped"), (14, "Skipped")],
             employees.EnumerateArray().Select(line => (line.GetProperty("employeeId").GetInt32(), line.GetProperty("outcome").GetString())));
+    }
+
+    [Fact]
+    public async Task A_rotation_body_binds_and_the_result_names_the_pattern_and_the_cycle_start()
+    {
+        using var client = ClientWith("employees:Edit");
+
+        var response = await client.PostAsJsonAsync(
+            Route,
+            new { employeeIds = OneEmployee, shiftId = (int?)null, rotationPatternId = 3, rotationAnchorDate = "2026-11-28", effectiveFrom = "2026-12-01" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("shiftId").ValueKind);
+        Assert.Equal(3, body.GetProperty("rotationPatternId").GetInt32());
+        Assert.Equal("2026-11-28", body.GetProperty("rotationAnchorDate").GetString());
+        Assert.Equal("2026-12-01", body.GetProperty("effectiveFrom").GetString());
+    }
+
+    [Theory]
+    [InlineData("""{ "employeeIds": [12], "shiftId": 4, "rotationPatternId": 3, "effectiveFrom": "2026-12-01" }""", "shiftId", "Choose a shift or a rotation.")]
+    [InlineData("""{ "employeeIds": [12], "shiftId": 4, "rotationAnchorDate": "2026-11-01", "effectiveFrom": "2026-12-01" }""", "rotationAnchorDate", "Only a rotation has a cycle start.")]
+    [InlineData("""{ "employeeIds": [12], "rotationPatternId": 3, "rotationAnchorDate": "2026-12-02", "effectiveFrom": "2026-12-01" }""", "rotationAnchorDate", "The cycle start cannot be after the start date.")]
+    [InlineData("""{ "employeeIds": [12], "rotationPatternId": 3, "rotationAnchorDate": "2025-11-29", "effectiveFrom": "2026-12-01" }""", "rotationAnchorDate", "The cycle start can be at most 366 days before the start date.")]
+    [InlineData("""{ "employeeIds": [12], "rotationPatternId": 0, "effectiveFrom": "2026-12-01" }""", "rotationPatternId", "Choose an active rotation.")]
+    public async Task A_bad_rotation_body_is_a_validation_problem_on_its_field(string json, string field, string message)
+    {
+        using var client = SignedInHost.CreateClient(fixture);
+
+        var response = await client.PostAsync(Route, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal([field], PropertiesOf(errors));
+        Assert.Equal(message, errors.GetProperty(field)[0].GetString());
     }
 
     /// <summary>
@@ -119,7 +160,7 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
         var errors = body.GetProperty("errors");
         Assert.Equal(["effectiveFrom", "employeeIds", "shiftId"], PropertiesOf(errors).Order(StringComparer.Ordinal));
         Assert.Equal("Choose at least one employee.", errors.GetProperty("employeeIds")[0].GetString());
-        Assert.Equal("Choose an active shift.", errors.GetProperty("shiftId")[0].GetString());
+        Assert.Equal("Choose a shift or a rotation.", errors.GetProperty("shiftId")[0].GetString());
         Assert.Equal("Enter the date the shift starts.", errors.GetProperty("effectiveFrom")[0].GetString());
     }
 
@@ -178,6 +219,26 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
         Assert.Equal("2026-12-01", moving.GetProperty("nextShiftFrom").GetString());
     }
 
+    [Fact]
+    public async Task The_employee_list_returns_the_rotation_fields_in_camel_case()
+    {
+        using var client = ClientWith("employees:View");
+
+        var all = await client.GetFromJsonAsync<JsonElement>("/api/employees/query?pageIndex=0&pageSize=10");
+        var without = await client.GetFromJsonAsync<JsonElement>("/api/employees/query?pageIndex=0&pageSize=10&withoutShift=true");
+
+        var rotating = all.GetProperty("items")[0];
+        Assert.Equal(5, rotating.GetProperty("rotationPatternId").GetInt32());
+        Assert.Equal("2024-03-04", rotating.GetProperty("rotationAnchorDate").GetString());
+        Assert.Equal(6, rotating.GetProperty("nextRotationPatternId").GetInt32());
+        Assert.Equal("2026-11-30", rotating.GetProperty("nextRotationAnchorDate").GetString());
+        var plain = without.GetProperty("items")[0];
+        Assert.Equal(JsonValueKind.Null, plain.GetProperty("rotationPatternId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, plain.GetProperty("rotationAnchorDate").ValueKind);
+        Assert.Equal(JsonValueKind.Null, plain.GetProperty("nextRotationPatternId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, plain.GetProperty("nextRotationAnchorDate").ValueKind);
+    }
+
     // ---- The activator switch ----
 
     [Theory]
@@ -217,7 +278,9 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
         {
             var ids = request.EmployeeIds ?? [];
             return Task.FromResult(Result.Success(new ShiftAssignmentResultDto(
-                request.ShiftId ?? 0,
+                request.ShiftId,
+                request.RotationPatternId,
+                request.RotationAnchorDate,
                 request.EffectiveFrom ?? default,
                 0,
                 Math.Min(1, ids.Count),
@@ -239,7 +302,11 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
                 without ? null : new DateOnly(2024, 3, 4),
                 without ? null : 4,
                 without ? null : new DateOnly(2026, 12, 1),
-                [0, 0, 0, 0, 0, 0, 0, 1]);
+                [0, 0, 0, 0, 0, 0, 0, 1],
+                without ? null : 5,
+                without ? null : new DateOnly(2024, 3, 4),
+                without ? null : 6,
+                without ? null : new DateOnly(2026, 11, 30));
             return Task.FromResult(Result.Success(new PagedResult<EmployeeListItemDto>([item], 1, 0, 10)));
         }
     }

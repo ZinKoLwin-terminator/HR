@@ -70,7 +70,7 @@ internal sealed class FineGenerator(
 
             var from = new[] { start, policy.EffectiveFrom, employee.JoiningDate }.Max();
             var to = employee.ExitDate is { } exit && exit < end ? exit : end;
-            var (late, dayNotes) = context.Days.Of(employee.Id, employee.CompanyId, from, to);
+            var (late, dayNotes) = context.Days.Of(employee, from, to);
             notes.AddRange(dayNotes.Select(note => $"{employee.EmployeeCode} {note}"));
             if (late.Count > 0 && !context.Salaries.ContainsKey(employee.Id))
             {

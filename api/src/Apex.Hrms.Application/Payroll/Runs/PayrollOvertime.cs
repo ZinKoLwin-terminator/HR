@@ -1,4 +1,5 @@
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Attendance;
 using Apex.Hrms.Application.Payroll.OvertimePolicies;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
@@ -26,12 +27,10 @@ internal sealed class PayrollOvertimeLoader(
     IRepository<OvertimePolicy> policies,
     IRepository<OvertimeRecord> overtime,
     IRepository<Employee> employees,
-    IRepository<EmployeeShiftAssignment> assignments,
-    IRepository<Shift> shifts,
+    ShiftScheduleLoader schedules,
     IRepository<Holiday> holidays,
     IRepository<AttendanceRecord> attendance,
-    IReadModel read,
-    IBusinessWeek week)
+    IReadModel read)
 {
     /// <summary>How far back a late approval is still looked for.</summary>
     private const int LateMonths = 12;
@@ -94,10 +93,7 @@ internal sealed class PayrollOvertimeLoader(
         var paying = byEmployee.Where(pair => pair.Value.Entries.Count > 0).ToList();
         var payingIds = paying.Select(pair => pair.Key).ToArray();
         var dayAfter = end.AddDays(1);
-        IReadOnlyList<EmployeeShiftAssignment> timelineRows = payingIds.Length == 0
-            ? []
-            : await assignments.ListAsync(row => row.EffectiveFrom <= dayAfter && payingIds.Contains(row.EmployeeId), cancellationToken);
-        IReadOnlyList<Shift> allShifts = payingIds.Length == 0 ? [] : await shifts.ListAsync(Predicates.Always<Shift>(), cancellationToken);
+        var schedule = await schedules.LoadAsync(payingIds, dayAfter, cancellationToken);
 
         // The holidays of the period, of the months of the late entries and of the day after the last entry (it may run past midnight).
         var first = paying.SelectMany(pair => pair.Value.Entries).Select(entry => entry.Record.Date).Append(start).Min();
@@ -107,12 +103,10 @@ internal sealed class PayrollOvertimeLoader(
         return Result.Success(new PayrollOvertime(
             byEmployee,
             [.. others],
-            timelineRows.ToLookup(row => row.EmployeeId),
-            allShifts.ToDictionary(shift => shift.Id),
+            schedule,
             allHolidays,
             await PunchesAsync(paying, cancellationToken),
-            paidElsewhere.Where(row => row.Kind == OvertimeRowKind.Overtime).ToLookup(row => row.EmployeeId, row => new OvertimePaid(row.Date, row.Minutes)),
-            week.WeekendDays));
+            paidElsewhere.Where(row => row.Kind == OvertimeRowKind.Overtime).ToLookup(row => row.EmployeeId, row => new OvertimePaid(row.Date, row.Minutes))));
     }
 
     /// <summary>
@@ -227,12 +221,10 @@ internal sealed record PaidRow(int EmployeeId, int RecordId, DateOnly Date, Over
 internal sealed class PayrollOvertime(
     IReadOnlyDictionary<int, EmployeeOvertime> byEmployee,
     IReadOnlyList<Employee> others,
-    ILookup<int, EmployeeShiftAssignment> timelines,
-    IReadOnlyDictionary<int, Shift> shifts,
+    EmployeeSchedules schedule,
     IReadOnlyList<Holiday> holidays,
     ILookup<int, OvertimePunches> punches,
-    ILookup<int, OvertimePaid> paidElsewhere,
-    IReadOnlySet<DayOfWeek> weekendDays)
+    ILookup<int, OvertimePaid> paidElsewhere)
 {
     private readonly ILookup<DateOnly, Holiday> holidaysByDate = holidays.ToLookup(holiday => holiday.Date);
 
@@ -347,11 +339,11 @@ internal sealed class PayrollOvertime(
 
     private OvertimeDay DayOf(Employee employee, DateOnly date)
     {
-        var shift = OvertimeDayClassifier.ShiftIdOn(employee.ShiftId, timelines[employee.Id], date) is { } id
-            ? shifts.GetValueOrDefault(id)
-            : null;
+        // The schedule of the date (ShiftSchedule): a rotation's days off are a rest day with no shift hours.
+        var day = schedule.DayOf(employee, date);
+        var shift = schedule.ShiftOf(day);
         return new OvertimeDay(
-            OvertimeDayClassifier.Classify(date, employee.CompanyId, shift, holidaysByDate[date], weekendDays),
+            OvertimeDayClassifier.Classify(date, employee.CompanyId, day, holidaysByDate[date]),
             shift is null ? null : OvertimeDayClassifier.HoursOf(shift));
     }
 }

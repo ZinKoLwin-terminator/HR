@@ -46,6 +46,22 @@ public static class ActivityMessages
         return $"Shift \"{shiftName}\" assigned to {EmployeeCodes(employeeCodes)} from {from}";
     }
 
+    /// <summary>
+    /// Employees moved to a rotation pattern: <c>Rotation "Two-week day/night" assigned to EMP001, EMP002 from 2027-01-04</c> (today:
+    /// <c>from today</c>). Employees are named by code; after ten codes the rest are counted. The cycle start is not part of it.
+    /// </summary>
+    public static string RotationAssigned(string patternName, IReadOnlyList<string> employeeCodes, DateOnly effectiveFrom, DateOnly today)
+    {
+        var from = effectiveFrom == today ? "today" : effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return $"Rotation \"{patternName}\" assigned to {EmployeeCodes(employeeCodes)} from {from}";
+    }
+
+    /// <summary>A record was made active: <c>Rotation pattern "Two-week day/night" activated</c>.</summary>
+    public static string Activated(string label, string subject) => $"{label} \"{subject}\" activated";
+
+    /// <summary>A record was made inactive: <c>Rotation pattern "Two-week day/night" deactivated</c>.</summary>
+    public static string Deactivated(string label, string subject) => $"{label} \"{subject}\" deactivated";
+
     /// <summary>Scheduled shift moves that fell due were applied: <c>2 scheduled shift move(s) applied: EMP001, EMP002</c>.</summary>
     public static string ShiftMovesApplied(IReadOnlyList<string> employeeCodes) =>
         $"{employeeCodes.Count.ToString(CultureInfo.InvariantCulture)} scheduled shift move(s) applied: {EmployeeCodes(employeeCodes)}";
