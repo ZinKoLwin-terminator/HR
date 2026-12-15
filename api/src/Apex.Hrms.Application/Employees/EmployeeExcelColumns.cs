@@ -18,6 +18,11 @@ internal static class EmployeeExcelColumns
     private static readonly string[] Relationships = ["Spouse", "Father", "Mother", "Sibling", "Child", "Friend", "Other"];
     private static readonly string[] EmploymentTypes = ["Full-time", "Part-time", "Contract", "Intern"];
     private static readonly string[] EmploymentStatuses = ["Active", "Probation", "On Leave", "Suspended", "Resigned", "Terminated"];
+    private static readonly string[] PaymentMethods = ["Bank", "Cash"];
+
+    /// <summary>A blank cell on a new employee follows the bank columns; an existing employee keeps the current method.</summary>
+    private const string PaymentMethodDescription =
+        "Bank or Cash. Blank: Bank when a bank name is given, otherwise Cash (an existing employee keeps the current method).";
 
     public static IReadOnlyList<ExcelColumn> Import { get; } =
     [
@@ -63,12 +68,12 @@ internal static class EmployeeExcelColumns
         Col("jobGradeCode", "Job Grade Code", "Job grade code. Leave blank to use the position’s grade.", "G3", c => c with { MaxLength = 20, Example = null }),
         Col("managerCode", "Manager Employee Code", "Employee Code of the reporting manager (optional).", "EMP003", c => c with { MaxLength = 12, Example = null }),
         Col("shiftCode", "Shift Code", "Code of the work shift (optional).", "GEN", c => c with { MaxLength = 20, Example = null }),
-        Col("bankName", "Bank Name", "Bank where salary is paid (sample data only).", "Sample Bank", c => c with { Required = true, MaxLength = 60, Sensitive = true }),
+        Col("paymentMethod", "Payment Method", PaymentMethodDescription, "Bank", c => c with { Type = ExcelColumnType.Enum, Allowed = PaymentMethods }),
+        Col("bankName", "Bank Name", "Bank where salary is paid (sample data only). Required when the payment method is Bank.", "Sample Bank", c => c with { MaxLength = 60, Sensitive = true }),
         Col("bankBranchName", "Bank Branch", "Bank branch (optional).", "Main Branch", c => c with { MaxLength = 60, Sensitive = true }),
-        Col("bankAccountName", "Bank Account Holder", "Name on the bank account.", "Mia Hartley", c => c with { Required = true, MaxLength = 80, Sensitive = true }),
-        Col("bankAccountNumber", "Bank Account Number", "Digits only, 8 to 20 characters.", "1234567890", c => c with
+        Col("bankAccountName", "Bank Account Holder", "Name on the bank account. Required when the payment method is Bank.", "Mia Hartley", c => c with { MaxLength = 80, Sensitive = true }),
+        Col("bankAccountNumber", "Bank Account Number", "Digits only, 8 to 20 characters. Required when the payment method is Bank.", "1234567890", c => c with
         {
-            Required = true,
             MinLength = 8,
             MaxLength = 20,
             Pattern = @"^\d+$",
@@ -110,6 +115,7 @@ internal static class EmployeeExcelColumns
         Out("emergencyName", "Emergency Contact Name", sensitive: true, width: 24),
         Out("emergencyRelationship", "Emergency Contact Relationship", sensitive: true),
         Out("emergencyPhone", "Emergency Contact Phone", sensitive: true),
+        Out("paymentMethod", "Payment Method"),
         Out("bankName", "Bank Name", sensitive: true),
         Out("bankBranchName", "Bank Branch", sensitive: true),
         Out("bankAccountName", "Bank Account Holder", sensitive: true, width: 24),

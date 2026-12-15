@@ -293,41 +293,53 @@ describe('componentTotals', () => {
 });
 
 describe('payslip payment (Bank or Cash)', () => {
-  it('pays by bank when the account number can be masked', () => {
+  const cash = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
+  const account = { bankName: 'Sample Bank', accountNumber: '1234567890' };
+
+  it('pays by bank when the method is Bank and the account number can be masked', () => {
     expect(maskAccount('1234567890')).toBe('•••• 7890');
-    expect(
-      payslipPayment('EMP-001', { bankName: 'Sample Bank', accountNumber: '1234567890' }),
-    ).toEqual({
-      paymentMethod: 'Bank',
-      bankName: 'Sample Bank',
-      accountMasked: '•••• 7890',
-    });
+    const bank = { paymentMethod: 'Bank', bankName: 'Sample Bank', accountMasked: '•••• 7890' };
+    expect(payslipPayment('EMP-001', 'Bank', account)).toEqual(bank);
+    // Records from before the method existed count as Bank.
+    expect(payslipPayment('EMP-001', undefined, account)).toEqual(bank);
   });
 
-  it('pays in cash without a warning when there is no bank account', () => {
-    const cash = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
-    expect(payslipPayment('EMP-001', null)).toEqual(cash);
-    expect(payslipPayment('EMP-001', { bankName: '', accountNumber: '' })).toEqual(cash);
-    expect(payslipPayment('EMP-001', { bankName: '  ', accountNumber: '1234567890' })).toEqual(
-      cash,
-    );
+  it('pays in cash without a warning when the method is Cash, even with an account on file', () => {
+    expect(payslipPayment('EMP-001', 'Cash', account)).toEqual(cash);
+    expect(payslipPayment('EMP-001', 'Cash', null)).toEqual(cash);
+    expect(payslipPayment('EMP-001', 'Cash', { bankName: '', accountNumber: '' })).toEqual(cash);
+  });
+
+  it('pays in cash with a warning naming the code when the method is Bank but there is no account', () => {
+    const warned = {
+      ...cash,
+      warning:
+        'EMP-001: the payment method is Bank but there is no bank account; the payslip is marked Cash.',
+    };
+    expect(payslipPayment('EMP-001', 'Bank', null)).toEqual(warned);
+    expect(payslipPayment('EMP-001', 'Bank', { bankName: '', accountNumber: '' })).toEqual(warned);
+    expect(
+      payslipPayment('EMP-001', 'Bank', { bankName: '  ', accountNumber: '1234567890' }),
+    ).toEqual(warned);
   });
 
   it('pays in cash with a warning when the account number cannot be masked', () => {
     expect(maskAccount('12')).toBeNull();
-    expect(payslipPayment('EMP-001', { bankName: 'Sample Bank', accountNumber: '12ab' })).toEqual({
-      paymentMethod: 'Cash',
-      bankName: null,
-      accountMasked: null,
+    expect(
+      payslipPayment('EMP-001', 'Bank', { bankName: 'Sample Bank', accountNumber: '12ab' }),
+    ).toEqual({
+      ...cash,
       warning: 'EMP-001: the bank account number is not usable; the payslip is marked Cash.',
     });
   });
 
   it('notes how many payslips are paid in cash', () => {
     expect(cashNote(0)).toBeNull();
-    expect(cashNote(1)).toBe('1 payslip is paid in cash: the employee has no usable bank account.');
+    expect(cashNote(1)).toBe(
+      '1 payslip is paid in cash (payment method Cash, or no usable bank account).',
+    );
     expect(cashNote(3)).toBe(
-      '3 payslips are paid in cash: the employees have no usable bank account.',
+      '3 payslips are paid in cash (payment method Cash, or no usable bank account).',
     );
   });
 });

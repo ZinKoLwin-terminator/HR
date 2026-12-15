@@ -1,4 +1,5 @@
 import { Entity, RecordStatus } from './common.models';
+import { PaymentMethod } from './employee.models';
 
 /**
  * ALL PAYROLL FIGURES IN THIS APP ARE SAMPLE DATA produced from configurable
@@ -157,10 +158,11 @@ export interface PayLine {
 }
 
 /**
- * How a payslip is paid: by bank transfer, or in cash when the employee has no usable bank account
- * (no account, or a number that cannot be masked). A Cash payslip has no bank name and no account.
+ * How a payslip is paid: by bank transfer, or in cash (the employee's payment method is Cash, or it
+ * is Bank without a usable bank account). A Cash payslip has no bank name and no account. The type
+ * belongs to the employee, who chooses it; it is re-exported here for the payroll code.
  */
-export type PaymentMethod = 'Bank' | 'Cash';
+export type { PaymentMethod };
 
 /** Snapshot of one employee's pay for one period (unaffected by later setup changes). */
 export interface Payslip extends Entity {

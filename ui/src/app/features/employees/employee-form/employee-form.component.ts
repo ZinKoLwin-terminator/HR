@@ -38,6 +38,7 @@ import {
 } from '../../../core/services/data/settings-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import { isOwnBackground } from '../../../core/utilities/employee-background';
+import { hasBankAccount } from '../../../core/utilities/payment-method';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
 import { FormFieldComponent } from '../../../shared/components/form-field/form-field.component';
@@ -46,6 +47,7 @@ import {
   buildFormGroup,
   normalizeValues,
   validatorsFor,
+  wireAdaptiveFields,
   wireDependentFields,
 } from '../../../shared/forms/form-builder';
 import { todayIso } from '../../../shared/utilities/date.util';
@@ -298,11 +300,16 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     const { lookups, employee, suggestedCode, background, backgroundLoadError } = this.data();
-    const allSections = buildEmployeeSections(lookups);
+    const allSections = buildEmployeeSections(lookups, {
+      bankAccountOnFile: employee !== null && hasBankAccount(employee.bank),
+    });
     this.allFields = allSections.flatMap((s) => s.fields);
     // Editing: fields the role may not read are left out and fields it may not change are read-only
-    // (their values are the server's placeholders and are never sent back). Creating needs only
-    // employees:Create, so nothing is restricted. UX only; the server enforces.
+    // (their values are the server's placeholders and are never sent back). Creating sends the
+    // personal data with the employee (employees:Create), but the bank account is a call of its own
+    // (employees:EditBank), so its fields are left out for a role without that key. The payment
+    // method is an employment field and is always shown. A hidden or read-only bank field is never
+    // required, so it cannot block the save. UX only; the server enforces.
     const hidden = new Set<string>();
     const locked = new Set<string>();
     if (employee) {
@@ -312,6 +319,8 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
         if (!this.permissions.can(`employees:View${kind}`)) hidden.add(key);
         if (!this.permissions.can(`employees:Edit${kind}`)) locked.add(key);
       }
+    } else if (!this.permissions.can('employees:EditBank')) {
+      BANK_FIELDS.forEach((key) => hidden.add(key));
     }
     this.sections = allSections
       .map((section) => ({ ...section, fields: section.fields.filter((f) => !hidden.has(f.key)) }))
@@ -335,12 +344,13 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     ];
     this.setUpAccount(employee);
 
+    const disabledKeys = new Set([
+      ...(employee ? this.allFields.filter((f) => f.lockedOnEdit).map((f) => f.key) : []),
+      ...hidden,
+      ...locked,
+    ]);
     this.form = buildFormGroup(this.allFields, toFormValues(employee, suggestedCode), {
-      disabledKeys: new Set([
-        ...(employee ? this.allFields.filter((f) => f.lockedOnEdit).map((f) => f.key) : []),
-        ...hidden,
-        ...locked,
-      ]),
+      disabledKeys,
       validators: [
         HrmsValidators.dateRange('joiningDate', 'probationEndDate'),
         HrmsValidators.dateRange('joiningDate', 'exitDate'),
@@ -364,6 +374,8 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
       initialValue: null,
     });
     wireDependentFields(this.allFields, this.form, (field) => this.optionsFor(field));
+    // Re-checks the fields whose rules read other values (bank details per payment method).
+    wireAdaptiveFields(this.allFields, this.form, disabledKeys);
     if (employee) {
       this.acceptMaskedAccount(employee);
     }

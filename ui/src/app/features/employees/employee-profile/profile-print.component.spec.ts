@@ -22,7 +22,7 @@ function user(permissions: string[]): CurrentUser {
   };
 }
 
-async function render(permissions: string[]) {
+async function render(permissions: string[], employee = MOCK_EMPLOYEES[0]) {
   const current: Signal<CurrentUser> = signal(user(permissions));
   TestBed.configureTestingModule({
     providers: [
@@ -38,7 +38,7 @@ async function render(permissions: string[]) {
   const fixture = TestBed.createComponent(ProfilePrintComponent);
   const ready = vi.fn();
   fixture.componentInstance.ready.subscribe(ready);
-  fixture.componentRef.setInput('employee', MOCK_EMPLOYEES[0]);
+  fixture.componentRef.setInput('employee', employee);
   fixture.componentRef.setInput('org', org);
   for (let i = 0; i < 4; i++) {
     await fixture.whenStable();
@@ -81,5 +81,19 @@ describe('ProfilePrintComponent', () => {
     const full = MOCK_EMPLOYEES[0].bank.accountNumber;
     expect(bank.text).toContain(`•••• •••• ${full.slice(-4)}`);
     expect(bank.text).not.toContain(full);
+  });
+
+  it('prints the payment method with the employment details, and says when there is no account', async () => {
+    const cash = MOCK_EMPLOYEES.find((e) => e.paymentMethod === 'Cash' && !e.bank.accountNumber)!;
+    const viewOnly = await render(['employees:View'], cash);
+    expect(viewOnly.text).toMatch(/Salary payment\s*Cash/);
+    expect(viewOnly.text).not.toContain('No bank account on file');
+    TestBed.resetTestingModule();
+
+    const bank = await render(['employees:View', 'employees:ViewBank'], cash);
+    expect(bank.text).toContain('No bank account on file.');
+    TestBed.resetTestingModule();
+
+    expect((await render(['employees:View'])).text).toMatch(/Salary payment\s*Bank transfer/);
   });
 });

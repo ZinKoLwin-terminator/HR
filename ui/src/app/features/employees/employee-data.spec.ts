@@ -85,6 +85,82 @@ describe('employee data', () => {
     expect(entries.at(-1)?.title).toContain('→');
   });
 
+  describe('payment method (as the API)', () => {
+    const newModel = async (overrides: object = {}) => {
+      const { id: _id, ...model } = await firstValueFrom(employees.getById(60));
+      void _id;
+      return {
+        ...model,
+        employeeCode: 'EMP061',
+        workEmail: 'new.cashier@apexhorizon.example',
+        managerId: null,
+        ...overrides,
+      };
+    };
+    const NO_BANK = { bankName: '', branchName: '', accountName: '', accountNumber: '' };
+
+    it('seeds a method for every sample employee, with one Cash employee keeping an account', () => {
+      for (const e of MOCK_EMPLOYEES) {
+        expect(['Bank', 'Cash'], e.employeeCode).toContain(e.paymentMethod);
+        if (e.paymentMethod === 'Bank') expect(e.bank.accountNumber, e.employeeCode).not.toBe('');
+      }
+      const cash = MOCK_EMPLOYEES.filter((e) => e.paymentMethod === 'Cash');
+      expect(cash.some((e) => e.bank.accountNumber !== '')).toBe(true);
+      expect(cash.some((e) => e.bank.accountNumber === '')).toBe(true);
+    });
+
+    it('uses Bank when a new employee leaves the method out', async () => {
+      const { paymentMethod: _omitted, ...model } = await newModel();
+      void _omitted;
+      const created = await firstValueFrom(employees.create(model as never));
+      expect(created.paymentMethod).toBe('Bank');
+    });
+
+    it('keeps the method when an update leaves it out', async () => {
+      const cash = MOCK_EMPLOYEES.find((e) => e.paymentMethod === 'Cash')!;
+      const updated = await firstValueFrom(
+        employees.update(cash.id, { firstName: cash.firstName, paymentMethod: undefined }),
+      );
+      expect(updated.paymentMethod).toBe('Cash');
+    });
+
+    it('refuses a method other than Bank or Cash on the paymentMethod field', async () => {
+      const error = await expectError(
+        firstValueFrom(employees.update(1, { paymentMethod: 'Cheque' as never })),
+        'Validation',
+      );
+      expect(error.fieldErrors).toEqual({ paymentMethod: 'Choose Bank or Cash.' });
+    });
+
+    it('accepts Cash, and even Bank, without a bank account', async () => {
+      const cash = await firstValueFrom(
+        employees.create(await newModel({ paymentMethod: 'Cash', bank: NO_BANK })),
+      );
+      expect(cash).toMatchObject({ paymentMethod: 'Cash', bank: NO_BANK });
+      // The API does not require an account for Bank: payroll then pays in cash with a warning.
+      const bank = await firstValueFrom(employees.update(cash.id, { paymentMethod: 'Bank' }));
+      expect(bank.paymentMethod).toBe('Bank');
+    });
+
+    it('refuses a partial bank account (bank name, holder and number go together)', async () => {
+      const error = await expectError(
+        firstValueFrom(
+          employees.create(
+            await newModel({
+              paymentMethod: 'Cash',
+              bank: { ...NO_BANK, bankName: 'Sample Bank' },
+            }),
+          ),
+        ),
+        'Validation',
+      );
+      expect(error.fieldErrors).toEqual({
+        bankAccountName: 'Account holder name is required for a bank account.',
+        bankAccountNumber: 'Account number is required for a bank account.',
+      });
+    });
+  });
+
   it('adds a Joined entry when an employee is created and cascades deletes', async () => {
     const template = await firstValueFrom(employees.getById(60));
     const { id: _id, ...model } = template;

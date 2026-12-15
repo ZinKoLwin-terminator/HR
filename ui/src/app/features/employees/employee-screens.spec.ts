@@ -129,7 +129,7 @@ describe('employee form', () => {
       'Emergency contact',
       'Employment',
       'Organization assignment',
-      'Bank account',
+      'Salary payment',
       'Profile photo',
       'Documents',
     ]) {

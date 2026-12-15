@@ -145,6 +145,107 @@ public sealed class EmployeeExcelImportTests : IDisposable
     }
 
     [Fact]
+    public void The_payment_method_column_is_optional_and_the_bank_columns_are_no_longer_required()
+    {
+        var method = Columns.Single(c => c.Key == "paymentMethod");
+
+        Assert.Equal("Payment Method", method.Header);
+        Assert.False(method.Required);
+        Assert.False(method.Sensitive);
+        Assert.Equal(["Bank", "Cash"], method.Allowed);
+        Assert.All(
+            Columns.Where(c => c.Key is "bankName" or "bankAccountName" or "bankAccountNumber"),
+            column => Assert.False(column.Required));
+        Assert.Contains(Info.ExportColumns!, c => c.Key == "paymentMethod" && !c.Sensitive);
+    }
+
+    [Fact]
+    public async Task A_bank_row_needs_the_three_bank_columns_and_a_cash_row_needs_none()
+    {
+        var preview = await ValidateWithOrgAsync(
+            ImportStrategy.InsertOnly,
+            () =>
+            [
+                Row("EMP061", ("paymentMethod", "Bank"), ("bankName", null), ("bankAccountNumber", null)),
+                Row("EMP062", ("paymentMethod", "Cash"), ("bankName", null), ("bankAccountName", null), ("bankAccountNumber", null)),
+                Row("EMP063", ("bankName", null), ("bankAccountName", null), ("bankAccountNumber", null)),
+                Row("EMP064"),
+            ]);
+
+        Assert.Equal(ImportRowStatus.Invalid, preview.Rows[0].Status);
+        Assert.Equal(
+            [("Bank Name", "Bank Name is required when the payment method is Bank."), ("Bank Account Number", "Bank Account Number is required when the payment method is Bank.")],
+            preview.Rows[0].Issues.Select(issue => (issue.Field, issue.Message)));
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[1].Status);
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[2].Status);
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[3].Status);
+
+        // The dry run went through the real handlers: a blank method is Cash without a bank name and Bank with one; the failed row created nothing.
+        var employees = host.Repository<Employee>().Items.ToDictionary(employee => employee.EmployeeCode);
+        Assert.DoesNotContain("EMP061", employees.Keys);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, employees["EMP062"].PaymentMethod);
+        Assert.Null(employees["EMP062"].BankAccount);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, employees["EMP063"].PaymentMethod);
+        Assert.Null(employees["EMP063"].BankAccount);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Bank, employees["EMP064"].PaymentMethod);
+        Assert.NotNull(employees["EMP064"].BankAccount);
+    }
+
+    [Fact]
+    public async Task Bank_details_on_a_cash_row_are_saved_and_must_be_complete()
+    {
+        var preview = await ValidateWithOrgAsync(
+            ImportStrategy.InsertOnly,
+            () =>
+            [
+                Row("EMP061", ("paymentMethod", "Cash")),
+                Row("EMP062", ("paymentMethod", "Cash"), ("bankName", null), ("bankAccountName", null)),
+            ]);
+
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[0].Status);
+        var cash = host.Repository<Employee>().Items.Single(employee => employee.EmployeeCode == "EMP061");
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, cash.PaymentMethod);
+        Assert.NotNull(cash.BankAccount);
+
+        Assert.Equal(ImportRowStatus.Invalid, preview.Rows[1].Status);
+        Assert.Equal(
+            ["Bank Name is required when bank details are given.", "Bank Account Holder is required when bank details are given."],
+            preview.Rows[1].Issues.Select(issue => issue.Message));
+    }
+
+    [Fact]
+    public async Task An_update_row_keeps_the_method_when_blank_and_checks_the_bank_details_the_employee_ends_up_with()
+    {
+        org = await host.SeedOrgAsync();
+        var withAccount = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP058", "emp058@example.test"));
+        ResultAssert.Succeeded(await host.Get<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>>()
+            .HandleAsync(withAccount.Id, EmployeeFixtures.Bank(), default));
+        await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP059", "emp059@example.test") with { PaymentMethod = "Cash" });
+        await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP060", "emp060@example.test") with { PaymentMethod = "Cash" });
+        string?[] NoBank(string code, params (string Key, string? Value)[] changes) =>
+            Row(code, [("bankName", null), ("bankAccountName", null), ("bankAccountNumber", null), .. changes]);
+
+        var preview = await ValidateAsync(
+            ImportStrategy.UpdateOnly,
+            NoBank("EMP058", ("paymentMethod", "Cash")),
+            NoBank("EMP059", ("firstName", "Maya")),
+            NoBank("EMP060", ("paymentMethod", "Bank")));
+
+        // EMP058 has an account, so Cash keeps it; EMP059 stays Cash without one; EMP060 would be Bank without an account.
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[0].Status);
+        Assert.Equal(ImportRowStatus.Valid, preview.Rows[1].Status);
+        Assert.Equal(ImportRowStatus.Invalid, preview.Rows[2].Status);
+        Assert.Equal(3, preview.Rows[2].Issues.Count);
+        Assert.All(preview.Rows[2].Issues, issue => Assert.EndsWith("is required when the payment method is Bank.", issue.Message, StringComparison.Ordinal));
+        var employees = host.Repository<Employee>().Items.ToDictionary(employee => employee.EmployeeCode);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, employees["EMP058"].PaymentMethod);
+        Assert.NotNull(employees["EMP058"].BankAccount);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, employees["EMP059"].PaymentMethod);
+        Assert.Equal("Maya", employees["EMP059"].FirstName);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, employees["EMP060"].PaymentMethod);
+    }
+
+    [Fact]
     public async Task Sensitive_values_are_masked_in_the_preview()
     {
         var preview = await ValidateWithOrgAsync(ImportStrategy.InsertOnly, () => [Row("EMP061")]);

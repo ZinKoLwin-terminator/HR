@@ -245,7 +245,8 @@ rowVersion`. `state` is one of `Pending, Approved, In payroll, Deducted, Waived,
 
 - A fine dropped by the limit shows as **Deducted** although nothing was taken; Staff fines shows the dropped amount under
   "Still to deduct".
-- A due fine of an employee who gets no payslip (no salary assignment, no usable bank account) stays due.
+- A due fine of an employee who gets no payslip (for example no salary assignment) stays due. Cash payslips, whether chosen or
+  for want of a usable bank account, settle fines like any other.
 - A tier value of 0, or a percentage or pro-rata tier with no salary assignment, gives a fine of 0: the day is listed as
   Unchanged and nothing is made.
 - Generating after a day was decided: a waived or rejected day stays as it is (and uses no free day); an approved day whose

@@ -5,7 +5,9 @@ import {
   EmploymentType,
   Gender,
   MaritalStatus,
+  PaymentMethod,
 } from '../../../core/models/employee.models';
+import { DEFAULT_PAYMENT_METHOD } from '../../../core/utilities/payment-method';
 import { FormValues } from '../../../shared/components/crud/crud.models';
 import { addMonths, todayIso } from '../../../shared/utilities/date.util';
 
@@ -21,6 +23,7 @@ export function toFormValues(employee: Employee | null, suggestedCode: string | 
       employmentStatus: 'Probation',
       joiningDate: today,
       probationEndDate: addMonths(today, 3),
+      paymentMethod: DEFAULT_PAYMENT_METHOD,
     };
   }
   return {
@@ -58,6 +61,7 @@ export function toFormValues(employee: Employee | null, suggestedCode: string | 
     jobGradeId: employee.jobGradeId,
     managerId: employee.managerId,
     shiftId: employee.shiftId,
+    paymentMethod: employee.paymentMethod ?? DEFAULT_PAYMENT_METHOD,
     bankName: employee.bank.bankName,
     bankBranchName: employee.bank.branchName,
     bankAccountName: employee.bank.accountName,
@@ -112,6 +116,7 @@ export function toEmployeeModel(v: FormValues, photoUrl: string | null): CreateM
     joiningDate: text(v['joiningDate']),
     probationEndDate: optionalText(v['probationEndDate']),
     exitDate: optionalText(v['exitDate']),
+    paymentMethod: v['paymentMethod'] as PaymentMethod,
     bank: {
       bankName: text(v['bankName']),
       branchName: text(v['bankBranchName']),

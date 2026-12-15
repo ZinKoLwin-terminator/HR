@@ -8,6 +8,14 @@ import {
   fullName,
 } from '../../core/models/employee.models';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
+import {
+  DEFAULT_PAYMENT_METHOD,
+  PAYMENT_METHOD_ERROR,
+  hasAnyBankPart,
+  hasBankAccount,
+  isPaymentMethod,
+  missingBankParts,
+} from '../../core/utilities/payment-method';
 import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { isDateInRange, todayIso, yearsBetween } from '../../shared/utilities/date.util';
 import { matchesEqualityFilters } from '../../shared/utilities/query.util';
@@ -29,6 +37,13 @@ import {
   PositionMockService,
   SectionMockService,
 } from '../organization/organization-mock.services';
+
+/** Form field (and label) of each part of a bank account, for field errors. */
+const BANK_PART_FIELDS = {
+  bankName: { key: 'bankName', label: 'Bank name' },
+  accountName: { key: 'bankAccountName', label: 'Account holder name' },
+  accountNumber: { key: 'bankAccountNumber', label: 'Account number' },
+} as const;
 
 /** Resigned or Terminated: the employee has left. */
 function hasLeft(employee: Employee): boolean {
@@ -65,6 +80,17 @@ export class EmployeeMockService
 
   constructor() {
     super(MOCK_EMPLOYEES, 'employees');
+    // Records saved in the browser before the payment method existed: Bank when they have a bank
+    // account, otherwise Cash.
+    if (this.store().some((e) => !isPaymentMethod(e.paymentMethod))) {
+      this.store.update((list) =>
+        list.map((e) =>
+          isPaymentMethod(e.paymentMethod)
+            ? e
+            : { ...e, paymentMethod: hasBankAccount(e.bank) ? 'Bank' : 'Cash' },
+        ),
+      );
+    }
   }
 
   protected override describe(entity: Employee): string {
@@ -109,6 +135,16 @@ export class EmployeeMockService
     );
   }
 
+  /** As the API: a payment method left out is Bank on create and unchanged on update. */
+  protected override prepare(candidate: Employee, isNew: boolean): void {
+    const method = candidate.paymentMethod as unknown;
+    if (method === undefined || method === null || method === '') {
+      candidate.paymentMethod = isNew
+        ? DEFAULT_PAYMENT_METHOD
+        : (this.findById(candidate.id)?.paymentMethod ?? DEFAULT_PAYMENT_METHOD);
+    }
+  }
+
   protected override validate(candidate: Employee, isNew: boolean): void {
     this.ensureUnique(candidate, 'employeeCode', 'Employee code');
     this.ensureUnique(candidate, 'workEmail', 'Work email');
@@ -147,6 +183,19 @@ export class EmployeeMockService
       !candidate.exitDate
     ) {
       fail('exitDate', 'An exit date is required for resigned or terminated employees.');
+    }
+    if (!isPaymentMethod(candidate.paymentMethod)) {
+      fail('paymentMethod', PAYMENT_METHOD_ERROR);
+    }
+    // As the bank account endpoint: bank name, holder and number together, or no account at all.
+    // The method does not ask for one (Bank without an account is paid in cash, with a warning).
+    if (hasAnyBankPart(candidate.bank)) {
+      for (const part of missingBankParts('Bank', candidate.bank)) {
+        fail(
+          BANK_PART_FIELDS[part].key,
+          `${BANK_PART_FIELDS[part].label} is required for a bank account.`,
+        );
+      }
     }
 
     const company = this.companies.findById(candidate.companyId);

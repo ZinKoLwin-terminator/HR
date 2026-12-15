@@ -210,7 +210,7 @@ public sealed class PayrollOvertimeTests : IDisposable
     {
         var seed = await host.SeedPayrollAsync();
         var noSalary = await host.CreatePayrollEmployeeAsync(seed.Org, "nosalary.test@example.test", joined: new DateOnly(2026, 11, 5));
-        var noBank = await host.CreatePayrollEmployeeAsync(seed.Org, "nobank.test@example.test", joined: new DateOnly(2026, 11, 5), withBank: false);
+        var noBank = await host.CreatePayrollEmployeeAsync(seed.Org, "nobank.test@example.test", joined: new DateOnly(2026, 11, 5), withBank: false, paymentMethod: "Cash");
         await host.CreateAssignmentAsync(PayrollFixtures.NewAssignment(noBank.Id, seed.Structure.Id, from: new DateOnly(2026, 11, 5)));
         Overtime(noSalary.Id, Nov3);
         Overtime(noBank.Id, Nov3);
@@ -222,7 +222,7 @@ public sealed class PayrollOvertimeTests : IDisposable
                 $"{noSalary.EmployeeCode} has no salary assignment and was skipped.",
                 $"{noSalary.EmployeeCode}: 1 overtime entries outside the employment dates were left out.",
                 $"{noBank.EmployeeCode}: 1 overtime entries outside the employment dates were left out.",
-                "1 payslip is paid in cash: the employee has no usable bank account.",
+                "1 payslip is paid in cash (payment method Cash, or no usable bank account).",
             ],
             processed.Warnings);
     }

@@ -1,4 +1,5 @@
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Domain.Employees;
 
@@ -84,6 +85,12 @@ public sealed class Employee : AuditedEntity
 
     public DateOnly? ExitDate { get; private set; }
 
+    /// <summary>
+    /// How the salary is paid (hr.Employee.PaymentMethod). Bank is paid to <see cref="BankAccount"/>; payroll pays in cash, with a
+    /// warning, when that account is missing or unusable. Cash is paid in cash even when an account exists. Not personal data.
+    /// </summary>
+    public PaymentMethod PaymentMethod { get; private set; } = PaymentMethod.Bank;
+
     public EmployeeBankAccount? BankAccount { get; private set; }
 
     public IReadOnlyCollection<EmploymentHistoryEntry> History => history;
@@ -108,7 +115,8 @@ public sealed class Employee : AuditedEntity
 
     /// <summary>
     /// Creates an employee with a resolved <paramref name="code"/> and records the "Joined" history entry. A new
-    /// employee starts in a current status; leaving is recorded with <see cref="Exit"/>.
+    /// employee starts in a current status; leaving is recorded with <see cref="Exit"/>. The salary is paid by
+    /// <paramref name="paymentMethod"/> (Bank unless said otherwise); the bank account itself is set later with <see cref="SetBankAccount"/>.
     /// </summary>
     public static Result<Employee> Create(
         string code,
@@ -116,7 +124,8 @@ public sealed class Employee : AuditedEntity
         PersonalDetails personal,
         EmploymentStatus status,
         ChangeContext context,
-        string? positionTitle)
+        string? positionTitle,
+        PaymentMethod paymentMethod = PaymentMethod.Bank)
     {
         var employee = new Employee();
         var violations = new Violations()
@@ -133,6 +142,7 @@ public sealed class Employee : AuditedEntity
         employee.ApplyDetails(coded.Normalized());
         employee.ApplyPersonal(personal.Normalized());
         employee.Status = status;
+        employee.PaymentMethod = paymentMethod;
         employee.history.Add(EmploymentHistoryEntry.Record(
             HistoryEventType.Joined,
             $"Joined as {positionTitle ?? "employee"}",
@@ -391,6 +401,12 @@ public sealed class Employee : AuditedEntity
             ? Result.Success(ApplyToday(target, mine, pending, todays, today))
             : Result.Success(Schedule(target, effectiveFrom, pending));
     }
+
+    /// <summary>
+    /// Changes how the salary is paid. No rule ties it to the bank account at this point: the account is saved separately (after a
+    /// create, by a second request), so a Bank employee may have none yet; payroll pays such a payslip in cash with a warning.
+    /// </summary>
+    public void ChangePaymentMethod(PaymentMethod paymentMethod) => PaymentMethod = paymentMethod;
 
     /// <summary>Sets or replaces the salary bank account. The caller passes the row version check of the account.</summary>
     public Result<EmployeeBankAccount> SetBankAccount(BankDetails details)

@@ -50,6 +50,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
             CreateNewDatabase = false,
             BlockOnPossibleDataLoss = true,
             DropObjectsNotInSource = false,
+
+            // As deploy/vps/publish-schema.ps1 does: a NOT NULL column appended to a temporal table (hr.Employee.PaymentMethod,
+            // pay.PayItem.Source) also lands in its history table, which has no defaults, so without this a history table that
+            // already holds rows (this database keeps the history of every test run) makes the deployment fail.
+            GenerateSmartDefaults = true,
         };
         services.Deploy(package, SqlServerEnvironment.DatabaseName, upgradeExisting: true, options);
     }

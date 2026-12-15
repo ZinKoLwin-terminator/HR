@@ -237,9 +237,9 @@ Permission: `organization:Create` / `Edit` / `Delete`။ Row scoping မရှ�
 
 ### Employee form (`/employees/new`၊ `/employees/:id/edit`)
 
-အပိုင်း ၇ ခု (Personal၊ Contact၊ Address၊ Emergency contact၊ Employment၊ Organization assignment၊ Bank)၊ ထပ်ခါထည့်လို့ရတဲ့ background အပိုင်း ၃ ခု (**Family**၊ **Work experience**၊ **Qualifications**၊ [Employee background](#employee-background) မှာ ကြည့်ပါ) နဲ့ **Profile photo**၊ **Documents** ပါပါတယ်။
+အပိုင်း ၇ ခု (Personal၊ Contact၊ Address၊ Emergency contact၊ Employment၊ Organization assignment၊ Salary payment)၊ ထပ်ခါထည့်လို့ရတဲ့ background အပိုင်း ၃ ခု (**Family**၊ **Work experience**၊ **Qualifications**၊ [Employee background](#employee-background) မှာ ကြည့်ပါ) နဲ့ **Profile photo**၊ **Documents** ပါပါတယ်။
 Permission: `employees:Create` / `Edit`၊ ကိုယ်ရေး data `ViewSensitive` / `EditSensitive`၊ bank `ViewBank` / `EditBank`။
-Edit မှာ permission မရှိတဲ့ field ကို ဖျောက် ဒါမှမဟုတ် read-only လုပ်ပါတယ် (UX သာ၊ API ကစစ်)။ Create မှာ `employees:Create` တစ်ခုတည်းနဲ့ အကုန်ဖြည့်လို့ရပါတယ်။
+Edit မှာ permission မရှိတဲ့ field ကို ဖျောက် ဒါမှမဟုတ် read-only လုပ်ပါတယ် (UX သာ၊ API ကစစ်)။ Create မှာ `employees:Create` တစ်ခုတည်းနဲ့ ဖြည့်လို့ရပါတယ် (bank field တွေကတော့ `employees:EditBank` ရှိမှ ပြ၊ အောက်က **Salary payment** ကြည့်ပါ)။
 
 **Personal information**
 
@@ -292,14 +292,24 @@ Edit မှာ permission မရှိတဲ့ field ကို ဖျောက�
 | Reporting manager | ကိုယ့်အထက်လူ | | လက်ရှိ ဝန်ထမ်းသာ၊ ကိုယ့်ကိုယ်ကိုယ် မရ (`"An employee cannot be their own manager."`)၊ loop မရ (`"Choose a manager who does not report to this employee, directly or indirectly."`) |
 | Work shift | အလုပ်ချိန် | | Active shift သာ ပေါ်။ ပြောင်းရင် **ဒီနေ့ကစ** သက်ရောက်ပြီး schedule လုပ်ထားတဲ့ move ကို ဖျက်။ Rotation ပေါ်က ဝန်ထမ်းဆို pattern ရဲ့ ပထမ working step ရဲ့ shift (representative shift) ကို ပြ၊ မပြောင်းဘဲ save ရင် rotation ဆက်ရှိ၊ **ပြောင်းရင် rotation ဒီနေ့ ဆုံး** (warning မပြ) |
 
-**Bank information** (sample data only)
+**Salary payment** (section id `bank`၊ sample data only)
+
+Payment method ကို အရင်ရွေးပြီး bank field တွေက အဲဒီ method အပေါ် မူတည်ပါတယ်။ Rule တွေက `core/utilities/payment-method.ts` မှာ ရှိပြီး form၊ mock service နဲ့ Excel import အတူတူ သုံးပါတယ်။
 
 | Field | * | စည်းမျဉ်း |
 |---|---|---|
-| Bank name | * | ≤ 60 |
-| Bank branch | – | ≤ 60 |
-| Account holder name | * | ≤ 80 |
-| Account number | * | ဂဏန်းသာ **၈–၂၀ လုံး** (API: `"Account number must be 8 to 20 digits."`)။ List/profile မှာ နောက်ဆုံး ၄ လုံးပဲ ပြ |
+| Payment method | * | **Bank transfer** / **Cash** (segmented ခလုတ်)။ ဝန်ထမ်းအသစ်ဆို default **Bank**။ Bank account endpoint နဲ့ မဟုတ်ဘဲ employee ရဲ့ main request (`POST /api/employees`၊ `PUT /api/employees/{id}`၊ `employees:Create` / `Edit`) နဲ့ သိမ်းပါတယ်။ ကိုယ်ရေး data မဟုတ်လို့ `employees:View` ရှိရင် profile မှာ မြင်ရပါတယ်။ Create မှာ မပို့ရင် Bank၊ Update မှာ မပို့ရင် မပြောင်း။ Bank / Cash မဟုတ်ရင် `paymentMethod` field မှာ `"Choose Bank or Cash."` |
+| Bank name | Bank ဆို * | ≤ 60 |
+| Bank branch | – | ≤ 60၊ ဘယ်တော့မှ မလို |
+| Account holder name | Bank ဆို * | ≤ 80 |
+| Account number | Bank ဆို * | ဂဏန်းသာ **၈–၂၀ လုံး** (API: `"Account number must be 8 to 20 digits."`)။ List/profile မှာ နောက်ဆုံး ၄ လုံးပဲ ပြ |
+
+- **Bank:** Bank name၊ Account holder name၊ Account number သုံးခုလုံး လို (`"Bank name is required."` စသဖြင့်)။ Server (API) ကတော့ Bank ဖြစ်ပြီး account မရှိတာကို လက်ခံပြီး payroll မှာ cash နဲ့ပေးကာ warning ပြပါတယ်။
+- **Cash:** Bank field တွေ optional ဖြစ်ပြီး hint `"Leave empty to pay salary in cash, or keep an account on file."` ပြပါတယ်။ ဒါပေမဲ့ **all-or-nothing**: သုံးခုထဲက တစ်ခုဖြည့်ရင် ကျန်နှစ်ခုလည်း လို (Branch တစ်ခုတည်းဖြည့်တာက account မဟုတ်လို့ မတောင်း)။ Account ကို file ပေါ်မှာ ထားပြီး cash နဲ့ပေးလို့ ရပါတယ်။
+- **Account ရှိပြီးသား ဝန်ထမ်း:** Account ကို ဖျက်တဲ့ endpoint မရှိလို့ Cash ပြောင်းရင်တောင် bank field တွေကို အလွတ်လုပ်လို့ မရပါ (hint: `"The account stays on file; salary is paid in cash while the method is Cash."`)။
+- **Permission:** Bank field တွေကို ကြည့်/ပြင်ခွင့် (`employees:ViewBank` / `EditBank`) မရှိရင် Edit မှာ ဖျောက် ဒါမှမဟုတ် read-only လုပ်ပြီး **required မဖြစ်ပါ** (Bank ရွေးထားလည်း save ကို မတားပါ)။ Create မှာလည်း bank account က သီးသန့် call (`PUT /api/employees/{id}/bank-account`၊ `employees:EditBank`) ဖြစ်လို့ `EditBank` မရှိရင် bank field တွေကို မပြပါ။ Payment method ကတော့ အမြဲပြပါတယ်။
+- **API mode:** Create မှာ account number မရှိရင် bank account call မပို့ပါ (Cash ဝန်ထမ်း)။ Account number ကို masked (`********9012`) နဲ့ load လုပ်ပြီး မပြောင်းဘဲ save ရင် သိမ်းထားတဲ့ နံပါတ်ကို ထိန်းပါတယ်။
+- **Profile:** Overview tab ရဲ့ **Salary payment** card မှာ Payment method (Bank transfer / Cash) ကို `employees:View` နဲ့ ပြပြီး bank account ကို `ViewBank` ရှိမှ ပြပါတယ်။ `ViewBank` ရှိရင် Cash + account ရှိ (`"A bank account is kept on file but not paid into."`)၊ Bank + account မရှိ (`"No bank account yet: payslips are paid in cash until one is added."`) ဆိုတာကိုပါ ပြပါတယ်။ Print မှာ Employment ထဲ **Salary payment** ပါပြီး Bank information မှာ account မရှိရင် `"No bank account on file."`။
 
 **Profile photo:** PNG/JPG၊ ≤ 1 MB (`"Choose a PNG or JPG image."`၊ `"The image is larger than 1 MB."`)။
 
@@ -750,7 +760,7 @@ Draft မှပဲ ပြင်/ဖျက်လို့ရ (`"Only a draft peri
 
 | Action | Permission | Field | စည်းမျဉ်း |
 |---|---|---|---|
-| Process payroll | `payroll:Edit` | (confirm) | **အစဉ်လိုက်**: `"Finish October 2026 (Pending Approval) before processing November 2026."`။ Salary/bank မရှိသူကို warning နဲ့ ကျော်။ Overtime မပေးတဲ့ အကြောင်းရင်း (cap၊ not eligible၊ punch မရှိ၊ late၊ ဝင်/ထွက်ရက်ပြင်ပ) ကိုလည်း ငွေပမာဏမပါဘဲ warning ပြ။ Everyone policy မရှိရင်: `"There is no overtime policy for everyone. Add one first."` (API) |
+| Process payroll | `payroll:Edit` | (confirm) | **အစဉ်လိုက်**: `"Finish October 2026 (Pending Approval) before processing November 2026."`။ Salary assignment မရှိသူကို warning နဲ့ ကျော်။ ဝန်ထမ်းရဲ့ **Payment method** အတိုင်းပေး: Cash ဆို cash (account ရှိလည်း warning မပြ)၊ Bank + သုံးလို့ရတဲ့ account ဆို bank၊ Bank + account number မသုံးနိုင်ရင် cash နဲ့ `"{code}: the bank account number is not usable; the payslip is marked Cash."`၊ Bank + account မရှိရင် cash နဲ့ `"{code}: the payment method is Bank but there is no bank account; the payslip is marked Cash."` (ဝန်ထမ်းကုဒ်ပဲ ပါ)။ Overtime မပေးတဲ့ အကြောင်းရင်း (cap၊ not eligible၊ punch မရှိ၊ late၊ ဝင်/ထွက်ရက်ပြင်ပ) ကိုလည်း ငွေပမာဏမပါဘဲ warning ပြ။ Everyone policy မရှိရင်: `"There is no overtime policy for everyone. Add one first."` (API) |
 | Approve | `payroll:Approve` | (confirm) | **Process လုပ်သူ Approve မရ** (API နဲ့ database): `"You processed this payroll period, so you cannot approve it. Another approver must do it."`။ **Run မှာ သုံးတဲ့ overtime policy ဖန်တီးသူ / နောက်ဆုံးပြင်သူ Approve မရ** (API): `"You set an overtime policy this payroll uses, so someone else must approve it."`။ Mock က မစစ်ပါ |
 | Mark as paid (sample) | `payroll:Approve` | (confirm) | ငွေ တကယ်မလွှဲ |
 | Return to draft | `payroll:Approve` | Reason (optional) | ≤ 200။ Payslip အကုန်ဖျက်ပြီး Draft ပြန်ဖြစ်။ တခြားလရဲ့ payslip က ဒီလရဲ့ overtime ကို ကိုင်ထားရင် (late approval) ငြင်း: API `"December 2026 holds overtime of November 2026. Return December 2026 to draft first."` (Paid ဆို `"December 2026 is paid and holds overtime of November 2026, so November 2026 cannot return to draft any more."`)၊ mock `"Return December 2026 to draft first: it holds overtime of November 2026."` |
@@ -1097,6 +1107,7 @@ Mock မှာ browser ထဲမှာ ဖတ်/ရေးပြီး ဘာမ
 
 - Validate လုပ်တာ data **မပြောင်းပါ**။ Batch တစ်ခု import တစ်ကြိမ်ပဲ။ Update မှာ cell အလွတ်က လက်ရှိတန်ဖိုးကို ထိန်းပါတယ်။ Formula ကို မတွက်ဘဲ error ပြ။
 - Row တွေကို module ရဲ့ save rule အတိုင်း စစ်လို့ import က screen ထက် မလျော့ပါ။
+- **Employees — Payment Method column** (`paymentMethod`၊ sensitive မဟုတ်): `Bank` / `Cash`။ Description: `"Bank or Cash. Blank: Bank when a bank name is given, otherwise Cash (an existing employee keeps the current method)."`။ Bank Name / Bank Account Holder / Bank Account Number က **Required မဟုတ်တော့ပါ**: Bank row ဆို သုံးခုလုံးလို (`"Bank Name is required when the payment method is Bank."`)၊ Cash row ဆို အလွတ်ထားလို့ရပြီး bank cell တစ်ခုခု (Bank Branch အပါအဝင်) ဖြည့်ရင် သုံးခုလုံးလို (`"… is required when bank details are given."`)။ ရှိပြီးသား ဝန်ထမ်းကို update လုပ်ရင် cell အလွတ်က လက်ရှိ method ကို ထိန်းပါတယ် (အသစ်မှာသာ bank name ကနေ ခန့်မှန်း)။ Update မှာ row ရဲ့ cell မရှိရင် လက်ရှိ account တန်ဖိုးနဲ့ စစ်ပါတယ်။ Export က Payment Method column ကို အမြဲ ရေးပါတယ် (sensitive column မဟုတ်လို့)။
 
 ### Export dialog (list ရဲ့ Export ခလုတ်)
 

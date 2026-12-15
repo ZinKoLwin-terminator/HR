@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Employee, fullName } from '../../../core/models/employee.models';
 import { EmployeeDocumentDataService } from '../../../core/services/data/employee-extras-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
+import { hasBankAccount, paymentMethodLabel } from '../../../core/utilities/payment-method';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { formatTenure, todayIso, yearsBetween } from '../../../shared/utilities/date.util';
 import { OrgLookups, nameMap } from '../../organization/organization-lookups';
@@ -78,6 +79,10 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
           <dt>Work email</dt>
           <dd>{{ e.workEmail }}</dd>
         </div>
+        <div>
+          <dt>Salary payment</dt>
+          <dd>{{ methodLabel() }}</dd>
+        </div>
       </dl>
     </section>
 
@@ -135,24 +140,28 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
     @if (canBank()) {
       <section class="block" aria-label="Bank information">
         <h2>Bank information</h2>
-        <dl>
-          <div>
-            <dt>Bank</dt>
-            <dd>{{ e.bank.bankName }}</dd>
-          </div>
-          <div>
-            <dt>Branch</dt>
-            <dd>{{ e.bank.branchName || '—' }}</dd>
-          </div>
-          <div>
-            <dt>Account holder</dt>
-            <dd>{{ e.bank.accountName }}</dd>
-          </div>
-          <div>
-            <dt>Account number</dt>
-            <dd>{{ maskedAccount() }}</dd>
-          </div>
-        </dl>
+        @if (hasAccount()) {
+          <dl>
+            <div>
+              <dt>Bank</dt>
+              <dd>{{ e.bank.bankName }}</dd>
+            </div>
+            <div>
+              <dt>Branch</dt>
+              <dd>{{ e.bank.branchName || '—' }}</dd>
+            </div>
+            <div>
+              <dt>Account holder</dt>
+              <dd>{{ e.bank.accountName }}</dd>
+            </div>
+            <div>
+              <dt>Account number</dt>
+              <dd>{{ maskedAccount() }}</dd>
+            </div>
+          </dl>
+        } @else {
+          <p>No bank account on file.</p>
+        }
       </section>
     }
 
@@ -276,6 +285,10 @@ export class ProfilePrintComponent {
       .filter(Boolean)
       .join(', ');
   });
+  protected readonly methodLabel = computed(() =>
+    paymentMethodLabel(this.employee().paymentMethod),
+  );
+  protected readonly hasAccount = computed(() => hasBankAccount(this.employee().bank));
   protected readonly maskedAccount = computed(
     () => `•••• •••• ${this.employee().bank.accountNumber.slice(-4)}`,
   );

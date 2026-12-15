@@ -185,9 +185,11 @@ internal static class PayrollFixtures
         string email,
         DateOnly? joined = null,
         string accountNumber = "1234567890",
-        bool withBank = true)
+        bool withBank = true,
+        string? paymentMethod = null)
     {
-        var employee = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, email: email) with { JoiningDate = joined ?? new DateOnly(2020, 1, 1) });
+        var employee = await host.CreateEmployeeAsync(
+            EmployeeFixtures.NewEmployee(org, email: email) with { JoiningDate = joined ?? new DateOnly(2020, 1, 1), PaymentMethod = paymentMethod });
         if (withBank)
         {
             ResultAssert.Succeeded(await host.Get<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>>()

@@ -3,6 +3,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Employee } from '../../../../core/models/employee.models';
 import { PermissionService } from '../../../../core/services/permission.service';
+import {
+  hasBankAccount,
+  paymentMethodLabel,
+  paymentMethodNote,
+} from '../../../../core/utilities/payment-method';
 import { todayIso, yearsBetween } from '../../../../shared/utilities/date.util';
 import { AppDatePipe } from '../../../../shared/pipes/app-date.pipe';
 
@@ -161,13 +166,14 @@ import { AppDatePipe } from '../../../../shared/pipes/app-date.pipe';
         </section>
       }
 
-      @if (canBank()) {
-        <section class="p-card p-wide" aria-labelledby="ov-bank">
-          <div class="p-card__head">
-            <div>
-              <h2 id="ov-bank">Bank information</h2>
-              <p>Sample data only. No real banking details are stored or used.</p>
-            </div>
+      <!-- How salary is paid: the method with employees:View, the account only with ViewBank. -->
+      <section class="p-card p-wide" aria-labelledby="ov-pay">
+        <div class="p-card__head">
+          <div>
+            <h2 id="ov-pay">Salary payment</h2>
+            <p>Sample data only. No real banking details are stored or used.</p>
+          </div>
+          @if (canBank() && hasAccount()) {
             <button
               mat-stroked-button
               class="small-btn"
@@ -178,8 +184,19 @@ import { AppDatePipe } from '../../../../shared/pipes/app-date.pipe';
               <mat-icon>{{ reveal() ? 'visibility_off' : 'visibility' }}</mat-icon>
               {{ reveal() ? 'Hide' : 'Show' }} account number
             </button>
+          }
+        </div>
+        <dl class="kv kv--four p-card__body">
+          <div class="p-wide">
+            <dt>Payment method</dt>
+            <dd>
+              {{ methodLabel() }}
+              @if (paymentNote(); as note) {
+                <span class="kv-sub">{{ note }}</span>
+              }
+            </dd>
           </div>
-          <dl class="kv kv--four p-card__body">
+          @if (canBank() && hasAccount()) {
             <div>
               <dt>Bank</dt>
               <dd>{{ e.bank.bankName }}</dd>
@@ -202,9 +219,9 @@ import { AppDatePipe } from '../../../../shared/pipes/app-date.pipe';
               <dt>Account number</dt>
               <dd class="mono">{{ accountNumber() }}</dd>
             </div>
-          </dl>
-        </section>
-      }
+          }
+        </dl>
+      </section>
     </div>
   `,
   styleUrl: './profile-tab.scss',
@@ -242,6 +259,14 @@ export class ProfileOverviewTabComponent {
   protected readonly canSensitive = computed(() => this.permissions.can('employees:ViewSensitive'));
   protected readonly canBank = computed(() => this.permissions.can('employees:ViewBank'));
   protected readonly age = computed(() => yearsBetween(this.employee().dateOfBirth, todayIso()));
+  protected readonly hasAccount = computed(() => hasBankAccount(this.employee().bank));
+  protected readonly methodLabel = computed(() =>
+    paymentMethodLabel(this.employee().paymentMethod),
+  );
+  /** Says whether an account is on file only to a user who may see bank details. */
+  protected readonly paymentNote = computed(() =>
+    paymentMethodNote(this.employee().paymentMethod, this.canBank() ? this.hasAccount() : null),
+  );
   protected readonly accountNumber = computed(() => {
     const number = this.employee().bank.accountNumber;
     return this.reveal() ? number : `•••• •••• ${number.slice(-4)}`;

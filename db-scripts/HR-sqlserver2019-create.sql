@@ -3020,6 +3020,7 @@ CREATE TABLE [hr].[Employee] (
     [RowVersion]                   ROWVERSION                                         NOT NULL,
     [ValidFromUtc]                 DATETIME2 (7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
     [ValidToUtc]                   DATETIME2 (7) GENERATED ALWAYS AS ROW END HIDDEN   NOT NULL,
+    [PaymentMethod]                VARCHAR (10)                                       NOT NULL,
     CONSTRAINT [PK_Employee] PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [UQ_Employee_EmployeeCode] UNIQUE NONCLUSTERED ([EmployeeCode] ASC),
     CONSTRAINT [UQ_Employee_WorkEmail] UNIQUE NONCLUSTERED ([WorkEmail] ASC),
@@ -4812,6 +4813,15 @@ PRINT N'Creating Default Constraint [hr].[DF_Employee_CreatedAtUtc]...';
 GO
 ALTER TABLE [hr].[Employee]
     ADD CONSTRAINT [DF_Employee_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()) FOR [CreatedAtUtc];
+
+
+GO
+PRINT N'Creating Default Constraint [hr].[DF_Employee_PaymentMethod]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [DF_Employee_PaymentMethod] DEFAULT ('Bank') FOR [PaymentMethod];
 
 
 GO
@@ -8391,6 +8401,15 @@ PRINT N'Creating Check Constraint [hr].[CK_Employee_Gender]...';
 GO
 ALTER TABLE [hr].[Employee]
     ADD CONSTRAINT [CK_Employee_Gender] CHECK ([Gender] IN ('Male', 'Female', 'Other'));
+
+
+GO
+PRINT N'Creating Check Constraint [hr].[CK_Employee_PaymentMethod]...';
+
+
+GO
+ALTER TABLE [hr].[Employee]
+    ADD CONSTRAINT [CK_Employee_PaymentMethod] CHECK ([PaymentMethod] IN ('Bank', 'Cash'));
 
 
 GO

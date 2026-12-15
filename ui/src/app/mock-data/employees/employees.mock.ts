@@ -26,6 +26,11 @@ interface EmployeeSeed {
   status?: EmploymentStatus;
   type?: EmploymentType;
   exitDate?: string;
+  /**
+   * Paid in cash instead of by bank transfer: `keepAccount` keeps a bank account on file (not paid
+   * into), `noAccount` has none. Everyone else is paid by bank into their account.
+   */
+  cash?: 'keepAccount' | 'noAccount';
 }
 
 const s = (
@@ -83,7 +88,7 @@ const SEED: EmployeeSeed[] = [
   s('Aye Chan', 'Moe', 'F', 19, '2022-10-03', { status: 'On Leave' }),
   s('Thant Zin', 'Phyo', 'M', 11, '2023-08-14'),
   s('Moe Moe', 'Khaing', 'F', 25, '2023-09-11'),
-  s('Bo Bo', 'Han', 'M', 30, '2022-02-14', { type: 'Contract' }),
+  s('Bo Bo', 'Han', 'M', 30, '2022-02-14', { type: 'Contract', cash: 'keepAccount' }),
   s('Hla Hla', 'Win', 'F', 13, '2024-01-08'),
   s('Nay Myo', 'Aung', 'M', 29, '2020-01-15'),
   s('Pwint Phyu', 'Thu', 'F', 4, '2024-03-04'),
@@ -102,7 +107,7 @@ const SEED: EmployeeSeed[] = [
   s('Rahul', 'Sharma', 'M', 15, -12),
   s('Khaing Zar', 'Chi', 'F', 32, '2025-04-07'),
   s('Phone Myint', 'Kyaw', 'M', 22, '2025-06-02'),
-  s('Ingyin', 'Thwe', 'F', 33, -2, { type: 'Intern' }),
+  s('Ingyin', 'Thwe', 'F', 33, -2, { type: 'Intern', cash: 'noAccount' }),
   s('Zarni', 'Tun', 'M', 30, '2025-08-18', { type: 'Contract' }),
   s('Myat Noe', 'Khin', 'F', 5, '2025-10-06'),
   s('Sai Htoo', 'Aung', 'M', 23, '2026-01-12'),
@@ -212,12 +217,16 @@ function buildEmployee(seed: EmployeeSeed, index: number): Employee {
     joiningDate,
     probationEndDate,
     exitDate: seed.exitDate ?? null,
-    bank: {
-      bankName: seededPick(`${key}:bank`, BANKS),
-      branchName: `${branch.city} Branch`,
-      accountName: `${seed.first} ${seed.last}`.toUpperCase(),
-      accountNumber: seededDigits(`${key}:acct`, 12),
-    },
+    paymentMethod: seed.cash ? 'Cash' : 'Bank',
+    bank:
+      seed.cash === 'noAccount'
+        ? { bankName: '', branchName: '', accountName: '', accountNumber: '' }
+        : {
+            bankName: seededPick(`${key}:bank`, BANKS),
+            branchName: `${branch.city} Branch`,
+            accountName: `${seed.first} ${seed.last}`.toUpperCase(),
+            accountNumber: seededDigits(`${key}:acct`, 12),
+          },
     photoUrl: null,
   };
 }

@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Application.Employees;
 
@@ -18,7 +19,8 @@ namespace Apex.Hrms.Application.Employees;
 /// <see cref="NextShiftFrom"/> is the start of any scheduled row: <see cref="NextShiftId"/> (fixed) or
 /// <see cref="NextRotationPatternId"/> (rotation) says what it is, both null for a scheduled removal.
 /// <see cref="ManagerId"/> is the reporting line (org placement, not personal data; <see cref="EmployeeDto"/> has it too), so the
-/// reporting structure can be drawn from the list.
+/// reporting structure can be drawn from the list. <see cref="PaymentMethod"/> is how the salary is paid, "Bank" or "Cash" (not
+/// personal data).
 /// </summary>
 public sealed record EmployeeListItemDto(
     int Id,
@@ -46,9 +48,14 @@ public sealed record EmployeeListItemDto(
     int? RotationPatternId = null,
     DateOnly? RotationAnchorDate = null,
     int? NextRotationPatternId = null,
-    DateOnly? NextRotationAnchorDate = null) : IIdentified;
+    DateOnly? NextRotationAnchorDate = null,
+    string PaymentMethod = "Bank") : IIdentified;
 
-/// <summary>One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>.</summary>
+/// <summary>
+/// One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>.
+/// <see cref="PaymentMethod"/> is how the salary is paid, "Bank" or "Cash" (not personal data; a Bank employee may have no account
+/// yet, and a Cash employee may keep one).
+/// </summary>
 public sealed record EmployeeDto(
     int Id,
     string EmployeeCode,
@@ -72,7 +79,8 @@ public sealed record EmployeeDto(
     DateOnly? ProbationEndDate,
     DateOnly? ExitDate,
     string? BankAccountMasked,
-    byte[] RowVersion) : IIdentified;
+    byte[] RowVersion,
+    string PaymentMethod) : IIdentified;
 
 public sealed record AddressDto(string Line1, string Line2, string City, string State, string PostalCode, string Country);
 
@@ -155,6 +163,9 @@ internal interface IEmployeeFields
     DateOnly JoiningDate { get; }
 
     DateOnly? ProbationEndDate { get; }
+
+    /// <summary>"Bank" or "Cash"; null (or blank) means "not given": Bank on create, the current method on update.</summary>
+    string? PaymentMethod { get; }
 }
 
 /// <summary>The personal fields, shared by the create and the personal update requests.</summary>
@@ -207,13 +218,18 @@ public sealed record EmployeeCreateRequest(
     string Phone,
     string? AlternatePhone,
     AddressRequest? Address,
-    EmergencyContactRequest? EmergencyContact) : IEmployeeFields, IPersonalFields
+    EmergencyContactRequest? EmergencyContact,
+    string? PaymentMethod = null) : IEmployeeFields, IPersonalFields
 {
     public EmployeeDetails ToDetails() => EmployeeRequestFactory.Details(this);
 
     public PersonalDetails ToPersonal() => EmployeeRequestFactory.Personal(this);
 
     public EmploymentStatus ParseStatus() => EmploymentStatusText.Parse(EmploymentStatus.Trim());
+
+    /// <summary>The payment method given, or Bank when none is.</summary>
+    public Domain.Payroll.PaymentMethod ParsePaymentMethod() =>
+        EmployeeRequestFactory.PaymentMethod(this) ?? Domain.Payroll.PaymentMethod.Bank;
 }
 
 /// <summary>PUT body: the employment part only. No status, no exit date (status commands) and no personal data (<c>PUT /personal</c>). <c>photoUrl</c> is accepted but ignored: the current photo is kept (it changes only through <c>/api/employees/{id}/photo</c>).</summary>
@@ -235,9 +251,13 @@ public sealed record EmployeeUpdateRequest(
     string EmploymentType,
     DateOnly JoiningDate,
     DateOnly? ProbationEndDate,
-    string? RowVersion) : IEmployeeFields, IDetailsRequest<EmployeeDetails>, IVersionedRequest
+    string? RowVersion,
+    string? PaymentMethod = null) : IEmployeeFields, IDetailsRequest<EmployeeDetails>, IVersionedRequest
 {
     public EmployeeDetails ToDetails() => EmployeeRequestFactory.Details(this);
+
+    /// <summary>The payment method given, or null to keep the current one (older clients do not send it).</summary>
+    public Domain.Payroll.PaymentMethod? ParsePaymentMethod() => EmployeeRequestFactory.PaymentMethod(this);
 }
 
 /// <summary>PUT /personal body.</summary>
@@ -307,6 +327,10 @@ internal static class EmployeeRequestFactory
         EmploymentTypeText.Parse(fields.EmploymentType.Trim()),
         fields.JoiningDate,
         fields.ProbationEndDate).Normalized();
+
+    /// <summary>The payment method given (validated already), or null when the request leaves it out or blank.</summary>
+    public static Domain.Payroll.PaymentMethod? PaymentMethod(IEmployeeFields fields) =>
+        string.IsNullOrWhiteSpace(fields.PaymentMethod) ? null : PaymentMethodText.Parse(fields.PaymentMethod.Trim());
 
     public static PersonalDetails Personal(IPersonalFields fields)
     {

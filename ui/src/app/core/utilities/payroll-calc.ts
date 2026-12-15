@@ -22,21 +22,38 @@ export interface PayslipPayment {
   paymentMethod: PaymentMethod;
   bankName: string | null;
   accountMasked: string | null;
-  /** Set when a bank account exists but its number cannot be masked (the payslip is Cash). */
+  /**
+   * Set when the method is Bank but the payslip is paid in cash: no bank account, or a number that
+   * cannot be masked. Names the employee by code only.
+   */
   warning?: string;
 }
 
 /**
- * How a payslip is paid, as the API decides it: Bank with the bank name and masked account when the
- * number can be masked; otherwise Cash with no bank fields. No bank account at all is not a warning.
+ * How a payslip is paid, as the API decides it from the employee's payment method:
+ *
+ *  - Cash: Cash, with no bank fields and no warning, even when an account is on file;
+ *  - Bank with a usable account (a bank name and a number that can be masked): Bank, with the bank
+ *    name and the masked account;
+ *  - Bank with a number that cannot be masked: Cash, with a warning;
+ *  - Bank without a bank account: Cash, with a warning.
+ *
+ * A missing method (records from before it existed) counts as Bank.
  */
 export function payslipPayment(
   employeeCode: string,
+  method: PaymentMethod | null | undefined,
   bank: { bankName?: string | null; accountNumber?: string | null } | null | undefined,
 ): PayslipPayment {
   const cash: PayslipPayment = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
+  if (method === 'Cash') return cash;
   const bankName = bank?.bankName?.trim();
-  if (!bankName) return cash;
+  if (!bankName) {
+    return {
+      ...cash,
+      warning: `${employeeCode}: the payment method is Bank but there is no bank account; the payslip is marked Cash.`,
+    };
+  }
   const accountMasked = maskAccount(bank?.accountNumber);
   return accountMasked
     ? { paymentMethod: 'Bank', bankName, accountMasked }
@@ -50,8 +67,8 @@ export function payslipPayment(
 export function cashNote(cashCount: number): string | null {
   if (cashCount === 0) return null;
   return cashCount === 1
-    ? '1 payslip is paid in cash: the employee has no usable bank account.'
-    : `${cashCount} payslips are paid in cash: the employees have no usable bank account.`;
+    ? '1 payslip is paid in cash (payment method Cash, or no usable bank account).'
+    : `${cashCount} payslips are paid in cash (payment method Cash, or no usable bank account).`;
 }
 
 /** "10% of basic", "2% of gross" or "Fixed 50". */

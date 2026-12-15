@@ -10,9 +10,17 @@ import {
   EmploymentType,
   Gender,
   MaritalStatus,
+  PaymentMethod,
   fullName,
 } from '../../../core/models/employee.models';
 import { ExcelColumn, ExcelModuleInfo, ImportIssue } from '../../../core/models/excel.models';
+import {
+  BankAccountParts,
+  DEFAULT_PAYMENT_METHOD,
+  PAYMENT_METHODS,
+  inferPaymentMethod,
+  missingBankParts,
+} from '../../../core/utilities/payment-method';
 import { isDateInRange } from '../../../shared/utilities/date.util';
 import { ShiftMockService } from '../../attendance/attendance-mock.services';
 import { EmployeeMockService } from '../../employees/employee-mock.service';
@@ -275,27 +283,40 @@ const IMPORT_COLUMNS: readonly ExcelColumn[] = [
     maxLength: 20,
     example: null,
   }),
-  text('bankName', 'Bank Name', 'Bank where salary is paid (sample data only).', 'Sample Bank', {
-    required: true,
-    maxLength: 60,
-    sensitive: true,
-  }),
+  {
+    ...text(
+      'paymentMethod',
+      'Payment Method',
+      'Bank or Cash. Blank: Bank when a bank name is given, otherwise Cash (an existing employee keeps the current method).',
+      'Bank',
+    ),
+    type: 'enum',
+    allowed: PAYMENT_METHODS,
+  },
+  text(
+    'bankName',
+    'Bank Name',
+    'Bank where salary is paid (sample data only). Required when the payment method is Bank.',
+    'Sample Bank',
+    { maxLength: 60, sensitive: true },
+  ),
   text('bankBranchName', 'Bank Branch', 'Bank branch (optional).', 'Main Branch', {
     maxLength: 60,
     sensitive: true,
   }),
-  text('bankAccountName', 'Bank Account Holder', 'Name on the bank account.', 'Mia Hartley', {
-    required: true,
-    maxLength: 80,
-    sensitive: true,
-  }),
+  text(
+    'bankAccountName',
+    'Bank Account Holder',
+    'Name on the bank account. Required when the payment method is Bank.',
+    'Mia Hartley',
+    { maxLength: 80, sensitive: true },
+  ),
   text(
     'bankAccountNumber',
     'Bank Account Number',
-    'Digits only, 8 to 20 characters.',
+    'Digits only, 8 to 20 characters. Required when the payment method is Bank.',
     '1234567890',
     {
-      required: true,
       minLength: 8,
       maxLength: 20,
       pattern: '^\\d+$',
@@ -355,6 +376,7 @@ const EXPORT_COLUMNS: readonly ExcelColumn[] = [
   exportColumn('emergencyName', 'Emergency Contact Name', 'text', true, 24),
   exportColumn('emergencyRelationship', 'Emergency Contact Relationship', 'text', true),
   exportColumn('emergencyPhone', 'Emergency Contact Phone', 'text', true),
+  exportColumn('paymentMethod', 'Payment Method'),
   exportColumn('bankName', 'Bank Name', 'text', true),
   exportColumn('bankBranchName', 'Bank Branch', 'text', true),
   exportColumn('bankAccountName', 'Bank Account Holder', 'text', true, 24),
@@ -387,6 +409,21 @@ const FIELD_TO_COLUMN: Record<string, string> = {
   managerId: 'managerCode',
   shiftId: 'shiftCode',
 };
+
+/** Import column of each part of a bank account. */
+const BANK_PART_COLUMNS: Record<keyof BankAccountParts, string> = {
+  bankName: 'bankName',
+  accountName: 'bankAccountName',
+  accountNumber: 'bankAccountNumber',
+};
+
+/** Every bank column of the import, the optional branch included. */
+const BANK_COLUMNS = [
+  'bankName',
+  'bankBranchName',
+  'bankAccountName',
+  'bankAccountNumber',
+] as const;
 
 const lower = (value: unknown): string =>
   String(value ?? '')
@@ -424,6 +461,7 @@ function blankEmployee(): Employee {
     joiningDate: '',
     probationEndDate: null,
     exitDate: null,
+    paymentMethod: DEFAULT_PAYMENT_METHOD,
     bank: { bankName: '', branchName: '', accountName: '', accountNumber: '' },
     photoUrl: null,
   };
@@ -581,6 +619,27 @@ export function employeeExcelRegistration(): ExcelModuleRegistration {
       assign('bankBranchName', (v) => (model.bank.branchName = v));
       assign('bankAccountName', (v) => (model.bank.accountName = v));
       assign('bankAccountNumber', (v) => (model.bank.accountNumber = v));
+      // Blank: unchanged when updating; for a new employee, Bank when a bank name is given.
+      const method = str('paymentMethod');
+      if (method !== null) model.paymentMethod = method as PaymentMethod;
+      else if (!existing) model.paymentMethod = inferPaymentMethod(model.bank.bankName);
+      // As the API: the account the employee ends up with (the row's cells, else the current ones)
+      // must be complete for Bank, and for Cash whenever the row gives any bank cell (the branch too).
+      const rowGivesBank = BANK_COLUMNS.some((key) => present(row[key]));
+      const missing =
+        model.paymentMethod === 'Bank' || rowGivesBank ? missingBankParts('Bank', model.bank) : [];
+      for (const part of missing) {
+        const key = BANK_PART_COLUMNS[part];
+        problem(
+          key,
+          model.paymentMethod === 'Bank'
+            ? `${headerOf(key)} is required when the payment method is Bank.`
+            : `${headerOf(key)} is required when bank details are given.`,
+        );
+      }
+      if (missing.length > 0) {
+        return { model: null, issues };
+      }
       model.companyId = company.id;
       model.branchId = branch.id;
       model.departmentId = department.id;
@@ -664,6 +723,7 @@ export function employeeExcelRegistration(): ExcelModuleRegistration {
           joiningDate: e.joiningDate,
           probationEndDate: e.probationEndDate,
           exitDate: e.exitDate,
+          paymentMethod: e.paymentMethod,
           dateOfBirth: e.dateOfBirth,
           nationalId: e.nationalId,
           personalEmail: e.personalEmail,

@@ -292,6 +292,40 @@ project in `HR DBPJ/`; not system-versioned; each row is removed with its employ
   their own family details changed asks another HR user.
 * "Dependent" (`IsDependent`) is informational only: payroll does not read it.
 
+**Employee payment method** (`hr.Employee.PaymentMethod varchar(10) NOT NULL`, default `'Bank'` (`DF_Employee_PaymentMethod`),
+`CK_Employee_PaymentMethod` allows only `'Bank'` and `'Cash'`; the temporal history table `hr.EmployeeHistory` gets the column
+too; a new pre-deployment script `HR DBPJ/Scripts/Pre-Deployment/Script.PreDeployment.sql`; no change to the Security files).
+
+* **Publish the database first, then deploy the API. The order matters:** the new API maps the column, so every read of
+  `hr.Employee` fails ("Invalid column name") until the schema is published: the employee screens, payroll, attendance and
+  leave all stop working, not only the new field. The previous API keeps working against the new schema (the column has a
+  default, so its inserts get `'Bank'`). `/health/ready` only checks that the database can be reached, so a release deployed
+  before the publish passes it and is **not** rolled back. On UAT the API deploys itself on a push to `uat_deploy` that
+  changes `api/` (`deploy-vps-api.yml`), so a human publishes the schema (`deploy/vps/publish-schema.ps1`) before that push.
+* **Table change, no rebuild.** The column is the last one of `hr.Employee` (after the period columns, like
+  `pay.PayItem.Source`), so the generated script switches system versioning off, runs `ALTER TABLE ... ADD` on
+  `hr.EmployeeHistory` and `hr.Employee`, and switches it on again; existing employees get `'Bank'` from the default. The
+  history table has no defaults, so its existing rows get the SqlPackage smart default, an empty string, which means
+  "versions from before the column existed"; nothing in the API reads the history. This needs
+  `/p:GenerateSmartDefaults=True`, which `publish-schema.ps1` already passes (without it the publish fails as soon as
+  `hr.EmployeeHistory` holds a row). Review the script it writes before typing `yes`.
+* **One-off backfill.** Until now an employee without an `hr.EmployeeBankAccount` row was paid in cash. With the default
+  alone every existing employee would become `'Bank'`, and payroll would warn about each of them. So, **only in the
+  publish that adds the column**, the pre-deployment script leaves a marker (the session temp table
+  `#PaymentMethodBackfill`) and the post-deployment script sets `PaymentMethod = 'Cash'` for every employee without a bank
+  account, then drops the marker; it prints how many rows it changed. A later publish finds the column already there,
+  leaves no marker and changes nothing, so a method a user chose is never flipped. DacFx (SqlPackage `/Action:Publish`,
+  `DacServices.Deploy`) runs the pre-deployment script, the schema change and the post-deployment script on one
+  connection, which the marker needs. If the generated script is run by hand instead, run it whole in **one** session
+  (one SQLCMD-mode window or one `sqlcmd -i`); split across sessions, the backfill is skipped and those employees stay
+  `'Bank'` until someone sets them to Cash (payroll names each one in a warning).
+* **No permission change.** The method is not personal data: it is in `EmployeeDto` and the list item (`employees:View`)
+  and is set by the employee create and edit (`employees:Create`, `employees:Edit`); the bank account keeps its own
+  permissions (`employees:ViewBank`, `employees:EditBank`).
+* **Payroll effect.** A Cash employee is paid in cash even when an account exists, without a warning. A Bank employee
+  without an account (for example one created after this release whose account was never entered) is paid in cash with the
+  run warning "CODE: the payment method is Bank but there is no bank account; the payslip is marked Cash."
+
 ## 5. Multi-instance notes
 
 Per-instance, in memory today (FUTURE-TODO 3.3):
@@ -429,6 +463,8 @@ throttling.
       on all instances but one).
 - [ ] Shift timeline: schema published before the API; `Business__TimeZone` still matches the backfill's
       `'Myanmar Standard Time'` (section 4).
+- [ ] Employee payment method: schema published before the API; the post-deployment output of that publish reported how
+      many employees without a bank account were set to Cash (section 4).
 - [ ] Overtime policies: schema published before the API; the `Default` policy exists; the real rates of each company entered
       and signed off by a payroll specialist (the delivered policy is a sample).
 - [ ] Rollback rehearsed.

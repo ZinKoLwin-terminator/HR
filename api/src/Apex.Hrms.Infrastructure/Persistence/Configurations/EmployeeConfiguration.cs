@@ -1,5 +1,6 @@
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Organization;
+using Apex.Hrms.Domain.Payroll;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -34,6 +35,9 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.Property(employee => employee.JoiningDate).HasColumnType("date");
         builder.Property(employee => employee.ProbationEndDate).HasColumnType("date");
         builder.Property(employee => employee.ExitDate).HasColumnType("date");
+
+        // DF_Employee_PaymentMethod (Bank) is not mapped: the API always writes the value, so a Bank employee is never left to the default.
+        builder.Property(employee => employee.PaymentMethod).HasTextConversion(PaymentMethodText.Map, 10);
 
         ConfigureRelationships(builder);
     }

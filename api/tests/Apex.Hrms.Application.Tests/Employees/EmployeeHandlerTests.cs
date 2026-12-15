@@ -7,6 +7,7 @@ using Apex.Hrms.Application.Tests.Fakes;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Payroll;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Apex.Hrms.Application.Tests.Employees;
@@ -332,6 +333,86 @@ public sealed class EmployeeHandlerTests : IDisposable
         var result = await host.UpdateEmployee(created.Id, EmployeeFixtures.UpdateOf(exited) with { JoiningDate = new DateOnly(2025, 2, 1) });
 
         ResultAssert.FailedOnField(result, "joiningDate", "The joining date cannot be after the exit date.");
+    }
+
+    // ---- Payment method ----
+
+    [Fact]
+    public async Task A_new_employee_is_paid_by_bank_unless_the_request_says_cash_and_needs_no_bank_account()
+    {
+        var host = NewHost();
+        var org = await host.SeedOrgAsync();
+
+        var leftOut = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP001", "first@example.test"));
+        var bank = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP002", "second@example.test") with { PaymentMethod = "Bank" });
+        var cash = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP003", "third@example.test") with { PaymentMethod = " Cash " });
+
+        Assert.Equal("Bank", leftOut.PaymentMethod);
+        Assert.Null(leftOut.BankAccountMasked);
+        Assert.Equal("Bank", bank.PaymentMethod);
+        Assert.Equal("Cash", cash.PaymentMethod);
+        Assert.Equal(
+            ["Bank", "Bank", "Cash"],
+            host.Repository<Employee>().Items.OrderBy(employee => employee.EmployeeCode).Select(employee => PaymentMethodText.ToText(employee.PaymentMethod)));
+    }
+
+    [Theory]
+    [InlineData("cash")]
+    [InlineData("Cheque")]
+    [InlineData("1")]
+    public async Task An_unknown_payment_method_is_a_field_error_on_create_and_update(string text)
+    {
+        var host = NewHost();
+        var org = await host.SeedOrgAsync();
+        var created = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP001", "first@example.test"));
+
+        var create = await host.CreateEmployee(EmployeeFixtures.NewEmployee(org, "EMP002", "second@example.test") with { PaymentMethod = text });
+        var update = await host.UpdateEmployee(created.Id, EmployeeFixtures.UpdateOf(created) with { PaymentMethod = text });
+
+        Assert.Equal(["Choose Bank or Cash."], ResultAssert.FailedOnField(create, "paymentMethod").FieldErrors!["paymentMethod"]);
+        Assert.Equal(["Choose Bank or Cash."], ResultAssert.FailedOnField(update, "paymentMethod").FieldErrors!["paymentMethod"]);
+        Assert.Equal(PaymentMethod.Bank, host.Repository<Employee>().Items.Single(employee => employee.Id == created.Id).PaymentMethod);
+    }
+
+    [Fact]
+    public async Task Update_changes_the_payment_method_and_keeps_it_when_the_request_leaves_it_out()
+    {
+        var host = NewHost();
+        var org = await host.SeedOrgAsync();
+        var created = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org));
+        ResultAssert.Succeeded(await host.Get<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>>()
+            .HandleAsync(created.Id, EmployeeFixtures.Bank(), default));
+
+        var toCash = ResultAssert.Succeeded(await host.UpdateEmployee(created.Id, EmployeeFixtures.UpdateOf(created) with { PaymentMethod = "Cash" }));
+        var leftOut = ResultAssert.Succeeded(await host.UpdateEmployee(created.Id, EmployeeFixtures.UpdateOf(toCash) with { FirstName = "Maya" }));
+        var blank = ResultAssert.Succeeded(await host.UpdateEmployee(created.Id, EmployeeFixtures.UpdateOf(leftOut) with { PaymentMethod = "  " }));
+
+        Assert.Equal("Cash", toCash.PaymentMethod);
+        Assert.Equal("Cash", leftOut.PaymentMethod);
+        Assert.Equal("Maya", leftOut.FirstName);
+        Assert.Equal("Cash", blank.PaymentMethod);
+
+        // The account is kept (and still shown masked): a Cash employee may keep one.
+        Assert.NotNull(blank.BankAccountMasked);
+        Assert.Equal("Cash", ResultAssert.Succeeded(await host.GetEmployee(created.Id)).PaymentMethod);
+
+        var back = ResultAssert.Succeeded(await host.UpdateEmployee(created.Id, EmployeeFixtures.UpdateOf(blank) with { PaymentMethod = "Bank" }));
+        Assert.Equal("Bank", back.PaymentMethod);
+    }
+
+    [Fact]
+    public async Task List_items_carry_the_payment_method()
+    {
+        var host = NewHost();
+        var org = await host.SeedOrgAsync();
+        var bank = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP001", "first@example.test"));
+        var cash = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP002", "second@example.test") with { PaymentMethod = "Cash" });
+        var query = host.Get<IQueryHandler<EmployeeListItemDto, EmployeeFilter>>();
+
+        var page = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter()), default));
+
+        Assert.Equal("Bank", page.Items.Single(item => item.Id == bank.Id).PaymentMethod);
+        Assert.Equal("Cash", page.Items.Single(item => item.Id == cash.Id).PaymentMethod);
     }
 
     // ---- Delete ----

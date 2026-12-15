@@ -83,13 +83,14 @@ describe('PayrollReviewComponent', () => {
     await settle(fixture);
     const root = fixture.nativeElement as HTMLElement;
 
+    // Employee 60 (Bank, account removed) and the two fictional Cash employees of the sample data.
     expect(root.querySelector('[data-testid="cash-summary"]')?.textContent).toContain(
-      '1 payslip is paid in cash',
+      '3 payslips are paid in cash',
     );
     const chip = Array.from(root.querySelectorAll<HTMLButtonElement>('button.pill')).find((b) =>
       b.textContent?.trim().startsWith('Cash'),
     )!;
-    expect(chip.textContent).toContain('1');
+    expect(chip.textContent).toContain('3');
     chip.click();
     await settle(fixture, 2);
     const tags = Array.from(root.querySelectorAll('.tag')).map((t) => t.textContent?.trim());

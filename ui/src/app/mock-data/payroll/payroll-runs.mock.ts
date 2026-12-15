@@ -34,8 +34,8 @@ const HOLIDAYS = holidayDatesByCompany(MOCK_HOLIDAYS);
 /** Snapshot pieces of an employee that appear on a payslip. */
 export function payslipIdentity(employeeId: number) {
   const e = MOCK_EMPLOYEES.find((x) => x.id === employeeId)!;
-  // As processing decides it: Bank when the account can be masked, otherwise Cash.
-  const payment = payslipPayment(e.employeeCode, e.bank);
+  // As processing decides it: the payment method, then whether a Bank account can be masked.
+  const payment = payslipPayment(e.employeeCode, e.paymentMethod, e.bank);
   return {
     employeeCode: e.employeeCode,
     employeeName: `${e.firstName} ${e.lastName}`,

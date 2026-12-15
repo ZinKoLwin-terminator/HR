@@ -190,6 +190,54 @@ public sealed partial class EmployeeTests : DatabaseTest
         Assert.Equal(2, await CountRowsAsync("hr.EmploymentHistory", created.Id));
     }
 
+    // ---- Payment method ----
+
+    [IntegrationFact]
+    public async Task The_payment_method_column_defaults_to_bank_and_the_database_accepts_only_bank_or_cash()
+    {
+        Assert.Equal(1, await Sql.ScalarAsync<int>(
+            """
+            SELECT COUNT(*) FROM sys.columns AS c JOIN sys.types AS t ON t.user_type_id = c.user_type_id
+            WHERE c.object_id = OBJECT_ID(N'hr.Employee') AND c.name = N'PaymentMethod' AND t.name = N'varchar' AND c.max_length = 10 AND c.is_nullable = 0
+            """));
+        Assert.Equal("('Bank')", await Sql.ScalarAsync<string>(
+            "SELECT definition FROM sys.default_constraints WHERE name = N'DF_Employee_PaymentMethod' AND parent_object_id = OBJECT_ID(N'hr.Employee')"));
+        Assert.Equal(1, await Sql.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'CK_Employee_PaymentMethod' AND parent_object_id = OBJECT_ID(N'hr.Employee')"));
+        Assert.Equal(1, await Sql.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'hr.EmployeeHistory', N'PaymentMethod') = 10 THEN 1 ELSE 0 END"));
+
+        // A row written without the column (a bulk script, an older seed) is Bank.
+        var org = await SeedOrganizationAsync();
+        var rawId = await RawRows.EmployeeAsync(org.Company.Id, org.Branch.Id, org.Department.Id, org.Position.Id, org.Grade.Id, Requests.EmployeeCode("PM1"), Requests.WorkEmail("raw"));
+        Assert.Equal("Bank", await Sql.ScalarAsync<string>("SELECT PaymentMethod FROM hr.Employee WHERE Id = @id", ("@id", rawId)));
+
+        var refused = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => Sql.ExecuteAsync(
+            "UPDATE hr.Employee SET PaymentMethod = 'Cheque' WHERE Id = @id", ("@id", rawId)));
+        Assert.Contains("CK_Employee_PaymentMethod", refused.Message, StringComparison.Ordinal);
+    }
+
+    [IntegrationFact]
+    public async Task The_payment_method_is_stored_and_an_update_that_leaves_it_out_keeps_it()
+    {
+        var org = await SeedOrganizationAsync();
+        var created = Succeeded(await Create(
+            Requests.Employee(org.Company.Id, org.Branch.Id, org.Department.Id, org.Position.Id, org.Grade.Id, "1") with { PaymentMethod = "Cash" }));
+        const string PaymentMethodSql = "SELECT PaymentMethod FROM hr.Employee WHERE Id = @id";
+
+        Assert.Equal("Cash", created.PaymentMethod);
+        Assert.Null(created.BankAccountMasked);
+        Assert.Equal("Cash", await Sql.ScalarAsync<string>(PaymentMethodSql, ("@id", created.Id)));
+
+        var renamed = Succeeded(await Update(created.Id, Requests.EmployeeUpdate(created, workEmail: Requests.WorkEmail("renamed"))));
+        Assert.Equal("Cash", renamed.PaymentMethod);
+        Assert.Equal("Cash", await Sql.ScalarAsync<string>(PaymentMethodSql, ("@id", created.Id)));
+
+        var bank = Succeeded(await Update(created.Id, Requests.EmployeeUpdate(renamed) with { PaymentMethod = "Bank" }));
+        Assert.Equal("Bank", bank.PaymentMethod);
+        Assert.Equal("Bank", await Sql.ScalarAsync<string>(PaymentMethodSql, ("@id", created.Id)));
+        Assert.Equal("Bank", Succeeded(await Get<EmployeeDto>(created.Id)).PaymentMethod);
+    }
+
     [IntegrationFact]
     public async Task A_stale_row_version_on_update_is_a_conflict_and_a_concurrent_write_is_caught_at_save()
     {

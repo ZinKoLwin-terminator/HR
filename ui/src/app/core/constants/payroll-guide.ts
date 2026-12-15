@@ -198,8 +198,8 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
         my: 'Payroll Processing မှာ Period (ခုနှစ်+လ) ဖန်တီးပါ → status Draft။ အနာဂတ်လကို မဖန်တီးနိုင်ပါ၊ အရင်လ မပြီးရင် နောက်လ မလုပ်နိုင်ပါ။',
       },
       {
-        en: 'Click Process → a payslip is calculated for every employee → Pending Approval.',
-        my: 'Process နှိပ်ပါ → ဝန်ထမ်းအားလုံးအတွက် Payslip တွက်ချက်ထုတ်ပေးပါတယ် → Pending Approval။',
+        en: 'Click Process → a payslip is calculated for every employee → Pending Approval. Each payslip follows the employee’s payment method: Cash is paid in cash; Bank is paid into the account, or in cash with a warning when there is no usable account.',
+        my: 'Process နှိပ်ပါ → ဝန်ထမ်းအားလုံးအတွက် Payslip တွက်ချက်ထုတ်ပေးပါတယ် → Pending Approval။ Payslip တိုင်းက ဝန်ထမ်းရဲ့ Payment method အတိုင်း — Cash ဆို ငွေသား၊ Bank ဆို ဘဏ်အကောင့်ထဲ (သုံးလို့ရတဲ့ အကောင့်မရှိရင် ငွေသားနဲ့ warning)။',
       },
       {
         en: 'In Payroll Review, check gross / deductions / net per employee.',

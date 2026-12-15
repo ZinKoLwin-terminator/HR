@@ -473,8 +473,8 @@ export class PayrollRunMockService
           fineLines.reduce((sum, l) => sum + l.amount, pay.totalDeductions),
         );
         warnings.push(...deductionWarnings(label, pay.gross, totalDeductions));
-        // No bank account: paid in cash. An account whose number can't be masked: cash and a warning.
-        const payment = payslipPayment(e.employeeCode, e.bank);
+        // Cash method: cash. Bank without a usable account: cash and a warning (see payslipPayment).
+        const payment = payslipPayment(e.employeeCode, e.paymentMethod, e.bank);
         if (payment.warning) warnings.push(payment.warning);
         drafts.push({
           runId: id,

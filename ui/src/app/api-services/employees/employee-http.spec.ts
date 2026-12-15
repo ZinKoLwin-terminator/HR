@@ -111,7 +111,7 @@ function answerLookups(http: HttpTestingController): void {
 async function loadEmployee(
   http: HttpTestingController,
   service: EmployeeDataService,
-  dto: typeof record = record,
+  dto: typeof record & { paymentMethod?: string } = record,
 ) {
   const promise = firstValueFrom(service.getById(5));
   http.expectOne(`${BASE}/5`).flush(dto);
@@ -585,6 +585,87 @@ describe('EmployeeHttpService', () => {
       const error = await failure;
       expect(error.code).toBe('Conflict');
       expect(error.message).toContain('The record changed. Reload and try again.');
+    });
+  });
+
+  describe('payment method', () => {
+    it('reads the method from the record, Bank when it is missing', async () => {
+      const { http, service } = setup();
+      const cash = await loadEmployee(http, service, { ...record, paymentMethod: 'Cash' });
+      expect(cash.paymentMethod).toBe('Cash');
+      expect(cash.bank.bankName).toBe('Sample Bank'); // an account may stay on file
+      http.verify();
+    });
+
+    it('reads a record without the method as Bank', async () => {
+      const { http, service } = setup();
+      expect((await loadEmployee(http, service)).paymentMethod).toBe('Bank');
+    });
+
+    it('sends a changed method with the employment details, not to the bank account', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const promise = firstValueFrom(service.update(5, { ...employee, paymentMethod: 'Cash' }));
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      expect(put.request.body.paymentMethod).toBe('Cash');
+      expect(put.request.body.rowVersion).toBe('AAAAV1');
+      put.flush({ ...record, paymentMethod: 'Cash', rowVersion: 'AAAAV2' });
+      const saved = await promise;
+      expect(saved.paymentMethod).toBe('Cash');
+      http.verify(); // no personal or bank call
+    });
+
+    it('sends the method on every employment PUT, unchanged when it was not edited', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.update(5, { shiftId: 11 }));
+      http
+        .expectOne({ method: 'GET', url: `${BASE}/5` })
+        .flush({ ...record, paymentMethod: 'Cash' });
+      await tick();
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      expect(put.request.body.paymentMethod).toBe('Cash');
+      put.flush({ ...record, paymentMethod: 'Cash', shiftId: 11, rowVersion: 'AAAAV2' });
+      await promise;
+      http.verify();
+    });
+
+    it('creates a Cash employee without a bank account call', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(
+        service.create({
+          ...MOCK_EMPLOYEES[0],
+          employeeCode: 'EMP061',
+          paymentMethod: 'Cash',
+          bank: { bankName: '', branchName: '', accountName: '', accountNumber: '' },
+        }),
+      );
+      const post = http.expectOne({ method: 'POST', url: BASE });
+      expect(post.request.body.paymentMethod).toBe('Cash');
+      post.flush({ ...record, id: 61, paymentMethod: 'Cash', bankAccountMasked: null });
+      const created = await promise;
+      expect(created.paymentMethod).toBe('Cash');
+      expect(created.bank.accountNumber).toBe('');
+      http.verify(); // no PUT /61/bank-account
+    });
+
+    it('puts a refused method on the paymentMethod field', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const failure = rejection(
+        firstValueFrom(service.update(5, { ...employee, paymentMethod: 'Cash' })),
+      );
+      http.expectOne({ method: 'PUT', url: `${BASE}/5` }).flush(
+        {
+          code: 'Validation',
+          detail: 'Invalid.',
+          errors: { paymentMethod: ['Choose Bank or Cash.'] },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      const error = await failure;
+      expect(error.code).toBe('Validation');
+      expect(error.message).toContain('Employment details not saved');
+      expect(error.fieldErrors).toEqual({ paymentMethod: 'Choose Bank or Cash.' });
     });
   });
 

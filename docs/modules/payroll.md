@@ -180,15 +180,22 @@ month instead: amount × (30 − days not employed) ÷ 30 (330,000 basic, employ
 
 ### Cash payslips (payment method)
 
-Some staff are paid in cash. Every payslip has a **payment method** (`pay.Payslip.PaymentMethod`, `Bank` or `Cash`):
+Some staff are paid in cash. Each employee has a **payment method** (`hr.Employee.PaymentMethod`, `Bank` or `Cash`, set on the
+employee form and in the employee Excel import; new employees are Bank unless Cash is chosen), and every payslip records how it was
+actually paid (`pay.Payslip.PaymentMethod`, `Bank` or `Cash`). In the API, processing decides:
 
-- **Bank:** the employee has a bank account whose number can be masked (`•••• 7890`): the bank name and the masked account are
-  copied, as before.
-- **Cash, no bank account:** the employee still gets a payslip (before, they were skipped). Bank name and account are empty (NULL).
-  No warning per employee; the run notes one count: "2 payslips are paid in cash: the employees have no usable bank account."
-- **Cash, unusable account number** (fewer than four trailing digits, old data only: the employee form refuses such numbers):
-  Cash too, with a warning "CODE: the bank account number is not usable; the payslip is marked Cash." Fix the account and process
-  again if the employee should be paid by bank.
+- **Cash employee:** a Cash payslip, bank name and account empty (NULL), no warning, even when the employee has a bank account
+  (the account is kept, for example for a later switch back to Bank).
+- **Bank employee with a bank account whose number can be masked** (`•••• 7890`): a Bank payslip; the bank name and the masked
+  account are copied, as before.
+- **Bank employee without a bank account:** a Cash payslip with the warning "CODE: the payment method is Bank but there is no bank
+  account; the payslip is marked Cash." Add the account (or set the employee to Cash) and process again.
+- **Bank employee with an unusable account number** (fewer than four trailing digits, old data only: the employee form refuses such
+  numbers): a Cash payslip with the warning "CODE: the bank account number is not usable; the payslip is marked Cash." Fix the
+  account and process again if the employee should be paid by bank.
+- The run notes one count for every Cash payslip: "2 payslips are paid in cash (payment method Cash, or no usable bank account)."
+- When the employee column was added, employees without a bank account were set to Cash once, so they are paid as before without
+  a new warning (docs/DEPLOYMENT.md, "Employee payment method").
 - Run totals are the totals of **all** payslips. Payroll Review shows a **Cash** tag and a **Cash** filter chip, and (after
   processing) how many payslips are paid in cash and by bank with their net pay. The sample **bank transfer file leaves Cash
   payslips out**. The payslip (screen, print, PDF, self-service, mobile PDF) shows **"Payment: Cash"** instead of the bank line.

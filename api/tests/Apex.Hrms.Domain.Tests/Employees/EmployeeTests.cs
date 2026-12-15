@@ -1,5 +1,6 @@
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Domain.Tests.Employees;
 
@@ -59,6 +60,33 @@ public sealed class EmployeeTests
         Assert.Equal("Full-time employee. Record created.", entry.Details);
         Assert.Equal(Today, entry.Date);
         Assert.Equal("Test User", entry.RecordedBy);
+    }
+
+    [Fact]
+    public void A_new_employee_is_paid_by_bank_unless_cash_is_chosen()
+    {
+        Assert.Equal(PaymentMethod.Bank, NewEmployee().PaymentMethod);
+
+        var cash = Employee.Create("EMP002", Details("EMP002"), Personal(), EmploymentStatus.Active, Context, null, PaymentMethod.Cash).Value;
+
+        Assert.Equal(PaymentMethod.Cash, cash.PaymentMethod);
+        Assert.Null(cash.BankAccount);
+    }
+
+    [Fact]
+    public void The_payment_method_can_change_without_touching_the_bank_account()
+    {
+        var employee = NewEmployee();
+        Assert.True(employee.SetBankAccount(new BankDetails("Sample Bank", null, "Test Person", "1234567890")).IsSuccess);
+
+        employee.ChangePaymentMethod(PaymentMethod.Cash);
+
+        Assert.Equal(PaymentMethod.Cash, employee.PaymentMethod);
+        Assert.NotNull(employee.BankAccount);
+        Assert.Single(employee.History);
+
+        employee.ChangePaymentMethod(PaymentMethod.Bank);
+        Assert.Equal(PaymentMethod.Bank, employee.PaymentMethod);
     }
 
     [Fact]

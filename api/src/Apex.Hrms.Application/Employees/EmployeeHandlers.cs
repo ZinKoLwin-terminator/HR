@@ -75,7 +75,8 @@ internal sealed class EmployeeCreateHandler(
             personal,
             status,
             new ChangeContext(clock.Today, user.DisplayName),
-            allowed.Value.NewPositionTitle);
+            allowed.Value.NewPositionTitle,
+            request.ParsePaymentMethod());
         if (created.IsFailure)
         {
             return Result.Failure<EmployeeDto>(created.Error);
@@ -154,6 +155,12 @@ internal sealed class EmployeeUpdateHandler(
         if (shiftChange is not null)
         {
             timeline.Apply(shiftChange);
+        }
+
+        // Left out (older clients): the current method is kept.
+        if (request.ParsePaymentMethod() is { } paymentMethod)
+        {
+            employee.ChangePaymentMethod(paymentMethod);
         }
 
         activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(mapper.Label, mapper.ActivitySubject(employee)));
