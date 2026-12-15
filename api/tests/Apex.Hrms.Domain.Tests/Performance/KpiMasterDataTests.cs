@@ -56,7 +56,7 @@ public sealed class KpiMasterDataTests
     }
 
     [Theory]
-    [InlineData("prod")]
+    [InlineData("pr_od")]
     [InlineData("PR OD")]
     [InlineData("-PROD")]
     [InlineData("")]

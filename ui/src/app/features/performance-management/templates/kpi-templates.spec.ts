@@ -193,7 +193,9 @@ describe('KPI template form checks', () => {
       code: 'Enter a code',
       categoryId: 'Choose a category',
     });
-    expect(templateFormErrors(form({ code: '-X' }), []).code).toContain('capital letters');
+    expect(templateFormErrors(form({ code: '-X' }), []).code).toContain(
+      'letters, numbers and dashes',
+    );
     expect(templateFormErrors(form({ code: 'TST-1' }), [{ code: 'tst-1' }]).code).toBe(
       'TST-1 is already used',
     );

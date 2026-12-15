@@ -190,9 +190,7 @@ test('GRV-E2E-45/46: categories are created and edited; one used by cases cannot
   await expect(dialog(page).getByText('Code is required.')).toBeVisible();
   await dialog(page).getByLabel('Code').fill('bad code');
   await dialog(page).getByLabel('Category name').fill('Fictional Remote Work');
-  await expect(
-    dialog(page).getByText('Use upper-case letters, numbers and dashes only.'),
-  ).toBeVisible();
+  await expect(dialog(page).getByText('Use letters, numbers and dashes only.')).toBeVisible();
   await dialog(page).getByLabel('Code').fill('REMOTE-WORK');
   await dialog(page).getByRole('button', { name: 'Create category' }).click();
   await expect(dialog(page)).toHaveCount(0);

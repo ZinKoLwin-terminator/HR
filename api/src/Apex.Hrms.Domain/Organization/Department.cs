@@ -12,10 +12,10 @@ public sealed record DepartmentDetails(
     int? HeadEmployeeId,
     string? CostCenter)
 {
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public DepartmentDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Description = TextNormalization.CleanOptional(Description),
         CostCenter = TextNormalization.CleanOptional(CostCenter),

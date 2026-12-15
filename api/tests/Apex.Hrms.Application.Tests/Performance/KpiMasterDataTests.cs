@@ -55,11 +55,11 @@ public sealed class KpiMasterDataTests : IDisposable
     }
 
     [Theory]
-    [InlineData("prod")]
+    [InlineData("pr_od")]
     [InlineData("PR OD")]
     [InlineData("-PROD")]
     [InlineData("")]
-    public async Task The_category_code_must_be_upper_case_letters_digits_and_dashes(string code) =>
+    public async Task The_category_code_must_be_letters_digits_and_dashes(string code) =>
         ResultAssert.FailedOnField(await host.Create<KpiCategoryCreateRequest, KpiCategoryDto>(KpiFixtures.NewCategory(code)), "code");
 
     [Fact]

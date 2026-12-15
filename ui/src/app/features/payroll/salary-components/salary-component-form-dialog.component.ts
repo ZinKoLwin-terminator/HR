@@ -26,6 +26,8 @@ import {
 import { SalaryComponentDataService } from '../../../core/services/data/payroll-data.services';
 import { componentAmount, sampleGross } from '../../../core/utilities/payroll-calc';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
+import { UpperCaseInputDirective } from '../../../shared/forms/upper-case-input.directive';
+import { normalizeCode } from '../../../shared/utilities/code.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import {
   CALCULATION_CHOICES,
@@ -115,6 +117,7 @@ function withoutId(component: SalaryComponent): Omit<SalaryComponent, 'id'> {
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     FieldErrorComponent,
+    UpperCaseInputDirective,
   ],
   template: `
     @let earning = values().type === 'Earning';
@@ -156,6 +159,7 @@ function withoutId(component: SalaryComponent): Omit<SalaryComponent, 'id'> {
                 matInput
                 id="sc-code"
                 formControlName="code"
+                appUpperCase
                 maxlength="14"
                 autocomplete="off"
                 placeholder="e.g. BONUS"
@@ -726,7 +730,7 @@ export class SalaryComponentFormDialogComponent {
     this.formError.set('');
     const v = this.form.getRawValue();
     const values = {
-      code: v.code.trim(),
+      code: normalizeCode(v.code),
       name: v.name.trim(),
       type: v.type,
       calculation: v.calculation,

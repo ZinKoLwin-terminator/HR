@@ -15,10 +15,10 @@ public sealed record SalaryComponentDetails(
     decimal Value,
     string? Description)
 {
-    /// <summary>Trims text and turns a blank description into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns a blank description into null. Idempotent.</summary>
     public SalaryComponentDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Description = TextNormalization.CleanOptional(Description),
     };

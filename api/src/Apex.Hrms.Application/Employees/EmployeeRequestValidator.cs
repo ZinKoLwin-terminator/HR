@@ -35,7 +35,7 @@ internal abstract class EmployeeFieldsValidator<TRequest> : RequestValidator<TRe
 
     /// <summary>The code is stored upper case, so lower case input is accepted and checked after normalizing.</summary>
     protected static bool IsValidCode(string? code) =>
-        string.IsNullOrWhiteSpace(code) || RecordCodeRules.IsValid(code.Trim().ToUpperInvariant());
+        string.IsNullOrWhiteSpace(code) || RecordCodeRules.IsValidInput(code);
 }
 
 /// <summary>Shape rules of the personal fields (create and personal update).</summary>

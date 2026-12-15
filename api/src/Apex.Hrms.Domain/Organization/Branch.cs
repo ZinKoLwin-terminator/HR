@@ -61,10 +61,10 @@ public sealed record BranchDetails(
     DateOnly? OpenedDate,
     BranchGeofence? Geofence = null)
 {
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public BranchDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Email = TextNormalization.CleanOptional(Email),
         Phone = TextNormalization.CleanOptional(Phone),

@@ -5,10 +5,10 @@ namespace Apex.Hrms.Domain.Performance;
 /// <summary>The editable fields of a KPI category. Status changes through Activate and Deactivate.</summary>
 public sealed record KpiCategoryDetails(string Code, string Name, string? Description)
 {
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public KpiCategoryDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Description = TextNormalization.CleanOptional(Description),
     };

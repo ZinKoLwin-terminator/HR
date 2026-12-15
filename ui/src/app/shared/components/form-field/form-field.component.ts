@@ -20,6 +20,7 @@ import { map, of, startWith, switchMap } from 'rxjs';
 import { FieldConfig, FieldOption, FormValues } from '../crud/crud.models';
 import { FieldErrorComponent } from '../field-error/field-error.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../forms/iso-date-adapter';
+import { UpperCaseInputDirective } from '../../forms/upper-case-input.directive';
 import { addMonths, todayIso } from '../../utilities/date.util';
 
 export const ALLOWED_FILE_EXTENSIONS = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'] as const;
@@ -41,6 +42,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
     MatButtonModule,
     MatIconModule,
     FieldErrorComponent,
+    UpperCaseInputDirective,
   ],
   // Intentional: cross-field validators update control errors without emitting events.
   // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -204,6 +206,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
               [placeholder]="field().placeholder ?? ''"
               [attr.maxlength]="field().maxLength ?? null"
               [attr.autocomplete]="field().type === 'password' ? 'new-password' : 'off'"
+              [appUpperCase]="field().pattern === 'code'"
             />
           }
         }

@@ -259,12 +259,10 @@ test(
       await expect(saveBar(page)).toContainText(/\d+ fields need your attention/);
     });
 
-    await step('A code with spaces and small letters is refused by the form', async () => {
+    await step('A code with a space is refused by the form', async () => {
       await field(page, 'Company code').fill('bad code');
       await field(page, 'Company name').click();
-      await expect(
-        form(page).getByText('Use upper-case letters, numbers and dashes only.'),
-      ).toBeVisible();
+      await expect(form(page).getByText('Use letters, numbers and dashes only.')).toBeVisible();
     });
 
     await step(

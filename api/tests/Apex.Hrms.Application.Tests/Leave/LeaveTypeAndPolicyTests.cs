@@ -31,15 +31,39 @@ public sealed class LeaveTypeAndPolicyTests : IDisposable
     }
 
     [Theory]
-    [InlineData("al")]
+    [InlineData("a l")]
     [InlineData("A L")]
+    [InlineData("al_")]
     [InlineData("-AL")]
+    [InlineData("-al")]
     [InlineData("")]
-    public async Task The_code_must_be_upper_case_letters_digits_and_dashes(string code)
+    public async Task The_code_must_be_letters_digits_and_dashes(string code)
     {
         var result = await host.CreateType(LeaveFixtures.NewType(code));
 
         ResultAssert.FailedOnField(result, "code");
+    }
+
+    [Theory]
+    [InlineData("a l")]
+    [InlineData("al_")]
+    [InlineData("-al")]
+    public async Task A_code_outside_the_format_shows_the_code_message(string code)
+    {
+        var result = await host.CreateType(LeaveFixtures.NewType(code));
+
+        ResultAssert.FailedOnField(result, "code", "Use letters, numbers and dashes only.");
+    }
+
+    [Fact]
+    public async Task A_code_typed_in_lower_or_mixed_case_is_stored_upper_case()
+    {
+        var created = await host.CreateTypeAsync(LeaveFixtures.NewType("al"));
+        var updated = ResultAssert.Succeeded(await host.Get<IUpdateHandler<LeaveTypeUpdateRequest, LeaveTypeDto>>()
+            .HandleAsync(created.Id, LeaveFixtures.TypeUpdateOf(created) with { Code = " Al-2 " }, default));
+
+        Assert.Equal("AL", created.Code);
+        Assert.Equal("AL-2", updated.Code);
     }
 
     [Fact]
@@ -50,6 +74,20 @@ public sealed class LeaveTypeAndPolicyTests : IDisposable
         var result = await host.CreateType(LeaveFixtures.NewType("AL", "Other"));
 
         ResultAssert.FailedOnField(result, "code", "Leave type code \"AL\" already exists.");
+    }
+
+    [Fact]
+    public async Task A_lower_case_code_duplicates_the_upper_case_code()
+    {
+        await host.CreateTypeAsync(LeaveFixtures.NewType("AL"));
+        var other = await host.CreateTypeAsync(LeaveFixtures.NewType("SL", "Sick Leave"));
+
+        var created = await host.CreateType(LeaveFixtures.NewType("al", "Other"));
+        var updated = await host.Get<IUpdateHandler<LeaveTypeUpdateRequest, LeaveTypeDto>>()
+            .HandleAsync(other.Id, LeaveFixtures.TypeUpdateOf(other) with { Code = "Al" }, default);
+
+        ResultAssert.FailedOnField(created, "code", "Leave type code \"AL\" already exists.");
+        ResultAssert.FailedOnField(updated, "code", "Leave type code \"AL\" already exists.");
     }
 
     [Fact]

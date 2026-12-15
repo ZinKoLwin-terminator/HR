@@ -28,6 +28,8 @@ import {
   SalaryStructureDataService,
 } from '../../../core/services/data/payroll-data.services';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
+import { UpperCaseInputDirective } from '../../../shared/forms/upper-case-input.directive';
+import { normalizeCode } from '../../../shared/utilities/code.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import { compareComponents } from '../salary-components/salary-component-utils';
 import { addedPayItemComponents, chipText, employeesText } from './salary-structure-utils';
@@ -93,6 +95,7 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     FieldErrorComponent,
+    UpperCaseInputDirective,
     StructurePayPreviewComponent,
   ],
   template: `
@@ -134,6 +137,7 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
                   matInput
                   id="ss-code"
                   formControlName="code"
+                  appUpperCase
                   maxlength="20"
                   autocomplete="off"
                   placeholder="e.g. SALES"
@@ -840,7 +844,7 @@ export class SalaryStructureFormDialogComponent {
     this.formError.set('');
     const v = this.form.getRawValue();
     const values = {
-      code: v.code.trim(),
+      code: normalizeCode(v.code),
       name: v.name.trim(),
       description: v.description.trim(),
       componentIds: v.componentIds,

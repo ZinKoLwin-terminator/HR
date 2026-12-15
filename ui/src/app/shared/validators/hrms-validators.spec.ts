@@ -10,9 +10,14 @@ describe('HrmsValidators', () => {
     expect(HrmsValidators.phone(new FormControl('abc123'))).toEqual({ phone: true });
   });
 
-  it('validates codes', () => {
-    expect(HrmsValidators.code(new FormControl('HR-TA'))).toBeNull();
-    expect(HrmsValidators.code(new FormControl('hr ta'))).toEqual({ code: true });
+  it('validates codes, accepting either letter case', () => {
+    for (const code of ['HR-TA', 'fin', 'Fin-2', '']) {
+      expect(HrmsValidators.code(new FormControl(code))).toBeNull();
+    }
+    for (const code of ['hr ta', 'fi n', '-FIN', 'fin_']) {
+      expect(HrmsValidators.code(new FormControl(code))).toEqual({ code: true });
+    }
+    expect(validationMessage({ code: true }, 'Code')).toBe('Use letters, numbers and dashes only.');
   });
 
   it('rejects future dates and under-age birth dates', () => {

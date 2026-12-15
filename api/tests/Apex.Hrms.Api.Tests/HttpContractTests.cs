@@ -55,7 +55,7 @@ public sealed class HttpContractTests : IClassFixture<WebApplicationFactory<Prog
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var errors = (await ReadAsync(response)).GetProperty("errors");
-        Assert.Equal("Use upper-case letters, numbers and dashes only.", errors.GetProperty("code")[0].GetString());
+        Assert.Equal("Use letters, numbers and dashes only.", errors.GetProperty("code")[0].GetString());
         Assert.True(errors.TryGetProperty("name", out _));
         Assert.True(errors.TryGetProperty("level", out _));
         Assert.True(errors.TryGetProperty("status", out _));

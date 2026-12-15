@@ -671,15 +671,13 @@ test(
     const name = `RS Fictional Remote Work ${RUN_ID}`;
     const search = /Search by code or name/;
 
-    await step('A code with small letters and spaces is refused', async () => {
+    await step('A code with a space is refused', async () => {
       await page.goto('/grievances/categories');
       await openDialog(page, 'Add category');
       await dialog(page).getByLabel('Code').fill('bad code');
       await dialog(page).getByLabel('Category name').fill(name);
       await dialog(page).getByRole('button', { name: 'Create category' }).click();
-      await expect(
-        dialog(page).getByText('Use upper-case letters, numbers and dashes only.'),
-      ).toBeVisible();
+      await expect(dialog(page).getByText('Use letters, numbers and dashes only.')).toBeVisible();
     });
 
     await step(`HR creates the category ${code}`, async () => {

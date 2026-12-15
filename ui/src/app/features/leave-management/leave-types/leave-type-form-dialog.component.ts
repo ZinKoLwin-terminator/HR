@@ -21,6 +21,8 @@ import { Gender } from '../../../core/models/employee.models';
 import { LeaveType } from '../../../core/models/leave.models';
 import { LeaveTypeDataService } from '../../../core/services/data/leave-data.services';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
+import { UpperCaseInputDirective } from '../../../shared/forms/upper-case-input.directive';
+import { normalizeCode } from '../../../shared/utilities/code.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import {
   ELIGIBILITY_OPTIONS,
@@ -101,6 +103,7 @@ function withoutId(type: LeaveType): Omit<LeaveType, 'id'> {
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     FieldErrorComponent,
+    UpperCaseInputDirective,
   ],
   template: `
     <header class="head">
@@ -144,6 +147,7 @@ function withoutId(type: LeaveType): Omit<LeaveType, 'id'> {
                   matInput
                   id="lt-code"
                   formControlName="code"
+                  appUpperCase
                   maxlength="6"
                   autocomplete="off"
                   placeholder="e.g. AL"
@@ -837,7 +841,7 @@ export class LeaveTypeFormDialogComponent {
     this.formError.set('');
     const v = this.form.getRawValue();
     const values = {
-      code: v.code.trim(),
+      code: normalizeCode(v.code),
       name: v.name.trim(),
       description: v.description.trim(),
       defaultDaysPerYear: Number(v.defaultDaysPerYear),

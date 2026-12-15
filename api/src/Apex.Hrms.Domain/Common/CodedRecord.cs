@@ -19,11 +19,11 @@ public abstract class CodedRecord : AuditedEntity
         violations
             .Require("code", "Code", code)
             .AddIf(
-                !string.IsNullOrWhiteSpace(code) && !RecordCodeRules.IsValid(code.Trim()),
+                !string.IsNullOrWhiteSpace(code) && !RecordCodeRules.IsValidInput(code),
                 "code",
                 RecordCodeRules.InvalidMessage);
 
-    protected void AssignCode(string code) => Code = TextNormalization.Clean(code);
+    protected void AssignCode(string code) => Code = RecordCodeRules.Normalize(code);
 
     /// <summary>Sets the status a new record starts with. Later changes go through Activate and Deactivate.</summary>
     protected void SetInitialStatus(RecordStatus status) => Status = status;

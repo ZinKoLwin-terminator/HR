@@ -710,12 +710,12 @@ public sealed class LeaveTypeAndPolicyDomainTests
     }
 
     [Theory]
-    [InlineData("al")]
+    [InlineData("al_")]
     [InlineData("A_L")]
     [InlineData("A L")]
     [InlineData("-A")]
     [InlineData("")]
-    public void The_code_must_be_upper_case_letters_digits_and_dashes(string code) =>
+    public void The_code_must_be_letters_digits_and_dashes(string code) =>
         Assert.Contains("code", LeaveType.Validate(LeaveBuilders.TypeDetails(code)).Error.FieldErrors!.Keys);
 
     [Fact]

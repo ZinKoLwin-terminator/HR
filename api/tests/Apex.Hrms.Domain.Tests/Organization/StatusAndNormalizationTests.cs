@@ -57,9 +57,36 @@ public sealed class StatusAndNormalizationTests
     }
 
     [Fact]
+    public void Normalized_upper_cases_the_code()
+    {
+        Assert.Equal("FIN-2", Department(code: " Fin-2 ").Normalized().Code);
+    }
+
+    [Fact]
+    public void Create_and_Update_store_a_lower_case_code_upper_case()
+    {
+        var department = Domain.Organization.Department.Create(Department(code: "fin"), RecordStatus.Active).Value;
+        Assert.Equal("FIN", department.Code);
+
+        Assert.True(department.Update(Department(code: "Fin-2")).IsSuccess);
+        Assert.Equal("FIN-2", department.Code);
+    }
+
+    [Theory]
+    [InlineData("fi n")]
+    [InlineData("fin_")]
+    [InlineData("-fin")]
+    public void A_code_outside_the_format_is_refused_in_any_letter_case(string code)
+    {
+        var result = Domain.Organization.Department.Validate(Department(code: code));
+
+        Assert.Equal(["Use letters, numbers and dashes only."], result.Error.FieldErrors!["code"]);
+    }
+
+    [Fact]
     public void Validate_reports_violations_without_creating_anything()
     {
-        var result = Domain.Organization.Department.Validate(Department(name: " ", code: "bad"));
+        var result = Domain.Organization.Department.Validate(Department(name: " ", code: "ba_d"));
 
         Assert.True(result.IsFailure);
         Assert.Contains("name", result.Error.FieldErrors!.Keys);

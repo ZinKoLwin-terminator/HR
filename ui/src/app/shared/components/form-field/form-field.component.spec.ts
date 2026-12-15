@@ -29,3 +29,46 @@ describe('FormFieldComponent', () => {
     expect(await text()).not.toContain('Fixed hint');
   });
 });
+
+describe('FormFieldComponent code fields', () => {
+  function render(field: FieldConfig, control: FormControl) {
+    const fixture = TestBed.createComponent(FormFieldComponent);
+    fixture.componentRef.setInput('field', field);
+    fixture.componentRef.setInput('control', control);
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+    const type = (value: string, caret = value.length) => {
+      input.value = value;
+      input.setSelectionRange(caret, caret);
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    return { input, type };
+  }
+
+  it('shows and keeps a typed code in upper case, with the caret where it was', () => {
+    const control = new FormControl('');
+    const { input, type } = render(
+      { key: 'code', label: 'Code', type: 'text', pattern: 'code' },
+      control,
+    );
+
+    type('fin');
+    expect(input.value).toBe('FIN');
+    expect(control.value).toBe('FIN');
+    expect(control.valid).toBe(true);
+
+    type('FINance', 3);
+    expect(input.value).toBe('FINANCE');
+    expect(input.selectionStart).toBe(3);
+    expect(control.value).toBe('FINANCE');
+  });
+
+  it('leaves other text fields as typed', () => {
+    const control = new FormControl('');
+    const { input, type } = render({ key: 'name', label: 'Name', type: 'text' }, control);
+    type('Finance');
+    expect(input.value).toBe('Finance');
+    expect(control.value).toBe('Finance');
+  });
+});

@@ -162,7 +162,7 @@ describe('KPI mock: master data', () => {
       const bad = await failure(
         wait(categories.create({ code: 'low case', name: 'X', description: '', status: 'Active' })),
       );
-      expect(bad.fieldErrors?.['code']).toContain('capital letters');
+      expect(bad.fieldErrors?.['code']).toContain('letters, numbers and dashes');
       const long = await failure(
         wait(
           categories.create({ code: 'A'.repeat(21), name: 'X', description: '', status: 'Active' }),

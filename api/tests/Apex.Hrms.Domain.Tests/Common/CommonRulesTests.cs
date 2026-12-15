@@ -15,8 +15,45 @@ public sealed class CommonRulesTests
     [InlineData("-HR", false)]
     [InlineData("HR TA", false)]
     [InlineData("HR_TA", false)]
-    public void RecordCodeRules_accepts_only_upper_case_letters_digits_and_dashes(string? code, bool expected) =>
+    public void RecordCodeRules_IsValid_accepts_only_stored_upper_case_letters_digits_and_dashes(string? code, bool expected) =>
         Assert.Equal(expected, RecordCodeRules.IsValid(code));
+
+    [Theory]
+    [InlineData("fin", "FIN")]
+    [InlineData("Fin-2", "FIN-2")]
+    [InlineData("  hr-ta ", "HR-TA")]
+    [InlineData("FIN", "FIN")]
+    [InlineData("", "")]
+    [InlineData("fi n", "FI N")]
+    [InlineData("fin_", "FIN_")]
+    [InlineData("ıt", "ıT")]
+    [InlineData("ßa", "ßA")]
+    public void RecordCodeRules_Normalize_trims_and_upper_cases_ascii_letters_only(string code, string expected)
+    {
+        Assert.Equal(expected, RecordCodeRules.Normalize(code));
+        Assert.Equal(expected, RecordCodeRules.Normalize(RecordCodeRules.Normalize(code)));
+    }
+
+    [Fact]
+    public void RecordCodeRules_Normalize_keeps_null() => Assert.Null(RecordCodeRules.Normalize(null));
+
+    [Theory]
+    [InlineData("fin", true)]
+    [InlineData("Fin-2", true)]
+    [InlineData(" hr ", true)]
+    [InlineData("9x", true)]
+    [InlineData("fi n", false)]
+    [InlineData("fin_", false)]
+    [InlineData("-fin", false)]
+    [InlineData("ıt", false)]
+    [InlineData("  ", false)]
+    [InlineData(null, false)]
+    public void RecordCodeRules_IsValidInput_accepts_any_letter_case_of_the_format(string? code, bool expected) =>
+        Assert.Equal(expected, RecordCodeRules.IsValidInput(code));
+
+    [Fact]
+    public void RecordCodeRules_message_does_not_ask_for_upper_case() =>
+        Assert.Equal("Use letters, numbers and dashes only.", RecordCodeRules.InvalidMessage);
 
     [Theory]
     [InlineData("Active", true)]

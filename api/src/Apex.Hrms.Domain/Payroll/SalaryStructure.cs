@@ -5,10 +5,10 @@ namespace Apex.Hrms.Domain.Payroll;
 /// <summary>The editable fields of a salary structure. <see cref="ComponentIds"/> is the display order. Status changes through Activate and Deactivate.</summary>
 public sealed record SalaryStructureDetails(string Code, string Name, string? Description, IReadOnlyList<int> ComponentIds)
 {
-    /// <summary>Trims text and turns a blank description into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns a blank description into null. Idempotent.</summary>
     public SalaryStructureDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Description = TextNormalization.CleanOptional(Description),
     };

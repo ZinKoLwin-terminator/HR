@@ -89,7 +89,7 @@ public sealed record EmployeeDetails(
     /// <summary>Trims text, upper-cases the code, lower-cases the work email. Idempotent.</summary>
     public EmployeeDetails Normalized() => this with
     {
-        EmployeeCode = TextNormalization.CleanOptional(EmployeeCode)?.ToUpperInvariant(),
+        EmployeeCode = string.IsNullOrWhiteSpace(EmployeeCode) ? null : RecordCodeRules.Normalize(EmployeeCode),
         FirstName = TextNormalization.Clean(FirstName),
         LastName = TextNormalization.Clean(LastName),
         WorkEmail = TextNormalization.Clean(WorkEmail).ToLowerInvariant(),

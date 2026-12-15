@@ -13,10 +13,10 @@ public sealed record PositionDetails(
     short Headcount,
     int? ReportsToPositionId)
 {
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public PositionDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Title = TextNormalization.Clean(Title),
         Description = TextNormalization.CleanOptional(Description),
     };

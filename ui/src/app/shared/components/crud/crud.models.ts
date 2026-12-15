@@ -48,7 +48,7 @@ export interface FieldConfig {
   maxLength?: number;
   min?: number;
   max?: number;
-  /** Named reusable validator: upper-case code, phone number or digits only. */
+  /** Named reusable validator: code (shown and saved in upper case), phone number or digits only. */
   pattern?: 'code' | 'phone' | 'digits';
   /** Date must not be in the future. */
   notInFuture?: boolean;

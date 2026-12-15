@@ -47,6 +47,7 @@ export class EmployeeMockService
     'workEmail',
     'positionTitle',
   ] as const;
+  protected override readonly codeFields = ['employeeCode'] as const;
 
   private readonly companies = inject(CompanyMockService);
   private readonly sections = inject(SectionMockService);

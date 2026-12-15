@@ -53,7 +53,7 @@ test.describe('companies', () => {
     await expect(page.getByText(/fields need your attention/)).toBeVisible();
     await page.getByLabel('Company code').fill('bad code');
     await page.getByLabel('Company name').click();
-    await expect(page.getByText('Use upper-case letters, numbers and dashes only.')).toBeVisible();
+    await expect(page.getByText('Use letters, numbers and dashes only.')).toBeVisible();
 
     // Server-side (mock) uniqueness rule maps to the field
     await page.getByLabel('Company code').fill('AHT');
