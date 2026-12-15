@@ -102,6 +102,16 @@ public static class ActivityMessages
     /// <summary>The profile photo was removed: <c>Employee "EMP001" photo removed</c>.</summary>
     public static string PhotoRemoved(string label, string subject) => $"{label} \"{subject}\" photo removed";
 
+    /// <summary>
+    /// How an employee's salary is paid changed: <c>Payment method of "EMP038" changed to Cash</c>. The employee code and the new
+    /// method only, never anything about the bank account.
+    /// </summary>
+    public static string PaymentMethodChanged(string employeeCode, string paymentMethod) =>
+        $"Payment method of \"{employeeCode}\" changed to {paymentMethod}";
+
+    /// <summary>An employee's salary bank account was set or replaced: <c>Bank account of "EMP038" updated</c>. Never the bank or the number.</summary>
+    public static string BankAccountUpdated(string employeeCode) => $"Bank account of \"{employeeCode}\" updated";
+
     /// <summary>An administrator approved a hire although the candidate matches the list: the application, never the reason or the employee.</summary>
     public static string HireApprovedDespiteMatch(string applicationNo) =>
         $"Hire of {applicationNo} approved despite a do-not-rehire match";

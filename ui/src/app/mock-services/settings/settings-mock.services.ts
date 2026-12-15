@@ -17,6 +17,11 @@ import {
 import { CurrentUserService } from '../../core/services/current-user.service';
 import { employeeForAccountEmail, isUnlinkedAccount } from '../../core/utilities/account-link';
 import {
+  missingViewPair,
+  missingViewPairFieldMessage,
+  missingViewPairMessage,
+} from '../../core/utilities/permission-pairs';
+import {
   GeneralSettingsDataService,
   RoleDataService,
   RolePermissionDataService,
@@ -310,6 +315,13 @@ export class RolePermissionMockService implements RolePermissionDataService {
               [key]: 'View is required.',
             },
           );
+        }
+        // As the API: an Edit grant needs its View pair (Edit sensitive needs View sensitive).
+        const pair = missingViewPair(unique, module.actions);
+        if (pair) {
+          throw mockError('Validation', missingViewPairMessage(module.label, pair), {
+            [key]: missingViewPairFieldMessage(pair),
+          });
         }
         clean[key] = unique;
       }

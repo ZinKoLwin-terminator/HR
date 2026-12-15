@@ -113,7 +113,7 @@ internal sealed class FakePermissionStore(IUnitOfWork unitOfWork) : IPermissionS
     public static IReadOnlyList<PermissionModuleInfo> Modules { get; } =
     [
         new("dashboard", "Dashboard", ["View"]),
-        new("employees", "Employees", ["View", "Create", "Edit", "Delete", "ViewSensitive", "EditSensitive", "ViewBank", "EditBank"]),
+        new("employees", "Employees", ["View", "Create", "Edit", "Delete", "ViewSensitive", "EditSensitive", "ViewBank", "EditBank", "ViewBlacklist", "EditBlacklist"]),
         new("leave", "Leave", ["View", "Create", "Edit", "Delete", "Approve"]),
         new("settings", "Settings", ["View", "Create", "Edit", "Delete"]),
     ];

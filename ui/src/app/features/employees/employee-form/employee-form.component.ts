@@ -38,7 +38,12 @@ import {
 } from '../../../core/services/data/settings-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import { isOwnBackground } from '../../../core/utilities/employee-background';
-import { hasBankAccount } from '../../../core/utilities/payment-method';
+import {
+  bankAccountLockReason,
+  hasBankAccount,
+  isOwnEmployeeRecord,
+  paymentMethodLockReason,
+} from '../../../core/utilities/payment-method';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
 import { FormFieldComponent } from '../../../shared/components/form-field/form-field.component';
@@ -170,6 +175,12 @@ const BANK_FIELDS: ReadonlySet<string> = new Set([
   'bankAccountNumber',
 ]);
 
+/**
+ * Fields that show why they are read-only (see `lockReasons`): the method, and the first bank
+ * field for the whole account (the others keep their usual hints).
+ */
+const LOCK_HINT_FIELDS: ReadonlySet<string> = new Set(['paymentMethod', 'bankName']);
+
 @Component({
   selector: 'app-employee-form',
   imports: [
@@ -300,18 +311,27 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     const { lookups, employee, suggestedCode, background, backgroundLoadError } = this.data();
+    // Fields read-only because of who edits whose record, with the reason shown as their hint.
+    const lockReasons = this.lockReasons(employee);
     const allSections = buildEmployeeSections(lookups, {
       bankAccountOnFile: employee !== null && hasBankAccount(employee.bank),
-    });
+    }).map((section) => ({
+      ...section,
+      fields: section.fields.map((field) =>
+        LOCK_HINT_FIELDS.has(field.key) ? withLockHint(field, lockReasons.get(field.key)) : field,
+      ),
+    }));
     this.allFields = allSections.flatMap((s) => s.fields);
     // Editing: fields the role may not read are left out and fields it may not change are read-only
     // (their values are the server's placeholders and are never sent back). Creating sends the
     // personal data with the employee (employees:Create), but the bank account is a call of its own
     // (employees:EditBank), so its fields are left out for a role without that key. The payment
-    // method is an employment field and is always shown. A hidden or read-only bank field is never
-    // required, so it cannot block the save. UX only; the server enforces.
+    // method is an employment field and is always shown; when editing it is read-only without
+    // employees:EditBank and on one's own record, and so are the bank fields on one's own record
+    // (see lockReasons). A hidden or read-only field is never required, so it cannot block the save,
+    // and a read-only method is sent back unchanged. UX only; the server enforces.
     const hidden = new Set<string>();
-    const locked = new Set<string>();
+    const locked = new Set<string>(lockReasons.keys());
     if (employee) {
       for (const { key } of this.allFields) {
         const kind = SENSITIVE_FIELDS.has(key) ? 'Sensitive' : BANK_FIELDS.has(key) ? 'Bank' : null;
@@ -451,6 +471,29 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     const control = this.form.controls[field.key];
     control.setValidators(HrmsValidators.keptOr(masked, validatorsFor(field)));
     control.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /**
+   * The fields that are read-only because of the API's 403 rules, each with the reason. Editing
+   * only: the payment method without employees:EditBank or on one's own record, and the bank
+   * fields on one's own record. In the mock build every key is allowed, so only the own-record rule
+   * shows there. UX only; the server enforces.
+   */
+  private lockReasons(employee: Employee | null): Map<string, string> {
+    const reasons = new Map<string, string>();
+    if (!employee) {
+      return reasons;
+    }
+    const own = isOwnEmployeeRecord(employee.id, this.currentUser.current().employeeId);
+    const method = paymentMethodLockReason(true, own, this.permissions.can('employees:EditBank'));
+    if (method) {
+      reasons.set('paymentMethod', method);
+    }
+    const bank = bankAccountLockReason(true, own);
+    if (bank) {
+      BANK_FIELDS.forEach((key) => reasons.set(key, bank));
+    }
+    return reasons;
   }
 
   /** The account section: shown when adding and the signed-in user is an HR Administrator. */
@@ -924,6 +967,11 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
         },
       });
   }
+}
+
+/** A read-only field shows why instead of its usual hint. */
+function withLockHint(field: FieldConfig, reason: string | undefined): FieldConfig {
+  return reason ? { ...field, hint: reason, hintFor: undefined } : field;
 }
 
 function hasValue(value: unknown): boolean {

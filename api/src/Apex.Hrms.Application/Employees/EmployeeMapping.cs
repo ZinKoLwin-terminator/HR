@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Payroll;
@@ -6,9 +7,11 @@ namespace Apex.Hrms.Application.Employees;
 
 /// <summary>
 /// Turns the aggregate into its three response shapes. What each shape contains is the PII decision of the module:
-/// do not add a personal field to <see cref="EmployeeDto"/> or <see cref="EmployeeListItemDto"/>.
+/// do not add a personal field to <see cref="EmployeeDto"/> or <see cref="EmployeeListItemDto"/>. The masked account number of
+/// <see cref="EmployeeDto"/> is bank data: only a caller with employees:ViewBank gets it (the mapper reads the caller's grants, so
+/// every response built from it, whichever handler builds it, follows the same rule).
 /// </summary>
-internal sealed class EmployeeMapping :
+internal sealed class EmployeeMapping(ICallerPermissions permissions) :
     IEntityDescriptor<Employee>,
     IDtoMapper<Employee, EmployeeDto>,
     IDtoMapper<Employee, EmployeeListItemDto>,
@@ -47,7 +50,7 @@ internal sealed class EmployeeMapping :
         entity.JoiningDate,
         entity.ProbationEndDate,
         entity.ExitDate,
-        entity.BankAccount?.MaskedAccountNumber,
+        permissions.Has(EmployeePermissions.ModuleKey, EmployeePermissions.ViewBank) ? entity.BankAccount?.MaskedAccountNumber : null,
         entity.RowVersion,
         PaymentMethodText.ToText(entity.PaymentMethod));
 

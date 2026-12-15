@@ -250,16 +250,17 @@ describe('employee form', () => {
   });
 
   it('saves an edit with the masked account number it loaded, but checks a changed number', async () => {
-    // API mode loads the account number masked; the mock loads the full number.
+    // API mode loads the account number masked; the mock loads the full number. Employee 5, not
+    // the signed-in user's own record (EMP002), whose bank fields are read-only.
     const api = TestBed.inject(EmployeeDataService);
-    const stored = await firstValueFrom(api.getById(2));
+    const stored = await firstValueFrom(api.getById(5));
     const masked = `********${stored.bank.accountNumber.slice(-4)}`;
     vi.spyOn(api, 'getById').mockReturnValue(
       of({ ...stored, bank: { ...stored.bank, accountNumber: masked } }),
     );
     const update = vi.spyOn(api, 'update').mockReturnValue(of(stored));
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const { fixture, instance } = await openForm('2');
+    const { fixture, instance } = await openForm('5');
     const form = internals(instance).form;
     const account = form.controls['bankAccountNumber'];
     expect(account.value).toBe(masked);

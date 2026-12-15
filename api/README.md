@@ -224,12 +224,12 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
 | `POST /api/employees` | `employees:Create` | `EmployeeCreateRequest` (employment and personal fields, `employmentStatus`, optional `paymentMethod` (default `Bank`); `photoUrl` is ignored) | `201` + `Location`, `EmployeeDto` |
-| `PUT /api/employees/{id}` | `employees:Edit` | `EmployeeUpdateRequest` (employment fields + `rowVersion`, optional `paymentMethod` (missing keeps the current one); `photoUrl` is ignored, the current photo is kept) | `EmployeeDto` |
+| `PUT /api/employees/{id}` | `employees:Edit` | `EmployeeUpdateRequest` (employment fields + `rowVersion`, optional `paymentMethod` (missing keeps the current one); `photoUrl` is ignored, the current photo is kept) | `EmployeeDto`; `403` when `paymentMethod` differs from the stored one and the caller lacks `employees:EditBank` or it is their own record (see "Payment method") |
 | `DELETE /api/employees/{id}` | `employees:Delete` | `{ "rowVersion" }` | `204`; the photo file, if any, is deleted after the commit |
 | `GET /api/employees/{id}/personal` | `employees:ViewSensitive` | none | `EmployeePersonalDto` |
 | `PUT /api/employees/{id}/personal` | `employees:EditSensitive` | personal fields + `rowVersion` | `EmployeePersonalDto` |
 | `GET /api/employees/{id}/bank-account` | `employees:ViewBank` | none | `BankAccountDto` with the full number; `404` when none |
-| `PUT /api/employees/{id}/bank-account` | `employees:EditBank` | `{ bankName, branchName?, accountName, accountNumber, rowVersion? }` | `BankAccountDto` |
+| `PUT /api/employees/{id}/bank-account` | `employees:EditBank` | `{ bankName, branchName?, accountName, accountNumber, rowVersion? }` | `BankAccountDto`; `404` outside the caller's scope, `403` for the caller's own record (before validation), then `400`, then `409` |
 | `GET /api/employees/{id}/background` | `employees:ViewSensitive` | none | `EmployeeBackgroundDto` (`employeeId, family[], workExperience[], qualifications[], version`), sorted; `404` outside the caller's scope; `409` when a save of the same employee holds the lock for more than 15 seconds; see "Employee background" |
 | `PUT /api/employees/{id}/background` | `employees:EditSensitive` | `{ family?, workExperience?, qualifications?, version? }`, rows with `id` (null for a new row), at most 256 KiB | `EmployeeBackgroundDto` after the save; `400` with keys like `family.0.name`; `403` for the caller's own record; `409` when `version` is stale, a row `id` is unknown or repeated, or the lock is busy; `413` over the size cap |
 | `POST /api/employees/{id}/exit` | `employees:Edit` | `{ rowVersion, exitDate, status: "Resigned"\|"Terminated" }` | `EmployeeDto` |
@@ -267,17 +267,32 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 * **Status never changes through PUT.** `employmentStatus` is only sent on create (Active, Probation, On Leave or
   Suspended); leaving, returning and the other status moves are the three commands above, and each leaves a history
   entry. Activate and deactivate do not exist for employees.
-* **Bank account:** a separate row (`hr.EmployeeBankAccount`, one per employee). `EmployeeDto.bankAccountMasked` shows
-  only the last four digits (`******7890`); the full number is only in `BankAccountDto`. `rowVersion` of the PUT is the
+* **Bank account:** a separate row (`hr.EmployeeBankAccount`, one per employee). `EmployeeDto.bankAccountMasked` is null
+  without `employees:ViewBank` (whichever route returns the `EmployeeDto`: get, create, update, the status commands, the photo
+  routes, null as well for an employee without an account); for a `ViewBank` holder it shows only the last four digits
+  (`******7890`); the full number is only in `BankAccountDto`. `rowVersion` of the PUT is the
   one of the account row and is required to change an existing account (`400` when missing, `409` when stale); the first
   account of an employee needs none. The number is 8 to 20 digits, so a masked value sent back is refused (`400` on
   `accountNumber`) and never stored. The UI's edit form accepts the masked value unchanged: it then sends no bank PUT, or
-  (when another bank field changed) reads the full number with `employees:ViewBank` and sends that.
+  (when another bank field changed) reads the full number with `employees:ViewBank` and sends that. **Nobody changes their
+  own bank account**, whatever their role (HR Administrator included): the PUT for the caller's own employee is `403`
+  ("You cannot change your own bank account."), checked after the scope (`404`) and before validation; a caller with no
+  linked employee (the built-in administrator) is never refused for this, and reading one's own account stays allowed.
+  A save is recorded as `Bank account of "EMP038" updated` (the employee code only, never the bank or the number).
 * **Payment method** (`hr.Employee.PaymentMethod`, `"Bank"` or `"Cash"`, exact case). Not personal data: `EmployeeDto`
   and each `EmployeeListItemDto` carry `paymentMethod` (always set) under `employees:View`. `POST /api/employees` and
   `PUT /api/employees/{id}` take an optional `paymentMethod` (the last property of both requests): missing, `null` or
   blank means `"Bank"` on create and "keep the current method" on update, so older clients keep working; any other text
-  is `400` on `paymentMethod`, "Choose Bank or Cash." Changing it records no history entry. No rule ties it to the bank
+  is `400` on `paymentMethod`, "Choose Bank or Cash." **A change redirects pay, so it follows the bank permission:** only
+  when the update's method differs from the stored one (an unchanged method, which the UI sends with every save, is never
+  refused), the caller's own employee record is `403` ("You cannot change your own payment method.", whatever the role; a
+  caller with no linked employee is never "own record"), and a caller without `employees:EditBank` is `403` ("Changing the
+  payment method needs the bank account permission (employees:EditBank)."). Both are checked after the row version and before
+  anything changes, so a refused update saves nothing (not the other fields either). A change is recorded twice in the activity
+  feed: the generic `Employee "EMP038" updated` and `Payment method of "EMP038" changed to Cash`. Create takes any method with
+  `employees:Create` alone (a new hire has no pay to redirect). The Excel import goes through the same handler, so it gets the
+  same rules (the employees import already needs `EditBank`, so in practice only the own-record rule can refuse a row).
+  Changing it records no history entry. No rule ties it to the bank
   account at save: the account is saved by the separate `PUT /{id}/bank-account` after a create, so a Bank employee may
   have no account yet and a Cash employee may keep one. Payroll decides at processing time: Cash is paid in cash (no bank
   fields, no warning, even with an account); Bank with an account whose number can be masked is paid by bank; Bank with an
@@ -1562,6 +1577,9 @@ Rules (ported from the mock services, with the wording of the mock):
   be deleted because it is used by 1 user(s). Deactivate it instead."), both `409`.
 * **Permissions:** unknown module or an action the module does not have is `400`; a grant other than `View` needs `View` of the
   same module (`400` on the module key, "Leave: View is required to grant other permissions."; the database enforces it too).
+  An edit grant also needs its view pair when the module defines one: `EditSensitive` needs `ViewSensitive`, `EditBank` needs
+  `ViewBank`, `EditBlacklist` needs `ViewBlacklist` (`400` on the module key, e.g. "Employees: View bank is required to grant
+  Edit bank.", field message "View bank is required."; checked by the API only, the database has no such constraint).
   The HR Administrator always keeps every grant: a save that leaves out any of its grants is `409` ("HR Administrator always
   has full access and cannot be changed."). Saving is recorded as `Permissions of role "X" updated`.
 * **General settings:** the field errors and messages of the mock (`organizationName` required, `contactEmail` valid, `timezone`
@@ -1811,6 +1829,7 @@ Payroll runs (totals only) are not scoped. A caller with no linked employee (the
 * Creating or changing (leave PUT) a record for another employee is `403` Forbidden, like punches: leave applications, attendance adjustments and overtime. HR tier may file for anyone; the manager tier for their own record and direct reports ("You can only act for your own record and your direct reports."); the own tier for themselves ("You can only act for your own employee record.").
 * Salary assignments: nobody creates, updates or deletes an assignment of their own employee record (`409` "You cannot change your own salary."), whatever their grants. A create runs the tier check first: a creator without `payroll:Approve` gets `404` for any employee but themselves, before any validation rule (band, start date, clash) can answer about that employee. Keep `payroll:Create` and `payroll:Edit` together with `payroll:Approve`, or the creator cannot see what they made.
 * Pay items follow the same rules as salary assignments: nobody creates, updates or deletes an item of their own employee record (`409` "You cannot change your own pay items."), and a creator without `payroll:Approve` gets `404` for any employee but themselves before any validation rule answers.
+* Where the pay goes: nobody changes their own bank account (`403` "You cannot change your own bank account.") or their own payment method (`403` "You cannot change your own payment method."), whatever their grants, and changing anyone's payment method needs `employees:EditBank` (`403`). An unchanged method in an employee PUT is never refused. See "Bank account" and "Payment method" above.
 * System code is not scoped: payroll processing, deletion checks, reference counts, hiring (which creates an employee) and the Excel import all read through `IRepository<T>` without a scope. Only handlers that inject `IAccessScope<T>` are scoped, and they run inside a request whose permission check filled the grants.
 * Creating shifts and holidays needs `attendance:Edit` (not Create), because every employee holds `attendance:Create` to punch.
 * Excel import batches (history, detail, error report, execute) belong to their uploader and to HR Administrators (`404` otherwise); detail and error report also run the module's view policies (`employees:View` for employees). The module check runs after the batch lookup, so an unknown batch answers `404` before it. The employees import needs `employees:Create`, `Edit`, `EditSensitive` and `EditBank`, so it always runs in the "All" tier.

@@ -8,7 +8,13 @@ import { firstValueFrom, throwError } from 'rxjs';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
 import { CurrentUser, CurrentUserService } from '../../../core/services/current-user.service';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
-import { CASH_BANK_HINT } from '../../../core/utilities/payment-method';
+import {
+  CASH_BANK_HINT,
+  CASH_KEEPS_ACCOUNT_HINT,
+  OWN_BANK_ACCOUNT_MESSAGE,
+  OWN_PAYMENT_METHOD_MESSAGE,
+  PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT,
+} from '../../../core/utilities/payment-method';
 import { MOCK_EMPLOYEES } from '../../../mock-data/employees/employees.mock';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { EmployeeFormPageComponent } from './employee-form-page.component';
@@ -23,6 +29,16 @@ const BANK_KEYS = ['bankName', 'bankAccountName', 'bankAccountNumber'] as const;
 /** Fictional employees of the mock data: Cash with an account on file, and Cash without one. */
 const CASH_WITH_ACCOUNT = MOCK_EMPLOYEES.find((e) => e.firstName === 'Bo Bo')!;
 const CASH_NO_ACCOUNT = MOCK_EMPLOYEES.find((e) => e.firstName === 'Ingyin')!;
+/** A role holding every employee key, the bank account ones included. */
+const ALL_EMPLOYEE_KEYS = [
+  'employees:View',
+  'employees:Create',
+  'employees:Edit',
+  'employees:ViewSensitive',
+  'employees:EditSensitive',
+  'employees:ViewBank',
+  'employees:EditBank',
+];
 
 interface FormInternals {
   form: FormGroup;
@@ -38,7 +54,11 @@ async function settle(fixture: ComponentFixture<unknown>, rounds = 6) {
   await fixture.whenStable();
 }
 
-function configure(permissions?: string[]) {
+/**
+ * `permissions` left out: the mock session (no list, everything allowed). `employeeId`: the
+ * signed-in user's own employee record.
+ */
+function configure(permissions?: string[], employeeId = 9) {
   TestBed.configureTestingModule({
     imports: [MatDialogModule],
     providers: [
@@ -47,10 +67,10 @@ function configure(permissions?: string[]) {
       { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
     ],
   });
-  if (permissions) {
+  if (permissions || employeeId !== 9) {
     const user: CurrentUser = {
       id: 9,
-      employeeId: 9,
+      employeeId,
       displayName: 'Sample HR user',
       email: 'hr.user@example.test',
       jobTitle: '',
@@ -223,14 +243,15 @@ describe('employee form: salary payment', () => {
       ]),
     );
 
-    it('shows only the method when editing, and Bank never blocks the save', async () => {
+    it('shows the method read-only when editing and saves it unchanged', async () => {
       const { fixture, internals, el } = await openForm(CASH_NO_ACCOUNT.id);
       const form = internals.form;
       const section = el.querySelector('#sec-bank');
       expect(section?.textContent).toContain('Payment method');
       expect(section?.textContent).not.toContain('Account number');
-
-      form.patchValue({ paymentMethod: 'Bank' });
+      // Changing the method needs employees:EditBank (the API refuses a different one).
+      expect(form.controls['paymentMethod'].disabled).toBe(true);
+      expect(section?.textContent).toContain(PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT);
       expect(form.controls['bankName'].disabled).toBe(true);
       expect(form.valid).toBe(true);
 
@@ -238,7 +259,7 @@ describe('employee form: salary payment', () => {
       internals.submit();
       await settle(fixture);
       expect(update).toHaveBeenCalledTimes(1);
-      expect(update.mock.calls[0][1].paymentMethod).toBe('Bank');
+      expect(update.mock.calls[0][1].paymentMethod).toBe('Cash');
     });
 
     it('leaves the bank fields out when adding (the account needs employees:EditBank)', async () => {
@@ -246,7 +267,13 @@ describe('employee form: salary payment', () => {
       const form = internals.form;
       expect(el.querySelector('#sec-bank')?.textContent).not.toContain('Account number');
       expect(form.controls['paymentMethod'].value).toBe('Bank');
+      // Creating takes any method, whoever creates.
+      expect(form.controls['paymentMethod'].enabled).toBe(true);
+      expect(el.querySelector('#sec-bank')?.textContent).not.toContain(
+        PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT,
+      );
       fillValidExceptBank(form);
+      form.patchValue({ paymentMethod: 'Cash' });
       expect(form.valid).toBe(true);
     });
   });
@@ -262,15 +289,88 @@ describe('employee form: salary payment', () => {
       ]),
     );
 
-    it('keeps the bank fields read-only and never required', async () => {
+    it('keeps the method and the bank fields read-only and never required', async () => {
       const { internals, el } = await openForm(CASH_NO_ACCOUNT.id);
       const form = internals.form;
       expect(el.querySelector('#sec-bank')?.textContent).toContain('Account number');
-      form.patchValue({ paymentMethod: 'Bank' });
+      expect(form.controls['paymentMethod'].disabled).toBe(true);
+      expect(el.querySelector('#sec-bank')?.textContent).toContain(
+        PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT,
+      );
       for (const key of BANK_KEYS) {
         expect(form.controls[key].disabled, key).toBe(true);
       }
       expect(form.valid).toBe(true);
+    });
+  });
+
+  describe('with every key, on another employee', () => {
+    beforeEach(() => configure(ALL_EMPLOYEE_KEYS));
+
+    it('lets the method and the bank fields be changed', async () => {
+      const { internals, el } = await openForm(CASH_WITH_ACCOUNT.id);
+      const form = internals.form;
+      expect(form.controls['paymentMethod'].enabled).toBe(true);
+      for (const key of BANK_KEYS) {
+        expect(form.controls[key].enabled, key).toBe(true);
+      }
+      const text = el.querySelector('#sec-bank')?.textContent ?? '';
+      expect(text).not.toContain(OWN_PAYMENT_METHOD_MESSAGE);
+      expect(text).not.toContain(OWN_BANK_ACCOUNT_MESSAGE);
+    });
+  });
+
+  describe("on the signed-in user's own record, with every key", () => {
+    beforeEach(() => configure(ALL_EMPLOYEE_KEYS, CASH_WITH_ACCOUNT.id));
+
+    it('shows the method and the bank account read-only, and saves them unchanged', async () => {
+      const { fixture, internals, el } = await openForm(CASH_WITH_ACCOUNT.id);
+      const form = internals.form;
+      const text = el.querySelector('#sec-bank')?.textContent ?? '';
+      expect(form.controls['paymentMethod'].disabled).toBe(true);
+      expect(text).toContain(OWN_PAYMENT_METHOD_MESSAGE);
+      for (const key of [...BANK_KEYS, 'bankBranchName']) {
+        expect(form.controls[key].disabled, key).toBe(true);
+      }
+      expect(text).toContain(OWN_BANK_ACCOUNT_MESSAGE);
+      // The usual Cash hint makes way for the reason.
+      expect(text).not.toContain(CASH_KEEPS_ACCOUNT_HINT);
+      // The rest of the record can still be changed.
+      expect(form.controls['lastName'].enabled).toBe(true);
+      expect(form.valid).toBe(true);
+
+      const update = vi.spyOn(TestBed.inject(EmployeeDataService), 'update');
+      form.patchValue({ lastName: 'Renamed' });
+      internals.submit();
+      await settle(fixture);
+      expect(update).toHaveBeenCalledTimes(1);
+      const sent = update.mock.calls[0][1];
+      expect(sent.paymentMethod).toBe(CASH_WITH_ACCOUNT.paymentMethod);
+      expect(sent.bank).toEqual(CASH_WITH_ACCOUNT.bank);
+      expect(sent.lastName).toBe('Renamed');
+    });
+
+    it("keeps the create form editable (a new record is never one's own)", async () => {
+      const { internals } = await openForm();
+      expect(internals.form.controls['paymentMethod'].enabled).toBe(true);
+      expect(internals.form.controls['bankName'].enabled).toBe(true);
+    });
+  });
+
+  describe("on the signed-in user's own record, in the mock session (no permission list)", () => {
+    beforeEach(() => configure(undefined, CASH_WITH_ACCOUNT.id));
+
+    it('applies only the own-record rule', async () => {
+      const { internals, el } = await openForm(CASH_WITH_ACCOUNT.id);
+      expect(internals.form.controls['paymentMethod'].disabled).toBe(true);
+      expect(internals.form.controls['bankName'].disabled).toBe(true);
+      expect(el.querySelector('#sec-bank')?.textContent).toContain(OWN_PAYMENT_METHOD_MESSAGE);
+    });
+
+    it('leaves another employee editable', async () => {
+      const { internals } = await openForm(CASH_NO_ACCOUNT.id);
+      expect(internals.form.controls['paymentMethod'].enabled).toBe(true);
+      expect(internals.form.controls['bankName'].enabled).toBe(true);
     });
   });
 });

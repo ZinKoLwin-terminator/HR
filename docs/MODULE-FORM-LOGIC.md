@@ -206,7 +206,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 | --- | --- |
 | `employees:Create` / `Edit` | အခြေခံ data |
 | `ViewSensitive` / `EditSensitive` | ကိုယ်ရေး data (DOB၊ NRC၊ လိပ်စာ…)၊ Family / Work experience / Qualifications (အောက်က [Employee background](#employee-background)) |
-| `ViewBank` / `EditBank` | Bank account (Payment method မပါ၊ အဲဒါက `Create` / `Edit` နဲ့) |
+| `ViewBank` / `EditBank` | Bank account။ Payment method ကို `Create` / `Edit` နဲ့ သိမ်းပေမဲ့ Edit မှာ **ပြောင်းဖို့** `EditBank` ပါ လို (အောက်က Salary payment ကြည့်) |
 
 **Code:**
 
@@ -248,6 +248,17 @@ Cash           : Bank field optional၊ all-or-nothing (သုံးခုထဲ
 Account ရှိပြီး : ဖျက်တဲ့ endpoint မရှိ → Cash ဖြစ်လည်း bank field တွေကို အလွတ်လုပ်မရ (account ကို file ပေါ်ထား)
 Permission     : ViewBank / EditBank မရှိလို့ ဖျောက်ထား/read-only ဖြစ်တဲ့ bank field က required မဖြစ်
                  Create မှာ EditBank မရှိရင် bank field မပြ (bank account က သီးသန့် call)
+ပြောင်းခွင့်      : Update မှာ method ကို ပြောင်းရင်သာ (တူတာ ပြန်ပို့ရင် အမြဲရ) API က 403:
+                   ကိုယ့် record → "You cannot change your own payment method." (အရင်စစ်)
+                   EditBank မရှိ → "Changing the payment method needs the bank account permission (employees:EditBank)."
+                 Bank account PUT: ကိုယ့် record → "You cannot change your own bank account." (403)
+                 Create: method ဘာမဆို ရ
+ဖောင် (Edit)    : EditBank မရှိ → method read-only + "Only a user with the bank account permission can change the payment method."
+                 ကိုယ့် record → method read-only + "You cannot change your own payment method."၊
+                                 bank field read-only + "You cannot change your own bank account."
+                 Read-only method ကို မပြောင်းဘဲ ပြန်ပို့ (တခြား field ဆက်ပြင်လို့ရ)
+Mock           : permission list မရှိ → ကိုယ့် record rule ပဲ။ Mock service ကလည်း ဖောင်ရဲ့ update မှာ ငြင်း (Excel import မပါ)
+ViewBank မရှိ   : EmployeeDto.bankAccountMasked = null → masked နံပါတ်ရော account ရှိ/မရှိ ရော မပြ
 ```
 
 Rule တွေက `core/utilities/payment-method.ts` မှာပါ (form၊ mock service၊ Excel import အတူတူ)။ Payroll က ဒီ method ကို ဖတ်ပြီး Bank / Cash payslip ဆုံးဖြတ်ပါတယ် (Payroll processing အပိုင်း ကြည့်ပါ)။
@@ -335,7 +346,7 @@ Employee form ရဲ့ **Family**၊ **Work experience**၊ **Qualifications** 
 
 | Tab | ဘာပြလဲ | Permission |
 | --- | --- | --- |
-| Overview | အခြေခံ data | ကိုယ်ရေးနဲ့ bank အပိုင်းက `ViewSensitive` / `ViewBank` |
+| Overview | အခြေခံ data | ကိုယ်ရေးနဲ့ bank အပိုင်းက `ViewSensitive` / `ViewBank` (`ViewBank` မရှိရင် account ရှိမရှိ note လည်း မပြ) |
 | Employment | အလုပ်အကိုင်၊ shift | — |
 | Background | Family၊ work experience၊ qualifications (ကြည့်ရုံ၊ list တစ်ခုစီ ဇယားတစ်ခု) | `ViewSensitive` |
 | Documents | စာရွက်စာတမ်း | `ViewSensitive` |
@@ -1268,6 +1279,7 @@ Resolved / Rejected / Closed ─Reopen (reason)─► Reopened ─► (ပြန
 
 - Role တစ်ခုရဲ့ permission **အစုလိုက်** ကို အစားထိုး save လုပ်ပါတယ်။
 - **View မပါဘဲ တခြား action မရပါ:** "{Module}: View is required to grant other permissions." UI က action တစ်ခု tick လုပ်ရင် View ကို အလိုအလျောက် tick ပေးပါတယ်။
+- **Edit grant က သူ့ View အတွဲ လို (module က အဲဒီ View ကို သတ်မှတ်ထားရင်):** `EditSensitive` → `ViewSensitive`၊ `EditBank` → `ViewBank`၊ `EditBlacklist` → `ViewBlacklist`။ ဥပမာ "Employees: View sensitive is required to grant Edit sensitive." (module field မှာ "View sensitive is required.")။ UI က Edit sensitive tick ရင် View sensitive ပါ tick၊ View sensitive ဖြုတ်ရင် Edit sensitive ပါ ဖြုတ်၊ View ဖြုတ်ရင် column မရှိတဲ့ grant (ViewBank/EditBank…) အပါအဝင် အကုန်ဖြုတ်လို့ click တွေက အတွဲမပြည့်တဲ့ grant ကို မပို့ပါ။ Column မရှိတဲ့ grant တွေကို load လုပ်တဲ့အတိုင်း ပြန်ပို့ပါတယ်။ Mock ကလည်း Employees ရဲ့ View sensitive / Edit sensitive အတွဲကို အတူတူ ငြင်းပါတယ်။
 - **HR Administrator** ကို ပြင်လို့ မရပါ: "HR Administrator always has full access and cannot be changed."
 - **Save ပြီးရင်:** Server cache ကို ရှင်းလို့ **နောက် request ကစပြီး** သက်ရောက်ပါတယ်။ Sidebar ကတော့ အဲဒီ user က page ကို reload လုပ်မှ ပြောင်းပါတယ်။
 

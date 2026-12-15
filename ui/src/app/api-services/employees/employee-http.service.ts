@@ -55,6 +55,7 @@ import {
   NOT_PERMITTED,
   assembleEmployee,
   describeFailure,
+  employmentRefusal,
   emptyPersonal,
   forbiddenPersonal,
   isMasked,
@@ -105,7 +106,12 @@ interface BankState {
   values: BankValues;
   /** Row version of the bank account row; undefined while the employee has none. */
   rowVersion?: string;
-  exists: boolean;
+  /**
+   * Whether the employee has an account; null when the user may not read it (unknown: the server
+   * does not say, and `bankAccountMasked` is null for a caller without employees:ViewBank).
+   */
+  exists: boolean | null;
+  /** True when the user may not read the account: `values` are placeholders, never written back. */
   forbidden: boolean;
 }
 
@@ -129,7 +135,12 @@ const EXITED: readonly EmploymentStatus[] = ['Resigned', 'Terminated'];
  *    is read again at save time when the bank section changed and is never kept.
  *  - `update`: PUT /{id} (employment), PUT /{id}/personal, PUT /{id}/bank-account, each only when its
  *    section changed and each with its own rowVersion; a status change calls the exit, reinstate or
- *    status command. A failure names the section that failed.
+ *    status command. A failure names the section that failed. The employment PUT always carries the
+ *    stored payment method unless the user changed it: the API refuses (403) a DIFFERENT method on
+ *    the caller's own record or without employees:EditBank, and that reason lands on the
+ *    `paymentMethod` field. The bank account PUT is refused (403) on the caller's own record.
+ *  - without employees:ViewBank the record's `bankAccountMasked` is null: the adapter then shows
+ *    neither a number nor whether an account exists.
  *  - the photo: the form holds a newly picked photo as a `data:` URL. It never goes into a JSON body
  *    (the column holds a URL of at most 400 characters): `POST /{id}/photo` uploads it as a file
  *    after the record is saved, `DELETE /{id}/photo` removes it, and the server answers with its own
@@ -375,7 +386,10 @@ export class EmployeeHttpService implements EmployeeDataService {
     return this.http.put<EmployeeApi>(`${this.url}/${id}`, body).pipe(
       tap((dto) => this.records.set(id, normalizeEmployee(dto))),
       map(() => undefined),
-      catchError((e) => throwError(() => describeFailure(mapHttpError(e), 'Employment details'))),
+      // A refused payment method (own record, no employees:EditBank) lands on its field.
+      catchError((e) =>
+        throwError(() => describeFailure(employmentRefusal(mapHttpError(e)), 'Employment details')),
+      ),
     );
   }
 
@@ -660,11 +674,15 @@ export class EmployeeHttpService implements EmployeeDataService {
   private assemble(id: number): Employee {
     const dto = this.records.get(id)!;
     const personal = this.personals.get(id)?.values ?? emptyPersonal();
+    // Bank not read yet: the masked number only for a user who may see it (the API sends null
+    // otherwise; an older API's value is not shown).
     const bank = this.banks.get(id)?.values ?? {
       bankName: '',
       branchName: '',
       accountName: '',
-      accountNumber: dto.bankAccountMasked ?? '',
+      accountNumber: this.permissions.can('employees:ViewBank')
+        ? (dto.bankAccountMasked ?? '')
+        : '',
     };
     return assembleEmployee(dto, personal, bank);
   }
@@ -724,21 +742,15 @@ export class EmployeeHttpService implements EmployeeDataService {
 
   /**
    * GET /{id}/bank-account. 403: placeholder; 404: the employee has no account yet. The full number
-   * is replaced by its masked form before anything is stored or returned.
+   * is replaced by its masked form before anything is stored or returned. A user who may not read
+   * the account learns nothing about it: not the masked number (the API sends `bankAccountMasked:
+   * null` without employees:ViewBank, and an older API's value is dropped), and not whether there
+   * is one (`exists` is null, "unknown", never "no account").
    */
   private loadBank(id: number, dto: EmployeeApi): Observable<BankState> {
     const masked = dto.bankAccountMasked ?? '';
     if (!this.permissions.can('employees:ViewBank')) {
-      const state: BankState = {
-        values: {
-          bankName: NOT_PERMITTED,
-          branchName: '',
-          accountName: NOT_PERMITTED,
-          accountNumber: masked,
-        },
-        exists: masked !== '',
-        forbidden: true,
-      };
+      const state = notPermittedBank();
       this.banks.set(id, state);
       return of(state);
     }
@@ -747,16 +759,7 @@ export class EmployeeHttpService implements EmployeeDataService {
       catchError((e) => {
         const code = mapHttpError(e).code;
         if (code === 'Forbidden') {
-          return of<BankState>({
-            values: {
-              bankName: NOT_PERMITTED,
-              branchName: '',
-              accountName: NOT_PERMITTED,
-              accountNumber: masked,
-            },
-            exists: masked !== '',
-            forbidden: true,
-          });
+          return of(notPermittedBank());
         }
         if (code === 'NotFound') {
           return of<BankState>({
@@ -820,6 +823,20 @@ export class EmployeeHttpService implements EmployeeDataService {
 
 function forbidden(action: string): AppError {
   return { code: 'Forbidden', message: `You are not allowed to ${action}.` };
+}
+
+/** The bank account of a user who may not read it: placeholder text, no number, existence unknown. */
+function notPermittedBank(): BankState {
+  return {
+    values: {
+      bankName: NOT_PERMITTED,
+      branchName: '',
+      accountName: NOT_PERMITTED,
+      accountNumber: '',
+    },
+    exists: null,
+    forbidden: true,
+  };
 }
 
 /** The listed keys that are present in `source`. */

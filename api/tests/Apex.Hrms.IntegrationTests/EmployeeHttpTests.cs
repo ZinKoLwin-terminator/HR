@@ -20,6 +20,7 @@ public sealed class EmployeeHttpTests : DatabaseTest, IDisposable
 
     private readonly ApiFactory factory = new();
     private readonly HttpClient client;
+    private readonly List<HttpClient> roleClients = [];
 
     public EmployeeHttpTests()
     {
@@ -32,6 +33,12 @@ public sealed class EmployeeHttpTests : DatabaseTest, IDisposable
     protected override void Cleanup()
     {
         client.Dispose();
+        foreach (var roleClient in roleClients)
+        {
+            roleClient.Dispose();
+        }
+
+        roleClients.Clear();
         factory.Dispose();
     }
 
@@ -206,5 +213,103 @@ public sealed class EmployeeHttpTests : DatabaseTest, IDisposable
         };
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/employees/{created.Id}")).StatusCode);
+    }
+
+    // ---- Who may redirect pay (security review M1, L1, L2) ----
+
+    private async Task<HttpClient> SignedInAsRoleAsync(string suffix, int? employeeId, params string[] grants)
+    {
+        var role = $"{Tag}-{suffix}";
+        var roleId = await Sql.ScalarAsync<int>("INSERT INTO sec.Role (Name, IsSystem, Status) OUTPUT INSERTED.Id VALUES (@name, 0, 'Active');", ("@name", role));
+        foreach (var grant in grants.OrderBy(grant => grant.EndsWith(":View", StringComparison.Ordinal) ? 0 : 1))
+        {
+            var parts = grant.Split(':');
+            await Sql.ExecuteAsync(
+                "INSERT INTO sec.RolePermission (RoleId, ModuleKey, Action) VALUES (@role, @module, @action);",
+                ("@role", roleId),
+                ("@module", parts[0]),
+                ("@action", parts[1]));
+        }
+
+        var account = await TestAccounts.CreateAsync(TestAccounts.EmailFor(Tag, $"{suffix}-login"), roleName: role, employeeId: employeeId);
+        var roleClient = factory.CreateBrowserClient(out _);
+        roleClients.Add(roleClient);
+        await roleClient.SignInAsync(account);
+        return roleClient;
+    }
+
+    private static async Task<(HttpStatusCode Status, string? Code, string? Detail)> ProblemAsync(HttpResponseMessage response)
+    {
+        var body = JsonElement.Parse(await BodyAsync(response));
+        return (response.StatusCode, body.GetProperty("code").GetString(), body.GetProperty("detail").GetString());
+    }
+
+    private static Task<int> ActivityCountAsync(string message) =>
+        Sql.ScalarAsync<int>("SELECT COUNT(*) FROM app.ActivityLog WHERE Message = @message", ("@message", message));
+
+    private static BankAccountUpdateRequest BankBody(string number, string? rowVersion = null) =>
+        new BankAccountUpdateRequest("Sample Bank", null, "Mia Testwell", number, rowVersion);
+
+    [IntegrationFact]
+    public async Task A_payment_method_change_needs_EditBank_and_nobody_redirects_their_own_pay()
+    {
+        var org = await SeedOrganizationAsync();
+        var maya = await SeedEmployeeAsync(org, "1", "maya");
+        var ria = await SeedEmployeeAsync(org, "2", "ria");
+
+        // employees:Edit sees every employee, so the refusals below are the bank rule, not the scope.
+        var officer = await SignedInAsRoleAsync("Officer", null, "employees:View", "employees:Edit");
+        var bankHolder = await SignedInAsRoleAsync("Payroll", maya.Id, "employees:View", "employees:Edit", "employees:ViewBank", "employees:EditBank");
+
+        var refused = await officer.PutAsJsonAsync($"/api/employees/{ria.Id}", Requests.EmployeeUpdate(ria) with { FirstName = "Changed", PaymentMethod = "Cash" });
+        Assert.Equal(
+            (HttpStatusCode.Forbidden, "Forbidden", "Changing the payment method needs the bank account permission (employees:EditBank)."),
+            await ProblemAsync(refused));
+        var afterRefusal = Succeeded(await Get<EmployeeDto>(ria.Id));
+        Assert.Equal(("Bank", ria.FirstName), (afterRefusal.PaymentMethod, afterRefusal.FirstName));
+
+        // The current method, sent with every save, is never refused.
+        var unchanged = await officer.PutAsJsonAsync($"/api/employees/{ria.Id}", Requests.EmployeeUpdate(ria) with { FirstName = "Riana", PaymentMethod = "Bank" });
+        Assert.Equal(HttpStatusCode.OK, unchanged.StatusCode);
+        var riana = (await unchanged.Content.ReadFromJsonAsync<EmployeeDto>())!;
+
+        var own = await bankHolder.PutAsJsonAsync($"/api/employees/{maya.Id}", Requests.EmployeeUpdate(maya) with { PaymentMethod = "Cash" });
+        Assert.Equal((HttpStatusCode.Forbidden, "Forbidden", "You cannot change your own payment method."), await ProblemAsync(own));
+        Assert.Equal("Bank", Succeeded(await Get<EmployeeDto>(maya.Id)).PaymentMethod);
+
+        var allowed = await bankHolder.PutAsJsonAsync($"/api/employees/{ria.Id}", Requests.EmployeeUpdate(riana) with { PaymentMethod = "Cash" });
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.Equal("Cash", (await allowed.Content.ReadFromJsonAsync<EmployeeDto>())!.PaymentMethod);
+        Assert.Equal(1, await ActivityCountAsync($"Payment method of \"{ria.EmployeeCode}\" changed to Cash"));
+        Assert.Equal(0, await ActivityCountAsync($"Payment method of \"{maya.EmployeeCode}\" changed to Cash"));
+    }
+
+    [IntegrationFact]
+    public async Task Nobody_changes_their_own_bank_account_and_only_ViewBank_holders_see_the_masked_number()
+    {
+        var org = await SeedOrganizationAsync();
+        var maya = await SeedEmployeeAsync(org, "1", "maya");
+        var ria = await SeedEmployeeAsync(org, "2", "ria");
+        var bankHolder = await SignedInAsRoleAsync("Payroll", maya.Id, "employees:View", "employees:Edit", "employees:ViewBank", "employees:EditBank");
+        var officer = await SignedInAsRoleAsync("Officer", null, "employees:View", "employees:Edit");
+
+        var own = await bankHolder.PutAsJsonAsync($"/api/employees/{maya.Id}/bank-account", BankBody("1234567890"));
+        var ownInvalid = await bankHolder.PutAsJsonAsync($"/api/employees/{maya.Id}/bank-account", new { });
+        Assert.Equal((HttpStatusCode.Forbidden, "Forbidden", "You cannot change your own bank account."), await ProblemAsync(own));
+        Assert.Equal(HttpStatusCode.Forbidden, ownInvalid.StatusCode);
+        Assert.Equal(0, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM hr.EmployeeBankAccount WHERE EmployeeId = @id", ("@id", maya.Id)));
+
+        var other = await bankHolder.PutAsJsonAsync($"/api/employees/{ria.Id}/bank-account", BankBody("1234567890"));
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        Assert.Equal(1, await ActivityCountAsync($"Bank account of \"{ria.EmployeeCode}\" updated"));
+        Assert.Equal(0, await Sql.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM app.ActivityLog WHERE Message LIKE @code AND (Message LIKE N'%7890%' OR Message LIKE N'%Sample Bank%')",
+            ("@code", $"%{ria.EmployeeCode}%")));
+
+        var withViewBank = await BodyAsync(await bankHolder.GetAsync($"/api/employees/{ria.Id}"));
+        var withoutViewBank = await BodyAsync(await officer.GetAsync($"/api/employees/{ria.Id}"));
+        Assert.Contains("\"bankAccountMasked\":\"******7890\"", withViewBank, StringComparison.Ordinal);
+        Assert.Contains("\"bankAccountMasked\":null", withoutViewBank, StringComparison.Ordinal);
+        Assert.DoesNotContain("7890", withoutViewBank, StringComparison.Ordinal);
     }
 }

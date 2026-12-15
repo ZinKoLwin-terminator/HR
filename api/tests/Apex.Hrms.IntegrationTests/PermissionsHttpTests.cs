@@ -169,6 +169,39 @@ public sealed class PermissionsHttpTests : DatabaseTest, IDisposable
     }
 
     [IntegrationFact]
+    public async Task An_edit_grant_without_its_view_pair_is_a_400_and_nothing_is_saved()
+    {
+        var roleId = await RoleWithAsync("Pairs", "employees:View");
+        var admin = await SignedInAsync(TestAdministrator.Account);
+        var current = await admin.GetFromJsonAsync<JsonElement>($"/api/role-permissions/{roleId}");
+        var version = current.GetProperty("rowVersion").GetString();
+
+        foreach (var (edit, message) in new[]
+        {
+            ("EditSensitive", "Employees: View sensitive is required to grant Edit sensitive."),
+            ("EditBank", "Employees: View bank is required to grant Edit bank."),
+            ("EditBlacklist", "Employees: View blacklist is required to grant Edit blacklist."),
+        })
+        {
+            var refused = await admin.PutAsJsonAsync(
+                $"/api/role-permissions/{roleId}",
+                new { grants = new Dictionary<string, string[]> { ["employees"] = ["View", "Edit", edit] }, rowVersion = version });
+            var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(message, problem.GetProperty("detail").GetString());
+            Assert.True(problem.GetProperty("errors").TryGetProperty("employees", out _));
+        }
+
+        Assert.Equal(1, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM sec.RolePermission WHERE RoleId = @role", ("@role", roleId)));
+
+        var paired = await admin.PutAsJsonAsync(
+            $"/api/role-permissions/{roleId}",
+            new { grants = new Dictionary<string, string[]> { ["employees"] = ["View", "ViewBank", "EditBank"] }, rowVersion = version });
+        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
+    }
+
+    [IntegrationFact]
     public async Task A_user_whose_role_is_deactivated_or_whose_account_is_inactive_loses_access_at_once()
     {
         await RoleWithAsync("Reader", "employees:View");
