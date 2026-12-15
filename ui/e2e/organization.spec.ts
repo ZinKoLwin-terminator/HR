@@ -377,7 +377,8 @@ test.describe('reporting structure', () => {
     // "Su Myat Noe" is also the signed-in user in the header, so scope to the chart.
     const chart = page.getByRole('region', { name: 'Organization chart' });
     await expect(chart.getByText('Thura Aung')).toBeVisible();
-    await expect(page.getByText('People in structure')).toBeVisible();
+    // The summary shows "N people"; the full label is the item's accessible name.
+    await expect(page.getByRole('listitem', { name: /^People in structure: / })).toBeVisible();
 
     await page.getByRole('button', { name: 'Collapse all' }).click();
     await expect(chart.getByText('Su Myat Noe')).toBeHidden();
