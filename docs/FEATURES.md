@@ -30,6 +30,15 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
   never required. The method is saved with the employee (`employees:Create` / `Edit`), is not personal data and
   shows on the profile overview and print with `employees:View`; the account itself still needs `ViewBank`.
   The employee Excel module has a Payment Method column (not sensitive); the bank columns are no longer required.
+- **Who may change the salary payment** (API rules, 403): changing the method of an existing employee (a value
+  different from the stored one) needs `employees:EditBank`, and nobody changes the method or the bank account of
+  their own employee record, whatever the role ("You cannot change your own payment method." / "You cannot change
+  your own bank account."). Sending the unchanged method is always accepted; creating takes any method. The form
+  shows the method read-only in those cases, with the reason as its hint, and the bank fields read-only on one's
+  own record; the mock mirrors the own-record rules (it has no permission list, so only they show there). The API
+  records `Payment method of "EMPxxx" changed to Cash|Bank` and `Bank account of "EMPxxx" updated`. Without
+  `employees:ViewBank` the record's masked account number is null, and the profile and print say nothing about
+  whether an account exists. UX only in the browser; the server enforces.
 - **Employee background** (family members, work experience, qualifications): three repeatable sections
   on the employee form (Family, Work experience, Qualifications, after the data sections and before
   Profile photo) and a read-only **Background** profile tab with one table per list, an empty state per
@@ -688,7 +697,11 @@ review View) has no department filter. Excel: export-only `grievance-cases` (see
 - **Roles**: built-in roles cannot be renamed or deleted; roles with users cannot be deleted; a role
   with active users cannot be deactivated.
 - **Permissions**: module × action matrix per role (granting anything grants View; removing View
-  clears the module). HR Administrator is read-only. **Nothing is enforced anywhere.**
+  clears the module; Edit sensitive brings View sensitive along and removing View sensitive removes Edit
+  sensitive). An Edit grant needs its View pair (EditSensitive → ViewSensitive, EditBank → ViewBank,
+  EditBlacklist → ViewBlacklist): the API refuses such a save ("Employees: View sensitive is required to grant
+  Edit sensitive."), and so does the mock for the pair its matrix has. HR Administrator is read-only.
+  **In the demo build nothing is enforced anywhere.**
 
 ## Data Exchange (Excel import and export)
 

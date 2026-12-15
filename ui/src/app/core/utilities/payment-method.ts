@@ -1,7 +1,9 @@
 import { BankDetails, PaymentMethod } from '../models/employee.models';
+import { isOwnBackground } from './employee-background';
 
-// How an employee's salary is paid (Bank or Cash), and which bank details that asks for. The same
-// rules as the API: the employee form, the mock services and the Excel import all use them.
+// How an employee's salary is paid (Bank or Cash), which bank details that asks for, and who may
+// change them. The same rules as the API: the employee form, the mock services and the Excel import
+// all use them.
 
 export const PAYMENT_METHODS: readonly PaymentMethod[] = ['Bank', 'Cash'];
 
@@ -86,6 +88,58 @@ export function missingBankParts(
  */
 export function inferPaymentMethod(bankName: string | null | undefined): PaymentMethod {
   return filled(bankName) ? 'Bank' : 'Cash';
+}
+
+// ---- Who may change the method and the account (the API's 403 rules) ----------------------------
+
+/** The API's refusal (403) when the caller changes the payment method of their own record. */
+export const OWN_PAYMENT_METHOD_MESSAGE = 'You cannot change your own payment method.';
+
+/** The API's refusal (403) when a caller without `employees:EditBank` changes the method. */
+export const PAYMENT_METHOD_NEEDS_EDIT_BANK_MESSAGE =
+  'Changing the payment method needs the bank account permission (employees:EditBank).';
+
+/** The API's refusal (403) when the caller changes the bank account of their own record. */
+export const OWN_BANK_ACCOUNT_MESSAGE = 'You cannot change your own bank account.';
+
+/** Hint on the read-only method of a user without `employees:EditBank`. */
+export const PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT =
+  'Only a user with the bank account permission can change the payment method.';
+
+/**
+ * True when the employee is the signed-in user's own record: the very rule of the background
+ * ({@link isOwnBackground}), so an account without a linked employee owns no record.
+ */
+export function isOwnEmployeeRecord(
+  employeeId: number,
+  signedInEmployeeId: number | null,
+): boolean {
+  return isOwnBackground(employeeId, signedInEmployeeId);
+}
+
+/**
+ * Why the payment method of an employee being EDITED is read-only, or null when it may be changed.
+ * The API refuses a different method on one's own record, and from a caller without
+ * `employees:EditBank` (sending the unchanged method is always fine). Creating has no such rule.
+ * UX only: the server enforces.
+ */
+export function paymentMethodLockReason(
+  editing: boolean,
+  ownRecord: boolean,
+  canEditBank: boolean,
+): string | null {
+  if (!editing) return null;
+  if (ownRecord) return OWN_PAYMENT_METHOD_MESSAGE;
+  return canEditBank ? null : PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT;
+}
+
+/**
+ * Why the bank fields of an employee being EDITED are read-only because of whose record it is, or
+ * null. (A user without `employees:EditBank` gets read-only fields as well; that is the role, not
+ * this rule.) UX only: the server enforces.
+ */
+export function bankAccountLockReason(editing: boolean, ownRecord: boolean): string | null {
+  return editing && ownRecord ? OWN_BANK_ACCOUNT_MESSAGE : null;
 }
 
 /**

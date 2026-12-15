@@ -1,9 +1,11 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
 using Apex.Hrms.Application.Employees.ShiftAssignments;
+using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Payroll;
 using FluentValidation;
 
 namespace Apex.Hrms.Application.Employees;
@@ -98,6 +100,7 @@ internal sealed class EmployeeUpdateHandler(
     ShiftTimeline timeline,
     IClock clock,
     ICurrentUser user,
+    ICallerPermissions permissions,
     IActivityRecorder activity,
     IUnitOfWork unitOfWork,
     EmployeeMapping mapper) : IUpdateHandler<EmployeeUpdateRequest, EmployeeDto>
@@ -117,6 +120,15 @@ internal sealed class EmployeeUpdateHandler(
         }
 
         var employee = loaded.Value;
+
+        // A different payment method redirects the pay: checked before anything changes, so a refusal saves nothing.
+        var paymentMethod = request.ParsePaymentMethod();
+        var mayPay = EmployeePaymentAccess.EnsureMayChangePaymentMethod(user.EmployeeId, permissions, employee.Id, employee.PaymentMethod, paymentMethod);
+        if (mayPay.IsFailure)
+        {
+            return Result.Failure<EmployeeDto>(mayPay.Error);
+        }
+
         var details = request.ToDetails();
         var consistent = Employee.Validate(details);
         if (consistent.IsFailure)
@@ -157,13 +169,21 @@ internal sealed class EmployeeUpdateHandler(
             timeline.Apply(shiftChange);
         }
 
-        // Left out (older clients): the current method is kept.
-        if (request.ParsePaymentMethod() is { } paymentMethod)
+        // Left out (older clients): the current method is kept. A real change gets its own entry next to the generic one (code and
+        // method only), so the feed shows when someone's pay was redirected.
+        var paymentMethodChanged = paymentMethod is { } method && method != employee.PaymentMethod;
+        if (paymentMethod is { } newMethod)
         {
-            employee.ChangePaymentMethod(paymentMethod);
+            employee.ChangePaymentMethod(newMethod);
         }
 
         activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(mapper.Label, mapper.ActivitySubject(employee)));
+        if (paymentMethodChanged)
+        {
+            activity.Record(
+                mapper.ActivityCategory,
+                ActivityMessages.PaymentMethodChanged(mapper.ActivitySubject(employee), PaymentMethodText.ToText(employee.PaymentMethod)));
+        }
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         return saved.IsFailure
@@ -232,28 +252,36 @@ internal sealed class BankAccountGetHandler(EntityLoader<Employee> loader) : IGe
 
 /// <summary>
 /// PUT /bank-account: sets or replaces the account. An existing account needs its row version (409 when stale);
-/// the first account of an employee needs none.
+/// the first account of an employee needs none. Nobody changes their own account (403), whatever their role.
+/// Order: 404 outside the scope, 403 for the caller's own record, then 400, then 409.
 /// </summary>
 internal sealed class BankAccountUpdateHandler(
     IValidator<BankAccountUpdateRequest> validator,
     EntityLoader<Employee> loader,
     IRepository<EmployeeBankAccount> accounts,
+    ICurrentUser user,
     EmployeeMapping mapper,
     IActivityRecorder activity,
     IUnitOfWork unitOfWork) : IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>
 {
     public async Task<Result<BankAccountDto>> HandleAsync(int id, BankAccountUpdateRequest request, CancellationToken cancellationToken)
     {
-        var valid = await validator.CheckAsync(request, cancellationToken);
-        if (valid.IsFailure)
-        {
-            return Result.Failure<BankAccountDto>(valid.Error);
-        }
-
         var loaded = await loader.LoadAsync(id, cancellationToken);
         if (loaded.IsFailure)
         {
             return Result.Failure<BankAccountDto>(loaded.Error);
+        }
+
+        var notOwn = EmployeePaymentAccess.EnsureNotOwnBankAccount(user.EmployeeId, loaded.Value.Id);
+        if (notOwn.IsFailure)
+        {
+            return Result.Failure<BankAccountDto>(notOwn.Error);
+        }
+
+        var valid = await validator.CheckAsync(request, cancellationToken);
+        if (valid.IsFailure)
+        {
+            return Result.Failure<BankAccountDto>(valid.Error);
         }
 
         var employee = loaded.Value;
@@ -286,7 +314,7 @@ internal sealed class BankAccountUpdateHandler(
         }
 
         // The entry names the employee by code and says nothing about the account.
-        activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(mapper.Label, mapper.ActivitySubject(employee)));
+        activity.Record(mapper.ActivityCategory, ActivityMessages.BankAccountUpdated(mapper.ActivitySubject(employee)));
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         return saved.IsFailure

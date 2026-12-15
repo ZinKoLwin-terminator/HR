@@ -2,20 +2,26 @@ import { Injectable, Injector, inject } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { CreateModel, UpdateModel } from '../../core/models/common.models';
 import {
+  BankDetails,
   Employee,
   EmployeeFilter,
   EmployeeListItem,
   fullName,
 } from '../../core/models/employee.models';
+import { CurrentUserService } from '../../core/services/current-user.service';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
 import {
   DEFAULT_PAYMENT_METHOD,
+  OWN_BANK_ACCOUNT_MESSAGE,
+  OWN_PAYMENT_METHOD_MESSAGE,
   PAYMENT_METHOD_ERROR,
   hasAnyBankPart,
   hasBankAccount,
+  isOwnEmployeeRecord,
   isPaymentMethod,
   missingBankParts,
 } from '../../core/utilities/payment-method';
+import { mockError } from '../mock-response';
 import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { isDateInRange, todayIso, yearsBetween } from '../../shared/utilities/date.util';
 import { matchesEqualityFilters } from '../../shared/utilities/query.util';
@@ -44,6 +50,14 @@ const BANK_PART_FIELDS = {
   accountName: { key: 'bankAccountName', label: 'Account holder name' },
   accountNumber: { key: 'bankAccountNumber', label: 'Account number' },
 } as const;
+
+/** True when any of the four bank fields differs (blanks around the text do not count). */
+function bankChanged(before: BankDetails, after: Partial<BankDetails>): boolean {
+  const keys: (keyof BankDetails)[] = ['bankName', 'branchName', 'accountName', 'accountNumber'];
+  return keys.some(
+    (key) => after[key] !== undefined && (after[key] ?? '').trim() !== (before[key] ?? '').trim(),
+  );
+}
 
 /** Resigned or Terminated: the employee has left. */
 function hasLeft(employee: Employee): boolean {
@@ -348,10 +362,54 @@ export class EmployeeMockService
     return created;
   }
 
+  /**
+   * As the API's `PUT /employees/{id}` and `PUT /employees/{id}/bank-account`: on the signed-in
+   * user's own record a DIFFERENT payment method and a changed bank account are refused
+   * (Forbidden), whatever the role; the unchanged values are always accepted. The form's path only
+   * (an Excel import goes through `updateNow`). A browser simulation: like every mock it checks no
+   * permission (the API also needs employees:EditBank for the method) and protects nothing.
+   */
+  override update(id: number, changes: UpdateModel<Employee>): Observable<Employee> {
+    return this.respond(() => {
+      this.refuseOwnPaymentChanges(id, changes);
+      return this.updateNow(id, changes);
+    });
+  }
+
+  private refuseOwnPaymentChanges(id: number, changes: UpdateModel<Employee>): void {
+    const stored = this.findById(id);
+    const signedIn = this.injector.get(CurrentUserService).current().employeeId;
+    if (!stored || !isOwnEmployeeRecord(id, signedIn)) {
+      return;
+    }
+    const method = changes.paymentMethod as unknown;
+    if (isPaymentMethod(method) && method !== stored.paymentMethod) {
+      throw mockError('Forbidden', OWN_PAYMENT_METHOD_MESSAGE);
+    }
+    if (changes.bank && bankChanged(stored.bank, changes.bank)) {
+      throw mockError('Forbidden', OWN_BANK_ACCOUNT_MESSAGE);
+    }
+  }
+
   override updateNow(id: number, changes: UpdateModel<Employee>, log = true): Employee {
     const before = this.findById(id);
     const after = super.updateNow(id, changes, log);
     if (before) this.recordChanges(before, after);
+    // The API's own activity entries for the salary payment.
+    if (before && log) {
+      if (before.paymentMethod !== after.paymentMethod) {
+        this.activity.record(
+          this.activityCategory,
+          `Payment method of "${after.employeeCode}" changed to ${after.paymentMethod}`,
+        );
+      }
+      if (bankChanged(before.bank, after.bank)) {
+        this.activity.record(
+          this.activityCategory,
+          `Bank account of "${after.employeeCode}" updated`,
+        );
+      }
+    }
     // Same as the API: a shift changed on the form (or by an import) starts today and cancels a
     // scheduled move.
     if (before && before.shiftId !== after.shiftId) {

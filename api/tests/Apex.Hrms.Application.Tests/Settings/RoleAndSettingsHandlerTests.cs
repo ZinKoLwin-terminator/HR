@@ -219,6 +219,43 @@ public sealed class RoleAndSettingsHandlerTests : IDisposable
         Assert.Empty(settings.Permissions.Grants);
     }
 
+    [Theory]
+    [InlineData("EditSensitive", "ViewSensitive", "Employees: View sensitive is required to grant Edit sensitive.", "View sensitive is required.")]
+    [InlineData("EditBank", "ViewBank", "Employees: View bank is required to grant Edit bank.", "View bank is required.")]
+    [InlineData("EditBlacklist", "ViewBlacklist", "Employees: View blacklist is required to grant Edit blacklist.", "View blacklist is required.")]
+    public async Task An_edit_grant_needs_its_view_pair_and_is_accepted_with_it(string edit, string view, string message, string fieldMessage)
+    {
+        var (_, officer) = await AdminAndOfficerAsync();
+
+        var refused = await SaveGrantsAsync(officer, new() { ["employees"] = ["View", "Edit", edit] });
+
+        var error = ResultAssert.FailedOnField(refused, "employees", message);
+        Assert.Equal([fieldMessage], error.FieldErrors!["employees"]);
+        Assert.Empty(settings.Permissions.Grants);
+
+        var saved = ResultAssert.Succeeded(await SaveGrantsAsync(officer, new() { ["employees"] = ["View", view, edit] }));
+        Assert.Equal(["View", view, edit], saved.Grants["employees"]);
+
+        // The view half alone stays allowed (read without change).
+        var viewOnly = ResultAssert.Succeeded(await SaveGrantsAsync(officer, new() { ["employees"] = ["View", view] }, SettingsHost.Version(saved.RowVersion)));
+        Assert.Equal(["View", view], viewOnly.Grants["employees"]);
+    }
+
+    [Fact]
+    public async Task Plain_Edit_needs_only_View_and_every_pair_together_is_accepted()
+    {
+        var (_, officer) = await AdminAndOfficerAsync();
+
+        var saved = ResultAssert.Succeeded(await SaveGrantsAsync(officer, new()
+        {
+            ["employees"] = ["View", "Edit", "ViewSensitive", "EditSensitive", "ViewBank", "EditBank", "ViewBlacklist", "EditBlacklist"],
+            ["leave"] = ["View", "Edit"],
+        }));
+
+        Assert.Equal(8, saved.Grants["employees"].Count);
+        Assert.Equal(["View", "Edit"], saved.Grants["leave"]);
+    }
+
     [Fact]
     public async Task Unknown_modules_and_actions_that_do_not_exist_for_a_module_are_refused()
     {

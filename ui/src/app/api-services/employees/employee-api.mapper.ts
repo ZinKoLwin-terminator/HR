@@ -8,7 +8,11 @@ import {
   MaritalStatus,
   PaymentMethod,
 } from '../../core/models/employee.models';
-import { DEFAULT_PAYMENT_METHOD } from '../../core/utilities/payment-method';
+import {
+  DEFAULT_PAYMENT_METHOD,
+  OWN_PAYMENT_METHOD_MESSAGE,
+  PAYMENT_METHOD_NEEDS_EDIT_BANK_MESSAGE,
+} from '../../core/utilities/payment-method';
 
 // Wire shapes of /api/employees (see api/src/Apex.Hrms.Application/Employees/EmployeeModels.cs) and the
 // pure functions turning them into the UI models. No HTTP here.
@@ -60,6 +64,10 @@ export interface EmployeeApi extends EmployeeListItemApi {
   sectionId?: number | null;
   jobGradeId: number;
   probationEndDate?: string | null;
+  /**
+   * The account number masked ("******7890"). Null when there is no account, and ALSO for a caller
+   * without employees:ViewBank: null alone never means "no account".
+   */
   bankAccountMasked?: string | null;
 }
 
@@ -388,6 +396,24 @@ export function describeFailure(
     );
   }
   return result;
+}
+
+/** The API's 403 texts that refuse a changed payment method (own record, no employees:EditBank). */
+const PAYMENT_METHOD_REFUSALS: readonly string[] = [
+  OWN_PAYMENT_METHOD_MESSAGE,
+  PAYMENT_METHOD_NEEDS_EDIT_BANK_MESSAGE,
+];
+
+/**
+ * A refusal of the employment PUT. When the API refused the payment method (403 with one of its
+ * two texts), the reason is also put on the `paymentMethod` field, so the form shows it there.
+ * Anything else is returned as it is.
+ */
+export function employmentRefusal(error: AppError): AppError {
+  if (error.code !== 'Forbidden' || !PAYMENT_METHOD_REFUSALS.includes(error.message)) {
+    return error;
+  }
+  return { ...error, fieldErrors: { ...error.fieldErrors, paymentMethod: error.message } };
 }
 
 const blank = (value: unknown): unknown => (value === '' || value === undefined ? null : value);

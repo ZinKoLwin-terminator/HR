@@ -1,9 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { AppError, CreateModel } from '../../core/models/common.models';
 import { Employee } from '../../core/models/employee.models';
+import { CurrentUser, CurrentUserService } from '../../core/services/current-user.service';
+import {
+  OWN_BANK_ACCOUNT_MESSAGE,
+  OWN_PAYMENT_METHOD_MESSAGE,
+  PAYMENT_METHOD_NEEDS_EDIT_BANK_MESSAGE,
+} from '../../core/utilities/payment-method';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
 import { EmploymentHistoryDataService } from '../../core/services/data/employee-extras-data.services';
 import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
@@ -73,13 +80,32 @@ const bank = {
   rowVersion: 'AAAAB1',
 };
 
-function setup() {
+/** `permissions`: the signed-in user's keys (left out: no list, everything is shown). */
+function setup(permissions?: string[]) {
   TestBed.configureTestingModule({
     providers: [
       provideMockDataServices(),
       provideApiDataServices({ enabled: true }),
       provideHttpClient(),
       provideHttpClientTesting(),
+      ...(permissions
+        ? [
+            {
+              provide: CurrentUserService,
+              useValue: {
+                current: signal<CurrentUser>({
+                  id: 3,
+                  employeeId: 3,
+                  displayName: 'Sample HR user',
+                  email: 'hr.user@example.test',
+                  jobTitle: '',
+                  roles: ['HR Officer'],
+                  permissions,
+                }),
+              },
+            },
+          ]
+        : []),
     ],
   });
   const http = TestBed.inject(HttpTestingController);
@@ -385,7 +411,8 @@ describe('EmployeeHttpService', () => {
       const employee = await promise;
       expect(employee.nationalId).toBe('Not permitted');
       expect(employee.bank.bankName).toBe('Not permitted');
-      expect(employee.bank.accountNumber).toBe('******7890');
+      // A user who may not read the account is not shown its masked number either.
+      expect(employee.bank.accountNumber).toBe('');
     });
 
     it('treats a missing bank account as "no account yet"', async () => {
@@ -666,6 +693,135 @@ describe('EmployeeHttpService', () => {
       expect(error.code).toBe('Validation');
       expect(error.message).toContain('Employment details not saved');
       expect(error.fieldErrors).toEqual({ paymentMethod: 'Choose Bank or Cash.' });
+    });
+
+    it.each([OWN_PAYMENT_METHOD_MESSAGE, PAYMENT_METHOD_NEEDS_EDIT_BANK_MESSAGE])(
+      'puts the 403 "%s" on the paymentMethod field',
+      async (detail) => {
+        const { http, service } = setup();
+        const employee = await loadEmployee(http, service);
+        const failure = rejection(
+          firstValueFrom(service.update(5, { ...employee, paymentMethod: 'Cash' })),
+        );
+        http
+          .expectOne({ method: 'PUT', url: `${BASE}/5` })
+          .flush(
+            { title: 'Forbidden', detail, code: 'Forbidden' },
+            { status: 403, statusText: 'Forbidden' },
+          );
+        const error = await failure;
+        expect(error.code).toBe('Forbidden');
+        expect(error.message).toBe(`Employment details not saved. ${detail}`);
+        expect(error.fieldErrors).toEqual({ paymentMethod: detail });
+        http.verify(); // nothing after the refused employment PUT
+      },
+    );
+
+    it('leaves any other 403 of the employment PUT off the paymentMethod field', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const failure = rejection(
+        firstValueFrom(service.update(5, { ...employee, lastName: 'Zaw' })),
+      );
+      http
+        .expectOne({ method: 'PUT', url: `${BASE}/5` })
+        .flush(null, { status: 403, statusText: 'Forbidden' });
+      const error = await failure;
+      expect(error.code).toBe('Forbidden');
+      expect(error.message).toBe(
+        'Employment details not saved. You do not have permission to do that.',
+      );
+      expect(error.fieldErrors).toBeUndefined();
+    });
+
+    it("names the bank account when the API refuses a change of one's own account", async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const failure = rejection(
+        firstValueFrom(service.update(5, { bank: { ...employee.bank, bankName: 'Renamed Bank' } })),
+      );
+      await tick();
+      http.expectOne({ method: 'GET', url: `${BASE}/5/bank-account` }).flush(bank);
+      await tick();
+      http
+        .expectOne({ method: 'PUT', url: `${BASE}/5/bank-account` })
+        .flush(
+          { title: 'Forbidden', detail: OWN_BANK_ACCOUNT_MESSAGE, code: 'Forbidden' },
+          { status: 403, statusText: 'Forbidden' },
+        );
+      const error = await failure;
+      expect(error.code).toBe('Forbidden');
+      expect(error.message).toBe(`Bank account not saved. ${OWN_BANK_ACCOUNT_MESSAGE}`);
+    });
+  });
+
+  describe('bank account without employees:ViewBank', () => {
+    const noBank = ['employees:View', 'employees:Edit', 'employees:ViewSensitive'];
+
+    it('reads a null masked number as "not permitted", never as "no account"', async () => {
+      const { http, service } = setup(noBank);
+      const promise = firstValueFrom(service.getById(5));
+      http.expectOne(`${BASE}/5`).flush({ ...record, bankAccountMasked: null });
+      await tick();
+      http.expectOne(`${BASE}/5/personal`).flush(personal);
+      const employee = await promise;
+      // Placeholder text, no number: nothing says whether an account exists.
+      expect(employee.bank).toEqual({
+        bankName: 'Not permitted',
+        branchName: '',
+        accountName: 'Not permitted',
+        accountNumber: '',
+      });
+      http.verify(); // the bank account is not even asked for
+    });
+
+    it('drops a masked number an older API still sends', async () => {
+      const { http, service } = setup(noBank);
+      const promise = firstValueFrom(service.getById(5));
+      http.expectOne(`${BASE}/5`).flush(record);
+      await tick();
+      http.expectOne(`${BASE}/5/personal`).flush(personal);
+      const employee = await promise;
+      expect(employee.bank.accountNumber).toBe('');
+      expect(JSON.stringify(employee)).not.toContain('7890');
+    });
+
+    it('keeps the number out of a record saved before the bank account was read', async () => {
+      const { http, service } = setup(noBank);
+      const promise = firstValueFrom(service.update(5, { shiftId: 11 }));
+      http.expectOne({ method: 'GET', url: `${BASE}/5` }).flush(record);
+      await tick();
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      // The method goes back unchanged: only a different one needs employees:EditBank.
+      expect(put.request.body.paymentMethod).toBe('Bank');
+      put.flush({ ...record, shiftId: 11, rowVersion: 'AAAAV2' });
+      const saved = await promise;
+      expect(saved.bank.accountNumber).toBe('');
+      http.verify();
+    });
+
+    it('refuses to write a bank account it was not allowed to read', async () => {
+      const { http, service } = setup(noBank);
+      const promise = firstValueFrom(service.getById(5));
+      http.expectOne(`${BASE}/5`).flush({ ...record, bankAccountMasked: null });
+      await tick();
+      http.expectOne(`${BASE}/5/personal`).flush(personal);
+      await promise;
+      const error = await rejection(
+        firstValueFrom(
+          service.update(5, {
+            bank: {
+              bankName: 'Sample Bank',
+              branchName: '',
+              accountName: 'Aye Chan',
+              accountNumber: '123456789012',
+            },
+          }),
+        ),
+      );
+      expect(error.code).toBe('Forbidden');
+      expect(error.message).toContain('Bank account not saved');
+      http.verify(); // no PUT was sent
     });
   });
 

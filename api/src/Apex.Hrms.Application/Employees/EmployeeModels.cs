@@ -52,7 +52,8 @@ public sealed record EmployeeListItemDto(
     string PaymentMethod = "Bank") : IIdentified;
 
 /// <summary>
-/// One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>.
+/// One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>, and
+/// only to a caller with employees:ViewBank (null for everyone else, as for an employee without an account).
 /// <see cref="PaymentMethod"/> is how the salary is paid, "Bank" or "Cash" (not personal data; a Bank employee may have no account
 /// yet, and a Cash employee may keep one).
 /// </summary>

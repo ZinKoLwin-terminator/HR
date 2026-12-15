@@ -122,7 +122,10 @@ Scenarios below use these seeded records (`ui/src/app/mock-data`). **Fixed** dat
 | EMP-37 | − | Payment method Bank, leave Account number empty | "Account number is required." |
 | EMP-38 | − | Edit EMP038 Bo Bo Han (Cash, account on file) and clear the three bank fields | Refused: an account on file cannot be removed (the hint says it stays on file); switching him to Bank and saving works without retyping the account |
 | EMP-39 | + | Profile overview of EMP038 and EMP053 with bank access | EMP038: "Cash" with the note "A bank account is kept on file but not paid into."; EMP053: "Cash", no account. A role with `employees:View` only sees the method but no account (API) |
-| EMP-40 | + | **API**. A role with `employees:Edit` and no `ViewBank`/`EditBank` edits EMP053 and switches the method to Bank | The Salary payment section shows only Payment method; the save is not blocked; `PUT /api/employees/{id}` carries `paymentMethod: "Bank"` and no bank-account call is made |
+| EMP-40 | + | **API**. A role with `employees:Edit` and no `EditBank` edits EMP053 (Cash) and changes only the mobile phone | Payment method shows read-only with the hint "Only a user with the bank account permission can change the payment method."; without `ViewBank` the section shows only the method; the save is not blocked and `PUT /api/employees/{id}` carries the unchanged `paymentMethod: "Cash"`, no bank-account call. A direct PUT with `"Bank"` answers 403 "Changing the payment method needs the bank account permission (employees:EditBank)." |
+| EMP-41 | − | As Su Myat Noe (EMP002, your own record) open Edit employee for EMP002 | Payment method read-only with "You cannot change your own payment method."; the four bank fields read-only with "You cannot change your own bank account."; other fields save, the method and account go back unchanged. EMP005 stays fully editable. API: a PUT with another method or bank account for your own record answers 403 with the same text, whatever the role |
+| EMP-42 | + | Add a new employee as a role without `EditBank` | The payment method can be chosen (Bank or Cash): the rule applies to editing only |
+| EMP-43 | − | **API**. A role without `employees:ViewBank` opens the profiles of EMP038 (Cash, account on file) and EMP053 (Cash, no account), and their print | `bankAccountMasked` is null; the overview shows the method only, with no "kept on file" or "No bank account yet" note; the print has no Bank information section: nothing says whether an account exists |
 
 ## 2. Organization Management
 
@@ -290,7 +293,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-P19 | − | Return a period to draft while another period's payslips hold its overtime (late approval) | Conflict; return the other period first |
 | PAY-P20 | + | Two companies with different overtime policies in one run | Each employee is paid by the policy of their own company; others by `Default` |
 | PAY-P21 | + | Process November 2026 and open EMP038 Bo Bo Han and EMP053 Ingyin Thwe | Both have **Cash** payslips with no bank name or account and no warning naming them (EMP038 keeps an account but his method is Cash). The run notes how many payslips are paid in cash |
-| PAY-P22 | − | **API**. An employee with payment method Bank and no bank account (switch EMP053 to Bank with a role that has no `EditBank`, or create one through the API without the bank-account call), then process. The mock form cannot reach this state; unit tests cover it | The payslip is Cash, and the run warns "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." (code only, no name) |
+| PAY-P22 | − | **API**. An employee with payment method Bank and no bank account (`PUT /api/employees/{id}` switching EMP053 to Bank as a caller with `employees:EditBank` who is not EMP053, or create one through the API without the bank-account call), then process. The mock form cannot reach this state; unit tests cover it | The payslip is Cash, and the run warns "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." (code only, no name) |
 
 ### 5.3 Calculation (use the unit tests too)
 
@@ -338,6 +341,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | SET-09 | + | Unlock EMP012 Zaw Lin Oo (Locked) | Status Active |
 | SET-10 | G | Log in conceptually as a role without payroll access and open Payroll | Still accessible (permissions not enforced) |
 | SET-11 | − | General settings: bad email, unlisted timezone/date format, currency not 3 capital letters, month outside 1–12 | Field errors |
+| SET-12 | − | Grant Edit sensitive on Employees without View sensitive (Settings > Permissions; API: also `PUT /api/role-permissions/{id}` with `employees: ["View", "EditSensitive"]`) | The screen ticks View sensitive with Edit sensitive and unticks Edit sensitive with View sensitive, so it never sends the pair half; the server (and the mock) refuse it: "Employees: View sensitive is required to grant Edit sensitive." The API refuses `EditBank` without `ViewBank` and `EditBlacklist` without `ViewBlacklist` the same way |
 
 ## 7. Cross-module (end-to-end) scenarios
 
@@ -670,7 +674,10 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | EMP-37 | − | Bank ရွေးပြီး Account number အလွတ် | "Account number is required." |
 | EMP-38 | − | EMP038 Bo Bo Han (Cash၊ account ရှိ) ကို ပြင်ပြီး bank field သုံးခုကို အလွတ်လုပ် | ငြင်း: file ပေါ်က account ကို ဖျက်မရ; Bank ပြောင်းသိမ်းရင် account ပြန်မရိုက်ဘဲ ရ |
 | EMP-39 | + | Bank ကြည့်ခွင့်နဲ့ EMP038၊ EMP053 profile overview | EMP038: "Cash" နဲ့ note "A bank account is kept on file but not paid into."; EMP053: "Cash"၊ account မရှိ။ `employees:View` သာရှိရင် method ကိုပဲမြင် (API) |
-| EMP-40 | + | **API**။ `employees:Edit` ရှိ၊ `ViewBank`/`EditBank` မရှိတဲ့ role နဲ့ EMP053 ကို Bank ပြောင်း | Salary payment မှာ Payment method ပဲပြ; save မတား; `PUT /api/employees/{id}` မှာ `paymentMethod: "Bank"`၊ bank-account call မရှိ |
+| EMP-40 | + | **API**။ `employees:Edit` ရှိ၊ `EditBank` မရှိတဲ့ role နဲ့ EMP053 (Cash) ကို ပြင်ပြီး mobile phone ပဲ ပြောင်း | Payment method က read-only၊ hint "Only a user with the bank account permission can change the payment method."; `ViewBank` မရှိရင် method ပဲပြ; save မတား; `PUT /api/employees/{id}` မှာ မပြောင်းတဲ့ `paymentMethod: "Cash"`၊ bank-account call မရှိ။ `"Bank"` နဲ့ PUT တိုက်ရိုက်ပို့ရင် 403 "Changing the payment method needs the bank account permission (employees:EditBank)." |
+| EMP-41 | − | Su Myat Noe (EMP002၊ ကိုယ့် record) အဖြစ် EMP002 ကို Edit employee ဖွင့် | Payment method read-only၊ "You cannot change your own payment method."; bank field လေးခု read-only၊ "You cannot change your own bank account."; တခြား field တွေ သိမ်းရ၊ method နဲ့ account ကို မပြောင်းဘဲ ပြန်ပို့။ EMP005 ကို အကုန်ပြင်ရ။ API: ကိုယ့် record ရဲ့ method/bank account ပြောင်းတဲ့ PUT က role ဘာပဲဖြစ်ဖြစ် 403 (စာသားတူ) |
+| EMP-42 | + | `EditBank` မရှိတဲ့ role နဲ့ employee အသစ်ထည့် | Payment method (Bank / Cash) ရွေးလို့ရ: rule က Edit မှာပဲ |
+| EMP-43 | − | **API**။ `employees:ViewBank` မရှိတဲ့ role နဲ့ EMP038 (Cash၊ account ရှိ)၊ EMP053 (Cash၊ account မရှိ) profile နဲ့ print ကိုဖွင့် | `bankAccountMasked` null; overview မှာ method ပဲပြ၊ "kept on file" / "No bank account yet" note မပြ; print မှာ Bank information မပါ: account ရှိမရှိ ဘာမှ မပြော |
 
 ## ၂။ Organization Management
 
@@ -838,7 +845,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-P19 | − | တခြား period ၏ payslip က ဤ period ၏ overtime (late approval) ကို ကိုင်ထားစဉ် Return to draft | Conflict; ထို period ကို အရင်ပြန်လှည့်ရမည် |
 | PAY-P20 | + | Overtime policy ကွဲသော ကုမ္ပဏီနှစ်ခုကို run တစ်ခုတည်း | ဝန်ထမ်းတစ်ဦးစီကို ကိုယ့်ကုမ္ပဏီ policy ဖြင့်၊ ကျန်သူ `Default` ဖြင့် |
 | PAY-P21 | + | November 2026 ကို process ပြီး EMP038 Bo Bo Han၊ EMP053 Ingyin Thwe ကိုဖွင့် | နှစ်ယောက်လုံး **Cash** payslip (bank name/account မပါ)၊ သူတို့ကုဒ်နဲ့ warning မရှိ။ Run မှာ cash နဲ့ပေးတဲ့ payslip အရေအတွက် မှတ်ချက် |
-| PAY-P22 | − | **API**။ Payment method Bank ဖြစ်ပြီး bank account မရှိတဲ့ ဝန်ထမ်း (`EditBank` မရှိတဲ့ role နဲ့ EMP053 ကို Bank ပြောင်း၊ ဒါမှမဟုတ် bank-account call မပါဘဲ API နဲ့ ဖန်တီး) ပြီး process။ Mock form က ဒီအခြေအနေကို မရောက်နိုင် (unit test ဖုံး) | Cash payslip; warning "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." (ကုဒ်သာ) |
+| PAY-P22 | − | **API**။ Payment method Bank ဖြစ်ပြီး bank account မရှိတဲ့ ဝန်ထမ်း (EMP053 မဟုတ်တဲ့ `employees:EditBank` ရှိသူက `PUT /api/employees/{id}` နဲ့ EMP053 ကို Bank ပြောင်း၊ ဒါမှမဟုတ် bank-account call မပါဘဲ API နဲ့ ဖန်တီး) ပြီး process။ Mock form က ဒီအခြေအနေကို မရောက်နိုင် (unit test ဖုံး) | Cash payslip; warning "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." (ကုဒ်သာ) |
 
 ### ၅.၃ တွက်ချက်မှု (unit test များနှင့်လည်း တွဲကြည့်ပါ)
 
@@ -886,6 +893,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | SET-09 | + | EMP012 Zaw Lin Oo (Locked) ကို unlock | Status Active |
 | SET-10 | G | Payroll ဝင်ခွင့်မရှိသော role အဖြစ် သဘောထားပြီး Payroll ဖွင့် | ဝင်လို့ရနေသေး (permission ကို မပြဋ္ဌာန်း) |
 | SET-11 | − | General settings: email မှား, မစာရင်းပါသော timezone/date format, ငွေကြေး ၃ လုံးအကြီးမဟုတ်, လ ၁–၁၂ ပြင်ပ | Field error များ |
+| SET-12 | − | Employees မှာ View sensitive မပါဘဲ Edit sensitive ပေး (Settings > Permissions; API: `employees: ["View", "EditSensitive"]` နဲ့ `PUT /api/role-permissions/{id}` ပါ) | Screen က Edit sensitive tick ရင် View sensitive ပါ tick၊ View sensitive ဖြုတ်ရင် Edit sensitive ပါ ဖြုတ်လို့ တစ်ဝက်ကို မပို့; server (နဲ့ mock) က ငြင်း: "Employees: View sensitive is required to grant Edit sensitive."။ API က `ViewBank` မပါတဲ့ `EditBank`၊ `ViewBlacklist` မပါတဲ့ `EditBlacklist` ကိုလည်း ငြင်း |
 
 ## ၇။ Module ကျော် (အစမှအဆုံး) Scenario များ
 

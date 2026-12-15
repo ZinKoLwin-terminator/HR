@@ -1,12 +1,18 @@
 import {
+  OWN_BANK_ACCOUNT_MESSAGE,
+  OWN_PAYMENT_METHOD_MESSAGE,
+  PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT,
   PAYMENT_METHOD_OPTIONS,
+  bankAccountLockReason,
   bankAccountRequired,
   hasAnyBankPart,
   hasBankAccount,
   inferPaymentMethod,
+  isOwnEmployeeRecord,
   isPaymentMethod,
   missingBankParts,
   paymentMethodLabel,
+  paymentMethodLockReason,
   paymentMethodNote,
 } from './payment-method';
 
@@ -73,5 +79,28 @@ describe('payment method rules', () => {
     expect(paymentMethodNote('Bank', true)).toBeNull();
     expect(paymentMethodNote('Bank', null)).toBeNull();
     expect(paymentMethodNote('Cash', null)).toBeNull();
+  });
+
+  it("knows the signed-in user's own record, and an account without an employee owns none", () => {
+    expect(isOwnEmployeeRecord(7, 7)).toBe(true);
+    expect(isOwnEmployeeRecord(7, 8)).toBe(false);
+    expect(isOwnEmployeeRecord(7, null)).toBe(false);
+    expect(isOwnEmployeeRecord(0, 0)).toBe(false);
+  });
+
+  it("locks the method when editing one's own record or without employees:EditBank", () => {
+    // Creating: any method, whoever creates.
+    expect(paymentMethodLockReason(false, false, false)).toBeNull();
+    expect(paymentMethodLockReason(true, false, true)).toBeNull();
+    expect(paymentMethodLockReason(true, false, false)).toBe(PAYMENT_METHOD_NEEDS_EDIT_BANK_HINT);
+    // One's own record: refused whatever the role, so that reason wins.
+    expect(paymentMethodLockReason(true, true, true)).toBe(OWN_PAYMENT_METHOD_MESSAGE);
+    expect(paymentMethodLockReason(true, true, false)).toBe(OWN_PAYMENT_METHOD_MESSAGE);
+  });
+
+  it("locks the bank account only on one's own record when editing", () => {
+    expect(bankAccountLockReason(true, true)).toBe(OWN_BANK_ACCOUNT_MESSAGE);
+    expect(bankAccountLockReason(true, false)).toBeNull();
+    expect(bankAccountLockReason(false, true)).toBeNull();
   });
 });

@@ -24,6 +24,7 @@ import {
 } from '../../../core/services/data/settings-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import { UiNotificationService } from '../../../core/services/ui-notification.service';
+import { editNeeding, viewNeededFor } from '../../../core/utilities/permission-pairs';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -258,23 +259,28 @@ export class PermissionsPageComponent implements HasUnsavedChanges {
   }
 
   /**
-   * Granting anything needs View; removing View removes everything else in the module. Likewise
-   * Edit sensitive brings View sensitive along, and removing View sensitive removes Edit sensitive
-   * (editing personal data you cannot see is never useful; the API itself only requires View).
+   * Granting anything needs View; removing View removes everything else in the module, the grants
+   * without a column included. Likewise an Edit grant brings its View pair along, and removing the
+   * View removes the Edit (Edit sensitive needs View sensitive; see EDIT_VIEW_PAIRS). The API
+   * refuses to save an Edit grant without its View pair, so no click here can produce one. The
+   * grants without a column (ViewBank/EditBank, ViewBlacklist/EditBlacklist…) are sent back as they
+   * were loaded.
    */
   protected toggle(moduleKey: string, action: PermissionAction, checked: boolean): void {
-    const current = new Set(this.grants()[moduleKey] ?? []);
+    const current = new Set<string>(this.grants()[moduleKey] ?? []);
     if (checked) {
       current.add(action);
       current.add('View');
-      if (action === 'EditSensitive') current.add('ViewSensitive');
+      const view = viewNeededFor(action);
+      if (view) current.add(view);
     } else if (action === 'View') {
       current.clear();
     } else {
       current.delete(action);
-      if (action === 'ViewSensitive') current.delete('EditSensitive');
+      const edit = editNeeding(action);
+      if (edit) current.delete(edit);
     }
-    this.grants.update((g) => ({ ...g, [moduleKey]: [...current] }));
+    this.grants.update((g) => ({ ...g, [moduleKey]: [...current] as PermissionAction[] }));
   }
 
   protected changeRole(id: number): void {

@@ -246,6 +246,38 @@ public sealed class EmployeeExcelImportTests : IDisposable
     }
 
     [Fact]
+    public async Task An_import_cannot_change_the_importers_own_payment_method_or_bank_account()
+    {
+        org = await host.SeedOrgAsync();
+        var own = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP058", "emp058@example.test"));
+        ResultAssert.Succeeded(await host.Get<IUpdateHandler<BankAccountUpdateRequest, BankAccountDto>>()
+            .HandleAsync(own.Id, EmployeeFixtures.Bank(), default));
+        var other = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP059", "emp059@example.test") with { PaymentMethod = "Cash" });
+        host.User.EmployeeId = own.Id;
+        string?[] NoBank(string code, params (string Key, string? Value)[] changes) =>
+            Row(code, [("bankName", null), ("bankAccountName", null), ("bankAccountNumber", null), .. changes]);
+
+        var methodPreview = await ValidateAsync(ImportStrategy.UpdateOnly, NoBank("EMP058", ("paymentMethod", "Cash")), NoBank("EMP059", ("paymentMethod", "Cash")));
+
+        Assert.Equal(ImportRowStatus.Invalid, methodPreview.Rows[0].Status);
+        Assert.Equal(["You cannot change your own payment method."], methodPreview.Rows[0].Issues.Select(issue => issue.Message));
+
+        // The current method on one's own row, and another employee's row, are fine.
+        Assert.Equal(ImportRowStatus.Valid, methodPreview.Rows[1].Status);
+
+        var bankPreview = await ValidateAsync(
+            ImportStrategy.UpdateOnly,
+            Row("EMP058", ("paymentMethod", "Bank"), ("bankAccountNumber", "5566778899")));
+
+        Assert.Equal(ImportRowStatus.Invalid, bankPreview.Rows[0].Status);
+        Assert.Equal(["You cannot change your own bank account."], bankPreview.Rows[0].Issues.Select(issue => issue.Message));
+        var stored = host.Repository<Employee>().Items.Single(employee => employee.Id == own.Id);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Bank, stored.PaymentMethod);
+        Assert.Equal("1234567890", stored.BankAccount!.AccountNumber);
+        Assert.Equal(Domain.Payroll.PaymentMethod.Cash, host.Repository<Employee>().Items.Single(employee => employee.Id == other.Id).PaymentMethod);
+    }
+
+    [Fact]
     public async Task Sensitive_values_are_masked_in_the_preview()
     {
         var preview = await ValidateWithOrgAsync(ImportStrategy.InsertOnly, () => [Row("EMP061")]);

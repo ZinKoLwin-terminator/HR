@@ -181,6 +181,23 @@ describe('settings data services', () => {
       await expectError(firstValueFrom(permissions.save(999, {})), 'NotFound');
     });
 
+    it('refuses Edit sensitive without View sensitive, as the API does', async () => {
+      const error = await expectError(
+        firstValueFrom(permissions.save(5, { employees: ['View', 'Edit', 'EditSensitive'] })),
+        'Validation',
+      );
+      const message = 'Employees: View sensitive is required to grant Edit sensitive.';
+      expect(error.message).toBe(message);
+      expect(error.fieldErrors).toEqual({ employees: 'View sensitive is required.' });
+
+      const saved = await firstValueFrom(
+        permissions.save(5, { employees: ['View', 'ViewSensitive', 'EditSensitive'] }),
+      );
+      expect(saved.grants['employees']).toEqual(['View', 'ViewSensitive', 'EditSensitive']);
+      // View sensitive alone is fine.
+      await firstValueFrom(permissions.save(5, { employees: ['View', 'ViewSensitive'] }));
+    });
+
     it('never changes the administrator role', async () => {
       await expectError(firstValueFrom(permissions.save(1, { dashboard: ['View'] })), 'Conflict');
     });

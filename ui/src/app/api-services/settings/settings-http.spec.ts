@@ -550,6 +550,32 @@ describe('Settings HTTP adapters', () => {
         .flush(null, { status: 409, statusText: 'Conflict' });
       expect((await stale).code).toBe('Conflict');
     });
+
+    it('passes on the refusal of an Edit grant without its View pair', async () => {
+      const { http, permissions } = setup();
+      const message = 'Employees: View sensitive is required to grant Edit sensitive.';
+      const refused = rejection(
+        firstValueFrom(permissions.save(5, { employees: ['View', 'EditSensitive'] })),
+      );
+      http
+        .expectOne((r) => r.method === 'GET' && r.url.endsWith('/role-permissions/5'))
+        .flush({ id: 5, roleId: 5, grants: {}, rowVersion: 'R5' });
+      await tick();
+      http
+        .expectOne((r) => r.method === 'PUT')
+        .flush(
+          {
+            title: 'Validation',
+            detail: message,
+            errors: { employees: ['View sensitive is required.'] },
+          },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      const error = await refused;
+      expect(error.code).toBe('Validation');
+      expect(error.message).toBe(message);
+      expect(error.fieldErrors).toEqual({ employees: 'View sensitive is required.' });
+    });
   });
 
   describe('general settings', () => {

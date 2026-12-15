@@ -12,8 +12,9 @@ namespace Apex.Hrms.Application.Settings;
 /// <summary>
 /// The role permission matrix. The modules and actions come from the database (the reference data of the post-deployment
 /// script), so a grant can only name an action that exists for its module. Rules of the mock service: unknown modules and
-/// actions are refused and a grant other than View needs View of the same module. On top: the HR Administrator always keeps
-/// every grant.
+/// actions are refused and a grant other than View needs View of the same module. On top: an edit grant needs its view pair
+/// when the module defines one (EditSensitive needs ViewSensitive, EditBank ViewBank, EditBlacklist ViewBlacklist), and the
+/// HR Administrator always keeps every grant.
 /// </summary>
 internal sealed class PermissionMatrixHandler(
     IPermissionStore store,
@@ -24,6 +25,7 @@ internal sealed class PermissionMatrixHandler(
 {
     public const string ViewAction = "View";
     public const string AdministratorMessage = "HR Administrator always has full access and cannot be changed.";
+    private const string EditPrefix = "Edit";
 
     public async Task<Result<PermissionMatrixDto>> GetMatrixAsync(CancellationToken cancellationToken)
     {
@@ -114,11 +116,51 @@ internal sealed class PermissionMatrixHandler(
                 return Fail($"{module.Label}: View is required to grant other permissions.", key, "View is required.");
             }
 
+            // An edit grant needs its view pair when the module defines one (EditSensitive needs ViewSensitive, EditBank ViewBank,
+            // EditBlacklist ViewBlacklist): a role must not change data it cannot read.
+            var unpaired = actions.FirstOrDefault(action => ViewPairOf(action) is { } view
+                && module.Actions.Contains(view, StringComparer.Ordinal)
+                && !actions.Contains(view, StringComparer.Ordinal));
+            if (unpaired is not null)
+            {
+                var view = ViewPairOf(unpaired)!;
+                return Fail(
+                    $"{module.Label}: {ActionLabel(view)} is required to grant {ActionLabel(unpaired)}.",
+                    key,
+                    $"{ActionLabel(view)} is required.");
+            }
+
             // Keep the order of the module definition, so the response and the writes are stable.
             clean[key] = [.. module.Actions.Where(actions.Contains)];
         }
 
         return Result.Success(clean);
+    }
+
+    /// <summary>The view action an edit action pairs with: <c>EditBank</c> gives <c>ViewBank</c>; plain <c>Edit</c> and other actions give null.</summary>
+    private static string? ViewPairOf(string action) =>
+        action.Length > EditPrefix.Length && action.StartsWith(EditPrefix, StringComparison.Ordinal)
+            ? ViewAction + action[EditPrefix.Length..]
+            : null;
+
+    /// <summary>A readable action name for a message: <c>ViewSensitive</c> reads "View sensitive".</summary>
+    private static string ActionLabel(string action)
+    {
+        var label = new System.Text.StringBuilder(action.Length + 4);
+        for (var i = 0; i < action.Length; i++)
+        {
+            var letter = action[i];
+            if (i > 0 && char.IsUpper(letter))
+            {
+                label.Append(' ').Append(char.ToLowerInvariant(letter));
+            }
+            else
+            {
+                label.Append(letter);
+            }
+        }
+
+        return label.ToString();
     }
 
     private static bool HasEveryGrant(Dictionary<string, List<string>> grants, IReadOnlyList<PermissionModuleInfo> modules) =>

@@ -96,4 +96,23 @@ describe('ProfilePrintComponent', () => {
 
     expect((await render(['employees:View'])).text).toMatch(/Salary payment\s*Bank transfer/);
   });
+
+  it('prints nothing about the account without ViewBank (the API build loads placeholders)', async () => {
+    // As the HTTP adapter gives the record to a user without employees:ViewBank: no number.
+    const loaded = {
+      ...MOCK_EMPLOYEES[0],
+      bank: {
+        bankName: 'Not permitted',
+        branchName: '',
+        accountName: 'Not permitted',
+        accountNumber: '',
+      },
+    };
+    const { text } = await render(['employees:View', 'employees:ViewSensitive'], loaded);
+    expect(text).toMatch(/Salary payment\s*Bank transfer/);
+    expect(text).not.toContain('Bank information');
+    expect(text).not.toContain('No bank account on file');
+    expect(text).not.toContain('Not permitted');
+    expect(text).not.toContain('••••');
+  });
 });

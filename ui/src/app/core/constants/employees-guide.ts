@@ -51,6 +51,14 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         my: 'Salary payment: Bank transfer (default; ဘဏ်အမည်၊ အကောင့်ပိုင်ရှင်၊ အကောင့်နံပါတ် လိုသည်) သို့မဟုတ် Cash (ဘဏ်အချက်အလက် အလွတ်ထားနိုင်သည်၊ သို့မဟုတ် အကောင့်ကို သိမ်းထားနိုင်သည် — သုံးခုလုံး သို့မဟုတ် ဘာမှမဖြည့်) ကို ရွေးပါ။',
       },
       {
+        en: 'Editing an employee, only a role with the bank account permission can change the payment method; for others it is read-only. Adding an employee, any method can be chosen.',
+        my: 'ဝန်ထမ်းကို ပြင်ရာတွင် ဘဏ်အကောင့်ပြင်ခွင့် (bank account permission) ရှိသော Role သာ Payment method ကို ပြောင်းနိုင်သည်၊ အခြားသူများအတွက် ကြည့်ရုံသာ။ ဝန်ထမ်းအသစ်ထည့်ရာတွင် မည်သည့် Method မဆို ရွေးနိုင်သည်။',
+      },
+      {
+        en: 'You cannot change your own payment method or bank account, whatever your role: on your own record they are read-only.',
+        my: 'သင့် Role မည်သို့ပင်ဖြစ်စေ ကိုယ်ပိုင် Payment method နှင့် ဘဏ်အကောင့်ကို မပြင်နိုင်ပါ။ ကိုယ့်မှတ်တမ်းတွင် ကြည့်ရုံသာ ဖြစ်သည်။',
+      },
+      {
         en: 'The employee code is generated automatically (EMP + the next number).',
         my: 'ဝန်ထမ်းကုဒ်ကို အလိုအလျောက်ပေးသည် (EMP + နောက်နံပါတ်)။',
       },
@@ -166,8 +174,8 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
       [
         same('Overview'),
         {
-          en: 'Personal information, contact details, address, emergency contact, and salary payment (the payment method, and the bank account for roles that may see it).',
-          my: 'ကိုယ်ရေးအချက်အလက်၊ ဆက်သွယ်ရန်၊ လိပ်စာ၊ အရေးပေါ်ဆက်သွယ်ရန်နှင့် လစာပေးပုံ (ငွေပေးချေမှုနည်းလမ်း၊ မြင်ခွင့်ရှိသော Role အတွက် ဘဏ်အကောင့်)။',
+          en: 'Personal information, contact details, address, emergency contact, and salary payment (the payment method, and the bank account for roles that may see it; other roles are not told whether there is one).',
+          my: 'ကိုယ်ရေးအချက်အလက်၊ ဆက်သွယ်ရန်၊ လိပ်စာ၊ အရေးပေါ်ဆက်သွယ်ရန်နှင့် လစာပေးပုံ (ငွေပေးချေမှုနည်းလမ်း၊ မြင်ခွင့်ရှိသော Role အတွက် ဘဏ်အကောင့်၊ အခြား Role များကို အကောင့်ရှိမရှိပင် မပြပါ)။',
         },
       ],
       [
