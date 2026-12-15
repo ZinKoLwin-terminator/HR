@@ -1,5 +1,10 @@
 import { FieldConfig } from '../components/crud/crud.models';
-import { buildFormGroup, normalizeValues } from './form-builder';
+import {
+  buildFormGroup,
+  isFieldRequired,
+  normalizeValues,
+  wireAdaptiveFields,
+} from './form-builder';
 
 const FIELDS: FieldConfig[] = [
   { key: 'code', label: 'Code', type: 'text', required: true, pattern: 'code' },
@@ -21,5 +26,43 @@ describe('form-builder code fields', () => {
       const form = buildFormGroup(FIELDS, { code, name: 'X' });
       expect(form.controls['code'].hasError('code')).toBe(true);
     }
+  });
+});
+
+describe('form-builder requiredWhen', () => {
+  const fields: FieldConfig[] = [
+    { key: 'method', label: 'Method', type: 'select', required: true },
+    {
+      key: 'account',
+      label: 'Account',
+      type: 'text',
+      requiredWhen: (v) => v['method'] === 'Bank',
+    },
+  ];
+
+  it('requires the field only while the condition holds, re-checked on every change', () => {
+    const form = buildFormGroup(fields, { method: 'Bank' });
+    wireAdaptiveFields(fields, form, new Set());
+    expect(form.controls['account'].errors).toEqual({ required: true });
+    form.patchValue({ method: 'Cash' });
+    expect(form.controls['account'].errors).toBeNull();
+    expect(form.valid).toBe(true);
+    form.patchValue({ method: 'Bank' });
+    expect(form.valid).toBe(false);
+    form.patchValue({ account: '123' });
+    expect(form.valid).toBe(true);
+  });
+
+  it('never blocks the form through a disabled control', () => {
+    const form = buildFormGroup(fields, { method: 'Bank' }, { disabledKeys: new Set(['account']) });
+    wireAdaptiveFields(fields, form, new Set(['account']));
+    expect(form.valid).toBe(true);
+  });
+
+  it('tells the label whether to show * or (optional)', () => {
+    expect(isFieldRequired(fields[0], null)).toBe(true);
+    expect(isFieldRequired(fields[1], { method: 'Bank' })).toBe(true);
+    expect(isFieldRequired(fields[1], { method: 'Cash' })).toBe(false);
+    expect(isFieldRequired(fields[1], null)).toBe(false);
   });
 });

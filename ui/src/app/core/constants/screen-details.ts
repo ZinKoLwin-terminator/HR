@@ -137,7 +137,7 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/employees/new': [
     b(
-      'Register an employee: personal details, national ID, contact, emergency contact, bank, employment type, joining date and the full chain company → branch → department → section → position and grade.',
+      'Register an employee: personal details, national ID, contact, emergency contact, salary payment (Bank or Cash), employment type, joining date and the full chain company → branch → department → section → position and grade.',
       'ဝန်ထမ်းစာရင်းသွင်းသည် — ကိုယ်ရေး၊ မှတ်ပုံတင်၊ ဆက်သွယ်ရန်၊ အရေးပေါ်ဆက်သွယ်ရန်၊ ဘဏ်၊ အလုပ်အမျိုးအစား၊ ဝင်ရက်၊ ကုမ္ပဏီ→ဘဏ်ခွဲ→ဌာန→ဌာနခွဲ→ရာထူးနှင့် Grade။',
     ),
     b(

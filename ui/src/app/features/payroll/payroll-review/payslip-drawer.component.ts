@@ -79,8 +79,8 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
       }
       @if (cash()) {
         <p class="note">
-          <strong>Payment: Cash.</strong> No usable bank account: paid in cash, not in the bank
-          transfer file.
+          <strong>Payment: Cash.</strong> The payment method is Cash, or there is no usable bank
+          account: paid in cash, not in the bank transfer file.
         </p>
       }
 

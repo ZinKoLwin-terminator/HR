@@ -51,14 +51,14 @@ Scenarios below use these seeded records (`ui/src/app/mock-data`). **Fixed** dat
 | EMP020, EMP031 | Yamin Aye, Linn Htet Maung | Approved leave that has already started (cannot be cancelled) |
 | EMP034 | Soe Moe Kyaw | **Resigned**, exit 2026-08-31 (not on the November run) |
 | EMP035 | Aye Chan Moe | On Leave (98-day maternity) |
-| EMP038, EMP054 | Bo Bo Han, Zarni Tun | Contract staff |
+| EMP038, EMP054 | Bo Bo Han, Zarni Tun | Contract staff. EMP038 is paid in **Cash** and keeps a bank account on file |
 | EMP042 | Ko Ko Gyi | Suspended |
 | EMP044 | Tun Tun Naing | **Terminated**, exit 2026-06-15 (not on the November run) |
 | EMP047 | Lwin Mar Htwe | Part-time |
 | EMP048 | Aung Myo Oo | Evening shift WH-PM; **only one** salary assignment |
 | EMP050 | Rahul Sharma | Relative: joined 12 days ago, Probation, under 3 months, annual entitlement 0 |
 | EMP052 | Phone Myint Kyaw | Male, Submitted Paternity leave |
-| EMP053, EMP058 | Ingyin Thwe, Chan Myae Aung | Interns (relative joining: 2 and 20 days ago); EMP053 is G1 |
+| EMP053, EMP058 | Ingyin Thwe, Chan Myae Aung | Interns (relative joining: 2 and 20 days ago); EMP053 is G1 and paid in **Cash** with no bank account |
 | EMP056 | Sai Htoo Aung | No seeded leave, joined 2026-01-12: clean employee for leave tests |
 | EMP057, EMP060 | Nang Hseng Hom, Andrew Lim | Joined 35 and 50 days ago; EMP060 has no direct reports and can be deleted |
 
@@ -116,6 +116,13 @@ Scenarios below use these seeded records (`ui/src/app/mock-data`). **Fixed** dat
 | EMP-31 | − | Create a new employee and open its Salary tab (every seeded employee already has an assignment) | "has no salary assignment yet" |
 | EMP-32 | + | Excel import of valid employees | Created with the same validation; each gets a "Joined" history row |
 | EMP-33 | − | Excel import with one invalid row, in all-or-nothing mode | Nothing imported; problem details and validation report available |
+| EMP-34 | + | Open the add-employee form and look at **Salary payment** | Payment method defaults to **Bank transfer**; Bank name, Account holder name and Account number show `*`; Bank branch is optional |
+| EMP-35 | + | Add an employee with payment method **Cash** and the bank fields left empty | Saved; the profile overview shows "Payment method Cash"; the bank fields show "(optional)" with the hint "Leave empty to pay salary in cash, or keep an account on file." |
+| EMP-36 | − | Payment method Cash, fill only Bank name | Account holder name and Account number are required (all or nothing); a Bank branch alone asks for nothing |
+| EMP-37 | − | Payment method Bank, leave Account number empty | "Account number is required." |
+| EMP-38 | − | Edit EMP038 Bo Bo Han (Cash, account on file) and clear the three bank fields | Refused: an account on file cannot be removed (the hint says it stays on file); switching him to Bank and saving works without retyping the account |
+| EMP-39 | + | Profile overview of EMP038 and EMP053 with bank access | EMP038: "Cash" with the note "A bank account is kept on file but not paid into."; EMP053: "Cash", no account. A role with `employees:View` only sees the method but no account (API) |
+| EMP-40 | + | **API**. A role with `employees:Edit` and no `ViewBank`/`EditBank` edits EMP053 and switches the method to Bank | The Salary payment section shows only Payment method; the save is not blocked; `PUT /api/employees/{id}` carries `paymentMethod: "Bank"` and no bank-account call is made |
 
 ## 2. Organization Management
 
@@ -282,6 +289,8 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-P18 | + | Re-process after Return to Draft | Payslips regenerated with current data |
 | PAY-P19 | − | Return a period to draft while another period's payslips hold its overtime (late approval) | Conflict; return the other period first |
 | PAY-P20 | + | Two companies with different overtime policies in one run | Each employee is paid by the policy of their own company; others by `Default` |
+| PAY-P21 | + | Process November 2026 and open EMP038 Bo Bo Han and EMP053 Ingyin Thwe | Both have **Cash** payslips with no bank name or account and no warning naming them (EMP038 keeps an account but his method is Cash). The run notes how many payslips are paid in cash |
+| PAY-P22 | − | **API**. An employee with payment method Bank and no bank account (switch EMP053 to Bank with a role that has no `EditBank`, or create one through the API without the bank-account call), then process. The mock form cannot reach this state; unit tests cover it | The payslip is Cash, and the run warns "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." (code only, no name) |
 
 ### 5.3 Calculation (use the unit tests too)
 
@@ -437,6 +446,11 @@ Limits: 5 MB, 5,000 rows, 5 worksheets, 50,000 export rows. Ready-made files and
 | XLS-20 | − | Export with no column selected | "at least one column" |
 | XLS-21 | + | Cell text starting with `=`, `+`, `-`, `@` | Exported with a leading apostrophe; ordinary numbers and phones untouched |
 | XLS-22 | + | Open the exported file | Frozen header, filters, typed cells, Department/Branch summary sheets |
+| XLS-23 | + | Import a new row with Payment Method `Cash` and the four bank columns empty | Accepted; the employee is Cash with no bank account |
+| XLS-24 | − | Payment Method `Bank` with the bank columns empty; then `Cash` with only Bank Name | "Bank Name is required when the payment method is Bank." (and Holder, Number); for Cash: Holder and Number "… required: give Bank Name, Bank Account Holder and Bank Account Number together, or leave all three empty." |
+| XLS-25 | + | New rows with Payment Method blank: one with a bank name, one without | Bank / Cash. Update rows with a blank cell keep the current method |
+| XLS-26 | − | Payment Method `Cheque` | "Payment Method \"Cheque\" is not an allowed value." |
+| XLS-27 | + | Export employees without personal or financial columns | Payment Method is exported (not sensitive); bank columns are not |
 
 ## 11. UI, Accessibility and Responsive
 
@@ -586,14 +600,14 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | EMP020, EMP031 | Yamin Aye, Linn Htet Maung | စတင်ပြီးသော Approved ခွင့် (cancel မရ) |
 | EMP034 | Soe Moe Kyaw | **Resigned**၊ exit 2026-08-31 (နိုဝင်ဘာ run တွင်မပါ) |
 | EMP035 | Aye Chan Moe | On Leave (maternity ၉၈ ရက်) |
-| EMP038, EMP054 | Bo Bo Han, Zarni Tun | Contract staff |
+| EMP038, EMP054 | Bo Bo Han, Zarni Tun | Contract staff။ EMP038 ကို **Cash** နဲ့ပေးပြီး bank account ကို file ပေါ်ထားသည် |
 | EMP042 | Ko Ko Gyi | Suspended |
 | EMP044 | Tun Tun Naing | **Terminated**၊ exit 2026-06-15 (နိုဝင်ဘာ run တွင်မပါ) |
 | EMP047 | Lwin Mar Htwe | Part-time |
 | EMP048 | Aung Myo Oo | Evening shift WH-PM; salary assignment **တစ်ခုတည်း** |
 | EMP050 | Rahul Sharma | Relative: ၁၂ ရက်အကြာဝင်၊ Probation၊ ၃ လမပြည့်၊ annual entitlement 0 |
 | EMP052 | Phone Myint Kyaw | အမျိုးသား၊ Submitted Paternity leave |
-| EMP053, EMP058 | Ingyin Thwe, Chan Myae Aung | Intern (relative: ၂ နှင့် ၂၀ ရက်အကြာဝင်); EMP053 က G1 |
+| EMP053, EMP058 | Ingyin Thwe, Chan Myae Aung | Intern (relative: ၂ နှင့် ၂၀ ရက်အကြာဝင်); EMP053 က G1။ EMP053 ကို **Cash** နဲ့ပေး၊ bank account မရှိ |
 | EMP056 | Sai Htoo Aung | Seed ခွင့်မရှိ၊ 2026-01-12 ဝင်: ခွင့်စမ်းရန် သန့်ရှင်းသောသူ |
 | EMP057, EMP060 | Nang Hseng Hom, Andrew Lim | ၃၅ နှင့် ၅၀ ရက်အကြာဝင်; EMP060 တွင် လက်အောက်ငယ်သားမရှိ၍ delete လို့ရ |
 
@@ -650,6 +664,13 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | EMP-31 | − | Employee အသစ်ဖန်တီးပြီး Salary tab ကိုဖွင့် (seed employee အားလုံးတွင် assignment ရှိပြီးသား) | "has no salary assignment yet" |
 | EMP-32 | + | မှန်ကန်သော employee များကို Excel import | တူညီသော validation ဖြင့် ဖန်တီး၊ တစ်ယောက်စီ "Joined" history ရ |
 | EMP-33 | − | Row တစ်ခုမှားသော Excel import (all-or-nothing mode) | ဘာမှ import မဖြစ်၊ ပြဿနာအသေးစိတ်နှင့် validation report ရ |
+| EMP-34 | + | Employee အသစ်ဖောင်ရဲ့ **Salary payment** ကိုကြည့် | Payment method default **Bank transfer**; Bank name, Account holder name, Account number မှာ `*`; Bank branch optional |
+| EMP-35 | + | Payment method **Cash**၊ bank field အလွတ်နဲ့ employee အသစ်သိမ်း | သိမ်းရ; profile overview မှာ "Payment method Cash"; bank field တွေမှာ "(optional)" နဲ့ hint "Leave empty to pay salary in cash, or keep an account on file." |
+| EMP-36 | − | Cash ရွေးပြီး Bank name တစ်ခုတည်းဖြည့် | Account holder name နဲ့ Account number လို (all or nothing); Bank branch တစ်ခုတည်းဆို ဘာမှမတောင်း |
+| EMP-37 | − | Bank ရွေးပြီး Account number အလွတ် | "Account number is required." |
+| EMP-38 | − | EMP038 Bo Bo Han (Cash၊ account ရှိ) ကို ပြင်ပြီး bank field သုံးခုကို အလွတ်လုပ် | ငြင်း: file ပေါ်က account ကို ဖျက်မရ; Bank ပြောင်းသိမ်းရင် account ပြန်မရိုက်ဘဲ ရ |
+| EMP-39 | + | Bank ကြည့်ခွင့်နဲ့ EMP038၊ EMP053 profile overview | EMP038: "Cash" နဲ့ note "A bank account is kept on file but not paid into."; EMP053: "Cash"၊ account မရှိ။ `employees:View` သာရှိရင် method ကိုပဲမြင် (API) |
+| EMP-40 | + | **API**။ `employees:Edit` ရှိ၊ `ViewBank`/`EditBank` မရှိတဲ့ role နဲ့ EMP053 ကို Bank ပြောင်း | Salary payment မှာ Payment method ပဲပြ; save မတား; `PUT /api/employees/{id}` မှာ `paymentMethod: "Bank"`၊ bank-account call မရှိ |
 
 ## ၂။ Organization Management
 
@@ -816,6 +837,8 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-P18 | + | Return to Draft ပြီး ပြန် process | လက်ရှိ data ဖြင့် payslip ပြန်ထွက် |
 | PAY-P19 | − | တခြား period ၏ payslip က ဤ period ၏ overtime (late approval) ကို ကိုင်ထားစဉ် Return to draft | Conflict; ထို period ကို အရင်ပြန်လှည့်ရမည် |
 | PAY-P20 | + | Overtime policy ကွဲသော ကုမ္ပဏီနှစ်ခုကို run တစ်ခုတည်း | ဝန်ထမ်းတစ်ဦးစီကို ကိုယ့်ကုမ္ပဏီ policy ဖြင့်၊ ကျန်သူ `Default` ဖြင့် |
+| PAY-P21 | + | November 2026 ကို process ပြီး EMP038 Bo Bo Han၊ EMP053 Ingyin Thwe ကိုဖွင့် | နှစ်ယောက်လုံး **Cash** payslip (bank name/account မပါ)၊ သူတို့ကုဒ်နဲ့ warning မရှိ။ Run မှာ cash နဲ့ပေးတဲ့ payslip အရေအတွက် မှတ်ချက် |
+| PAY-P22 | − | **API**။ Payment method Bank ဖြစ်ပြီး bank account မရှိတဲ့ ဝန်ထမ်း (`EditBank` မရှိတဲ့ role နဲ့ EMP053 ကို Bank ပြောင်း၊ ဒါမှမဟုတ် bank-account call မပါဘဲ API နဲ့ ဖန်တီး) ပြီး process။ Mock form က ဒီအခြေအနေကို မရောက်နိုင် (unit test ဖုံး) | Cash payslip; warning "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." (ကုဒ်သာ) |
 
 ### ၅.၃ တွက်ချက်မှု (unit test များနှင့်လည်း တွဲကြည့်ပါ)
 
@@ -970,6 +993,11 @@ Shared form field သုံးသော form အားလုံး (employee for
 | XLS-20 | − | Column တစ်ခုမှမရွေးဘဲ Export | "at least one column" |
 | XLS-21 | + | Cell စာသားက `=`, `+`, `-`, `@` ဖြင့်စ | ရှေ့တွင် apostrophe ထည့်ပြီး export၊ သာမန်ကိန်းနှင့် ဖုန်းနံပါတ်မထိ |
 | XLS-22 | + | Export ဖိုင်ကိုဖွင့် | Header ရပ်ထား၊ filter, type မှန်သော cell, Department/Branch summary sheet များပါ |
+| XLS-23 | + | Payment Method `Cash`၊ bank column လေးခု အလွတ်နဲ့ row အသစ် import | လက်ခံ; Cash၊ bank account မရှိ |
+| XLS-24 | − | `Bank` နဲ့ bank column အလွတ်; `Cash` နဲ့ Bank Name တစ်ခုတည်း | "Bank Name is required when the payment method is Bank." (Holder၊ Number လည်း); Cash: Holder နဲ့ Number "… required: give Bank Name, Bank Account Holder and Bank Account Number together, or leave all three empty." |
+| XLS-25 | + | Payment Method အလွတ်နဲ့ row အသစ်: bank name ပါ / မပါ | Bank / Cash။ Update row မှာ အလွတ်ဆို လက်ရှိ method ထိန်း |
+| XLS-26 | − | Payment Method `Cheque` | "Payment Method \"Cheque\" is not an allowed value." |
+| XLS-27 | + | ကိုယ်ရေး/ငွေကြေး column မပါဘဲ export | Payment Method ပါ (sensitive မဟုတ်); bank column မပါ |
 
 ## ၁၁။ UI, Accessibility နှင့် Responsive
 

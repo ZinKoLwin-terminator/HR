@@ -206,7 +206,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 | --- | --- |
 | `employees:Create` / `Edit` | အခြေခံ data |
 | `ViewSensitive` / `EditSensitive` | ကိုယ်ရေး data (DOB၊ NRC၊ လိပ်စာ…)၊ Family / Work experience / Qualifications (အောက်က [Employee background](#employee-background)) |
-| `ViewBank` / `EditBank` | Bank account |
+| `ViewBank` / `EditBank` | Bank account (Payment method မပါ၊ အဲဒါက `Create` / `Edit` နဲ့) |
 
 **Code:**
 
@@ -236,6 +236,21 @@ Manager       : ကိုယ့်ကိုယ်ကို မဖြစ်ရ၊
 ```
 
 **Position → Grade:** Position ရွေးရင် UI က grade ကို လိုက်ဖြည့်ပါတယ်။ Server ကတော့ ရှိတဲ့ grade ဘာမဆို လက်ခံပါတယ်။
+
+**Salary payment (Payment method → Bank field):**
+
+```
+Payment method : Bank (default) / Cash။ Employee ရဲ့ main request (POST / PUT /api/employees) နဲ့ သိမ်း
+                 Create မှာ မပို့ → Bank၊ Update မှာ မပို့ → မပြောင်း
+                 Bank / Cash မဟုတ် → paymentMethod: "Choose Bank or Cash."
+Bank           : Bank name + Account holder + Account number လို (UI)။ API က account မရှိတာ လက်ခံ
+Cash           : Bank field optional၊ all-or-nothing (သုံးခုထဲက တစ်ခုဖြည့်ရင် သုံးခုလုံး)၊ Branch က အမြဲ optional
+Account ရှိပြီး : ဖျက်တဲ့ endpoint မရှိ → Cash ဖြစ်လည်း bank field တွေကို အလွတ်လုပ်မရ (account ကို file ပေါ်ထား)
+Permission     : ViewBank / EditBank မရှိလို့ ဖျောက်ထား/read-only ဖြစ်တဲ့ bank field က required မဖြစ်
+                 Create မှာ EditBank မရှိရင် bank field မပြ (bank account က သီးသန့် call)
+```
+
+Rule တွေက `core/utilities/payment-method.ts` မှာပါ (form၊ mock service၊ Excel import အတူတူ)။ Payroll က ဒီ method ကို ဖတ်ပြီး Bank / Cash payslip ဆုံးဖြတ်ပါတယ် (Payroll processing အပိုင်း ကြည့်ပါ)။
 
 **Status:**
 
@@ -803,7 +818,11 @@ Create (Draft) ──Process (payroll:Edit)──► Pending Approval ──Appr
     - Employment status ကို **မစစ်ပါ**။ Suspended နဲ့ On Leave ဝန်ထမ်းတွေလည်း ပါပါတယ်။
   - **ကျော်သွားတဲ့သူ (warning နဲ့):**
     - Salary assignment မရှိရင်: "EMP0xx has no salary assignment and was skipped."
-    - Bank account မရှိရင်: Skip မလုပ်တော့ — **Cash** Payslip ထုတ်သည် (Bank name/account မရှိ)။ Run တွင် "N payslips are paid in cash: …" မှတ်ချက်။ Account number ကို mask မလုပ်နိုင်လျှင်: Cash + "CODE: the bank account number is not usable; the payslip is marked Cash."
+    - **Payment method** အတိုင်း ပေးပါတယ် (skip မလုပ်ပါ)။ Run တွင် "N payslips are paid in cash: …" မှတ်ချက်။
+      - Cash: **Cash** payslip (bank name/account မပါ)၊ account ရှိလည်း warning မပြ။
+      - Bank + mask လုပ်လို့ရတဲ့ account: Bank payslip (bank name + masked account)။
+      - Bank + account number ကို mask မလုပ်နိုင်: Cash + "CODE: the bank account number is not usable; the payslip is marked Cash."
+      - Bank + account မရှိ: Cash + "CODE: the payment method is Bank but there is no bank account; the payslip is marked Cash." (ကုဒ်ပဲ ပါ၊ နာမည် မပါ)
   - **Overtime (API: တစ်ကြိမ်တစ်ခုသာ၊ application lock):**
     - Period ထဲက Approved entry + policy က ပေးရင် အရင်လ (၁၂ လအထိ) ရဲ့ **late approval**။ Late ဆိုတာ entry ရဲ့ လ payslip (Approved/Paid run) ထွက်ပြီးမှ approve လုပ်တာပါ။
     - Entry တစ်ခုကို **payslip တစ်ခုမှာပဲ** ပေးပါတယ်။

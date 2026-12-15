@@ -24,6 +24,12 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
   age, dates, uniqueness); **profile** with tabs (overview, employment, background, documents,
   history, attendance, leave, salary summary); **documents** library (file name only is stored).
 - The profile **Salary** tab is calculated from the employee's current salary assignment.
+- **Salary payment method** (Bank or Cash) per employee, in the form's **Salary payment** section (default Bank).
+  Bank requires bank name, account holder and account number; Cash may leave them empty or keep an account on
+  file (all three or none). Bank fields the role cannot see or change (`employees:ViewBank` / `EditBank`) are
+  never required. The method is saved with the employee (`employees:Create` / `Edit`), is not personal data and
+  shows on the profile overview and print with `employees:View`; the account itself still needs `ViewBank`.
+  The employee Excel module has a Payment Method column (not sensitive); the bank columns are no longer required.
 - **Employee background** (family members, work experience, qualifications): three repeatable sections
   on the employee form (Family, Work experience, Qualifications, after the data sections and before
   Profile photo) and a read-only **Background** profile tab with one table per list, an empty state per
@@ -175,8 +181,10 @@ policy, accrual and approved leave; working days exclude weekends and holidays.
 - **Payroll processing**: create a period (year + month; not in the future; one per month), then
   **Process → Approve → Mark as paid (sample)**. A processed or approved period can be **returned
   to draft** (payslips are removed); paid periods are final. Earlier periods must be finished first.
-  Employees without a salary assignment are skipped with a warning. Employees without a usable bank account get a
-  **Cash** payslip (payment method Cash, no bank details; "Payment: Cash" on the payslip), left out of the bank transfer file;
+  Employees without a salary assignment are skipped with a warning. Payslips follow the employee's payment method:
+  Cash pays in cash (no warning, even with an account on file); Bank pays into the account when it is usable, otherwise
+  in cash with a warning naming the employee by code (no account, or a number that cannot be masked). A **Cash** payslip
+  has no bank details ("Payment: Cash" on the payslip) and is left out of the bank transfer file;
   Payroll Review tags them and counts Cash and Bank payslips.
   Returning is refused while another period's payslips hold overtime of this one (return that one first).
 - **Overtime policies** (`/payroll/overtime-policies`, `payroll:View`; Add needs `payroll:Create`; Edit, Delete, Revise and

@@ -8,6 +8,7 @@ using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Excel;
 using Apex.Hrms.Domain.Organization;
+using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Application.Employees;
 
@@ -287,6 +288,7 @@ internal sealed class EmployeeExcelModule(EmployeeExcelDependencies deps) : IExc
             ["emergencyName"] = e.EmergencyContact.Name,
             ["emergencyRelationship"] = EmergencyRelationshipText.ToText(e.EmergencyContact.Relationship),
             ["emergencyPhone"] = e.EmergencyContact.Phone,
+            ["paymentMethod"] = PaymentMethodText.ToText(e.PaymentMethod),
             ["bankName"] = e.BankAccount?.BankName,
             ["bankBranchName"] = e.BankAccount?.BranchName,
             ["bankAccountName"] = e.BankAccount?.AccountName,
@@ -317,6 +319,12 @@ internal sealed record OrganizationLookups(
 
 internal sealed class EmployeeImporter(EmployeeExcelDependencies deps) : IExcelImportAdapter
 {
+    private const string BankMethod = "Bank";
+    private const string CashMethod = "Cash";
+
+    /// <summary>The bank columns that make up an account; the bank branch is optional.</summary>
+    private static readonly string[] AccountColumns = ["bankName", "bankAccountName", "bankAccountNumber"];
+
     private static readonly Dictionary<string, string> FieldToColumn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["companyId"] = "companyCode",
@@ -493,6 +501,15 @@ internal sealed class EmployeeImporter(EmployeeExcelDependencies deps) : IExcelI
 
     private async Task<AppError?> CreateAsync(ParsedRow row, References refs, CancellationToken cancellationToken)
     {
+        // A blank method follows the bank columns: Bank when a bank name is given, otherwise Cash. Checked before the
+        // employee is created, so a row with incomplete bank details creates nothing.
+        var paymentMethod = row.Has("paymentMethod") ? row.Text("paymentMethod") : row.Has("bankName") ? BankMethod : CashMethod;
+        var bankFailure = CheckBankDetails(paymentMethod, key => row.Has(key), AnyBankCell(row));
+        if (bankFailure is not null)
+        {
+            return bankFailure;
+        }
+
         var request = new EmployeeCreateRequest(
             row.Text("employeeCode"),
             row.Text("firstName"),
@@ -520,11 +537,18 @@ internal sealed class EmployeeImporter(EmployeeExcelDependencies deps) : IExcelI
             row.Text("phone"),
             Opt(row.Text("alternatePhone")),
             new AddressRequest(row.Text("addressLine1"), Opt(row.Text("addressLine2")), row.Text("city"), Opt(row.Text("state")), Opt(row.Text("postalCode")), row.Text("country")),
-            new EmergencyContactRequest(row.Text("emergencyName"), row.Text("emergencyRelationship"), row.Text("emergencyPhone")));
+            new EmergencyContactRequest(row.Text("emergencyName"), row.Text("emergencyRelationship"), row.Text("emergencyPhone")),
+            paymentMethod);
         var created = await deps.Create.HandleAsync(request, cancellationToken);
         if (created.IsFailure)
         {
             return created.Error;
+        }
+
+        // A Cash employee without bank details gets no account; one with them keeps them (checked above as a set).
+        if (!AnyBankCell(row))
+        {
+            return null;
         }
 
         var bank = await deps.UpdateBank.HandleAsync(
@@ -551,6 +575,25 @@ internal sealed class EmployeeImporter(EmployeeExcelDependencies deps) : IExcelI
         var cur = current.Value;
         string Pick(string key, string fallback) => row.Has(key) ? row.Text(key) : fallback;
 
+        // A blank method keeps the current one. The bank details the employee ends up with (the row's, else the current
+        // account's) must be complete for Bank, and for Cash whenever the row gives any of them.
+        var bankLoaded = await deps.GetBank.HandleAsync(cur.Id, cancellationToken);
+        if (bankLoaded.IsFailure && bankLoaded.Error.Type != ErrorType.NotFound)
+        {
+            return bankLoaded.Error;
+        }
+
+        var currentBank = bankLoaded.IsSuccess ? bankLoaded.Value : null;
+        var paymentMethod = Pick("paymentMethod", cur.PaymentMethod);
+        var bankFailure = CheckBankDetails(
+            paymentMethod,
+            key => row.Has(key) || (currentBank is not null && CurrentBankValue(currentBank, key).Length > 0),
+            AnyBankCell(row));
+        if (bankFailure is not null)
+        {
+            return bankFailure;
+        }
+
         // Blank optional cells keep the current value.
         var requested = new EmployeeUpdateRequest(
             cur.EmployeeCode,
@@ -570,7 +613,8 @@ internal sealed class EmployeeImporter(EmployeeExcelDependencies deps) : IExcelI
             Pick("employmentType", cur.EmploymentType),
             row.Has("joiningDate") ? Date(row.Text("joiningDate")) : cur.JoiningDate,
             row.Has("probationEndDate") ? DateOrNull(row.Text("probationEndDate")) : cur.ProbationEndDate,
-            Convert.ToBase64String(cur.RowVersion));
+            Convert.ToBase64String(cur.RowVersion),
+            paymentMethod);
         if (!SameEmployment(requested, cur))
         {
             var updated = await deps.Update.HandleAsync(cur.Id, requested, cancellationToken);
@@ -586,15 +630,50 @@ internal sealed class EmployeeImporter(EmployeeExcelDependencies deps) : IExcelI
             return personalFailure;
         }
 
-        var bankFailure = await UpdateBankAsync(row, cur.Id, cancellationToken);
-        return bankFailure ?? await ChangeStatusAsync(row, cur, cancellationToken);
+        // No bank cell in the row: the account (or its absence) is left as it is.
+        var accountFailure = AnyBankCell(row) ? await UpdateBankAsync(row, cur.Id, cancellationToken) : null;
+        return accountFailure ?? await ChangeStatusAsync(row, cur, cancellationToken);
     }
 
     private static bool SameEmployment(EmployeeUpdateRequest r, EmployeeDto c) =>
         r.FirstName == c.FirstName && r.LastName == c.LastName && r.Gender == c.Gender && r.WorkEmail == c.WorkEmail
         && r.CompanyId == c.CompanyId && r.BranchId == c.BranchId && r.DepartmentId == c.DepartmentId && r.SectionId == c.SectionId
         && r.PositionId == c.PositionId && r.JobGradeId == c.JobGradeId && r.ManagerId == c.ManagerId && r.ShiftId == c.ShiftId
-        && r.EmploymentType == c.EmploymentType && r.JoiningDate == c.JoiningDate && r.ProbationEndDate == c.ProbationEndDate;
+        && r.EmploymentType == c.EmploymentType && r.JoiningDate == c.JoiningDate && r.ProbationEndDate == c.ProbationEndDate
+        && r.PaymentMethod == c.PaymentMethod;
+
+    private static bool AnyBankCell(ParsedRow row) => row.Has("bankBranchName") || AccountColumns.Any(row.Has);
+
+    private static string CurrentBankValue(BankAccountDto account, string key) => key switch
+    {
+        "bankName" => account.BankName,
+        "bankAccountName" => account.AccountName,
+        "bankAccountNumber" => account.AccountNumber,
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// A Bank employee needs a bank name, an account holder and an account number; a Cash employee needs none, but bank details it
+    /// gives must be complete (the account is still saved). <paramref name="given"/> tells whether a column has a value (for an update:
+    /// in the row or in the current account). One error per missing column, reported against that column.
+    /// </summary>
+    private static AppError? CheckBankDetails(string paymentMethod, Func<string, bool> given, bool rowGivesBankDetails)
+    {
+        var bank = paymentMethod == BankMethod;
+        if (!bank && !rowGivesBankDetails)
+        {
+            return null;
+        }
+
+        var violations = new Violations();
+        foreach (var key in AccountColumns.Where(key => !given(key)))
+        {
+            var header = EmployeeExcelColumns.ByKey(key).Header;
+            violations.Add(key, bank ? $"{header} is required when the payment method is Bank." : $"{header} is required when bank details are given.");
+        }
+
+        return violations.Any ? violations.ToError() : null;
+    }
 
     private async Task<AppError?> UpdatePersonalAsync(ParsedRow row, int id, CancellationToken cancellationToken)
     {

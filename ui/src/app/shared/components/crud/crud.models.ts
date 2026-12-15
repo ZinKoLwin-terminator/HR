@@ -93,6 +93,12 @@ export interface FieldConfig {
    * holds `value`; when it returns null the field is editable again.
    */
   force?: (values: FormValues) => { value: unknown } | null;
+  /**
+   * Required only while this returns true (e.g. bank details when salary is paid by bank). The
+   * label shows `*` or "(optional)" to match. A disabled control is never validated, so a field the
+   * user cannot edit never blocks the form.
+   */
+  requiredWhen?: (values: FormValues) => boolean;
   /** Cross-field rule: the returned text is shown on this field as an error while it is not null. */
   rule?: (values: FormValues) => string | null;
   /** Hint that depends on the other values; used instead of `hint` while it returns text. */

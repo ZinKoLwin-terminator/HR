@@ -211,7 +211,7 @@ public sealed class PayrollRunHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task An_employee_without_a_salary_assignment_is_skipped_and_one_without_a_bank_account_is_paid_in_cash()
+    public async Task An_employee_without_a_salary_assignment_is_skipped_and_a_bank_employee_without_an_account_is_paid_in_cash_with_a_warning()
     {
         var (seed, run) = await SeedWithRunAsync();
         var noSalary = await host.CreatePayrollEmployeeAsync(seed.Org, "nosalary.test@example.test");
@@ -224,7 +224,8 @@ public sealed class PayrollRunHandlerTests : IDisposable
         Assert.Equal(
             [
                 $"{noSalary.EmployeeCode} has no salary assignment and was skipped.",
-                "1 payslip is paid in cash: the employee has no usable bank account.",
+                $"{noBank.EmployeeCode}: the payment method is Bank but there is no bank account; the payslip is marked Cash.",
+                "1 payslip is paid in cash (payment method Cash, or no usable bank account).",
             ],
             processed.Warnings);
         Assert.Equal(processed.Warnings, ResultAssert.Succeeded(await host.GetRun(run.Id)).Warnings);
@@ -241,6 +242,26 @@ public sealed class PayrollRunHandlerTests : IDisposable
         Assert.Equal(payslips.Sum(payslip => payslip.NetSalary), processed.TotalNet);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cash_employee_is_paid_in_cash_without_a_warning_whether_or_not_there_is_an_account(bool withBank)
+    {
+        var (seed, run) = await SeedWithRunAsync();
+        var cashEmployee = await host.CreatePayrollEmployeeAsync(seed.Org, "cash.test@example.test", withBank: withBank, paymentMethod: "Cash");
+        await host.CreateAssignmentAsync(PayrollFixtures.NewAssignment(cashEmployee.Id, seed.Structure.Id));
+
+        var processed = await host.ProcessedAsync(run);
+
+        Assert.Equal(["1 payslip is paid in cash (payment method Cash, or no usable bank account)."], processed.Warnings);
+        var payslips = ResultAssert.Succeeded(await host.Payslips(new PayslipFilter(RunId: run.Id))).Items;
+        var cash = Assert.Single(payslips, payslip => payslip.EmployeeId == cashEmployee.Id);
+        Assert.Equal("Cash", cash.PaymentMethod);
+        Assert.Null(cash.BankName);
+        Assert.Null(cash.AccountMasked);
+        Assert.Equal("Bank", Assert.Single(payslips, payslip => payslip.EmployeeId == seed.Employee.Id).PaymentMethod);
+    }
+
     [Fact]
     public async Task A_bank_account_whose_number_cannot_be_masked_gives_a_cash_payslip_and_a_warning()
     {
@@ -253,7 +274,7 @@ public sealed class PayrollRunHandlerTests : IDisposable
         Assert.Equal(
             [
                 $"{seed.Employee.EmployeeCode}: the bank account number is not usable; the payslip is marked Cash.",
-                "1 payslip is paid in cash: the employee has no usable bank account.",
+                "1 payslip is paid in cash (payment method Cash, or no usable bank account).",
             ],
             processed.Warnings);
         var payslip = await OnlyPayslipAsync(run.Id);

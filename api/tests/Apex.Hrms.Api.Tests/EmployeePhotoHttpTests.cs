@@ -231,7 +231,7 @@ public sealed class EmployeePhotoHttpTests : IClassFixture<WebApplicationFactory
 
     private static EmployeeDto Dto(string? photoUrl) => new(
         5, "EMP005", "Mia", "Hartley", "Mia Hartley", "mia.hartley@example.test", photoUrl, "Female", 1, 1, 1, null, 1, 1, null, null,
-        "Full-time", "Active", new DateOnly(2024, 3, 1), null, null, null, [0, 0, 0, 0, 0, 0, 0, 2]);
+        "Full-time", "Active", new DateOnly(2024, 3, 1), null, null, null, [0, 0, 0, 0, 0, 0, 0, 2], "Bank");
 
     private sealed class RecordingPhotoHandler : IEmployeePhotoHandler
     {

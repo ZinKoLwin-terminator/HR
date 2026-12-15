@@ -41,7 +41,8 @@
     [ModifiedByUserId]             INT            NULL,
     [RowVersion]                   ROWVERSION     NOT NULL,
     [ValidFromUtc]                 DATETIME2 (7)  NOT NULL,
-    [ValidToUtc]                   DATETIME2 (7)  NOT NULL
+    [ValidToUtc]                   DATETIME2 (7)  NOT NULL,
+    [PaymentMethod]                VARCHAR (10)   NOT NULL
 );
 
 

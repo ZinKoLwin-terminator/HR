@@ -34,6 +34,7 @@ import {
   DepartmentDataService,
   PositionDataService,
 } from '../../core/services/data/organization-data.services';
+import { DEFAULT_PAYMENT_METHOD } from '../../core/utilities/payment-method';
 import { todayIso } from '../../shared/utilities/date.util';
 import { API_BASE_URL } from '../api-base-url';
 import { mapHttpError } from '../http-error.mapper';
@@ -245,6 +246,8 @@ export class EmployeeHttpService implements EmployeeDataService {
       joiningDate: model.joiningDate,
       probationEndDate: model.probationEndDate,
       employmentStatus: model.employmentStatus,
+      // Omitted, the server uses Bank. The bank account itself is a second call (below).
+      paymentMethod: model.paymentMethod || undefined,
       dateOfBirth: model.dateOfBirth,
       maritalStatus: model.maritalStatus,
       nationality: model.nationality,
@@ -255,6 +258,7 @@ export class EmployeeHttpService implements EmployeeDataService {
       address: model.address,
       emergencyContact: model.emergencyContact,
     };
+    // No account number: nothing is sent (a Cash employee may have no account at all).
     const hasBank = model.bank.accountNumber.trim() !== '';
 
     return this.http.post<EmployeeApi>(this.url, body).pipe(
@@ -646,6 +650,8 @@ export class EmployeeHttpService implements EmployeeDataService {
       sectionId: null,
       jobGradeId: 0,
       probationEndDate: null,
+      // How salary is paid, when the list DTO carries it (Bank otherwise, as the server defaults).
+      paymentMethod: item.paymentMethod || DEFAULT_PAYMENT_METHOD,
       ...emptyPersonal(),
       bank: { bankName: '', branchName: '', accountName: '', accountNumber: '' },
     };

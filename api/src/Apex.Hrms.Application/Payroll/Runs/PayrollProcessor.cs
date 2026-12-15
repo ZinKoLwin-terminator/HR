@@ -206,8 +206,9 @@ internal sealed class PayrollProcessor(
                 continue;
             }
 
-            // No bank account: paid in cash. An account whose number cannot be masked: paid in cash too, with a warning.
-            var payment = PayslipPayment.Of(label, employee.BankAccount?.BankName, employee.BankAccount?.AccountNumber);
+            // Cash employees are paid in cash. Bank employees are paid by bank, or in cash with a warning when the account is
+            // missing or its number cannot be masked.
+            var payment = PayslipPayment.Of(label, employee.PaymentMethod, employee.BankAccount?.BankName, employee.BankAccount?.AccountNumber);
             if (payment.Warning is { } unusable)
             {
                 warnings.Add(unusable);
@@ -286,15 +287,18 @@ internal sealed class PayrollProcessor(
         return new PayrollAbsences(rules, await attendanceCollector.LoadAsync(start, lastCounted, cancellationToken));
     }
 
-    /// <summary>How many payslips are paid in cash (no usable bank account), for information; null when none is.</summary>
+    /// <summary>
+    /// How many payslips are paid in cash (Cash employees, and Bank employees without a usable bank account), for information; null
+    /// when none is.
+    /// </summary>
     internal static string? CashNote(IReadOnlyCollection<Payslip> payslips)
     {
         var cash = payslips.Count(payslip => payslip.PaymentMethod == PaymentMethod.Cash);
         return cash == 0
             ? null
             : cash == 1
-                ? "1 payslip is paid in cash: the employee has no usable bank account."
-                : $"{cash} payslips are paid in cash: the employees have no usable bank account.";
+                ? "1 payslip is paid in cash (payment method Cash, or no usable bank account)."
+                : $"{cash} payslips are paid in cash (payment method Cash, or no usable bank account).";
     }
 
     /// <summary>

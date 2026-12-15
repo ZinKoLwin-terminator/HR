@@ -223,8 +223,8 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `GET /api/employees/{id}` | `employees:View` | none | `EmployeeDto` |
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
-| `POST /api/employees` | `employees:Create` | `EmployeeCreateRequest` (employment and personal fields, `employmentStatus`; `photoUrl` is ignored) | `201` + `Location`, `EmployeeDto` |
-| `PUT /api/employees/{id}` | `employees:Edit` | `EmployeeUpdateRequest` (employment fields + `rowVersion`; `photoUrl` is ignored, the current photo is kept) | `EmployeeDto` |
+| `POST /api/employees` | `employees:Create` | `EmployeeCreateRequest` (employment and personal fields, `employmentStatus`, optional `paymentMethod` (default `Bank`); `photoUrl` is ignored) | `201` + `Location`, `EmployeeDto` |
+| `PUT /api/employees/{id}` | `employees:Edit` | `EmployeeUpdateRequest` (employment fields + `rowVersion`, optional `paymentMethod` (missing keeps the current one); `photoUrl` is ignored, the current photo is kept) | `EmployeeDto` |
 | `DELETE /api/employees/{id}` | `employees:Delete` | `{ "rowVersion" }` | `204`; the photo file, if any, is deleted after the commit |
 | `GET /api/employees/{id}/personal` | `employees:ViewSensitive` | none | `EmployeePersonalDto` |
 | `PUT /api/employees/{id}/personal` | `employees:EditSensitive` | personal fields + `rowVersion` | `EmployeePersonalDto` |
@@ -273,6 +273,17 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
   account of an employee needs none. The number is 8 to 20 digits, so a masked value sent back is refused (`400` on
   `accountNumber`) and never stored. The UI's edit form accepts the masked value unchanged: it then sends no bank PUT, or
   (when another bank field changed) reads the full number with `employees:ViewBank` and sends that.
+* **Payment method** (`hr.Employee.PaymentMethod`, `"Bank"` or `"Cash"`, exact case). Not personal data: `EmployeeDto`
+  and each `EmployeeListItemDto` carry `paymentMethod` (always set) under `employees:View`. `POST /api/employees` and
+  `PUT /api/employees/{id}` take an optional `paymentMethod` (the last property of both requests): missing, `null` or
+  blank means `"Bank"` on create and "keep the current method" on update, so older clients keep working; any other text
+  is `400` on `paymentMethod`, "Choose Bank or Cash." Changing it records no history entry. No rule ties it to the bank
+  account at save: the account is saved by the separate `PUT /{id}/bank-account` after a create, so a Bank employee may
+  have no account yet and a Cash employee may keep one. Payroll decides at processing time: Cash is paid in cash (no bank
+  fields, no warning, even with an account); Bank with an account whose number can be masked is paid by bank; Bank with an
+  unusable number, or with no account, is paid in cash with a run warning ("CODE: the bank account number is not usable;
+  the payslip is marked Cash." / "CODE: the payment method is Bank but there is no bank account; the payslip is marked
+  Cash."). The Excel import and export have a "Payment Method" column (see "Excel import and export").
 * **Employee background:** three tables (`hr.EmployeeFamilyMember`, `hr.EmployeeWorkExperience`,
   `hr.EmployeeQualification`, not temporal, removed with the employee) read and saved as one sub-resource. Personal data,
   and for family members the personal data of people who are not employees: it is in no other response (not
@@ -710,10 +721,13 @@ fixed amounts or a percentage of the prorated basic; approved overtime adds the 
 basic plus earnings; deductions are fixed, a percentage of basic or of gross, plus unpaid leave `basic / working days` per day,
 plus absent days (below);
 net is gross minus deductions; every amount is rounded to 2 decimals (halves away from zero). Working days come from the
-configured weekend and the holidays that apply to each employee's company. An employee without a salary assignment is skipped with a warning. An employee without a bank account gets a **Cash**
-payslip (`paymentMethod` "Cash", `bankName` and `accountMasked` null; the run notes "N payslips are paid in cash: …"); one whose
-account number cannot be masked gets a Cash payslip and the warning "CODE: the bank account number is not usable; the payslip is
-marked Cash." Run totals cover every payslip. `CK_Payslip_PaymentMethodBank` keeps Bank payslips with both bank columns and Cash
+configured weekend and the holidays that apply to each employee's company. An employee without a salary assignment is skipped with a warning. How a payslip is paid follows the
+employee's payment method (`hr.Employee.PaymentMethod`): a **Cash** employee gets a Cash payslip (`paymentMethod` "Cash",
+`bankName` and `accountMasked` null) without a warning, even when an account exists. A **Bank** employee gets a Bank payslip with
+the masked account; without an account, a Cash payslip and the warning "CODE: the payment method is Bank but there is no bank
+account; the payslip is marked Cash."; with an account number that cannot be masked, a Cash payslip and the warning "CODE: the bank
+account number is not usable; the payslip is marked Cash." The run notes "N payslips are paid in cash (payment method Cash, or no usable bank
+account)." (the count of every Cash payslip). Run totals cover every payslip. `CK_Payslip_PaymentMethodBank` keeps Bank payslips with both bank columns and Cash
 payslips with neither; the PDF shows "Payment: Cash" instead of the bank account.
 
 **Absence deduction** (`pay.AbsenceDeductionPolicy`, SAMPLE rule): off unless the employee's company has an active rule (its own,
@@ -1607,10 +1621,18 @@ policies), and the module's own policies on top, checked by name (employees impo
   `Partial` keeps the rows that pass (a savepoint per row). The batch row, its issues and one activity entry are written
   afterwards, so a rolled back import still leaves its record.
 * **Employees: what a row does.** Insert = create (status Active, Probation, On Leave or Suspended: the API refuses to create a
-  Resigned or Terminated employee) plus the bank account. Update = employment update, personal update and bank update, each only
+  Resigned or Terminated employee) plus the bank account when the row has bank details. Update = employment update, personal update and bank update, each only
   when something differs (a re-import of an export is a no-op); a different `employmentStatus` runs the exit, reinstate or status
   command; blank optional cells keep the current value. Because it goes through the API rules, `Employment Status` Resigned or
   Terminated cannot be inserted by import (the mock allowed it).
+* **Employees: payment method and bank columns.** `Payment Method` (`paymentMethod`, Bank or Cash, not sensitive) is optional.
+  Blank on a new employee: Bank when `Bank Name` is given, otherwise Cash; blank on an existing employee keeps the current
+  method. The bank columns are no longer required as such: a Bank row needs `Bank Name`, `Bank Account Holder` and
+  `Bank Account Number` (for an update, from the row or the current account), with one error per missing column ("Bank Name is
+  required when the payment method is Bank."); a Cash row may leave them all empty (no account is created, and an existing one
+  is kept), and when it gives any bank cell the three are required as a set ("... is required when bank details are given.")
+  and the account is saved. A new employee's row is checked before the create, so a failed row creates nothing. The export
+  writes the method.
 * **Limits** (`Excel` configuration section): `MaxFileBytes` 5 MB, `MaxRows` 5000, `MaxSheets` 5 (the template's own guide and
   code sheets are not counted), `MaxExportRows` 50000, `UploadMinutes` 30. Only `.xlsx`: other extensions, a non-ZIP body, macros
   (`vbaProject.bin`), external links and oversized packages are refused with the mock's messages. Formulas are flagged, never

@@ -227,6 +227,13 @@ public sealed class SchemaMappingTests : IDisposable
         Assert.Equal("date", employee.FindProperty("DateOfBirth")!.GetColumnType());
         Assert.Equal(12, employee.FindProperty("EmployeeCode")!.GetMaxLength());
         Assert.Equal(40, employee.FindProperty("NationalId")!.GetMaxLength());
+
+        // hr.Employee.PaymentMethod varchar(10) NOT NULL, stored as the text of PaymentMethodText ("Bank", "Cash").
+        var paymentMethod = employee.FindProperty("PaymentMethod")!;
+        Assert.Equal("varchar(10)", paymentMethod.GetColumnType());
+        Assert.False(paymentMethod.IsNullable);
+        Assert.Equal("Cash", paymentMethod.GetValueConverter()!.ConvertToProvider(Apex.Hrms.Domain.Payroll.PaymentMethod.Cash));
+        Assert.Null(paymentMethod.GetDefaultValueSql());
         Assert.True(employee.FindProperty("RowVersion")!.IsConcurrencyToken);
         Assert.Equal(ValueGenerated.OnAddOrUpdate, employee.FindProperty("RowVersion")!.ValueGenerated);
 

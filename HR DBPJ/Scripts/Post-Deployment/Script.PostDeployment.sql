@@ -1,7 +1,7 @@
--- Reference data (idempotent), plus one one-off, idempotent data backfill derived from rows already in
--- the database (the shift assignment timeline, at the end). Never put sample HR data here: no
--- employees, no users. Nothing below deletes rows; removing a module, action or role is a deliberate,
--- reviewed migration.
+-- Reference data (idempotent), plus two one-off, idempotent data backfills derived from rows already in
+-- the database (the shift assignment timeline and the employee payment method, near the end). Never put
+-- sample HR data here: no employees, no users. Nothing below deletes rows; removing a module, action or
+-- role is a deliberate, reviewed migration.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -314,6 +314,25 @@ FROM [ShiftStart] AS s
 WHERE NOT EXISTS (SELECT 1 FROM [att].[EmployeeShiftAssignment] AS a WITH (UPDLOCK, HOLDLOCK)
                   WHERE a.[EmployeeId] = s.[EmployeeId]);
 
+-- ---- Employee payment method (one-off data backfill) ----------------------------------------------
+-- Only on the deployment that adds hr.Employee.PaymentMethod: the pre-deployment script leaves the marker
+-- #PaymentMethodBackfill when the column did not exist yet (see Script.PreDeployment.sql). The new column starts as
+-- 'Bank' (its default); employees without an hr.EmployeeBankAccount row were paid in cash until now, so they become
+-- 'Cash' and payroll keeps paying them as before, without a new warning. Without the marker (every later deployment,
+-- or a tool that runs this script on another connection) nothing changes: a method a user chose is never flipped.
+IF OBJECT_ID(N'tempdb..#PaymentMethodBackfill') IS NOT NULL
+BEGIN
+    UPDATE e
+    SET e.[PaymentMethod] = 'Cash'
+    FROM [hr].[Employee] AS e
+    WHERE e.[PaymentMethod] = 'Bank'
+      AND NOT EXISTS (SELECT 1 FROM [hr].[EmployeeBankAccount] AS b WHERE b.[EmployeeId] = e.[Id]);
+
+    DECLARE @PaymentMethodBackfilled int = @@ROWCOUNT;
+    DROP TABLE #PaymentMethodBackfill;
+    PRINT CONCAT('Post-deployment: ', @PaymentMethodBackfilled, ' employee(s) without a bank account set to payment method Cash.');
+END;
+
 -- ---- Fines (MOCK_FINE_TYPES) ------------------------------------------------------------------------
 -- The attendance type, not deducted until somebody enters its approval. Only when it does not exist.
 IF NOT EXISTS (SELECT 1 FROM [pay].[FineType] WITH (UPDLOCK, HOLDLOCK) WHERE [Kind] = 'Attendance')
@@ -337,4 +356,4 @@ END;
 
 COMMIT TRANSACTION;
 
-PRINT 'Post-deployment: reference data and the shift assignment backfill are up to date.';
+PRINT 'Post-deployment: reference data and the one-off backfills are up to date.';

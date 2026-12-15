@@ -161,6 +161,7 @@ Company = Golden Lotus Trading၊ Country = Myanmar၊ Status = Active (နှ�
 | Position / Grade | HR Manager / Manager |
 | Reporting manager | – (မရှိ) |
 | Work shift | GEN |
+| Payment method | Bank transfer |
 | Bank | KBZ Bank / Kamayut Branch / Khin Thida Oo / 9990000000011 |
 
 ### EMP-002 Kyaw Zin Htun (Accountant) ← ဒုတိယအဖြစ် ဖန်တီးရမယ် (id 2)
@@ -179,6 +180,7 @@ Company = Golden Lotus Trading၊ Country = Myanmar၊ Status = Active (နှ�
 | Branch / Department / Section | Yangon HQ / Finance / Accounts |
 | Position / Grade | Accountant / Senior Staff |
 | Reporting manager / Shift | Khin Thida Oo / GEN |
+| Payment method | Bank transfer |
 | Bank | AYA Bank / Sanchaung Branch / Kyaw Zin Htun / 2220000000022 |
 
 ### EMP-003 Su Hlaing Win (Sales Executive)
@@ -197,6 +199,7 @@ Company = Golden Lotus Trading၊ Country = Myanmar၊ Status = Active (နှ�
 | Branch / Department / Section | Yangon HQ / Sales / Retail Sales |
 | Position / Grade | Sales Executive / Staff |
 | Reporting manager / Shift | Khin Thida Oo / GEN |
+| Payment method | Bank transfer |
 | Bank | CB Bank / Hlaing Branch / Su Hlaing Win / 3330000000033 |
 
 ### EMP-004 Min Thu Aung (Warehouse Staff)
@@ -215,6 +218,7 @@ Company = Golden Lotus Trading၊ Country = Myanmar၊ Status = Active (နှ�
 | Branch / Department / Section | Mandalay Warehouse / Warehouse / Stock Control |
 | Position / Grade | Warehouse Staff / Staff |
 | Reporting manager / Shift | Khin Thida Oo / WH-AM |
+| Payment method | Bank transfer |
 | Bank | KBZ Bank / Mandalay Branch / Min Thu Aung / 9990000000044 |
 
 ဒီနေရာမှာ Branch manager (Yangon HQ) နဲ့ Department head (HR & Admin) ကို Khin Thida Oo အဖြစ် ပြန်သတ်မှတ်နိုင်ပြီ။
@@ -235,6 +239,7 @@ Company = Golden Lotus Trading၊ Country = Myanmar၊ Status = Active (နှ�
 | Branch / Department / Section | Yangon HQ / HR & Admin / HR Operations |
 | Position / Grade | Admin Assistant / Staff |
 | Reporting manager / Shift | Khin Thida Oo / GEN |
+| Payment method | Bank transfer |
 | Bank | AYA Bank / Latha Branch / Hnin Yadanar Myint / 2220000000055 |
 
 စစ်မယ့် rule: Phone ပုံစံ (`+95 9 555 0111`)၊ DOB ≥ 18 နှစ်၊ Branch/Department/Position ဆက်စပ်မှု။ Work email နဲ့

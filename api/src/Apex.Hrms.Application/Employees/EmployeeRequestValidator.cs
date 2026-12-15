@@ -1,5 +1,6 @@
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Payroll;
 using FluentValidation;
 
 namespace Apex.Hrms.Application.Employees;
@@ -31,6 +32,11 @@ internal abstract class EmployeeFieldsValidator<TRequest> : RequestValidator<TRe
             .Must(text => EmploymentTypeText.TryParse(text?.Trim(), out _))
             .WithMessage($"Employment type must be {EmploymentTypeText.Map.OneOf}.");
         RuleFor(x => x.JoiningDate).NotEmpty().WithMessage("Joining date is required.");
+
+        // Optional: null or blank is "not given" (Bank on create, the current method on update), so older clients keep working.
+        RuleForText(x => x.PaymentMethod, "Payment method")
+            .Must(text => string.IsNullOrWhiteSpace(text) || PaymentMethodText.TryParse(text.Trim(), out _))
+            .WithMessage("Choose Bank or Cash.");
     }
 
     /// <summary>The code is stored upper case, so lower case input is accepted and checked after normalizing.</summary>

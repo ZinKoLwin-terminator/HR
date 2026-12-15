@@ -44,6 +44,12 @@ CREATE TABLE [hr].[Employee]
     [RowVersion]                   rowversion     NOT NULL,
     [ValidFromUtc]                 datetime2(7)   GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
     [ValidToUtc]                   datetime2(7)   GENERATED ALWAYS AS ROW END HIDDEN NOT NULL,
+    -- How the salary is paid. 'Bank' needs a usable hr.EmployeeBankAccount row when payroll runs (without one the payslip
+    -- is paid in cash, with a warning); 'Cash' is paid in cash even when the employee has an account. Appended after the
+    -- period columns so publishing uses ALTER TABLE, not a rebuild (existing employees get the default; the history table has
+    -- no defaults, so publish with GenerateSmartDefaults, docs/DEPLOYMENT.md). The post-deployment script sets employees
+    -- without a bank account to 'Cash' in the publish that adds the column.
+    [PaymentMethod]                varchar(10)    NOT NULL CONSTRAINT [DF_Employee_PaymentMethod] DEFAULT ('Bank'),
     PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc]),
     CONSTRAINT [PK_Employee] PRIMARY KEY CLUSTERED ([Id]),
     CONSTRAINT [UQ_Employee_EmployeeCode] UNIQUE ([EmployeeCode]),
@@ -64,6 +70,7 @@ CREATE TABLE [hr].[Employee]
     CONSTRAINT [CK_Employee_EmploymentStatus] CHECK ([EmploymentStatus] IN ('Active', 'Probation', 'On Leave', 'Suspended', 'Resigned', 'Terminated')),
     CONSTRAINT [CK_Employee_ProbationEndDate] CHECK ([ProbationEndDate] >= [JoiningDate]),
     CONSTRAINT [CK_Employee_ExitDate] CHECK ([ExitDate] >= [JoiningDate]),
+    CONSTRAINT [CK_Employee_PaymentMethod] CHECK ([PaymentMethod] IN ('Bank', 'Cash')),
     CONSTRAINT [CK_Employee_ExitDateRequired] CHECK ([EmploymentStatus] NOT IN ('Resigned', 'Terminated') OR [ExitDate] IS NOT NULL),
     CONSTRAINT [CK_Employee_ManagerNotSelf] CHECK ([ManagerEmployeeId] <> [Id])
 )

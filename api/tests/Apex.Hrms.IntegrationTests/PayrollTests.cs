@@ -130,7 +130,7 @@ public sealed class PayrollTests : PayrollTestBase
     }
 
     [IntegrationFact]
-    public async Task An_employee_without_a_bank_account_gets_a_cash_payslip_stored_with_null_bank_fields()
+    public async Task A_bank_employee_without_a_bank_account_gets_a_cash_payslip_stored_with_null_bank_fields_and_a_warning()
     {
         var world = await SeedPayrollAsync();
         var cash = await SeedSecondEmployeeAsync(world, withBank: false);
@@ -139,7 +139,12 @@ public sealed class PayrollTests : PayrollTestBase
         var processed = await ProcessedAsync(run);
 
         Assert.Equal(2, processed.EmployeeCount);
-        Assert.Equal(["1 payslip is paid in cash: the employee has no usable bank account."], processed.Warnings);
+        Assert.Equal(
+            [
+                $"{cash.EmployeeCode}: the payment method is Bank but there is no bank account; the payslip is marked Cash.",
+                "1 payslip is paid in cash (payment method Cash, or no usable bank account).",
+            ],
+            processed.Warnings);
         var payslips = Succeeded(await PayslipsOfAsync(run.Id)).Items;
         Assert.Equal(payslips.Sum(payslip => payslip.NetSalary), processed.TotalNet);
         var cashPayslip = Assert.Single(payslips, payslip => payslip.EmployeeId == cash.Id);
@@ -156,6 +161,31 @@ public sealed class PayrollTests : PayrollTestBase
             "SELECT COUNT(*) FROM pay.Payslip WHERE PayrollRunId = @run AND PaymentMethod = 'Bank' AND BankName = N'Sample Bank' AND AccountMasked = @masked",
             ("@run", run.Id),
             ("@masked", Masked)));
+    }
+
+    [IntegrationFact]
+    public async Task A_cash_employee_with_a_bank_account_is_paid_in_cash_without_a_warning()
+    {
+        var world = await SeedPayrollAsync();
+        var cash = await SeedSecondEmployeeAsync(world, paymentMethod: "Cash");
+        var run = await CreateRunAsync();
+
+        var processed = await ProcessedAsync(run);
+
+        Assert.Equal("Cash", cash.PaymentMethod);
+        Assert.NotNull(Succeeded(await Get<EmployeeDto>(cash.Id)).BankAccountMasked);
+        Assert.Equal(["1 payslip is paid in cash (payment method Cash, or no usable bank account)."], processed.Warnings);
+        var payslips = Succeeded(await PayslipsOfAsync(run.Id)).Items;
+        var cashPayslip = Assert.Single(payslips, payslip => payslip.EmployeeId == cash.Id);
+        Assert.Equal("Cash", cashPayslip.PaymentMethod);
+        Assert.Null(cashPayslip.BankName);
+        Assert.Null(cashPayslip.AccountMasked);
+        Assert.Equal(1, await ScalarAsync<int>(
+            "SELECT COUNT(*) FROM pay.Payslip WHERE Id = @id AND PaymentMethod = 'Cash' AND BankName IS NULL AND AccountMasked IS NULL",
+            ("@id", cashPayslip.Id)));
+
+        // The account is still there: only the payment method decides.
+        Assert.Equal(1, await ScalarAsync<int>("SELECT COUNT(*) FROM hr.EmployeeBankAccount WHERE EmployeeId = @id", ("@id", cash.Id)));
     }
 
     [IntegrationFact]

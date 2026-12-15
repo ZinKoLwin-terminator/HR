@@ -33,7 +33,10 @@ public enum PayLineType
     Deduction,
 }
 
-/// <summary>How a payslip is paid (pay.Payslip.PaymentMethod): by bank transfer, or in cash when the employee has no usable bank account.</summary>
+/// <summary>
+/// How a salary is paid: by bank transfer or in cash. The employee's choice (hr.Employee.PaymentMethod) and what a payslip was
+/// actually paid by (pay.Payslip.PaymentMethod): a Bank employee without a usable bank account is paid in cash (see <see cref="PayslipPayment"/>).
+/// </summary>
 public enum PaymentMethod
 {
     Bank,

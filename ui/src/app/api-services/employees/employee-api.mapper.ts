@@ -6,7 +6,9 @@ import {
   EmploymentType,
   Gender,
   MaritalStatus,
+  PaymentMethod,
 } from '../../core/models/employee.models';
+import { DEFAULT_PAYMENT_METHOD } from '../../core/utilities/payment-method';
 
 // Wire shapes of /api/employees (see api/src/Apex.Hrms.Application/Employees/EmployeeModels.cs) and the
 // pure functions turning them into the UI models. No HTTP here.
@@ -45,6 +47,11 @@ export interface EmployeeListItemApi {
   /** List rows only: the scheduled row is a rotation. */
   nextRotationPatternId?: number | null;
   nextRotationAnchorDate?: string | null;
+  /**
+   * How salary is paid, Bank or Cash (not personal data: employees:View). Always on the record
+   * (`GET /{id}`); read as Bank when it is missing (list rows, an older API).
+   */
+  paymentMethod?: PaymentMethod | null;
   rowVersion: string;
 }
 
@@ -100,7 +107,7 @@ export interface HistoryEntryApi {
   recordedBy?: string | null;
 }
 
-/** Employment fields the PUT /{id} body carries (no status, no personal, no bank). */
+/** Employment fields the PUT /{id} body carries (no status, no personal, no bank account). */
 export const EMPLOYMENT_KEYS = [
   'firstName',
   'lastName',
@@ -118,6 +125,8 @@ export const EMPLOYMENT_KEYS = [
   'employmentType',
   'joiningDate',
   'probationEndDate',
+  // How salary is paid: an employment field (employees:Edit), not part of the bank account.
+  'paymentMethod',
 ] as const satisfies readonly (keyof Employee)[];
 
 /**
@@ -272,6 +281,7 @@ export function normalizeEmployee(dto: EmployeeApi): EmployeeApi {
     shiftId: dto.shiftId ?? null,
     probationEndDate: dto.probationEndDate || null,
     exitDate: dto.exitDate || null,
+    paymentMethod: dto.paymentMethod || DEFAULT_PAYMENT_METHOD,
   };
 }
 
@@ -310,6 +320,7 @@ export function assembleEmployee(
     joiningDate: dto.joiningDate,
     probationEndDate: dto.probationEndDate ?? null,
     exitDate: dto.exitDate ?? null,
+    paymentMethod: dto.paymentMethod || DEFAULT_PAYMENT_METHOD,
     bank: { ...bank },
     photoUrl: dto.photoUrl ?? null,
   };

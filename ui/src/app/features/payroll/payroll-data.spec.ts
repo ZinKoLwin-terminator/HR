@@ -16,6 +16,7 @@ import {
   SalaryStructureSummaryDataService,
 } from '../../core/services/data/payroll-data.services';
 import { DashboardDataService } from '../../core/services/data/dashboard-data.service';
+import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import {
   countWorkingDays,
@@ -469,14 +470,26 @@ describe('payroll data', () => {
       );
       const draft = await currentDraft();
       const processed = await firstValueFrom(runs.process(draft.id));
-      expect(processed.warnings).toEqual([expect.stringContaining('EMP061')]);
+      // The sample data pays two fictional employees in cash (Cash method): only noted.
+      expect(processed.warnings).toEqual([
+        expect.stringContaining('EMP061'),
+        '2 payslips are paid in cash (payment method Cash, or no usable bank account).',
+      ]);
       expect(await slipsOf(draft.id, { employeeId: created.id })).toHaveLength(0);
     });
 
-    it('pays employees without a usable bank account in cash instead of skipping them', async () => {
+    it('pays by the payment method, and Bank without a usable account in cash', async () => {
       const employees = TestBed.inject(EmployeeDataService);
       const noBank = await firstValueFrom(employees.getById(60));
       const badNumber = await firstValueFrom(employees.getById(59));
+      // Fictional sample employees paid in cash: one keeps an account on file, one has none.
+      const cashKeepsAccount = MOCK_EMPLOYEES.find((e) => e.firstName === 'Bo Bo')!;
+      const cashNoAccount = MOCK_EMPLOYEES.find((e) => e.firstName === 'Ingyin')!;
+      expect(cashKeepsAccount).toMatchObject({ paymentMethod: 'Cash' });
+      expect(cashKeepsAccount.bank.accountNumber).not.toBe('');
+      expect(cashNoAccount).toMatchObject({ paymentMethod: 'Cash' });
+      expect(cashNoAccount.bank.accountNumber).toBe('');
+      expect(noBank.paymentMethod).toBe('Bank');
       const empty = { bankName: '', branchName: '', accountName: '', accountNumber: '' };
       await firstValueFrom(employees.update(noBank.id, { bank: empty }));
       await firstValueFrom(
@@ -486,8 +499,9 @@ describe('payroll data', () => {
 
       const processed = await firstValueFrom(runs.process(draft.id));
 
-      const [cash] = await slipsOf(draft.id, { employeeId: noBank.id });
-      expect(cash).toMatchObject({ paymentMethod: 'Cash', bankName: null, accountMasked: null });
+      const cash = { paymentMethod: 'Cash', bankName: null, accountMasked: null };
+      const [paidInCash] = await slipsOf(draft.id, { employeeId: noBank.id });
+      expect(paidInCash).toMatchObject(cash);
       const [unusable] = await slipsOf(draft.id, { employeeId: badNumber.id });
       expect(unusable).toMatchObject({
         paymentMethod: 'Cash',
@@ -498,12 +512,19 @@ describe('payroll data', () => {
         `${badNumber.employeeCode}: the bank account number is not usable; the payslip is marked Cash.`,
       );
       expect(processed.warnings).toContain(
-        '2 payslips are paid in cash: the employees have no usable bank account.',
+        `${noBank.employeeCode}: the payment method is Bank but there is no bank account; the payslip is marked Cash.`,
       );
-      expect(processed.warnings.join(' ')).not.toContain(`${noBank.employeeCode} has no`);
+      for (const e of [cashKeepsAccount, cashNoAccount]) {
+        const [slip] = await slipsOf(draft.id, { employeeId: e.id });
+        expect(slip, e.employeeCode).toMatchObject(cash);
+        expect(processed.warnings.join(' ')).not.toContain(e.employeeCode);
+      }
+      expect(processed.warnings).toContain(
+        '4 payslips are paid in cash (payment method Cash, or no usable bank account).',
+      );
       const all = await slipsOf(draft.id);
       expect(all).toHaveLength(processed.employeeCount);
-      expect(all.filter((p) => p.paymentMethod === 'Bank').length).toBe(all.length - 2);
+      expect(all.filter((p) => p.paymentMethod === 'Bank').length).toBe(all.length - 4);
     });
 
     it('includes approved overtime and unpaid leave from the other modules', async () => {

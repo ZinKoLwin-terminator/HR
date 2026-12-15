@@ -3,8 +3,15 @@ import {
   CURRENT_EMPLOYMENT_STATUSES,
   EMPLOYMENT_STATUSES,
   EMPLOYMENT_TYPES,
+  PaymentMethod,
 } from '../../../core/models/employee.models';
-import { FieldConfig, FieldOption } from '../../../shared/components/crud/crud.models';
+import {
+  CASH_BANK_HINT,
+  CASH_KEEPS_ACCOUNT_HINT,
+  PAYMENT_METHOD_OPTIONS,
+  bankAccountRequired,
+} from '../../../core/utilities/payment-method';
+import { FieldConfig, FieldOption, FormValues } from '../../../shared/components/crud/crud.models';
 import { OrgLookups, employeeOptions, options } from '../../organization/organization-lookups';
 
 export interface FormSection {
@@ -35,11 +42,34 @@ const RELATIONSHIPS = toOptions([
   'Other',
 ]);
 
-export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
+/** What the sections need to know about the employee being edited. */
+export interface EmployeeSectionOptions {
+  /**
+   * The employee already has a bank account. There is no way to remove one, so its fields stay
+   * required even with Cash (the account is kept on file and not paid into).
+   */
+  bankAccountOnFile?: boolean;
+}
+
+export function buildEmployeeSections(
+  l: EmployeeFormLookups,
+  { bankAccountOnFile: accountOnFile = false }: EmployeeSectionOptions = {},
+): FormSection[] {
   const { org } = l;
   const people = org.employeeRecords.filter((e) =>
     CURRENT_EMPLOYMENT_STATUSES.includes(e.employmentStatus),
   );
+  // Bank: the three account fields are required. Cash: all or nothing (see bankAccountRequired).
+  const bankRequired = (v: FormValues): boolean =>
+    bankAccountRequired(
+      v['paymentMethod'] as PaymentMethod | null,
+      {
+        bankName: String(v['bankName'] ?? ''),
+        accountName: String(v['bankAccountName'] ?? ''),
+        accountNumber: String(v['bankAccountNumber'] ?? ''),
+      },
+      accountOnFile,
+    );
 
   return [
     {
@@ -313,25 +343,45 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
       ],
     },
     {
+      // Id kept as `bank`: the page anchors (#sec-bank) and tests rely on it.
       id: 'bank',
-      title: 'Bank account',
-      description: 'Used to pay salary (sample data only).',
+      title: 'Salary payment',
+      description: 'How salary is paid, and the bank account to pay into (sample data only).',
       icon: 'account_balance',
       fields: [
+        {
+          key: 'paymentMethod',
+          label: 'Payment method',
+          type: 'select',
+          display: 'segmented',
+          required: true,
+          fullWidth: true,
+          options: () => [...PAYMENT_METHOD_OPTIONS],
+          hintFor: (v) =>
+            v['paymentMethod'] === 'Cash'
+              ? 'Salary is paid in cash; payslips show no bank account.'
+              : "Salary is paid into the employee's bank account.",
+        },
         {
           key: 'bankName',
           label: 'Bank name',
           type: 'text',
-          required: true,
+          requiredWhen: bankRequired,
           maxLength: 60,
           placeholder: 'e.g. KBZ Bank',
+          hintFor: (v) =>
+            v['paymentMethod'] !== 'Cash'
+              ? undefined
+              : accountOnFile
+                ? CASH_KEEPS_ACCOUNT_HINT
+                : CASH_BANK_HINT,
         },
         { key: 'bankBranchName', label: 'Bank branch', type: 'text', maxLength: 60 },
         {
           key: 'bankAccountName',
           label: 'Account holder name',
           type: 'text',
-          required: true,
+          requiredWhen: bankRequired,
           maxLength: 80,
           placeholder: 'As shown on the bank book',
         },
@@ -339,7 +389,7 @@ export function buildEmployeeSections(l: EmployeeFormLookups): FormSection[] {
           key: 'bankAccountNumber',
           label: 'Account number',
           type: 'text',
-          required: true,
+          requiredWhen: bankRequired,
           pattern: 'digits',
           minLength: 8,
           maxLength: 20,

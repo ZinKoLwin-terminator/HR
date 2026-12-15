@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Application.Employees;
 
@@ -47,7 +48,8 @@ internal sealed class EmployeeMapping :
         entity.ProbationEndDate,
         entity.ExitDate,
         entity.BankAccount?.MaskedAccountNumber,
-        entity.RowVersion);
+        entity.RowVersion,
+        PaymentMethodText.ToText(entity.PaymentMethod));
 
     EmployeeListItemDto IDtoMapper<Employee, EmployeeListItemDto>.ToDto(Employee entity) => new(
         entity.Id,
@@ -71,7 +73,8 @@ internal sealed class EmployeeMapping :
         ShiftSince: null,
         NextShiftId: null,
         NextShiftFrom: null,
-        entity.RowVersion);
+        entity.RowVersion,
+        PaymentMethod: PaymentMethodText.ToText(entity.PaymentMethod));
 
     EmployeePersonalDto IDtoMapper<Employee, EmployeePersonalDto>.ToDto(Employee entity) => new(
         entity.Id,

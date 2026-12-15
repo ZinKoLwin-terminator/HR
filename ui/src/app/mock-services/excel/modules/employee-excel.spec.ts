@@ -162,7 +162,8 @@ describe('Employee Excel import/export', { timeout: 30_000 }, () => {
           .filter(([, v]) => v.type === 'list')
           .map(([cell]) => cell.replace(/\d+/g, '')),
       );
-      expect(dropDownColumns.size).toBe(5); // gender, marital status, relationship, type, status
+      // gender, marital status, relationship, type, status, payment method
+      expect(dropDownColumns.size).toBe(6);
     }, 30_000); // builds and parses a whole workbook: slow on a busy machine
   });
 
@@ -509,6 +510,129 @@ describe('Employee Excel import/export', { timeout: 30_000 }, () => {
     });
   });
 
+  describe('payment method', () => {
+    const NO_BANK = {
+      'Bank Name': null,
+      'Bank Branch': null,
+      'Bank Account Holder': null,
+      'Bank Account Number': null,
+    };
+    const run = async (
+      rows: (string | number | null)[][],
+      strategy: ImportStrategy = 'InsertOrUpdate',
+    ) => {
+      const result = await preview(rows, strategy);
+      return { result, outcome: await firstValueFrom(imports.execute(result.batchId, 'Partial')) };
+    };
+    const byCode = async (code: string) =>
+      (await firstValueFrom(employees.getAll())).find((e) => e.employeeCode === code)!;
+
+    it('lets a Cash row leave the bank columns empty', async () => {
+      const { result } = await run([withPosition({ 'Payment Method': 'cash', ...NO_BANK })]);
+      expect(result.rows[0].issues).toEqual([]);
+      const created = await byCode('EMP061');
+      expect(created.paymentMethod).toBe('Cash');
+      expect(created.bank).toEqual({
+        bankName: '',
+        branchName: '',
+        accountName: '',
+        accountNumber: '',
+      });
+    });
+
+    it('keeps the account of a Cash row that gives one', async () => {
+      await run([withPosition({ 'Payment Method': 'Cash' })]);
+      const created = await byCode('EMP061');
+      expect(created.paymentMethod).toBe('Cash');
+      expect(created.bank.accountNumber).toBe('1234567890');
+    });
+
+    it('needs the whole account for a Bank row', async () => {
+      const result = await preview([withPosition({ 'Payment Method': 'Bank', ...NO_BANK })]);
+      expect(result.rows[0].status).toBe('Invalid');
+      expect(messages(result, 0)).toEqual([
+        'Bank Name: Bank Name is required when the payment method is Bank.',
+        'Bank Account Holder: Bank Account Holder is required when the payment method is Bank.',
+        'Bank Account Number: Bank Account Number is required when the payment method is Bank.',
+      ]);
+    });
+
+    it('refuses a partial account on a Cash row: all three or none', async () => {
+      const result = await preview([
+        withPosition({ 'Payment Method': 'Cash', ...NO_BANK, 'Bank Name': 'Sample Bank' }),
+      ]);
+      expect(result.rows[0].status).toBe('Invalid');
+      expect(messages(result, 0)).toEqual([
+        'Bank Account Holder: Bank Account Holder is required when bank details are given.',
+        'Bank Account Number: Bank Account Number is required when bank details are given.',
+      ]);
+    });
+
+    it('counts a bank branch alone as bank details on a Cash row (as the API)', async () => {
+      const result = await preview([
+        withPosition({ 'Payment Method': 'Cash', ...NO_BANK, 'Bank Branch': 'Main Branch' }),
+      ]);
+      expect(result.rows[0].status).toBe('Invalid');
+      expect(messages(result, 0)).toHaveLength(3);
+    });
+
+    it('reads a blank method of a new row from the bank name', async () => {
+      await run([
+        withPosition({ 'Employee Code': 'EMP100', 'Work Email': 'e100@apexhorizon.example' }),
+        withPosition({
+          'Employee Code': 'EMP101',
+          'Work Email': 'e101@apexhorizon.example',
+          ...NO_BANK,
+        }),
+      ]);
+      expect((await byCode('EMP100')).paymentMethod).toBe('Bank');
+      expect((await byCode('EMP101')).paymentMethod).toBe('Cash');
+    });
+
+    it('keeps the method of an existing employee when the cell is blank', async () => {
+      const before = await byCode('EMP038'); // fictional: paid in cash, account on file
+      expect(before.paymentMethod).toBe('Cash');
+      const { outcome } = await run(
+        [
+          withPosition({
+            'Employee Code': 'EMP038',
+            'Work Email': before.workEmail,
+            'Joining Date': before.joiningDate,
+            'Employment Type': before.employmentType,
+            'Manager Employee Code': null,
+          }),
+        ],
+        'UpdateOnly',
+      );
+      expect(outcome).toMatchObject({ updated: 1 });
+      expect((await byCode('EMP038')).paymentMethod).toBe('Cash');
+    });
+
+    it('refuses an unknown method', async () => {
+      const result = await preview([withPosition({ 'Payment Method': 'Cheque' })]);
+      expect(messages(result, 0).join(' | ')).toContain(
+        'Payment Method "Cheque" is not an allowed value',
+      );
+    });
+
+    it('exports the method of every employee (not a sensitive column)', async () => {
+      const { blob } = await firstValueFrom(
+        exports_.export({ moduleCode: 'employees', scope: 'selected', selectedIds: [1, 38] }),
+      );
+      const workbook = new (await lib()).Workbook();
+      await workbook.xlsx.load(await blob.arrayBuffer());
+      const sheet = workbook.getWorksheet('Employees')!;
+      const headers = (sheet.getRow(1).values as unknown[]).slice(1);
+      const column = headers.indexOf('Payment Method') + 1;
+      expect(column).toBeGreaterThan(0);
+      expect(headers).not.toContain('Bank Name');
+      expect([sheet.getCell(2, column).value, sheet.getCell(3, column).value]).toEqual([
+        'Bank',
+        'Cash',
+      ]);
+    });
+  });
+
   describe('export', () => {
     const readSheet = async (
       request: Parameters<typeof exports_.export>[0],
@@ -548,6 +672,8 @@ describe('Employee Excel import/export', { timeout: 30_000 }, () => {
         'Joining Date',
         'Probation End Date',
         'Exit Date',
+        // Not sensitive: how salary is paid, without the account.
+        'Payment Method',
       ]);
       expect(sheet.rowCount).toBe(61);
       expect(sheet.getCell(1, 1).font?.bold).toBe(true);

@@ -22,21 +22,30 @@ public sealed record PayslipSnapshot(
     string? SalaryStructureName = null);
 
 /// <summary>
-/// How a payslip is paid, worked out from the employee's bank account at processing time: Bank with the bank name and the masked
-/// account when the number can be masked; otherwise Cash with no bank fields. <see cref="Warning"/> is set when the employee has a
-/// bank account whose number cannot be masked (the payslip is Cash; someone should fix the account). No account at all is not a
-/// warning: those employees are paid in cash.
+/// How a payslip is paid, worked out at processing time from the employee's payment method and bank account. A Cash employee is
+/// paid in cash, with no bank fields and no warning, even when an account exists. A Bank employee is paid by Bank with the bank
+/// name and the masked account when the number can be masked; otherwise in cash with no bank fields and a <see cref="Warning"/>
+/// (no account at all, or a number that cannot be masked: someone should add or fix the account). Warnings name the employee by
+/// code only and say nothing about the account.
 /// </summary>
 public sealed record PayslipPayment(PaymentMethod Method, string? BankName, string? AccountMasked, string? Warning = null)
 {
     public static PayslipPayment Cash { get; } = new(PaymentMethod.Cash, null, null);
 
-    /// <summary>The payment of employee <paramref name="employeeCode"/>; a null <paramref name="bankName"/> means no bank account.</summary>
-    public static PayslipPayment Of(string employeeCode, string? bankName, string? accountNumber)
+    /// <summary>
+    /// The payment of employee <paramref name="employeeCode"/>, whose payment method is <paramref name="method"/>; a null or blank
+    /// <paramref name="bankName"/> means no bank account.
+    /// </summary>
+    public static PayslipPayment Of(string employeeCode, PaymentMethod method, string? bankName, string? accountNumber)
     {
-        if (string.IsNullOrWhiteSpace(bankName))
+        if (method == PaymentMethod.Cash)
         {
             return Cash;
+        }
+
+        if (string.IsNullOrWhiteSpace(bankName))
+        {
+            return Cash with { Warning = $"{employeeCode}: the payment method is Bank but there is no bank account; the payslip is marked Cash." };
         }
 
         var masked = Payslip.MaskAccount(accountNumber);

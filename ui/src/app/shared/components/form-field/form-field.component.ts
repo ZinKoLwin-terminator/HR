@@ -21,6 +21,7 @@ import { FieldConfig, FieldOption, FormValues } from '../crud/crud.models';
 import { FieldErrorComponent } from '../field-error/field-error.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../forms/iso-date-adapter';
 import { UpperCaseInputDirective } from '../../forms/upper-case-input.directive';
+import { isFieldRequired } from '../../forms/form-builder';
 import { addMonths, todayIso } from '../../utilities/date.util';
 
 export const ALLOWED_FILE_EXTENSIONS = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'] as const;
@@ -63,7 +64,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
       <div class="segmented-field">
         <span class="above" [id]="inputId + '-label'">
           {{ field().label }}
-          @if (field().required) {
+          @if (required()) {
             <span class="above__req" aria-hidden="true">*</span>
           } @else {
             <span class="above__opt">(optional)</span>
@@ -73,7 +74,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           class="segmented"
           role="radiogroup"
           [attr.aria-labelledby]="inputId + '-label'"
-          [attr.aria-required]="field().required ? 'true' : null"
+          [attr.aria-required]="required() ? 'true' : null"
           [attr.aria-invalid]="showError() ? 'true' : null"
           [attr.aria-describedby]="showError() ? inputId + '-error' : null"
           [class.segmented--invalid]="showError()"
@@ -104,7 +105,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
       @if (labelAbove()) {
         <label class="above" [for]="inputId">
           {{ field().label }}
-          @if (field().required) {
+          @if (required()) {
             <span class="above__req" aria-hidden="true">*</span>
           } @else {
             <span class="above__opt">(optional)</span>
@@ -136,7 +137,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
               [aria-label]="labelAbove() ? field().label : ''"
               [placeholder]="selectPlaceholder()"
             >
-              @if (field().nullable || !field().required) {
+              @if (field().nullable || !required()) {
                 <mat-option [value]="null">— None —</mat-option>
               }
               @for (option of options(); track option.value) {
@@ -402,6 +403,9 @@ export class FormFieldComponent {
     ),
     { initialValue: null },
   );
+
+  /** `required`, or `requiredWhen` for the current values: decides between `*` and "(optional)". */
+  protected readonly required = computed(() => isFieldRequired(this.field(), this.formValues()));
 
   /** `hintFor` while it returns text for the current values, else the fixed `hint`. */
   protected readonly hint = computed(() => {

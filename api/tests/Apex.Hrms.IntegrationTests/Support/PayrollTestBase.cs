@@ -59,13 +59,20 @@ public abstract class PayrollTestBase : DatabaseTest
 
     /// <summary>
     /// Another employee in the same organization as <paramref name="world"/>, with a bank account (unless <paramref name="withBank"/> is
-    /// false: then paid in cash), on a basic of 2000 from the start.
+    /// false), paid by <paramref name="paymentMethod"/> (Bank when null), on a basic of 2000 from the start.
     /// </summary>
     protected async Task<EmployeeDto> SeedSecondEmployeeAsync(
-        PayrollWorld world, DateOnly? joined = null, string local = "ben", string suffix = "2", bool withSalary = true, bool withBank = true)
+        PayrollWorld world,
+        DateOnly? joined = null,
+        string local = "ben",
+        string suffix = "2",
+        bool withSalary = true,
+        bool withBank = true,
+        string? paymentMethod = null)
     {
         var first = world.Employee;
-        var employee = await SeedPayrollEmployeeAsync(first.CompanyId, first.BranchId, first.DepartmentId, first.PositionId, first.JobGradeId, suffix, local, joined ?? Joined, withBank);
+        var employee = await SeedPayrollEmployeeAsync(
+            first.CompanyId, first.BranchId, first.DepartmentId, first.PositionId, first.JobGradeId, suffix, local, joined ?? Joined, withBank, paymentMethod);
         if (withSalary)
         {
             Succeeded(await CreateAsync<SalaryAssignmentCreateRequest, SalaryAssignmentDto>(
@@ -88,12 +95,14 @@ public abstract class PayrollTestBase : DatabaseTest
         string suffix,
         string local,
         DateOnly joined,
-        bool withBank = true)
+        bool withBank = true,
+        string? paymentMethod = null)
     {
         var request = Requests.Employee(companyId, branchId, departmentId, positionId, gradeId, suffix, local) with
         {
             JoiningDate = joined,
             DateOfBirth = new DateOnly(1970, 1, 1),
+            PaymentMethod = paymentMethod,
         };
         var employee = Succeeded(await CreateAsync<EmployeeCreateRequest, EmployeeDto>(request));
         if (!withBank)

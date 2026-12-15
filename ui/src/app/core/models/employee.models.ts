@@ -43,6 +43,13 @@ export interface EmergencyContact {
   phone: string;
 }
 
+/**
+ * How salary is paid: by bank transfer or in cash. Chosen per employee (default Bank); a Cash
+ * employee needs no bank account but may keep one on file. Shared with the payroll models (a
+ * payslip records how it was paid). Not personal data: readable with employees:View.
+ */
+export type PaymentMethod = 'Bank' | 'Cash';
+
 export interface BankDetails {
   bankName: string;
   branchName: string;
@@ -83,6 +90,8 @@ export interface Employee extends Entity {
   probationEndDate: string | null;
   exitDate: string | null;
 
+  /** Bank or Cash. Saved with the employment details (employees:Edit), not the bank account. */
+  paymentMethod: PaymentMethod;
   bank: BankDetails;
   /** Data URL or relative asset path. Null renders an initials avatar. */
   photoUrl: string | null;

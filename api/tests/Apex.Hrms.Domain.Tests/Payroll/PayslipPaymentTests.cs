@@ -3,7 +3,10 @@ using Apex.Hrms.Domain.Payroll.Overtime;
 
 namespace Apex.Hrms.Domain.Tests.Payroll;
 
-/// <summary>How a payslip is paid: Bank when the account number can be masked, Cash otherwise. Fictional figures and accounts.</summary>
+/// <summary>
+/// How a payslip is paid: Cash for a Cash employee; for a Bank employee, Bank when the account number can be masked, Cash with a warning
+/// otherwise. Fictional figures and accounts.
+/// </summary>
 public sealed class PayslipPaymentTests
 {
     private static readonly DateOnly Today = new(2026, 12, 6);
@@ -17,9 +20,9 @@ public sealed class PayslipPaymentTests
     }
 
     [Fact]
-    public void An_account_that_can_be_masked_is_paid_by_bank()
+    public void A_bank_employee_with_an_account_that_can_be_masked_is_paid_by_bank()
     {
-        var payment = PayslipPayment.Of("EMP-0007", "Sample Bank", "1234567890");
+        var payment = PayslipPayment.Of("EMP-0007", PaymentMethod.Bank, "Sample Bank", "1234567890");
 
         Assert.Equal(new PayslipPayment(PaymentMethod.Bank, "Sample Bank", "•••• 7890"), payment);
 
@@ -33,14 +36,31 @@ public sealed class PayslipPaymentTests
     [InlineData(null, null)]
     [InlineData("", "1234567890")]
     [InlineData("  ", null)]
-    public void No_bank_account_is_paid_in_cash_without_a_warning(string? bankName, string? accountNumber)
+    public void A_bank_employee_without_a_bank_account_is_paid_in_cash_with_a_warning(string? bankName, string? accountNumber)
     {
-        var payment = PayslipPayment.Of("EMP-0007", bankName, accountNumber);
+        var payment = PayslipPayment.Of("EMP-0007", PaymentMethod.Bank, bankName, accountNumber);
 
         Assert.Equal(PaymentMethod.Cash, payment.Method);
         Assert.Null(payment.BankName);
         Assert.Null(payment.AccountMasked);
+        Assert.Equal("EMP-0007: the payment method is Bank but there is no bank account; the payslip is marked Cash.", payment.Warning);
+    }
+
+    [Theory]
+    [InlineData("Sample Bank", "1234567890")]
+    [InlineData("Sample Bank", "12")]
+    [InlineData(null, null)]
+    public void A_cash_employee_is_paid_in_cash_without_a_warning_even_with_an_account(string? bankName, string? accountNumber)
+    {
+        var payment = PayslipPayment.Of("EMP-0007", PaymentMethod.Cash, bankName, accountNumber);
+
+        Assert.Equal(PayslipPayment.Cash, payment);
         Assert.Null(payment.Warning);
+
+        var payslip = Create(payment);
+        Assert.Equal(PaymentMethod.Cash, payslip.PaymentMethod);
+        Assert.Null(payslip.BankName);
+        Assert.Null(payslip.AccountMasked);
     }
 
     [Theory]
@@ -49,7 +69,7 @@ public sealed class PayslipPaymentTests
     [InlineData(null)]
     public void An_account_number_that_cannot_be_masked_is_paid_in_cash_with_a_warning(string? accountNumber)
     {
-        var payment = PayslipPayment.Of("EMP-0007", "Sample Bank", accountNumber);
+        var payment = PayslipPayment.Of("EMP-0007", PaymentMethod.Bank, "Sample Bank", accountNumber);
 
         Assert.Equal(PaymentMethod.Cash, payment.Method);
         Assert.Null(payment.BankName);
@@ -61,7 +81,7 @@ public sealed class PayslipPaymentTests
     public void A_cash_payslip_has_no_bank_fields_and_the_same_pay()
     {
         var cash = Create(PayslipPayment.Cash);
-        var bank = Create(PayslipPayment.Of("EMP-0007", "Sample Bank", "1234567890"));
+        var bank = Create(PayslipPayment.Of("EMP-0007", PaymentMethod.Bank, "Sample Bank", "1234567890"));
 
         Assert.Equal(PaymentMethod.Cash, cash.PaymentMethod);
         Assert.Null(cash.BankName);

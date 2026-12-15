@@ -123,7 +123,12 @@ export const PAYSLIP_FLAGS: readonly {
     hint: 'From approved leave',
     tone: 'danger',
   },
-  { key: 'cash', label: 'Paid in cash', hint: 'No usable bank account', tone: 'info' },
+  {
+    key: 'cash',
+    label: 'Paid in cash',
+    hint: 'Cash method, or no usable bank account',
+    tone: 'info',
+  },
   { key: 'firstPayroll', label: 'First payroll', hint: 'Missed an earlier run', tone: 'violet' },
 ];
 

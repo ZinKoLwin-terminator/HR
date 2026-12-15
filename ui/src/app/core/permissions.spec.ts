@@ -223,10 +223,13 @@ describe('screens', () => {
     };
     const none = await render(['employees:View']);
     expect(none).not.toContain('National ID');
-    expect(none).not.toContain('Bank information');
+    // The payment method is not personal data: shown with employees:View, the account is not.
+    expect(none).toContain('Payment method');
+    expect(none).toContain('Bank transfer');
+    expect(none).not.toContain('Account number');
     TestBed.resetTestingModule();
     const all = await render(['employees:ViewSensitive', 'employees:ViewBank']);
     expect(all).toContain('National ID');
-    expect(all).toContain('Bank information');
+    expect(all).toContain('Account number');
   });
 });

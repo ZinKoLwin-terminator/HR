@@ -43,8 +43,12 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
     type: 'list',
     items: [
       {
-        en: 'Fill in personal details, national ID, contact, emergency contact, bank, employment type, joining date and the chain company → branch → department → section → position, plus the job grade.',
-        my: 'ကိုယ်ရေး၊ မှတ်ပုံတင်၊ ဆက်သွယ်ရန်၊ အရေးပေါ်ဆက်သွယ်ရန်၊ ဘဏ်၊ အလုပ်အမျိုးအစား၊ ဝင်ရက်နှင့် ကုမ္ပဏီ→ဘဏ်ခွဲ→ဌာန→ဌာနခွဲ→ရာထူး၊ Job Grade တို့ကို ဖြည့်ပါ။',
+        en: 'Fill in personal details, national ID, contact, emergency contact, salary payment, employment type, joining date and the chain company → branch → department → section → position, plus the job grade.',
+        my: 'ကိုယ်ရေး၊ မှတ်ပုံတင်၊ ဆက်သွယ်ရန်၊ အရေးပေါ်ဆက်သွယ်ရန်၊ လစာပေးပုံ၊ အလုပ်အမျိုးအစား၊ ဝင်ရက်နှင့် ကုမ္ပဏီ→ဘဏ်ခွဲ→ဌာန→ဌာနခွဲ→ရာထူး၊ Job Grade တို့ကို ဖြည့်ပါ။',
+      },
+      {
+        en: 'Salary payment: choose Bank transfer (the default; bank name, account holder and account number are required) or Cash (the bank fields may stay empty, or keep an account on file: all three or none).',
+        my: 'Salary payment: Bank transfer (default; ဘဏ်အမည်၊ အကောင့်ပိုင်ရှင်၊ အကောင့်နံပါတ် လိုသည်) သို့မဟုတ် Cash (ဘဏ်အချက်အလက် အလွတ်ထားနိုင်သည်၊ သို့မဟုတ် အကောင့်ကို သိမ်းထားနိုင်သည် — သုံးခုလုံး သို့မဟုတ် ဘာမှမဖြည့်) ကို ရွေးပါ။',
       },
       {
         en: 'The employee code is generated automatically (EMP + the next number).',
@@ -162,8 +166,8 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
       [
         same('Overview'),
         {
-          en: 'Personal information, contact details, address, emergency contact and bank information.',
-          my: 'ကိုယ်ရေးအချက်အလက်၊ ဆက်သွယ်ရန်၊ လိပ်စာ၊ အရေးပေါ်ဆက်သွယ်ရန်နှင့် ဘဏ်အချက်အလက်။',
+          en: 'Personal information, contact details, address, emergency contact, and salary payment (the payment method, and the bank account for roles that may see it).',
+          my: 'ကိုယ်ရေးအချက်အလက်၊ ဆက်သွယ်ရန်၊ လိပ်စာ၊ အရေးပေါ်ဆက်သွယ်ရန်နှင့် လစာပေးပုံ (ငွေပေးချေမှုနည်းလမ်း၊ မြင်ခွင့်ရှိသော Role အတွက် ဘဏ်အကောင့်)။',
         },
       ],
       [
@@ -216,7 +220,7 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
     type: 'list',
     items: [
       {
-        en: 'Print profile (on the profile) prints employment details. Personal and bank sections and the document list appear only if your role may see them; the account number is always masked.',
+        en: 'Print profile (on the profile) prints employment details, including the salary payment method. Personal and bank sections and the document list appear only if your role may see them; the account number is always masked.',
         my: 'Print profile သည် အလုပ်အကိုင်အသေးစိတ်ကို ထုတ်ပေးသည်။ ကိုယ်ရေး၊ ဘဏ်နှင့် စာရွက်စာတမ်းစာရင်းကို သင့် Role မြင်ခွင့်ရှိမှသာ ပါသည်၊ ဘဏ်အကောင့်နံပါတ်ကို အမြဲဖုံးထားသည်။',
       },
       {

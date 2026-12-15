@@ -7,6 +7,7 @@ import { HrmsValidators } from '../validators/hrms-validators';
 export function validatorsFor(field: FieldConfig): ValidatorFn[] {
   const list: ValidatorFn[] = [];
   if (field.required) list.push(Validators.required);
+  else if (field.requiredWhen) list.push(requiredWhenValidator(field.requiredWhen));
   if (field.type === 'text' || field.type === 'textarea') list.push(HrmsValidators.notBlank);
   if (field.type === 'email') list.push(Validators.email);
   if (field.minLength) list.push(Validators.minLength(field.minLength));
@@ -37,6 +38,22 @@ function ruleValidator(rule: (values: FormValues) => string | null): ValidatorFn
     const message = control.parent ? rule(control.parent.getRawValue() as FormValues) : null;
     return message ? { rule: message } : null;
   };
+}
+
+/**
+ * `required` while `when(values)` is true. Reads the whole form like a rule, so it is re-checked
+ * whenever another value changes (see {@link wireAdaptiveFields}).
+ */
+function requiredWhenValidator(when: (values: FormValues) => boolean): ValidatorFn {
+  return (control: AbstractControl) =>
+    control.parent && when(control.parent.getRawValue() as FormValues)
+      ? Validators.required(control)
+      : null;
+}
+
+/** True when the field is required for these form values (`required`, or `requiredWhen`). */
+export function isFieldRequired(field: FieldConfig, values: FormValues | null): boolean {
+  return !!field.required || (!!field.requiredWhen && !!values && field.requiredWhen(values));
 }
 
 export function emptyValue(field: FieldConfig): unknown {
@@ -93,8 +110,8 @@ export function normalizeValues(fields: readonly FieldConfig[], raw: FormValues)
 }
 
 /**
- * Applies the adaptive rules of the fields (`visibleWhen`, `force`, `rule`) now and again whenever
- * any value changes. Fields in `fixedKeys` (locked, calculated) are left alone.
+ * Applies the adaptive rules of the fields (`visibleWhen`, `force`, `rule`, `requiredWhen`) now and
+ * again whenever any value changes. Fields in `fixedKeys` (locked, calculated) are left alone.
  */
 export function wireAdaptiveFields(
   fields: readonly FieldConfig[],
@@ -102,7 +119,7 @@ export function wireAdaptiveFields(
   fixedKeys: ReadonlySet<string>,
 ): void {
   const adaptive = fields.filter((f) => !fixedKeys.has(f.key) && (f.visibleWhen || f.force));
-  const ruled = fields.filter((f) => f.rule);
+  const ruled = fields.filter((f) => f.rule || f.requiredWhen);
   if (adaptive.length === 0 && ruled.length === 0) {
     return;
   }
