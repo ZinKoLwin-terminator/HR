@@ -104,7 +104,9 @@ describe('absence deduction in the demo', () => {
         earlyLeaveMinutes: 0,
         overtimeMinutes: 0,
         status: 'Present',
-        source: 'Web',
+        checkInSource: 'Web',
+        checkOutSource: 'Web',
+        isAdjusted: false,
         remarks: '',
       })),
     ]);

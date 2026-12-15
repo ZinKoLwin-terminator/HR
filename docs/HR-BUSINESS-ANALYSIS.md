@@ -117,7 +117,7 @@ flowchart LR
   Q --> D[deriveAttendance]
   D --> R[Attendance record]
   R -->|wrong times| ADJ[Adjustment request: Pending]
-  ADJ -->|Approve| R2[Record re-derived, source Manual]
+  ADJ -->|Approve| R2[Record re-derived, adjusted times Manual]
   ADJ -->|Reject| R
   OT[Overtime request: Pending] -->|Approve| PAY[Payroll pays Approved OT by the overtime policy]
 ```
@@ -558,7 +558,7 @@ flowchart LR
   Q --> D[deriveAttendance]
   D --> R[Attendance record]
   R -->|အချိန်မှား| ADJ[Adjustment request: Pending]
-  ADJ -->|Approve| R2[Record ပြန်တွက်၊ source = Manual]
+  ADJ -->|Approve| R2[Record ပြန်တွက်၊ ပြင်တဲ့ time ရဲ့ source = Manual]
   ADJ -->|Reject| R
   OT[Overtime request: Pending] -->|Approve| PAY[Payroll က Approved OT ကို Overtime policy အတိုင်းပေး]
 ```

@@ -229,6 +229,7 @@ export class AttendanceRecordMockService
       minEarlyMinutes,
       workingDaysOnly,
       companyId,
+      source,
       ...equality
     } = filters;
     return (
@@ -240,13 +241,14 @@ export class AttendanceRecordMockService
       (!overtimeOnly || item.overtimeMinutes > 0) &&
       (minLateMinutes == null || item.lateMinutes >= minLateMinutes) &&
       (minEarlyMinutes == null || item.earlyLeaveMinutes >= minEarlyMinutes) &&
-      (!workingDaysOnly || !NON_WORKING_STATUSES.includes(item.status))
+      (!workingDaysOnly || !NON_WORKING_STATUSES.includes(item.status)) &&
+      (source == null || item.checkInSource === source || item.checkOutSource === source)
     );
   }
 
   /**
    * Counts for the list screens. Like the API, it applies the search and the employee, company,
-   * department, branch, date-range and workingDaysOnly filters, and ignores the status and
+   * department, branch, date-range, workingDaysOnly and source filters, and ignores the status and
    * exception filters.
    */
   summarize(request: AttendanceSummaryRequest): Observable<AttendanceRecordSummary> {
@@ -260,6 +262,7 @@ export class AttendanceRecordMockService
         dateFrom: f.dateFrom ?? null,
         dateTo: f.dateTo ?? null,
         workingDaysOnly: f.workingDaysOnly ?? null,
+        source: f.source ?? null,
       });
       const late = rows.filter((r) => r.lateMinutes > 0);
       const early = rows.filter((r) => r.earlyLeaveMinutes > 0);
@@ -349,7 +352,7 @@ export class AttendanceRecordMockService
   /** Works the minutes and status out again, e.g. after half-day leave on that day was approved. */
   rederive(id: number): void {
     const record = this.findById(id);
-    if (!record?.checkIn || record.source === 'Manual' || this.dayOffOf(record)) return;
+    if (!record?.checkIn || record.isAdjusted || this.dayOffOf(record)) return;
     const shift = this.shifts.findById(record.shiftId ?? -1);
     if (!shift) return;
     const half = this.leaveHalfOn(record.employeeId, record.date);
@@ -421,7 +424,9 @@ export class AttendanceRecordMockService
           earlyLeaveMinutes: 0,
           overtimeMinutes: 0,
           status: calendarDay ?? 'Absent',
-          source: 'Web',
+          checkInSource: null,
+          checkOutSource: null,
+          isAdjusted: false,
           remarks: '',
         };
         this.store.update((items) => [...items, record!]);
@@ -444,7 +449,7 @@ export class AttendanceRecordMockService
         changes = {
           ...derived,
           checkIn: request.time,
-          source: 'Web',
+          checkInSource: 'Web',
           remarks: dayOff
             ? `Worked on a ${dayOff.toLowerCase()}`
             : derived.status === 'Late'
@@ -469,7 +474,7 @@ export class AttendanceRecordMockService
           leaveHalf,
           this.overtimeContext.policyOn(employee, request.date)?.punchThresholdMinutes,
         );
-        changes = { ...derived, checkOut: request.time };
+        changes = { ...derived, checkOut: request.time, checkOutSource: 'Web' };
       }
       if (nonWorking) {
         changes = { ...changes, status: 'Present', lateMinutes: 0, earlyLeaveMinutes: 0 };

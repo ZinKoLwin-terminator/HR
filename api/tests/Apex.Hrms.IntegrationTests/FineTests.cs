@@ -78,8 +78,8 @@ public sealed class FineTests : PayrollTestBase
         var world = await SeedPayrollAsync();
         await Sql.ExecuteAsync(
             """
-            INSERT INTO att.AttendanceRecord (EmployeeId, [Date], CheckIn, CheckOut, WorkedMinutes, LateMinutes, Status, Source)
-            VALUES (@employee, @date, '09:20', '18:00', 460, 20, 'Late', 'Web');
+            INSERT INTO att.AttendanceRecord (EmployeeId, [Date], CheckIn, CheckOut, WorkedMinutes, LateMinutes, Status, CheckInSource, CheckOutSource)
+            VALUES (@employee, @date, '09:20', '18:00', 460, 20, 'Late', 'Fingerprint', 'Fingerprint');
             """,
             ("@employee", world.Employee.Id),
             ("@date", Day));

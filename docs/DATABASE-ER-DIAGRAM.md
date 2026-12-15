@@ -249,7 +249,7 @@ and holidays.
 | Table | Columns | Notes |
 | --- | ---: | --- |
 | [`att.AttendanceAdjustment`](../HR%20DBPJ/att/Tables/att.AttendanceAdjustment.sql) | 20 |  |
-| [`att.AttendanceRecord`](../HR%20DBPJ/att/Tables/att.AttendanceRecord.sql) | 18 |  |
+| [`att.AttendanceRecord`](../HR%20DBPJ/att/Tables/att.AttendanceRecord.sql) | 20 |  |
 | [`att.EmployeeShiftAssignment`](../HR%20DBPJ/att/Tables/att.EmployeeShiftAssignment.sql) | 12 | temporal |
 | [`att.Holiday`](../HR%20DBPJ/att/Tables/att.Holiday.sql) | 10 |  |
 | [`att.OvertimeRecord`](../HR%20DBPJ/att/Tables/att.OvertimeRecord.sql) | 18 | referenced by 1 table(s) in other modules |

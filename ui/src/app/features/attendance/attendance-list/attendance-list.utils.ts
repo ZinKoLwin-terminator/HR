@@ -177,3 +177,15 @@ export function dayTimeline(
     activity,
   };
 }
+
+/**
+ * How the times of a record were made, for the records table: "Fingerprint", or "Fingerprint →
+ * Mobile" when the check-out came another way. Empty when there is no check-in.
+ */
+export function sourcesText(
+  item: Pick<AttendanceListItem, 'checkInSource' | 'checkOutSource'>,
+): string {
+  const { checkInSource: checkIn, checkOutSource: checkOut } = item;
+  if (!checkIn) return checkOut ?? '';
+  return checkOut && checkOut !== checkIn ? `${checkIn} → ${checkOut}` : checkIn;
+}

@@ -151,8 +151,12 @@ export function openAttendanceRecord(dialog: MatDialog, record: AttendanceListIt
           <dd>{{ graceText }}</dd>
         </div>
         <div class="fact">
-          <dt>Source</dt>
-          <dd>{{ r.source || '—' }}</dd>
+          <dt>Check-in source</dt>
+          <dd>{{ r.checkInSource || '—' }}</dd>
+        </div>
+        <div class="fact">
+          <dt>Check-out source</dt>
+          <dd>{{ r.checkOutSource || '—' }}</dd>
         </div>
         <div class="fact fact--wide">
           <dt>Remarks</dt>

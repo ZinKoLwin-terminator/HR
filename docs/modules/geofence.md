@@ -63,7 +63,8 @@ Refusal messages (Validation errors):
 
 A refused attempt saves only its log row; the attendance record does not change. A position outside -90..90 / -180..180 is
 refused before anything else (`The location is not valid.`). The channel (Web or Mobile) is set by the host that received
-the punch, never by the request; a mobile punch records the source `Mobile` on the attendance record.
+the punch, never by the request; a mobile punch records the source `Mobile` on the attendance record (`CheckInSource` for a
+check-in, `CheckOutSource` for a check-out).
 
 ## 5. The location log (`att.PunchLocation`)
 

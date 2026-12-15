@@ -22,6 +22,8 @@ import {
   AttendanceFilter,
   AttendanceListItem,
   AttendanceRecordSummary,
+  AttendanceSource,
+  ATTENDANCE_SOURCES,
   AttendanceStatus,
 } from '../../../core/models/attendance.models';
 import { AttendanceRecordDataService } from '../../../core/services/data/attendance-data.services';
@@ -47,6 +49,7 @@ import {
   periodRange,
   shiftHours,
   shortDuration,
+  sourcesText,
   statusLabel,
   statusTone,
 } from './attendance-list.utils';
@@ -81,6 +84,8 @@ interface Row {
   early: string;
   ratio: number;
   label: string;
+  /** How the times were made ("Fingerprint → Mobile"), empty without a check-in. */
+  sources: string;
 }
 
 interface StatusChip {
@@ -140,6 +145,9 @@ export class AttendanceListComponent {
   protected readonly departmentId = signal<number | null>(null);
   protected readonly status = signal<AttendanceStatus | null>(null);
   protected readonly workingDaysOnly = signal(true);
+  /** Only records with a time made through this source (any view). */
+  protected readonly source = signal<AttendanceSource | null>(null);
+  protected readonly sources = ATTENDANCE_SOURCES;
   protected readonly delay = signal(0);
   /** Back to the first page whenever the view or a filter changes. */
   protected readonly pageIndex = linkedSignal({
@@ -151,6 +159,7 @@ export class AttendanceListComponent {
       this.departmentId(),
       this.status(),
       this.workingDaysOnly(),
+      this.source(),
       this.delay(),
     ],
     computation: () => 0,
@@ -189,6 +198,7 @@ export class AttendanceListComponent {
       earlyOnly: mode === 'early' ? true : null,
       minLateMinutes: mode === 'late' ? delay : null,
       minEarlyMinutes: mode === 'early' ? delay : null,
+      source: this.source(),
     };
   });
 
@@ -199,6 +209,7 @@ export class AttendanceListComponent {
       this.period() !== (this.isRecords() ? '7d' : '14d') ||
       this.companyId() !== null ||
       this.departmentId() !== null ||
+      this.source() !== null ||
       (this.isRecords() && (this.status() !== null || !this.workingDaysOnly())) ||
       (!this.isRecords() && this.delay() !== 0),
   );
@@ -209,6 +220,7 @@ export class AttendanceListComponent {
     if (company) summary.push(`Company: ${company.name}`);
     const department = this.departments().find((d) => d.id === this.departmentId());
     if (department) summary.push(`Department: ${department.name}`);
+    if (this.source()) summary.push(`Source: ${this.source()}`);
     if (this.mode() === 'all') {
       if (this.status()) summary.push(`Status: ${statusLabel(this.status()!)}`);
       if (this.workingDaysOnly()) summary.push('Days off and holidays hidden');
@@ -259,6 +271,7 @@ export class AttendanceListComponent {
         companyId: this.companyId(),
         departmentId: this.departmentId(),
         workingDaysOnly: this.isRecords() && this.workingDaysOnly() ? true : null,
+        source: this.source(),
       },
     }),
     stream: ({ params }) => this.api.summarize(params),
@@ -367,6 +380,7 @@ export class AttendanceListComponent {
         early,
         ratio: delayRatio(this.mode() === 'early' ? item.earlyLeaveMinutes : item.lateMinutes),
         label: `Open attendance of ${item.employeeName} on ${dateText}${extra}`,
+        sources: sourcesText(item),
       };
     }),
   );
@@ -448,6 +462,7 @@ export class AttendanceListComponent {
     this.period.set(this.isRecords() ? '7d' : '14d');
     this.companyId.set(null);
     this.departmentId.set(null);
+    this.source.set(null);
     this.status.set(null);
     this.workingDaysOnly.set(true);
     this.delay.set(0);

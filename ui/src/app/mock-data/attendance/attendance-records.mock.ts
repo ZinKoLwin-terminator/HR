@@ -23,13 +23,21 @@ import { MOCK_SHIFTS } from './shifts.mock';
 /** Number of past days (plus today) covered by generated attendance. */
 export const ATTENDANCE_HISTORY_DAYS = 60;
 
+/** Sources of generated punches: mostly the fingerprint devices, some faces, cards and phones. */
 const SOURCES: readonly AttendanceSource[] = [
-  'Biometric',
-  'Biometric',
-  'Biometric',
+  'Fingerprint',
+  'Fingerprint',
+  'Fingerprint',
+  'Face',
+  'Card',
   'Mobile',
   'Web',
 ];
+
+/** The check-out mostly comes the way the check-in did; now and then from a phone instead. */
+function checkOutSource(key: string, checkIn: AttendanceSource): AttendanceSource {
+  return seededRandom(`${key}:src-out`) < 0.15 ? 'Mobile' : checkIn;
+}
 
 function findApprovedLeave(
   employeeId: number,
@@ -66,7 +74,9 @@ function buildRecord(
     earlyLeaveMinutes: 0,
     overtimeMinutes: 0,
     status: 'Present',
-    source: seededPick(`${key}:src`, SOURCES),
+    checkInSource: null,
+    checkOutSource: null,
+    isAdjusted: false,
     remarks: '',
   };
 
@@ -112,6 +122,7 @@ function buildRecord(
   }
 
   const lateMinutes = Math.max(0, checkIn - start - shift.graceMinutes) > 0 ? checkIn - start : 0;
+  const inSource = seededPick(`${key}:src`, SOURCES);
 
   if (isToday) {
     // Today's shift is still in progress: only the check-in is known.
@@ -119,6 +130,7 @@ function buildRecord(
       ...base,
       status,
       checkIn: minutesToTime(checkIn),
+      checkInSource: inSource,
       lateMinutes,
       remarks: status === 'Late' ? 'Late arrival' : '',
     };
@@ -130,6 +142,8 @@ function buildRecord(
     status,
     checkIn: minutesToTime(checkIn),
     checkOut: minutesToTime(checkOut),
+    checkInSource: inSource,
+    checkOutSource: checkOutSource(key, inSource),
     workedMinutes: worked,
     lateMinutes,
     earlyLeaveMinutes: status !== 'Half Day' ? Math.max(0, end - checkOut) : 0,

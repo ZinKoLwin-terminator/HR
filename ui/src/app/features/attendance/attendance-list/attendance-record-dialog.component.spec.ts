@@ -3,7 +3,13 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { AttendanceListItem } from '../../../core/models/attendance.models';
 import { PermissionService } from '../../../core/services/permission.service';
-import { dayTimeline, pageItems, periodRange, shortDuration } from './attendance-list.utils';
+import {
+  dayTimeline,
+  pageItems,
+  periodRange,
+  shortDuration,
+  sourcesText,
+} from './attendance-list.utils';
 import { AttendanceRecordDialogComponent } from './attendance-record-dialog.component';
 
 const record: AttendanceListItem = {
@@ -18,7 +24,9 @@ const record: AttendanceListItem = {
   earlyLeaveMinutes: 0,
   overtimeMinutes: 0,
   status: 'Late',
-  source: 'Mobile',
+  checkInSource: 'Mobile',
+  checkOutSource: 'Fingerprint',
+  isAdjusted: false,
   remarks: 'Arrived after the grace period',
   employeeCode: 'EMP003',
   employeeName: 'Kyaw Zin Htet',
@@ -75,6 +83,7 @@ describe('AttendanceRecordDialogComponent', () => {
     expect(facts).toContain('General shift · 09:00 – 18:00');
     expect(facts).toContain('15 min · late after 09:15');
     expect(facts).toContain('Mobile');
+    expect(facts).toContain('Fingerprint');
     expect(facts).toContain('Arrived after the grace period');
   });
 
@@ -113,6 +122,15 @@ describe('AttendanceRecordDialogComponent', () => {
 });
 
 describe('attendance list utilities', () => {
+  it('describes how the times were made', () => {
+    expect(sourcesText({ checkInSource: null, checkOutSource: null })).toBe('');
+    expect(sourcesText({ checkInSource: 'Web', checkOutSource: null })).toBe('Web');
+    expect(sourcesText({ checkInSource: 'Face', checkOutSource: 'Face' })).toBe('Face');
+    expect(sourcesText({ checkInSource: 'Fingerprint', checkOutSource: 'Mobile' })).toBe(
+      'Fingerprint → Mobile',
+    );
+  });
+
   it('formats durations', () => {
     expect(shortDuration(0)).toBe('—');
     expect(shortDuration(36)).toBe('36 min');

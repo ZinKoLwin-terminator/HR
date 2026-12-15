@@ -12,7 +12,12 @@ CREATE TABLE [att].[AttendanceRecord]
     [EarlyLeaveMinutes] smallint       NOT NULL CONSTRAINT [DF_AttendanceRecord_EarlyLeaveMinutes] DEFAULT (0),
     [OvertimeMinutes]   smallint       NOT NULL CONSTRAINT [DF_AttendanceRecord_OvertimeMinutes] DEFAULT (0),
     [Status]            varchar(30)    NOT NULL,
-    [Source]            varchar(30)    NOT NULL,
+    -- How each time was recorded: a device (Fingerprint, Face, Card), Mobile, Web, Manual (set by an approved adjustment) or
+    -- Import. NULL while the time is missing. Was [Source] (one value per day): renamed in HR DBPJ.refactorlog.
+    [CheckInSource]     varchar(30)    NULL,
+    [CheckOutSource]    varchar(30)    NULL,
+    -- An approved adjustment changed the record: half-day leave approved later does not derive it again.
+    [IsAdjusted]        bit            NOT NULL CONSTRAINT [DF_AttendanceRecord_IsAdjusted] DEFAULT (0),
     [Remarks]           nvarchar(250)  NULL,
     [CreatedAtUtc]      datetime2(3)   NOT NULL CONSTRAINT [DF_AttendanceRecord_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()),
     [CreatedByUserId]   int            NULL,
@@ -26,7 +31,8 @@ CREATE TABLE [att].[AttendanceRecord]
     CONSTRAINT [FK_AttendanceRecord_Shift] FOREIGN KEY ([ShiftId]) REFERENCES [att].[Shift] ([Id]),
     CONSTRAINT [CK_AttendanceRecord_Minutes] CHECK ([WorkedMinutes] >= 0 AND [LateMinutes] >= 0 AND [EarlyLeaveMinutes] >= 0 AND [OvertimeMinutes] >= 0),
     CONSTRAINT [CK_AttendanceRecord_Status] CHECK ([Status] IN ('Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'Holiday', 'Weekend')),
-    CONSTRAINT [CK_AttendanceRecord_Source] CHECK ([Source] IN ('Biometric', 'Web', 'Mobile', 'Manual'))
+    CONSTRAINT [CK_AttendanceRecord_CheckInSource] CHECK ([CheckInSource] IN ('Fingerprint', 'Face', 'Card', 'Mobile', 'Web', 'Manual', 'Import')),
+    CONSTRAINT [CK_AttendanceRecord_CheckOutSource] CHECK ([CheckOutSource] IN ('Fingerprint', 'Face', 'Card', 'Mobile', 'Web', 'Manual', 'Import'))
 );
 GO
 

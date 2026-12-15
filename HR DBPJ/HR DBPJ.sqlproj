@@ -9,6 +9,11 @@
     <ProjectGuid>{00000000-0000-0000-0000-000000000000}</ProjectGuid>
   </PropertyGroup>
   <ItemGroup>
+    <PreDeploy Include="Scripts\Pre-Deployment\Script.PreDeployment.sql" />
     <PostDeploy Include="Scripts\Post-Deployment\Script.PostDeployment.sql" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Renames the deployment applies with sp_rename, so the data stays (BlockOnPossibleDataLoss would refuse a drop). -->
+    <RefactorLog Include="HR DBPJ.refactorlog" />
   </ItemGroup>
 </Project>

@@ -67,9 +67,10 @@ holiday and no rest day). When the policy pays no overtime to the employee, the 
 filed. The overtime minutes a check-out leaves on a record start after the policy's punch threshold (30 in the Default
 policy); they are shown, never paid.
 
-**Attendance adjustments.** A request corrects one employee's day and is applied to the record when approved (source
-Manual). A day with no punch at all can be corrected too: the request needs both times and may not fall on approved
-whole-day leave, and approval opens the day's record with the shift in force on that date. HR and managers
+**Attendance adjustments.** A request corrects one employee's day and is applied to the record when approved (each time
+it sets gets the source Manual, and the record is marked adjusted). A day with no punch at all can be corrected too: the
+request needs both times and may not fall on approved whole-day leave, and approval opens the day's record with the shift
+in force on that date. HR and managers
 (`attendance:Approve`) can file a **bulk adjustment**: one date and the same times for up to 200 employees. It creates one
 Pending request per employee, fills only the missing times, and lists the employees it skipped and why (not employed, on
 leave, already pending, already complete). Several pending requests can be approved or rejected at once from the list.
@@ -81,6 +82,13 @@ number of people) that switch the view (`?view=early`), delay chips (15 min+, 30
 a delay bar per row. A row opens the record dialog: the day on a timeline against the shift, late /
 early / overtime minutes, the grace rule, and links to the employee's attendance history and to a
 prefilled adjustment request.
+
+**Check-in and check-out sources.** Each time on a record keeps how it was made: `Fingerprint`, `Face`, `Card`,
+`Mobile`, `Web`, `Manual` (set by an approved adjustment) or `Import`. The check-in and check-out can differ (for
+example a fingerprint in and a mobile out). A punch through the API is Web or Mobile. No device or import is connected
+yet; the demo data has device sources. The records table shows the sources under the times (`Fingerprint → Mobile`), the
+record dialog shows each one, a Source filter (in every view) keeps the records with either time from that source, and
+the Excel export has a Check In Source and a Check Out Source column.
 
 **Rotation patterns (shift rotation, phase 1).** A rotation pattern is a repeating cycle of steps, each a shift or
 **Off** (days off) for a number of days, for example `7A7B` (a morning shift for 7 days, then an evening shift for 7

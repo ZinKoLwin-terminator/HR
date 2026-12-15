@@ -335,6 +335,22 @@ BEGIN
     WHERE p.[CompanyId] IS NULL;
 END;
 
+-- ---- Attendance check-in / check-out sources (one-off data backfill) ----------------------------------------
+-- att.AttendanceRecord had one [Source] per day; it is now [CheckInSource] (renamed by HR DBPJ.refactorlog, so its
+-- values are kept), [CheckOutSource] and [IsAdjusted]. Fills the new columns of the rows written before. Idempotent:
+-- each statement only touches rows that break a rule the API keeps for the rows it writes, so a later deployment
+-- changes nothing. In this order: Manual meant "an adjustment changed the record", even when it set no time.
+UPDATE [att].[AttendanceRecord] SET [IsAdjusted] = 1
+WHERE [IsAdjusted] = 0 AND ([CheckInSource] = 'Manual' OR [CheckOutSource] = 'Manual');
+
+-- The old value was the check-in's; a check-out made the same day most likely came the same way.
+UPDATE [att].[AttendanceRecord] SET [CheckOutSource] = [CheckInSource]
+WHERE [CheckOut] IS NOT NULL AND [CheckOutSource] IS NULL AND [CheckInSource] IS NOT NULL;
+
+-- A record opened without a check-in (e.g. Absent) had a source anyway.
+UPDATE [att].[AttendanceRecord] SET [CheckInSource] = NULL
+WHERE [CheckIn] IS NULL AND [CheckInSource] IS NOT NULL;
+
 COMMIT TRANSACTION;
 
 PRINT 'Post-deployment: reference data and the shift assignment backfill are up to date.';

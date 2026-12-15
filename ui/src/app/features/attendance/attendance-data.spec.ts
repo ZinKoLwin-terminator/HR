@@ -136,6 +136,22 @@ describe('attendance data', () => {
       );
     });
 
+    it('keeps a source per time and filters by either of them', async () => {
+      const all = await query({}, 100_000);
+      // Generated punches: a source for each time there is, none for a time that is missing.
+      expect(all.every((r) => (r.checkIn === null) === (r.checkInSource === null))).toBe(true);
+      expect(all.every((r) => (r.checkOut === null) === (r.checkOutSource === null))).toBe(true);
+      expect(all.some((r) => r.checkInSource === 'Fingerprint')).toBe(true);
+      // Some check-outs came another way than their check-in.
+      expect(all.some((r) => r.checkOutSource && r.checkOutSource !== r.checkInSource)).toBe(true);
+
+      const mobile = await query({ source: 'Mobile' }, 100_000);
+      expect(mobile.length).toBeGreaterThan(0);
+      expect(mobile.length).toBe(
+        all.filter((r) => r.checkInSource === 'Mobile' || r.checkOutSource === 'Mobile').length,
+      );
+    });
+
     it('summarises counts with the search and scope filters, ignoring status and exceptions', async () => {
       const dateFrom = addDays(todayIso(), -13);
       const dateTo = todayIso();
@@ -178,7 +194,8 @@ describe('attendance data', () => {
         checkIn: '09:30',
         status: 'Late',
         lateMinutes: 30,
-        source: 'Web',
+        checkInSource: 'Web',
+        checkOutSource: null,
       });
 
       const outRecord = await firstValueFrom(
@@ -186,6 +203,8 @@ describe('attendance data', () => {
       );
       expect(outRecord).toMatchObject({
         checkOut: '18:10',
+        checkInSource: 'Web',
+        checkOutSource: 'Web',
         workedMinutes: 8 * 60 + 40 - 60, // 09:30–18:10 minus the 60 minute break
         status: 'Late',
       });
@@ -316,7 +335,8 @@ describe('attendance data', () => {
       const record = (await query({ employeeId: approved.employeeId }, 200)).find(
         (r) => r.id === approved.recordId,
       )!;
-      expect(record.source).toBe('Manual');
+      expect(record.checkInSource).toBe('Manual');
+      expect(record.isAdjusted).toBe(true);
       expect(record.checkIn).toBe(approved.requestedCheckIn);
     });
 
@@ -341,7 +361,9 @@ describe('attendance data', () => {
       expect(updated).toMatchObject({
         checkIn: '08:45',
         checkOut: '18:30',
-        source: 'Manual',
+        checkInSource: 'Manual',
+        checkOutSource: 'Manual',
+        isAdjusted: true,
         status: 'Present',
       });
       expect(updated.remarks).toContain('Adjusted');
