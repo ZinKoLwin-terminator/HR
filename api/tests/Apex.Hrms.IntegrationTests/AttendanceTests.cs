@@ -172,7 +172,7 @@ public sealed class AttendanceTests : DatabaseTest
         Assert.Equal(new TimeOnly(14, 30), checkedIn.CheckIn);
         Assert.Equal("Late", checkedIn.Status);
         Assert.Equal(30, checkedIn.LateMinutes);
-        Assert.Equal("Web", checkedIn.Source);
+        Assert.Equal(("Web", (string?)null), (checkedIn.CheckInSource, checkedIn.CheckOutSource));
         Assert.Equal(shift.Id, checkedIn.ShiftId);
 
         Time.Advance(TimeSpan.FromHours(8));
@@ -237,7 +237,7 @@ public sealed class AttendanceTests : DatabaseTest
         Succeeded(await Punch(employee.Id, "CheckIn"));
 
         var error = await Assert.ThrowsAnyAsync<Exception>(() => Sql.ExecuteAsync(
-            "INSERT INTO att.AttendanceRecord (EmployeeId, [Date], ShiftId, Status, Source) VALUES (@id, '2026-11-09', @shift, 'Absent', 'Web')",
+            "INSERT INTO att.AttendanceRecord (EmployeeId, [Date], ShiftId, Status) VALUES (@id, '2026-11-09', @shift, 'Absent')",
             ("@id", employee.Id),
             ("@shift", shift.Id)));
         Assert.Contains("UQ_AttendanceRecord_EmployeeId_Date", error.Message, StringComparison.Ordinal);
@@ -270,7 +270,7 @@ public sealed class AttendanceTests : DatabaseTest
         Assert.Equal(0, changed.LateMinutes);
         Assert.Equal("Present", changed.Status);
         Assert.Equal(480, changed.WorkedMinutes); // 14:00 to 22:30 is 510 minutes, less the 30 minute break
-        Assert.Equal("Manual", changed.Source);
+        Assert.Equal(("Manual", "Web", true), (changed.CheckInSource, changed.CheckOutSource, changed.IsAdjusted));
         Assert.Equal($"Adjusted (ADJ-{adjustment.Id:0000})", changed.Remarks);
         Assert.NotEqual(record.RowVersion, changed.RowVersion);
     }
@@ -327,8 +327,8 @@ public sealed class AttendanceTests : DatabaseTest
         Succeeded(await RunCommand<ApproveAdjustmentCommand, AdjustmentDto>(
             new ApproveAdjustmentCommand(adjustment.Id, Requests.Version(adjustment.RowVersion), null)));
 
-        Assert.Equal("Present|Manual|450|14:00:00|22:00:00", await Sql.ScalarAsync<string>(
-            "SELECT CONCAT([Status], '|', [Source], '|', WorkedMinutes, '|', CONVERT(varchar(8), CheckIn), '|', CONVERT(varchar(8), CheckOut)) FROM att.AttendanceRecord WHERE EmployeeId = @id AND [Date] = '2026-11-06' AND ShiftId = @shift",
+        Assert.Equal("Present|Manual|Manual|1|450|14:00:00|22:00:00", await Sql.ScalarAsync<string>(
+            "SELECT CONCAT([Status], '|', CheckInSource, '|', CheckOutSource, '|', CONVERT(int, IsAdjusted), '|', WorkedMinutes, '|', CONVERT(varchar(8), CheckIn), '|', CONVERT(varchar(8), CheckOut)) FROM att.AttendanceRecord WHERE EmployeeId = @id AND [Date] = '2026-11-06' AND ShiftId = @shift",
             ("@id", employee.Id),
             ("@shift", shift.Id)));
     }

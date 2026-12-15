@@ -65,7 +65,7 @@ public sealed class PunchGeofenceTests : IDisposable
 
         var record = ResultAssert.Succeeded(await Punch(employee.Id, At(140)));
 
-        Assert.Equal("Mobile", record.Source);
+        Assert.Equal("Mobile", record.CheckInSource);
         var row = Assert.Single(Log);
         Assert.Equal(PunchLocationVerdict.Inside, row.Verdict);
         Assert.True(row.Accepted);

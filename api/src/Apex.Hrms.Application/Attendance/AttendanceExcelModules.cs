@@ -51,7 +51,8 @@ internal sealed class AttendanceRecordExcelModule(
             Out("earlyLeaveMinutes", "Early Leave Minutes", ExcelColumnType.Integer),
             Out("overtimeMinutes", "Overtime Minutes", ExcelColumnType.Integer),
             Out("status", "Status"),
-            Out("source", "Source"),
+            Out("checkInSource", "Check In Source"),
+            Out("checkOutSource", "Check Out Source"),
             Out("remarks", "Remarks", width: 30),
         ],
         "Date");
@@ -109,7 +110,8 @@ internal sealed class AttendanceRecordExcelModule(
             ["earlyLeaveMinutes"] = r.EarlyLeaveMinutes,
             ["overtimeMinutes"] = r.OvertimeMinutes,
             ["status"] = r.Status,
-            ["source"] = r.Source,
+            ["checkInSource"] = r.CheckInSource,
+            ["checkOutSource"] = r.CheckOutSource,
             ["remarks"] = r.Remarks,
         })));
     }

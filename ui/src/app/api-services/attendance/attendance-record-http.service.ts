@@ -42,6 +42,7 @@ export class AttendanceRecordHttpService
     'minLateMinutes',
     'minEarlyMinutes',
     'workingDaysOnly',
+    'source',
   ] as const;
   /** Filters the summary ignores (each chip and card counts its own total). */
   private readonly summaryIgnored: readonly string[] = [

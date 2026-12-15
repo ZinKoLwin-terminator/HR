@@ -100,6 +100,20 @@
         }
       </mat-select>
     </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filters__select">
+      <mat-select
+        aria-label="Check-in or check-out source"
+        placeholder="All sources"
+        panelWidth=""
+        [value]="source()"
+        (selectionChange)="source.set($event.value)"
+      >
+        <mat-option [value]="null">All sources</mat-option>
+        @for (option of sources; track option) {
+          <mat-option [value]="option">{{ option }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
 
     @if (isRecords()) {
       <mat-checkbox
@@ -319,6 +333,11 @@
                         "
                         >{{ row.item.checkOut ?? '—' }}</span
                       >
+                      @if (row.sources) {
+                        <span class="io__src"
+                          ><span class="cdk-visually-hidden">Source: </span>{{ row.sources }}</span
+                        >
+                      }
                     </td>
                     <td class="c-worked strong">{{ row.worked }}</td>
                     <td class="c-ot" [class.muted]="row.overtime === '—'">{{ row.overtime }}</td>

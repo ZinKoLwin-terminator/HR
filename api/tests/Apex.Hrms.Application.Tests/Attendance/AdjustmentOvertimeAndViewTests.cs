@@ -143,7 +143,7 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         Assert.Equal("Present", changed.Status);
         Assert.Equal(0, changed.LateMinutes);
         Assert.Equal(480, changed.WorkedMinutes);
-        Assert.Equal("Manual", changed.Source);
+        Assert.Equal(("Manual", "Web", true), (changed.CheckInSource, changed.CheckOutSource, changed.IsAdjusted));
         Assert.Equal($"Adjusted (ADJ-{adjustment.Id:0000})", changed.Remarks);
     }
 
@@ -174,7 +174,7 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         Assert.Equal("No evidence", rejected.Remarks);
         var unchanged = ResultAssert.Succeeded(await host.Get<IGetByIdHandler<AttendanceListItemDto>>().HandleAsync(record.Id, default));
         Assert.Equal(At(9, 40), unchanged.CheckIn);
-        Assert.Equal("Web", unchanged.Source);
+        Assert.Equal(("Web", (string?)null, false), (unchanged.CheckInSource, unchanged.CheckOutSource, unchanged.IsAdjusted));
     }
 
     [Fact]

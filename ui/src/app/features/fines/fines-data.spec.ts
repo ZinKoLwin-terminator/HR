@@ -140,7 +140,9 @@ describe('fines in the demo', () => {
       earlyLeaveMinutes: 0,
       overtimeMinutes: 0,
       status: 'Late',
-      source: 'Web',
+      checkInSource: 'Web',
+      checkOutSource: 'Web',
+      isAdjusted: false,
       remarks: '',
     };
     storeOf(attendance).update((items) => [...items, record]);

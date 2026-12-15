@@ -14,13 +14,20 @@ public enum AttendanceStatus
     Weekend,
 }
 
-/// <summary>How a record came to be. The API only creates Web and Mobile records (punches) and Manual ones (approved adjustments).</summary>
+/// <summary>
+/// How a check-in or a check-out was recorded. The API itself writes Web and Mobile (punches) and Manual (a time an approved
+/// adjustment set). Fingerprint, Face and Card are for attendance devices and Import for imported punches: the data accepts
+/// them, but nothing writes them yet.
+/// </summary>
 public enum AttendanceSource
 {
-    Biometric,
-    Web,
+    Fingerprint,
+    Face,
+    Card,
     Mobile,
+    Web,
     Manual,
+    Import,
 }
 
 /// <summary>The life of an adjustment or an overtime request.</summary>
@@ -61,15 +68,23 @@ public static class AttendanceSourceText
 {
     public static readonly TextMap<AttendanceSource> Map = new(new Dictionary<AttendanceSource, string>
     {
-        [AttendanceSource.Biometric] = "Biometric",
-        [AttendanceSource.Web] = "Web",
+        [AttendanceSource.Fingerprint] = "Fingerprint",
+        [AttendanceSource.Face] = "Face",
+        [AttendanceSource.Card] = "Card",
         [AttendanceSource.Mobile] = "Mobile",
+        [AttendanceSource.Web] = "Web",
         [AttendanceSource.Manual] = "Manual",
+        [AttendanceSource.Import] = "Import",
     });
 
     public static string ToText(AttendanceSource value) => Map.ToText(value);
 
+    /// <summary>The text of an optional source: null stays null.</summary>
+    public static string? ToText(AttendanceSource? value) => value is { } source ? Map.ToText(source) : null;
+
     public static AttendanceSource Parse(string? text) => Map.Parse(text);
+
+    public static bool TryParse(string? text, out AttendanceSource value) => Map.TryParse(text, out value);
 }
 
 public static class ApprovalStatusText

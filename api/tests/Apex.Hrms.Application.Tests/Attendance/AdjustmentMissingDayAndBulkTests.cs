@@ -172,7 +172,8 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
         Assert.Equal(At(18, 0), record.CheckOut);
         Assert.Equal(AttendanceStatus.Late, record.Status);
         Assert.Equal(40, record.LateMinutes);
-        Assert.Equal(AttendanceSource.Manual, record.Source);
+        Assert.Equal((AttendanceSource.Manual, AttendanceSource.Manual), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
+        Assert.True(record.IsAdjusted);
         Assert.Equal($"Adjusted (ADJ-{adjustment.Id:0000})", record.Remarks);
     }
 
@@ -188,7 +189,7 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
         Assert.Equal(AttendanceStatus.Present, record.Status);
         Assert.Equal(0, record.LateMinutes);
         Assert.Equal(0, record.EarlyLeaveMinutes);
-        Assert.Equal(AttendanceSource.Manual, record.Source);
+        Assert.Equal((AttendanceSource.Manual, AttendanceSource.Manual), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
     }
 
     [Fact]
@@ -246,7 +247,8 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
         Assert.Equal(At(18, 0), record.CheckOut);
         Assert.Equal(AttendanceStatus.Late, record.Status);
         Assert.Equal(40, record.LateMinutes);
-        Assert.Equal(AttendanceSource.Manual, record.Source);
+        // The punched check-in stays as it was; the requested check-out is the adjustment's.
+        Assert.Equal((AttendanceSource.Web, AttendanceSource.Manual), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
     }
 
     [Fact]
@@ -265,7 +267,7 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
         Assert.Equal(At(9, 0), record.CheckIn);
         Assert.Equal(At(17, 30), record.CheckOut);
         // Nothing was left to apply, so the record keeps what the punches made.
-        Assert.Equal(AttendanceSource.Web, record.Source);
+        Assert.Equal((AttendanceSource.Web, AttendanceSource.Web), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
     }
 
     [Fact]
@@ -282,7 +284,8 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
         var record = Assert.Single(Records.Items);
         Assert.Equal(At(9, 0), record.CheckIn);
         Assert.Equal(At(17, 0), record.CheckOut);
-        Assert.Equal(AttendanceSource.Manual, record.Source);
+        // The corrected check-in is the adjustment's; the check-out punched after the request stays as punched.
+        Assert.Equal((AttendanceSource.Manual, AttendanceSource.Web), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
     }
 
     [Fact]

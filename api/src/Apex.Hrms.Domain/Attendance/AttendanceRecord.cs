@@ -37,7 +37,17 @@ public sealed class AttendanceRecord : AuditedEntity
 
     public AttendanceStatus Status { get; private set; }
 
-    public AttendanceSource Source { get; private set; }
+    /// <summary>How the check-in was recorded; null while there is no check-in.</summary>
+    public AttendanceSource? CheckInSource { get; private set; }
+
+    /// <summary>How the check-out was recorded; null while there is no check-out.</summary>
+    public AttendanceSource? CheckOutSource { get; private set; }
+
+    /// <summary>
+    /// True once an approved adjustment has changed the record. Its minutes and status are then what the adjustment made
+    /// them, and half-day leave approved later does not derive them again (<see cref="Rederive"/>).
+    /// </summary>
+    public bool IsAdjusted { get; private set; }
 
     public string? Remarks { get; private set; }
 
@@ -55,11 +65,11 @@ public sealed class AttendanceRecord : AuditedEntity
             Date = date,
             ShiftId = shiftId,
             Status = initialStatus,
-            Source = AttendanceSource.Web,
         };
 
     /// <summary>
-    /// Records a check-in or a check-out at <paramref name="time"/> (the server's time of day, to the minute).
+    /// Records a check-in or a check-out at <paramref name="time"/> (the server's time of day, to the minute), made through
+    /// <paramref name="source"/>.
     /// <paramref name="calendarDay"/> is Weekend or Holiday when the calendar says the day is not a working day for
     /// the employee, otherwise null; working on such a day makes the record Present with no late or early minutes.
     /// <paramref name="leaveHalf"/> is the half of the day on approved leave, when there is any.
@@ -89,7 +99,7 @@ public sealed class AttendanceRecord : AuditedEntity
             var derived = AttendanceRules.Derive(shift, minute, null, null, leaveHalf);
             Apply(derived);
             CheckIn = minute;
-            Source = source;
+            CheckInSource = source;
             Remarks = dayOff is { } off
                 ? $"Worked on a {AttendanceStatusText.ToText(off).ToLowerInvariant()}"
                 : derived.Status == AttendanceStatus.Late ? "Late arrival" : null;
@@ -113,6 +123,7 @@ public sealed class AttendanceRecord : AuditedEntity
 
             Apply(AttendanceRules.Derive(shift, arrival, minute, null, leaveHalf));
             CheckOut = minute;
+            CheckOutSource = source;
         }
 
         if (dayOff is not null)
@@ -127,7 +138,8 @@ public sealed class AttendanceRecord : AuditedEntity
 
     /// <summary>
     /// Applies an approved adjustment: a requested time replaces the stored one, then the minutes and the status are
-    /// derived again (a requested status wins over the derived one). The record becomes Manual. As for a punch, a day off
+    /// derived again (a requested status wins over the derived one). A requested time becomes Manual, a time the adjustment
+    /// leaves keeps its source, and the record is marked adjusted. As for a punch, a day off
     /// (<paramref name="calendarDay"/>) that was worked is Present, and never late or early.
     /// </summary>
     public Result ApplyAdjustment(
@@ -152,7 +164,17 @@ public sealed class AttendanceRecord : AuditedEntity
 
         CheckIn = checkIn;
         CheckOut = checkOut;
-        Source = AttendanceSource.Manual;
+        if (requestedCheckIn is not null)
+        {
+            CheckInSource = AttendanceSource.Manual;
+        }
+
+        if (requestedCheckOut is not null)
+        {
+            CheckOutSource = AttendanceSource.Manual;
+        }
+
+        IsAdjusted = true;
         var remarks = $"Adjusted ({label})";
         Remarks = remarks.Length > RemarksMaxLength ? remarks[..RemarksMaxLength] : remarks;
         return Result.Success();
@@ -160,11 +182,11 @@ public sealed class AttendanceRecord : AuditedEntity
 
     /// <summary>
     /// Works the minutes and the status out again because half-day leave on the day was approved after the punches. A record
-    /// an adjustment changed, or one without a check-in, keeps what it has.
+    /// an adjustment changed (<see cref="IsAdjusted"/>), or one without a check-in, keeps what it has.
     /// </summary>
     public void Rederive(ShiftRules shift, HalfDayPeriod? leaveHalf)
     {
-        if (CheckIn is { } arrival && Source != AttendanceSource.Manual)
+        if (CheckIn is { } arrival && !IsAdjusted)
         {
             Apply(AttendanceRules.Derive(shift, arrival, CheckOut, null, leaveHalf));
         }

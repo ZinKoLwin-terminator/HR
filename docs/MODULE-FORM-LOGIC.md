@@ -572,7 +572,7 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
 - **Approve လုပ်ရင်:**
   1. Record ရဲ့ လက်ရှိ time နဲ့ ပြန်တိုက်စစ်ပါတယ်။ မကိုက်တော့ရင် "The requested times no longer fit the record…" ပေါ်ပါတယ်။ **Request တင်တုန်းက မရှိခဲ့တဲ့ time ကို နောက်မှ punch လုပ်ထားရင် punch ကို ယူပြီး requested time ကို လျစ်လျူရှုပါတယ်** (ဥပမာ bulk ကို ဒီနေ့အတွက် တင်ပြီးမှ ဝန်ထမ်းက 09:40 မှာ check in လုပ်ရင် 09:40 ကျန်ပါတယ်)။ ရှိပြီးသား time ကို ပြင်ဖို့ request ကတော့ ဆက်သက်ရောက်ပါတယ်။
   2. Time ကို အစားထိုးပြီး status နဲ့ minutes ကို ပြန်တွက်ပါတယ် (status ရိုက်ထားရင် အဲဒါကို ယူပါတယ်)။
-  3. Record source က **Manual** ဖြစ်ပြီး remark "Adjusted (ADJ-NNNN)" ရပါတယ်။
+  3. Request က ပြင်လိုက်တဲ့ time ရဲ့ source (`CheckInSource` / `CheckOutSource`) က **Manual** ဖြစ်ပါတယ်။ မပြင်တဲ့ time ကတော့ မူလ source (ဥပမာ Fingerprint) အတိုင်း ကျန်ပါတယ်။ Record ကို `IsAdjusted` လို့ မှတ်ပြီး remark "Adjusted (ADJ-NNNN)" ရပါတယ်။ နောက်မှ half-day leave approve ဖြစ်ရင်လည်း adjust လုပ်ပြီးသား record ကို ပြန်မတွက်ပါဘူး။
   4. Record မရှိတဲ့ရက်အတွက် request ဆိုရင် record အသစ်ကို save တစ်ခါတည်းမှာ ဖွင့်ပါတယ်။ Shift က အဲဒီရက်မှာ သက်ရောက်နေတဲ့ shift ဖြစ်ပြီး၊ ပိတ်ရက် (weekend/holiday) မှာ အလုပ်ဆင်းခဲ့ရင် Present ဖြစ်ပါတယ်။ ကြားထဲမှာ leave approve ဖြစ်သွားရင် "The employee is on approved leave on this date." နဲ့ ငြင်းပါတယ်။ Punch ကြောင့် record တစ်ပြိုင်နက် ဝင်လာရင် save ကို ငြင်းပြီး request က Pending အတိုင်း ကျန်ပါတယ် ("Attendance for this employee and day was just recorded. Reload and try again.")။
 - **Bulk adjustment** (`attendance:Approve`၊ API: `POST /api/attendance-adjustments/bulk`):
   - ဝန်ထမ်း ၁ ယောက်ကနေ ၂၀၀ အထိ၊ ရက်တစ်ရက်၊ check-in/check-out (နှစ်ခုလုံး လို၊ မတူရ)၊ Full/Half day၊ reason။

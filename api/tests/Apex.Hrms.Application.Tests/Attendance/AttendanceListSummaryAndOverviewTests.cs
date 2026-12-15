@@ -126,6 +126,35 @@ public sealed class AttendanceListSummaryAndOverviewTests : IDisposable
     }
 
     [Fact]
+    public async Task The_list_and_the_summary_filter_by_the_source_of_either_time()
+    {
+        var (org, shift) = await SeedAsync();
+        var mia = await WorkerAsync(org, shift, "Mia", "mia@example.test");
+        var mobileOut = AttendanceRecord.Open(mia.Id, Monday.AddDays(-3), shift.Id, AttendanceStatus.Absent);
+        mobileOut.Punch(PunchKind.CheckIn, At(9, 0), General, null, AttendanceSource.Fingerprint);
+        mobileOut.Punch(PunchKind.CheckOut, At(18, 0), General, null, AttendanceSource.Mobile);
+        host.Repository<AttendanceRecord>().Add(mobileOut);
+        var webOnly = AddRecord(mia.Id, shift.Id, Monday.AddDays(-4), checkIn: At(9, 0), checkOut: At(18, 0));
+        AddRecord(mia.Id, shift.Id, Monday.AddDays(-5));
+
+        var mobile = ResultAssert.Succeeded(await List(new AttendanceFilter(Source: "Mobile")));
+        var fingerprint = ResultAssert.Succeeded(await List(new AttendanceFilter(Source: "Fingerprint")));
+        var web = ResultAssert.Succeeded(await List(new AttendanceFilter(Source: "Web")));
+        var unknown = ResultAssert.Succeeded(await List(new AttendanceFilter(Source: "Biometric")));
+        var all = ResultAssert.Succeeded(await List(new AttendanceFilter(Source: " ")));
+        var mobileSummary = ResultAssert.Succeeded(await Summary(new AttendanceFilter(Source: "Mobile")));
+
+        var item = Assert.Single(mobile.Items);
+        Assert.Equal(mobileOut.Id, item.Id);
+        Assert.Equal(("Fingerprint", "Mobile", false), (item.CheckInSource, item.CheckOutSource, item.IsAdjusted));
+        Assert.Equal(mobileOut.Id, Assert.Single(fingerprint.Items).Id);
+        Assert.Equal(webOnly.Id, Assert.Single(web.Items).Id);
+        Assert.Equal(0, unknown.Total);
+        Assert.Equal(3, all.Total);
+        Assert.Equal(1, mobileSummary.Total);
+    }
+
+    [Fact]
     public async Task A_negative_minimum_is_refused_on_its_field()
     {
         ResultAssert.FailedOnField(await List(new AttendanceFilter(MinLateMinutes: -1)), "minLateMinutes");

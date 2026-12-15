@@ -87,7 +87,9 @@ describe('AttendanceAdjustmentMockService', () => {
       earlyLeaveMinutes: 0,
       overtimeMinutes: 0,
       status: 'Late',
-      source: 'Biometric',
+      checkInSource: 'Fingerprint',
+      checkOutSource: null,
+      isAdjusted: false,
       remarks: '',
       ...changes,
     });
@@ -152,7 +154,9 @@ describe('AttendanceAdjustmentMockService', () => {
         checkOut: '18:00',
         shiftId: 1,
         status: 'Present',
-        source: 'Manual',
+        checkInSource: 'Manual',
+        checkOutSource: 'Manual',
+        isAdjusted: true,
         remarks: `Adjusted (ADJ-${String(created.id).padStart(4, '0')})`,
       });
       expect(record.workedMinutes).toBe(480);
@@ -305,7 +309,10 @@ describe('AttendanceAdjustmentMockService', () => {
       expect(attendance.findById(record.id)).toMatchObject({
         checkIn: '09:30',
         checkOut: '18:00',
-        source: 'Manual',
+        // Only the time the adjustment set is Manual.
+        checkInSource: 'Fingerprint',
+        checkOutSource: 'Manual',
+        isAdjusted: true,
       });
     });
 
@@ -348,7 +355,11 @@ describe('AttendanceAdjustmentMockService', () => {
       const decided = await firstValueFrom(service.decide(created.id, 'Approved', ''));
       expect(decided).toMatchObject({ status: 'Approved', recordId: record.id });
       expect(attendance.findById(record.id)).toEqual(before);
-      expect(before).toMatchObject({ source: 'Biometric', remarks: 'From the device' });
+      expect(before).toMatchObject({
+        checkInSource: 'Fingerprint',
+        isAdjusted: false,
+        remarks: 'From the device',
+      });
     });
   });
 

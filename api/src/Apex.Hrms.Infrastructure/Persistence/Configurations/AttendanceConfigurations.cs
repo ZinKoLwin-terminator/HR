@@ -176,7 +176,8 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
         builder.Property(record => record.EarlyLeaveMinutes).HasColumnType("smallint");
         builder.Property(record => record.OvertimeMinutes).HasColumnType("smallint");
         builder.Property(record => record.Status).HasTextConversion(AttendanceStatusText.Map);
-        builder.Property(record => record.Source).HasTextConversion(AttendanceSourceText.Map);
+        builder.Property(record => record.CheckInSource).HasTextConversion(AttendanceSourceText.Map);
+        builder.Property(record => record.CheckOutSource).HasTextConversion(AttendanceSourceText.Map);
         builder.Property(record => record.Remarks).HasMaxLength(AttendanceRecord.RemarksMaxLength);
 
         builder.HasIndex(record => new { record.EmployeeId, record.Date }).IsUnique().HasDatabaseName("UQ_AttendanceRecord_EmployeeId_Date");

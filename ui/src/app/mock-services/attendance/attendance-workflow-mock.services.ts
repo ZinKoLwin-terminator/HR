@@ -423,7 +423,8 @@ export class AttendanceAdjustmentMockService
    * Like the API, a punch wins over a time that was missing when the request was filed: a requested
    * time is dropped when the snapshot had none and the record has one now. A time the record
    * already had at filing is a correction and still applies. When nothing is left to apply and no
-   * status was requested, the record is left exactly as it is (source and remarks too).
+   * status was requested, the record is left exactly as it is (sources and remarks too). A time
+   * the adjustment sets becomes Manual; a time it keeps keeps its source.
    */
   private applyToRecord(
     adjustment: AttendanceAdjustment,
@@ -450,7 +451,9 @@ export class AttendanceAdjustmentMockService
         earlyLeaveMinutes: 0,
         overtimeMinutes: 0,
         status: 'Absent',
-        source: 'Manual',
+        checkInSource: null,
+        checkOutSource: null,
+        isAdjusted: false,
         remarks: '',
       });
     const shift = this.shifts.findById(record.shiftId ?? -1) ?? this.shifts.records()[0];
@@ -479,7 +482,9 @@ export class AttendanceAdjustmentMockService
       ...derived,
       checkIn,
       checkOut,
-      source: 'Manual',
+      ...(wantIn ? { checkInSource: 'Manual' as const } : {}),
+      ...(wantOut ? { checkOutSource: 'Manual' as const } : {}),
+      isAdjusted: true,
       remarks: `Adjusted (${this.describe(adjustment)})`,
     });
     return record.id;

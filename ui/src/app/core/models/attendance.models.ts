@@ -14,7 +14,23 @@ export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = [
   'Weekend',
 ];
 
-export type AttendanceSource = 'Biometric' | 'Web' | 'Mobile' | 'Manual';
+/**
+ * How a check-in or a check-out was recorded. Punches are Web or Mobile; Manual is a time an
+ * approved adjustment set. Fingerprint, Face and Card are for attendance devices and Import for
+ * imported punches: no device or import is connected yet (the demo data has device sources).
+ */
+export type AttendanceSource =
+  'Fingerprint' | 'Face' | 'Card' | 'Mobile' | 'Web' | 'Manual' | 'Import';
+
+export const ATTENDANCE_SOURCES: readonly AttendanceSource[] = [
+  'Fingerprint',
+  'Face',
+  'Card',
+  'Mobile',
+  'Web',
+  'Manual',
+  'Import',
+];
 
 export interface Shift extends Entity {
   code: string;
@@ -55,7 +71,14 @@ export interface AttendanceRecord extends Entity {
   earlyLeaveMinutes: number;
   overtimeMinutes: number;
   status: AttendanceStatus;
-  source: AttendanceSource;
+  /** How each time was recorded; null while that time is missing. */
+  checkInSource: AttendanceSource | null;
+  checkOutSource: AttendanceSource | null;
+  /**
+   * An approved adjustment changed the record: its minutes and status are the adjustment's, and
+   * half-day leave approved later does not derive them again.
+   */
+  isAdjusted: boolean;
   remarks: string;
 }
 
@@ -97,11 +120,13 @@ export interface AttendanceFilter {
   minEarlyMinutes?: number | null;
   /** Leave out Weekend and Holiday records (days off). */
   workingDaysOnly?: boolean | null;
+  /** Only records whose check-in or check-out was made through this source. */
+  source?: AttendanceSource | null;
 }
 
 /**
  * Counts for the list screens' cards and status chips (`GET /api/attendance-records/summary`).
- * Uses the search and the employee, department, branch, date-range and workingDaysOnly filters;
+ * Uses the search and the employee, department, branch, date-range, workingDaysOnly and source filters;
  * it IGNORES status, lateOnly, earlyOnly, overtimeOnly, minLateMinutes and minEarlyMinutes, so
  * each chip / card shows its own total whichever one is selected.
  */

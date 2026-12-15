@@ -16,7 +16,9 @@ public sealed record AttendanceRecordDto(
     int EarlyLeaveMinutes,
     int OvertimeMinutes,
     string Status,
-    string Source,
+    string? CheckInSource,
+    string? CheckOutSource,
+    bool IsAdjusted,
     string Remarks,
     byte[] RowVersion) : IIdentified;
 
@@ -37,7 +39,9 @@ public sealed record AttendanceListItemDto(
     int EarlyLeaveMinutes,
     int OvertimeMinutes,
     string Status,
-    string Source,
+    string? CheckInSource,
+    string? CheckOutSource,
+    bool IsAdjusted,
     string Remarks,
     byte[] RowVersion,
     string EmployeeCode,
@@ -55,7 +59,8 @@ public sealed record AttendanceListItemDto(
 /// Filters of the list: equality fields, an inclusive date range, "only records with late minutes / early-leave minutes /
 /// overtime" (<c>lateOnly</c>, <c>earlyOnly</c>, <c>overtimeOnly</c>), "at least this many minutes late / early"
 /// (<c>minLateMinutes</c>, <c>minEarlyMinutes</c>; 0 or null means no minimum, a negative value is refused) and
-/// <c>workingDaysOnly</c> (leave out Weekend and Holiday records). <c>search</c> matches the employee name or code.
+/// <c>workingDaysOnly</c> (leave out Weekend and Holiday records). <c>source</c> keeps the records whose check-in or check-out
+/// was made through it (e.g. "Mobile"). <c>search</c> matches the employee name or code.
 /// </summary>
 public sealed record AttendanceFilter(
     int? EmployeeId = null,
@@ -70,7 +75,8 @@ public sealed record AttendanceFilter(
     int? MinLateMinutes = null,
     int? MinEarlyMinutes = null,
     bool? WorkingDaysOnly = null,
-    int? CompanyId = null);
+    int? CompanyId = null,
+    string? Source = null);
 
 /// <summary>One status chip of the attendance list: the status text (e.g. "Half Day") and how many records have it.</summary>
 public sealed record AttendanceStatusCountDto(string Status, int Count);
@@ -130,7 +136,9 @@ internal sealed class AttendanceRecordMapping :
         entity.EarlyLeaveMinutes,
         entity.OvertimeMinutes,
         AttendanceStatusText.ToText(entity.Status),
-        AttendanceSourceText.ToText(entity.Source),
+        AttendanceSourceText.ToText(entity.CheckInSource),
+        AttendanceSourceText.ToText(entity.CheckOutSource),
+        entity.IsAdjusted,
         entity.Remarks ?? string.Empty,
         entity.RowVersion);
 }

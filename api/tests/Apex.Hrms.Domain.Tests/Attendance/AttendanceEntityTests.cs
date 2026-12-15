@@ -1,5 +1,6 @@
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Domain.Tests.Attendance;
 
@@ -37,7 +38,69 @@ public sealed class AttendanceEntityTests
         Assert.Equal(AttendanceStatus.Late, record.Status);
         Assert.Equal(40, record.LateMinutes);
         Assert.Equal("Late arrival", record.Remarks);
-        Assert.Equal(AttendanceSource.Web, record.Source);
+        Assert.Equal(AttendanceSource.Web, record.CheckInSource);
+        Assert.Null(record.CheckOutSource);
+    }
+
+    [Fact]
+    public void A_record_opened_before_its_first_punch_has_no_source()
+    {
+        var record = NewRecord();
+
+        Assert.Null(record.CheckInSource);
+        Assert.Null(record.CheckOutSource);
+        Assert.False(record.IsAdjusted);
+    }
+
+    [Fact]
+    public void A_check_out_through_another_source_keeps_the_source_of_the_check_in()
+    {
+        var record = NewRecord();
+
+        record.Punch(PunchKind.CheckIn, At(9, 0), Day, null, AttendanceSource.Fingerprint);
+        Assert.True(record.Punch(PunchKind.CheckOut, At(18, 0), Day, null, AttendanceSource.Mobile).IsSuccess);
+
+        Assert.Equal(AttendanceSource.Fingerprint, record.CheckInSource);
+        Assert.Equal(AttendanceSource.Mobile, record.CheckOutSource);
+    }
+
+    [Fact]
+    public void A_refused_check_out_leaves_the_sources_as_they_were()
+    {
+        var record = NewRecord();
+        record.Punch(PunchKind.CheckIn, At(9, 0), Day, null, AttendanceSource.Mobile);
+
+        Assert.True(record.Punch(PunchKind.CheckOut, At(8, 30), Day, null, AttendanceSource.Web).IsFailure);
+
+        Assert.Equal(AttendanceSource.Mobile, record.CheckInSource);
+        Assert.Null(record.CheckOutSource);
+    }
+
+    [Fact]
+    public void A_status_only_adjustment_keeps_both_sources_and_marks_the_record_adjusted()
+    {
+        var record = NewRecord();
+        record.Punch(PunchKind.CheckIn, At(9, 0), Day, null, AttendanceSource.Mobile);
+        record.Punch(PunchKind.CheckOut, At(13, 0), Day, null, AttendanceSource.Web);
+
+        Assert.True(record.ApplyAdjustment(null, null, AttendanceStatus.HalfDay, Day, "ADJ-0009").IsSuccess);
+
+        Assert.Equal(AttendanceStatus.HalfDay, record.Status);
+        Assert.Equal((AttendanceSource.Mobile, AttendanceSource.Web), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
+        Assert.True(record.IsAdjusted);
+    }
+
+    [Fact]
+    public void An_adjusted_record_whose_times_kept_their_sources_is_not_derived_again()
+    {
+        var record = NewRecord();
+        record.Punch(PunchKind.CheckIn, At(9, 0), Day, null);
+        record.Punch(PunchKind.CheckOut, At(13, 0), Day, null);
+        record.ApplyAdjustment(null, null, AttendanceStatus.Present, Day, "ADJ-0010");
+
+        record.Rederive(Day, HalfDayPeriod.Afternoon);
+
+        Assert.Equal(AttendanceStatus.Present, record.Status);
     }
 
     [Fact]
@@ -170,7 +233,9 @@ public sealed class AttendanceEntityTests
         Assert.Equal(At(18, 0), record.CheckOut);
         Assert.Equal(AttendanceStatus.Present, record.Status);
         Assert.Equal(0, record.LateMinutes);
-        Assert.Equal(AttendanceSource.Manual, record.Source);
+        // Only the time the adjustment set becomes Manual; the punched check-out keeps its source.
+        Assert.Equal((AttendanceSource.Manual, AttendanceSource.Web), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
+        Assert.True(record.IsAdjusted);
         Assert.Equal("Adjusted (ADJ-0007)", record.Remarks);
     }
 
@@ -437,7 +502,8 @@ public sealed class AttendanceEntityTests
 
         Assert.Equal(AttendanceStatus.Present, record.Status);
         Assert.Equal(480, record.WorkedMinutes);
-        Assert.Equal(AttendanceSource.Manual, record.Source);
+        Assert.Equal((AttendanceSource.Manual, AttendanceSource.Manual), (record.CheckInSource!.Value, record.CheckOutSource!.Value));
+        Assert.True(record.IsAdjusted);
         Assert.Equal("Adjusted (ADJ-0001)", record.Remarks);
     }
 

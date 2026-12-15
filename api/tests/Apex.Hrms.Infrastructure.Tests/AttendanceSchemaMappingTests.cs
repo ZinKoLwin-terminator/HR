@@ -65,7 +65,10 @@ public sealed class AttendanceSchemaMappingTests : IDisposable
         Assert.Equal("smallint", record.FindProperty("WorkedMinutes")!.GetColumnType());
         Assert.Equal("smallint", record.FindProperty("OvertimeMinutes")!.GetColumnType());
         Assert.Equal("varchar(30)", record.FindProperty("Status")!.GetColumnType());
-        Assert.Equal("varchar(30)", record.FindProperty("Source")!.GetColumnType());
+        Assert.Equal("varchar(30)", record.FindProperty("CheckInSource")!.GetColumnType());
+        Assert.Equal("varchar(30)", record.FindProperty("CheckOutSource")!.GetColumnType());
+        Assert.True(record.FindProperty("CheckInSource")!.IsNullable);
+        Assert.False(record.FindProperty("IsAdjusted")!.IsNullable);
         Assert.Equal(250, record.FindProperty("Remarks")!.GetMaxLength());
 
         var shift = Entity<Shift>();

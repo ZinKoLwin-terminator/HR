@@ -175,7 +175,7 @@ public sealed class ShiftHolidayAndPunchTests : IDisposable
         Assert.Null(record.CheckOut);
         Assert.Equal(shift.Id, record.ShiftId);
         Assert.Equal("Present", record.Status);
-        Assert.Equal("Web", record.Source);
+        Assert.Equal(("Web", (string?)null), (record.CheckInSource, record.CheckOutSource));
     }
 
     [Fact]

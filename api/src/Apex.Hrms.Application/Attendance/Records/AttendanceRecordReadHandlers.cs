@@ -51,7 +51,9 @@ internal sealed class AttendanceListItemBuilder(
                 record.EarlyLeaveMinutes,
                 record.OvertimeMinutes,
                 AttendanceStatusText.ToText(record.Status),
-                AttendanceSourceText.ToText(record.Source),
+                AttendanceSourceText.ToText(record.CheckInSource),
+                AttendanceSourceText.ToText(record.CheckOutSource),
+                record.IsAdjusted,
                 record.Remarks ?? string.Empty,
                 record.RowVersion,
                 employee?.EmployeeCode ?? "-",
@@ -92,7 +94,8 @@ internal static class AttendanceRecordQuerySpecification
             .And(filter.EmployeeId is { } employeeId ? r => r.EmployeeId == employeeId : Predicates.Always<AttendanceRecord>())
             .And(filter.DateFrom is { } from ? r => r.Date >= from : Predicates.Always<AttendanceRecord>())
             .And(filter.DateTo is { } to ? r => r.Date <= to : Predicates.Always<AttendanceRecord>())
-            .And(StatusFilter(filter.Status));
+            .And(StatusFilter(filter.Status))
+            .And(SourceFilter(filter.Source));
         if (filter.LateOnly == true)
         {
             predicate = predicate.And(r => r.LateMinutes > 0);
@@ -135,6 +138,19 @@ internal static class AttendanceRecordQuerySpecification
 
         return AttendanceStatusText.TryParse(text, out var status)
             ? r => r.Status == status
+            : Predicates.Never<AttendanceRecord>();
+    }
+
+    /// <summary>Records whose check-in or check-out was made through the source; an unknown source matches nothing.</summary>
+    private static Expression<Func<AttendanceRecord, bool>> SourceFilter(string? text)
+    {
+        if (!FilterPredicates.IsSet(text))
+        {
+            return Predicates.Always<AttendanceRecord>();
+        }
+
+        return AttendanceSourceText.TryParse(text, out var source)
+            ? r => r.CheckInSource == source || r.CheckOutSource == source
             : Predicates.Never<AttendanceRecord>();
     }
 }
