@@ -36,7 +36,7 @@ public static class ValidationExtensions
 
     public static IRuleBuilderOptions<T, string?> RequiredCode<T>(this IRuleBuilder<T, string?> rule, int maxLength) =>
         rule.RequiredText(maxLength)
-            .Must(code => RecordCodeRules.IsValid(code?.Trim())).WithMessage(RecordCodeRules.InvalidMessage);
+            .Must(RecordCodeRules.IsValidInput).WithMessage(RecordCodeRules.InvalidMessage);
 
     /// <summary>The status a new record starts with; only create requests carry one.</summary>
     public static IRuleBuilderOptions<T, string?> RequiredStatus<T>(this IRuleBuilder<T, string?> rule) =>

@@ -227,7 +227,7 @@ public sealed class AttendanceEntityTests
     [Fact]
     public void A_shift_code_and_colour_follow_the_database_rules()
     {
-        AssertFailure(Shift.Create(ShiftOf(code: "gen"), RecordStatus.Active), ErrorType.Validation, "code");
+        AssertFailure(Shift.Create(ShiftOf(code: "ge n"), RecordStatus.Active), ErrorType.Validation, "code");
         AssertFailure(Shift.Create(ShiftOf(color: "blue"), RecordStatus.Active), ErrorType.Validation, "color");
     }
 

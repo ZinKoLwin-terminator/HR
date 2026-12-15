@@ -42,6 +42,7 @@ export class SalaryComponentMockService
   protected readonly entityLabel = 'Salary component';
   protected readonly activityCategory = 'payroll';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_SALARY_COMPONENTS, 'salary_components');
@@ -94,6 +95,7 @@ export class SalaryStructureMockService
   protected readonly entityLabel = 'Salary structure';
   protected readonly activityCategory = 'payroll';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_SALARY_STRUCTURES, 'salary_structures');

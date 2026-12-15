@@ -101,6 +101,7 @@ export class FineTypeMockService
   protected readonly entityLabel = 'Fine type';
   protected readonly activityCategory = 'payroll';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     // Also there in empty-data mode: the attendance type is built in.

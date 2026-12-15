@@ -47,6 +47,7 @@ export class ShiftMockService extends InMemoryCrudService<Shift> implements Shif
   protected readonly entityLabel = 'Shift';
   protected readonly activityCategory = 'attendance';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_SHIFTS, 'shifts');

@@ -1,8 +1,8 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { isValidCode } from '../utilities/code.util';
 import { todayIso, yearsBetween } from '../utilities/date.util';
 
 const PHONE_PATTERN = /^\+?[0-9][0-9\s-]{6,18}[0-9]$/;
-const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]*$/;
 
 function isBlank(value: unknown): boolean {
   return value === null || value === undefined || value === '';
@@ -17,11 +17,12 @@ export class HrmsValidators {
       : { phone: true };
   }
 
-  /** Upper-case code such as "HR-TA" or "EMP001". */
+  /**
+   * Code such as "HR-TA" or "EMP001": letters, digits and dashes in either case. The form shows
+   * and saves it in upper case (`appUpperCase`, `normalizeCode`).
+   */
   static code(control: AbstractControl): ValidationErrors | null {
-    return isBlank(control.value) || CODE_PATTERN.test(String(control.value))
-      ? null
-      : { code: true };
+    return isBlank(control.value) || isValidCode(String(control.value)) ? null : { code: true };
   }
 
   /** Rejects values that are only whitespace. */

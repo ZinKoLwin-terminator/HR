@@ -14,6 +14,7 @@ import {
   kpiWeightedScore,
   validateKpiRule,
 } from '../../../core/utilities/kpi-calculation';
+import { isValidCode, normalizeCode } from '../../../shared/utilities/code.util';
 
 /**
  * The KPI templates screen in plain terms: how a rule is summarised, explained and tried out, and
@@ -26,8 +27,6 @@ export const TEMPLATE_CODE_MAX = 20;
 export const TEMPLATE_NAME_MAX = 150;
 export const TEMPLATE_DESCRIPTION_MAX = 500;
 export const TEMPLATE_UNIT_MAX = 20;
-/** The API's code rule: upper-case letters, digits and dashes, not starting with a dash. */
-export const TEMPLATE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]*$/;
 
 // ---- Scoring methods ------------------------------------------------------------------------
 
@@ -533,8 +532,7 @@ export function templateFormErrors(
   if (!code) errors.code = 'Enter a code';
   else if (code.length > TEMPLATE_CODE_MAX)
     errors.code = `Use at most ${TEMPLATE_CODE_MAX} characters`;
-  else if (!TEMPLATE_CODE_PATTERN.test(code))
-    errors.code = 'Use capital letters, numbers and dashes, e.g. SALES-TARGET';
+  else if (!isValidCode(code)) errors.code = 'Use letters, numbers and dashes, e.g. SALES-TARGET';
   else if (others.some((o) => o.code.trim().toUpperCase() === code.toUpperCase()))
     errors.code = `${code} is already used`;
 
@@ -662,7 +660,7 @@ export function requestOf(
 ): Omit<KpiTemplate, 'id' | 'status' | 'rowVersion'> {
   const rule = ruleOf(v);
   return {
-    code: v.code.trim(),
+    code: normalizeCode(v.code),
     name: v.name.trim(),
     description: v.description.trim(),
     categoryId: v.categoryId as number,

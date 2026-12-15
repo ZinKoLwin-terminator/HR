@@ -21,6 +21,8 @@ import { Shift } from '../../../core/models/attendance.models';
 import { isAppError } from '../../../core/models/common.models';
 import { ShiftDataService } from '../../../core/services/data/attendance-data.services';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
+import { UpperCaseInputDirective } from '../../../shared/forms/upper-case-input.directive';
+import { normalizeCode } from '../../../shared/utilities/code.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import { ShiftDayBarComponent } from './shift-day-bar.component';
 import {
@@ -90,6 +92,7 @@ const atLeastOneDay: ValidatorFn = (control: AbstractControl): ValidationErrors 
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     FieldErrorComponent,
+    UpperCaseInputDirective,
     ShiftDayBarComponent,
   ],
   template: `
@@ -131,6 +134,7 @@ const atLeastOneDay: ValidatorFn = (control: AbstractControl): ValidationErrors 
                 matInput
                 id="shift-code"
                 formControlName="code"
+                appUpperCase
                 maxlength="10"
                 autocomplete="off"
                 placeholder="e.g. GEN"
@@ -794,7 +798,7 @@ export class ShiftFormDialogComponent {
     this.formError.set('');
     const v = this.form.getRawValue();
     const values = {
-      code: v.code.trim(),
+      code: normalizeCode(v.code),
       name: v.name.trim(),
       startTime: v.startTime,
       endTime: v.endTime,

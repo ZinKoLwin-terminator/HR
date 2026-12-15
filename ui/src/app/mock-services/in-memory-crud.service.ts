@@ -18,6 +18,7 @@ import {
   paginate,
   sortItems,
 } from '../shared/utilities/query.util';
+import { normalizeCode } from '../shared/utilities/code.util';
 import { ActivityMockService } from './activity/activity-mock.service';
 import { mockError, mockResponse } from './mock-response';
 import { persistedSignal } from './persistence';
@@ -48,6 +49,11 @@ export abstract class InMemoryCrudService<
   protected abstract readonly activityCategory: ActivityCategory;
   /** List-item fields matched by the free-text search box. */
   protected readonly searchFields: readonly (keyof TList)[] = [];
+  /**
+   * Record-code fields (e.g. `code`). Before every rule runs they are trimmed and upper-cased, as the
+   * API does, so "fin" is stored as "FIN" and duplicates an existing "FIN".
+   */
+  protected readonly codeFields: readonly (keyof T & string)[] = [];
 
   /**
    * @param seed Sample records the store starts with.
@@ -93,6 +99,17 @@ export abstract class InMemoryCrudService<
 
   protected describe(entity: T): string {
     return `#${entity.id}`;
+  }
+
+  /** Trims and upper-cases the {@link codeFields} of a candidate in place. */
+  private normalizeCodes(candidate: T): void {
+    const record = candidate as Record<string, unknown>;
+    for (const field of this.codeFields) {
+      const value = record[field];
+      if (typeof value === 'string') {
+        record[field] = normalizeCode(value);
+      }
+    }
   }
 
   // ---- Synchronous helpers (mock layer only) -------------------------------
@@ -206,6 +223,7 @@ export abstract class InMemoryCrudService<
   /** Creates a record immediately with the same rules as `create`. */
   createNow(model: CreateModel<T>, log = true): T {
     const entity = { ...structuredClone(model), id: this.nextId() } as T;
+    this.normalizeCodes(entity);
     this.prepare(entity, true);
     this.validate(entity, true);
     this.store.update((items) => [...items, entity]);
@@ -222,6 +240,7 @@ export abstract class InMemoryCrudService<
   updateNow(id: number, changes: UpdateModel<T>, log = true): T {
     const existing = this.require(id);
     const updated = { ...existing, ...structuredClone(changes), id } as T;
+    this.normalizeCodes(updated);
     this.prepare(updated, false);
     this.validate(updated, false);
     this.store.update((items) => items.map((item) => (item.id === id ? updated : item)));
@@ -242,6 +261,7 @@ export abstract class InMemoryCrudService<
     try {
       if (existingId === null) {
         const entity = { ...structuredClone(model), id: this.nextId() } as T;
+        this.normalizeCodes(entity);
         this.prepare(entity, true);
         this.validate(entity, true);
       } else {
@@ -250,6 +270,7 @@ export abstract class InMemoryCrudService<
           ...structuredClone(model),
           id: existingId,
         } as T;
+        this.normalizeCodes(updated);
         this.prepare(updated, false);
         this.validate(updated, false);
       }

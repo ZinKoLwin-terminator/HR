@@ -73,6 +73,7 @@ export class LeaveTypeMockService
   protected readonly entityLabel = 'Leave type';
   protected readonly activityCategory = 'leave';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_LEAVE_TYPES, 'leave_types');

@@ -52,10 +52,10 @@ public sealed record FineTypeDetails(
     DateOnly? ApprovalDate,
     string? Description)
 {
-    /// <summary>Trims text, turns blanks into null and rounds the amount. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code, turns blanks into null and rounds the amount. Idempotent.</summary>
     public FineTypeDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         DefaultAmount = DefaultAmount is { } amount ? PayrollRules.Round2(amount) : null,
         ApprovalReference = TextNormalization.CleanOptional(ApprovalReference),

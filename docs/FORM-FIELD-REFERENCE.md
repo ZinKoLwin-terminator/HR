@@ -33,7 +33,7 @@ App ထဲက ဖောင်တွေနဲ့ ဖောင်လို dialog 
 ## အားလုံးနဲ့ သက်ဆိုင်တဲ့ စည်းမျဉ်း
 
 - **Code field:** အကြီးစာလုံး (A–Z)၊ ဂဏန်း၊ `-` ပဲ ရပြီး စာလုံး ဒါမှမဟုတ် ဂဏန်းနဲ့ စရမယ်။ ဥပမာ `YGN-HQ`၊ `EMP-001`။
-  Message: `"Use upper-case letters, numbers and dashes only."` (UI နဲ့ API တူ)။ Entity တစ်ခုအတွင်း မထပ်ရ: `Company code "AHT" already exists.`
+  စာလုံးအသေး၊ အကြီး ကြိုက်တာ ရိုက်လို့ရပါတယ်။ ရိုက်နေစဉ်မှာပဲ စာလုံးကြီး ပြောင်းပြပြီး စာလုံးကြီးနဲ့ သိမ်းပါတယ် (`fin` → `FIN`)။ Message: `"Use letters, numbers and dashes only."` (UI နဲ့ API တူ)။ Entity တစ်ခုအတွင်း မထပ်ရ: `Company code "AHT" already exists.`
 - **🔒 Code:** Edit မှာ code ကို ပိတ်ထားတာ **UI သာ** ဖြစ်ပါတယ်။ API က update request ထဲက code ကို လက်ခံပါတယ်။
 - **Status (Active / Inactive):** သုံးနေတဲ့ record ကို ဖျက်မရ (`"X" cannot be deleted because it is used by … Deactivate it instead.`)၊ Inactive လုပ်ရ။
   Inactive Company/Branch/Department/Position ကို ဝန်ထမ်းအသစ်မှာ ရွေးရင် save လုပ်ချိန် ငြင်း (`"This department is inactive."`)။ Inactive record တွေ dropdown ထဲမှာ ဆက်ပေါ်နိုင်ပါတယ်။

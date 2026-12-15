@@ -14,6 +14,7 @@ import { KpiCategory } from '../../../core/models/kpi.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { KpiCategoryDataService } from '../../../core/services/data/kpi-data.services';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import { normalizeCode } from '../../../shared/utilities/code.util';
 import { KpiCategoryIconComponent } from './kpi-category-icon.component';
 import {
   CATEGORY_CODE_MAX,
@@ -141,7 +142,7 @@ type FieldKey = keyof CategoryFormValues;
               } @else if (isEdit) {
                 <mat-hint>Can't be changed: KPIs and reports refer to it</mat-hint>
               } @else {
-                <mat-hint>Capital letters, numbers and dashes</mat-hint>
+                <mat-hint>Letters, numbers and dashes</mat-hint>
               }
             </mat-form-field>
           </div>
@@ -591,7 +592,7 @@ export class KpiCategoryFormDialogComponent {
     }
     this.saving.set(true);
     const values = {
-      code: this.code().trim(),
+      code: normalizeCode(this.code()),
       name: this.name().trim(),
       description: this.description().trim(),
       status: this.status(),

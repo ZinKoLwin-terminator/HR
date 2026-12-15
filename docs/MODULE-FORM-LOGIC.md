@@ -121,7 +121,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 
 | Rule | အသေးစိတ် |
 | --- | --- |
-| Code | **လူက ရိုက်ထည့်ရပါတယ်** (auto မထုတ်ပါ)။ စာလုံးကြီး၊ ဂဏန်း နဲ့ `-` ပဲ ရပါတယ်: "Use upper-case letters, numbers and dashes only." Entity တစ်ခုအတွင်း မထပ်ရပါ: `Company code "X" already exists.` |
+| Code | **လူက ရိုက်ထည့်ရပါတယ်** (auto မထုတ်ပါ)။ စာလုံး၊ ဂဏန်း နဲ့ `-` ပဲ ရပါတယ်။ စာလုံးအသေး ရိုက်လည်း ရပြီး စာလုံးကြီး အလိုအလျောက် ပြောင်းပြီး သိမ်းပါတယ် (`fin` → `FIN`)။ မှားရင်: "Use letters, numbers and dashes only." Entity တစ်ခုအတွင်း မထပ်ရပါ: `Company code "X" already exists.` |
 | Code ပြင်ခြင်း | Edit မှာ code ကို ပိတ်ထားတာ **UI မှာပဲ** ပါ။ API ကတော့ လက်ခံပါတယ်။ |
 | Parent | Parent မရှိရင် "Company #id was not found." Parent inactive ဆိုရင် child အသစ် မရပါ: `Company "X" is inactive and cannot receive new branches.` |
 | Deactivate | ဘာမှ မစစ်ပါ၊ ပြန် Activate လုပ်လို့ရပါတယ်။ ပြီးရင် (၁) child အသစ် မရပါ (၂) ဝန်ထမ်းအသစ် ထည့်လို့ ဒါမှမဟုတ် အဲဒီနေရာကို ပြောင်းလို့ မရပါ ("This department is inactive.") (၃) **ရှိပြီးသား ဝန်ထမ်းတွေ ဆက်ရှိနေပါတယ်** |

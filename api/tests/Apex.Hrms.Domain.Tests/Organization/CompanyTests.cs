@@ -52,7 +52,7 @@ public sealed class CompanyTests
         Assert.True(Company.Create(Details(founded: Today), RecordStatus.Active, Today).IsSuccess);
 
     [Theory]
-    [InlineData("aht")]
+    [InlineData("-aht")]
     [InlineData("A HT")]
     [InlineData("")]
     public void Create_rejects_an_invalid_code(string code)
@@ -66,7 +66,7 @@ public sealed class CompanyTests
     [Fact]
     public void Create_reports_every_violation_at_once()
     {
-        var result = Company.Create(Details(code: "bad", name: " ", founded: Today.AddYears(1)), RecordStatus.Active, Today);
+        var result = Company.Create(Details(code: "ba d", name: " ", founded: Today.AddYears(1)), RecordStatus.Active, Today);
 
         Assert.Equal("One or more validation errors occurred.", result.Error.Message);
         Assert.Equal(3, result.Error.FieldErrors!.Count);

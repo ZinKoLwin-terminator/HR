@@ -1,5 +1,6 @@
 import { AbstractControl, FormControl, FormGroup, ValidatorFn, Validators } from '@angular/forms';
 import { FieldConfig, FormValues } from '../components/crud/crud.models';
+import { normalizeCode } from '../utilities/code.util';
 import { HrmsValidators } from '../validators/hrms-validators';
 
 /** Validators implied by a field's declarative configuration. */
@@ -73,13 +74,13 @@ export function buildFormGroup(
   return new FormGroup(controls, { validators: options.validators ?? [] });
 }
 
-/** Trims text; blank optional selects/numbers become null. */
+/** Trims text and upper-cases codes (`pattern: 'code'`); blank optional selects/numbers become null. */
 export function normalizeValues(fields: readonly FieldConfig[], raw: FormValues): FormValues {
   const result: FormValues = { ...raw };
   for (const field of fields) {
     const value = raw[field.key];
     if (typeof value === 'string' && field.type !== 'password') {
-      result[field.key] = value.trim();
+      result[field.key] = field.pattern === 'code' ? normalizeCode(value) : value.trim();
     }
     if (
       (field.type === 'select' || field.type === 'number') &&

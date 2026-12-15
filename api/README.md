@@ -92,6 +92,11 @@ Resources: `companies`, `branches`, `departments`, `sections`, `job-grades`, `po
 * `status` is only sent on create (it is the status the new record starts with). A `status` in a PUT body is ignored;
   status changes only through `activate` and `deactivate`. Activating an active record is a no-op (idempotent).
 * Text fields are trimmed by the server; lengths are measured after trimming.
+* Record codes (`code` of companies, branches, departments, sections, positions, job grades, shifts, leave types,
+  salary components and structures, fine types, grievance categories, KPI categories and templates, and the employee
+  code) may be typed in any letter case: the server trims them and stores the letters upper case (`fin-2` is stored
+  `FIN-2`). After that they must be `A-Z`, `0-9` and `-`, starting with a letter or digit (`400` on `code`: "Use letters,
+  numbers and dashes only."), and uniqueness compares the stored value, so `fin` duplicates an existing `FIN`.
 * Every response record includes `rowVersion` (base64 string of the 8-byte SQL `rowversion`). Use the value of the
   last response you received for the record.
 
@@ -757,7 +762,7 @@ The paging, `sort=field:asc|desc` whitelist (an unknown field is a `400` on `sor
 are those of the organization module. Dates are `yyyy-MM-dd`; decimals travel as JSON numbers.
 
 * `KpiCategoryDto`: `id, code, name, description, status, rowVersion`. Create: `{ code, name, description?, status }`.
-  Code at most 20 characters (upper-case letters, digits and dashes, as every coded record), name at most 100 and unique,
+  Code at most 20 characters (letters, digits and dashes, stored upper case, as every coded record), name at most 100 and unique,
   description at most 300. Sort: `id, code, name, status`; filter: `status`; search: code or name.
 * `KpiTemplateDto`: `id, code, name, description, categoryId, departmentId, measurementType, unit, direction, scoringMethod,
   defaultTarget, rangeMin, rangeMax, maxRating, defaultWeight, maxAchievementPct, frequency, status, rowVersion`. The four

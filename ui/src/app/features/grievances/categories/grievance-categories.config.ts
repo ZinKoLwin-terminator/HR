@@ -55,7 +55,7 @@ export function buildGrievanceCategoriesConfig(
         pattern: 'code',
         maxLength: 20,
         lockedOnEdit: true,
-        hint: 'Capital letters, numbers and dashes, e.g. HARASSMENT',
+        hint: 'Letters, numbers and dashes, e.g. HARASSMENT',
       },
       { key: 'name', label: 'Category name', type: 'text', required: true, maxLength: 100 },
       {

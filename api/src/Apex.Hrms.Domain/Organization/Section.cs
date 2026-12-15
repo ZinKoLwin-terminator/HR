@@ -10,10 +10,10 @@ public sealed record SectionDetails(
     string? Description,
     int? SupervisorEmployeeId)
 {
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public SectionDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Description = TextNormalization.CleanOptional(Description),
     };

@@ -18,10 +18,10 @@ public sealed record ShiftDetails(
     string Color,
     TimeOnly? SecondHalfStart = null)
 {
-    /// <summary>Trims text, drops the seconds of the times and sorts the working days. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code, drops the seconds of the times and sorts the working days. Idempotent.</summary>
     public ShiftDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Color = TextNormalization.Clean(Color),
         StartTime = AttendanceRules.Truncate(StartTime),

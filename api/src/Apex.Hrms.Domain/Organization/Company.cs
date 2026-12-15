@@ -18,10 +18,10 @@ public sealed record CompanyDetails(
     string Country,
     DateOnly FoundedDate)
 {
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public CompanyDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         LegalName = TextNormalization.Clean(LegalName),
         RegistrationNumber = TextNormalization.CleanOptional(RegistrationNumber),

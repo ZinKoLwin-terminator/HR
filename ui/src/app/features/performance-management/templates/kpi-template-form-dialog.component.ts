@@ -209,7 +209,7 @@ type TextKey = Exclude<
                   } @else if (original) {
                     <mat-hint>Can't be changed once saved</mat-hint>
                   } @else {
-                    <mat-hint>Capital letters, numbers and dashes</mat-hint>
+                    <mat-hint>Letters, numbers and dashes</mat-hint>
                   }
                 </mat-form-field>
               </div>

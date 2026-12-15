@@ -27,10 +27,10 @@ public sealed record KpiTemplateDetails(
     /// <summary>The scoring rule the details describe.</summary>
     public KpiRule Rule => new(MeasurementType, Direction, ScoringMethod, DefaultTarget, RangeMin, RangeMax, MaxRating, MaxAchievementPct);
 
-    /// <summary>Trims text and turns blank optional text into null. Idempotent.</summary>
+    /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public KpiTemplateDetails Normalized() => this with
     {
-        Code = TextNormalization.Clean(Code),
+        Code = RecordCodeRules.Normalize(Code),
         Name = TextNormalization.Clean(Name),
         Description = TextNormalization.CleanOptional(Description),
         Unit = TextNormalization.CleanOptional(Unit),

@@ -43,7 +43,7 @@ Post-deployment (`HR DBPJ/Scripts/Post-Deployment/Script.PostDeployment.sql`) ad
 
 | Field | Rule |
 | --- | --- |
-| Code | 1 to 14 characters, upper-case letters, digits and `-`, unique. The payslip line is `FINE-<code>` |
+| Code | 1 to 14 characters, letters, digits and `-`, unique; typed in any case and stored upper case. The payslip line is `FINE-<code>` |
 | Name | Required, at most 60 |
 | Default amount | Optional, above 0. What a new manual fine of the type starts with |
 | Above the monthly limit | **Dropped** (default) or **Carried over** to later months (section 6) |

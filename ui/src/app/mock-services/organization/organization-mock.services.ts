@@ -48,6 +48,7 @@ export class CompanyMockService extends InMemoryCrudService<Company> implements 
   protected readonly entityLabel = 'Company';
   protected readonly activityCategory = 'organization';
   protected override readonly searchFields = ['code', 'name', 'legalName', 'city'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_COMPANIES, 'companies');
@@ -82,6 +83,7 @@ export class BranchMockService extends InMemoryCrudService<Branch> implements Br
   protected readonly entityLabel = 'Branch';
   protected readonly activityCategory = 'organization';
   protected override readonly searchFields = ['code', 'name', 'city'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_BRANCHES, 'branches');
@@ -114,6 +116,7 @@ export class DepartmentMockService
   protected readonly entityLabel = 'Department';
   protected readonly activityCategory = 'organization';
   protected override readonly searchFields = ['code', 'name', 'costCenter'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_DEPARTMENTS, 'departments');
@@ -149,6 +152,7 @@ export class SectionMockService extends InMemoryCrudService<Section> implements 
   protected readonly entityLabel = 'Section';
   protected readonly activityCategory = 'organization';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_SECTIONS, 'sections');
@@ -180,6 +184,7 @@ export class JobGradeMockService
   protected readonly entityLabel = 'Job grade';
   protected readonly activityCategory = 'organization';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_JOB_GRADES, 'job_grades');
@@ -220,6 +225,7 @@ export class PositionMockService
   protected readonly entityLabel = 'Position';
   protected readonly activityCategory = 'organization';
   protected override readonly searchFields = ['code', 'title'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_POSITIONS, 'positions');

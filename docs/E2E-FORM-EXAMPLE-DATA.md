@@ -21,7 +21,7 @@ These apply to any field with the matching setting.
 | Min length | `minLength` | `<Label> must be at least <n> characters.` |
 | Email format | `email` type | `Enter a valid email address.` |
 | Phone format | `tel` type | `Enter a valid phone number (digits, spaces or dashes, optional +).` Accepts `+95 9 123 456 789`. Rejects `abc` and `12`. |
-| Code format | `pattern: code` | `Use upper-case letters, numbers and dashes only.` Accepts `HR-TA`, `EMP061`. Rejects `bad code`, `emp061`. |
+| Code format | `pattern: code` | Any letter case; shown and saved in upper case (`emp061` becomes `EMP061`). Otherwise `Use letters, numbers and dashes only.` Accepts `HR-TA`, `EMP061`, `hr-ta`. Rejects `bad code`, `-HR`, `hr_ta`. |
 | Digits only | `pattern: digits` | `<Label> has an invalid format.` |
 | Number range | `number` with min/max | `<Label> must be between <min> and <max>.` |
 | Not in future | `notInFuture` | `<Label> cannot be in the future.` |
@@ -85,7 +85,7 @@ The form has seven sections. Position, department and branch choices depend on t
 
 | Field | Req | Rules | Valid | Invalid → message |
 |---|---|---|---|---|
-| Employee code | Yes | Code format; max 12; **locked after creation**; pre-filled with the next code (`EMP061`) | `EMP061` (pre-filled) | `emp061` → `Use upper-case letters, numbers and dashes only.`; `EMP005` → `Employee code "EMP005" already exists.` |
+| Employee code | Yes | Code format; max 12; **locked after creation**; pre-filled with the next code (`EMP061`) | `EMP061` (pre-filled) | `emp061` → shown and saved as `EMP061`; `emp 061` → `Use letters, numbers and dashes only.`; `EMP005` → `Employee code "EMP005" already exists.` |
 | Employment type | Yes | Full-time / Part-time / Contract / Intern | `Full-time` | empty → required |
 | Employment status | Yes | Active / Probation / On Leave / Suspended / Resigned / Terminated | `Probation` (default for new hires) | empty → required |
 | Joining date | Yes | Date | `10/11/2026` (run date) | empty → `Joining date is required.` |

@@ -47,7 +47,7 @@ import { ScorecardMockService } from './scorecard-mock.service';
 const STALE_MESSAGE = 'The record changed. Reload and try again.';
 
 const CODE_PATTERN = /^[A-Z0-9-]+$/;
-const CODE_MESSAGE = 'Code must use capital letters, numbers and dashes only.';
+const CODE_MESSAGE = 'Code must use letters, numbers and dashes only.';
 
 /** True when the value has at most `places` decimals (tolerates float noise). */
 function hasAtMostDecimals(value: number, places: number): boolean {
@@ -80,7 +80,7 @@ abstract class VersionedMockCrud<
     target.rowVersion = nextRowVersion(current.rowVersion);
   }
 
-  /** Code: required, at most 20 characters, capital letters, digits and dashes. */
+  /** Code (already upper-cased): required, at most 20 characters, letters, digits and dashes. */
   protected checkCode(code: string): void {
     const text = (code ?? '').trim();
     if (text === '') {
@@ -136,6 +136,7 @@ export class KpiCategoryMockService
   protected readonly entityLabel = 'KPI category';
   protected readonly activityCategory = 'performance';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_KPI_CATEGORIES, 'kpi_categories');
@@ -198,6 +199,7 @@ export class KpiTemplateMockService
   protected readonly entityLabel = 'KPI template';
   protected readonly activityCategory = 'performance';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_KPI_TEMPLATES, 'kpi_templates');

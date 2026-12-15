@@ -1,11 +1,10 @@
 import { KpiCategory, KpiTemplate } from '../../../core/models/kpi.models';
+import { isValidCode } from '../../../shared/utilities/code.util';
 
 /** Longest code the API accepts. */
 export const CATEGORY_CODE_MAX = 20;
 export const CATEGORY_NAME_MAX = 100;
 export const CATEGORY_DESCRIPTION_MAX = 300;
-/** The API's code rule: upper-case letters, digits and dashes, not starting with a dash. */
-export const CATEGORY_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]*$/;
 
 /**
  * Icon tones. A category stores no colour, so the tone is picked from the code: the same
@@ -132,8 +131,7 @@ export function categoryFormErrors(
   if (!code) errors.code = 'Enter a code';
   else if (code.length > CATEGORY_CODE_MAX)
     errors.code = `Use at most ${CATEGORY_CODE_MAX} characters`;
-  else if (!CATEGORY_CODE_PATTERN.test(code))
-    errors.code = 'Use capital letters, numbers and dashes, e.g. QUALITY';
+  else if (!isValidCode(code)) errors.code = 'Use letters, numbers and dashes, e.g. QUALITY';
   else if (others.some((c) => same(c.code, code))) errors.code = `${code} is already used`;
 
   if (values.description.length > CATEGORY_DESCRIPTION_MAX)

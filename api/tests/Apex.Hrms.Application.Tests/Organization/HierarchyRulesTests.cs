@@ -167,6 +167,53 @@ public sealed class HierarchyRulesTests : IDisposable
     }
 
     [Fact]
+    public async Task Department_code_typed_in_lower_or_mixed_case_is_stored_upper_case()
+    {
+        var company = await host.CreateCompanyAsync();
+        var branch = await host.CreateBranchAsync(company.Id);
+
+        var created = await host.CreateDepartmentAsync(company.Id, branch.Id, "fin");
+        var updated = ResultAssert.Succeeded(await host.Get<IUpdateHandler<DepartmentUpdateRequest, DepartmentDto>>()
+            .HandleAsync(created.Id, Requests.DepartmentUpdate(created.RowVersion, company.Id, branch.Id, " Fin-2 "), default));
+
+        Assert.Equal("FIN", created.Code);
+        Assert.Equal("FIN-2", updated.Code);
+    }
+
+    [Fact]
+    public async Task Department_code_in_lower_case_duplicates_the_upper_case_code()
+    {
+        var company = await host.CreateCompanyAsync();
+        var branch = await host.CreateBranchAsync(company.Id);
+        await host.CreateDepartmentAsync(company.Id, branch.Id, "FIN");
+        var other = await host.CreateDepartmentAsync(company.Id, branch.Id, "OPS");
+
+        var created = await host.Get<ICreateHandler<DepartmentCreateRequest, DepartmentDto>>()
+            .HandleAsync(Requests.Department(company.Id, branch.Id, "fin"), default);
+        var updated = await host.Get<IUpdateHandler<DepartmentUpdateRequest, DepartmentDto>>()
+            .HandleAsync(other.Id, Requests.DepartmentUpdate(other.RowVersion, company.Id, branch.Id, "Fin"), default);
+
+        ResultAssert.FailedOnField(created, "code", "Department code \"FIN\" already exists.");
+        ResultAssert.FailedOnField(updated, "code", "Department code \"FIN\" already exists.");
+    }
+
+    [Theory]
+    [InlineData("fi n")]
+    [InlineData("fin_")]
+    [InlineData("-fin")]
+    [InlineData("-FIN")]
+    public async Task Department_code_outside_the_format_is_refused(string code)
+    {
+        var company = await host.CreateCompanyAsync();
+        var branch = await host.CreateBranchAsync(company.Id);
+
+        var result = await host.Get<ICreateHandler<DepartmentCreateRequest, DepartmentDto>>()
+            .HandleAsync(Requests.Department(company.Id, branch.Id, code), default);
+
+        ResultAssert.FailedOnField(result, "code", "Use letters, numbers and dashes only.");
+    }
+
+    [Fact]
     public async Task Department_delete_lists_every_blocking_reference()
     {
         var company = await host.CreateCompanyAsync();

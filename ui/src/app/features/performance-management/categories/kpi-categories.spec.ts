@@ -85,7 +85,7 @@ describe('KPI category helpers', () => {
     });
     expect(
       categoryFormErrors({ name: 'Team', code: '-TEAM', description: '' }, others).code,
-    ).toContain('Use capital letters');
+    ).toContain('Use letters, numbers and dashes');
     expect(
       categoryFormErrors({ name: 'Team', code: 'TEAM', description: 'x'.repeat(301) }, others),
     ).toEqual({

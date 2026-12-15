@@ -17,7 +17,7 @@ import { GrievanceMockStore } from './grievance-mock-store';
 
 const STALE_MESSAGE = 'The record changed. Reload and try again.';
 const CODE_PATTERN = /^[A-Z0-9-]+$/;
-const CODE_MESSAGE = 'Code must use capital letters, numbers and dashes only.';
+const CODE_MESSAGE = 'Code must use letters, numbers and dashes only.';
 
 /**
  * Grievance categories (`grievance-management`): CRUD with the API's concurrency emulation (a stale
@@ -37,6 +37,7 @@ export class GrievanceCategoryMockService
   protected readonly entityLabel = 'Grievance category';
   protected readonly activityCategory = 'system';
   protected override readonly searchFields = ['code', 'name'] as const;
+  protected override readonly codeFields = ['code'] as const;
 
   constructor() {
     super(MOCK_GRIEVANCE_CATEGORIES, 'grievance_categories', MOCK_GRIEVANCE_CATEGORIES);
