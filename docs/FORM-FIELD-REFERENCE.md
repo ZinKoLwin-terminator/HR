@@ -787,7 +787,7 @@ Permission: ကြည့် `payroll:View`၊ Add policy `payroll:Create`၊ Edi
 | Active (switch) | | | `"Active: payroll prorates by this rule"` / `"Inactive: payroll uses calendar days"` |
 
 - **How it is worked out:** method အလိုက် ပုံသေနည်း။ DaysEmployed: `"Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"`၊ လရဲ့ ၁ ရက်ကနေ ၃၀ ရက်အထိပဲ ရေ (၃၁ ရက်နေ့ မရေ)၊ လပြည့်ဆို အပြည့်။
-- **Try it:** Basic salary၊ Days in the month (28–31)၊ Days employed ထည့်ရင် ရလဒ် ပြ၊ ဘာမှ မသိမ်း။ ဥပမာ 330,000၊ 31 ရက်၊ 5 ရက်: FixedDays 30 → `330,000 × (30 − 26) ÷ 30 = … 44,000 basic`၊ DaysEmployed 30 → `330,000 × 5 ÷ 30 = … 55,000 basic`။ မပြည့်စုံရင် `"Complete the rule first."`
+- **Try it:** Basic salary၊ Days in the month (28–31)၊ Days employed ထည့်ရင် ရလဒ် ပြ၊ ဘာမှ မသိမ်း။ ဥပမာ 330,000၊ 31 ရက်၊ 5 ရက်: FixedDays 30 → `330,000 × (30 − 26) ÷ 30 = … 44,000 basic`၊ DaysEmployed 30 ဆို **Part month** (DaysEmployed မှာပဲ ပေါ်) ကိုပါ ရွေးရ: **Joined in the month** (default၊ 27 ရက်မှ 31 ရက်) → `330,000 × 4 ÷ 30 = … 44,000 basic` (31 ရက်နေ့က fixed 30 ရက်ကို ကျော်လို့ payroll လိုပဲ မရေ)၊ **Left in the month** (1 ရက်မှ 5 ရက်) → `330,000 × 5 ÷ 30 = … 55,000 basic`။ မပြည့်စုံရင် `"Complete the rule first."`
 - Save: `"Proration rule saved."`။ Company rule ဖျက်: `"Remove this company’s rule?"` → `"Rule removed."`။ All companies rule ကို API က ဖျက်ခွင့်မပေး: `"The rule for every company cannot be deleted. Turn it off instead."`။ Scope တစ်ခု rule တစ်ခု: `"A proration rule already exists for this scope."`
 - တွက်ပုံ အပြည့်: [modules/payroll.md](modules/payroll.md) "Salary proration"။
 
