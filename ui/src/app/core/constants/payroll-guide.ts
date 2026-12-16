@@ -65,6 +65,23 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
       my: 'Sample data ထဲမှာ Earning ၅ ခု (Housing, Transport, Meal, Performance, Executive) နဲ့ Deduction ၃ ခု (Tax, Social, Pension — Pension က Inactive) ရှိပါတယ်။ Tax နဲ့ Social က Demo နှုန်းသာ ဖြစ်ပြီး တကယ့်ဥပဒေအရ တွက်ချက်မှု မဟုတ်ပါ။',
     },
   },
+  {
+    type: 'list',
+    items: [
+      {
+        en: '“Try it on a salary” shows each amount and the gross, deductions and net on a sample basic salary.',
+        my: '“Try it on a salary” မှာ နမူနာ Basic လစာတစ်ခုပေါ်မှာ Component တစ်ခုချင်း ပမာဏနဲ့ Gross / Deductions / Net ကို ပြပါတယ်။',
+      },
+      {
+        en: 'The Used in column counts the salary structures a component is in. A component in no structure shows “Pay items only”: it is paid only through pay items, with the amount of each item, and is not counted in Try it.',
+        my: 'Used in ကော်လံက Component ပါဝင်တဲ့ Salary Structure အရေအတွက်ကို ပြပါတယ်။ Structure တစ်ခုမှာမှ မပါတဲ့ Component က “Pay items only” လို့ ပြပြီး Pay Item တစ်ခုချင်းရဲ့ ပမာဏအတိုင်း Pay Item အဖြစ်သာ ပေးပါတယ်၊ Try it မှာ မတွက်ပါ။',
+      },
+      {
+        en: 'Click a row for its details. An inactive component still in a structure is flagged: “Payroll runs skip it until it is turned on again.”',
+        my: 'အတန်းကို နှိပ်ရင် အသေးစိတ်ကို ပြပါတယ်။ Structure ထဲမှာ ကျန်နေသေးတဲ့ Inactive Component ကို “Payroll runs skip it until it is turned on again.” လို့ သတိပေးပါတယ်။',
+      },
+    ],
+  },
 
   {
     type: 'heading',
@@ -89,6 +106,13 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
       [same('MGMT'), same('G6–G7'), same('Housing, Transport, Performance, Tax, Social')],
       [same('EXEC'), same('G8–G9'), same('Housing, Transport, Executive, Tax, Social')],
     ],
+  },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'In the structure form, inactive components are greyed out unless already chosen, and a component used by pay items is marked (“used in N pay items”). Adding one asks “Add pay item components?”: in a structure its own value is paid every month to everyone on it, on top of the pay items.',
+      my: 'Structure Form မှာ မရွေးရသေးတဲ့ Inactive Component တွေကို မှိန်ပြပြီး Pay Item မှာ သုံးထားတဲ့ Component ကို (“used in N pay items”) လို့ မှတ်ပြပါတယ်။ အဲဒါကို ထည့်ရင် “Add pay item components?” လို့ မေးပါတယ် — Structure ထဲမှာဆိုရင် Component ရဲ့ ကိုယ်ပိုင်တန်ဖိုးကို Pay Item အပြင် အဲဒီ Structure သုံးသူအားလုံးကို လစဉ် ပေးမှာ ဖြစ်လို့ပါ။',
+    },
   },
 
   {
@@ -145,6 +169,24 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
       {
         en: 'A policy used by a payslip is not edited: Revise adds a new version from a later date, so old payslips stay as they were.',
         my: 'Payslip မှာ သုံးပြီးသား Policy ကို မပြင်ရပါ။ Revise က နောက်ရက်စွဲမှစတဲ့ Version အသစ်ထည့်လို့ Payslip အဟောင်းတွေ မပြောင်းပါဘူး။',
+      },
+    ],
+  },
+
+  {
+    type: 'heading',
+    text: { en: 'Per-company rule pages', my: 'ကုမ္ပဏီအလိုက် စည်းမျဉ်း စာမျက်နှာများ' },
+  },
+  {
+    type: 'list',
+    items: [
+      {
+        en: 'Attendance Bonus, Absence Deduction, Salary Proration and the fines Attendance Policy have one rule for every company and one for each company that differs. A company without its own rule follows All companies.',
+        my: 'Attendance Bonus၊ Absence Deduction၊ Salary Proration နဲ့ Fines ရဲ့ Attendance Policy တို့မှာ ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနဲ့ ကွဲပြားတဲ့ ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း ရှိပါတယ်။ ကိုယ်ပိုင်စည်းမျဉ်း မရှိတဲ့ ကုမ္ပဏီက All companies အတိုင်း လိုက်ပါတယ်။',
+      },
+      {
+        en: 'Every saved rule shows in a Rules table above the form (Applies to, Status, From, Rule); a rule whose first month is still to come says “not started yet”. Open shows that rule in the form (“Shown below” marks the one open). While the form has unsaved changes, Open is disabled: save or reset the form first.',
+        my: 'သိမ်းထားတဲ့ စည်းမျဉ်းတိုင်းကို Form အပေါ်က Rules ဇယား (Applies to၊ Status၊ From၊ Rule) မှာ ပြပါတယ်။ စတင်ရက် မရောက်သေးတဲ့ စည်းမျဉ်းမှာ “not started yet” လို့ ပြပါတယ်။ Open က အဲဒီစည်းမျဉ်းကို Form မှာ ဖွင့်ပြပါတယ် (ဖွင့်ထားတဲ့ဟာကို “Shown below” လို့ ပြ)။ Form မှာ မသိမ်းရသေးတဲ့ ပြောင်းလဲမှုရှိရင် Open ကို နှိပ်လို့မရပါ — အရင် Save သို့ Reset လုပ်ပါ။',
       },
     ],
   },
@@ -219,6 +261,13 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
       my: 'Paid မတိုင်ခင် အမှားတွေ့ရင် Return to Draft (reason နဲ့) လုပ်ပြီး Payslip ဖျက်ကာ ပြန်တွက်နိုင်ပါတယ်။',
     },
   },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'Payslips opens as a Sheet like the payroll spreadsheet (one column per earning and deduction, and a totals row); Export Excel saves the sheet as shown, filters included. Switch to Table for the paged list; the choice is remembered. A row opens the payslip.',
+      my: 'Payslips ကို Payroll spreadsheet လို Sheet အဖြစ် ဖွင့်ပါတယ် (Earning နဲ့ Deduction တစ်ခုလျှင် ကော်လံတစ်ခု၊ စုစုပေါင်းအတန်း)။ Export Excel က Sheet ကို Filter အပါအဝင် ပြထားတဲ့အတိုင်း သိမ်းပါတယ်။ စာမျက်နှာခွဲစာရင်းအတွက် Table ကို ပြောင်းပါ၊ ရွေးထားတာကို မှတ်ထားပါတယ်။ အတန်းကို နှိပ်ရင် Payslip ကို ဖွင့်ပါတယ်။',
+    },
+  },
 
   // ───────────── Calculation ─────────────
   {
@@ -251,6 +300,32 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
     text: {
       en: 'An employee with no employed day in the period gets no payslip.',
       my: 'ဝန်ထမ်းက Period တစ်ရက်မှ မရှိရင် Payslip မထုတ်ပါ။',
+    },
+  },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'Payroll → Salary Proration can change this per company, from a month; without an active rule payroll uses calendar days. Only the basic and the Fixed components follow the rule; percentages follow the prorated basic. A full month is always paid in full. Sample rules only.',
+      my: 'Payroll → Salary Proration မှာ ကုမ္ပဏီအလိုက်၊ လတစ်လမှစပြီး ဒီတွက်နည်းကို ပြောင်းနိုင်ပါတယ်။ Active စည်းမျဉ်း မရှိရင် ပြက္ခဒိန်ရက်ကို သုံးပါတယ်။ Basic နဲ့ Fixed Component တွေပဲ စည်းမျဉ်းအတိုင်း တွက်ပြီး ရာခိုင်နှုန်းတွေက အချိုးချပြီး Basic ပေါ်မှာ တွက်ပါတယ်။ လပြည့် အလုပ်လုပ်ရင် အမြဲ အပြည့်ပေးပါတယ်။ နမူနာ စည်းမျဉ်းများသာ။',
+    },
+  },
+  {
+    type: 'code',
+    lines: [
+      'Calendar days of the month:  amount × days employed ÷ days of the month',
+      'Fixed month of days:         amount × (fixed days − days not employed) ÷ fixed days',
+      'Days employed ÷ fixed days:  amount × days employed ÷ fixed days   (only the 1st to the fixed-days-th count)',
+      'Fixed days: 28 to 31, for example 30',
+      '',
+      '330,000, employed 5 of 31 days, fixed month of 30  →  330,000 × (30 − 26) ÷ 30 = 44,000',
+      'Joined on the 3rd of a 31-day month, days employed ÷ 30  →  28 ÷ 30   (the 31st does not count)',
+    ],
+  },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'The page’s Try it works an example out. With Days employed ÷ fixed days it also asks for the Part month: Joined in the month (employed to the month end) or Left in the month (employed from the 1st), because days after the fixed days are not paid.',
+      my: 'စာမျက်နှာရဲ့ Try it မှာ ဥပမာ တွက်ပြပါတယ်။ Days employed ÷ fixed days ဆိုရင် Part month ကိုပါ ရွေးရပါတယ် — Joined in the month (လကုန်အထိ အလုပ်လုပ်) သို့မဟုတ် Left in the month (၁ ရက်နေ့ကစပြီး အလုပ်လုပ်)၊ သတ်မှတ်ရက်ကျော်တဲ့ ရက်တွေကို မပေးလို့ပါ။',
     },
   },
   {

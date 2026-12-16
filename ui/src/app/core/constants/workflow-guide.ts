@@ -261,8 +261,8 @@ export const MAP_EDGES: readonly MapEdge[] = [
     from: 'attendance',
     to: 'payroll',
     label: {
-      en: 'Only approved overtime requests are paid, by the overtime policy. Daily records matter only when the policy limits overtime to the punched time.',
-      my: 'ခွင့်ပြုပြီး OT တောင်းခံမှုများကိုသာ Overtime Policy အတိုင်း ပေးသည်။ Policy က Punch လုပ်သည့်အချိန်အထိသာ ကန့်သတ်ထားလျှင်သာ နေ့စဉ်မှတ်တမ်းကို ဖတ်သည်။',
+      en: 'Only approved overtime requests are paid, by the overtime policy. Daily records also count for the absence deduction, the attendance bonus and late fines when their rules are on, and for overtime when the policy limits it to the punched time.',
+      my: 'ခွင့်ပြုပြီး OT တောင်းခံမှုများကိုသာ Overtime Policy အတိုင်း ပေးသည်။ နေ့စဉ်မှတ်တမ်းကို Absence deduction၊ Attendance bonus နှင့် Late fine စည်းမျဉ်းများ ဖွင့်ထားလျှင်လည်းကောင်း၊ Policy က OT ကို Punch လုပ်သည့်အချိန်အထိ ကန့်သတ်ထားလျှင်လည်းကောင်း ဖတ်သည်။',
     },
   },
   {
@@ -460,8 +460,8 @@ export const WORKFLOWS: readonly Workflow[] = [
         module: 'Payroll',
         title: { en: 'Included in the next payroll', my: 'နောက်လစာတွက်ချက်မှုတွင် ပါဝင်မည်' },
         text: {
-          en: 'The first month is prorated by calendar days from the joining date.',
-          my: 'ပထမလကို ဝင်ရက်မှစ၍ ပြက္ခဒိန်ရက်အလိုက် အချိုးကျတွက်ချက်သည်။',
+          en: 'The first month is prorated by calendar days from the joining date, unless the company’s salary proration rule says otherwise.',
+          my: 'ပထမလကို ဝင်ရက်မှစ၍ ပြက္ခဒိန်ရက်အလိုက် (သို့မဟုတ် ကုမ္ပဏီ၏ Salary Proration စည်းမျဉ်းအတိုင်း) အချိုးကျတွက်ချက်သည်။',
         },
         route: '/payroll/processing',
       },
@@ -534,8 +534,8 @@ export const WORKFLOWS: readonly Workflow[] = [
         module: 'Attendance',
         title: { en: 'Daily records build up', my: 'နေ့စဉ်မှတ်တမ်းများ စုဆောင်းသည်' },
         text: {
-          en: 'Check in/out creates the day’s record from the shift rules. Fix mistakes through an approved adjustment.',
-          my: 'Check in/out က Shift စည်းမျဉ်းအလိုက် မှတ်တမ်းဖန်တီးသည်။ အမှားများကို ခွင့်ပြုချက်ပါ Adjustment ဖြင့် ပြင်ပါ။',
+          en: 'Check in/out creates the day’s record from the shift rules. Fix mistakes through an approved adjustment, also for a day without a record or, with a bulk adjustment, for many employees at once.',
+          my: 'Check in/out က Shift စည်းမျဉ်းအလိုက် မှတ်တမ်းဖန်တီးသည်။ အမှားများကို ခွင့်ပြုချက်ပါ Adjustment ဖြင့် ပြင်ပါ — မှတ်တမ်းမရှိသောရက်အတွက်လည်းကောင်း၊ Bulk adjustment ဖြင့် ဝန်ထမ်းများစွာအတွက် တစ်ပြိုင်နက်လည်းကောင်း။',
         },
         route: '/attendance/records',
       },

@@ -124,6 +124,14 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
         my: 'Attendance Records — နေ့စဉ် ဝင်/ထွက်အချိန်၊ အလုပ်လုပ်ချိန်၊ နောက်ကျ/စောပြန်မိနစ်နှင့် Status။',
       },
       {
+        en: 'Each check-in and check-out keeps its own source: Fingerprint, Face, Card, Mobile, Web, Manual (set by an approved adjustment) or Import. The table shows them under the times (for example Fingerprint → Mobile), and the Source filter keeps the records with either time from that source. No device or import is connected yet.',
+        my: 'Check-in နှင့် Check-out တစ်ခုချင်းစီတွင် ကိုယ်ပိုင် Source ရှိသည် — Fingerprint၊ Face၊ Card၊ Mobile၊ Web၊ Manual (ခွင့်ပြုပြီး Adjustment က သတ်မှတ်) သို့မဟုတ် Import။ ဇယားတွင် အချိန်အောက်၌ ပြပြီး (ဥပမာ Fingerprint → Mobile) Source filter က အချိန်တစ်ခုခု ထို Source ဖြင့်ဖြစ်သော မှတ်တမ်းများကို ပြသည်။ Device နှင့် Import ကို မချိတ်ရသေးပါ။',
+      },
+      {
+        en: 'Records opens on today and Late & Early on the last 14 days. The Period dropdown offers Today, Last 7 / 14 / 30 days, This month, Last month and Custom range, which opens a From – To calendar.',
+        my: 'Records သည် ယနေ့ဖြင့်၊ Late & Early သည် နောက်ဆုံး ၁၄ ရက်ဖြင့် ဖွင့်သည်။ Period dropdown တွင် Today၊ Last 7 / 14 / 30 days၊ This month၊ Last month နှင့် Custom range ရှိပြီး Custom range က From – To ပြက္ခဒိန်ကို ဖွင့်သည်။',
+      },
+      {
         en: 'Dashboard: today’s present, late, on leave and absent counts with a department chart. On a weekend or holiday it shows the last working day.',
         my: 'Dashboard — ယနေ့ ရောက်သူ၊ နောက်ကျသူ၊ ခွင့်ယူသူ၊ ပျက်ကွက်သူနှင့် ဌာနအလိုက် Chart။ ပိတ်ရက်ဖြစ်လျှင် နောက်ဆုံးအလုပ်လုပ်သည့်နေ့ကို ပြသည်။',
       },
@@ -198,8 +206,8 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
   {
     type: 'paragraph',
     text: {
-      en: 'Late and absent days do not change pay by themselves; only approved unpaid leave does.',
-      my: 'နောက်ကျ/ပျက်ကွက်ခြင်းက လစာကို မပြောင်းပါ — ခွင့်ပြုပြီး လစာမဲ့ခွင့်သာ ပြောင်းသည်။',
+      en: 'Late and absent days change pay only through rules HR turns on: late fines (Fines → Attendance Policy) and, in Payroll, the absence deduction and the attendance bonus. Approved unpaid leave is always deducted.',
+      my: 'နောက်ကျ/ပျက်ကွက်ရက်များသည် HR ဖွင့်ထားသော စည်းမျဉ်းများမှတစ်ဆင့်သာ လစာကို ပြောင်းသည် — Late fine (Fines → Attendance Policy) နှင့် Payroll ရှိ Absence deduction၊ Attendance bonus။ ခွင့်ပြုပြီး လစာမဲ့ခွင့်ကို အမြဲနုတ်သည်။',
     },
   },
 
@@ -251,6 +259,10 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
         my: 'မှတ်တမ်းမရှိသောရက် (Punch လုံးဝမရှိ) ကိုလည်း တောင်းဆိုနိုင်သည်- အချိန်နှစ်ခုလုံး ထည့်ပါ (Shift အချိန်ဖြင့် ကြိုဖြည့်ထားသည်)။ ခွင့်ပြုလျှင် မှတ်တမ်းအသစ် ဖန်တီးသည်။ တစ်ရက်လုံးခွင့် ခွင့်ပြုထားသောရက်တွင် မရ။',
       },
       {
+        en: 'Today only, the check-out may be left empty (someone who forgot to check in and is still at work): “Still at work? Leave it empty: your check-out punch completes the day once this request is approved.” If it is approved on a later day, add the check-out with another adjustment.',
+        my: 'ယနေ့အတွက်သာ Check-out ကို အလွတ်ထားနိုင်သည် (Check in မေ့ပြီး အလုပ်ခွင်တွင် ရှိနေဆဲသူ) — “Still at work? Leave it empty: your check-out punch completes the day once this request is approved.”။ နောက်ရက်မှ ခွင့်ပြုလျှင် Check-out ကို နောက်ထပ် Adjustment ဖြင့် ထည့်ပါ။',
+      },
+      {
         en: 'One Pending request per employee per date.',
         my: 'ဝန်ထမ်း၊ ရက်စွဲတစ်ခုလျှင် Pending တစ်ခုသာ။',
       },
@@ -259,8 +271,8 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
         my: 'ခွင့်ပြုလျှင် မှတ်တမ်းကို ပြန်တွက်ပြီး Manual အဖြစ်မှတ်သည်။',
       },
       {
-        en: 'Bulk adjustment (HR and managers with attendance:Approve; managers: their direct reports): one date and one pair of times for up to 200 employees. Only missing times are filled; employees who already have both times, are on approved leave, were not employed on the date or already have a pending request are skipped with the reason. The requests are created as Pending and need a decision.',
-        my: 'Bulk adjustment (attendance:Approve ရှိသော HR နှင့် Manager များ၊ Manager များမှာ မိမိလက်အောက်ဝန်ထမ်းများသာ)- ရက်တစ်ရက်နှင့် အချိန်တစ်စုံကို ဝန်ထမ်း ၂၀၀ အထိ တစ်ပြိုင်နက်။ မရှိသေးသောအချိန်ကိုသာ ဖြည့်သည်၊ အချိန်နှစ်ခုလုံးရှိပြီးသူ၊ ခွင့်ယူထားသူ၊ ထိုရက်တွင် အလုပ်မခန့်ထားသူ သို့ Pending ရှိပြီးသူကို အကြောင်းပြချက်ဖြင့် ကျော်သည်။ တောင်းဆိုမှုများကို Pending အဖြစ် ဖန်တီးပြီး ဆုံးဖြတ်ချက် လိုအပ်သည်။',
+        en: 'Bulk adjustment (HR and managers with attendance:Approve; managers: their direct reports): one date and one pair of times for up to 200 employees. Only missing times are filled; employees who already have both times, are on approved leave, were not employed on the date or already have a pending request are skipped with the reason. The requests are created as Pending and need a decision. The check-out may be left empty for today only; employees who already checked in are then skipped.',
+        my: 'Bulk adjustment (attendance:Approve ရှိသော HR နှင့် Manager များ၊ Manager များမှာ မိမိလက်အောက်ဝန်ထမ်းများသာ)- ရက်တစ်ရက်နှင့် အချိန်တစ်စုံကို ဝန်ထမ်း ၂၀၀ အထိ တစ်ပြိုင်နက်။ မရှိသေးသောအချိန်ကိုသာ ဖြည့်သည်၊ အချိန်နှစ်ခုလုံးရှိပြီးသူ၊ ခွင့်ယူထားသူ၊ ထိုရက်တွင် အလုပ်မခန့်ထားသူ သို့ Pending ရှိပြီးသူကို အကြောင်းပြချက်ဖြင့် ကျော်သည်။ တောင်းဆိုမှုများကို Pending အဖြစ် ဖန်တီးပြီး ဆုံးဖြတ်ချက် လိုအပ်သည်။ Check-out ကို ယနေ့အတွက်သာ အလွတ်ထားနိုင်ပြီး ထိုအခါ Check in လုပ်ပြီးသူများကို ကျော်သည်။',
       },
       {
         en: 'Tick requests on the list to approve or reject many at once; rejecting needs remarks.',
@@ -293,8 +305,8 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
   {
     type: 'note',
     text: {
-      en: 'Attendance records are not a payroll input. Payroll uses approved overtime requests and approved leave only; fix wrong records through Adjustments.',
-      my: 'Attendance မှတ်တမ်းများသည် Payroll ၏ input မဟုတ်ပါ။ Payroll က ခွင့်ပြုပြီး OT တောင်းခံမှုနှင့် ခွင့်ပြုပြီးခွင့်ကိုသာ သုံးသည်။ အမှားများကို Adjustments ဖြင့် ပြင်ပါ။',
+      en: 'Payroll reads attendance only through approved overtime requests, approved leave and the rules that are on (absence deduction, attendance bonus, late fines). Fix wrong records through Adjustments before processing payroll.',
+      my: 'Payroll သည် Attendance ကို ခွင့်ပြုပြီး OT တောင်းခံမှု၊ ခွင့်ပြုပြီးခွင့်နှင့် ဖွင့်ထားသော စည်းမျဉ်းများ (Absence deduction၊ Attendance bonus၊ Late fine) မှတစ်ဆင့်သာ ဖတ်သည်။ အမှားများကို Payroll Process မလုပ်မီ Adjustments ဖြင့် ပြင်ပါ။',
     },
   },
 ];

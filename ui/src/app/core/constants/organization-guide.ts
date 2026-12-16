@@ -151,6 +151,25 @@ export const ORGANIZATION_GUIDE: readonly GuideBlock[] = [
       my: 'ဝန်ထမ်းတစ်ဦးစီ၏ Manager အပေါ်အခြေခံသော “ဘယ်သူက ဘယ်သူ့ကို Report လုပ်သည်” ကြည့်ရန် စာမျက်နှာ (ကြည့်ရုံသာ)။ ပြောင်းလိုလျှင် ဝန်ထမ်း Form တွင် Manager ကို ပြင်ပါ။',
     },
   },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'Show it By employee, By department or By position, as a Chart (a flow chart with zoom) or a List, with search, Expand all / Collapse all and Full screen. Export image saves the chart, as it is open, as a PNG image.',
+      my: 'By employee၊ By department သို့မဟုတ် By position အလိုက် Chart (Zoom ပါသော Flow chart) သို့မဟုတ် List အဖြစ် ကြည့်နိုင်ပြီး ရှာဖွေခြင်း၊ Expand all / Collapse all နှင့် Full screen ပါသည်။ Export image က Chart ကို ဖွင့်ထားသည့်အတိုင်း PNG ပုံအဖြစ် သိမ်းသည်။',
+    },
+  },
+
+  {
+    type: 'heading',
+    text: { en: 'Branch attendance location', my: 'ဘဏ်ခွဲ၏ Attendance location' },
+  },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'A branch can set an Attendance location: Location check Off (the default), Monitor or Enforce, an allowed radius (30 to 5,000 metres, 150 by default) and the latitude and longitude, which Monitor and Enforce require. Set the point on the map: search a place or address, click the map or drag the pin, or choose “Use my location”. The map and the search need the internet; the coordinates can also be typed. The check itself works with the API only; the demo build never reads a position.',
+      my: 'ဘဏ်ခွဲတစ်ခုတွင် Attendance location သတ်မှတ်နိုင်သည် — Location check Off (default)၊ Monitor သို့မဟုတ် Enforce၊ Allowed radius (မီတာ ၃၀ မှ ၅,၀၀၀၊ default ၁၅၀) နှင့် Latitude/Longitude (Monitor နှင့် Enforce အတွက် မဖြစ်မနေလို)။ Map ပေါ်တွင် နေရာသတ်မှတ်ပါ — နေရာအမည် သို့ လိပ်စာကို ရှာ၊ Map ကို Click နှိပ် သို့ Pin ကို ဆွဲရွှေ့၊ သို့မဟုတ် “Use my location” ကို ရွေးပါ။ Map နှင့် ရှာဖွေမှုသည် Internet လိုပြီး Coordinate ကို ရိုက်ထည့်လည်း ရသည်။ စစ်ဆေးခြင်းကို API ဖြင့်သာ လုပ်ပြီး Demo Build က တည်နေရာကို ဘယ်တော့မှ မဖတ်ပါ။',
+    },
+  },
 
   {
     type: 'heading',

@@ -46,6 +46,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ဌာန၊ ဝန်ထမ်းနှင့် Payslip များတွင် ၎င်းတို့ရှိသော ဘဏ်ခွဲကို ပြသည်။',
     ),
     b(
+      'Attendance location: Location check Off, Monitor or Enforce, an allowed radius (30 to 5,000 metres) and the latitude and longitude (required for Monitor and Enforce). Set the point on the map: search a place or address, click the map, drag the pin or use “Use my location”. The check works with the API only.',
+      'Attendance location — Location check Off၊ Monitor သို့မဟုတ် Enforce၊ Allowed radius (မီတာ ၃၀ မှ ၅,၀၀၀) နှင့် Latitude/Longitude (Monitor နှင့် Enforce အတွက် လို)။ Map ပေါ်တွင် နေရာအမည်/လိပ်စာရှာ၊ Map ကို Click နှိပ်၊ Pin ကို ဆွဲရွှေ့ သို့ “Use my location” ဖြင့် နေရာသတ်မှတ်ပါ။ စစ်ဆေးခြင်းကို API ဖြင့်သာ လုပ်သည်။',
+    ),
+    b(
       'Export to Excel and import from Excel (Data Exchange → Import) when your role allows it. Rows are matched by the code, parents are given by their codes and Status is Active or Inactive.',
       'သင့် Role ခွင့်ပြုပါက Excel ထုတ်ခြင်းနှင့် Excel မှ ထည့်သွင်းခြင်း (Data Exchange → Import) ပြုလုပ်နိုင်သည်။ အတန်းများကို ကုဒ်ဖြင့်ချိတ်ပြီး မိခင် Record များကို ကုဒ်ဖြင့်ပေးရသည်။ Status သည် Active သို့ Inactive ဖြစ်သည်။',
     ),
@@ -115,6 +119,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'To change it, edit the employee’s manager on the employee form.',
       'ပြောင်းလိုလျှင် ဝန်ထမ်း Form တွင် Manager ကို ပြင်ပါ။',
     ),
+    b(
+      'Show it By employee, By department or By position, as a Chart or a List; search, Expand all / Collapse all, zoom and Full screen. Export image saves the chart, as it is open, as a PNG image.',
+      'By employee၊ By department သို့မဟုတ် By position အလိုက် Chart သို့မဟုတ် List အဖြစ် ကြည့်နိုင်သည် — ရှာဖွေ၊ Expand all / Collapse all၊ Zoom နှင့် Full screen။ Export image က Chart ကို ဖွင့်ထားသည့်အတိုင်း PNG ပုံအဖြစ် သိမ်းသည်။',
+    ),
   ],
 
   '/employees/list': [
@@ -127,8 +135,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'လက်ရှိမြင်ကွင်း သို့မဟုတ် ကိုက်ညီသည့်အတန်းအားလုံး (အများဆုံး ၁,၀၀၀) ကို Browser မှ ပရင့်ထုတ်နိုင်သည်။ Profile တွင် Print profile နှင့် Letters (အလုပ်အကိုင်လက်မှတ်၊ အတွေ့အကြုံစာ၊ ခွင့်ခွင့်ပြုစာ) ရှိသည်။',
     ),
     b(
-      'Open a profile for tabs: overview, employment, history, documents, salary, attendance and leave.',
-      'Profile ကိုဖွင့်လျှင် Overview, Employment, History, Documents, Salary, Attendance, Leave Tab များကြည့်နိုင်သည်။',
+      'Open a profile for tabs: overview, employment, background, history, documents, salary, attendance and leave.',
+      'Profile ကိုဖွင့်လျှင် Overview, Employment, Background, History, Documents, Salary, Attendance, Leave Tab များကြည့်နိုင်သည်။',
     ),
     b(
       'Status values: Active, Probation, On Leave, Suspended, Resigned, Terminated. A resigned or terminated employee needs an exit date.',
@@ -138,15 +146,23 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   '/employees/new': [
     b(
       'Register an employee: personal details, national ID, contact, emergency contact, salary payment (Bank or Cash), employment type, joining date and the full chain company → branch → department → section → position and grade.',
-      'ဝန်ထမ်းစာရင်းသွင်းသည် — ကိုယ်ရေး၊ မှတ်ပုံတင်၊ ဆက်သွယ်ရန်၊ အရေးပေါ်ဆက်သွယ်ရန်၊ ဘဏ်၊ အလုပ်အမျိုးအစား၊ ဝင်ရက်၊ ကုမ္ပဏီ→ဘဏ်ခွဲ→ဌာန→ဌာနခွဲ→ရာထူးနှင့် Grade။',
+      'ဝန်ထမ်းစာရင်းသွင်းသည် — ကိုယ်ရေး၊ မှတ်ပုံတင်၊ ဆက်သွယ်ရန်၊ အရေးပေါ်ဆက်သွယ်ရန်၊ လစာပေးပုံ (Bank သို့ Cash)၊ အလုပ်အမျိုးအစား၊ ဝင်ရက်၊ ကုမ္ပဏီ→ဘဏ်ခွဲ→ဌာန→ဌာနခွဲ→ရာထူးနှင့် Grade။',
     ),
     b(
-      'The employee code is generated (EMP + next number). Work email and code must be unique; age must be 18 or more.',
-      'ဝန်ထမ်းကုဒ်ကို အလိုအလျောက်ပေးသည် (EMP + နောက်နံပါတ်)။ Email နှင့် ကုဒ် မထပ်ရ၊ အသက် ၁၈ နှစ်နှင့်အထက်။',
+      'The employee code is generated (EMP + next number). Work email and code must be unique; age must be 16 or more.',
+      'ဝန်ထမ်းကုဒ်ကို အလိုအလျောက်ပေးသည် (EMP + နောက်နံပါတ်)။ Email နှင့် ကုဒ် မထပ်ရ၊ အသက် ၁၆ နှစ်နှင့်အထက်။',
     ),
     b(
       'New employees start as Probation. Saving does not create a salary, shift or user account: add those separately.',
       'ဝန်ထမ်းအသစ်သည် Probation ဖြင့်စသည်။ သိမ်းလိုက်ခြင်းက လစာ၊ Shift၊ User Account မဖန်တီးပါ — သီးခြားထည့်ရမည်။',
+    ),
+    b(
+      'When editing, changing the payment method needs Edit bank. Nobody changes their own payment method or bank account: on your own record they are read-only.',
+      'ပြင်ရာတွင် Payment method ပြောင်းရန် Edit bank ခွင့်လိုသည်။ ကိုယ်ပိုင် Payment method နှင့် ဘဏ်အကောင့်ကို မည်သူမျှ မပြင်နိုင် — ကိုယ့်မှတ်တမ်းတွင် ကြည့်ရုံသာ။',
+    ),
+    b(
+      'Profile photo (optional): PNG or JPG up to 1 MB, with Change and Remove; without a photo the initials show. With the API, uploading or removing it needs the employees Edit permission.',
+      'Profile photo (မဖြည့်လည်းရ) — PNG သို့မဟုတ် JPG (1 MB အထိ)၊ Change နှင့် Remove ပါသည်။ ဓာတ်ပုံမရှိလျှင် Initials ကို ပြသည်။ API ဖြင့်သုံးလျှင် Upload/Remove လုပ်ရန် employees Edit ခွင့် လိုသည်။',
     ),
   ],
   '/employees/do-not-rehire': [
@@ -214,8 +230,16 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Late = Shift စချိန် + Grace ကျော်၍ ဝင်ခြင်း။ Half Day = အနားယူချိန်နုတ်ပြီး ၄ နာရီမပြည့်ခြင်း။',
     ),
     b(
-      'Records are not an input to payroll; wrong ones are fixed through Adjustments.',
-      'မှတ်တမ်းများသည် Payroll ၏ input မဟုတ်ပါ။ အမှားများကို Adjustments ဖြင့် ပြင်ရသည်။',
+      'Payroll reads records only through the rules that are on (absence deduction, attendance bonus, late fines); wrong ones are fixed through Adjustments.',
+      'Payroll သည် မှတ်တမ်းများကို ဖွင့်ထားသော စည်းမျဉ်းများ (Absence deduction၊ Attendance bonus၊ Late fine) မှတစ်ဆင့်သာ ဖတ်သည်။ အမှားများကို Adjustments ဖြင့် ပြင်ရသည်။',
+    ),
+    b(
+      'Opens on today, with days off and holidays hidden. The Period dropdown offers Today, Last 7 / 14 / 30 days, This month, Last month and Custom range, which opens a From – To calendar.',
+      'ယနေ့ဖြင့် ဖွင့်ပြီး ပိတ်ရက်နှင့် အားလပ်ရက်များကို ဖျောက်ထားသည်။ Period dropdown တွင် Today၊ Last 7 / 14 / 30 days၊ This month၊ Last month နှင့် Custom range ရှိပြီး Custom range က From – To ပြက္ခဒိန်ကို ဖွင့်သည်။',
+    ),
+    b(
+      'Each check-in and check-out has its own source (Fingerprint, Face, Card, Mobile, Web, Manual from an approved adjustment, or Import), shown under the times. The Source filter keeps the records with either time from that source; the Excel export has a Check In Source and a Check Out Source column.',
+      'Check-in နှင့် Check-out တစ်ခုချင်းစီတွင် ကိုယ်ပိုင် Source (Fingerprint၊ Face၊ Card၊ Mobile၊ Web၊ ခွင့်ပြုပြီး Adjustment မှ Manual သို့မဟုတ် Import) ရှိပြီး အချိန်အောက်တွင် ပြသည်။ Source filter က အချိန်တစ်ခုခု ထို Source ဖြင့်ဖြစ်သော မှတ်တမ်းများကို ပြသည်။ Excel ဖိုင်တွင် Check In Source နှင့် Check Out Source ကော်လံ ပါသည်။',
     ),
     b(
       'Export the records to Excel (export only: records come from punches and approved adjustments, so there is no import). The filters and date range apply to the file.',
@@ -228,8 +252,12 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'နောက်ကျ/စောစောပြန် ချွင်းချက်များကိုသာ စစ်ထုတ်ပြသော စာရင်း — Supervisor များ ဆက်လက်ဆောင်ရွက်ရန်။',
     ),
     b(
-      'Late and absent days do not change pay by themselves; only approved unpaid leave does.',
-      'နောက်ကျ/ပျက်ကွက်ခြင်းက လစာကို မပြောင်းပါ — ခွင့်ပြုပြီး လစာမဲ့ခွင့်သာ ပြောင်းသည်။',
+      'Late and absent days change pay only through rules HR turns on: late fines (Fines → Attendance Policy) and, in Payroll, the absence deduction and the attendance bonus. Approved unpaid leave is always deducted.',
+      'နောက်ကျ/ပျက်ကွက်ရက်များသည် HR ဖွင့်ထားသော စည်းမျဉ်းများမှတစ်ဆင့်သာ လစာကို ပြောင်းသည် — Late fine (Fines → Attendance Policy) နှင့် Payroll ရှိ Absence deduction၊ Attendance bonus။ ခွင့်ပြုပြီး လစာမဲ့ခွင့်ကို အမြဲနုတ်သည်။',
+    ),
+    b(
+      'Opens on the last 14 days. The Period dropdown (Today, Last 7 / 14 / 30 days, This month, Last month, Custom range) and the Source filter work as on Attendance Records.',
+      'နောက်ဆုံး ၁၄ ရက်ဖြင့် ဖွင့်သည်။ Period dropdown (Today၊ Last 7 / 14 / 30 days၊ This month၊ Last month၊ Custom range) နှင့် Source filter သည် Attendance Records တွင်ကဲ့သို့ပင် ဖြစ်သည်။',
     ),
   ],
   '/attendance/shifts': [
@@ -326,8 +354,20 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
   ],
   '/attendance/adjustments': [
     b(
-      'Ask to correct a wrong record (new check-in/out times or status) with a reason; the record must already exist and the date cannot be in the future.',
-      'မှားယွင်းသောမှတ်တမ်းကို ပြင်ရန် အကြောင်းပြချက်ဖြင့် တောင်းဆိုသည် (အချိန်အသစ် သို့ Status)။ မှတ်တမ်းရှိပြီးသားဖြစ်ရမည်၊ အနာဂတ်ရက်မရ။',
+      'Ask to correct a wrong record (new check-in/out times or status) with a reason; the date cannot be in the future.',
+      'မှားယွင်းသောမှတ်တမ်းကို ပြင်ရန် အကြောင်းပြချက်ဖြင့် တောင်းဆိုသည် (အချိန်အသစ် သို့ Status)။ အနာဂတ်ရက်မရ။',
+    ),
+    b(
+      'A day without a record (“No record: one is created on approval”) needs both times and may not fall on approved full-day leave. Today only, the check-out may be left empty: “Still at work? Leave it empty: your check-out punch completes the day once this request is approved.”',
+      'မှတ်တမ်းမရှိသောရက် (“No record: one is created on approval”) တွင် အချိန်နှစ်ခုလုံး လိုပြီး တစ်ရက်လုံးခွင့် ခွင့်ပြုထားသောရက် မဖြစ်ရ။ ယနေ့အတွက်သာ Check-out ကို အလွတ်ထားနိုင်သည် — “Still at work? Leave it empty: your check-out punch completes the day once this request is approved.”။',
+    ),
+    b(
+      'Bulk adjustment (attendance:Approve; managers: their direct reports): one date and the same times for up to 200 employees. It creates one Pending request each, fills only missing times and lists the employees it skipped and why. The check-out may be left empty for today only.',
+      'Bulk adjustment (attendance:Approve၊ Manager များမှာ မိမိလက်အောက်ဝန်ထမ်းများသာ) — ရက်တစ်ရက်နှင့် အချိန်တူကို ဝန်ထမ်း ၂၀၀ အထိ။ တစ်ဦးလျှင် Pending တောင်းဆိုမှု တစ်ခုစီ ဖန်တီးပြီး မရှိသေးသောအချိန်ကိုသာ ဖြည့်ကာ ကျော်ခဲ့သော ဝန်ထမ်းများနှင့် အကြောင်းရင်းကို ပြသည်။ Check-out ကို ယနေ့အတွက်သာ အလွတ်ထားနိုင်သည်။',
+    ),
+    b(
+      'Tick pending requests and use Approve selected or Reject selected to decide many at once; rejecting needs remarks.',
+      'Pending တောင်းဆိုမှုများကို ရွေးပြီး Approve selected သို့ Reject selected ဖြင့် တစ်ပြိုင်နက် ဆုံးဖြတ်နိုင်သည်၊ ပယ်ချလျှင် Remarks လိုသည်။',
     ),
     b(
       'One Pending request per employee per date. When approved, the record is recalculated and marked Manual.',
@@ -383,6 +423,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'အလုပ်ရက်သာ ရေတွက်သည်။ အခြားလျှောက်လွှာနှင့်ထပ်ခြင်း၊ လက်ကျန်/ဆက်တိုက်ရက်ကျော်ခြင်း၊ ဝင်ရက်မတိုင်မီစခြင်းတို့ကို ပယ်သည်။',
     ),
     b('You can cancel a request until it starts.', 'မစမီအထိ လျှောက်လွှာကို Cancel လုပ်နိုင်သည်။'),
+    b(
+      'Leave dates filter: All dates, Today, This week, This month, Next month, Last month or Custom range on a calendar; an application shows when its dates overlap the range. Approvers open on today’s leave, everyone else on All dates.',
+      'Leave dates filter — All dates၊ Today၊ This week၊ This month၊ Next month၊ Last month သို့မဟုတ် ပြက္ခဒိန်ပေါ်ရှိ Custom range။ ခွင့်ရက်များသည် ရွေးထားသောကာလနှင့် ထပ်လျှင် လျှောက်လွှာကို ပြသည်။ ခွင့်ပြုသူများသည် ယနေ့ခွင့်ဖြင့်၊ ကျန်သူများသည် All dates ဖြင့် ဖွင့်သည်။',
+    ),
     b(
       'Export the applications to Excel (export only: importing would bypass the submit and approve steps). The filters and the leave date range apply to the file.',
       'ခွင့်လျှောက်လွှာများကို Excel ထုတ်နိုင်သည် (ထုတ်ရန်သာ — Import လုပ်လျှင် တင်သွင်း/ခွင့်ပြုအဆင့်များကို ကျော်သွားမည်)။ Filter နှင့် ခွင့်ရက်အပိုင်းအခြားက ဖိုင်ကို သက်ရောက်သည်။',
@@ -664,6 +708,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       '“Try it on a salary” works every component out on a sample basic salary and shows the gross, deductions and net. % of gross is for deductions; gross is basic plus active earnings. Inactive components are shown faded and skipped in payroll.',
       '“Try it on a salary” တွင် နမူနာ Basic လစာတစ်ခုအပေါ် Component တစ်ခုချင်း ငွေပမာဏနှင့် Gross / Deductions / Net ကို ပြသည်။ Gross ၏ % သည် နုတ်ငွေအတွက်သာ (Gross = Basic + Active ဝင်ငွေများ)။ Inactive Component ကို မှိန်ပြပြီး Payroll တွင် ထည့်မတွက်။',
     ),
+    b(
+      'The Used in column counts the salary structures a component is in (“Not used” for none). A component in no structure shows “Pay items only”: it is paid only through pay items and is not counted in Try it. Click a row for its details; an inactive component still in a structure is flagged “Payroll runs skip it until it is turned on again.”',
+      'Used in ကော်လံက Component ပါဝင်သော Salary Structure အရေအတွက်ကို ပြသည် (မပါလျှင် “Not used”)။ Structure တစ်ခုမှ မပါသော Component သည် “Pay items only” ဟုပြပြီး Pay Item အဖြစ်သာ ပေးသည်၊ Try it တွင် မတွက်ပါ။ အတန်းကိုနှိပ်လျှင် အသေးစိတ်ပြသည်၊ Structure ထဲတွင် ကျန်နေသေးသော Inactive Component ကို “Payroll runs skip it until it is turned on again.” ဟု သတိပေးသည်။',
+    ),
   ],
   '/payroll/salary-structures': [
     b(
@@ -673,6 +721,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'A structure needs at least one component and at least one earning.',
       'Structure တစ်ခုတွင် Component အနည်းဆုံးတစ်ခုနှင့် ဝင်ငွေ (Earning) အနည်းဆုံးတစ်ခု ပါရမည်။',
+    ),
+    b(
+      'Inactive components are greyed out unless already chosen, and a component used by pay items is marked “used in N pay items”. Adding one asks “Add pay item components?”: in a structure its own value is paid every month to everyone on it, on top of the pay items.',
+      'မရွေးရသေးသော Inactive Component များကို မှိန်ပြပြီး Pay Item တွင် သုံးထားသော Component ကို “used in N pay items” ဟု မှတ်ပြသည်။ ၎င်းကို ထည့်လျှင် “Add pay item components?” ဟု မေးသည် — Structure ထဲတွင် Component ၏ ကိုယ်ပိုင်တန်ဖိုးကို Pay Item အပြင် ထို Structure သုံးသူအားလုံးကို လစဉ် ပေးမည်ဖြစ်သောကြောင့်။',
     ),
   ],
   '/payroll/employee-salaries': [
@@ -746,6 +798,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Generate it on Pay Items: the preview shows each employee’s leave, absence and days not employed before anything is saved. The current month is provisional. Items HR entered or changed are never touched again, nor is your own. Sample rules only.',
       'Pay Items တွင် Generate လုပ်ပါ — မသိမ်းမီ Preview တွင် ဝန်ထမ်းတစ်ဦးချင်း၏ ခွင့်၊ ပျက်ကွက်ရက်နှင့် အလုပ်မရှိသောရက်များကို ပြသည်။ လက်ရှိလသည် Provisional ဖြစ်သည်။ HR ထည့်/ပြင်ထားသော Item များနှင့် ကိုယ်ပိုင် Item ကို ထပ်မပြောင်းပါ။ နမူနာ စည်းမျဉ်းများသာ။',
     ),
+    b(
+      'Every saved rule shows in the Rules table above the form (the number of tiers and the highest amount); Open shows it in the form. While the form has unsaved changes, save or reset it first.',
+      'သိမ်းထားသော စည်းမျဉ်းတိုင်းကို Form အပေါ်ရှိ Rules ဇယားတွင် ပြသည် (Tier အရေအတွက်နှင့် အမြင့်ဆုံးပမာဏ)၊ Open က ၎င်းကို Form တွင် ဖွင့်ပြသည်။ Form တွင် မသိမ်းရသေးသော ပြောင်းလဲမှုရှိလျှင် အရင် Save သို့ Reset လုပ်ပါ။',
+    ),
   ],
   '/payroll/salary-proration': [
     b(
@@ -760,6 +816,14 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'Only the basic salary and Fixed components follow the rule (their payslip lines say “26 of 30 days not employed”); percentages follow the prorated basic. Unpaid leave, absence deduction and overtime keep their own daily rates. Sample rules only.',
       'အခြေခံလစာနှင့် Fixed Component များသာ ဤစည်းမျဉ်းအတိုင်း တွက်သည် (Payslip လိုင်းတွင် “26 of 30 days not employed” ဟု ပြသည်)၊ ရာခိုင်နှုန်းများသည် အချိုးချပြီး အခြေခံလစာအပေါ် တွက်သည်။ လစာမဲ့ခွင့်၊ ပျက်ကွက်ရက် နုတ်ငွေနှင့် OT တို့သည် ကိုယ်ပိုင် နေ့စားနှုန်းအတိုင်း ဆက်တွက်သည်။ နမူနာ စည်းမျဉ်းများသာ။',
     ),
+    b(
+      'Days employed ÷ fixed days (also 28 to 31 days): amount × days employed ÷ fixed days, at most the full amount, where only the days employed from the 1st to the fixed-days-th of the month count (on 30 days the 31st never counts); a full month is always the full amount. Example: joined on the 3rd of a 31-day month, on 30 days → 28 ÷ 30.',
+      'Days employed ÷ fixed days (၂၈ မှ ၃၁ ရက်) — ပမာဏ × အလုပ်လုပ်ရက် ÷ သတ်မှတ်ရက်၊ ပမာဏအပြည့်ထက် မပို။ လ၏ ၁ ရက်နေ့မှ သတ်မှတ်ရက်မြောက်နေ့အထိ အလုပ်လုပ်ရက်များကိုသာ ရေတွက်သည် (30 ရက်ဖြင့်ဆိုလျှင် 31 ရက်နေ့ကို ဘယ်တော့မှ မရေတွက်)၊ လပြည့် အလုပ်လုပ်လျှင် အမြဲ အပြည့်ရသည်။ ဥပမာ — ရက် 31 ရှိသောလ၏ 3 ရက်နေ့တွင် ဝင်၊ 30 ရက်ဖြင့် → 28 ÷ 30။',
+    ),
+    b(
+      'Try it works an example out; with Days employed ÷ fixed days it also asks for the Part month, Joined in the month or Left in the month, because days after the fixed days are not paid. Every saved rule shows in the Rules table above the form (for example “Part months: days employed ÷ 30”); Open shows it in the form.',
+      'Try it တွင် ဥပမာ တွက်ပြသည်။ Days employed ÷ fixed days ဆိုလျှင် Part month (Joined in the month သို့မဟုတ် Left in the month) ကိုပါ ရွေးရသည် — သတ်မှတ်ရက်ကျော်သော ရက်များကို မပေးသောကြောင့်။ သိမ်းထားသော စည်းမျဉ်းတိုင်းကို Form အပေါ်ရှိ Rules ဇယားတွင် ပြပြီး (ဥပမာ “Part months: days employed ÷ 30”) Open က ၎င်းကို Form တွင် ဖွင့်ပြသည်။',
+    ),
   ],
   '/payroll/absence-deduction': [
     b(
@@ -773,6 +837,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'Payroll processing adds the line “Absence” (ABS): absent days × basic ÷ the divisor (fixed days, the month’s working days or its calendar days), never more than the basic. An absence with a pending leave request or attendance adjustment is still deducted, with a warning to fix it before approving. Sample rules only.',
       'Payroll Processing က “Absence” (ABS) လိုင်းကို ထည့်သည် — ပျက်ကွက်ရက် × အခြေခံလစာ ÷ စားကိန်း (သတ်မှတ်ရက်၊ လ၏ အလုပ်ရက် သို့မဟုတ် ပြက္ခဒိန်ရက်)၊ အခြေခံလစာထက် မပိုပါ။ စောင့်ဆိုင်းဆဲ ခွင့်တောင်းခံချက် သို့မဟုတ် Attendance Adjustment ရှိသော ပျက်ကွက်ရက်ကိုလည်း နုတ်ပြီး Approve မလုပ်မီ ပြင်ရန် သတိပေးချက် ပြသည်။ နမူနာ စည်းမျဉ်းများသာ။',
+    ),
+    b(
+      'Every saved rule shows in the Rules table above the form (for example “basic ÷ 30 a day”); Open shows it in the form. While the form has unsaved changes, save or reset it first.',
+      'သိမ်းထားသော စည်းမျဉ်းတိုင်းကို Form အပေါ်ရှိ Rules ဇယားတွင် ပြသည် (ဥပမာ “basic ÷ 30 a day”)၊ Open က ၎င်းကို Form တွင် ဖွင့်ပြသည်။ Form တွင် မသိမ်းရသေးသော ပြောင်းလဲမှုရှိလျှင် အရင် Save သို့ Reset လုပ်ပါ။',
     ),
   ],
   '/payroll/processing': [
@@ -801,6 +869,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'A payslip is a snapshot: later changes to salary setup do not alter it.',
       'Payslip သည် Snapshot — နောက်ပိုင်း လစာ Setup ပြောင်းလည်း မပြောင်းပါ။',
+    ),
+    b(
+      'The list opens as a Sheet like the payroll spreadsheet (one column per earning and deduction, frozen first columns and a totals row); Export Excel saves the sheet as shown, filters included. Switch to Table for the paged list; the choice is remembered.',
+      'စာရင်းကို Payroll spreadsheet ကဲ့သို့ Sheet အဖြစ် ဖွင့်သည် (Earning နှင့် Deduction တစ်ခုလျှင် ကော်လံတစ်ခု၊ ရှေ့ကော်လံများ ပုံသေ၊ စုစုပေါင်းအတန်း)။ Export Excel က Sheet ကို Filter အပါအဝင် ပြထားသည့်အတိုင်း သိမ်းသည်။ စာမျက်နှာခွဲစာရင်းအတွက် Table သို့ ပြောင်းပါ၊ ရွေးထားသည်ကို မှတ်ထားသည်။',
     ),
   ],
   '/announcements': [
@@ -956,7 +1028,11 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     ),
     b(
       'The monthly limit (up to 100% of basic, set by the rule) counts for staff fines only; late fines do not count toward it. Fines never take more than what is left of the pay, so net pay never goes negative.',
-      'တစ်လအများဆုံး (Basic ၏ 50% အထိ) သည် Fine အားလုံးပေါင်းအတွက်ဖြစ်သည်။ Fine ကြောင့် Deduction စုစုပေါင်း Gross ၏ 50% မကျော်ပါ။',
+      'တစ်လအများဆုံး (Basic ၏ 100% အထိ၊ စည်းမျဉ်းက သတ်မှတ်) သည် Staff fine များအတွက်သာ ဖြစ်ပြီး Late fine များ မပါပါ။ Fine များသည် လစာ၏ ကျန်ငွေထက် ပိုမနုတ်သဖြင့် Net လစာ အနုတ် မဖြစ်ပါ။',
+    ),
+    b(
+      'Every saved rule shows in the Rules table above the form (free late days and the staff fine limit); Open shows it in the form. While the form has unsaved changes, save or reset it first.',
+      'သိမ်းထားသော စည်းမျဉ်းတိုင်းကို Form အပေါ်ရှိ Rules ဇယားတွင် ပြသည် (ခွင့်လွှတ် Late ရက်နှင့် Staff fine limit)၊ Open က ၎င်းကို Form တွင် ဖွင့်ပြသည်။ Form တွင် မသိမ်းရသေးသော ပြောင်းလဲမှုရှိလျှင် အရင် Save သို့ Reset လုပ်ပါ။',
     ),
   ],
   '/fines/staff': [
@@ -1005,6 +1081,10 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     b(
       'Granting any action also grants View; removing View clears the module. HR Administrator is read-only.',
       'Action တစ်ခုပေးလျှင် View ပါပေးသည်၊ View ဖယ်လျှင် Module တစ်ခုလုံးရှင်းသည်။ HR Administrator ကို ပြင်၍မရ။',
+    ),
+    b(
+      'The Employees row also has View sensitive / Edit sensitive (personal data: date of birth, NRC, address, documents, family, work experience, qualifications), View bank / Edit bank (the salary bank account; Edit bank also allows changing the payment method, Bank or Cash) and View blacklist / Edit blacklist (the do-not-rehire list). Each Edit needs its View: ticking an Edit ticks its View, and removing a View removes its Edit.',
+      'Employees အတန်းတွင် View sensitive / Edit sensitive (ကိုယ်ရေးအချက်အလက် — မွေးသက္ကရာဇ်၊ NRC၊ လိပ်စာ၊ စာရွက်စာတမ်း၊ Family၊ Work experience၊ Qualifications)၊ View bank / Edit bank (လစာဘဏ်အကောင့်၊ Edit bank ဖြင့် Payment method (Bank သို့ Cash) ကိုလည်း ပြောင်းနိုင်သည်) နှင့် View blacklist / Edit blacklist (Do-not-rehire စာရင်း) လည်း ရှိသည်။ Edit တိုင်းသည် ၎င်း၏ View လိုသည် — Edit ကို ရွေးလျှင် View ပါ ရွေးပြီး View ဖယ်လျှင် Edit ပါ ဖယ်သည်။',
     ),
     b(
       'In the demo build permissions are simulated. With the API the server enforces them, and the screens hide what your role cannot use.',
