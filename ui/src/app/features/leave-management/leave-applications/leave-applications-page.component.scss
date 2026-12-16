@@ -17,37 +17,44 @@
   display: contents;
 }
 
-// ---- Status tabs, leave dates and search ---------------------------------------------
+// ---- Status tabs, then a filter card: leave dates (left) and search (right) -----------
 
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
-.bar__end {
+.leave-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex: 0 1 auto;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg, 14px);
+  background: var(--app-card-bg, var(--mat-sys-surface));
+  box-shadow: var(--app-shadow-sm, none);
 }
 
-.period {
-  flex: none;
-  width: 150px;
-
-  ::ng-deep .mat-mdc-select-value {
-    font-weight: 600;
-  }
+// "Leave dates" then the period filter (its custom range joins the dropdown).
+.leave-filters__dates {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-.dates {
-  width: 248px;
+.leave-filters__label {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .tabs {
@@ -125,7 +132,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 1 320px;
+  flex: 0 1 340px;
+  min-width: 220px;
+  margin-left: auto;
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
@@ -353,11 +362,19 @@
   .hide-sm {
     display: none;
   }
-  .bar__end,
-  .period,
-  .dates,
+  // Small screens: the label and the period filter each take a full line.
+  .leave-filters__dates {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .leave-filters__label {
+    flex: 1 1 100%;
+  }
   .search {
     flex: 1 1 100%;
+    min-width: 0;
+    margin-left: 0;
   }
   .when {
     flex-direction: column;
