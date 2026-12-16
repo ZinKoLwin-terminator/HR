@@ -852,8 +852,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
       },
     ],
     note: {
-      en: 'Import is available for Employees only so far.',
-      my: 'လက်ရှိ Employees အတွက်သာ Import ရနိုင်သည်။',
+      en: 'Import is available for Employees, the organization (Companies, Branches, Departments, Sections, Positions, Job grades), Shift assignments, Salary assignments and Pay items. Leave, attendance, grievance and KPI lists are export only.',
+      my: 'Import ရနိုင်သည် — Employees၊ Organization (Companies၊ Branches၊ Departments၊ Sections၊ Positions၊ Job grades)၊ Shift assignments၊ Salary assignments နှင့် Pay items။ Leave၊ Attendance၊ Grievance နှင့် KPI စာရင်းများကို ထုတ်ရန် (Export) သာ ရသည်။',
     },
   },
   {
