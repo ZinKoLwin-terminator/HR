@@ -131,7 +131,11 @@ export function prorationFormula(
   };
 }
 
-/** "330,000 × (30 − 26) ÷ 30 = MMK 44,000 basic" or "330,000 × 5 ÷ 31 = MMK 53,225.81 basic". */
+/**
+ * "330,000 × (30 − 26) ÷ 30 = MMK 44,000 basic" or "330,000 × 5 ÷ 31 = MMK 53,225.81 basic".
+ * `daysPastFixed`: for DaysEmployed, the days employed after the first fixed days of the month (see
+ * prorationDaysPastFixed), which payroll does not pay.
+ */
 export function prorationExample(
   basic: number,
   monthDays: number,
@@ -139,10 +143,16 @@ export function prorationExample(
   fixedDays: number | null,
   currency: string,
   countsDaysEmployed = false,
+  daysPastFixed = 0,
 ): string {
   const round = (v: number) => Math.round(v * 100) / 100;
   if (fixedDays) {
-    const paid = prorationPaidDays({ fixedDays, countsDaysEmployed }, monthDays, daysEmployed);
+    const paid = prorationPaidDays(
+      { fixedDays, countsDaysEmployed },
+      monthDays,
+      daysEmployed,
+      daysPastFixed,
+    );
     const amount = round((basic * paid) / fixedDays);
     const how =
       daysEmployed >= monthDays

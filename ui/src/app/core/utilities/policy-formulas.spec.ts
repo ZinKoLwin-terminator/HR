@@ -113,6 +113,13 @@ describe('policy formulas', () => {
       );
     });
 
+    it('leaves out the days employed after the fixed days, as payroll does', () => {
+      // Joined on the 27th of a 31-day month: 5 days employed, the 31st is past the 30 fixed days.
+      expect(prorationExample(330000, 31, 5, 30, 'MMK', true, 1)).toBe(
+        '330,000 × 4 ÷ 30 = MMK 44,000 basic',
+      );
+    });
+
     it('works out a part month by calendar days', () => {
       expect(prorationExample(330000, 31, 5, null, 'MMK')).toBe(
         '330,000 × 5 ÷ 31 = MMK 53,225.81 basic',

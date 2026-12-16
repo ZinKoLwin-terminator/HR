@@ -282,7 +282,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-S16 | X | Edit or delete a policy a payslip used | Not offered; Revise (later first day) or End only. End is not offered for Everyone |
 | PAY-S17 | + | Revise a used policy with a first day after the last overtime on a payslip | New version; the old one ends the day before; payslips unchanged |
 | PAY-S18 | − | Delete HOUSING, a company or a grade that an overtime policy uses | Conflict |
-| PAY-S19 | + | Salary proration (`/payroll/salary-proration`): All companies, From month the current month, **Days employed ÷ fixed days**, 30 days, Active; Try it 330,000, 31, 5; Save rule | Formula "Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"; Try it "330,000 × 5 ÷ 30 = … 55,000 basic"; "Proration rule saved."; table "Part months: days employed ÷ 30" |
+| PAY-S19 | + | Salary proration (`/payroll/salary-proration`): All companies, From month the current month, **Days employed ÷ fixed days**, 30 days, Active; Try it 330,000, 31, 5, Part month "Left in the month"; Save rule | Formula "Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"; Try it "330,000 × 5 ÷ 30 = … 55,000 basic" ("Joined in the month", the default, shows "330,000 × 4 ÷ 30 = … 44,000 basic": the 31st is not paid); "Proration rule saved."; table "Part months: days employed ÷ 30" |
 | PAY-S20 | − | Same rule with 27 or 32 days; no From month | "Enter the days from 28 to 31." / "Choose a month." |
 
 ### 5.2 Period and workflow
@@ -859,7 +859,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-S16 | X | Payslip သုံးပြီးသား policy ကို edit/delete | မပေး; Revise (နောက်ရက်စွဲ) သို့မဟုတ် End သာ။ Everyone တွင် End မပေး |
 | PAY-S17 | + | သုံးပြီးသား policy ကို payslip ပေါ်က နောက်ဆုံး OT ရက်နောက်မှ Revise | Version အသစ်; အဟောင်းက တစ်ရက်အလိုဆုံး; payslip မပြောင်း |
 | PAY-S18 | − | Overtime policy သုံးနေသော HOUSING၊ company သို့မဟုတ် grade ကို delete | Conflict |
-| PAY-S19 | + | Salary proration (`/payroll/salary-proration`): All companies၊ From month ယခုလ၊ **Days employed ÷ fixed days**၊ 30 days၊ Active; Try it 330,000၊ 31၊ 5; Save rule | ပုံသေနည်း "Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"; Try it "330,000 × 5 ÷ 30 = … 55,000 basic"; "Proration rule saved."; ဇယားတွင် "Part months: days employed ÷ 30" |
+| PAY-S19 | + | Salary proration (`/payroll/salary-proration`): All companies၊ From month ယခုလ၊ **Days employed ÷ fixed days**၊ 30 days၊ Active; Try it 330,000၊ 31၊ 5၊ Part month "Left in the month"; Save rule | ပုံသေနည်း "Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"; Try it "330,000 × 5 ÷ 30 = … 55,000 basic" (default "Joined in the month" ဆို "330,000 × 4 ÷ 30 = … 44,000 basic"၊ ၃၁ ရက်နေ့ကို မပေး); "Proration rule saved."; ဇယားတွင် "Part months: days employed ÷ 30" |
 | PAY-S20 | − | တူညီသော rule ကို 27 သို့မဟုတ် 32 ရက်ဖြင့်; From month မပါ | "Enter the days from 28 to 31." / "Choose a month." |
 
 ### ၅.၂ Period နှင့် workflow
