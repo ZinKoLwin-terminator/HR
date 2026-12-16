@@ -104,6 +104,31 @@ API deploy တွေက build (warning 0)၊ test pass ဖြစ်မှ ဆက
 ssh -t -i $env:USERPROFILE\.ssh\hrms-vps root@<IP> "bash -c 'set -a; . /etc/hrms/hrms.env; set +a; cd /opt/hrms/api; exec runuser -u hrms -- dotnet Apex.Hrms.Api.dll bootstrap-admin --email <email>'"
 ```
 
+## 6. Mobile app (APK)
+
+`uat_deploy` ကို `hr_employee_app/` (ဒါမှမဟုတ် workflow ဖိုင်) ပြောင်းထားတာ push လုပ်တိုင်း `.github/workflows/build-uat-apk.yml` က APK ကို build လုပ်ပါတယ်။ **Actions → Build UAT APK → Run workflow** နဲ့ လက်နဲ့လည်း run လို့ရပါတယ်။ APK က VPS ရဲ့ mobile API (`API_BASE_URL`) ကို ချိတ်ပြီး mock data မသုံးပါဘူး။ Build number က GitHub run number ဖြစ်လို့ build အသစ်ကို အဟောင်းပေါ် update တင်လို့ရပါတယ်။
+
+Build တစ်ခုစီက:
+
+- APK ကို run ရဲ့ artifact `hr-employee-app-uat` အဖြစ် ရက် ၃၀ ထားပါတယ်
+- section 3 ရဲ့ `VPS_*` secret တွေနဲ့ VPS ရဲ့ `/downloads/apex-hrms.apk` (login page ရဲ့ QR) ကို တင်ပါတယ်။ Secret မရှိရင် run က fail ပါတယ်
+- `ANDROID_KEYSTORE_*` secret တွေ ရှိရင် release key နဲ့ sign လုပ်ပါတယ်။ မရှိရင် runner ရဲ့ debug key နဲ့ sign လုပ်လို့ build တစ်ခုကို နောက်တစ်ခုပေါ် update တင်လို့ မရပါဘူး
+- Firebase secret တွေ ရှိရင် Firebase App Distribution ရဲ့ `uat-testers` group ကို ပို့ပါတယ်။ မရှိရင် ဒီအဆင့်ကို ကျော်ပါတယ်
+
+**Release key နဲ့ Firebase setup (optional၊ တစ်ကြိမ်ပဲ)**
+
+1. **Release key:** keystore (`hrms-release.jks`) ကို repo အပြင်မှာ သိမ်းထားပါ။ ပျောက်သွားရင် tester တွေ app ကို uninstall လုပ်ပြီးမှ ပြန်တင်ရပါမယ်။ GitHub secret တွေ:
+   - `ANDROID_KEYSTORE_BASE64`: keystore ကို base64 ပြောင်းထားတဲ့ တစ်ကြောင်း
+   - `ANDROID_KEYSTORE_PASSWORD`: keystore နဲ့ key password (တူတူပါ)
+   - `ANDROID_KEY_ALIAS`: `hrms`
+2. **Firebase project:** https://console.firebase.google.com → **Add project** (Google Analytics မလိုပါ)
+3. Project ထဲမှာ **Add app → Android**၊ package name `com.apexcore.hr_employee_app` ထည့်ပါ (app ရဲ့ applicationId)။ `google-services.json` download မလိုပါ။ **Project settings → General** က **App ID** (`1:…:android:…`) ကို secret `FIREBASE_APP_ID` အဖြစ် ထည့်ပါ
+4. **Release & Monitor → App Distribution → Get started**၊ ပြီးရင် **Testers & Groups** မှာ group `uat-testers` (alias အတိအကျ) ဆောက်ပြီး tester တွေရဲ့ email ထည့်ပါ
+5. **Service account:** **Project settings → Service accounts → Manage service account permissions** (Google Cloud console) → **Create service account** → role **Firebase App Distribution Admin** → **Keys → Add key → JSON**။ Download လုပ်ထားတဲ့ JSON ဖိုင်ရဲ့ အကြောင်းအရာ အားလုံးကို secret `FIREBASE_SERVICE_ACCOUNT_JSON` အဖြစ် ထည့်ပါ (`"type": "service_account"` ပါရပါမယ်၊ `google-services.json` မဟုတ်ပါ)။ ပြီးရင် ဖိုင်ကို ဖျက်ပါ
+6. **Actions → Build UAT APK → Run workflow** (branch `uat_deploy`) နဲ့ စမ်းပါ
+
+Tester တွေက Firebase က email ကို လက်ခံပြီး Firebase App Tester ကနေ (ဒါမှမဟုတ် email ထဲက link ကနေ) install လုပ်ရပါမယ်။ Android မှာ "Install unknown apps" ကို ခွင့်ပြုရပါမယ်။
+
 ## ကိုယ့် PC ကနေ database ကြည့်ခြင်း (SSMS)
 
 1. ကိုယ်ပိုင် sysadmin login ကို တစ်ကြိမ် ဆောက်ပါ (username နဲ့ password ကို ကိုယ်တိုင် သတ်မှတ်ရပါမယ်။ password ကို ဘယ်မှာမှ မပြပါ):
@@ -143,4 +168,4 @@ powershell -ExecutionPolicy Bypass -File .\pull-backup.ps1 -Register  # နေ�
 - `files-*.tar.gz` ထဲမှာ database password နဲ့ `Grievance__PseudonymKey` ပါပါတယ်။ `%USERPROFILE%\HrmsBackup` ကို ကိုယ်တိုင်ပဲ ဖတ်လို့ရအောင် ထားပါ၊ မဝေပါနဲ့
 - `/etc/hrms/*.env` ကို commit၊ chat၊ screenshot ထဲ မထည့်ပါနဲ့
 - SQL Server Express မှာ database တစ်ခုကို 10 GB အထိပဲ သုံးလို့ရပါတယ်
-- Mobile app (APK) ရဲ့ `API_BASE_URL` ကို `https://<host>/api/v1` ပြောင်းရပါမယ် (`.github/workflows/build-uat-apk.yml`)
+- Mobile app (APK) က `.github/workflows/build-uat-apk.yml` ရဲ့ `API_BASE_URL` (`https://118-27-148-116.sslip.io/api/v1`) ကို ချိတ်ပါတယ်။ VPS ရဲ့ host (IP ဒါမှမဟုတ် domain) ပြောင်းမှပဲ အဲဒီ value ကို ပြောင်းရပါမယ်
