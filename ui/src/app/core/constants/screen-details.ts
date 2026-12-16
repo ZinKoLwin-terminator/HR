@@ -986,8 +986,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'ဝန်ထမ်းအသစ်ဖန်တီး၊ ရှိပြီးသားကို Update၊ သို့ နှစ်မျိုးလုံးလုပ်နိုင်သည်။ Header မှား၊ ဖိုင်အမျိုးအစားမှားနှင့် အန္တရာယ်ရှိ Formula များကို မသိမ်းမီ ပယ်သည်။',
     ),
     b(
-      'Importable: Employees, Companies, Branches, Departments, Sections, Positions, Job grades, Shift assignments and Salary assignments. Leave applications, leave balances and attendance records are export only.',
-      'Import လုပ်နိုင်သည် — Employees၊ Companies၊ Branches၊ Departments၊ Sections၊ Positions၊ Job grades၊ Shift assignments နှင့် Salary assignments။ Leave applications၊ Leave balances နှင့် Attendance records များကို ထုတ်ရန်သာ။',
+      'Importable: Employees, Companies, Branches, Departments, Sections, Positions, Job grades, Shift assignments, Salary assignments and Pay items. Leave applications, leave balances, attendance records, grievance cases and the KPI lists are export only.',
+      'Import လုပ်နိုင်သည် — Employees၊ Companies၊ Branches၊ Departments၊ Sections၊ Positions၊ Job grades၊ Shift assignments၊ Salary assignments နှင့် Pay items။ Leave applications၊ Leave balances၊ Attendance records၊ Grievance cases နှင့် KPI စာရင်းများကို ထုတ်ရန်သာ။',
     ),
   ],
   '/data-exchange/history': [

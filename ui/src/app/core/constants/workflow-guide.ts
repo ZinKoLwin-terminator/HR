@@ -93,8 +93,8 @@ export const MAP_NODES: readonly MapNode[] = [
     y: 430,
     route: '/data-exchange/import',
     summary: {
-      en: 'Bulk-load employees from Excel.',
-      my: 'Excel မှ ဝန်ထမ်းများကို အစုလိုက်ထည့်သည်။',
+      en: 'Bulk-load employees, the organization and shift, salary and pay item records from Excel.',
+      my: 'Excel မှ ဝန်ထမ်း၊ Organization နှင့် Shift/Salary/Pay item မှတ်တမ်းများကို အစုလိုက်ထည့်သည်။',
     },
   },
   {
