@@ -108,6 +108,19 @@ export function dayPartText(a: Pick<LeaveApplication, 'halfDay' | 'halfDayPeriod
 /** Shown in place of the dates of a draft saved without them. */
 export const NO_DATES = 'Dates not chosen yet';
 
+/**
+ * The leave dates overlap the inclusive yyyy-MM-dd range (as the API's dateFrom / dateTo filter).
+ * Without a range everything counts, drafts without dates too; with one, those never do.
+ */
+export function overlapsRange(
+  a: Pick<LeaveApplication, 'startDate' | 'endDate'>,
+  from: string | null,
+  to: string | null,
+): boolean {
+  if (!from || !to) return true;
+  return a.startDate !== null && a.endDate !== null && a.startDate <= to && a.endDate >= from;
+}
+
 const weekday = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short' });
 const month = (d: Date) => d.toLocaleDateString('en-GB', { month: 'short' });
 

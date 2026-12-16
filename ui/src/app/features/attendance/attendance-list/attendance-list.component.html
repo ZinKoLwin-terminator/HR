@@ -52,18 +52,13 @@
       [value]="search()"
       (searchChange)="search.set($event)"
     />
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filters__select">
-      <mat-select
-        aria-label="Period"
-        panelWidth=""
-        [value]="period()"
-        (selectionChange)="period.set($event.value)"
-      >
-        @for (option of periods; track option.key) {
-          <mat-option [value]="option.key">{{ option.label }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <app-date-range-field
+      class="filters__dates"
+      label="Date"
+      [from]="range().dateFrom"
+      [to]="range().dateTo"
+      (rangeChange)="setRange($event)"
+    />
     <mat-form-field
       appearance="outline"
       subscriptSizing="dynamic"
@@ -194,7 +189,7 @@
       <app-empty-state
         icon="event_busy"
         [title]="emptyTitle()"
-        message="Try another period, department or search."
+        message="Try other dates, department or search."
       >
         @if (hasFilters()) {
           <button mat-stroked-button type="button" (click)="clear()">Clear filters</button>

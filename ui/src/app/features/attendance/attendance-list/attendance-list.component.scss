@@ -140,7 +140,7 @@
 }
 
 // ---- Filter bar ------------------------------------------------------------------------
-// Row 1: search, period, company, department and (records) the checkbox. Row 2: the status chips
+// Row 1: search, dates, company, department and (records) the checkbox. Row 2: the status chips
 // (records) or the delay chips (late / early), with Clear and the count pushed to the right.
 .filters {
   display: flex;
@@ -183,6 +183,10 @@
   ::ng-deep .mat-mdc-select-value {
     font-weight: 600;
   }
+}
+
+.filters__dates {
+  width: 248px;
 }
 
 .filters__check {

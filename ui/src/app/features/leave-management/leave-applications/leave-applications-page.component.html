@@ -54,16 +54,26 @@
       </button>
     }
   </div>
-  <label class="search">
-    <mat-icon aria-hidden="true">search</mat-icon>
-    <input
-      type="search"
-      placeholder="Search name, number or reason"
-      aria-label="Search by name, application number or reason"
-      [value]="search()"
-      (input)="setSearch($any($event.target).value)"
+  <div class="bar__end">
+    <app-date-range-field
+      class="dates"
+      label="Leave dates"
+      [clearable]="true"
+      [from]="range().from"
+      [to]="range().to"
+      (rangeChange)="setRange($event)"
     />
-  </label>
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Search name, number or reason"
+        aria-label="Search by name, application number or reason"
+        [value]="search()"
+        (input)="setSearch($any($event.target).value)"
+      />
+    </label>
+  </div>
 </div>
 
 @if (applications.isLoading() && !rows().length) {
@@ -148,7 +158,16 @@
           } @empty {
             <tr>
               <td colspan="6" class="none">
-                @if (search() || tab() !== 'all') {
+                @if (range().from) {
+                  No leave on these dates.
+                  <button
+                    type="button"
+                    class="none__link"
+                    (click)="setRange({ from: null, to: null })"
+                  >
+                    Show all dates
+                  </button>
+                } @else if (search() || tab() !== 'all') {
                   No applications match the search.
                 } @else {
                   No leave applications yet.

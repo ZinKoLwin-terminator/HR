@@ -23,6 +23,10 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
+import {
+  DateRange,
+  DateRangeFieldComponent,
+} from '../../../shared/components/date-range-field/date-range-field.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
@@ -42,6 +46,7 @@ import {
   dayPartText,
   daysText,
   leaveDays,
+  overlapsRange,
   shortDate,
   startsSoon,
   statusLabel,
@@ -59,6 +64,12 @@ import {
 
 /** Rows drawn at first; "Show more" adds the same again. */
 const PAGE = 50;
+
+/** Today's leave, or all dates. */
+function defaultRange(onToday: boolean): DateRange {
+  const today = todayIso();
+  return onToday ? { from: today, to: today } : { from: null, to: null };
+}
 
 export interface PersonInfo {
   name: string;
@@ -84,6 +95,7 @@ interface Row {
     MatIconModule,
     MatProgressBarModule,
     AvatarComponent,
+    DateRangeFieldComponent,
     EmptyStateComponent,
     ExcelActionsComponent,
     PageHeaderComponent,
@@ -109,6 +121,8 @@ export class LeaveApplicationsPageComponent {
   protected readonly canCreate = computed(() => this.permissions.can('leave:Create'));
   protected readonly canEdit = computed(() => this.permissions.can('leave:Edit'));
   protected readonly canDelete = computed(() => this.permissions.can('leave:Delete'));
+  /** Approvers (HR, managers) follow who is off today; employees see all their own requests. */
+  private readonly canApprove = computed(() => this.permissions.can('leave:Approve'));
 
   protected readonly tabs = STATUS_TABS;
   /** `?q=` from the address, e.g. an employee code from the leave balances details. */
@@ -117,6 +131,15 @@ export class LeaveApplicationsPageComponent {
   protected readonly tab = signal<StatusTab>('all');
   protected readonly search = linkedSignal(() => this.q() ?? '');
   protected readonly limit = signal(PAGE);
+  /**
+   * Leave dates shown (an application counts when its dates overlap the range); no dates = all,
+   * undated drafts included. Approvers open on today, unless a `?q=` link asks for someone's
+   * applications; everyone else opens on all dates.
+   */
+  protected readonly range = linkedSignal<boolean, DateRange>({
+    source: () => this.canApprove() && !this.q(),
+    computation: (today) => defaultRange(today),
+  });
 
   protected readonly applications = rxResource({
     stream: () => this.applicationsApi.getAll(),
@@ -184,9 +207,15 @@ export class LeaveApplicationsPageComponent {
       }));
   });
 
+  /** The rows of the date range; the tab counts and the list both start from these. */
+  private readonly inRange = computed(() => {
+    const { from, to } = this.range();
+    return this.all().filter((r) => overlapsRange(r.app, from, to));
+  });
+
   protected readonly counts = computed(() => {
     const counts: Record<string, number> = { all: 0 };
-    for (const row of this.all()) {
+    for (const row of this.inRange()) {
       counts['all']++;
       counts[row.app.status] = (counts[row.app.status] ?? 0) + 1;
     }
@@ -196,7 +225,7 @@ export class LeaveApplicationsPageComponent {
   protected readonly filtered = computed(() => {
     const tab = this.tab();
     const term = this.search().trim().toLowerCase();
-    return this.all().filter(
+    return this.inRange().filter(
       (r) =>
         (tab === 'all' || r.app.status === tab) &&
         (!term ||
@@ -210,13 +239,25 @@ export class LeaveApplicationsPageComponent {
 
   protected readonly rows = computed(() => this.filtered().slice(0, this.limit()));
 
-  protected readonly excelFilters = computed(() =>
-    this.tab() === 'all' ? {} : { status: this.tab() },
-  );
-  protected readonly excelSummary = computed(() =>
-    this.tab() === 'all' ? [] : [`Status: ${statusLabel(this.tab() as never)}`],
-  );
-
+  /** The export overlaps the same leave dates as the list (API and mock alike). */
+  protected readonly excelFilters = computed(() => {
+    const { from, to } = this.range();
+    return {
+      ...(this.tab() === 'all' ? {} : { status: this.tab() }),
+      ...(from && to ? { dateFrom: from, dateTo: to } : {}),
+    };
+  });
+  protected readonly excelSummary = computed(() => {
+    const { from, to } = this.range();
+    const summary: string[] = [];
+    if (from && to) {
+      summary.push(
+        `Leave dates: ${from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`}`,
+      );
+    }
+    if (this.tab() !== 'all') summary.push(`Status: ${statusLabel(this.tab() as never)}`);
+    return summary;
+  });
   protected readonly errorText = computed(() =>
     this.applications.error() ? errorMessage(this.applications.error()) : '',
   );
@@ -232,6 +273,11 @@ export class LeaveApplicationsPageComponent {
 
   protected setSearch(value: string): void {
     this.search.set(value);
+    this.limit.set(PAGE);
+  }
+
+  protected setRange(range: DateRange): void {
+    this.range.set(range);
     this.limit.set(PAGE);
   }
 
@@ -316,6 +362,9 @@ export class LeaveApplicationsPageComponent {
         this.toast.success(
           result.submitted ? `${no} submitted for approval.` : `${no} saved as a draft.`,
         );
+        // Never let the saved application vanish behind the date range.
+        const { from, to } = this.range();
+        if (!overlapsRange(result.application, from, to)) this.setRange({ from: null, to: null });
         this.refresh();
       });
   }

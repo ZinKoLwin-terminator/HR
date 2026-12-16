@@ -5,6 +5,7 @@ import {
   canCancelApproved,
   dateRangeLabel,
   leaveDays,
+  overlapsRange,
   startsSoon,
   statusLabel,
 } from './leave-application-utils';
@@ -119,5 +120,27 @@ describe('leave application helpers', () => {
   it('calls submitted requests "Waiting"', () => {
     expect(statusLabel('Submitted')).toBe('Waiting');
     expect(statusLabel('Approved')).toBe('Approved');
+  });
+});
+
+describe('overlapsRange', () => {
+  const leave = app({ startDate: '2026-12-14', endDate: '2026-12-18' });
+
+  it('keeps leave whose dates touch the range', () => {
+    expect(overlapsRange(leave, '2026-12-16', '2026-12-16')).toBe(true);
+    expect(overlapsRange(leave, '2026-12-18', '2026-12-20')).toBe(true);
+    expect(overlapsRange(leave, '2026-12-10', '2026-12-14')).toBe(true);
+  });
+
+  it('drops leave outside the range', () => {
+    expect(overlapsRange(leave, '2026-12-19', '2026-12-31')).toBe(false);
+    expect(overlapsRange(leave, '2026-12-01', '2026-12-13')).toBe(false);
+  });
+
+  it('keeps everything, undated drafts too, without a range', () => {
+    const draft = app({ status: 'Draft', startDate: null, endDate: null });
+    expect(overlapsRange(draft, null, null)).toBe(true);
+    expect(overlapsRange(leave, null, null)).toBe(true);
+    expect(overlapsRange(draft, '2026-12-16', '2026-12-16')).toBe(false);
   });
 });
