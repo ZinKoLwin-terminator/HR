@@ -51,7 +51,7 @@ Only do: all modules
 | -- | ------------------- | --------------------------- | --------------------------------------- | -------------------------------------- |
 | 1  | Organization        | organization.flow.spec.ts   | organization, companies-workspace       | 2                                      |
 | 2  | Employees           | employees.flow.spec.ts      | employees                               | 3                                      |
-| 3  | Attendance          | attendance.flow.spec.ts     | attendance                              | 9                                      |
+| 3  | Attendance          | attendance.flow.spec.ts     | attendance, shift-rotation              | 9                                      |
 | 4  | Leave setup         | leave-setup.flow.spec.ts    | leave                                   | 4.1                                    |
 | 5  | Leave               | leave.flow.spec.ts          | leave                                   | 4.2-4.4                                |
 | 6  | Recruitment         | recruitment.flow.spec.ts    | recruitment                             | 10                                     |
