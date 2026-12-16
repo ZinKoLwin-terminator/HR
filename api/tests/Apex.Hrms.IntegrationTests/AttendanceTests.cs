@@ -300,8 +300,9 @@ public sealed class AttendanceTests : DatabaseTest
         var shift = await SeedShiftAsync();
         var employee = await SeedWorkerAsync(org, shift.Id);
 
-        // A day without a record used to be refused on date; it now needs both times.
-        FailedOnField(await CreateAdjustment(employee.Id, checkIn: new TimeOnly(14, 0)), "requestedCheckOut");
+        // A day without a record used to be refused on date; it now needs both times (a past day: today may leave the
+        // check-out to the punch).
+        FailedOnField(await CreateAdjustment(employee.Id, checkIn: new TimeOnly(14, 0), date: Monday.AddDays(-3)), "requestedCheckOut");
 
         Succeeded(await Punch(employee.Id, "CheckIn"));
         var adjustment = Succeeded(await CreateAdjustment(employee.Id, status: "Half Day"));

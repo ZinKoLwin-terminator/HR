@@ -78,7 +78,7 @@ describe('AdjustmentBulkDialogComponent', () => {
     const { el, button, names, search, settle } = await render();
     expect(names()).toEqual(['Aye Fictional', 'Bo Sample', 'Chit Demo']);
     expect(el.textContent).toContain(
-      'Employees who already have both times on this date are skipped; only missing times are filled. Requests are created as Pending.',
+      'Employees who already have both times on this date are skipped; only missing times are filled (without a check-out, employees who already checked in are skipped too). Requests are created as Pending.',
     );
     await search('t01');
     expect(names()).toHaveLength(3);
@@ -137,6 +137,31 @@ describe('AdjustmentBulkDialogComponent', () => {
     expect(el.querySelector('form')).toBeNull();
     button('Done').click();
     expect(close).toHaveBeenCalledWith(RESULT);
+  });
+
+  it('needs the check-out for a past date only', async () => {
+    const { el, form, createMany, button, settle } = await render();
+    button('Select all shown').click();
+    form.patchValue({ date: '2026-11-04', requestedCheckIn: '09:00', reason: 'Offline' });
+    await settle();
+    expect(el.querySelector('#bulk-out-hint')).toBeNull();
+    button('Create for 3 employees').click();
+    await settle();
+    expect(el.textContent).toContain('Check-out is required.');
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves the check-out out for today, with a hint', async () => {
+    const { el, form, createMany, button, settle } = await render();
+    button('Select all shown').click();
+    form.patchValue({ requestedCheckIn: '09:00', reason: 'Offline' });
+    await settle();
+    expect(el.querySelector('#bulk-out-hint')?.textContent).toContain('Still at work?');
+    button('Create for 3 employees').click();
+    await settle();
+    expect(createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ requestedCheckIn: '09:00', requestedCheckOut: null }),
+    );
   });
 
   it('maps server field errors onto the form', async () => {

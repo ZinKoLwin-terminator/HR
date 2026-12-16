@@ -31,7 +31,8 @@ public sealed record AdjustmentDto(
 /// <summary>
 /// POST body. The request starts Pending. <c>date</c> lies in the employee's employment period and not in the future. When the
 /// employee has an attendance record on <c>date</c> (records come from punches), at least one of the times or the status is
-/// required. When the day has no record (no punch at all), both <c>requestedCheckIn</c> and <c>requestedCheckOut</c> are required,
+/// required. When the day has no record (no punch at all), both <c>requestedCheckIn</c> and <c>requestedCheckOut</c> are required
+/// (for today only the check-in: the day is still going on and the check-out punch completes it after approval),
 /// the day may not be approved whole-day leave, and approving the request creates the record. <c>requestedStatus</c> is one of the
 /// attendance statuses ("Present", "Late", "Half Day" ...).
 /// </summary>

@@ -78,7 +78,31 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
     }
 
     [Fact]
-    public async Task A_day_without_a_record_needs_both_times()
+    public async Task Today_without_a_record_may_leave_the_check_out_to_the_punch()
+    {
+        var (_, employee, _) = await SeedWorkerAsync();
+
+        var noCheckIn = await host.CreateAdjustment(employee.Id, Monday, checkOut: At(18, 0));
+        var adjustment = ResultAssert.Succeeded(await host.CreateAdjustment(employee.Id, Monday, At(9, 0)));
+
+        ResultAssert.FailedOnField(noCheckIn, "requestedCheckIn", "Today has no attendance record yet: enter the check-in time.");
+        Assert.Equal(At(9, 0), adjustment.RequestedCheckIn);
+        Assert.Null(adjustment.RequestedCheckOut);
+
+        // Approved during the day: the record opens with the check-in, and the check-out punch completes it.
+        ResultAssert.Succeeded(await host.ApproveAdjustment(adjustment));
+        var record = RecordOf(employee.Id, Monday);
+        Assert.Equal(At(9, 0), record.CheckIn);
+        Assert.Null(record.CheckOut);
+        Assert.Equal(AttendanceStatus.Present, record.Status);
+
+        await host.PunchAsync(employee.Id, "CheckOut", 18, 0);
+        Assert.Equal(At(18, 0), RecordOf(employee.Id, Monday).CheckOut);
+        Assert.True(RecordOf(employee.Id, Monday).WorkedMinutes > 0);
+    }
+
+    [Fact]
+    public async Task A_past_day_without_a_record_needs_both_times()
     {
         var (_, employee, _) = await SeedWorkerAsync();
 
@@ -333,7 +357,7 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
     }
 
     [Fact]
-    public async Task A_bulk_request_needs_both_different_times_a_known_status_and_a_reason()
+    public async Task A_bulk_request_needs_a_check_in_different_times_a_known_status_and_a_reason()
     {
         var (_, employee, _) = await SeedWorkerAsync();
         var handler = host.Get<IAdjustmentBulkHandler>();
@@ -345,12 +369,47 @@ public sealed class AdjustmentMissingDayAndBulkTests : IDisposable
         var noDate = await handler.HandleAsync(new AdjustmentBulkRequest([employee.Id], null, At(9, 0), At(18, 0), null, "Reader down"), default);
 
         var times = ResultAssert.FailedOnField(noTimes, "requestedCheckIn");
-        Assert.Contains("requestedCheckOut", times.FieldErrors!.Keys);
+        Assert.Equal(["Enter the check-in time."], times.FieldErrors!["requestedCheckIn"]);
+        Assert.False(times.FieldErrors.ContainsKey("requestedCheckOut"));
         Assert.Equal(["Must be different from the check-in time."], ResultAssert.FailedOnField(same, "requestedCheckOut").FieldErrors!["requestedCheckOut"]);
         ResultAssert.FailedOnField(unknownStatus, "requestedStatus");
         ResultAssert.FailedOnField(noReason, "reason");
         ResultAssert.FailedOnField(noDate, "date");
         Assert.Empty(Adjustments.Items);
+    }
+
+    [Fact]
+    public async Task A_bulk_request_may_leave_the_check_out_out_only_for_today()
+    {
+        var (_, employee, _) = await SeedWorkerAsync();
+        var handler = host.Get<IAdjustmentBulkHandler>();
+
+        var past = await handler.HandleAsync(new AdjustmentBulkRequest([employee.Id], Friday, At(9, 0), null, null, "Reader down"), default);
+
+        var error = ResultAssert.FailedOnField(past, "requestedCheckOut", "The check-out time can be left empty only for today.");
+        Assert.Equal(["Enter the check-out time."], error.FieldErrors!["requestedCheckOut"]);
+        Assert.Empty(Adjustments.Items);
+    }
+
+    [Fact]
+    public async Task A_bulk_request_for_today_without_a_check_out_fills_only_missing_check_ins()
+    {
+        var (org, noPunch, shift) = await SeedWorkerAsync();
+        var checkedIn = await HireAsync(org, "kim@example.test", shift.Id);
+        await host.PunchAsync(checkedIn.Id, "CheckIn", 9, 40);
+        var handler = host.Get<IAdjustmentBulkHandler>();
+
+        var result = ResultAssert.Succeeded(await handler.HandleAsync(
+            new AdjustmentBulkRequest([noPunch.Id, checkedIn.Id], Monday, At(9, 0), null, null, "Reader down"), default));
+
+        Assert.Equal((1, 1), (result.Created, result.Skipped));
+        Assert.Equal(
+            [("Created", (string?)null), ("Skipped", "Already has a check-in on this date.")],
+            result.Employees.Select(line => (line.Outcome, line.Message)));
+        var filed = Adjustments.Items.Single();
+        Assert.Equal(noPunch.Id, filed.EmployeeId);
+        Assert.Equal(At(9, 0), filed.RequestedCheckIn);
+        Assert.Null(filed.RequestedCheckOut);
     }
 
     [Fact]

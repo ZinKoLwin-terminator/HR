@@ -11,6 +11,7 @@ import {
   AttendanceRecordDataService,
 } from '../../../core/services/data/attendance-data.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
+import { todayIso } from '../../../shared/utilities/date.util';
 import {
   AdjustmentFormData,
   AdjustmentFormDialogComponent,
@@ -24,13 +25,13 @@ const page = (items: AttendanceListItem[]): PagedResult<AttendanceListItem> => (
   pageSize: 1,
 });
 
-async function render(lookup: Observable<PagedResult<AttendanceListItem>>) {
+async function render(lookup: Observable<PagedResult<AttendanceListItem>>, date = '2026-11-04') {
   const close = vi.fn();
   const data: AdjustmentFormData = {
     employees: [{ value: 5, label: 'Fictional Person' }],
     shiftOf: () => SHIFT,
     hasPending: () => false,
-    initial: { employeeId: 5, date: '2026-11-04' },
+    initial: { employeeId: 5, date },
   };
   TestBed.configureTestingModule({
     imports: [MatDialogModule],
@@ -94,14 +95,46 @@ describe('AdjustmentFormDialogComponent: a day without a record', () => {
     expect(effects(el)).toEqual(['Creates the attendance record', 'Half day']);
   });
 
-  it('says both times are needed before sending anything', async () => {
+  it('says both times are needed for a past day before sending anything', async () => {
     const { el, form, create, settle } = await render(of(page([])));
+    expect(el.querySelector('label[for="adj-out"] .req')).not.toBeNull();
     form.patchValue({ requestedCheckIn: '09:00', reason: 'Forgot to check in' });
     await settle();
+    expect(el.querySelector('#adj-out-hint')).toBeNull();
     submit(el);
     await settle();
     expect(el.querySelector('.banner')?.textContent).toContain(
       'A day without an attendance record needs both a check-in and a check-out time.',
+    );
+    expect(form.get('requestedCheckOut')?.errors).toEqual({ required: true });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('lets today leave the check-out to the punch', async () => {
+    const { el, form, create, close, settle } = await render(of(page([])), todayIso());
+    expect(el.querySelector('label[for="adj-out"] .req')).toBeNull();
+    form.patchValue({ requestedCheckIn: '09:00', reason: 'Forgot to check in' });
+    await settle();
+    expect(el.querySelector('#adj-out-hint')?.textContent).toContain(
+      'your check-out punch completes the day once this request is approved',
+    );
+    expect(effects(el)).toEqual(['Creates the attendance record']);
+    submit(el);
+    await settle();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ requestedCheckIn: '09:00', requestedCheckOut: null }),
+    );
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('still needs the check-in today', async () => {
+    const { el, form, create, settle } = await render(of(page([])), todayIso());
+    form.patchValue({ reason: 'Forgot to check in' });
+    await settle();
+    submit(el);
+    await settle();
+    expect(el.querySelector('.banner')?.textContent).toContain(
+      'Today has no attendance record yet: enter the check-in time.',
     );
     expect(create).not.toHaveBeenCalled();
   });
@@ -199,5 +232,24 @@ describe('AdjustmentFormDialogComponent: a day without a record', () => {
     submit(el);
     await settle();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('corrects only the check-in of a record that has no check-out', async () => {
+    const record = {
+      id: 1,
+      checkIn: '09:40',
+      checkOut: null,
+      status: 'Late',
+    } as AttendanceListItem;
+    const { el, form, create, settle } = await render(of(page([record])));
+    expect(el.querySelector('label[for="adj-out"] .req')).toBeNull();
+    form.patchValue({ requestedCheckIn: '08:35', reason: 'Forgot to check in' });
+    await settle();
+    expect(effects(el)).toContain('Removes late mark');
+    submit(el);
+    await settle();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ requestedCheckIn: '08:35', requestedCheckOut: null }),
+    );
   });
 });

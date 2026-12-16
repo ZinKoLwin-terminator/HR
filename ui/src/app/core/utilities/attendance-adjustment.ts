@@ -16,12 +16,13 @@ export function employedOn(
 
 /**
  * The times a bulk adjustment asks for one employee: only the missing ones. A time the record
- * already has is left out (null), so it is not changed. Without a record both times are asked.
+ * already has is left out (null), so it is not changed. Without a record both times are asked (only
+ * the check-in when no check-out was given, which is allowed for today).
  */
 export function missingTimes(
   record: { checkIn: string | null; checkOut: string | null } | undefined,
   checkIn: string,
-  checkOut: string,
+  checkOut: string | null,
 ): { requestedCheckIn: string | null; requestedCheckOut: string | null } {
   return {
     requestedCheckIn: record?.checkIn ? null : checkIn,

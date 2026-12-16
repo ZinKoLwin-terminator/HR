@@ -38,6 +38,7 @@ type Decision = Exclude<ApprovalStatus, 'Pending'>;
 
 const MISSING_DAY_TIMES =
   'A day without an attendance record needs both a check-in and a check-out time.';
+const MISSING_CHECK_IN_TODAY = 'Today has no attendance record yet: enter the check-in time.';
 
 /** "HH:mm" or null (seconds dropped, blank = not set), like the API's request binding. */
 const timeOf = (value: unknown): string | null => {
@@ -76,7 +77,8 @@ class Violations {
  * Adjustment requests, with the same rules and messages as the API:
  *
  * - A request corrects the employee's record of the date. A day without a record can be requested
- *   too, with both times: approving creates the record (not on approved full-day leave).
+ *   too, with both times (today: the check-in, the check-out may follow by punch): approving
+ *   creates the record (not on approved full-day leave).
  * - The date is today or earlier, within the employment period; one Pending request per employee
  *   and date; the check-out is after the check-in unless the shift is a night shift.
  * - `createMany` (attendance:Approve) makes Pending requests for many employees on one date,
@@ -170,14 +172,16 @@ export class AttendanceAdjustmentMockService
 
   /**
    * The request's own rules, all reported at once like the API's domain check: a reason; something
-   * requested (a day without a record: both times); a check-out after the check-in unless the shift
-   * is a night shift. A missing time on a day without a record is the main problem: its message is
-   * used whatever else fails.
+   * requested (a day without a record: both times, today only the check-in); a check-out after the
+   * check-in unless the shift is a night shift. A missing time on a day without a record is the main
+   * problem: its message is used whatever else fails.
    */
   private checkRequest(candidate: AttendanceAdjustment, hasRecord: boolean): void {
     const violations = new Violations();
     if (!candidate.reason?.trim()) violations.add('reason', 'Reason is required.');
-    const missingTime = !hasRecord && (!candidate.requestedCheckIn || !candidate.requestedCheckOut);
+    const openDay = candidate.date === todayIso();
+    const missingTime =
+      !hasRecord && (!candidate.requestedCheckIn || (!openDay && !candidate.requestedCheckOut));
     if (hasRecord) {
       if (
         !candidate.requestedCheckIn &&
@@ -197,7 +201,7 @@ export class AttendanceAdjustmentMockService
           'Enter the check-in time: this date has no attendance record.',
         );
       }
-      if (!candidate.requestedCheckOut) {
+      if (!candidate.requestedCheckOut && !openDay) {
         violations.add(
           'requestedCheckOut',
           'Enter the check-out time: this date has no attendance record.',
@@ -214,7 +218,9 @@ export class AttendanceAdjustmentMockService
         'The check-out time must be after the check-in time.',
       );
     }
-    violations.throwIfAny(missingTime ? MISSING_DAY_TIMES : undefined);
+    violations.throwIfAny(
+      missingTime ? (openDay ? MISSING_CHECK_IN_TODAY : MISSING_DAY_TIMES) : undefined,
+    );
   }
 
   protected override beforeDelete(entity: AttendanceAdjustment): void {
@@ -290,9 +296,7 @@ export class AttendanceAdjustmentMockService
       }
       if (!date) shape.add('date', 'Date is required.');
       if (!checkIn) shape.add('requestedCheckIn', 'Enter the check-in time.');
-      if (!checkOut) {
-        shape.add('requestedCheckOut', 'Enter the check-out time.');
-      } else if (checkIn === checkOut) {
+      if (checkOut && checkIn === checkOut) {
         shape.add('requestedCheckOut', 'Must be different from the check-in time.');
       }
       if (request.requestedStatus && !ATTENDANCE_STATUSES.includes(request.requestedStatus)) {
@@ -308,7 +312,8 @@ export class AttendanceAdjustmentMockService
         shape.add('reason', `Reason must be at most ${ADJUSTMENT_REASON_MAX_LENGTH} characters.`);
       }
       shape.throwIfAny();
-      // 2. The employees exist, and the date is not in the future.
+      // 2. The employees exist, the date is not in the future, and only today may leave the
+      // check-out out.
       const found = new Violations();
       const missing = ids.filter((id) => !this.employees.findById(id)).length;
       if (missing > 0) {
@@ -319,6 +324,13 @@ export class AttendanceAdjustmentMockService
       }
       if (date > today) {
         found.add('date', 'Choose today or an earlier date.', 'The date cannot be in the future.');
+      }
+      if (!checkOut && date < today) {
+        found.add(
+          'requestedCheckOut',
+          'Enter the check-out time.',
+          'The check-out time can be left empty only for today.',
+        );
       }
       found.throwIfAny();
 
@@ -345,7 +357,12 @@ export class AttendanceAdjustmentMockService
           skip('Already has a check-in and a check-out on this date.');
           continue;
         }
-        const times = missingTimes(record, checkIn!, checkOut!);
+        // Without a check-out time only a missing check-in can be filled.
+        if (!checkOut && record?.checkIn) {
+          skip('Already has a check-in on this date.');
+          continue;
+        }
+        const times = missingTimes(record, checkIn!, checkOut);
         const finalIn = times.requestedCheckIn ?? record?.checkIn ?? null;
         const finalOut = times.requestedCheckOut ?? record?.checkOut ?? null;
         const shift = this.shiftOf(employeeId, date, record?.id ?? null);

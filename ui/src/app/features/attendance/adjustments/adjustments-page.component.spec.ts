@@ -240,7 +240,8 @@ describe('AdjustmentsPageComponent', () => {
     button(el, 'Add adjustment').click();
     await settle(fixture, 2);
     const dialog = document.querySelector('app-adjustment-form-dialog') as HTMLElement;
-    expect(dialog.textContent).toContain('Enter both times to see the effect');
+    // Today, before the record is known: the check-out may be left to the punch.
+    expect(dialog.textContent).toContain('Enter the check-in time to see the effect');
     button(dialog, 'Submit adjustment').click();
     await settle(fixture, 2);
     expect(dialog.textContent).toContain('Employee is required.');

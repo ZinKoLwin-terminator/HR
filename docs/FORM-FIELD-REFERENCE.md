@@ -529,7 +529,7 @@ Dialog ဖောင် (Add pattern / Edit / Copy)။ Permission: ပြင်�
 |---|---|---|---|
 | Employee | ဘယ်သူ | * | API မှာ scope ထဲက ဝန်ထမ်းသာ |
 | Date | ပြင်ချင်တဲ့ရက် | * | not in future၊ အလုပ်ဝင်/ထွက်ရက်ကြား: `"The employee was not employed on this date."`။ ဘေးက Recorded မှာ မှတ်ထားတဲ့ In/Out နဲ့ status ကို ပြ။ Record မရှိရင် approve လုပ်တဲ့အခါ record အသစ် ဖွင့်မယ်လို့ ပြ။ Record မရှိတဲ့ရက်က approved leave ဆို `"The employee is on approved leave on this date."` |
-| Correct check-in / check-out | မှန်ကန်တဲ့ In/Out | * | မှတ်ထားတဲ့ အချိန်နဲ့ စဖြည့်ထား။ Record မရှိရင် ကွက်လပ်ထားပြီး shift အချိန်ကို hint အဖြစ်ပြ ("Use shift times" နှိပ်ရင် ဖြည့်)။ Record ရှိရင် **အနည်းဆုံး time တစ်ခု ပြောင်း (သို့) Half day ရွေး**ရမယ် (UI: `"Nothing changes yet: edit a time or choose Half day."`၊ API: `"Request at least one change: a time or a status."`)။ Record မရှိရင် time နှစ်ခုလုံး လို: `"A day without an attendance record needs both a check-in and a check-out time."`။ Night shift မဟုတ်ရင် Out > In: `"The check-out time must be after the check-in time."` |
+| Correct check-in / check-out | မှန်ကန်တဲ့ In/Out | * | မှတ်ထားတဲ့ အချိန်နဲ့ စဖြည့်ထား။ Record မရှိရင် ကွက်လပ်ထားပြီး shift အချိန်ကို hint အဖြစ်ပြ ("Use shift times" နှိပ်ရင် ဖြည့်)။ Record ရှိရင် **အနည်းဆုံး time တစ်ခု ပြောင်း (သို့) Half day ရွေး**ရမယ် (UI: `"Nothing changes yet: edit a time or choose Half day."`၊ API: `"Request at least one change: a time or a status."`)။ Record မရှိရင် time နှစ်ခုလုံး လို: `"A day without an attendance record needs both a check-in and a check-out time."`။ **ဒီနေ့** ဆိုရင်တော့ check-in ပဲ လို (check-out က `*` မပြ၊ ကွက်လပ်ထားရင် hint `"Still at work? Leave it empty: your check-out punch completes the day once this request is approved."`)၊ check-in မပါရင် `"Today has no attendance record yet: enter the check-in time."`။ Record ရှိရင် check-out က optional (မရိုက်ရင် record ထဲက အတိုင်း ကျန်)။ Night shift မဟုတ်ရင် Out > In: `"The check-out time must be after the check-in time."` |
 | Full day / Half day | တစ်နေ့လုံး / နေ့တစ်ဝက် | | Half day ရွေးရင် status ကို Half Day အဖြစ် တောင်း။ Full day ဆို status မပြောင်း |
 | Reason | အကြောင်းရင်း | * | ≤ 250 |
 
@@ -545,12 +545,12 @@ Dialog ဖောင် (Add pattern / Edit / Copy)။ Permission: ပြင်�
 |---|---|---|---|
 | Employees | ဝန်ထမ်းများ | * | ၁ ကနေ ၂၀၀ အထိ: `"Choose at least one employee."` / `"Choose at most 200 employees at a time."`။ Scope ထဲ မပါရင် `"N of the selected employees were not found."` |
 | Date | ရက် | * | not in future: `"Choose today or an earlier date."` |
-| Check-in / Check-out | အချိန် | * | နှစ်ခုလုံး လို၊ မတူရ: `"Must be different from the check-in time."` |
+| Check-in / Check-out | အချိန် | * | Check-in လို။ Check-out က ဒီနေ့ဆိုရင် ကွက်လပ်ထားလို့ရ (check-in မရှိသေးတဲ့ ဝန်ထမ်းကိုပဲ check-in ဖြည့်၊ check-in ရှိပြီးသားဆို ကျော်)၊ အရင်ရက်ဆို လို: `"The check-out time can be left empty only for today."`။ မတူရ: `"Must be different from the check-in time."` |
 | Full day / Half day | | | Half day ဆို status Half Day |
 | Reason | အကြောင်းရင်း | * | ≤ 250 |
 
 - ဝန်ထမ်းတစ်ယောက်ချင်းစီအတွက် Pending request သီးသန့် ဖြစ်ပါတယ်။ ပျောက်နေတဲ့ time ကိုပဲ ဖြည့်ပါတယ်။
-- ကျော်တဲ့ အကြောင်းရင်း (ရလဒ်မှာ ပြ): `"Not employed on this date."`၊ `"On approved leave on this date."`၊ `"A pending request already exists for this date."`၊ `"Already has a check-in and a check-out on this date."`၊ `"Check-out must be after check-in for this employee's shift."`
+- ကျော်တဲ့ အကြောင်းရင်း (ရလဒ်မှာ ပြ): `"Not employed on this date."`၊ `"On approved leave on this date."`၊ `"A pending request already exists for this date."`၊ `"Already has a check-in and a check-out on this date."`၊ `"Already has a check-in on this date."` (check-out မပါတဲ့ ဒီနေ့ bulk)၊ `"Check-out must be after check-in for this employee's shift."`
 
 ### Approve / Reject (Overtime နဲ့ Adjustment)
 

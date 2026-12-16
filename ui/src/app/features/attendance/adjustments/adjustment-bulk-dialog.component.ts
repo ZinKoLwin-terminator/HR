@@ -246,14 +246,29 @@ type Day = 'full' | 'half';
             </div>
             <div class="field">
               <label class="label" for="bulk-out">
-                Check-out <span class="req" aria-hidden="true">*</span>
+                Check-out
+                @if (checkOutRequired()) {
+                  <span class="req" aria-hidden="true">*</span>
+                }
               </label>
               <mat-form-field subscriptSizing="dynamic">
-                <input matInput id="bulk-out" type="time" formControlName="requestedCheckOut" />
+                <input
+                  matInput
+                  id="bulk-out"
+                  type="time"
+                  formControlName="requestedCheckOut"
+                  [attr.aria-describedby]="openCheckOut() ? 'bulk-out-hint' : null"
+                />
                 <mat-error
                   ><app-field-error [control]="form.controls.requestedCheckOut" label="Check-out"
                 /></mat-error>
               </mat-form-field>
+              @if (openCheckOut()) {
+                <span class="hint" id="bulk-out-hint">
+                  Still at work? Leave it empty: only missing check-ins are filled, and the
+                  check-out punches complete the day.
+                </span>
+              }
             </div>
           </div>
 
@@ -261,7 +276,8 @@ type Day = 'full' | 'half';
             <mat-icon aria-hidden="true">info</mat-icon>
             <span>
               Employees who already have both times on this date are skipped; only missing times are
-              filled. Requests are created as Pending.
+              filled (without a check-out, employees who already checked in are skipped too).
+              Requests are created as Pending.
             </span>
           </p>
 
@@ -316,6 +332,11 @@ type Day = 'full' | 'half';
   `,
   styleUrls: ['../approvals/approval-dialog.scss'],
   styles: `
+    .hint {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--mat-sys-on-surface-variant);
+    }
     .pick-head,
     .pick-actions {
       display: flex;
@@ -524,10 +545,8 @@ export class AdjustmentBulkDialogComponent {
       validators: [Validators.required, HrmsValidators.notInFuture],
     }),
     requestedCheckIn: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    requestedCheckOut: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
+    // Required except for today (see checkOutRequired); checked on submit.
+    requestedCheckOut: new FormControl('', { nonNullable: true }),
     day: new FormControl<Day>('full', { nonNullable: true }),
     reason: new FormControl('', {
       nonNullable: true,
@@ -545,6 +564,14 @@ export class AdjustmentBulkDialogComponent {
       map(() => this.form.getRawValue()),
     ),
     { initialValue: this.form.getRawValue() },
+  );
+
+  /** Only today (still going on) may leave the check-out to the punches, as the API allows. */
+  protected readonly checkOutRequired = computed(() => this.values().date !== this.today);
+
+  /** Today with no check-out entered: the hint explains what happens. */
+  protected readonly openCheckOut = computed(
+    () => !this.checkOutRequired() && !this.values().requestedCheckOut,
   );
 
   private readonly byId = new Map(this.data.employees.map((e) => [e.id, e]));
@@ -615,6 +642,8 @@ export class AdjustmentBulkDialogComponent {
     if (this.selected().size === 0) {
       this.employeeError.set('Choose at least one employee.');
     }
+    const checkOut = this.form.controls.requestedCheckOut;
+    if (!checkOut.value && this.checkOutRequired()) checkOut.setErrors({ required: true });
     if (this.form.invalid || this.selected().size === 0 || this.tooMany()) return;
     this.saving.set(true);
     this.formError.set('');
@@ -624,7 +653,7 @@ export class AdjustmentBulkDialogComponent {
         employeeIds: [...this.selected()],
         date: v.date,
         requestedCheckIn: v.requestedCheckIn,
-        requestedCheckOut: v.requestedCheckOut,
+        requestedCheckOut: v.requestedCheckOut || null,
         requestedStatus: v.day === 'half' ? 'Half Day' : null,
         reason: v.reason.trim(),
       })

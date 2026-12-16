@@ -117,7 +117,8 @@ internal sealed class AdjustmentCreateHandler(
 /// <summary>
 /// Approves an adjustment and applies it to the attendance record in the same save: the requested times replace the
 /// stored ones, then minutes and status are derived again. The remarks of the record say which request changed it. A request
-/// for a day without a record (it asked for both times) opens the record of that day first, with the shift in force on the
+/// for a day without a record (it asked for a check-in, and for a check-out unless it was filed on that same day) opens the
+/// record of that day first, with the shift in force on the
 /// date and the day's calendar status, unless the employee was not employed on that date (an exit date moved back since) or is
 /// now on approved whole-day leave that day. Should a punch create the record in the meantime, the unique key of
 /// att.AttendanceRecord refuses the save and the request stays pending.
@@ -163,8 +164,8 @@ internal sealed class ApproveAdjustmentHandler(
         Shift? shift;
         if (record is null)
         {
-            // Only a request made for a day without a record carries both times; one made for a record that has since gone
-            // cannot rebuild the day.
+            // Only a request made for a day without a record is sure to carry a check-in; one made for a record that has
+            // since gone cannot rebuild the day.
             if (adjustment.RequestedCheckIn is null || employee is null)
             {
                 return Result.Failure<AdjustmentDto>(AppError.Conflict(RecordGone));
@@ -266,6 +267,11 @@ internal static class AdjustmentMessages
     public const string BulkComplete = "Already has a check-in and a check-out on this date.";
 
     public const string BulkCheckOutBeforeCheckIn = "Check-out must be after check-in for this employee's shift.";
+
+    public const string BulkHasCheckIn = "Already has a check-in on this date.";
+
+    /// <summary>A bulk request without a check-out time for a day before today.</summary>
+    public const string BulkCheckOutOnlyToday = "The check-out time can be left empty only for today.";
 
     public const string NotEmployedMessage = "The employee was not employed on this date.";
 

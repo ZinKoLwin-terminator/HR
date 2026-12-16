@@ -652,7 +652,8 @@ Rules (the attendance rules are demonstrations, not statutory calculations):
 * **Adjustments:** the date may not be in the future and must lie in the employment period (joining to exit date),
   the check-out must follow the check-in unless night shift, and one pending request per employee and date. A day with a
   record needs something requested. A day without a record (no punch at all; the table links to the employee, not to a record)
-  needs both times and may not be a day of approved whole-day leave; its night-shift rule uses the shift in force on that date
+  needs both times (today only the check-in: the day is still going on, and once the request is approved the check-out punch
+  completes the record) and may not be a day of approved whole-day leave; its night-shift rule uses the shift in force on that date
   (shift timeline), and approving it opens the record (that shift, Absent or the calendar's Weekend / Holiday) and applies the
   request in the same save (`409` if the employee was no longer employed on the date or the day became leave; a punch that
   opens the day during the save is a `409` from the unique key).
@@ -663,10 +664,12 @@ Rules (the attendance rules are demonstrations, not statutory calculations):
   check-out. A requested time that corrects a time the record already had at filing still applies. If nothing is left to
   apply (no time, no status), the request is still approved and the record is left as it is.
 * **Bulk adjustments:** for HR and managers with `attendance:Approve` (a manager reaches their direct reports, HR everyone).
-  The whole request is a `400` (nothing saved) for a bad shape, a future date or an id outside the caller's attendance scope
-  ("N of the selected employees were not found."). Each employee is then Created (Pending, needing a decision like a single
-  request) or Skipped with a message: not employed on the date, on approved whole-day leave, a pending request
-  already exists, the record already has both times, or the check-out would not follow the check-in for that employee's shift.
+  The whole request is a `400` (nothing saved) for a bad shape, a future date, no check-out for a day before today ("The
+  check-out time can be left empty only for today.") or an id outside the caller's attendance scope ("N of the selected
+  employees were not found."). Each employee is then Created (Pending, needing a decision like a single request) or Skipped
+  with a message: not employed on the date, on approved whole-day leave, a pending request already exists, the record already
+  has both times, without a check-out the record already has a check-in ("Already has a check-in on this date."), or the
+  check-out would not follow the check-in for that employee's shift.
   Only what the day misses is requested: the check-in when it has none, the check-out likewise. One save, one activity entry.
 * **Overtime:** the minimum to maximum minutes of the overtime policy of the date (15 minutes to 12 hours without one and at
   most; start to end, across midnight), one entry per employee and date, date not in the future, and no overlap with a shift the

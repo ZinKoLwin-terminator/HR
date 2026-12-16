@@ -19,8 +19,9 @@ namespace Apex.Hrms.Application.Attendance.Adjustments;
 /// <item>not employed on the date (joining to exit date), on approved whole-day leave, or already with a pending request for
 /// the date: skipped;</item>
 /// <item>a record with both a check-in and a check-out: skipped (nothing is missing);</item>
+/// <item>without a check-out time (allowed for today only), a record that already has a check-in: skipped (nothing to fill);</item>
 /// <item>otherwise the request fills only what is missing: the check-in when the day has none, the check-out likewise (a day
-/// without a record gets both); the status is the requested one. The resulting check-out must follow the check-in unless the
+/// without a record gets both, or only the check-in when no check-out was given); the status is the requested one. The resulting check-out must follow the check-in unless the
 /// day's shift (the record's, else the one in force on the date) is a night shift.</item>
 /// </list>
 /// Everything is saved at once, with one activity entry when at least one request was created.
@@ -53,7 +54,7 @@ internal sealed class AdjustmentBulkHandler(
                 .And(self.Rows<Employee>("attendance", inScope => employee => inScope.Contains(employee.Id)))
                 .And(employee => ids.Contains(employee.Id)),
             cancellationToken);
-        var violations = Check(found.Count, ids.Length, date, today);
+        var violations = Check(found.Count, ids.Length, date, today, request.RequestedCheckOut is not null);
         if (violations.Any)
         {
             return Result.Failure<AdjustmentBulkResultDto>(violations.ToError());
@@ -70,13 +71,13 @@ internal sealed class AdjustmentBulkHandler(
         var shifts = await lookup.ShiftsForDayAsync(found, date, dayRecords, cancellationToken);
         var status = string.IsNullOrWhiteSpace(request.RequestedStatus) ? (AttendanceStatus?)null : AttendanceStatusText.Parse(request.RequestedStatus.Trim());
         var checkIn = AttendanceRules.Truncate(request.RequestedCheckIn!.Value);
-        var checkOut = AttendanceRules.Truncate(request.RequestedCheckOut!.Value);
+        TimeOnly? checkOut = request.RequestedCheckOut is { } givenOut ? AttendanceRules.Truncate(givenOut) : null;
 
         var outcomes = new List<Outcome>();
         foreach (var employee in found.OrderBy(employee => employee.Id))
         {
             var record = dayRecords.GetValueOrDefault(employee.Id);
-            var skip = SkipReason(employee, date, onLeave, pending, record);
+            var skip = SkipReason(employee, date, onLeave, pending, record, checkOut is not null);
             if (skip is not null)
             {
                 outcomes.Add(new Outcome(employee.Id, null, skip));
@@ -132,7 +133,7 @@ internal sealed class AdjustmentBulkHandler(
                 : new AdjustmentBulkEmployeeDto(outcome.EmployeeId, AdjustmentBulkOutcomes.Skipped, null, outcome.Message))]));
     }
 
-    private static Violations Check(int foundCount, int requested, DateOnly date, DateOnly today)
+    private static Violations Check(int foundCount, int requested, DateOnly date, DateOnly today, bool hasCheckOut)
     {
         var violations = new Violations();
         var missing = requested - foundCount;
@@ -145,7 +146,13 @@ internal sealed class AdjustmentBulkHandler(
                     : $"{missing.ToString(CultureInfo.InvariantCulture)} of the selected employees were not found.");
         }
 
-        return violations.AddIf(date > today, "date", "Choose today or an earlier date.", "The date cannot be in the future.");
+        return violations
+            .AddIf(date > today, "date", "Choose today or an earlier date.", "The date cannot be in the future.")
+            .AddIf(
+                !hasCheckOut && date < today,
+                "requestedCheckOut",
+                "Enter the check-out time.",
+                AdjustmentMessages.BulkCheckOutOnlyToday);
     }
 
     private static string? SkipReason(
@@ -153,7 +160,8 @@ internal sealed class AdjustmentBulkHandler(
         DateOnly date,
         IReadOnlySet<int> onLeave,
         HashSet<int> pending,
-        AttendanceRecord? record)
+        AttendanceRecord? record,
+        bool hasCheckOut)
     {
         if (!employee.WasEmployedOn(date))
         {
@@ -170,7 +178,13 @@ internal sealed class AdjustmentBulkHandler(
             return AdjustmentMessages.BulkPendingExists;
         }
 
-        return record is { CheckIn: not null, CheckOut: not null } ? AdjustmentMessages.BulkComplete : null;
+        if (record is { CheckIn: not null, CheckOut: not null })
+        {
+            return AdjustmentMessages.BulkComplete;
+        }
+
+        // Without a check-out time only a missing check-in can be filled.
+        return !hasCheckOut && record is { CheckIn: not null } ? AdjustmentMessages.BulkHasCheckIn : null;
     }
 
     private sealed record Outcome(int EmployeeId, AttendanceAdjustment? Adjustment, string? Message);

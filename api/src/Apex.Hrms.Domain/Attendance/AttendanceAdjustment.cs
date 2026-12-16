@@ -33,8 +33,11 @@ public sealed class AttendanceAdjustment : ApprovalRequest
 {
     public const int ReasonMaxLength = 250;
 
-    /// <summary>The overall message when a day without a record lacks a requested time.</summary>
+    /// <summary>The overall message when a past day without a record lacks a requested time.</summary>
     public const string MissingDayTimesMessage = "A day without an attendance record needs both a check-in and a check-out time.";
+
+    /// <summary>The overall message when today has no record and the request has no check-in.</summary>
+    public const string MissingCheckInTodayMessage = "Today has no attendance record yet: enter the check-in time.";
 
     private AttendanceAdjustment()
     {
@@ -55,7 +58,9 @@ public sealed class AttendanceAdjustment : ApprovalRequest
     /// <summary>
     /// Checks the rules that need only the request and the record it corrects: not in the future, something requested,
     /// and a check-out after the check-in (unless the shift is a night shift). A day without a record
-    /// (<paramref name="hasRecord"/> false) has nothing to keep, so it needs both a check-in and a check-out.
+    /// (<paramref name="hasRecord"/> false) has nothing to keep, so it needs both a check-in and a check-out, except today: the
+    /// day is still going on, so the check-out may stay empty and the check-out punch completes the record once the request
+    /// is approved.
     /// </summary>
     public static Result Validate(
         AttendanceAdjustmentDetails details,
@@ -67,7 +72,10 @@ public sealed class AttendanceAdjustment : ApprovalRequest
     {
         var normalized = details.Normalized();
         var violations = CheckCommon(new Violations(), normalized.Date, today, normalized.Reason);
-        var missingTime = !hasRecord && (normalized.RequestedCheckIn is null || normalized.RequestedCheckOut is null);
+        var openDay = normalized.Date == today;
+        var missingMessage = openDay ? MissingCheckInTodayMessage : MissingDayTimesMessage;
+        var missingTime = !hasRecord
+            && (normalized.RequestedCheckIn is null || (!openDay && normalized.RequestedCheckOut is null));
         if (hasRecord)
         {
             violations.AddIf(
@@ -83,12 +91,12 @@ public sealed class AttendanceAdjustment : ApprovalRequest
                     normalized.RequestedCheckIn is null,
                     "requestedCheckIn",
                     "Enter the check-in time: this date has no attendance record.",
-                    MissingDayTimesMessage)
+                    missingMessage)
                 .AddIf(
-                    normalized.RequestedCheckOut is null,
+                    normalized.RequestedCheckOut is null && !openDay,
                     "requestedCheckOut",
                     "Enter the check-out time: this date has no attendance record.",
-                    MissingDayTimesMessage);
+                    missingMessage);
         }
 
         var checkIn = normalized.RequestedCheckIn ?? currentCheckIn;
@@ -105,12 +113,12 @@ public sealed class AttendanceAdjustment : ApprovalRequest
 
         // A missing time on such a day is the main problem: say so even when the reason or the date is wrong too.
         var error = violations.ToError();
-        return Result.Failure(missingTime ? AppError.Validation(MissingDayTimesMessage, error.FieldErrors) : error);
+        return Result.Failure(missingTime ? AppError.Validation(missingMessage, error.FieldErrors) : error);
     }
 
     /// <summary>
     /// Starts a pending request for a day whose record shows <paramref name="record"/>'s times, or for a day without a record
-    /// (<paramref name="record"/> null: both times are then required and the snapshot is empty).
+    /// (<paramref name="record"/> null: both times are then required, the check-out only before today, and the snapshot is empty).
     /// </summary>
     public static Result<AttendanceAdjustment> Create(
         AttendanceAdjustmentDetails details,
