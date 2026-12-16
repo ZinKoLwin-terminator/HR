@@ -85,10 +85,13 @@ policy); they are shown, never paid.
 **Attendance adjustments.** A request corrects one employee's day and is applied to the record when approved (each time
 it sets gets the source Manual, and the record is marked adjusted). A day with no punch at all can be corrected too: the
 request needs both times and may not fall on approved whole-day leave, and approval opens the day's record with the shift
-in force on that date. HR and managers
-(`attendance:Approve`) can file a **bulk adjustment**: one date and the same times for up to 200 employees. It creates one
-Pending request per employee, fills only the missing times, and lists the employees it skipped and why (not employed, on
-leave, already pending, already complete). Several pending requests can be approved or rejected at once from the list.
+in force on that date. **Today** the check-out may be left empty (someone who forgot to check in and is still at work):
+once the request is approved, the check-out punch completes the day. A day that has a record needs no check-out either:
+the form shows the check-out as optional and keeps the recorded one. HR and managers
+(`attendance:Approve`) can file a **bulk adjustment**: one date and the same times for up to 200 employees (the check-out
+may be left empty for today only). It creates one Pending request per employee, fills only the missing times, and lists
+the employees it skipped and why (not employed, on leave, already pending, already complete, already checked in when no
+check-out was given). Several pending requests can be approved or rejected at once from the list.
 
 **Attendance records and Late & early.** Records lists the day records (today by default, days
 off and holidays hidden) with a Period filter (Today, Last 7 / 14 / 30 days, This month, Last month, or

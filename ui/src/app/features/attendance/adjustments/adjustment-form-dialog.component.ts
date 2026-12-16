@@ -42,8 +42,11 @@ export interface AdjustmentFormData {
 
 type Day = 'full' | 'half';
 
+// The server's messages for a day without a record: a past day needs both times; today only the
+// check-in (the day is still going on, and the check-out punch completes it after approval).
 const MISSING_DAY_TIMES =
   'A day without an attendance record needs both a check-in and a check-out time.';
+const MISSING_CHECK_IN_TODAY = 'Today has no attendance record yet: enter the check-in time.';
 
 /**
  * Add an adjustment request: the recorded day next to the date, the corrected times (filled with
@@ -174,16 +177,28 @@ const MISSING_DAY_TIMES =
           </div>
           <div class="field">
             <label class="label" for="adj-out">
-              Correct check-out <span class="req" aria-hidden="true">*</span>
+              Correct check-out
+              @if (checkOutRequired()) {
+                <span class="req" aria-hidden="true">*</span>
+              }
             </label>
             <mat-form-field subscriptSizing="dynamic">
-              <input matInput id="adj-out" type="time" formControlName="requestedCheckOut" />
+              <input
+                matInput
+                id="adj-out"
+                type="time"
+                formControlName="requestedCheckOut"
+                [attr.aria-describedby]="openCheckOutHint() ? 'adj-out-hint' : null"
+              />
               <mat-error
                 ><app-field-error
                   [control]="form.controls.requestedCheckOut"
                   label="Correct check-out"
               /></mat-error>
             </mat-form-field>
+            @if (openCheckOutHint(); as hint) {
+              <span class="hint" id="adj-out-hint">{{ hint }}</span>
+            }
           </div>
         </div>
         @if (recordState() === 'none' && shift(); as s) {
@@ -242,7 +257,13 @@ const MISSING_DAY_TIMES =
             }
             @default {
               <mat-icon aria-hidden="true">schedule</mat-icon>
-              <span>Enter both times to see the effect</span>
+              <span>
+                {{
+                  checkOutRequired()
+                    ? 'Enter both times to see the effect'
+                    : 'Enter the check-in time to see the effect'
+                }}
+              </span>
             }
           }
         </div>
@@ -461,10 +482,8 @@ export class AdjustmentFormDialogComponent {
       validators: [Validators.required, HrmsValidators.notInFuture],
     }),
     requestedCheckIn: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    requestedCheckOut: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
+    // Required only for a past day without a record (see checkOutRequired); checked on submit.
+    requestedCheckOut: new FormControl('', { nonNullable: true }),
     day: new FormControl<Day>('full', { nonNullable: true }),
     reason: new FormControl('', {
       nonNullable: true,
@@ -527,6 +546,30 @@ export class AdjustmentFormDialogComponent {
     return id == null ? null : this.data.shiftOf(id);
   });
 
+  /** Today is still going on: its check-out may be left to the check-out punch. */
+  private readonly openDay = computed(() => this.values().date === this.today);
+
+  /**
+   * A day without a record needs a check-out, except today. A day with a record keeps its own
+   * check-out when none is entered.
+   */
+  protected readonly checkOutRequired = computed(
+    () => this.recordState() === 'none' && !this.openDay(),
+  );
+
+  /** Why the check-out may stay empty today, while it is empty and the day has none. */
+  protected readonly openCheckOutHint = computed(() => {
+    if (!this.openDay() || this.values().requestedCheckOut) return null;
+    const state = this.recordState();
+    if (state === 'none') {
+      return 'Still at work? Leave it empty: your check-out punch completes the day once this request is approved.';
+    }
+    if (state === 'found' && !this.record()?.checkOut) {
+      return 'Still at work? Leave it empty: your check-out punch completes the day.';
+    }
+    return null;
+  });
+
   /** The request as it would be sent: a time equal to the recorded one is not a change. */
   private readonly request = computed(() => {
     const v = this.values();
@@ -549,9 +592,13 @@ export class AdjustmentFormDialogComponent {
 
   protected readonly effectState = computed(() => {
     const v = this.values();
-    if (!v.requestedCheckIn || !v.requestedCheckOut) return 'waiting';
+    if (!v.requestedCheckIn || (!v.requestedCheckOut && this.checkOutRequired())) return 'waiting';
     const state = this.recordState();
-    if (v.requestedCheckOut <= v.requestedCheckIn && !this.shift()?.isNightShift) {
+    if (
+      v.requestedCheckOut &&
+      v.requestedCheckOut <= v.requestedCheckIn &&
+      !this.shift()?.isNightShift
+    ) {
       // `shiftOf` is the current shift; the server judges a day without a record by the shift in
       // force on that date (maybe a night shift), so then it only warns and the server decides.
       return state === 'none' ? 'order-warn' : 'order';
@@ -619,10 +666,14 @@ export class AdjustmentFormDialogComponent {
     if (this.saving()) return;
     this.form.markAllAsTouched();
     const typed = this.values();
-    if (this.recordState() === 'none' && (!typed.requestedCheckIn || !typed.requestedCheckOut)) {
-      // The server's message for the same case.
-      this.formError.set(MISSING_DAY_TIMES);
-      return;
+    if (this.recordState() === 'none') {
+      const noCheckOut = !typed.requestedCheckOut && this.checkOutRequired();
+      if (!typed.requestedCheckIn || noCheckOut) {
+        if (noCheckOut) this.form.controls.requestedCheckOut.setErrors({ required: true });
+        // The server's message for the same case.
+        this.formError.set(this.openDay() ? MISSING_CHECK_IN_TODAY : MISSING_DAY_TIMES);
+        return;
+      }
     }
     const state = this.effectState();
     if (this.form.invalid || state === 'order' || state === 'same') return;
@@ -635,8 +686,8 @@ export class AdjustmentFormDialogComponent {
         employeeId: v.employeeId as number,
         date: v.date,
         // Without a looked-up record, send both times and let the server compare.
-        requestedCheckIn: state === 'ok' ? r.requestedCheckIn : v.requestedCheckIn,
-        requestedCheckOut: state === 'ok' ? r.requestedCheckOut : v.requestedCheckOut,
+        requestedCheckIn: state === 'ok' ? r.requestedCheckIn : v.requestedCheckIn || null,
+        requestedCheckOut: state === 'ok' ? r.requestedCheckOut : v.requestedCheckOut || null,
         requestedStatus: r.requestedStatus,
         reason: v.reason.trim(),
         // Server-filled: the record and its current times, and the workflow state.

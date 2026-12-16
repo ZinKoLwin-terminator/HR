@@ -6,8 +6,8 @@ namespace Apex.Hrms.Application.Attendance.Adjustments;
 
 /// <summary>
 /// POST body of <c>/api/attendance-adjustments/bulk</c>: file one adjustment request for each of 1 to 200 employees for one
-/// date (today or earlier), with a check-in and a check-out time (different from each other), an optional status and a
-/// reason. Each request fills only what the employee's day is missing (see <see cref="AdjustmentBulkHandler"/>).
+/// date (today or earlier), with a check-in and a check-out time (different from each other; the check-out may be left out
+/// for today only, while the day is still going on), an optional status and a reason. Each request fills only what the employee's day is missing (see <see cref="AdjustmentBulkHandler"/>).
 /// </summary>
 public sealed record AdjustmentBulkRequest(
     IReadOnlyList<int>? EmployeeIds,
@@ -44,8 +44,9 @@ public static class AdjustmentBulkOutcomes
 }
 
 /// <summary>
-/// Shape of a bulk request: 1 to 200 positive employee ids, a date, both times (not equal), a known status when one is given
-/// and a reason. Whether the employees exist in the caller's scope and the date is not in the future is checked by the handler.
+/// Shape of a bulk request: 1 to 200 positive employee ids, a date, a check-in, a check-out when given (not equal to the
+/// check-in), a known status when one is given and a reason. Whether the employees exist in the caller's scope, the date is not
+/// in the future, and a missing check-out is for today is checked by the handler.
 /// </summary>
 internal sealed class AdjustmentBulkRequestValidator : RequestValidator<AdjustmentBulkRequest>
 {
@@ -64,9 +65,9 @@ internal sealed class AdjustmentBulkRequestValidator : RequestValidator<Adjustme
             .Must(date => date != default(DateOnly)).WithMessage("Date is required.");
         RuleFor(x => x.RequestedCheckIn).NotNull().WithMessage("Enter the check-in time.");
         RuleFor(x => x.RequestedCheckOut)
-            .NotNull().WithMessage("Enter the check-out time.")
             .Must((request, checkOut) => request.RequestedCheckIn is not { } checkIn
-                || AttendanceRules.Truncate(checkOut!.Value) != AttendanceRules.Truncate(checkIn))
+                || checkOut is not { } value
+                || AttendanceRules.Truncate(value) != AttendanceRules.Truncate(checkIn))
             .WithMessage("Must be different from the check-in time.");
         RuleForText(x => x.RequestedStatus, "Requested status")
             .Must(status => string.IsNullOrWhiteSpace(status) || AttendanceStatusText.TryParse(status.Trim(), out _))

@@ -131,7 +131,7 @@ public sealed class AttendanceHttpTests : DatabaseTest, IDisposable
         var time = TimeOnly.ParseExact(record.GetProperty("checkIn").GetString()!, "HH:mm", CultureInfo.InvariantCulture);
         var stamped = date.ToDateTime(time);
         Assert.InRange(stamped, before.AddMinutes(-2), after.AddMinutes(1));
-        Assert.Equal("Web", record.GetProperty("source").GetString());
+        Assert.Equal("Web", record.GetProperty("checkInSource").GetString());
         Assert.Equal(8, Convert.FromBase64String(record.GetProperty("rowVersion").GetString()!).Length);
     }
 
@@ -185,7 +185,9 @@ public sealed class AttendanceHttpTests : DatabaseTest, IDisposable
 
         var record = await ReadAsync(await client.GetAsync($"/api/attendance-records/{punch.GetProperty("id").GetInt32()}"));
         Assert.Equal("Half Day", record.GetProperty("status").GetString());
-        Assert.Equal("Manual", record.GetProperty("source").GetString());
+        // A status-only request leaves the punched time and its source; the record is marked adjusted.
+        Assert.Equal("Web", record.GetProperty("checkInSource").GetString());
+        Assert.True(record.GetProperty("isAdjusted").GetBoolean());
         Assert.Equal(Name("General"), record.GetProperty("shiftName").GetString());
 
         // There is no unpaged list of adjustments (they carry reasons): only the paged query.

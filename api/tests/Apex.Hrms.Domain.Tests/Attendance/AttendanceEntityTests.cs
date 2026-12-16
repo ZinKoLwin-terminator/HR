@@ -444,11 +444,12 @@ public sealed class AttendanceEntityTests
     // ---- Adjustment requests for a day without a record ----
 
     [Fact]
-    public void A_day_without_a_record_needs_both_times()
+    public void A_past_day_without_a_record_needs_both_times()
     {
-        var neither = AttendanceAdjustment.Create(AdjustmentOf(status: AttendanceStatus.Present), null, false, Today);
-        var noCheckOut = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0)), null, false, Today);
-        var noCheckIn = AttendanceAdjustment.Create(AdjustmentOf(checkOut: At(18, 0)), null, false, Today);
+        var past = Today.AddDays(-1);
+        var neither = AttendanceAdjustment.Create(AdjustmentOf(status: AttendanceStatus.Present, date: past), null, false, Today);
+        var noCheckOut = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0), date: past), null, false, Today);
+        var noCheckIn = AttendanceAdjustment.Create(AdjustmentOf(checkOut: At(18, 0), date: past), null, false, Today);
 
         AssertFailure(neither, ErrorType.Validation);
         Assert.Equal(AttendanceAdjustment.MissingDayTimesMessage, neither.Error.Message);
@@ -461,9 +462,26 @@ public sealed class AttendanceEntityTests
     }
 
     [Fact]
+    public void Today_without_a_record_needs_only_the_check_in()
+    {
+        var checkInOnly = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0)), null, false, Today);
+        var noCheckIn = AttendanceAdjustment.Create(AdjustmentOf(checkOut: At(18, 0)), null, false, Today);
+        var neither = AttendanceAdjustment.Create(AdjustmentOf(status: AttendanceStatus.Present), null, false, Today);
+
+        Assert.True(checkInOnly.IsSuccess);
+        Assert.Equal(At(9, 0), checkInOnly.Value.RequestedCheckIn);
+        Assert.Null(checkInOnly.Value.RequestedCheckOut);
+        Assert.Equal("Today has no attendance record yet: enter the check-in time.", noCheckIn.Error.Message);
+        Assert.Equal(["requestedCheckIn"], noCheckIn.Error.FieldErrors!.Keys);
+        Assert.Equal(AttendanceAdjustment.MissingCheckInTodayMessage, neither.Error.Message);
+        Assert.Equal(["requestedCheckIn"], neither.Error.FieldErrors!.Keys);
+    }
+
+    [Fact]
     public void A_missing_time_is_the_overall_message_even_with_another_problem()
     {
-        var result = AttendanceAdjustment.Create(AdjustmentOf(checkIn: At(9, 0), reason: " "), null, false, Today);
+        var result = AttendanceAdjustment.Create(
+            AdjustmentOf(checkIn: At(9, 0), date: Today.AddDays(-1), reason: " "), null, false, Today);
 
         Assert.Equal(AttendanceAdjustment.MissingDayTimesMessage, result.Error.Message);
         Assert.Contains("reason", result.Error.FieldErrors!.Keys);

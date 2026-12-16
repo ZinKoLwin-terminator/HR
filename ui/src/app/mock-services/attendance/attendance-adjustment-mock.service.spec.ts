@@ -210,6 +210,29 @@ describe('AttendanceAdjustmentMockService', () => {
       });
     });
 
+    it('lets today leave the check-out to the punch, but not the check-in', async () => {
+      const today = todayIso();
+      const created = await firstValueFrom(
+        service.create(model({ date: today, requestedCheckOut: null })),
+      );
+      expect(created).toMatchObject({ requestedCheckIn: '09:00', requestedCheckOut: null });
+      await firstValueFrom(service.decide(created.id, 'Approved', ''));
+      expect(attendance.recordOn(2, today)).toMatchObject({ checkIn: '09:00', checkOut: null });
+
+      const noCheckIn = await failure(
+        firstValueFrom(
+          service.create(model({ employeeId: 3, date: today, requestedCheckIn: null })),
+        ),
+      );
+      expect(noCheckIn).toEqual({
+        code: 'Validation',
+        message: 'Today has no attendance record yet: enter the check-in time.',
+        fieldErrors: {
+          requestedCheckIn: 'Enter the check-in time: this date has no attendance record.',
+        },
+      });
+    });
+
     it('keeps the missing-day message when other fields fail too, and lists every field', async () => {
       const error = await failure(
         firstValueFrom(service.create(model({ requestedCheckIn: null, reason: ' ' }))),
@@ -398,6 +421,34 @@ describe('AttendanceAdjustmentMockService', () => {
       TestBed.inject(AttendanceAdjustmentMockService)
         .records()
         .filter((a) => IDS.includes(a.employeeId) && a.status === 'Pending');
+
+    it('leaves the check-out out only for today, filling only missing check-ins', async () => {
+      const past = await failure(
+        firstValueFrom(service.createMany(bulk({ requestedCheckOut: null }))),
+      );
+      expect(past).toEqual({
+        code: 'Validation',
+        message: 'The check-out time can be left empty only for today.',
+        fieldErrors: { requestedCheckOut: 'Enter the check-out time.' },
+      });
+
+      const today = todayIso();
+      addRecord(3, { date: today });
+      const result = await firstValueFrom(
+        service.createMany(bulk({ date: today, requestedCheckOut: null })),
+      );
+      expect(result.employees.map((e) => [e.employeeId, e.outcome, e.message])).toEqual([
+        [2, 'Created', null],
+        [3, 'Skipped', 'Already has a check-in on this date.'],
+      ]);
+      expect(pending()).toEqual([
+        expect.objectContaining({
+          employeeId: 2,
+          requestedCheckIn: '09:00',
+          requestedCheckOut: null,
+        }),
+      ]);
+    });
 
     it('refuses the whole request when a rule fails, and saves nothing', async () => {
       const cases: [Partial<AdjustmentBulkRequest>, string, string][] = [

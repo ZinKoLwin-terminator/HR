@@ -576,6 +576,7 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
   - **Attendance record ရှိတဲ့ရက်:** time ဒါမှမဟုတ် status တစ်ခုခု ရိုက်ရပါမယ်: "Enter a time or choose a status."
   - **Record မရှိတဲ့ရက်** (တစ်နေ့လုံး punch မလုပ်ခဲ့ရင်):
     - Check-in ကော check-out ကော ရိုက်ရပါမယ်: "A day without an attendance record needs both a check-in and a check-out time."
+    - **ဒီနေ့** ဆိုရင်တော့ check-in ပဲ လိုပါတယ် (မေ့ပြီး check in မလုပ်ခဲ့ဘဲ အလုပ်မှာ ရှိနေတုန်း): "Today has no attendance record yet: enter the check-in time."။ Approve လုပ်ရင် check-in နဲ့ record ဖွင့်ပြီး ညနေ check-out punch က ပြည့်စုံစေပါတယ်။ Approve မဖြစ်ခင် record မရှိသေးလို့ check-out punch က "Check in before checking out." နဲ့ ငြင်းပါတယ်။ နောက်ရက်မှ approve ဖြစ်ရင် check-out ကို နောက်ထပ် adjustment နဲ့ ထည့်ရပါမယ်။
     - အဲဒီရက်က approved whole-day leave မဖြစ်ရပါ: "The employee is on approved leave on this date."
     - Night shift စစ်ဖို့ အဲဒီရက်မှာ သက်ရောက်နေတဲ့ shift ကို shift timeline ကနေ ယူပါတယ်။
   - ဝန်ထမ်း + ရက် တစ်ခုမှာ Pending request တစ်ခုပဲ ရှိရပါမယ်။
@@ -586,7 +587,7 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
   3. Request က ပြင်လိုက်တဲ့ time ရဲ့ source (`CheckInSource` / `CheckOutSource`) က **Manual** ဖြစ်ပါတယ်။ မပြင်တဲ့ time ကတော့ မူလ source (ဥပမာ Fingerprint) အတိုင်း ကျန်ပါတယ်။ Record ကို `IsAdjusted` လို့ မှတ်ပြီး remark "Adjusted (ADJ-NNNN)" ရပါတယ်။ နောက်မှ half-day leave approve ဖြစ်ရင်လည်း adjust လုပ်ပြီးသား record ကို ပြန်မတွက်ပါဘူး။
   4. Record မရှိတဲ့ရက်အတွက် request ဆိုရင် record အသစ်ကို save တစ်ခါတည်းမှာ ဖွင့်ပါတယ်။ Shift က အဲဒီရက်မှာ သက်ရောက်နေတဲ့ shift ဖြစ်ပြီး၊ ပိတ်ရက် (weekend/holiday) မှာ အလုပ်ဆင်းခဲ့ရင် Present ဖြစ်ပါတယ်။ ကြားထဲမှာ leave approve ဖြစ်သွားရင် "The employee is on approved leave on this date." နဲ့ ငြင်းပါတယ်။ Punch ကြောင့် record တစ်ပြိုင်နက် ဝင်လာရင် save ကို ငြင်းပြီး request က Pending အတိုင်း ကျန်ပါတယ် ("Attendance for this employee and day was just recorded. Reload and try again.")။
 - **Bulk adjustment** (`attendance:Approve`၊ API: `POST /api/attendance-adjustments/bulk`):
-  - ဝန်ထမ်း ၁ ယောက်ကနေ ၂၀၀ အထိ၊ ရက်တစ်ရက်၊ check-in/check-out (နှစ်ခုလုံး လို၊ မတူရ)၊ Full/Half day၊ reason။
+  - ဝန်ထမ်း ၁ ယောက်ကနေ ၂၀၀ အထိ၊ ရက်တစ်ရက်၊ check-in/check-out (မတူရ၊ check-out က ဒီနေ့အတွက်ပဲ ကွက်လပ်ထားလို့ရ: "The check-out time can be left empty only for today.")၊ Full/Half day၊ reason။ Check-out မပါရင် check-in ရှိပြီးသား ဝန်ထမ်းကို "Already has a check-in on this date." နဲ့ ကျော်ပါတယ်။
   - Scope ထဲမှာ မပါတဲ့ ဝန်ထမ်းပါရင် ဘာမှ မသိမ်းဘဲ ငြင်းပါတယ်: "N of the selected employees were not found."
   - ဝန်ထမ်းတစ်ယောက်ချင်းစီအတွက် Pending request သီးသန့် ဖန်တီးပါတယ် (`attendance:Approve` ရှိသူက ဆုံးဖြတ်ရ)။ **ပျောက်နေတဲ့ time ကိုပဲ ဖြည့်ပါတယ်**: punch လုပ်ထားတဲ့ time ကို မပြောင်းပါ။
   - သတိ: တင်တဲ့သူကိုယ်တိုင် approve လုပ်လို့ ရနေပါသေးတယ် (ဝန်ထမ်းကိုယ်တိုင်ရဲ့ request ကိုပဲ တားထားတာ)။ FUTURE-TODO မှာ မှတ်ထားပါတယ်။

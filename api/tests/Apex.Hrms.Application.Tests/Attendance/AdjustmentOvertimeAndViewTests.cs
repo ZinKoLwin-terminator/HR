@@ -36,7 +36,7 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
         // (see AdjustmentMissingDayAndBulkTests).
         var (_, employee, _) = await SeedWorkerAsync();
 
-        var result = await host.CreateAdjustment(employee.Id, Monday, At(9, 0));
+        var result = await host.CreateAdjustment(employee.Id, Monday.AddDays(-3), At(9, 0));
 
         ResultAssert.FailedOnField(result, "requestedCheckOut", "A day without an attendance record needs both a check-in and a check-out time.");
     }

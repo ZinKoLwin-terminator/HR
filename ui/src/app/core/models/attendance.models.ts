@@ -260,9 +260,9 @@ export interface AdjustmentBulkRequest {
   employeeIds: number[];
   /** yyyy-MM-dd, today or earlier. */
   date: string;
-  /** HH:mm, both required. */
+  /** HH:mm. The check-in is required; the check-out too, except for today (null: left out). */
   requestedCheckIn: string;
-  requestedCheckOut: string;
+  requestedCheckOut: string | null;
   /** e.g. 'Half Day'; null derives the status from the times. */
   requestedStatus: AttendanceStatus | null;
   reason: string;

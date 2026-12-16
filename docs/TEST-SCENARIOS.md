@@ -173,6 +173,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | ADJ-01 | + | Create a request for EMP017 Phyu Sin Thant on a day with a record (a Pending one already exists) | Pending; current times captured |
 | ADJ-02 | − | Request for a future date | "cannot be in the future" |
 | ADJ-03 | B | Request for a date with no attendance record | Accepted only with both times ("needs both a check-in and a check-out time"); approval creates the record |
+| ADJ-03a | B | Request for today with no record and no check-out | Accepted with the check-in only; approval opens the record with that check-in and the check-out punch completes it. Without a check-in: "Today has no attendance record yet: enter the check-in time." Bulk: the check-out may be left empty for today only ("The check-out time can be left empty only for today."), and employees already checked in are skipped |
 | ADJ-04 | − | Request with no time and no status | "Request at least one change" |
 | ADJ-05 | − | Day shift: requested out ≤ in | Rejected |
 | ADJ-06 | − | Create a second Pending request for EMP017 on the date of her seeded Pending request | Rejected |
@@ -726,6 +727,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | ADJ-01 | + | Record ရှိသောရက်အတွက် EMP017 Phyu Sin Thant ၏ request ဖန်တီး (Pending တစ်ခုရှိပြီးသား) | Pending; လက်ရှိအချိန်များမှတ်သားထား |
 | ADJ-02 | − | အနာဂတ်ရက်အတွက်တောင်းဆို | "cannot be in the future" |
 | ADJ-03 | B | Attendance record မရှိသောရက်အတွက် | Time နှစ်ခုလုံးပါမှ လက်ခံ ("needs both a check-in and a check-out time")၊ approve လုပ်ရင် record အသစ် ဖွင့် |
+| ADJ-03a | B | Record မရှိတဲ့ ဒီနေ့အတွက် check-out မပါဘဲ | Check-in တစ်ခုတည်းနဲ့ လက်ခံ၊ approve လုပ်ရင် အဲဒီ check-in နဲ့ record ဖွင့်ပြီး check-out punch က ပြည့်စုံစေ။ Check-in မပါရင် "Today has no attendance record yet: enter the check-in time."။ Bulk: check-out ကို ဒီနေ့အတွက်ပဲ ကွက်လပ်ထားလို့ရ ("The check-out time can be left empty only for today.")၊ check-in ရှိပြီးသား ဝန်ထမ်းကို ကျော် |
 | ADJ-04 | − | အချိန်လည်းမပါ၊ status လည်းမပါ | "Request at least one change" |
 | ADJ-05 | − | Day shift: တောင်းဆိုသော out ≤ in | ငြင်း |
 | ADJ-06 | − | EMP017 ၏ seed Pending request ရက်စွဲတွင် ဒုတိယ Pending request ဖန်တီး | ငြင်း |
