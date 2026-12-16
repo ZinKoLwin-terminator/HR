@@ -364,7 +364,21 @@ throttling.
   nginx or similar serves the UI files, proxies `/api/` with `X-Forwarded-For`, `X-Forwarded-Proto` and `Host`, and
   falls back to `index.html`. Put the API on a private network and list the proxy's address in `KnownProxies`.
   Do not publish the API port directly.
-* **AWS S3 + CloudFront (UAT, UI in API mode):** every push to the `uat_deploy_ui` branch that changes `ui/` or the
+* **z.com VPS (current UAT):** the web API, the mobile API, the UI and SQL Server 2022 Express (Docker container
+  `hrms-sql`, listening on 127.0.0.1 only) run on one VPS behind nginx, at https://118-27-148-116.sslip.io (Let's Encrypt).
+  nginx serves the UI and proxies `/api/` to the systemd unit `hrms-api` and `/api/v1/` to `hrms-mobile-api`; settings
+  and secrets stay on the server in `/etc/hrms/*.env`. Every push to `uat_deploy` deploys over SSH:
+  `deploy-vps-api.yml` for `api/` (and the mobile API when `api/src/` changes), `deploy-vps-mobile-api.yml` for
+  `mobile-api/`, `deploy-vps-ui.yml` for `ui/` (lint, format, unit tests, an optimised API-mode build; the last 5
+  releases are kept). The API deploys build with zero warnings and run the tests first; the server checks the checksum and
+  rolls back a release that does not answer `/health/ready` = 200. The CI key can only run the deploy command.
+  `build-uat-apk.yml` (a push to `uat_deploy` that changes `hr_employee_app/`) analyses, tests and builds the employee app
+  against `https://118-27-148-116.sslip.io/api/v1`, keeps it as the run's artifact for 30 days, publishes it as
+  `/downloads/apex-hrms.apk` (the login page's QR code and link) and, when the Firebase secrets exist, sends it to Firebase
+  App Distribution. A daily backup at 02:30 keeps 7 days of database and file backups on the server. Setup, schema
+  publishing (`deploy/vps/publish-schema.ps1`), the first administrator and the photo folder (`Employee__PhotoFolder`,
+  `/var/lib/hrms/employee-photos`): `deploy/vps/README.md`.
+* **AWS S3 + CloudFront (former UAT, retired; kept for reference):** every push to the `uat_deploy_ui` branch that changes `ui/` or the
   workflow file itself runs `.github/workflows/deploy-uat-ui.yml` (pushes that change only `api/`, `docs/` or other
   files do not deploy; run it from the Actions tab to redeploy anyway; it never deploys the API): lint, format, unit tests, an optimised API-mode build
   (`ng build --configuration production,api --optimization --no-source-map --extract-licenses`), then publish to
@@ -386,7 +400,7 @@ throttling.
     secret that CloudFront adds, takes the viewer IP from the last `X-Forwarded-For` entry, and serves `/api/` only.
     `AllowedHosts` lists both `54.251.230.240` and the sslip.io name. Changing the Elastic IP breaks the origin name
     and certificate. Replace this with a real domain when one exists.
-* **UAT API on EC2 + RDS:** the API runs on Core-UAT-API (Ubuntu, systemd `hrms-api`, secrets in
+* **UAT API on EC2 + RDS (former UAT, retired; kept for reference):** the API runs on Core-UAT-API (Ubuntu, systemd `hrms-api`, secrets in
   `/etc/hrms/hrms.env`, nginx self-signed HTTPS on `54.251.230.240` for `/api/`, `/health/`, `/swagger` and
   `/openapi/`). Its database is RDS `core-uat-db` (SQL Server Express 2019), reached as the least-privilege login
   `hrms_api_uat` with `TrustServerCertificate=False` (the RDS CA bundle is installed on the server). The scripts and

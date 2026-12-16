@@ -8,6 +8,11 @@ Generated on 2026-12-03 from `HR DBPJ/<schema>/Tables/*.sql` on branch `integrat
 > diagram were updated, for `att.RotationPattern`, `att.RotationPatternStep` and the two rotation columns of
 > `att.EmployeeShiftAssignment`. The totals in the first line and the other sections are still those of 2026-12-03 and
 > are already behind the `.sql` files (the `pay` schema has more tables now). Regenerate the file to refresh them.
+>
+> **Hand edit, 2026-12-16 (branch `docs/new-features-sync`):** the Employees section and its count in the module diagram
+> were updated for the three background tables (`hr.EmployeeFamilyMember`, `hr.EmployeeWorkExperience`,
+> `hr.EmployeeQualification`) and the `PaymentMethod` column of `hr.Employee`. The totals in the first line still need a
+> regeneration.
 
 ## How to read the diagrams
 
@@ -48,7 +53,7 @@ An arrow points from a module to the module it references. The number is how man
 ```mermaid
 flowchart LR
   org["Organization<br/><code>org</code> · 6 tables"]
-  hr["Employees<br/><code>hr</code> · 5 tables"]
+  hr["Employees<br/><code>hr</code> · 8 tables"]
   att["Attendance<br/><code>att</code> · 10 tables"]
   lve["Leave<br/><code>lve</code> · 3 tables"]
   pay["Payroll and fines<br/><code>pay</code> · 18 tables"]
@@ -163,14 +168,18 @@ erDiagram
 
 ## Employees (`hr`)
 
-The employee record and its bank accounts, documents, employment history and blacklist.
+The employee record and its bank accounts, background (family, work experience, qualifications), documents, employment
+history and blacklist.
 
 | Table | Columns | Notes |
 | --- | ---: | --- |
-| [`hr.Employee`](../HR%20DBPJ/hr/Tables/hr.Employee.sql) | 41 | temporal; referenced by 24 table(s) in other modules |
+| [`hr.Employee`](../HR%20DBPJ/hr/Tables/hr.Employee.sql) | 42 | temporal; referenced by 24 table(s) in other modules |
 | [`hr.EmployeeBankAccount`](../HR%20DBPJ/hr/Tables/hr.EmployeeBankAccount.sql) | 11 | temporal |
 | [`hr.EmployeeBlacklist`](../HR%20DBPJ/hr/Tables/hr.EmployeeBlacklist.sql) | 15 | temporal |
 | [`hr.EmployeeDocument`](../HR%20DBPJ/hr/Tables/hr.EmployeeDocument.sql) | 12 |  |
+| [`hr.EmployeeFamilyMember`](../HR%20DBPJ/hr/Tables/hr.EmployeeFamilyMember.sql) | 13 |  |
+| [`hr.EmployeeQualification`](../HR%20DBPJ/hr/Tables/hr.EmployeeQualification.sql) | 13 |  |
+| [`hr.EmployeeWorkExperience`](../HR%20DBPJ/hr/Tables/hr.EmployeeWorkExperience.sql) | 13 |  |
 | [`hr.EmploymentHistory`](../HR%20DBPJ/hr/Tables/hr.EmploymentHistory.sql) | 12 |  |
 
 ```mermaid
@@ -197,6 +206,18 @@ erDiagram
     int EmployeeId FK
   }
   EmployeeDocument {
+    int Id PK
+    int EmployeeId FK
+  }
+  EmployeeFamilyMember {
+    int Id PK
+    int EmployeeId FK
+  }
+  EmployeeQualification {
+    int Id PK
+    int EmployeeId FK
+  }
+  EmployeeWorkExperience {
     int Id PK
     int EmployeeId FK
   }
@@ -232,8 +253,23 @@ erDiagram
   Employee ||--o| EmployeeBankAccount : "EmployeeId"
   Employee ||--o{ EmployeeBlacklist : "EmployeeId"
   Employee ||--o{ EmployeeDocument : "EmployeeId"
+  Employee ||--o{ EmployeeFamilyMember : "EmployeeId"
+  Employee ||--o{ EmployeeQualification : "EmployeeId"
+  Employee ||--o{ EmployeeWorkExperience : "EmployeeId"
   Employee ||--o{ EmploymentHistory : "EmployeeId"
 ```
+
+Employee notes (not shown by the diagram):
+
+- `hr.Employee.PaymentMethod` (`varchar(10)`, `Bank` or `Cash`, `CK_Employee_PaymentMethod`, default `Bank`) says how the salary
+  is paid. It comes after the period columns, so publishing adds it with `ALTER TABLE`; the history table has no default, so the
+  publish needs `GenerateSmartDefaults` (see [DEPLOYMENT.md](DEPLOYMENT.md)). The post-deployment script sets employees without a
+  bank account to `Cash` in the publish that adds the column.
+- The three background tables are personal data, not temporal, and are removed with their employee (`ON DELETE CASCADE`). Checks:
+  `CK_EmployeeFamilyMember_Relationship` (Spouse, Child, Father, Mother, Sibling, Other), `CK_EmployeeWorkExperience_EndDate`
+  (`EndDate >= StartDate`), `CK_EmployeeQualification_Type` (Degree, Diploma, Certificate, Training) and
+  `CK_EmployeeQualification_YearCompleted` (1900 to 2100; the API also refuses a year after the current one). Indexes on
+  `EmployeeId` (`IX_EmployeeWorkExperience_EmployeeId_StartDate` adds `StartDate`).
 
 <details><summary>Tables in other modules that point here</summary>
 

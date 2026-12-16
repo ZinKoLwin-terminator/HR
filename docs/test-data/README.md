@@ -10,16 +10,16 @@ transaction: an error rolls the whole script back. The header of each script lis
 
 | Order | Script | What it loads |
 | --- | --- | --- |
-| 1 | `seed-organization-employees.sql` | Deletes the data of every module, then loads Organization (3 companies, 6 branches, 11 departments, 16 sections, 9 job grades, 33 positions) and Employees (60 employees with bank accounts, documents, employment history, 1 do-not-rehire entry). Adds the sample shifts that are missing (by code) |
+| 1 | `seed-organization-employees.sql` | Deletes the data of every module, then loads Organization (3 companies, 6 branches, 11 departments, 16 sections, 9 job grades, 33 positions) and Employees: 60 employees, of whom 2 are paid in cash (`PaymentMethod`: EMP038 Bo Bo Han keeps a bank account on file, EMP053 Ingyin Thwe has none), so there are 59 bank accounts; documents, employment history, 1 do-not-rehire entry, and the background of EMP001 to EMP010 (14 family members, 11 earlier jobs, 14 qualifications). Adds the sample shifts and the rotation patterns `7A7B` and `4ON2OFF` that are missing (by code). No employee is put on a rotation |
 | 2 | `seed-modules.sql` | Deletes the module data again and loads it (counts below). Refuses to run unless the employees and organization units of script 1 are in the database. It can be run again on its own |
 
-What `seed-modules.sql` loads (generated 2026-11-19; the attendance count changes with the day and time of generation):
+What `seed-modules.sql` loads (generated 2026-12-16; the attendance count changes with the day and time of generation):
 
 | Module | Tables and rows |
 | --- | --- |
-| Leave | `lve.LeaveApplication` 29 (LV-yyyy-0001 to 0029: 16 Approved, 7 Submitted, 2 Rejected, 2 Cancelled, 2 Draft) |
-| Attendance | `att.AttendanceRecord` 3342 (60 days and today), `att.AttendanceAdjustment` 10, `att.OvertimeRecord` 215 |
-| Payroll | `pay.SalaryAssignment` 107, `pay.PayrollRun` 7 (six Paid months, the current month Draft), `pay.Payslip` 328, `pay.PayslipLine` 1690 |
+| Leave | `lve.LeaveApplication` 32 (LV-yyyy-0001 to 0032) |
+| Attendance | `att.AttendanceRecord` 3342 (60 days and today; each time has its own source, `CheckInSource` and `CheckOutSource`), `att.AttendanceAdjustment` 10, `att.OvertimeRecord` 198 |
+| Payroll | `pay.SalaryAssignment` 107, `pay.PayrollRun` 7 (six Paid months, the current month Draft), `pay.Payslip` 326 (the cash-paid employees' payslips are `Cash`, with no bank details), `pay.PayslipLine` 1678 |
 | Recruitment | `rec.JobOpening` 8, `rec.Candidate` 22, `rec.Application` 22, `rec.Interview` 14 |
 | KPI | `kpi.EvaluationPeriod` 3, `kpi.Scorecard` 12, `kpi.ScorecardItem` 52, `kpi.ReviewAction` 35 |
 | Grievances | `grv.Case` 18 (2 drafts, 6 anonymous), `grv.CaseSubmitter` 18, `grv.StatusHistory` 73, `grv.Assignment` 11, `grv.InvestigationNote` 7, `grv.Communication` 3, `grv.Attachment` 4 (records only), `grv.CorrectiveAction` 2, `grv.ResolutionProposal` 7, `grv.Escalation` 2, `grv.AuditLog` none (the demo starts with an empty log too) |
@@ -29,10 +29,10 @@ Settings, roles and permissions are never touched. **User accounts** (`sec.AppUs
 link: script 1 unlinks every account and links it again to the new employee with the same work email; an account whose
 email is no sample employee's work email ends with no employee (`EmployeeId` NULL). Names, roles, status and sign-ins are
 not changed. Reference data is **kept**: a reference record the sample needs is only **added when no record has its code** (an existing one is never changed): leave types and the 9 leave
-policies (by name), the 15 sample holidays (by date; leave days, payroll working days and the attendance "Holiday" days are
+policies (by name), the 17 sample holidays (by date; leave days, payroll working days and the attendance "Holiday" days are
 calculated with them), salary components and the structures STAFF, MGMT and EXEC, KPI categories and templates, rating
 bands (only into an empty table) and grievance categories. A fresh database therefore needs nothing else. The number
-sequences restart at 1 in script 1 and after the sample in script 2 (next leave LV-...-0030, job opening JOB-...-009, grievance GRV-...-00017). The payroll
+sequences restart at 1 in script 1 and after the sample in script 2 (next leave LV-...-0033, job opening JOB-...-009, grievance GRV-...-00017). The payroll
 and grievance "final" triggers (which refuse to insert a Paid run, its payslips or a Closed case directly) are disabled
 while the data is loaded and enabled again before the commit; the temporal tables keep no history for the loaded rows.
 

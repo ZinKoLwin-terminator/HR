@@ -164,6 +164,8 @@ ATT-RS-14 က "Done for today" (punch မနှိပ်) ကိုပဲ ပြ
 တခြား role / account လိုတဲ့ ATT-44–46, 48–50 (manual)၊ ATT-61 (ဝန်ထမ်း ၂၀၀ ကျော်)၊ ATT-65 (midnight activator)၊ ATT-75–76 (overtime-policy flow မှာ)။
 Geofence: Check In / Out က Off မှာ position မမေးတာ (ATT-80၊ unit test ပဲ)၊ Inside verdict (တစ်နေ့ punch တစ်ခုပဲ ကျန်လို့ Outside ပဲ စစ်)၊ mobile API ရဲ့ refusal တွေ (ATT-86၊ mobile host သီးခြား)၊ retention cleaner (ATT-87)၊
 manager ရဲ့ 403 "Only HR staff can see punch locations." နဲ့ Location log ရဲ့ date filter (ATT-85)။
+Shift rotation (ATT-88–96): flow test မရှိသေးပါ။ Read-only project ရဲ့ `screen: /attendance/rotation-patterns` ကပဲ `att.RotationPattern`၊ `att.RotationPatternStep` ကို ဖတ်ပါတယ်။
+Check-in / check-out source (`CheckInSource`၊ `CheckOutSource`) ကိုလည်း သီးခြား မစစ်ရသေးပါ (ATT-RS-04 က approve ပြီး Manual ဖြစ်တာကိုပဲ ကြည့်)။
 
 ---
 
@@ -496,7 +498,7 @@ Seed ရဲ့ attendance type `LATE` နဲ့ company အားလုံးရ
 
 **ကျန်:** `app.ActivityLog` row တွေ (fine type, fine, rule, payroll)၊ FIN-RS-05 ရဲ့ April 2025 period ရဲ့ `pay.PayrollRunHistory` row တွေ သာ။ Fine, fine type, company rule, period အကုန် test ထဲမှာ ဖျက်ပါတယ် (fine table တွေက temporal မဟုတ်လို့ history မကျန်)။
 Test တစ်ဝက်မှာ ရပ်ရင် afterAll က ဒီ run ရဲ့ April 2025 ကို return to draft လုပ်ပြီး ဖျက်၊ run ရဲ့ type ထဲက fine တွေကို pending ပြန်လုပ်ပြီး ဖျက်၊ type နဲ့ APEX Technologies rule ကို ဖျက်ပါတယ်။ PAY-RS-07 လည်း April 2025 ကို သုံးလို့ နှစ်ခုကို တစ်ပြိုင်နက် မ run ပါနဲ့။ App bug မတွေ့ပါ။
-မစစ်ရသေးတာ: mode On နဲ့ attendance fine generate / ထပ် generate (FIN-11၊ seed ဝန်ထမ်းတွေရဲ့ attendance fine ကို ပြန်ဖျက်လို့ မရလို့)၊ type approval မရှိရင် မနုတ်တာ (FIN-22)၊ monthly limit / half of gross / carry over (FIN-23)၊ dispute ရှိတဲ့ attendance fine ကြောင့် period approve မရတာ (FIN-24၊ approve လုပ်ရမှာမို့)၊ attendance type ကို API နဲ့ ဖျက်ကြည့်တာ (FIN-04၊ bug ရှိရင် seed type ပျက်မှာမို့ menu ပဲ စစ်)၊ shared rule ဖျက် / scope တူ rule ထပ်ထည့် refusal (FIN-09)၊ Approve all pending နဲ့ selected approve (FIN-15)၊ fine Edit၊ type deactivate။
+မစစ်ရသေးတာ: mode On နဲ့ attendance fine generate / ထပ် generate (FIN-11၊ seed ဝန်ထမ်းတွေရဲ့ attendance fine ကို ပြန်ဖျက်လို့ မရလို့)၊ type approval မရှိရင် မနုတ်တာ (FIN-22)၊ monthly limit / room (gross − တခြား deduction) / carry over (FIN-23)၊ dispute ရှိတဲ့ attendance fine ကြောင့် period approve မရတာ (FIN-24၊ approve လုပ်ရမှာမို့)၊ attendance type ကို API နဲ့ ဖျက်ကြည့်တာ (FIN-04၊ bug ရှိရင် seed type ပျက်မှာမို့ menu ပဲ စစ်)၊ shared rule ဖျက် / scope တူ rule ထပ်ထည့် refusal (FIN-09)၊ Approve all pending နဲ့ selected approve (FIN-15)၊ fine Edit၊ type deactivate။
 
 ---
 
