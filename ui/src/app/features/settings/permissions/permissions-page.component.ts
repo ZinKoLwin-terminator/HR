@@ -140,6 +140,18 @@ const normalise = (grants: PermissionGrants): string =>
             </tbody>
           </table>
         </div>
+        <ul class="legend" aria-label="Employee permissions">
+          <li>
+            <strong>View / Edit sensitive:</strong> personal data (date of birth, NRC, address,
+            documents, family, work experience, qualifications).
+          </li>
+          <li>
+            <strong>View / Edit bank:</strong> the salary bank account. Edit bank also allows
+            changing the payment method (Bank or Cash).
+          </li>
+          <li><strong>View / Edit blacklist:</strong> the do-not-rehire list.</li>
+          <li>Each Edit needs its View, so ticking an Edit ticks its View as well.</li>
+        </ul>
       } @else {
         <mat-progress-bar mode="indeterminate" aria-label="Loading permissions" />
       }
@@ -180,7 +192,13 @@ const normalise = (grants: PermissionGrants): string =>
     .matrix {
       width: 100%;
       border-collapse: collapse;
-      min-width: 720px;
+      min-width: 1040px;
+    }
+    .legend {
+      margin: 12px 0 0;
+      padding-inline-start: 20px;
+      color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-body-small);
     }
     .matrix th,
     .matrix td {
@@ -261,10 +279,9 @@ export class PermissionsPageComponent implements HasUnsavedChanges {
   /**
    * Granting anything needs View; removing View removes everything else in the module, the grants
    * without a column included. Likewise an Edit grant brings its View pair along, and removing the
-   * View removes the Edit (Edit sensitive needs View sensitive; see EDIT_VIEW_PAIRS). The API
-   * refuses to save an Edit grant without its View pair, so no click here can produce one. The
-   * grants without a column (ViewBank/EditBank, ViewBlacklist/EditBlacklist…) are sent back as they
-   * were loaded.
+   * View removes the Edit (Edit sensitive, Edit bank and Edit blacklist need their View; see
+   * EDIT_VIEW_PAIRS). The API refuses to save an Edit grant without its View pair, so no click here
+   * can produce one. Grants the screen has no column for are sent back as they were loaded.
    */
   protected toggle(moduleKey: string, action: PermissionAction, checked: boolean): void {
     const current = new Set<string>(this.grants()[moduleKey] ?? []);

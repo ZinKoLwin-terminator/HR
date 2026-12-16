@@ -16,23 +16,9 @@ export const EDIT_VIEW_PAIRS: readonly EditViewPair[] = [
   { edit: 'EditBlacklist', view: 'ViewBlacklist' },
 ];
 
-/**
- * Labels of the API actions the screen has no column for (bank account, do-not-rehire list); the
- * others come from the screen's own labels.
- */
-const EXTRA_LABELS: Readonly<Record<string, string>> = {
-  ViewBank: 'View bank',
-  EditBank: 'Edit bank',
-  ViewBlacklist: 'View blacklist',
-  EditBlacklist: 'Edit blacklist',
-};
-
+/** The Permissions screen's column heading of an action ("View bank"), as the API words it. */
 function label(action: string): string {
-  return (
-    (PERMISSION_ACTION_LABELS as Readonly<Record<string, string>>)[action] ??
-    EXTRA_LABELS[action] ??
-    action
-  );
+  return (PERMISSION_ACTION_LABELS as Readonly<Record<string, string>>)[action] ?? action;
 }
 
 /** The View action an Edit action needs ("EditBank" → "ViewBank"), or null. */

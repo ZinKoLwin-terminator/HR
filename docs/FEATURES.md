@@ -696,11 +696,13 @@ review View) has no department filter. Excel: export-only `grievance-cases` (see
   Inactive, Locked ("Unlock account"); you cannot delete or demote your own account.
 - **Roles**: built-in roles cannot be renamed or deleted; roles with users cannot be deleted; a role
   with active users cannot be deactivated.
-- **Permissions**: module × action matrix per role (granting anything grants View; removing View
-  clears the module; Edit sensitive brings View sensitive along and removing View sensitive removes Edit
-  sensitive). An Edit grant needs its View pair (EditSensitive → ViewSensitive, EditBank → ViewBank,
-  EditBlacklist → ViewBlacklist): the API refuses such a save ("Employees: View sensitive is required to grant
-  Edit sensitive."), and so does the mock for the pair its matrix has. HR Administrator is read-only.
+- **Permissions**: module × action matrix per role. Employees also has View/Edit sensitive (personal
+  data), View/Edit bank (salary bank account; Edit bank also changes the payment method) and View/Edit
+  blacklist (do-not-rehire list), explained under the table. Granting anything grants View; removing
+  View clears the module; an Edit (sensitive, bank, blacklist) brings its View along and removing that
+  View removes the Edit. An Edit grant needs its View pair (EditSensitive → ViewSensitive, EditBank →
+  ViewBank, EditBlacklist → ViewBlacklist): the API and the mock refuse such a save ("Employees: View
+  sensitive is required to grant Edit sensitive."). HR Administrator is read-only.
   **In the demo build nothing is enforced anywhere.**
 
 ## Data Exchange (Excel import and export)

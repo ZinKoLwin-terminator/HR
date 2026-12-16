@@ -31,9 +31,9 @@ interface ApiMatrix {
  *
  *  - The matrix `rowVersion` of a role is the ROLE's token and a save moves it, so the adapter
  *    keeps the latest one per role from every response and reads the role first when it has none.
- *  - Grants are carried as received. The API knows actions the screen has no column for
- *    (ViewBank, EditBank, ViewBlacklist, EditBlacklist, Import, Export); they stay in the grant
- *    set and are sent back unchanged on save, so a save never drops a grant the user did not touch.
+ *  - Grants are carried as received. The API knows grants the screen has no row or column for
+ *    (for example the excel module's Import and Export); they stay in the grant set and are sent
+ *    back unchanged on save, so a save never drops a grant the user did not touch.
  *  - Roles with no grants yet come back with an empty grant set.
  */
 @Injectable({ providedIn: 'root' })
