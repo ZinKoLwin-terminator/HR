@@ -333,8 +333,8 @@ function sql(data) {
 --
 -- What it does, in one transaction (any error rolls everything back):
 --   1. Deletes every row that depends on employees or organization units, in all modules:
---      attendance records, adjustments and overtime; leave applications; payroll runs, payslips and salary
---      assignments; recruitment openings, candidates, applications and interviews; KPI scorecards, evaluation periods
+--      attendance records, adjustments and overtime; leave applications; payroll runs, payslips, salary
+--      assignments, monthly pay items and fines; announcements; recruitment openings, candidates, applications and interviews; KPI scorecards, evaluation periods
 --      and attachments; grievance cases and everything under them, including the grievance audit log; activity log,
 --      notifications and Excel import history. The history tables of the temporal tables involved are emptied too.
 --      The payroll and grievance "final" triggers are disabled for the delete and enabled again afterwards.
@@ -350,7 +350,9 @@ function sql(data) {
 --   * User accounts (sec.AppUser) change in one column only: EmployeeId. Every account is unlinked from its employee and
 --     linked again to the new employee with the same email (AppUser.Email = Employee.WorkEmail). An account whose email
 --     is no sample employee's work email ends with EmployeeId NULL. Names, roles, status and sign-ins are not changed.
---   * Overtime policies scoped to a company or a job grade are deleted; the others are kept.
+--   * Overtime policies scoped to a company or a job grade are deleted; the others are kept. So are the absence
+--     deduction, attendance bonus, fine and proration rules of one company (the All companies rules are kept), and the
+--     job grades excluded from an attendance bonus.
 --   * Leave policies scoped to a job grade and KPI templates scoped to a department are re-pointed by code
 --     (G6, ENG, ...). One whose code is not in the new data is deleted.
 --   * The leave, job opening and grievance case number sequences restart at 1 (seed-modules.sql sets them after its
@@ -419,6 +421,13 @@ ${deleteModuleData('1. Data of the other modules')}
     -- Overtime policies of a company or a job grade go with it (their rates and components cascade). The policies for
     -- everyone and those of an employment type only stay, with their history.
     DELETE FROM [pay].[OvertimePolicy] WHERE [CompanyId] IS NOT NULL OR [JobGradeId] IS NOT NULL;
+    -- The same for the other payroll rules of one company (their tiers cascade); the All companies rules stay. The job
+    -- grades excluded from an attendance bonus are removed with the grades (the rule itself stays).
+    DELETE FROM [pay].[AbsenceDeductionPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[AttendanceBonusPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[AttendanceBonusPolicyExcludedGrade];
+    DELETE FROM [pay].[FinePolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[ProrationPolicy] WHERE [CompanyId] IS NOT NULL;
 
     DELETE FROM [org].[Position];
     DELETE FROM [org].[Section];
@@ -1039,6 +1048,7 @@ const MODULE_TEMPORAL = [
   ['[kpi].[EvaluationPeriod]', '[kpi].[EvaluationPeriodHistory]'],
   ['[kpi].[Scorecard]', '[kpi].[ScorecardHistory]'],
   ['[kpi].[ScorecardItem]', '[kpi].[ScorecardItemHistory]'],
+  ['[pay].[PayItem]', '[pay].[PayItemHistory]'],
 ];
 
 /** Triggers that forbid deleting (or inserting) paid runs and submitted or closed cases. */
@@ -1048,6 +1058,8 @@ const FINAL_TRIGGERS = [
   ['[pay].[TR_Payslip_PaidRunIsFinal]', '[pay].[Payslip]'],
   ['[pay].[TR_PayslipLine_PaidRunIsFinal]', '[pay].[PayslipLine]'],
   ['[pay].[TR_PayslipOvertime_PaidRunIsFinal]', '[pay].[PayslipOvertime]'],
+  ['[pay].[TR_FineCharge_PaidRunIsFinal]', '[pay].[FineCharge]'],
+  ['[pay].[TR_PayItem_PaidRunIsFinal]', '[pay].[PayItem]'],
   ['[grv].[TR_Attachment_Fixed]', '[grv].[Attachment]'],
   ['[grv].[TR_Case_ClosedIsFinal]', '[grv].[Case]'],
   ['[grv].[TR_Case_SubmittedIsFixed]', '[grv].[Case]'],
@@ -1069,6 +1081,12 @@ ${MODULE_TEMPORAL.map(([t]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_VERS
     DELETE FROM [app].[ActivityLog];
     DELETE FROM [app].[ImportIssue];
     DELETE FROM [app].[ImportBatch];
+
+    -- Announcements (their audiences name companies, branches, departments and employees). Files stay in storage.
+    DELETE FROM [ann].[Receipt];
+    DELETE FROM [ann].[Audience];
+    DELETE FROM [ann].[Attachment];
+    DELETE FROM [ann].[Announcement];
 
     DELETE FROM [grv].[Attachment];
     DELETE FROM [grv].[Assignment];
@@ -1093,6 +1111,9 @@ ${MODULE_TEMPORAL.map(([t]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_VERS
     DELETE FROM [rec].[JobOpening];
     DELETE FROM [rec].[Candidate];
 
+    DELETE FROM [pay].[FineCharge];
+    DELETE FROM [pay].[Fine];
+    DELETE FROM [pay].[PayItem];
     DELETE FROM [pay].[PayslipOvertime];
     DELETE FROM [pay].[PayslipLine];
     DELETE FROM [pay].[Payslip];
@@ -2188,7 +2209,7 @@ function modulesSql(data, key) {
 --
 -- What it does, in one transaction (any error rolls everything back):
 --   1. Deletes the data of the modules, as seed-organization-employees.sql does in its step 1 (attendance, leave
---      applications, payroll runs and salary assignments, recruitment, KPI periods and scorecards, grievances with
+--      applications, payroll runs, salary assignments, pay items and fines, announcements, recruitment, KPI periods and scorecards, grievances with
 --      their audit log, activity log, notifications, Excel import history), with the history of the temporal tables.
 --   2. Adds the reference records the sample data needs when no record has their code (existing records are never
 --      changed): leave types (${lt.map((x) => x.code).join(', ')}), ${policies.length} leave policies (by name), the ${data.MOCK_HOLIDAYS.length} sample holidays
@@ -2351,7 +2372,9 @@ ${rows(
     str(c.name),
     `'${c.type}'`,
     `'${c.calculation}'`,
-    money(c.value),
+    // The API and pay.SalaryComponent need a value above 0. The demo keeps 0 on the components used only as
+    // monthly pay items (no structure pays them; each pay item has its own amount), so they get 1.00 here.
+    money(c.calculation === 'Fixed' && c.value === 0 ? 1 : c.value),
     str(c.description),
     `'${c.status}'`,
   ]),

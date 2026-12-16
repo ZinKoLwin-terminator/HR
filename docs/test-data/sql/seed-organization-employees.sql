@@ -14,8 +14,8 @@
 --
 -- What it does, in one transaction (any error rolls everything back):
 --   1. Deletes every row that depends on employees or organization units, in all modules:
---      attendance records, adjustments and overtime; leave applications; payroll runs, payslips and salary
---      assignments; recruitment openings, candidates, applications and interviews; KPI scorecards, evaluation periods
+--      attendance records, adjustments and overtime; leave applications; payroll runs, payslips, salary
+--      assignments, monthly pay items and fines; announcements; recruitment openings, candidates, applications and interviews; KPI scorecards, evaluation periods
 --      and attachments; grievance cases and everything under them, including the grievance audit log; activity log,
 --      notifications and Excel import history. The history tables of the temporal tables involved are emptied too.
 --      The payroll and grievance "final" triggers are disabled for the delete and enabled again afterwards.
@@ -31,7 +31,9 @@
 --   * User accounts (sec.AppUser) change in one column only: EmployeeId. Every account is unlinked from its employee and
 --     linked again to the new employee with the same email (AppUser.Email = Employee.WorkEmail). An account whose email
 --     is no sample employee's work email ends with EmployeeId NULL. Names, roles, status and sign-ins are not changed.
---   * Overtime policies scoped to a company or a job grade are deleted; the others are kept.
+--   * Overtime policies scoped to a company or a job grade are deleted; the others are kept. So are the absence
+--     deduction, attendance bonus, fine and proration rules of one company (the All companies rules are kept), and the
+--     job grades excluded from an attendance bonus.
 --   * Leave policies scoped to a job grade and KPI templates scoped to a department are re-pointed by code
 --     (G6, ENG, ...). One whose code is not in the new data is deleted.
 --   * The leave, job opening and grievance case number sequences restart at 1 (seed-modules.sql sets them after its
@@ -84,6 +86,8 @@ BEGIN TRY
     DISABLE TRIGGER [pay].[TR_Payslip_PaidRunIsFinal] ON [pay].[Payslip];
     DISABLE TRIGGER [pay].[TR_PayslipLine_PaidRunIsFinal] ON [pay].[PayslipLine];
     DISABLE TRIGGER [pay].[TR_PayslipOvertime_PaidRunIsFinal] ON [pay].[PayslipOvertime];
+    DISABLE TRIGGER [pay].[TR_FineCharge_PaidRunIsFinal] ON [pay].[FineCharge];
+    DISABLE TRIGGER [pay].[TR_PayItem_PaidRunIsFinal] ON [pay].[PayItem];
     DISABLE TRIGGER [grv].[TR_Attachment_Fixed] ON [grv].[Attachment];
     DISABLE TRIGGER [grv].[TR_Case_ClosedIsFinal] ON [grv].[Case];
     DISABLE TRIGGER [grv].[TR_Case_SubmittedIsFixed] ON [grv].[Case];
@@ -95,12 +99,19 @@ BEGIN TRY
     ALTER TABLE [kpi].[EvaluationPeriod]   SET (SYSTEM_VERSIONING = OFF);
     ALTER TABLE [kpi].[Scorecard]          SET (SYSTEM_VERSIONING = OFF);
     ALTER TABLE [kpi].[ScorecardItem]      SET (SYSTEM_VERSIONING = OFF);
+    ALTER TABLE [pay].[PayItem]            SET (SYSTEM_VERSIONING = OFF);
 
     -- ---- 1. Data of the other modules ----------------------------------------------------------------
     DELETE FROM [app].[Notification];
     DELETE FROM [app].[ActivityLog];
     DELETE FROM [app].[ImportIssue];
     DELETE FROM [app].[ImportBatch];
+
+    -- Announcements (their audiences name companies, branches, departments and employees). Files stay in storage.
+    DELETE FROM [ann].[Receipt];
+    DELETE FROM [ann].[Audience];
+    DELETE FROM [ann].[Attachment];
+    DELETE FROM [ann].[Announcement];
 
     DELETE FROM [grv].[Attachment];
     DELETE FROM [grv].[Assignment];
@@ -125,6 +136,9 @@ BEGIN TRY
     DELETE FROM [rec].[JobOpening];
     DELETE FROM [rec].[Candidate];
 
+    DELETE FROM [pay].[FineCharge];
+    DELETE FROM [pay].[Fine];
+    DELETE FROM [pay].[PayItem];
     DELETE FROM [pay].[PayslipOvertime];
     DELETE FROM [pay].[PayslipLine];
     DELETE FROM [pay].[Payslip];
@@ -144,7 +158,8 @@ BEGIN TRY
             DELETE FROM [pay].[SalaryAssignmentHistory];
             DELETE FROM [kpi].[EvaluationPeriodHistory];
             DELETE FROM [kpi].[ScorecardHistory];
-            DELETE FROM [kpi].[ScorecardItemHistory];');
+            DELETE FROM [kpi].[ScorecardItemHistory];
+            DELETE FROM [pay].[PayItemHistory];');
 
     ALTER TABLE [lve].[LeaveApplication]   SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [lve].[LeaveApplicationHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [pay].[PayrollRun]         SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [pay].[PayrollRunHistory], DATA_CONSISTENCY_CHECK = ON));
@@ -152,6 +167,7 @@ BEGIN TRY
     ALTER TABLE [kpi].[EvaluationPeriod]   SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [kpi].[EvaluationPeriodHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [kpi].[Scorecard]          SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [kpi].[ScorecardHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [kpi].[ScorecardItem]      SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [kpi].[ScorecardItemHistory], DATA_CONSISTENCY_CHECK = ON));
+    ALTER TABLE [pay].[PayItem]            SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [pay].[PayItemHistory], DATA_CONSISTENCY_CHECK = ON));
 
     -- ---- 2. Organization and Employees ------------------------------------------------------------
     UPDATE [sec].[AppUser] SET [EmployeeId] = NULL WHERE [EmployeeId] IS NOT NULL;
@@ -175,6 +191,13 @@ BEGIN TRY
     -- Overtime policies of a company or a job grade go with it (their rates and components cascade). The policies for
     -- everyone and those of an employment type only stay, with their history.
     DELETE FROM [pay].[OvertimePolicy] WHERE [CompanyId] IS NOT NULL OR [JobGradeId] IS NOT NULL;
+    -- The same for the other payroll rules of one company (their tiers cascade); the All companies rules stay. The job
+    -- grades excluded from an attendance bonus are removed with the grades (the rule itself stays).
+    DELETE FROM [pay].[AbsenceDeductionPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[AttendanceBonusPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[AttendanceBonusPolicyExcludedGrade];
+    DELETE FROM [pay].[FinePolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[ProrationPolicy] WHERE [CompanyId] IS NOT NULL;
 
     DELETE FROM [org].[Position];
     DELETE FROM [org].[Section];
@@ -195,6 +218,8 @@ BEGIN TRY
     ENABLE TRIGGER [pay].[TR_Payslip_PaidRunIsFinal] ON [pay].[Payslip];
     ENABLE TRIGGER [pay].[TR_PayslipLine_PaidRunIsFinal] ON [pay].[PayslipLine];
     ENABLE TRIGGER [pay].[TR_PayslipOvertime_PaidRunIsFinal] ON [pay].[PayslipOvertime];
+    ENABLE TRIGGER [pay].[TR_FineCharge_PaidRunIsFinal] ON [pay].[FineCharge];
+    ENABLE TRIGGER [pay].[TR_PayItem_PaidRunIsFinal] ON [pay].[PayItem];
     ENABLE TRIGGER [grv].[TR_Attachment_Fixed] ON [grv].[Attachment];
     ENABLE TRIGGER [grv].[TR_Case_ClosedIsFinal] ON [grv].[Case];
     ENABLE TRIGGER [grv].[TR_Case_SubmittedIsFixed] ON [grv].[Case];
