@@ -36,9 +36,11 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(baseURL)) {
   throw new Error(`HRMS_E2E_URL must be a local address (localhost or 127.0.0.1), not ${baseURL}.`);
 }
 
+const viewport = { width: 1440, height: 900 };
+
 const desktop = {
   ...devices['Desktop Chrome'],
-  viewport: { width: 1440, height: 900 },
+  viewport,
   storageState: SESSION_FILE,
 };
 
@@ -56,7 +58,9 @@ export default defineConfig({
     baseURL,
     trace: 'on',
     screenshot: 'on',
-    video: 'on',
+    // Record at the full viewport size. Without a size Playwright scales the video down to fit
+    // 800x800 (800x500 here), which makes the text in the report's videos hard to read.
+    video: { mode: 'on', size: viewport },
     // HRMS_E2E_SLOWMO=400 slows every action down so a person can follow a --headed run.
     launchOptions: { slowMo: Number(process.env['HRMS_E2E_SLOWMO'] ?? 0) },
   },
