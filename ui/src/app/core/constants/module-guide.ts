@@ -182,8 +182,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
     ],
     rules: [
       {
-        en: 'Open a profile to see tabs: overview, employment, history, documents, salary, attendance, leave.',
-        my: 'Profile ကိုဖွင့်လျှင် Tab များ — Overview, Employment, History, Documents, Salary, Attendance, Leave။',
+        en: 'Open a profile to see tabs: overview, employment, background, history, documents, salary, attendance, leave.',
+        my: 'Profile ကိုဖွင့်လျှင် Tab များ — Overview, Employment, Background, History, Documents, Salary, Attendance, Leave။',
       },
       {
         en: 'Email and employee code must be unique.',
@@ -279,8 +279,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         label: 'Adjustments',
         route: '/attendance/adjustments',
         text: {
-          en: 'Request a correction to a wrong record (approval required).',
-          my: 'မှားယွင်းသောမှတ်တမ်းကို ပြင်ရန်တောင်းဆိုခြင်း (ခွင့်ပြုချက်လို)။',
+          en: 'Request a correction to a wrong record or a day without one (approval required); bulk adjustment for many employees.',
+          my: 'မှားယွင်းသောမှတ်တမ်း သို့ မှတ်တမ်းမရှိသောရက်ကို ပြင်ရန်တောင်းဆိုခြင်း (ခွင့်ပြုချက်လို)၊ ဝန်ထမ်းများစွာအတွက် Bulk adjustment။',
         },
       },
       {
@@ -654,8 +654,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         label: 'Salary Proration',
         route: '/payroll/salary-proration',
         text: {
-          en: 'How a part month is prorated: by calendar days, or on a fixed month (for example 30 days).',
-          my: 'လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာကို ပြက္ခဒိန်ရက်ဖြင့် သို့မဟုတ် သတ်မှတ်ရက် (ဥပမာ 30) ဖြင့် အချိုးချ တွက်ပုံ။',
+          en: 'How a part month is prorated: by calendar days, on a fixed month (for example 30 days), or by days employed ÷ fixed days.',
+          my: 'လမပြည့်သော (လအတွင်း အလုပ်ဝင်/ထွက်) လစာကို ပြက္ခဒိန်ရက်ဖြင့်၊ သတ်မှတ်ရက် (ဥပမာ 30) ဖြင့် သို့မဟုတ် အလုပ်လုပ်ရက် ÷ သတ်မှတ်ရက် ဖြင့် အချိုးချ တွက်ပုံ။',
         },
       },
       {
@@ -678,8 +678,8 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         label: 'Attendance Policy',
         route: '/fines/attendance-policy',
         text: {
-          en: 'How much each late day costs, free days and the monthly limit for all fines.',
-          my: 'နောက်ကျမိနစ်အလိုက် Fine ပမာဏ၊ ခွင့်လွှတ်ရက်နှင့် Fine အားလုံးအတွက် တစ်လအများဆုံး။',
+          en: 'How much each late day costs, free days and the monthly limit for staff fines (late fines do not count toward it).',
+          my: 'နောက်ကျမိနစ်အလိုက် Fine ပမာဏ၊ ခွင့်လွှတ်ရက်နှင့် Staff fine များအတွက် တစ်လအများဆုံး (Late fine များ မပါ)။',
         },
       },
       {

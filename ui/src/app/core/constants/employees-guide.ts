@@ -51,8 +51,8 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         my: 'Salary payment: Bank transfer (default; ဘဏ်အမည်၊ အကောင့်ပိုင်ရှင်၊ အကောင့်နံပါတ် လိုသည်) သို့မဟုတ် Cash (ဘဏ်အချက်အလက် အလွတ်ထားနိုင်သည်၊ သို့မဟုတ် အကောင့်ကို သိမ်းထားနိုင်သည် — သုံးခုလုံး သို့မဟုတ် ဘာမှမဖြည့်) ကို ရွေးပါ။',
       },
       {
-        en: 'Editing an employee, only a role with the bank account permission can change the payment method; for others it is read-only. Adding an employee, any method can be chosen.',
-        my: 'ဝန်ထမ်းကို ပြင်ရာတွင် ဘဏ်အကောင့်ပြင်ခွင့် (bank account permission) ရှိသော Role သာ Payment method ကို ပြောင်းနိုင်သည်၊ အခြားသူများအတွက် ကြည့်ရုံသာ။ ဝန်ထမ်းအသစ်ထည့်ရာတွင် မည်သည့် Method မဆို ရွေးနိုင်သည်။',
+        en: 'Editing an employee, only a role with the bank account permission (Edit bank in Settings → Permissions) can change the payment method; for others it is read-only. Adding an employee, any method can be chosen.',
+        my: 'ဝန်ထမ်းကို ပြင်ရာတွင် ဘဏ်အကောင့်ပြင်ခွင့် (bank account permission၊ Settings → Permissions ရှိ Edit bank) ရှိသော Role သာ Payment method ကို ပြောင်းနိုင်သည်၊ အခြားသူများအတွက် ကြည့်ရုံသာ။ ဝန်ထမ်းအသစ်ထည့်ရာတွင် မည်သည့် Method မဆို ရွေးနိုင်သည်။',
       },
       {
         en: 'You cannot change your own payment method or bank account, whatever your role: on your own record they are read-only.',
@@ -73,6 +73,10 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
       {
         en: 'You cannot change your own family, work experience or qualifications, whatever your role: on your own record they are read-only.',
         my: 'သင့် Role မည်သို့ပင်ဖြစ်စေ ကိုယ်ပိုင် Family၊ Work experience၊ Qualifications ကို မပြင်နိုင်ပါ။ ကိုယ့်မှတ်တမ်းတွင် ကြည့်ရုံသာ ဖြစ်သည်။',
+      },
+      {
+        en: 'Profile photo (optional): upload a PNG or JPG up to 1 MB, then Change or Remove it. Without a photo the initials show. With the API, uploading or removing it needs the employees Edit permission for that employee, and the server also refuses an image larger than 4096 × 4096 pixels. The demo build keeps the photo in the browser.',
+        my: 'Profile photo (မဖြည့်လည်းရ) — PNG သို့မဟုတ် JPG (1 MB အထိ) ကို Upload လုပ်ပြီး Change သို့ Remove လုပ်နိုင်သည်။ ဓာတ်ပုံမရှိလျှင် အမည် Initials ကို ပြသည်။ API ဖြင့်သုံးလျှင် Upload/Remove လုပ်ရန် ထိုဝန်ထမ်းအတွက် employees Edit ခွင့် လိုပြီး Server က 4096 × 4096 pixel ထက်ကြီးသောပုံကို ငြင်းသည်။ Demo Build တွင် ဓာတ်ပုံကို Browser ထဲတွင်သာ သိမ်းသည်။',
       },
     ],
   },
@@ -96,6 +100,13 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         {
           en: 'Not in the future; the employee must be at least 16.',
           my: 'အနာဂတ်မရ၊ အသက် ၁၆ နှစ်နှင့်အထက်ဖြစ်ရမည်။',
+        },
+      ],
+      [
+        { en: 'Profile photo', my: 'Profile photo' },
+        {
+          en: 'PNG or JPG, at most 1 MB (“Choose a PNG or JPG image.” / “The image is larger than 1 MB.”).',
+          my: 'PNG သို့မဟုတ် JPG၊ 1 MB အထိ (“Choose a PNG or JPG image.” / “The image is larger than 1 MB.”)။',
         },
       ],
       [
@@ -292,8 +303,8 @@ export const EMPLOYEES_GUIDE: readonly GuideBlock[] = [
         my: 'Resigned/Terminated ဖြစ်လျှင် ထွက်ရက်လိုပြီး ဝင်ရက်မတိုင်မီ မဖြစ်ရ။',
       },
       {
-        en: 'Payroll prorates the month of joining and leaving by calendar days, using the joining and exit dates.',
-        my: 'Payroll က ဝင်ရက်နှင့် ထွက်ရက်အလိုက် ဝင်/ထွက်လကို ပြက္ခဒိန်ရက်ဖြင့် အချိုးကျ တွက်ချက်သည်။',
+        en: 'Payroll prorates the month of joining and leaving by calendar days, using the joining and exit dates, unless the company’s salary proration rule says otherwise (Payroll → Salary Proration).',
+        my: 'Payroll က ဝင်ရက်နှင့် ထွက်ရက်အလိုက် ဝင်/ထွက်လကို ပြက္ခဒိန်ရက်ဖြင့် (သို့မဟုတ် ကုမ္ပဏီ၏ Salary Proration စည်းမျဉ်းအတိုင်း၊ Payroll → Salary Proration) အချိုးကျ တွက်ချက်သည်။',
       },
     ],
   },

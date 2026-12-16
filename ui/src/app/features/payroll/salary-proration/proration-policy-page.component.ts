@@ -62,7 +62,7 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
   template: `
     <app-page-header
       title="Salary proration"
-      description="How payroll prorates the basic salary and the Fixed components of a part month (joining or leaving during the month): by calendar days (days employed ÷ days of the month), or on a fixed month ((fixed days − days not employed) ÷ fixed days; a full month is always paid in full). Percentages follow the prorated basic; unpaid leave, absences and overtime keep their own daily rates. Without an active rule payroll uses calendar days. Sample rules."
+      description="How payroll prorates the basic salary and the Fixed components of a part month (joining or leaving during the month): by calendar days (days employed ÷ days of the month), on a fixed month ((fixed days − days not employed) ÷ fixed days), or by days employed ÷ fixed days (only the days employed in the first fixed days count); a full month is always paid in full. Percentages follow the prorated basic; unpaid leave, absences and overtime keep their own daily rates. Without an active rule payroll uses calendar days. Sample rules."
     />
 
     @if (data.error()) {

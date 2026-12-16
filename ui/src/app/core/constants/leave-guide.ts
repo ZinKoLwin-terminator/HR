@@ -162,6 +162,13 @@ export const LEAVE_GUIDE: readonly GuideBlock[] = [
     ],
   },
   {
+    type: 'paragraph',
+    text: {
+      en: 'The list has a Leave dates filter: All dates, Today, This week, This month, Next month, Last month, or Custom range on a calendar. An application shows when its dates overlap the range. Approvers open on today’s leave; everyone else opens on All dates.',
+      my: 'စာရင်းတွင် Leave dates filter ရှိသည် — All dates၊ Today၊ This week၊ This month၊ Next month၊ Last month သို့မဟုတ် ပြက္ခဒိန်ပေါ်ရှိ Custom range။ ခွင့်ရက်များသည် ရွေးထားသောကာလနှင့် ထပ်လျှင် လျှောက်လွှာကို ပြသည်။ ခွင့်ပြုသူ (Approver) များသည် ယနေ့ခွင့်ဖြင့် ဖွင့်ပြီး ကျန်သူများသည် All dates ဖြင့် ဖွင့်သည်။',
+    },
+  },
+  {
     type: 'heading',
     text: { en: '④ Leave Approvals', my: '④ Leave Approvals (ခွင့်ပြုခြင်း)' },
   },
