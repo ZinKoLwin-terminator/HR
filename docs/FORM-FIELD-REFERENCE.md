@@ -319,6 +319,7 @@ Payment method ကို အရင်ရွေးပြီး bank field တွ�
 - Update မှာ upload မအောင်ရင် `"Photo not saved. <message>"` (ဥပမာ `"Photo not saved. The image is larger than 1 MB."`၊ rowVersion ဟောင်းဆို `"Photo not saved. The record changed. Reload and try again."`)။ Create မှာ employee ဖန်တီးပြီးမှ upload မအောင်ရင် `"The employee was created (<code>), but the photo was not saved. <message>"`။
 - **Remove** လုပ်ပြီး save ရင် `DELETE /api/employees/{id}/photo` နဲ့ server ပေါ်က file ကိုပါ ဖျက်ပါတယ်။ ဓာတ်ပုံ မပြောင်းရင် photo request မပို့ပါ။ Employee ကို ဖျက်ရင်လည်း ဓာတ်ပုံ file ကို ဖျက်ပါတယ်။
 - ဓာတ်ပုံကို ကြည့်ခွင့်မရှိရင် (row scope အပြင် ဒါမှမဟုတ် `employees:View` မရှိ) သို့မဟုတ် file မရှိတော့ရင် avatar က နာမည် initials ကို ပြပါတယ်။
+- **ဘယ်သူ upload လုပ်နိုင်လဲ (API):** Upload နဲ့ Remove က `PUT /api/employees/{id}` နဲ့ တူတဲ့ `employees:Edit` နဲ့ row scope လို (create ပြီးမှ upload လုပ်တာလည်း `employees:Edit` လို)။ Scope အပြင်က ဝန်ထမ်းဆို 404။ ကိုယ့် record ကို ပိတ်တဲ့ rule မရှိပါ။ Account တစ်ခု တစ်မိနစ် upload ၁၀ ကြိမ်အထိ (`Employee:PhotoUploadsPerMinute`)၊ ကျော်ရင် `"Too many photo uploads. Wait a minute and try again."`။ Activity: `Employee "EMP001" photo changed` / `Employee "EMP001" photo removed`။
 - Mock mode: ဓာတ်ပုံကို browser ထဲမှာ data URL အဖြစ်ပဲ သိမ်းပါတယ် (ယခင်အတိုင်း)။
 
 **Documents (ဖောင်ထဲ):** Document type (*)၊ Title (optional, ≤ 80၊ အလွတ်ဆို type နာမည်)၊ File (*, PDF/Word/PNG/JPG ≤ 5 MB)။ Employee save ပြီးမှ document တွေကို ယနေ့ရက်နဲ့ ထည့်ပါတယ်။
@@ -507,6 +508,21 @@ Dialog ဖောင် (Add pattern / Edit / Copy)။ Permission: ပြင်�
 - **Location (API သာ):** ကိုယ့် branch ရဲ့ Location check (section ၂ Branch) Monitor / Enforce ဆိုရင် browser က location ခွင့် မေးပြီး position ပို့ပါတယ် (Off ဆို မမေးပါ)။ Enforce ဆိုရင် web မှာ Check in ခလုတ် မပေါ်ဘဲ `"Check-in at your branch needs the mobile app, because your location is checked."` ပြပါတယ်။ Check out က ရပါတယ်။ Mobile app ကနေ radius အပြင်: `"You are about 420 m from Yangon Head Office. Check-in is allowed within 150 m."`။ Mock က location ကို ဘယ်တော့မှ မဖတ်ပါ။ အပြည့်: [modules/geofence.md](modules/geofence.md)။
 - **Location Log** (`/attendance/punch-locations`၊ ဖောင်မဟုတ်): Result / From / To filter။ API က `attendance:Approve` + `employees:Edit` (HR) ပဲ ပြ၊ ရက် ၉၀ ထိ သိမ်း။
 
+### Attendance records နဲ့ Late & early filter (`/attendance/records`၊ `/attendance/exceptions`၊ ဖောင်မဟုတ်)
+
+| Control | ဆိုလိုတာ | စည်းမျဉ်း |
+|---|---|---|
+| Search | ဝန်ထမ်း နာမည် / code | |
+| Period (dropdown) | ရက်အပိုင်းအခြား | Today / Last 7 days / Last 14 days / Last 30 days / This month / Last month / **Custom range**။ Records က **Today** နဲ့ ဖွင့်၊ Late & early က **Last 14 days** နဲ့ ဖွင့်။ This month နဲ့ Last 7–30 days က ဒီနေ့ထက် မကျော် |
+| Date (From – To calendar) | Custom range ရဲ့ ရက် | **Custom range** ရွေးမှ dropdown ဘေးမှာ ကပ်ပြီး (border တစ်ခုတည်း) ပေါ်ပြီး calendar ချက်ချင်း ပွင့်။ အရင်ပြထားတဲ့ ရက်နဲ့ စ။ `dd/mm/yyyy` ရိုက်လို့လည်း ရ။ Start ပဲ ရွေးရင် အဲဒီတစ်ရက်၊ ပြောင်းပြန်ဆို အစဉ်ပြန်စီ။ ဖုန်းအကျယ်မှာ dropdown နဲ့ calendar က တစ်ကြောင်းစီ |
+| Company / Department | org filter | Company ပြောင်းရင် တခြား company ရဲ့ department ကို ဖြုတ် |
+| Source (`"All sources"`) | Check-in ဒါမှမဟုတ် check-out ကို ဒီ source နဲ့ လုပ်ထားတဲ့ record | Fingerprint / Face / Card / Mobile / Web / Manual / Import။ View တိုင်းမှာ ရှိ။ API: `source` query (`GET /api/attendance-records/query` နဲ့ `/summary`)၊ မသိတဲ့ source ဆို ဘာမှ မပြ |
+| Status chips (Records) / Delay chips (Late & early) | | Chip count နဲ့ card တွေက status / delay ကို မထည့်ဘဲ ကျန် filter (Period၊ Source အပါ) နဲ့ ရေတွက် |
+| Clear | Default ပြန် | Filter တစ်ခုခု default နဲ့ မတူမှ ပေါ်။ Period ကို view ရဲ့ default (Today / Last 14 days) ပြန်ထား |
+
+- Table မှာ In/Out အောက်မှာ source ကို ပြ: တူရင် တစ်ခု (`Fingerprint`)၊ ကွဲရင် `Fingerprint → Mobile`။ Record dialog မှာ **Check-in source** နဲ့ **Check-out source** ကို သီးခြား ပြ (မရှိရင် `—`)။
+- Excel export က list ရဲ့ filter အတိုင်း (Period: `Period: Today (16/12/2026)`၊ Source: `Source: Mobile` လို summary ပါ)။
+
 ### Overtime (`/attendance/overtime`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
@@ -645,6 +661,7 @@ Policy ရွေးပုံ: grade ကိုက် ၂ မှတ်၊ employme
 | Cancel leave | Submitted၊ ဒါမှမဟုတ် Approved ပြီး မစသေး | Reason (optional) | စပြီးသားဆို `"Leave that has already started cannot be cancelled."` |
 
 - **ကိုယ့်ခွင့်ကိုယ် Approve/Reject မရ:** `"You cannot decide your own leave request."` (mock ရော API ရော database ရော စစ်)။
+- **List ရဲ့ Leave dates filter** (ဖောင်မဟုတ်): All dates / Today / This week / This month / Next month / Last month / **Custom range** (dropdown ဘေးမှာ From – To calendar ကပ်ပေါ်ပြီး ချက်ချင်း ပွင့်၊ အရင်ပြထားတဲ့ ရက်နဲ့ စ၊ All dates ကနေဆို ဒီနေ့နဲ့ စ)။ ခွင့်ရက်က range နဲ့ ထပ်ရင် ပြ။ `leave:Approve` ရှိသူ **Today** နဲ့ ဖွင့်၊ ကျန်သူနဲ့ `?q=` link က **All dates** နဲ့ ဖွင့်။ All dates မှာ ရက်မပါတဲ့ draft ပါ ပါ။ Save လိုက်တဲ့ application က range အပြင်ဆို All dates ကို ပြောင်း။ Excel export က တူတဲ့ range (`dateFrom` / `dateTo`) ကို သုံး။
 - Approve လုပ်တာက attendance record မရေးပါ။ Approver သတ်မှတ်ထားတာ မရှိ၊ scope ထဲမှာ ပါပြီး `leave:Approve` ရှိသူ ဆုံးဖြတ်လို့ရ။
 
 ---
@@ -667,14 +684,24 @@ Permission: create `payroll:Create`၊ edit/delete `payroll:Edit`၊ approve `pa
 
 Salary structure ဒါမှမဟုတ် overtime policy က သုံးနေတဲ့ component ကို ဖျက်မရပါ (company နဲ့ job grade လည်း overtime policy က သုံးနေရင် ဖျက်မရ)။
 
+**Screen (ဖောင်မဟုတ်):**
+- **"Try it on a salary":** Basic 500,000 / 1,000,000 / 3,000,000 / 8,000,000 ထဲက တစ်ခုရွေးရင် Gross၊ Deductions၊ Net နဲ့ row တိုင်းရဲ့ "On … basic" ပမာဏ ပြောင်းပါတယ်။ Active component တွေကိုပဲ ရေတွက်ပါတယ်။ Salary structure တစ်ခုမှာမှ မပါတဲ့ component ကို မရေတွက်ပါ (`"Components in no salary structure are paid only as pay items and are not counted."`)။ အဲဒီ row ရဲ့ ပမာဏ နေရာမှာ **"Pay items only"** ပြပါတယ်။
+- Tab **All / Earnings / Deductions** (count ပါ)၊ search `"Search code or name"`။ **Used in** column က `"2 structures"` ဒါမှမဟုတ် `"Not used"` ပြပါတယ် (structure တွေကို ဖတ်မရရင် column မပြဘဲ component အားလုံးကို ရေတွက်ပါတယ်)။
+- Row ကို နှိပ်ရင် details dialog ပွင့်ပါတယ်: Calculation နဲ့ basic ၃ မျိုး (500,000 / 1,000,000 / 3,000,000) ပေါ်က ဥပမာ၊ **Used in salary structures** (structure အမည်များ၊ မရှိရင် `"Not used by any salary structure yet."`)။
+  - Structure မှာ မပါရင် ဥပမာအစား `"In no salary structure: paid only as pay items, with the amount of each item. The value above is not paid by itself."`
+  - Inactive ဖြစ်ပြီး structure မှာ ပါနေသေးရင် warning `"Inactive, but still in 2 salary structures. Payroll runs skip it until it is turned on again."`
+  - Button: Delete (ဖျက်ခွင့်ရှိရင်)၊ Close၊ **Edit component** (`payroll:Edit`)။
+
 ### Salary structure (`/payroll/salary-structures`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|
 | Code 🔒 | ကုဒ် | * | UI ≤ 10 (API ≤ 20)။ `STAFF` |
 | Structure name | အမည် | * | ≤ 60 |
-| Components | ပါဝင်မယ့် component များ | * | UI က Active component သာ ပြ။ ၁–၅၀ ခု၊ တစ်ခုကို တစ်ကြိမ် (`"Choose each component once."`)၊ **Earning အနည်းဆုံး ၁ ခု**: `"A structure needs at least one earning (an allowance)."` |
+| Components | ပါဝင်မယ့် component များ | * | Inactive component ကို မှိန်ပြီး ရွေးမရအောင် ပြ (`"inactive, turn it on in Salary components"`)၊ ရွေးပြီးသား inactive ဆို `"inactive, skipped in payroll"`။ ၁–၅၀ ခု၊ တစ်ခုကို တစ်ကြိမ် (`"Choose each component once."`)၊ **Earning အနည်းဆုံး ၁ ခု**: `"A structure needs at least one earning (an allowance)."` |
 | Description / Status | | – / * | ≤ 250 |
+
+**Pay item component သတိပေးချက်:** Pay item တွေမှာ သုံးထားတဲ့ component ဆိုရင် code ဘေးမှာ `"used in 3 pay items"` ပြပါတယ်။ အဲဒါကို ရွေးလိုက်ရင် `"A pay item component: in a structure its own value (…) is paid every month to everyone on it, on top of the pay items."` ပေါ်ပါတယ်။ Structure မှာ အရင်က မပါတဲ့ pay item component ကို ထည့်ပြီး Save နှိပ်ရင် **"Add pay item components?"** confirm ပေါ်ပါတယ် (**Add anyway** / **Go back**)။ ဒါက UI သတိပေးချက်သာ ဖြစ်ပြီး server က ငြင်းတာ မဟုတ်ပါ။
 
 ### Employee salary (`/payroll/employee-salaries`)
 
@@ -746,6 +773,23 @@ Permission: ကြည့် `payroll:View`၊ Add policy `payroll:Create`၊ Edi
 | End | Everyone မဟုတ်၊ မဆုံးသေး | Last day က payslip ပေါ်က နောက်ဆုံး OT ရက်ထက် မစော၊ လက်ရှိ ဆုံးရက်ထက် မနောက်ကျ။ Everyone: `"The policy for everyone cannot end. Revise it from a later date instead."` (API) |
 
 **Payslip ပေါ်မှာ:** line အမည် `Overtime pay` (ရက်တိုင်း နှုန်းတူရင်) ဒါမှမဟုတ် `Overtime – Normal day` / `– Rest day` / `– Public holiday` / `– Company holiday`၊ `Overtime night premium`။ **Overtime details** (Payslips နဲ့ My Payslips၊ print မပါ): Date / Kind / Policy / Approved / Paid / Rate / Amount နဲ့ လျော့ပေးရတဲ့ အကြောင်းရင်း။
+
+### Salary proration (`/payroll/salary-proration`)
+
+လကြား ဝင်/ထွက်တဲ့ ဝန်ထမ်းရဲ့ basic နဲ့ Fixed component ကို ဘယ်လို အချိုးချမလဲ။ **နမူနာ စည်းမျဉ်းသာ။** Permission: ကြည့် `payroll:View`၊ Save rule / Remove own rule `payroll:Edit` (မရှိရင် ဖောင် ပိတ်)။ API: `/api/proration-policies`။ ဖောင်အပေါ်က ဇယားမှာ rule တွေ (Active / Inactive၊ From လ၊ အကျဉ်း: `Part months by calendar days` / `Part months on a 30-day month` / `Part months: days employed ÷ 30`) ပြ။
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Applies to | All companies ဒါမှမဟုတ် company တစ်ခု | | Company ရဲ့ ကိုယ်ပိုင် rule ဆို `(own rule)`။ မ save ရသေးတဲ့ ပြင်ဆင်မှု ရှိရင် ပြောင်းမရ (`"Save or reset to change this"`)။ ကိုယ်ပိုင် rule မရှိတဲ့ company က All companies rule ကနေ စပြီး Inactive နဲ့ ဖွင့် |
+| From month | စသက်ရောက်တဲ့ လ | * | `"Choose a month."`။ Hint `"Earlier months use calendar days"` |
+| Prorate a part month by | method | * | **Calendar days of the month** (`CalendarDays`) / **Fixed month of days** (`FixedDays`) / **Days employed ÷ fixed days** (`DaysEmployed`)။ `"Choose how a part month is prorated."` |
+| Days in the fixed month | fixed days | * (FixedDays / DaysEmployed) | ကိန်းပြည့် 28–31 (hint `"28 to 31, for example 30"`): `"Enter the days from 28 to 31."`။ Calendar days ဆို မပြ၊ မသိမ်း |
+| Active (switch) | | | `"Active: payroll prorates by this rule"` / `"Inactive: payroll uses calendar days"` |
+
+- **How it is worked out:** method အလိုက် ပုံသေနည်း။ DaysEmployed: `"Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"`၊ လရဲ့ ၁ ရက်ကနေ ၃၀ ရက်အထိပဲ ရေ (၃၁ ရက်နေ့ မရေ)၊ လပြည့်ဆို အပြည့်။
+- **Try it:** Basic salary၊ Days in the month (28–31)၊ Days employed ထည့်ရင် ရလဒ် ပြ၊ ဘာမှ မသိမ်း။ ဥပမာ 330,000၊ 31 ရက်၊ 5 ရက်: FixedDays 30 → `330,000 × (30 − 26) ÷ 30 = … 44,000 basic`၊ DaysEmployed 30 → `330,000 × 5 ÷ 30 = … 55,000 basic`။ မပြည့်စုံရင် `"Complete the rule first."`
+- Save: `"Proration rule saved."`။ Company rule ဖျက်: `"Remove this company’s rule?"` → `"Rule removed."`။ All companies rule ကို API က ဖျက်ခွင့်မပေး: `"The rule for every company cannot be deleted. Turn it off instead."`။ Scope တစ်ခု rule တစ်ခု: `"A proration rule already exists for this scope."`
+- တွက်ပုံ အပြည့်: [modules/payroll.md](modules/payroll.md) "Salary proration"။
 
 ### Payroll period (`/payroll/processing`)
 
@@ -1165,7 +1209,7 @@ Permission: `fines:View` (screen ၃ ခုလုံး)၊ Add `fines:Create`�
 | Mode | Off / Preview / On | * | Off "No attendance fines."၊ Preview "Generating shows the fines without keeping them."၊ On "Generating makes pending fines for approval." (Turn on confirm) |
 | Effective from | စတင်ရက် | * | `"Choose a date."`။ "Earlier days are never fined" |
 | Free late days a month | လစဉ် အခမဲ့ late ရက် | * | 0–31 ကိန်းပြည့်: `"Enter a whole number from 0 to 31."` |
-| Monthly limit (% of basic) | လစဉ် ကန့်သတ် | On ဆို * | >0 ≤ 100: `"Enter a percentage above 0, up to 100."`။ On ဆို: `"Required before fines can be made."`။ Fine type အားလုံး ပေါင်း |
+| Staff fine limit a month (% of basic) | လစဉ် ကန့်သတ် | On ဆို * | >0 ≤ 100: `"Enter a percentage above 0, up to 100."`။ On ဆို: `"Required before fines can be made."`။ Staff (manual) fine type အားလုံး ပေါင်း၊ late fine မပါ (hint `"For staff fines only (late fines do not count), up to 100"`) |
 | From minute | Tier စမိနစ် | * | 1–1440။ ပထမ = 1 (`"The first tier starts at 1 minute."`)၊ နောက်တစ်ခုက ပိုကြီး (`"Must be later than the tier above."`) |
 | Fine | Fixed amount / Amount per minute / % of daily pay / Pay for the minutes missed | * | |
 | Amount / Percentage | တန်ဖိုး | * (Pay for the minutes missed မဟုတ်မှ) | ≥ 0 ("0 = no fine")၊ % ≤ 100 (`"A percentage cannot exceed 100."`) |

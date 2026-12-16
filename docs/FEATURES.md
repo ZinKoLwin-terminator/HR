@@ -24,6 +24,13 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
   age, dates, uniqueness); **profile** with tabs (overview, employment, background, documents,
   history, attendance, leave, salary summary); **documents** library (file name only is stored).
 - The profile **Salary** tab is calculated from the employee's current salary assignment.
+- **Profile photo** (form section "Profile photo": PNG or JPG up to 1 MB; Change / Remove; without a photo the
+  initials show). With the API the photo is uploaded as a file after the employee is saved
+  (`POST /api/employees/{id}/photo`, multipart, `employees:Edit` and the caller's scope; removed with
+  `DELETE /api/employees/{id}/photo`); the server checks the type by content, the size and at most 4096 × 4096 pixels,
+  stores the file outside the database and keeps only its address in `PhotoUrl`. Activity: `Employee "EMP001" photo
+  changed` / `photo removed`. At most 10 uploads a minute per account (`Employee:PhotoUploadsPerMinute`). The demo build
+  keeps the picture in browser storage. Field rules: [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md).
 - **Salary payment method** (Bank or Cash) per employee, in the form's **Salary payment** section (default Bank).
   Bank requires bank name, account holder and account number; Cash may leave them empty or keep an account on
   file (all three or none). Bank fields the role cannot see or change (`employees:ViewBank` / `EditBank`) are
@@ -207,6 +214,12 @@ outside the range switches to All dates so it stays in view. The approvals queue
 - **Salary components** (earning/deduction; fixed, % of basic or % of gross), **salary structures**
   (sets of components) and **employee salaries** (basic salary + structure from an effective date;
   basic must stay inside the job-grade band; a later row revises a salary).
+  The Salary components screen has "Try it on a salary" (Gross, Deductions and Net on a sample basic, counting active
+  components that are in a structure), a **Used in** column and a details dialog; a component in no structure shows
+  "Pay items only", and an inactive one still in a structure is flagged ("Payroll runs skip it until it is turned on
+  again."). In the structure form, inactive components are greyed out unless already chosen, and a component used by pay
+  items is marked; adding one asks "Add pay item components?", because in a structure its own value is paid every month
+  to everyone on it, on top of the pay items.
 - **Payroll processing**: create a period (year + month; not in the future; one per month), then
   **Process → Approve → Mark as paid (sample)**. A processed or approved period can be **returned
   to draft** (payslips are removed); paid periods are final. Earlier periods must be finished first.
@@ -276,9 +289,21 @@ outside the range switches to All dates so it stays in view. The approvals queue
   inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months use calendar
   days), with a method: **calendar days** (days employed ÷ days of the month, the default without a rule) or a **fixed month**
   of 28–31 days: amount × (fixed days − days not employed) ÷ fixed days, between 0 and the full amount; a full month is always
-  paid in full (330,000, employed 5 of 31 days, on 30 days → 44,000). Only the basic and Fixed components follow it; their
+  paid in full (330,000, employed 5 of 31 days, on 30 days → 44,000), or **days employed ÷ fixed days** ("Days employed ÷
+  fixed days", `DaysEmployed`, also 28–31 days): amount × days employed ÷ fixed days, where only the days employed from the
+  1st to the fixed-days-th of the month count (on 30 days the 31st never counts), at most the full amount; a full month is
+  always paid in full (joined on the 3rd of a 31-day month, on 30 days → 28 ÷ 30). The rule table reads "Part months: days
+  employed ÷ 30". Only the basic and Fixed components follow it; their
   payslip lines say "26 of 30 days not employed". Unpaid leave, absence deduction and overtime are unchanged. The page has a
   "Try it" example.
+- **Rules table on the per-company rule pages** (Attendance bonus, Absence deduction, Salary proration and the fines
+  Attendance Policy): every saved rule in one **Rules** table above the form (Applies to, Status, From, Rule), All companies
+  first, then each company with its own rule; a rule whose first day is still to come says "not started yet". **Open**
+  shows that rule in the form ("Shown below" marks the one open); while the form has unsaved changes the buttons are
+  disabled ("Save or reset the form to open another rule."). The note reads "A company without its own rule follows All
+  companies.", or "No rule saved yet. Save one below." when there is none. The Rule column reads, for example, "basic ÷ 30
+  a day" (absence), "Part months: days employed ÷ 30" (proration), the number of tiers and the highest amount (attendance
+  bonus), or the free late days and the staff fine limit (fines).
 - **Calculation** (`core/utilities/payroll-calc.ts`): proration by calendar days for joiners and
   leavers (or on the fixed month of the proration rule); allowances; overtime by the overtime policy of each date (Default: 1.5× the hourly rate, basic ÷ (working
   days × 8)); unpaid-leave deduction at the daily rate; absence deduction (`ABS`, when a rule applies); deductions on basic or gross; net = gross − deductions.
@@ -304,13 +329,16 @@ outside the range switches to All dates so it stays in view. The approvals queue
 - **Fine types**: the built-in attendance type and any others HR adds. Payroll deducts a type only once it
   has an approval number and date. What the monthly limit leaves over is dropped or carried over, by type.
 - **Attendance policy**: tiers by minutes late (fixed, per minute, % of daily pay, pro rata), free days, and
-  the monthly limit for fines of every type together; one rule for every company or per company.
+  the monthly limit (up to 100% of basic) for staff (manual) fines of every type together, which late fines do not
+  count toward; one rule for every company or per company.
   Off / Preview (only shows) / On.
 - **Staff fines**: generate attendance fines for a month (shown first; running it again never doubles them),
   add others, approve one, the selected or all pending, reject, waive, reopen; totals by staff. One person may
   enter and approve a fine, but nobody decides their own. A day with an undecided adjustment is not approved.
 - **Payroll** deducts approved fines that are due up to the end of the period, one line per type
-  (`FINE-<code>`), never above the limit or half of gross in total. Returning the period to draft gives them
+  (`FINE-<code>`). Fines of every kind together never take more than gross minus the other deductions, so net pay never
+  goes below zero; staff fines also stay within the monthly limit. A payslip whose deductions pass half of gross still gets
+  a run warning. Returning the period to draft gives them
   back. A period is not approved while a charged attendance fine is disputed or no longer matches attendance.
 - **My fines** (`/my/fines`): every signed-in user sees their own fines, read only; rejected ones are not
   listed, and what a payroll period takes appears once the period is approved.

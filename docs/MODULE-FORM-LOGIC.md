@@ -289,6 +289,25 @@ Rule တွေက `core/utilities/payment-method.ts` မှာပါ (form၊ mo
 
 **Save လုပ်ရင်:** `hr.Employee`၊ history rows နဲ့ activity entry ကို **transaction တစ်ခုတည်း**နဲ့ ရေးပါတယ်။ တစ်ခု ကျရင် အကုန် ပြန်ရုပ်ပါတယ်။
 
+**Profile photo (file အဖြစ် upload):**
+
+```
+ဖောင်      : PNG / JPG၊ ≤ 1 MB (UI စစ်) → "Choose a PNG or JPG image." / "The image is larger than 1 MB."
+API mode  : Employee save (create၊ ဒါမှမဟုတ် update ရဲ့ employment → personal → bank → status) ပြီးမှ နောက်ဆုံး
+             ပုံအသစ်     → POST /api/employees/{id}/photo (multipart: file + rowVersion အသစ်ဆုံး)
+             Remove      → DELETE /api/employees/{id}/photo (server ပေါ်က file ကိုပါ ဖျက်)
+             မပြောင်း     → photo request မပို့
+Server    : employees:Edit + row scope (အပြင်ဆို 404)၊ type ကို content နဲ့ စစ် (PNG/JPEG)၊ ≤ 1 MB၊ ≤ 4096 × 4096 pixel
+             File ကို အရင်သိမ်း → PhotoUrl (/api/employees/{id}/photo/{key}) ပြောင်း → commit မအောင်ရင် file အသစ်ကို ပြန်ဖျက်
+             Commit ပြီးမှ file အဟောင်းကို ဖျက်။ Key က upload တိုင်း အသစ်
+             PUT /api/employees/{id}၊ create နဲ့ Excel import က photoUrl ကို လျစ်လျူရှု
+Activity  : Employee "EMP001" photo changed / Employee "EMP001" photo removed
+Mock      : ပုံကို browser ထဲ data URL အဖြစ်ပဲ သိမ်း
+```
+
+- Update မှာ photo မအောင်ရင် employee data က သိမ်းပြီးသားပါ: `"Photo not saved. <message>"`။ Create မှာ: `"The employee was created (<code>), but the photo was not saved. <message>"`။
+- Employee ဖျက်ရင် photo file ကိုပါ ဖျက်ပါတယ်။ File ဖတ်မရရင် `"The photo of this employee is not available."` (404) ဖြစ်ပြီး avatar က initials ပြပါတယ်။
+
 ### Employee background
 
 Employee form ရဲ့ **Family**၊ **Work experience**၊ **Qualifications** အပိုင်း ၃ ခုနဲ့ profile ရဲ့ **Background** tab။ Field တစ်ခုချင်း: [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md#employee-background)။
@@ -614,6 +633,12 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
   - Period process လုပ်ပြီးမှ approve လုပ်တဲ့ OT ကို policy ရဲ့ late approval အတိုင်း နောက်လ run မှာ ပေး (သို့) warning ပြပါတယ်။
   - Check out ကနေ တွက်ထားတဲ့ overtime minutes ကို လစာမှာ **မသုံးပါ**။ Policy က "Approved, at most the punched time" ဆိုမှ check-in/out **အချိန်** ကို ကန့်သတ်ချက်အဖြစ် သုံးပါတယ်။
 
+### Attendance records နဲ့ Late & early (list filter)
+
+- **Period:** Records က **Today**၊ Late & early က **Last 14 days** နဲ့ ဖွင့်ပါတယ်။ Preset (Today၊ Last 7 / 14 / 30 days၊ This month၊ Last month) က ဒီနေ့ကနေ နောက်ပြန်ရေပြီး ဒီနေ့ထက် မကျော်ပါ။ **Custom range** ရွေးရင် ပြထားတဲ့ ရက်နဲ့ From – To calendar ပွင့်ပြီး ရွေးပြီးမှ (calendar ပိတ်မှ) list ပြောင်းပါတယ်။ View ပြောင်းရင် ဒါမှမဟုတ် Clear နှိပ်ရင် view ရဲ့ default ကို ပြန်ရောက်ပါတယ်။
+- List၊ status chip / card ရေတွက်ချက်နဲ့ Excel export အားလုံး **range တစ်ခုတည်း** (`dateFrom` / `dateTo`) ကို သုံးပါတယ်။ Filter တစ်ခုခု ပြောင်းရင် page 1 ကို ပြန်ရောက်ပါတယ်။
+- **Source:** record ရဲ့ check-in **ဒါမှမဟုတ်** check-out က ဒီ source နဲ့ ဖြစ်ရင် ပြပါတယ် (API `source` filter)။ Record တစ်ခုမှာ source နှစ်ခု (`CheckInSource`၊ `CheckOutSource`) ရှိပြီး punch က Web / Mobile၊ approve လုပ်တဲ့ adjustment က ပြင်တဲ့ time ကိုပဲ Manual လုပ်ပါတယ် (ADJ approve အပိုင်း ကြည့်ပါ)။ Device နဲ့ import က မချိတ်ရသေးပါ။
+
 ### Attendance overview
 
 - **Scheduled:**
@@ -714,6 +739,7 @@ Half day       = 0.5 (From = To ဖြစ်ရ: "A half day must start and end 
   - Reject မှာ reason လိုပါတယ်။ Approve remark မထည့်ရင် "Approved." ကို သုံးပါတယ်။
   - Approver သတ်မှတ်ထားတာ မရှိပါ။ Scope ထဲမှာ ပါပြီး `leave:Approve` ရှိသူ ဘယ်သူမဆို ဆုံးဖြတ်လို့ရပါတယ်။
 - **Cancel:** ခွင့်စပြီးသွားရင် cancel လုပ်လို့ မရပါ: "Leave that has already started cannot be cancelled."
+- **List ရဲ့ Leave dates filter:** Application ရဲ့ ရက် (Start – End) က ရွေးထားတဲ့ range နဲ့ **ထပ်ရင်** ပြပါတယ် (Excel export ရဲ့ `dateFrom` / `dateTo` နဲ့ rule တူ)။ `leave:Approve` ရှိသူက **Today** နဲ့ ဖွင့်ပြီး ကျန်သူနဲ့ leave balances က `?q=` link က **All dates** နဲ့ ဖွင့်ပါတယ်။ Tab count တွေက range ထဲက application တွေကိုပဲ ရေပါတယ်။ Save လုပ်လိုက်တဲ့ application က range အပြင်ကျရင် All dates ကို ပြောင်းပြီး ဆက်မြင်ရပါတယ်။ Approvals queue မှာ ရက် filter မရှိပါ။
 
 ### Leave balance (database မှာ မသိမ်းပါ၊ ကြည့်တိုင်း တွက်ပါတယ်)
 
@@ -774,6 +800,8 @@ Application တစ်ခုလုံးကို **StartDate ရဲ့ နှစ
   3. Deductions
   4. UL
 - Salary assignment က သုံးနေရင် ဖျက်လို့ မရပါ။
+- Inactive component ကို ရွေးလို့ မရပါ (ရွေးပြီးသားဆိုရင် ကျန်ပြီး payroll မှာ ကျော်ပါတယ်)။
+- **Pay item component:** Pay item တွေမှာ သုံးထားတဲ့ component ကို structure ထဲ ထည့်ရင် အဲဒီ component ရဲ့ ကိုယ်ပိုင် value ကို structure ပေါ်က ဝန်ထမ်းတိုင်းကို လတိုင်း ပေးပါလိမ့်မယ် (pay item ပမာဏအပြင်)။ ဒါကြောင့် form က warning ပြပြီး Save မှာ "Add pay item components?" လို့ မေးပါတယ်။ Structure တစ်ခုမှာမှ မပါတဲ့ component ကို pay item အဖြစ်ပဲ ပေးပါတယ်။ Server က ဒါကို မတားပါ။
 
 ### Employee salary ဖောင်
 
@@ -858,6 +886,16 @@ Unpaid (UL)  = unpaid ရက် × full basic ÷ workingDays
 Net          = Gross − Deductions − UL
 (ငွေပမာဏတိုင်း ဒဿမ 2 နေရာ၊ .5 ကို အပေါ် ပိုင်း)
 ```
+
+- **Salary proration rule** (`/payroll/salary-proration`၊ company ရဲ့ ကိုယ်ပိုင် rule၊ မရှိရင် All companies rule) က Active ဖြစ်ပြီး From month ≤ run ရဲ့ လ ဆိုရင် Basic နဲ့ Fixed component ရဲ့ `prorate(x)` ကို အစားထိုးပါတယ်:
+
+```
+FixedDays    : x × (fixed days − အလုပ်မရှိတဲ့ calendar ရက်) ÷ fixed days   (0 ကနေ x အတွင်း)
+DaysEmployed : x × (လရဲ့ ၁ ရက် .. fixed days ရက်အတွင်း အလုပ်ရှိတဲ့ ရက်) ÷ fixed days   (≤ x)
+လပြည့်        : အမြဲ x အပြည့်
+```
+
+  ဥပမာ (30 days၊ ရက် ၃၁ ရက်ရှိတဲ့လ): ၃ ရက်နေ့ ဝင် → DaysEmployed 28 ÷ 30 (၃၁ ရက်နေ့ မရေ)၊ FixedDays 28 ÷ 30။ Fixed line မှာ "2 of 30 days not employed" ပါပါတယ်။ % component က prorated basic ကို လိုက်ပြီး UL၊ absence deduction၊ OT က မပြောင်းပါ။ Payslip ရဲ့ `daysEmployed` / `periodDays` က calendar ရက်အတိုင်း ကျန်ပါတယ်။
 
 > **ဥပမာ:**
 > - Basic 800,000၊ November working days 21 ရက်၊ approved OT 120 မိနစ် (2 နာရီ)၊ Default policy:
@@ -1430,7 +1468,7 @@ Applies to: All companies ဒါမှမဟုတ် company တစ်ခု  (
 Mode: Off (ဘာမှမတွက်) / Preview (ပြရုံ) / On (Pending fine ဖန်တီး)
 ```
 
-- **On** ဆိုရင် Monthly limit (% of basic, >0 ≤ 50) လိုပါတယ်: "Required before fines can be made."။ Turn on လုပ်ရင် confirm မေးပါတယ်။
+- **On** ဆိုရင် Monthly limit (% of basic, >0 ≤ 100; 2026-12-12 မတိုင်ခင်က ≤ 50) လိုပါတယ်။ Limit က staff (manual) fine တွေအတွက်ပဲ ဖြစ်ပြီး late fine တွေ မပါပါ: "Required before fines can be made."။ Turn on လုပ်ရင် confirm မေးပါတယ်။
 - Tier: ပထမ tier က minute 1 ကစရပါမယ်: "The first tier starts at 1 minute."။ နောက် tier က အပေါ်ကထက် နောက်ကျရပါမယ်: "Must be later than the tier above."။
 - Fine ပုံစံ ၄ မျိုး: Fixed amount / Amount per minute / % of daily pay (≤ 100) / Pay for the minutes missed။ **Daily pay = လရဲ့ full basic ÷ လရဲ့ working days**။
 - Free late days a month (0–31): လတစ်လရဲ့ အစောဆုံး late ရက်တွေကို မဒဏ်ပါ။
@@ -1455,7 +1493,7 @@ Approved / Rejected / Waived ──Back to pending──► Pending   (payroll p
 ### Payroll နဲ့ ချိတ်ပုံ
 
 - Process လုပ်ရင် **Approved**၊ period end မတိုင်ခင် ရက်၊ ကျန်ငွေရှိ၊ type မှာ approval ရှိတဲ့ fine ကို နုတ်ပါတယ်။ Type တစ်ခု line တစ်ကြောင်း (`FINE-LATE`)။
-- **Limit** = min(prorated basic × limit %, gross ရဲ့ 50% − တခြား deductions)။ Limit မရှိတဲ့ rule ဆိုရင် 50%။ ကျော်တာကို type အလိုက် carry over ဒါမှမဟုတ် drop လုပ်ပါတယ်။
+- **Room** = gross − တခြား deductions (0 အောက် မဆင်း): fine အမျိုးအစားအားလုံး ပေါင်းပြီး ဒီထက် မနုတ်ပါ၊ ဒါကြောင့် net က 0 အောက် မရောက်ပါ။ **Staff fine limit** = min(prorated basic × limit %, room)။ Limit မရှိတဲ့ rule ဆိုရင် room ပဲ။ Fine တွေကို ရက်အစဉ်လိုက် ယူပါတယ်: late fine က room ထဲ ဆံ့သလောက်၊ staff fine က room နဲ့ limit နှစ်ခုလုံးထဲ ဆံ့သလောက်။ ကျော်တာကို type အလိုက် carry over ဒါမှမဟုတ် drop လုပ်ပါတယ် (2026-12-12 ကစ၊ အရင်က gross ရဲ့ 50% ပါ)။ Deduction က gross ရဲ့ တစ်ဝက်ထက် ကျော်ရင် run warning ဆက်ပေးပါတယ်။
 - Run warning: "{n} fine(s) of this period are still pending and were not deducted."၊ "{n} approved fine(s) of type LATE were not deducted: the type has no approval number."
 - **Approve run:** နုတ်ထားတဲ့ attendance fine ရဲ့ ရက်မှာ adjustment မဆုံးဖြတ်ရသေးရင်၊ ဒါမှမဟုတ် attendance ပြောင်းသွားရင် ငြင်းပါတယ်: "… Return the period to draft, settle the fine and process again (1 to settle)."။ Payroll Review မှာ "Settle these fines before approving" box ပေါ်ပါတယ်။
 - **Return to draft** လုပ်ရင် fine တွေ ပြန်နုတ်ရမယ့် အခြေအနေ ဖြစ်ပါတယ်။ Approved / Paid run ရဲ့ charge တွေကို database က lock လုပ်ပါတယ်။
