@@ -29,6 +29,10 @@ import {
 import { AttendanceRecordDataService } from '../../../core/services/data/attendance-data.services';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
+import {
+  DateRange,
+  DateRangeFieldComponent,
+} from '../../../shared/components/date-range-field/date-range-field.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
@@ -40,8 +44,6 @@ import { OrganizationLookupService } from '../../organization/organization-looku
 import {
   AttendanceListMode,
   DELAYS,
-  PERIODS,
-  PeriodKey,
   StatusTone,
   delayRatio,
   lateAfter,
@@ -60,6 +62,11 @@ export type { AttendanceListMode } from './attendance-list.utils';
 /** Rows per page: the records list pages by 10, the late / early lists show up to 50. */
 const RECORDS_PAGE_SIZE = 10;
 const EXCEPTIONS_PAGE_SIZE = 50;
+
+/** Records open on today, Late & early on the last 14 days (a pattern needs a few days). */
+function defaultRange(records: boolean): { dateFrom: string; dateTo: string } {
+  return periodRange(records ? 'today' : '14d');
+}
 /** Order of the status chips: attended first, then the days nobody worked (as in the design). */
 const CHIP_ORDER: readonly AttendanceStatus[] = [
   'Present',
@@ -111,6 +118,7 @@ interface StatusChip {
     MatProgressBarModule,
     MatSelectModule,
     AvatarComponent,
+    DateRangeFieldComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
     ExcelActionsComponent,
@@ -130,16 +138,15 @@ export class AttendanceListComponent {
   private readonly dialog = inject(MatDialog);
   private readonly locale = inject(LOCALE_ID);
 
-  protected readonly periods = PERIODS;
   protected readonly delays = DELAYS;
   protected readonly isRecords = computed(() => this.mode() === 'all');
 
   // ---- Filters -----------------------------------------------------------------------
   protected readonly search = signal('');
-  /** Records default to the last 7 days, Late & early to the last 14 (kept when switching view). */
-  protected readonly period = linkedSignal<boolean, PeriodKey>({
+  /** Inclusive dates, from the calendar; back to the default (`defaultRange`) on a view change. */
+  protected readonly range = linkedSignal<boolean, { dateFrom: string; dateTo: string }>({
     source: this.isRecords,
-    computation: (records) => (records ? '7d' : '14d'),
+    computation: (records) => defaultRange(records),
   });
   protected readonly companyId = signal<number | null>(null);
   protected readonly departmentId = signal<number | null>(null);
@@ -154,7 +161,7 @@ export class AttendanceListComponent {
     source: () => [
       this.mode(),
       this.search(),
-      this.period(),
+      this.range(),
       this.companyId(),
       this.departmentId(),
       this.status(),
@@ -189,7 +196,7 @@ export class AttendanceListComponent {
     const mode = this.mode();
     const delay = this.delay() || null;
     return {
-      ...periodRange(this.period()),
+      ...this.range(),
       companyId: this.companyId(),
       departmentId: this.departmentId(),
       status: mode === 'all' ? this.status() : null,
@@ -206,7 +213,7 @@ export class AttendanceListComponent {
   protected readonly hasFilters = computed(
     () =>
       !!this.search() ||
-      this.period() !== (this.isRecords() ? '7d' : '14d') ||
+      !this.isDefaultRange() ||
       this.companyId() !== null ||
       this.departmentId() !== null ||
       this.source() !== null ||
@@ -215,7 +222,11 @@ export class AttendanceListComponent {
   );
 
   protected readonly excelSummary = computed(() => {
-    const summary = [`Period: ${PERIODS.find((p) => p.key === this.period())?.label}`];
+    const { dateFrom, dateTo } = this.range();
+    const day = (iso: string) => formatDate(parseIsoDate(iso), 'dd/MM/yyyy', this.locale);
+    const summary = [
+      `Period: ${dateFrom === dateTo ? day(dateFrom) : `${day(dateFrom)} – ${day(dateTo)}`}`,
+    ];
     const company = this.companies().find((c) => c.id === this.companyId());
     if (company) summary.push(`Company: ${company.name}`);
     const department = this.departments().find((d) => d.id === this.departmentId());
@@ -267,7 +278,7 @@ export class AttendanceListComponent {
     params: () => ({
       search: this.search(),
       filters: {
-        ...periodRange(this.period()),
+        ...this.range(),
         companyId: this.companyId(),
         departmentId: this.departmentId(),
         workingDaysOnly: this.isRecords() && this.workingDaysOnly() ? true : null,
@@ -453,13 +464,24 @@ export class AttendanceListComponent {
     this.departmentId.set(id);
   }
 
+  private isDefaultRange(): boolean {
+    const range = this.range();
+    const fallback = defaultRange(this.isRecords());
+    return range.dateFrom === fallback.dateFrom && range.dateTo === fallback.dateTo;
+  }
+
+  /** From the calendar; an emptied field goes back to the view's default. */
+  protected setRange({ from, to }: DateRange): void {
+    this.range.set(from && to ? { dateFrom: from, dateTo: to } : defaultRange(this.isRecords()));
+  }
+
   protected goTo(index: number): void {
     if (index >= 0 && index < this.pageCount()) this.pageIndex.set(index);
   }
 
   protected clear(): void {
     this.search.set('');
-    this.period.set(this.isRecords() ? '7d' : '14d');
+    this.range.set(defaultRange(this.isRecords()));
     this.companyId.set(null);
     this.departmentId.set(null);
     this.source.set(null);

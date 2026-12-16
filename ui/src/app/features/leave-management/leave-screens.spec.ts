@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../core/configuration/app-config';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
+import { todayIso } from '../../shared/utilities/date.util';
 import { LeaveApplicationsPageComponent } from './leave-applications/leave-applications-page.component';
 import { LeaveApprovalsPageComponent } from './leave-approvals/leave-approvals-page.component';
 import { LeaveBalancesComponent } from './leave-balances/leave-balances.component';
@@ -126,6 +127,15 @@ describe('leave screens', () => {
     const { fixture, el } = await render(LeaveApplicationsPageComponent);
     expect(el.querySelector('h1')?.textContent).toContain('Leave applications');
     const appRows = () => fixture.debugElement.queryAll(By.css('tr.app-row'));
+    // An approver opens on today's leave: the calendar field shows today, fewer rows than seeded
+    const dateInputs = el.querySelectorAll<HTMLInputElement>('app-date-range-field input');
+    const [y, m, d] = todayIso().split('-');
+    expect(dateInputs[0].value).toBe(`${d}/${m}/${y}`);
+    expect(dateInputs[1].value).toBe(`${d}/${m}/${y}`);
+    expect(appRows().length).toBeLessThan(32);
+    // Clearing the dates shows every application
+    el.querySelector<HTMLButtonElement>('button[aria-label="Clear leave dates"]')!.click();
+    fixture.detectChanges();
     expect(appRows()).toHaveLength(32); // every seeded application
     // Newest first, with the number under the name and the days under the dates
     expect(text(appRows()[0])).toMatch(/LV-\d{4}-0032/);

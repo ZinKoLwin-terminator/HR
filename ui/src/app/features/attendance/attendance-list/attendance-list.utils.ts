@@ -12,16 +12,8 @@ import {
 /** `all` = Attendance records; `late` / `early` = the two views of Late & early. */
 export type AttendanceListMode = 'all' | 'late' | 'early';
 
+/** Named ranges, counted back from today (the list defaults; the filter itself is a calendar). */
 export type PeriodKey = 'today' | '7d' | '14d' | '30d' | 'thisMonth' | 'lastMonth';
-
-export const PERIODS: readonly { key: PeriodKey; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: '7d', label: 'Last 7 days' },
-  { key: '14d', label: 'Last 14 days' },
-  { key: '30d', label: 'Last 30 days' },
-  { key: 'thisMonth', label: 'This month' },
-  { key: 'lastMonth', label: 'Last month' },
-];
 
 /** Inclusive yyyy-MM-dd bounds of a period, counted back from `today`. */
 export function periodRange(

@@ -17,7 +17,7 @@
   display: contents;
 }
 
-// ---- Status tabs and search ----------------------------------------------------------
+// ---- Status tabs, leave dates and search ---------------------------------------------
 
 .bar {
   display: flex;
@@ -26,6 +26,19 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
+}
+
+.bar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 1 auto;
+}
+
+.dates {
+  width: 272px;
 }
 
 .tabs {
@@ -290,6 +303,21 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+.none__link {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .foot {
   display: flex;
   align-items: center;
@@ -316,6 +344,8 @@
   .hide-sm {
     display: none;
   }
+  .bar__end,
+  .dates,
   .search {
     flex: 1 1 100%;
   }

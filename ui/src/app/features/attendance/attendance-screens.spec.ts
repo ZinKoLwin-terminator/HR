@@ -8,6 +8,7 @@ import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../core/configuration/app-con
 import { AttendanceRecordDataService } from '../../core/services/data/attendance-data.services';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
+import { addDays, todayIso } from '../../shared/utilities/date.util';
 import { AdjustmentsPageComponent } from './adjustments/adjustments-page.component';
 import {
   AttendanceExceptionsPageComponent,
@@ -79,9 +80,47 @@ describe('attendance screens', () => {
       Array.from(
         el.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
       ).find((b) => b.textContent?.trim().startsWith(text))!;
+    const dateInput = (el: HTMLElement, end: 'from' | 'to') =>
+      el.querySelector<HTMLInputElement>(`app-date-range-field input[aria-label="Date ${end}"]`)!;
+    const typed = (iso: string) => iso.split('-').reverse().join('/');
+    /** Types a start date into the calendar field (closed, so it applies at once; ends today). */
+    async function startFrom(fixture: ComponentFixture<unknown>, el: HTMLElement, iso: string) {
+      const input = dateInput(el, 'from');
+      input.value = typed(iso);
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+      await settle(fixture);
+    }
+    /** Records open on today, which may be a day off: widen to the last 14 days first. */
+    async function renderRecords() {
+      const rendered = await render(AttendanceRecordsPageComponent);
+      await startFrom(rendered.fixture, rendered.el, addDays(todayIso(), -13));
+      return rendered;
+    }
+
+    it('opens the records on today in the calendar field and applies a typed range', async () => {
+      const { fixture, el } = await render(AttendanceRecordsPageComponent);
+      expect(dateInput(el, 'from').value).toBe(typed(todayIso()));
+      expect(dateInput(el, 'to').value).toBe(typed(todayIso()));
+      const api = TestBed.inject(AttendanceRecordDataService);
+      const query = vi.spyOn(api, 'query');
+      await startFrom(fixture, el, addDays(todayIso(), -6));
+      expect(query).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          filters: expect.objectContaining({
+            dateFrom: addDays(todayIso(), -6),
+            dateTo: todayIso(),
+          }),
+        }),
+      );
+      // Clear goes back to today.
+      el.querySelector<HTMLButtonElement>('button.filters__clear')!.click();
+      await settle(fixture);
+      expect(dateInput(el, 'from').value).toBe(typed(todayIso()));
+    }, 20_000);
 
     it('lists records 10 per page with status chips counted by the summary', async () => {
-      const { fixture, el } = await render(AttendanceRecordsPageComponent);
+      const { fixture, el } = await renderRecords();
       expect(el.querySelector('h1')?.textContent).toContain('Attendance records');
       expect(recordRows(el)).toHaveLength(10);
       expect(el.querySelector('.pager__range')?.textContent).toMatch(/Showing 1–10 of \d+/);
@@ -120,7 +159,7 @@ describe('attendance screens', () => {
       vi.spyOn(TestBed.inject(AttendanceRecordDataService), 'summarize').mockReturnValue(
         throwError(() => ({ code: 'NotFound', message: 'No summary' })),
       );
-      const { el } = await render(AttendanceRecordsPageComponent);
+      const { el } = await renderRecords();
       const total = Number(/of (\d+)/.exec(el.querySelector('.pager__range')!.textContent!)![1]);
       expect(total).toBeGreaterThan(0);
       const labels = Array.from(
@@ -142,7 +181,7 @@ describe('attendance screens', () => {
     }, 20_000);
 
     it('opens the record dialog from a row by keyboard', async () => {
-      const { fixture, el } = await render(AttendanceRecordsPageComponent);
+      const { fixture, el } = await renderRecords();
       const row = recordRows(el)[0];
       expect(row.getAttribute('tabindex')).toBe('0');
       expect(row.getAttribute('aria-label')).toMatch(/^Open attendance of .+ on /);

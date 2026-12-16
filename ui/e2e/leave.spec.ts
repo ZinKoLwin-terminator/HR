@@ -9,6 +9,11 @@ const balRows = (page: Page) => page.locator('tr.bal-row');
 const dialog = (page: Page) => page.getByRole('dialog');
 const alertDialog = (page: Page) => page.getByRole('alertdialog');
 
+/** The applications list opens on today's leave for approvers: clear the dates to see them all. */
+async function showAllDates(page: Page) {
+  await page.getByRole('button', { name: 'Clear leave dates' }).click();
+}
+
 /**
  * Opens a Material select by clicking its arrow end. The field's label (which Material makes
  * clickable) can sit over the centre, so Playwright's hit-test refuses a centred click.
@@ -170,6 +175,7 @@ test.describe('leave applications', () => {
     page,
   }) => {
     await page.goto('/leave/applications');
+    await showAllDates(page);
     await expect(appRows(page)).toHaveCount(32);
     await expect(page.getByText('32 of 32 applications')).toBeVisible();
 
@@ -289,6 +295,7 @@ test.describe('leave applications', () => {
 
   test('filters by status and deletes a draft after confirmation', async ({ page }) => {
     await page.goto('/leave/applications');
+    await showAllDates(page);
     await expect(appRows(page)).toHaveCount(32);
 
     await page.getByRole('button', { name: /^Waiting/ }).click();
@@ -656,6 +663,7 @@ test.describe('leave on mobile', () => {
     ).toBe(false);
 
     await page.goto('/leave/applications');
+    await showAllDates(page);
     await expect(appRows(page).first()).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Employee' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
