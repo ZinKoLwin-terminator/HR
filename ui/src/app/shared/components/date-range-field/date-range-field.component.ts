@@ -1,15 +1,12 @@
-import { Component, input, linkedSignal, output, viewChild } from '@angular/core';
+import { Component, afterNextRender, input, linkedSignal, output, viewChild } from '@angular/core';
 import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDateRangePicker, MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../forms/iso-date-adapter';
+import { DateRange } from '../../utilities/date-presets';
 
-/** An inclusive `yyyy-MM-dd` range; both null = no date filter. */
-export interface DateRange {
-  from: string | null;
-  to: string | null;
-}
+export type { DateRange } from '../../utilities/date-presets';
 
 /**
  * Compact From – To filter field that opens a range calendar (dates can also be typed as
@@ -17,6 +14,7 @@ export interface DateRange {
  * typed date changes while it is closed. A range with only a start covers that one day, and a
  * reversed one is put in order. With `clearable`, a clear button (or emptying both dates) emits
  * `{ from: null, to: null }`; without it, an emptied field goes back to the applied range.
+ * With `openOnInit`, the calendar opens as soon as the field appears (a "Custom range" choice).
  */
 @Component({
   selector: 'app-date-range-field',
@@ -108,9 +106,17 @@ export class DateRangeFieldComponent {
   readonly to = input<string | null>(null);
   /** Shows a clear button while a range is set (for lists where "no dates" means all). */
   readonly clearable = input(false);
+  /** Opens the calendar once, right after the field is first drawn. */
+  readonly openOnInit = input(false);
   readonly rangeChange = output<DateRange>();
 
   private readonly picker = viewChild.required<MatDateRangePicker<string>>('picker');
+
+  constructor() {
+    afterNextRender(() => {
+      if (this.openOnInit()) this.picker().open();
+    });
+  }
 
   /** The range being picked or typed; reset whenever the applied range changes. */
   protected readonly start = linkedSignal(() => this.from());

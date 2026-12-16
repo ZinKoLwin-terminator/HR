@@ -140,8 +140,9 @@
 }
 
 // ---- Filter bar ------------------------------------------------------------------------
-// Row 1: search, dates, company, department and (records) the checkbox. Row 2: the status chips
-// (records) or the delay chips (late / early), with Clear and the count pushed to the right.
+// Row 1: search, period (plus the calendar for a custom range), company, department and (records)
+// the checkbox. Row 2: the status chips (records) or the delay chips (late / early), with Clear and
+// the count pushed to the right.
 .filters {
   display: flex;
   flex-direction: column;

@@ -91,8 +91,9 @@ Pending request per employee, fills only the missing times, and lists the employ
 leave, already pending, already complete). Several pending requests can be approved or rejected at once from the list.
 
 **Attendance records and Late & early.** Records lists the day records (today by default, days
-off and holidays hidden) with a From – To date filter picked on a calendar (Late & early opens on the
-last 14 days; Clear goes back to the default), department and search filters, status chips with counts, and
+off and holidays hidden) with a Period filter (Today, Last 7 / 14 / 30 days, This month, Last month, or
+**Custom range**, which opens a From – To calendar; Late & early opens on the last 14 days and Clear
+goes back to the default), department and search filters, status chips with counts, and
 10 rows per page. Late & early has two summary cards (late arrivals / early departures, with the
 number of people) that switch the view (`?view=early`), delay chips (15 min+, 30 min+, 1 hour+) and
 a delay bar per row. A row opens the record dialog: the day on a timeline against the shift, late /
@@ -191,11 +192,12 @@ Leave types, policies (the most specific active policy for an employee's job gra
 submit → approve/reject workflow, approvals queue and a team calendar. Balances are computed from
 policy, accrual and approved leave; working days exclude weekends and holidays.
 
-The applications list has a **Leave dates** filter picked on a calendar: an application shows when its
-dates overlap the range (the same rule as the Excel export's dateFrom / dateTo). Users with
+The applications list has a **Leave dates** filter (All dates, Today, This week, This month, Next
+month, Last month, or **Custom range** on a calendar): an application shows when its dates overlap
+the range (the same rule as the Excel export's dateFrom / dateTo). Users with
 `leave:Approve` open on today's leave; everyone else, and a `?q=` link from the leave balances, opens
-on all dates. Clearing the dates shows every application, undated drafts included, and an application
-saved outside the range clears it so it stays in view. The approvals queue has no date filter.
+on all dates. All dates shows every application, undated drafts included, and an application saved
+outside the range switches to All dates so it stays in view. The approvals queue has no date filter.
 
 ## Payroll (sample figures only)
 

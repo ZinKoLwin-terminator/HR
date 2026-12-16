@@ -1,41 +1,23 @@
 import { AttendanceListItem, AttendanceStatus } from '../../../core/models/attendance.models';
-import {
-  addDays,
-  addMonths,
-  endOfMonth,
-  minutesToTime,
-  startOfMonth,
-  timeToMinutes,
-  todayIso,
-} from '../../../shared/utilities/date.util';
+import { periodOptions, presetRange } from '../../../shared/utilities/date-presets';
+import { minutesToTime, timeToMinutes, todayIso } from '../../../shared/utilities/date.util';
 
 /** `all` = Attendance records; `late` / `early` = the two views of Late & early. */
 export type AttendanceListMode = 'all' | 'late' | 'early';
 
-/** Named ranges, counted back from today (the list defaults; the filter itself is a calendar). */
+/** The Period presets of the attendance lists (records are in the past, so all end by today). */
 export type PeriodKey = 'today' | '7d' | '14d' | '30d' | 'thisMonth' | 'lastMonth';
 
-/** Inclusive yyyy-MM-dd bounds of a period, counted back from `today`. */
+/** The Period dropdown: the presets, then "Custom range" (the calendar). */
+export const PERIODS = periodOptions(['today', '7d', '14d', '30d', 'thisMonth', 'lastMonth']);
+
+/** Inclusive yyyy-MM-dd bounds of a period, counted back from `today` and never past it. */
 export function periodRange(
   key: PeriodKey,
   today: string = todayIso(),
 ): { dateFrom: string; dateTo: string } {
-  switch (key) {
-    case 'today':
-      return { dateFrom: today, dateTo: today };
-    case '7d':
-      return { dateFrom: addDays(today, -6), dateTo: today };
-    case '14d':
-      return { dateFrom: addDays(today, -13), dateTo: today };
-    case '30d':
-      return { dateFrom: addDays(today, -29), dateTo: today };
-    case 'thisMonth':
-      return { dateFrom: startOfMonth(today), dateTo: today };
-    case 'lastMonth': {
-      const start = addMonths(startOfMonth(today), -1);
-      return { dateFrom: start, dateTo: endOfMonth(start) };
-    }
-  }
+  const { from, to } = presetRange(key, today);
+  return { dateFrom: from!, dateTo: to! > today ? today : to! };
 }
 
 /** Minimum delay chips of the Late & early page (minutes; 0 = any). */

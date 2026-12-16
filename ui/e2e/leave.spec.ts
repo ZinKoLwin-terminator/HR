@@ -9,9 +9,10 @@ const balRows = (page: Page) => page.locator('tr.bal-row');
 const dialog = (page: Page) => page.getByRole('dialog');
 const alertDialog = (page: Page) => page.getByRole('alertdialog');
 
-/** The applications list opens on today's leave for approvers: clear the dates to see them all. */
+/** The applications list opens on today's leave for approvers: choose All dates to see them all. */
 async function showAllDates(page: Page) {
-  await page.getByRole('button', { name: 'Clear leave dates' }).click();
+  await page.getByRole('combobox', { name: 'Leave dates' }).click();
+  await page.getByRole('option', { name: 'All dates', exact: true }).click();
 }
 
 /**

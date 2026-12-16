@@ -1,6 +1,7 @@
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { firstValueFrom, throwError } from 'rxjs';
@@ -47,6 +48,8 @@ describe('attendance screens', () => {
         provideRouter([]),
         provideMockDataServices(),
         { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
+        // Overlays (the calendar) close at once instead of after an animation.
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       ],
     });
   });
@@ -80,43 +83,71 @@ describe('attendance screens', () => {
       Array.from(
         el.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
       ).find((b) => b.textContent?.trim().startsWith(text))!;
+    const periodSelect = (el: HTMLElement) =>
+      el.querySelector<HTMLElement>('mat-select[aria-label="Period"]')!;
+    async function choosePeriod(
+      fixture: ComponentFixture<unknown>,
+      el: HTMLElement,
+      label: string,
+    ) {
+      periodSelect(el).querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+      await settle(fixture, 3);
+      [...document.querySelectorAll<HTMLElement>('mat-option')]
+        .find((o) => o.textContent?.trim() === label)!
+        .click();
+      await settle(fixture);
+    }
     const dateInput = (el: HTMLElement, end: 'from' | 'to') =>
       el.querySelector<HTMLInputElement>(`app-date-range-field input[aria-label="Date ${end}"]`)!;
     const typed = (iso: string) => iso.split('-').reverse().join('/');
-    /** Types a start date into the calendar field (closed, so it applies at once; ends today). */
-    async function startFrom(fixture: ComponentFixture<unknown>, el: HTMLElement, iso: string) {
-      const input = dateInput(el, 'from');
-      input.value = typed(iso);
-      input.dispatchEvent(new Event('input'));
-      input.dispatchEvent(new Event('change'));
-      await settle(fixture);
-    }
+    const lastFilters = (query: ReturnType<typeof vi.spyOn>) =>
+      (query.mock.lastCall![0] as { filters: { dateFrom: string; dateTo: string } }).filters;
     /** Records open on today, which may be a day off: widen to the last 14 days first. */
     async function renderRecords() {
       const rendered = await render(AttendanceRecordsPageComponent);
-      await startFrom(rendered.fixture, rendered.el, addDays(todayIso(), -13));
+      await choosePeriod(rendered.fixture, rendered.el, 'Last 14 days');
       return rendered;
     }
 
-    it('opens the records on today in the calendar field and applies a typed range', async () => {
+    it('opens the records on today, offers presets and a custom range on the calendar', async () => {
       const { fixture, el } = await render(AttendanceRecordsPageComponent);
-      expect(dateInput(el, 'from').value).toBe(typed(todayIso()));
+      const query = vi.spyOn(TestBed.inject(AttendanceRecordDataService), 'query');
+      expect(periodSelect(el).textContent).toContain('Today');
+      expect(el.querySelector('app-date-range-field')).toBeNull();
+
+      await choosePeriod(fixture, el, 'Last 7 days');
+      expect(lastFilters(query)).toMatchObject({
+        dateFrom: addDays(todayIso(), -6),
+        dateTo: todayIso(),
+      });
+
+      // Custom range: the calendar opens on the dates shown so far.
+      await choosePeriod(fixture, el, 'Custom range');
+      expect(document.querySelector('mat-calendar')).not.toBeNull();
+      expect(dateInput(el, 'from').value).toBe(typed(addDays(todayIso(), -6)));
       expect(dateInput(el, 'to').value).toBe(typed(todayIso()));
-      const api = TestBed.inject(AttendanceRecordDataService);
-      const query = vi.spyOn(api, 'query');
-      await startFrom(fixture, el, addDays(todayIso(), -6));
-      expect(query).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          filters: expect.objectContaining({
-            dateFrom: addDays(todayIso(), -6),
-            dateTo: todayIso(),
-          }),
-        }),
-      );
-      // Clear goes back to today.
+      // Closing the calendar keeps the dates it opened on.
+      document.querySelector<HTMLElement>('.mat-datepicker-close-button')!.click();
+      await settle(fixture);
+      expect(document.querySelector('mat-calendar')).toBeNull();
+
+      // A typed start date applies at once while the calendar is closed.
+      const from = dateInput(el, 'from');
+      from.value = typed(addDays(todayIso(), -20));
+      from.dispatchEvent(new Event('input'));
+      from.dispatchEvent(new Event('change'));
+      await settle(fixture);
+      expect(lastFilters(query)).toMatchObject({
+        dateFrom: addDays(todayIso(), -20),
+        dateTo: todayIso(),
+      });
+
+      // Clear goes back to today and hides the calendar field.
       el.querySelector<HTMLButtonElement>('button.filters__clear')!.click();
       await settle(fixture);
-      expect(dateInput(el, 'from').value).toBe(typed(todayIso()));
+      expect(periodSelect(el).textContent).toContain('Today');
+      expect(el.querySelector('app-date-range-field')).toBeNull();
+      expect(lastFilters(query)).toMatchObject({ dateFrom: todayIso(), dateTo: todayIso() });
     }, 20_000);
 
     it('lists records 10 per page with status chips counted by the summary', async () => {
