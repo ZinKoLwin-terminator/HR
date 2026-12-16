@@ -10,9 +10,6 @@ export interface DateRange {
 export type DatePreset =
   'all' | 'today' | 'thisWeek' | '7d' | '14d' | '30d' | 'thisMonth' | 'lastMonth' | 'nextMonth';
 
-/** A Period filter's value: a preset, or `custom` = dates picked on the calendar. */
-export type PeriodChoice = DatePreset | 'custom';
-
 export const DATE_PRESET_LABELS: Readonly<Record<DatePreset, string>> = {
   all: 'All dates',
   today: 'Today',
@@ -29,9 +26,9 @@ export const DATE_PRESET_LABELS: Readonly<Record<DatePreset, string>> = {
 export const CUSTOM_RANGE_LABEL = 'Custom range';
 
 /** The dropdown options for a list of presets, with "Custom range" last. */
-export function periodOptions(
-  presets: readonly DatePreset[],
-): readonly { key: PeriodChoice; label: string }[] {
+export function periodOptions<T extends DatePreset>(
+  presets: readonly T[],
+): readonly { key: T | 'custom'; label: string }[] {
   return [
     ...presets.map((key) => ({ key, label: DATE_PRESET_LABELS[key] })),
     { key: 'custom' as const, label: CUSTOM_RANGE_LABEL },

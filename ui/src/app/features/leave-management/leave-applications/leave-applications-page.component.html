@@ -29,7 +29,7 @@
   }
 </app-page-header>
 
-<!-- Status tabs and search -->
+<!-- Status tabs, then the leave dates and search -->
 <div class="bar no-print">
   <div class="tabs" role="group" aria-label="Filter by status">
     @for (t of tabs; track t.value) {
@@ -54,40 +54,31 @@
       </button>
     }
   </div>
-  <div class="bar__end">
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="period">
-      <mat-select
-        aria-label="Leave dates"
-        panelWidth=""
-        [value]="period()"
-        (selectionChange)="setPeriod($event.value)"
-      >
-        @for (option of periods; track option.key) {
-          <mat-option [value]="option.key">{{ option.label }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    @if (period() === 'custom') {
-      <app-date-range-field
-        class="dates"
-        label="Leave dates"
-        [openOnInit]="true"
-        [from]="customRange().from"
-        [to]="customRange().to"
-        (rangeChange)="setRange($event)"
-      />
-    }
-    <label class="search">
-      <mat-icon aria-hidden="true">search</mat-icon>
-      <input
-        type="search"
-        placeholder="Search name, number or reason"
-        aria-label="Search by name, application number or reason"
-        [value]="search()"
-        (input)="setSearch($any($event.target).value)"
-      />
-    </label>
+</div>
+<div class="leave-filters no-print" role="search" aria-label="Filter leave applications">
+  <div class="leave-filters__dates">
+    <span class="leave-filters__label" aria-hidden="true">Leave dates</span>
+    <app-period-filter
+      label="Leave dates"
+      dateLabel="Leave dates"
+      [options]="periods"
+      [period]="period()"
+      [from]="customRange().from"
+      [to]="customRange().to"
+      (periodChange)="setPeriod($event)"
+      (rangeChange)="setRange($event)"
+    />
   </div>
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      placeholder="Search name, number or reason"
+      aria-label="Search by name, application number or reason"
+      [value]="search()"
+      (input)="setSearch($any($event.target).value)"
+    />
+  </label>
 </div>
 
 @if (applications.isLoading() && !rows().length) {

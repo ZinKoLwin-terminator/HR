@@ -29,14 +29,12 @@ import {
 import { AttendanceRecordDataService } from '../../../core/services/data/attendance-data.services';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
-import {
-  DateRange,
-  DateRangeFieldComponent,
-} from '../../../shared/components/date-range-field/date-range-field.component';
+import { DateRange } from '../../../shared/utilities/date-presets';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { PeriodFilterComponent } from '../../../shared/components/period-filter/period-filter.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { parseIsoDate } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -120,11 +118,11 @@ interface StatusChip {
     MatProgressBarModule,
     MatSelectModule,
     AvatarComponent,
-    DateRangeFieldComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
     ExcelActionsComponent,
     PageHeaderComponent,
+    PeriodFilterComponent,
     SearchFieldComponent,
   ],
   templateUrl: './attendance-list.component.html',

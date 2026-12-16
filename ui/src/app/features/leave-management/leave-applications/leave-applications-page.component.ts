@@ -2,10 +2,8 @@ import { Component, computed, inject, input, linkedSignal, signal } from '@angul
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { Observable, catchError, filter, map, of, switchMap } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { Holiday } from '../../../core/models/attendance.models';
@@ -25,7 +23,7 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
-import { DateRangeFieldComponent } from '../../../shared/components/date-range-field/date-range-field.component';
+import { PeriodFilterComponent } from '../../../shared/components/period-filter/period-filter.component';
 import { DateRange, periodOptions, presetRange } from '../../../shared/utilities/date-presets';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
@@ -97,15 +95,13 @@ interface Row {
   selector: 'app-leave-applications-page',
   imports: [
     MatButtonModule,
-    MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
-    MatSelectModule,
     AvatarComponent,
-    DateRangeFieldComponent,
     EmptyStateComponent,
     ExcelActionsComponent,
     PageHeaderComponent,
+    PeriodFilterComponent,
   ],
   templateUrl: './leave-applications-page.component.html',
   styleUrl: './leave-applications-page.component.scss',
