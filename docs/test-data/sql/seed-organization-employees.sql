@@ -43,6 +43,16 @@
 --     none in use (assign one in Attendance > Shift Assignment).
 -- Files in storage (KPI evidence, grievance attachments, CVs) are not deleted; only their database rows are.
 -- =================================================================================================
+-- sqlcmd starts a session with QUOTED_IDENTIFIER OFF, and a DELETE on a table with a filtered index then fails
+-- (Msg 1934). Set the options SQL Server needs for filtered indexes in a batch of their own, before the rest is parsed.
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
