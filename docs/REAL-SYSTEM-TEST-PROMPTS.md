@@ -3,6 +3,8 @@
 Claude Code ကို real system (UI → API → local database) ပေါ်မှာ test လုပ်ခိုင်းဖို့ copy လုပ်ပြီး သုံးရမယ့် prompt တွေပါ။
 Test တွေက `ui/e2e-api/` နဲ့ `ui/playwright.api.config.ts` မှာ ရှိပါတယ်။
 Test တစ်ခုချင်းရဲ့ business flow နဲ့ ထိတဲ့ database table တွေကို [REAL-SYSTEM-TEST-FLOWS.md](REAL-SYSTEM-TEST-FLOWS.md) မှာ ကြည့်ပါ။
+Flow တစ်ခုချင်းကို user ဘက်က ဘယ်လို လုပ်ရလဲ (screen အစဉ်၊ ဘယ် account နဲ့ ဝင်ရလဲ၊ ဘာမြင်ရမလဲ) ကို
+[BUSINESS-FLOW-LEARNING-GUIDE.md](BUSINESS-FLOW-LEARNING-GUIDE.md) (Flow 1–8) မှာ ကြည့်ပါ။ Prompt အားလုံးက ဒီ file နှစ်ခုကို ကိုးကားပါတယ်။
 
 | Prompt | ဘယ်အချိန် သုံးမလဲ                                         | Database ကို ပြင်လား |
 | ------ | --------------------------------------------------------- | -------------------- |
@@ -31,7 +33,8 @@ Run the real-system E2E tests (ui/playwright.api.config.ts) against my local HRM
 4. Report pass/fail per test in Burmese. For each failure, look at the screenshot and
    error-context, and tell me whether it is an app bug, a test bug or an environment problem.
    For each test, also explain its business flow and the database tables it reads
-   (see docs/REAL-SYSTEM-TEST-FLOWS.md).
+   (see docs/REAL-SYSTEM-TEST-FLOWS.md), and name the matching flow in
+   docs/BUSINESS-FLOW-LEARNING-GUIDE.md (Flow 1-8) so I can repeat it by hand.
 5. Open the HTML report (playwright-report/api) on 127.0.0.1.
 ```
 
@@ -71,8 +74,9 @@ Before the first write run, remind me to back up the local HR database and wait 
 Start the API (5045) and UI in API mode (4201) if they are not running, as in Prompt 1.
 
 For each module:
-1. Read its flow spec, mock spec, feature code and scenario section. Tell me which scenario
-   ids the flow spec already covers and which are missing.
+1. Read its flow spec, mock spec, feature code, scenario section and its flow in
+   docs/BUSINESS-FLOW-LEARNING-GUIDE.md (the user steps and roles the test should follow).
+   Tell me which scenario ids the flow spec already covers and which are missing.
 2. Make sure it covers at least: happy path, one rejection/validation rule, and
    delete-or-cancel after confirmation. Add only the missing tests; do not rewrite passing
    ones. If the flow spec does not exist yet, create it.
@@ -90,7 +94,8 @@ For each module:
    it passes. Report app bugs to me with evidence instead of hiding them (no skips, no
    loosened assertions without telling me).
 5. Update the module's section in docs/REAL-SYSTEM-TEST-FLOWS.md: business flow,
-   tables written/read, and what stays in the database.
+   tables written/read, and what stays in the database. If the test shows that a step in
+   docs/BUSINESS-FLOW-LEARNING-GUIDE.md is wrong or missing, tell me (do not edit it).
 6. Move on to the next module.
 
 When all modules are done, run the whole real-system-write project once (--no-deps) and
@@ -105,7 +110,8 @@ Do not commit unless I ask.
 Open the real-system flow tests for <MODULE> in Playwright debug mode (--debug --no-deps,
 HRMS_E2E_ALLOW_WRITES=1) so I can step through each action with F10.
 Tell me in Burmese what each step will show: the business rule it checks and the database
-tables it writes or reads (docs/REAL-SYSTEM-TEST-FLOWS.md).
+tables it writes or reads (docs/REAL-SYSTEM-TEST-FLOWS.md), and which step of the
+matching flow in docs/BUSINESS-FLOW-LEARNING-GUIDE.md it automates.
 ```
 
 Inspector မှာ:
@@ -127,6 +133,7 @@ Before release, run everything and give me one Burmese report:
 Classify every failure (app bug / test bug / environment) with evidence.
 For each flow test, list the business flow, the tables it changed and what stays in the
 database afterwards (docs/REAL-SYSTEM-TEST-FLOWS.md).
+List any flow in docs/BUSINESS-FLOW-LEARNING-GUIDE.md (Flow 1-8) that no flow test covers.
 ```
 
 ---
