@@ -24,7 +24,17 @@ export interface Role extends Entity {
 }
 
 export type PermissionAction =
-  'View' | 'Create' | 'Edit' | 'Delete' | 'Approve' | 'ViewSensitive' | 'EditSensitive';
+  | 'View'
+  | 'Create'
+  | 'Edit'
+  | 'Delete'
+  | 'Approve'
+  | 'ViewSensitive'
+  | 'EditSensitive'
+  | 'ViewBank'
+  | 'EditBank'
+  | 'ViewBlacklist'
+  | 'EditBlacklist';
 
 export interface PermissionModule {
   key: string;
@@ -37,10 +47,23 @@ export const PERMISSION_MODULES: readonly PermissionModule[] = [
   { key: 'dashboard', label: 'Dashboard', actions: ['View'] },
   { key: 'organization', label: 'Organization', actions: ['View', 'Create', 'Edit', 'Delete'] },
   // ViewSensitive / EditSensitive: personal data (documents, background, personal fields of the form).
+  // ViewBank / EditBank: the salary bank account; EditBank also changes the payment method.
+  // ViewBlacklist / EditBlacklist: the do-not-rehire list.
   {
     key: 'employees',
     label: 'Employees',
-    actions: ['View', 'Create', 'Edit', 'Delete', 'ViewSensitive', 'EditSensitive'],
+    actions: [
+      'View',
+      'Create',
+      'Edit',
+      'Delete',
+      'ViewSensitive',
+      'EditSensitive',
+      'ViewBank',
+      'EditBank',
+      'ViewBlacklist',
+      'EditBlacklist',
+    ],
   },
   { key: 'attendance', label: 'Attendance', actions: ['View', 'Create', 'Edit', 'Approve'] },
   { key: 'leave', label: 'Leave', actions: ['View', 'Create', 'Edit', 'Delete', 'Approve'] },
@@ -89,6 +112,10 @@ export const PERMISSION_ACTIONS: readonly PermissionAction[] = [
   'Approve',
   'ViewSensitive',
   'EditSensitive',
+  'ViewBank',
+  'EditBank',
+  'ViewBlacklist',
+  'EditBlacklist',
 ];
 
 /** The column heading of each action on the Permissions screen. */
@@ -100,6 +127,10 @@ export const PERMISSION_ACTION_LABELS: Readonly<Record<PermissionAction, string>
   Approve: 'Approve',
   ViewSensitive: 'View sensitive',
   EditSensitive: 'Edit sensitive',
+  ViewBank: 'View bank',
+  EditBank: 'Edit bank',
+  ViewBlacklist: 'View blacklist',
+  EditBlacklist: 'Edit blacklist',
 };
 
 /** module key → granted actions */

@@ -56,7 +56,7 @@ async function render(grants?: PermissionGrants) {
 }
 
 describe('PermissionsPageComponent', () => {
-  it('shows the sensitive-data columns, offered for Employees only', async () => {
+  it('shows the sensitive, bank and blacklist columns, offered for Employees only', async () => {
     const { el, box } = await render();
     const headings = [...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
     expect(headings).toEqual([
@@ -68,57 +68,93 @@ describe('PermissionsPageComponent', () => {
       'Approve',
       'View sensitive',
       'Edit sensitive',
+      'View bank',
+      'Edit bank',
+      'View blacklist',
+      'Edit blacklist',
     ]);
-    expect(box('Employees View sensitive').checked).toBe(false);
-    expect(box('Employees Edit sensitive').checked).toBe(false);
-    expect(el.querySelector('input[aria-label="Attendance View sensitive"]')).toBeNull();
+    for (const label of [
+      'View sensitive',
+      'Edit sensitive',
+      'View bank',
+      'Edit bank',
+      'View blacklist',
+      'Edit blacklist',
+    ]) {
+      expect(box(`Employees ${label}`).checked, label).toBe(false);
+      expect(el.querySelector(`input[aria-label="Attendance ${label}"]`), label).toBeNull();
+    }
   });
 
-  it('brings View sensitive along with Edit sensitive, and takes it away with it', async () => {
-    const { box, settle } = await render();
-
-    box('Employees Edit sensitive').click();
-    await settle();
-    expect(box('Employees View sensitive').checked).toBe(true);
-    expect(box('Employees Edit sensitive').checked).toBe(true);
-
-    box('Employees View sensitive').click();
-    await settle();
-    expect(box('Employees View sensitive').checked).toBe(false);
-    expect(box('Employees Edit sensitive').checked).toBe(false);
-    expect(box('Employees Edit').checked).toBe(true);
+  it('explains the employee columns, and that Edit bank also changes the payment method', async () => {
+    const { el } = await render();
+    const legend = el.querySelector('.legend')?.textContent ?? '';
+    expect(legend).toContain('View / Edit bank');
+    expect(legend).toContain('payment method');
+    expect(legend).toContain('do-not-rehire');
   });
 
-  describe('with grants the screen has no column for', () => {
-    // As the API returns them: the bank account and do-not-rehire keys in their pairs.
-    const hidden = ['ViewBank', 'EditBank', 'ViewBlacklist', 'EditBlacklist'];
-    const loaded: PermissionGrants = {
-      employees: ['View', 'Edit', ...hidden] as PermissionGrants[string],
-    };
+  it.each([
+    ['sensitive', 'Employees View sensitive', 'Employees Edit sensitive'],
+    ['bank', 'Employees View bank', 'Employees Edit bank'],
+    ['blacklist', 'Employees View blacklist', 'Employees Edit blacklist'],
+  ])(
+    'brings View %s along with its Edit, and takes the Edit away with it',
+    async (_, view, edit) => {
+      const { box, settle } = await render();
 
-    it('sends them back unchanged with an Edit sensitive grant and its View pair', async () => {
-      const { box, settle, saveEmployees } = await render(loaded);
-      box('Employees Edit sensitive').click();
+      box(edit).click();
       await settle();
-      expect(await saveEmployees()).toEqual(
-        ['View', 'Edit', 'ViewSensitive', 'EditSensitive', ...hidden].sort(),
-      );
-    });
+      expect(box(view).checked).toBe(true);
+      expect(box(edit).checked).toBe(true);
 
-    it('removing View sensitive takes only Edit sensitive with it', async () => {
-      const { box, settle, saveEmployees } = await render({
-        employees: [...loaded['employees'], 'ViewSensitive', 'EditSensitive'],
-      });
-      box('Employees View sensitive').click();
+      box(view).click();
       await settle();
-      expect(await saveEmployees()).toEqual(['View', 'Edit', ...hidden].sort());
-    });
+      expect(box(view).checked).toBe(false);
+      expect(box(edit).checked).toBe(false);
+      expect(box('Employees Edit').checked).toBe(true);
+    },
+  );
 
-    it('removing View clears the module, so no Edit grant is left without its View pair', async () => {
-      const { box, settle, saveEmployees } = await render(loaded);
-      box('Employees View').click();
-      await settle();
-      expect(await saveEmployees()).toEqual([]);
+  it('saves the bank and blacklist grants in their pairs', async () => {
+    const { box, settle, saveEmployees } = await render({ employees: ['View', 'Edit'] });
+    box('Employees Edit bank').click();
+    box('Employees View blacklist').click();
+    await settle();
+    expect(await saveEmployees()).toEqual(
+      ['View', 'Edit', 'ViewBank', 'EditBank', 'ViewBlacklist'].sort(),
+    );
+  });
+
+  it('removing View clears the module, bank and blacklist grants included', async () => {
+    const { box, settle, saveEmployees } = await render({
+      employees: ['View', 'Edit', 'ViewSensitive', 'ViewBank', 'EditBank', 'ViewBlacklist'],
     });
+    box('Employees View').click();
+    await settle();
+    expect(await saveEmployees()).toEqual([]);
+  });
+
+  it('sends back unchanged the grants of a module the screen has no row for', async () => {
+    const { box, settle, saveExcel } = await renderWithExcel();
+    box('Employees View bank').click();
+    await settle();
+    expect(await saveExcel()).toEqual(['Export', 'Import', 'View']);
   });
 });
+
+/** As render(), with grants of the excel module (no row on the screen) loaded too. */
+async function renderWithExcel() {
+  const loaded = {
+    employees: ['View', 'Edit'],
+    excel: ['View', 'Import', 'Export'],
+  } as unknown as PermissionGrants;
+  const page = await render(loaded);
+  const save = vi.mocked(TestBed.inject(RolePermissionDataService).save);
+  const saveExcel = async (): Promise<string[]> => {
+    await page.saveEmployees();
+    const sent = save.mock.calls.at(-1)?.[1] as PermissionGrants;
+    return [...(sent['excel'] ?? [])].sort();
+  };
+  return { ...page, saveExcel };
+}

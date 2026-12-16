@@ -342,6 +342,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | SET-10 | G | Log in conceptually as a role without payroll access and open Payroll | Still accessible (permissions not enforced) |
 | SET-11 | − | General settings: bad email, unlisted timezone/date format, currency not 3 capital letters, month outside 1–12 | Field errors |
 | SET-12 | − | Grant Edit sensitive on Employees without View sensitive (Settings > Permissions; API: also `PUT /api/role-permissions/{id}` with `employees: ["View", "EditSensitive"]`) | The screen ticks View sensitive with Edit sensitive and unticks Edit sensitive with View sensitive, so it never sends the pair half; the server (and the mock) refuse it: "Employees: View sensitive is required to grant Edit sensitive." The API refuses `EditBank` without `ViewBank` and `EditBlacklist` without `ViewBlacklist` the same way |
+| SET-13 | + | Grant the bank and blacklist permissions (Settings > Permissions, Employees row: tick Edit bank, then View blacklist, save) | Employees shows View bank, Edit bank, View blacklist and Edit blacklist (other modules show "—"), with a note under the table saying Edit bank also changes the payment method. Edit bank ticks View bank; unticking View bank unticks Edit bank; the saved grants stay after a reload |
 
 ## 7. Cross-module (end-to-end) scenarios
 
@@ -894,6 +895,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | SET-10 | G | Payroll ဝင်ခွင့်မရှိသော role အဖြစ် သဘောထားပြီး Payroll ဖွင့် | ဝင်လို့ရနေသေး (permission ကို မပြဋ္ဌာန်း) |
 | SET-11 | − | General settings: email မှား, မစာရင်းပါသော timezone/date format, ငွေကြေး ၃ လုံးအကြီးမဟုတ်, လ ၁–၁၂ ပြင်ပ | Field error များ |
 | SET-12 | − | Employees မှာ View sensitive မပါဘဲ Edit sensitive ပေး (Settings > Permissions; API: `employees: ["View", "EditSensitive"]` နဲ့ `PUT /api/role-permissions/{id}` ပါ) | Screen က Edit sensitive tick ရင် View sensitive ပါ tick၊ View sensitive ဖြုတ်ရင် Edit sensitive ပါ ဖြုတ်လို့ တစ်ဝက်ကို မပို့; server (နဲ့ mock) က ငြင်း: "Employees: View sensitive is required to grant Edit sensitive."။ API က `ViewBank` မပါတဲ့ `EditBank`၊ `ViewBlacklist` မပါတဲ့ `EditBlacklist` ကိုလည်း ငြင်း |
+| SET-13 | + | Bank နဲ့ blacklist permission ပေး (Settings > Permissions၊ Employees row: Edit bank tick၊ ပြီးရင် View blacklist tick၊ save) | Employees မှာ View bank၊ Edit bank၊ View blacklist၊ Edit blacklist column ပေါ် (တခြား module မှာ "—")၊ table အောက်မှာ Edit bank က payment method ပြောင်းခွင့်ပါ ပေးကြောင်း note ပေါ်။ Edit bank tick ရင် View bank ပါ tick၊ View bank ဖြုတ်ရင် Edit bank ပါ ဖြုတ်၊ save ပြီး reload လုပ်လည်း grant တွေ ကျန် |
 
 ## ၇။ Module ကျော် (အစမှအဆုံး) Scenario များ
 
