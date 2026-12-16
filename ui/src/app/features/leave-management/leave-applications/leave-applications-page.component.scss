@@ -37,8 +37,17 @@
   flex: 0 1 auto;
 }
 
+.period {
+  flex: none;
+  width: 150px;
+
+  ::ng-deep .mat-mdc-select-value {
+    font-weight: 600;
+  }
+}
+
 .dates {
-  width: 272px;
+  width: 248px;
 }
 
 .tabs {
@@ -345,6 +354,7 @@
     display: none;
   }
   .bar__end,
+  .period,
   .dates,
   .search {
     flex: 1 1 100%;

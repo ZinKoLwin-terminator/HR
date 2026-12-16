@@ -52,13 +52,28 @@
       [value]="search()"
       (searchChange)="search.set($event)"
     />
-    <app-date-range-field
-      class="filters__dates"
-      label="Date"
-      [from]="range().dateFrom"
-      [to]="range().dateTo"
-      (rangeChange)="setRange($event)"
-    />
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filters__select">
+      <mat-select
+        aria-label="Period"
+        panelWidth=""
+        [value]="period()"
+        (selectionChange)="setPeriod($event.value)"
+      >
+        @for (option of periods; track option.key) {
+          <mat-option [value]="option.key">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (period() === 'custom') {
+      <app-date-range-field
+        class="filters__dates"
+        label="Date"
+        [openOnInit]="true"
+        [from]="customRange().dateFrom"
+        [to]="customRange().dateTo"
+        (rangeChange)="setRange($event)"
+      />
+    }
     <mat-form-field
       appearance="outline"
       subscriptSizing="dynamic"

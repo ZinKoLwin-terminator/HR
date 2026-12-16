@@ -1,6 +1,7 @@
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogModule } from '@angular/material/dialog';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../core/configuration/app-config';
@@ -43,6 +44,8 @@ describe('leave screens', () => {
         provideRouter([]),
         provideMockDataServices(),
         { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
+        // Overlays (the calendar) close at once instead of after an animation.
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       ],
     });
   });
@@ -127,15 +130,32 @@ describe('leave screens', () => {
     const { fixture, el } = await render(LeaveApplicationsPageComponent);
     expect(el.querySelector('h1')?.textContent).toContain('Leave applications');
     const appRows = () => fixture.debugElement.queryAll(By.css('tr.app-row'));
-    // An approver opens on today's leave: the calendar field shows today, fewer rows than seeded
+    const period = el.querySelector<HTMLElement>('mat-select[aria-label="Leave dates"]')!;
+    const choose = async (label: string) => {
+      period.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+      await settle(fixture, 3);
+      [...document.querySelectorAll<HTMLElement>('mat-option')]
+        .find((o) => o.textContent?.trim() === label)!
+        .click();
+      await settle(fixture);
+    };
+    // An approver opens on today's leave: fewer rows than seeded, no calendar field yet
+    expect(period.textContent).toContain('Today');
+    expect(appRows().length).toBeLessThan(32);
+    expect(el.querySelector('app-date-range-field')).toBeNull();
+    // Custom range opens the calendar on today
+    await choose('Custom range');
     const dateInputs = el.querySelectorAll<HTMLInputElement>('app-date-range-field input');
     const [y, m, d] = todayIso().split('-');
     expect(dateInputs[0].value).toBe(`${d}/${m}/${y}`);
     expect(dateInputs[1].value).toBe(`${d}/${m}/${y}`);
-    expect(appRows().length).toBeLessThan(32);
-    // Clearing the dates shows every application
-    el.querySelector<HTMLButtonElement>('button[aria-label="Clear leave dates"]')!.click();
-    fixture.detectChanges();
+    expect(document.querySelector('mat-calendar')).not.toBeNull();
+    // Closing the calendar keeps the dates it opened on.
+    document.querySelector<HTMLElement>('.mat-datepicker-close-button')!.click();
+    await settle(fixture);
+    // "All dates" shows every application
+    await choose('All dates');
+    expect(el.querySelector('app-date-range-field')).toBeNull();
     expect(appRows()).toHaveLength(32); // every seeded application
     // Newest first, with the number under the name and the days under the dates
     expect(text(appRows()[0])).toMatch(/LV-\d{4}-0032/);

@@ -2,8 +2,10 @@ import { Component, computed, inject, input, linkedSignal, signal } from '@angul
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import { Observable, catchError, filter, map, of, switchMap } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { Holiday } from '../../../core/models/attendance.models';
@@ -23,10 +25,8 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
-import {
-  DateRange,
-  DateRangeFieldComponent,
-} from '../../../shared/components/date-range-field/date-range-field.component';
+import { DateRangeFieldComponent } from '../../../shared/components/date-range-field/date-range-field.component';
+import { DateRange, periodOptions, presetRange } from '../../../shared/utilities/date-presets';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
@@ -65,11 +65,16 @@ import {
 /** Rows drawn at first; "Show more" adds the same again. */
 const PAGE = 50;
 
-/** Today's leave, or all dates. */
-function defaultRange(onToday: boolean): DateRange {
-  const today = todayIso();
-  return onToday ? { from: today, to: today } : { from: null, to: null };
-}
+/** The Period presets of the list: leave lies ahead as often as behind. */
+type LeavePeriod = 'all' | 'today' | 'thisWeek' | 'thisMonth' | 'nextMonth' | 'lastMonth';
+const LEAVE_PERIODS = periodOptions([
+  'all',
+  'today',
+  'thisWeek',
+  'thisMonth',
+  'nextMonth',
+  'lastMonth',
+]);
 
 export interface PersonInfo {
   name: string;
@@ -92,8 +97,10 @@ interface Row {
   selector: 'app-leave-applications-page',
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
+    MatSelectModule,
     AvatarComponent,
     DateRangeFieldComponent,
     EmptyStateComponent,
@@ -131,14 +138,24 @@ export class LeaveApplicationsPageComponent {
   protected readonly tab = signal<StatusTab>('all');
   protected readonly search = linkedSignal(() => this.q() ?? '');
   protected readonly limit = signal(PAGE);
+  protected readonly periods = LEAVE_PERIODS;
   /**
-   * Leave dates shown (an application counts when its dates overlap the range); no dates = all,
-   * undated drafts included. Approvers open on today, unless a `?q=` link asks for someone's
-   * applications; everyone else opens on all dates.
+   * Which leave dates are shown: a preset or `custom` (the calendar). Approvers open on today,
+   * unless a `?q=` link asks for someone's applications; everyone else opens on all dates.
    */
-  protected readonly range = linkedSignal<boolean, DateRange>({
+  protected readonly period = linkedSignal<boolean, LeavePeriod | 'custom'>({
     source: () => this.canApprove() && !this.q(),
-    computation: (today) => defaultRange(today),
+    computation: (onToday) => (onToday ? 'today' : 'all'),
+  });
+  /** The dates picked on the calendar while the period is `custom`. */
+  protected readonly customRange = signal<DateRange>(presetRange('today'));
+  /**
+   * The applied range: an application counts when its dates overlap it; no dates = all, undated
+   * drafts included.
+   */
+  protected readonly range = computed<DateRange>(() => {
+    const period = this.period();
+    return period === 'custom' ? this.customRange() : presetRange(period);
   });
 
   protected readonly applications = rxResource({
@@ -251,9 +268,9 @@ export class LeaveApplicationsPageComponent {
     const { from, to } = this.range();
     const summary: string[] = [];
     if (from && to) {
-      summary.push(
-        `Leave dates: ${from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`}`,
-      );
+      const dates = from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`;
+      const preset = LEAVE_PERIODS.find((p) => p.key === this.period() && p.key !== 'custom');
+      summary.push(`Leave dates: ${preset ? `${preset.label} (${dates})` : dates}`);
     }
     if (this.tab() !== 'all') summary.push(`Status: ${statusLabel(this.tab() as never)}`);
     return summary;
@@ -276,8 +293,20 @@ export class LeaveApplicationsPageComponent {
     this.limit.set(PAGE);
   }
 
-  protected setRange(range: DateRange): void {
-    this.range.set(range);
+  /** "Custom range" starts the calendar on the dates shown so far (today when there were none). */
+  protected setPeriod(choice: LeavePeriod | 'custom'): void {
+    if (choice === 'custom') {
+      const { from, to } = this.range();
+      this.customRange.set(from && to ? { from, to } : presetRange('today'));
+    }
+    this.period.set(choice);
+    this.limit.set(PAGE);
+  }
+
+  /** From the calendar (custom period). */
+  protected setRange({ from, to }: DateRange): void {
+    if (!from || !to) return;
+    this.customRange.set({ from, to });
     this.limit.set(PAGE);
   }
 
@@ -364,7 +393,7 @@ export class LeaveApplicationsPageComponent {
         );
         // Never let the saved application vanish behind the date range.
         const { from, to } = this.range();
-        if (!overlapsRange(result.application, from, to)) this.setRange({ from: null, to: null });
+        if (!overlapsRange(result.application, from, to)) this.setPeriod('all');
         this.refresh();
       });
   }

@@ -44,6 +44,8 @@ import { OrganizationLookupService } from '../../organization/organization-looku
 import {
   AttendanceListMode,
   DELAYS,
+  PERIODS,
+  PeriodKey,
   StatusTone,
   delayRatio,
   lateAfter,
@@ -64,8 +66,8 @@ const RECORDS_PAGE_SIZE = 10;
 const EXCEPTIONS_PAGE_SIZE = 50;
 
 /** Records open on today, Late & early on the last 14 days (a pattern needs a few days). */
-function defaultRange(records: boolean): { dateFrom: string; dateTo: string } {
-  return periodRange(records ? 'today' : '14d');
+function defaultPeriod(records: boolean): PeriodKey {
+  return records ? 'today' : '14d';
 }
 /** Order of the status chips: attended first, then the days nobody worked (as in the design). */
 const CHIP_ORDER: readonly AttendanceStatus[] = [
@@ -143,10 +145,18 @@ export class AttendanceListComponent {
 
   // ---- Filters -----------------------------------------------------------------------
   protected readonly search = signal('');
-  /** Inclusive dates, from the calendar; back to the default (`defaultRange`) on a view change. */
-  protected readonly range = linkedSignal<boolean, { dateFrom: string; dateTo: string }>({
+  protected readonly periods = PERIODS;
+  /** A preset, or `custom` (the calendar); back to the view's default (`defaultPeriod`) on a change. */
+  protected readonly period = linkedSignal<boolean, PeriodKey | 'custom'>({
     source: this.isRecords,
-    computation: (records) => defaultRange(records),
+    computation: (records) => defaultPeriod(records),
+  });
+  /** The dates picked on the calendar while the period is `custom`. */
+  protected readonly customRange = signal(periodRange('today'));
+  /** The inclusive dates the list, the counts and the export use. */
+  protected readonly range = computed(() => {
+    const period = this.period();
+    return period === 'custom' ? this.customRange() : periodRange(period);
   });
   protected readonly companyId = signal<number | null>(null);
   protected readonly departmentId = signal<number | null>(null);
@@ -213,7 +223,7 @@ export class AttendanceListComponent {
   protected readonly hasFilters = computed(
     () =>
       !!this.search() ||
-      !this.isDefaultRange() ||
+      this.period() !== defaultPeriod(this.isRecords()) ||
       this.companyId() !== null ||
       this.departmentId() !== null ||
       this.source() !== null ||
@@ -224,9 +234,9 @@ export class AttendanceListComponent {
   protected readonly excelSummary = computed(() => {
     const { dateFrom, dateTo } = this.range();
     const day = (iso: string) => formatDate(parseIsoDate(iso), 'dd/MM/yyyy', this.locale);
-    const summary = [
-      `Period: ${dateFrom === dateTo ? day(dateFrom) : `${day(dateFrom)} – ${day(dateTo)}`}`,
-    ];
+    const dates = dateFrom === dateTo ? day(dateFrom) : `${day(dateFrom)} – ${day(dateTo)}`;
+    const preset = PERIODS.find((p) => p.key === this.period() && p.key !== 'custom');
+    const summary = [`Period: ${preset ? `${preset.label} (${dates})` : dates}`];
     const company = this.companies().find((c) => c.id === this.companyId());
     if (company) summary.push(`Company: ${company.name}`);
     const department = this.departments().find((d) => d.id === this.departmentId());
@@ -464,15 +474,15 @@ export class AttendanceListComponent {
     this.departmentId.set(id);
   }
 
-  private isDefaultRange(): boolean {
-    const range = this.range();
-    const fallback = defaultRange(this.isRecords());
-    return range.dateFrom === fallback.dateFrom && range.dateTo === fallback.dateTo;
+  /** "Custom range" starts the calendar on the dates shown so far. */
+  protected setPeriod(choice: PeriodKey | 'custom'): void {
+    if (choice === 'custom') this.customRange.set(this.range());
+    this.period.set(choice);
   }
 
-  /** From the calendar; an emptied field goes back to the view's default. */
+  /** From the calendar (custom period). */
   protected setRange({ from, to }: DateRange): void {
-    this.range.set(from && to ? { dateFrom: from, dateTo: to } : defaultRange(this.isRecords()));
+    if (from && to) this.customRange.set({ dateFrom: from, dateTo: to });
   }
 
   protected goTo(index: number): void {
@@ -481,7 +491,7 @@ export class AttendanceListComponent {
 
   protected clear(): void {
     this.search.set('');
-    this.range.set(defaultRange(this.isRecords()));
+    this.period.set(defaultPeriod(this.isRecords()));
     this.companyId.set(null);
     this.departmentId.set(null);
     this.source.set(null);

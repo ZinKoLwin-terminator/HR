@@ -120,21 +120,15 @@ test.describe('attendance records', () => {
   test('filters by department, status chip and period, pages and opens a record', async ({
     page,
   }) => {
-    // The calendar field opens on today; typing a start date applies it at once (ends today).
-    const p2 = (n: number) => String(n).padStart(2, '0');
-    const typed = (d: Date) => `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`;
-    const from = page.getByRole('textbox', { name: 'Date from' });
-    const startDaysAgo = async (days: number) => {
-      const start = new Date();
-      start.setDate(start.getDate() - days);
-      await from.fill(typed(start));
-      await from.blur();
+    const period = page.getByRole('combobox', { name: 'Period' });
+    const choosePeriod = async (name: string) => {
+      await period.click();
+      await page.getByRole('option', { name, exact: true }).click();
     };
 
     await page.goto('/attendance/records');
-    await expect(from).toHaveValue(typed(new Date()));
-    await expect(page.getByRole('textbox', { name: 'Date to' })).toHaveValue(typed(new Date()));
-    await startDaysAgo(29);
+    await expect(period).toContainText('Today');
+    await choosePeriod('Last 30 days');
     await expect(recordRows(page)).toHaveCount(10);
     await expect(page.getByText(/Showing 1–10 of \d+/)).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Hide days off & holidays' })).toBeChecked();
@@ -157,9 +151,19 @@ test.describe('attendance records', () => {
       'aria-pressed',
       'true',
     );
-    // Clear went back to today: widen the dates again.
-    await expect(from).toHaveValue(typed(new Date()));
-    await startDaysAgo(29);
+    // Clear went back to today. A custom range opens the calendar; a typed start date applies
+    // once it is closed (the range ends today).
+    await expect(period).toContainText('Today');
+    await choosePeriod('Custom range');
+    await expect(page.getByRole('dialog').locator('mat-calendar')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('mat-calendar')).toHaveCount(0);
+    const start = new Date();
+    start.setDate(start.getDate() - 29);
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const from = page.getByRole('textbox', { name: 'Date from' });
+    await from.fill(`${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`);
+    await from.blur();
     await page.getByRole('button', { name: 'Page 2', exact: true }).click();
     await expect(page.getByText(/Showing 11–20 of/)).toBeVisible();
 
