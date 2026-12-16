@@ -50,8 +50,8 @@ Only do: all modules
 | #  | Module              | Flow spec (ui/e2e-api/)     | Mock spec (ui/e2e/)                     | Scenarios (docs/E2E-TEST-SCENARIOS.md) |
 | -- | ------------------- | --------------------------- | --------------------------------------- | -------------------------------------- |
 | 1  | Organization        | organization.flow.spec.ts   | organization, companies-workspace       | 2                                      |
-| 2  | Employees           | employees.flow.spec.ts      | employees                               | 3                                      |
-| 3  | Attendance          | attendance.flow.spec.ts     | attendance                              | 9                                      |
+| 2  | Employees           | employees.flow.spec.ts      | employees, employee-background          | 3                                      |
+| 3  | Attendance          | attendance.flow.spec.ts     | attendance, shift-rotation              | 9                                      |
 | 4  | Leave setup         | leave-setup.flow.spec.ts    | leave                                   | 4.1                                    |
 | 5  | Leave               | leave.flow.spec.ts          | leave                                   | 4.2-4.4                                |
 | 6  | Recruitment         | recruitment.flow.spec.ts    | recruitment                             | 10                                     |
