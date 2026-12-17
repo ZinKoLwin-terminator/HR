@@ -660,9 +660,11 @@ export class EmployeeHttpService implements EmployeeDataService {
       exitDate: item.exitDate ?? null,
       // In the list DTO so that the reporting structure (org chart) can link each employee to the manager.
       managerId: item.managerId ?? null,
-      // Not in the list DTO (see the report): the screens that need them load the record by id.
-      sectionId: null,
-      jobGradeId: 0,
+      // In the list DTO so that the reporting structure can group by section and order by grade
+      // (0, no grade, only from an older API without the field).
+      sectionId: item.sectionId ?? null,
+      jobGradeId: item.jobGradeId ?? 0,
+      // Not in the list DTO: the screens that need it load the record by id.
       probationEndDate: null,
       // How salary is paid, when the list DTO carries it (Bank otherwise, as the server defaults).
       paymentMethod: item.paymentMethod || DEFAULT_PAYMENT_METHOD,
