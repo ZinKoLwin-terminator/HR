@@ -102,8 +102,31 @@ async function createDraftOn(
   });
 }
 
+/** The Leave dates filter of the applications list. */
+const leaveDates = (page: Page) => page.getByRole('combobox', { name: 'Leave dates' });
+
+/** Chooses an option of the Leave dates filter. */
+async function chooseLeaveDates(page: Page, option: string) {
+  await openSelect(leaveDates(page));
+  await page.getByRole('option', { name: option, exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/**
+ * The applications list opens on today's leave for approvers (LV-E33, since commit 186d752); the
+ * requests of these tests lie next year, so the list is switched to All dates when it shows
+ * another range.
+ */
+async function showAllLeaveDates(page: Page) {
+  await loaded(page);
+  if ((await leaveDates(page).innerText()).trim() === 'All dates') return;
+  await chooseLeaveDates(page, 'All dates');
+  await expect(leaveDates(page)).toHaveText('All dates');
+}
+
 /** Finds the application in the list and opens its details. */
 async function openApplication(page: Page, applicationNo: string) {
+  await showAllLeaveDates(page);
   const row = await findRow(page, SEARCH, applicationNo);
   await row.click();
   await expect(dialog(page)).toContainText(applicationNo);
@@ -418,6 +441,7 @@ test(
     const no = await createDraft(page, `${RUN_ID} reject flow`);
     await submit(page, no);
 
+    // LV-E20
     await step('The approver tries to reject without a reason and is stopped', async () => {
       await review(page, no);
       await panel(page).getByRole('button', { name: 'Reject', exact: true }).click();
@@ -427,6 +451,7 @@ test(
       await expect(page.locator('button.q', { hasText: PERSON })).toHaveCount(1);
     });
 
+    // LV-E21 (the history's decision filters are checked in LV-RS-09)
     await step('The approver gives a reason and rejects the request', async () => {
       await panel(page).getByPlaceholder('Shown to the employee').fill(`${RUN_ID} no team cover`);
       await decide(page, 'Reject');
@@ -450,6 +475,7 @@ test(
   ),
   async ({ page }) => {
     const no = await createDraft(page, `${RUN_ID} delete flow`);
+    // LV-E17
     await step('HR deletes the draft after confirming the warning', async () => {
       await openApplication(page, no);
       await dialog(page).getByRole('button', { name: 'Delete draft' }).click();
@@ -485,6 +511,7 @@ test(
       await dialog(page).getByLabel('Last day').fill(earlier);
       await dialog(page).getByLabel('Reason').fill(`${RUN_ID} invalid dates`);
     });
+    // LV-E10
     await step('The form explains the mistake and refuses to save', async () => {
       await expect(
         dialog(page).getByText("The last day can't be before the first day."),
@@ -658,6 +685,7 @@ test(
     });
 
     await step('No second request was saved', async () => {
+      await showAllLeaveDates(page);
       await page.getByRole('searchbox', { name: SEARCH }).fill(`${RUN_ID} overlap attempt`);
       await expect(page.getByText('No applications match the search.')).toBeVisible();
     });
@@ -824,5 +852,679 @@ test(
     });
 
     await withdraw(page, no);
+  },
+);
+
+// ---- Queue, history, newcomers, entitlements and the Leave dates filter ----------------------
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A date as yyyy-MM-dd in local time, as the screens count "today". */
+const isoLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** A yyyy-MM-dd date as typed into the calendar fields (dd/mm/yyyy). */
+const typed = (iso: string) => iso.split('-').reverse().join('/');
+const TODAY = isoLocal(new Date());
+const DAY_MS = 86_400_000;
+
+/** "Thu 17 Dec": a date as the lists show it. */
+function shortDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  const weekday = d.toLocaleDateString('en-GB', { weekday: 'short' });
+  const month = d.toLocaleDateString('en-GB', { month: 'short' });
+  return `${weekday} ${d.getDate()} ${month}`;
+}
+
+interface FullApplication extends ApplicationRow {
+  employeeId: number;
+  leaveTypeId: number;
+  endDate: string | null;
+  days: number;
+  appliedOn: string;
+  actionedByName: string | null;
+  approverRemarks: string | null;
+}
+
+interface EmployeeItem {
+  id: number;
+  employeeCode: string;
+  fullName: string;
+  departmentId: number | null;
+  employmentStatus: string;
+}
+
+/** Every application the API returns for a query (`&dateFrom=...&dateTo=...`), all pages. */
+async function allApplications(page: Page, query = ''): Promise<FullApplication[]> {
+  const items: FullApplication[] = [];
+  for (let index = 0; ; index++) {
+    const found = await api<{ items: FullApplication[]; total: number }>(
+      page,
+      'GET',
+      `/api/leave-applications/query?pageSize=200&pageIndex=${index}${query}`,
+    );
+    expect(found.status, `the applications are read: ${found.text}`).toBe(200);
+    items.push(...found.json.items);
+    if (!found.json.items.length || items.length >= found.json.total) return items;
+  }
+}
+
+/** Every employee, as the API lists them. */
+async function allEmployees(page: Page): Promise<EmployeeItem[]> {
+  const found = await api<{ items: EmployeeItem[]; total: number }>(
+    page,
+    'GET',
+    '/api/employees/query?pageSize=500',
+  );
+  expect(found.status, `the employees are read: ${found.text}`).toBe(200);
+  expect(found.json.items.length, 'every employee on one page').toBe(found.json.total);
+  return found.json.items;
+}
+
+/** The count on a status tab of the applications list ("All", "Waiting", ...). */
+const tabCount = (page: Page, label: string) =>
+  page
+    .getByRole('group', { name: 'Filter by status' })
+    .getByRole('button', { name: new RegExp(`^${label}\\b`) })
+    .locator('.count');
+
+/** Opens an employee's balance details and reads the card of one leave type. */
+async function readFigures(page: Page, code: string, type: RegExp): Promise<Figures> {
+  const row = await findRow(page, BALANCE_SEARCH, code);
+  await row.click();
+  const card = dialog(page).locator('.card', { hasText: type });
+  await expect(card).toBeVisible();
+  const figures = card.locator('dd');
+  const read = async (n: number) => (await figures.nth(n).innerText()).trim();
+  const result = {
+    entitled: await read(0),
+    taken: await read(1),
+    pending: await read(2),
+    left: (await card.locator('.card__left strong').innerText()).trim(),
+  };
+  await dialog(page).getByRole('button', { name: 'Close' }).last().click();
+  await expect(dialog(page)).toHaveCount(0);
+  return result;
+}
+
+/** The figures of a leave type in a year of Leave Balances must become the expected ones. */
+async function expectFigures(
+  page: Page,
+  year: number,
+  code: string,
+  type: RegExp,
+  expected: Figures,
+) {
+  await openBalances(page, year);
+  await expect.poll(() => readFigures(page, code, type), { timeout: 15_000 }).toEqual(expected);
+}
+
+/** Opens the application form for an employee and chooses a leave type. */
+async function startApplicationOf(page: Page, employee: string, type: RegExp) {
+  await page.goto('/leave/applications');
+  await openDialog(page, 'Apply for leave');
+  await chooseInDialog(page, 'Employee', employee);
+  await dialog(page).getByRole('radio', { name: type }).click();
+}
+
+/**
+ * Tries the weeks of next year until the form counts `count` working days from Monday (no
+ * holiday) and the server accepts the request, then returns its number and its days. The
+ * request is saved as a draft or, with `submit`, submitted at once.
+ */
+async function saveInFreeWeek(
+  page: Page,
+  count: number,
+  submit = false,
+): Promise<{ no: string; first: string; last: string }> {
+  const days = dialog(page).locator('.summary strong');
+  const offDay = dialog(page)
+    .getByText(/weekend or holiday/)
+    .first();
+  const refused = dialog(page).locator('.banner');
+  const saved = page.getByText(
+    submit ? /LV-\d{4}-\d{4} submitted for approval\./ : /LV-\d{4}-\d{4} saved as a draft\./,
+  );
+  for (const week of nextYearWeeks()) {
+    const [first, last] = [week[0], week[count - 1]];
+    await dialog(page).getByLabel('First day').fill(first);
+    await dialog(page).getByLabel('Last day').fill(last);
+    await expect(refused).toHaveCount(0);
+    await expect(days.or(offDay)).toBeVisible();
+    if (!(await days.isVisible()) || (await days.innerText()).trim() !== String(count)) continue;
+    await dialog(page)
+      .getByRole('button', { name: submit ? 'Submit request' : 'Save as draft' })
+      .click();
+    await expect(saved.or(refused)).toBeVisible({ timeout: 15_000 });
+    if (await saved.isVisible()) {
+      return { no: /LV-\d{4}-\d{4}/.exec(await saved.innerText())![0], first, last };
+    } // otherwise the employee already has leave that week
+  }
+  throw new Error(`No free week of ${count} working days found next year.`);
+}
+
+/** Deletes a draft from its details, after the confirmation. */
+async function deleteDraft(page: Page, applicationNo: string) {
+  await step(`HR deletes the draft ${applicationNo} after confirming`, async () => {
+    await openApplication(page, applicationNo);
+    await dialog(page).getByRole('button', { name: 'Delete draft' }).click();
+    await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText(`${applicationNo} deleted.`)).toBeVisible();
+    await page.getByRole('searchbox', { name: SEARCH }).fill(applicationNo);
+    await expect(page.getByRole('row').filter({ hasText: applicationNo })).toHaveCount(0);
+  });
+}
+
+test(
+  'LV-RS-09: the approvals queue shows balance and team cover; a decision can be undone; the history filters by decision',
+  flow(
+    'LV-RS-09',
+    'The approver works through a queue of waiting requests, the soonest start first, with the ' +
+      'first one open (LV-E19). For each request the review panel shows its days (weekends ' +
+      'dashed), the balance before and after it with the days already used this year, and the ' +
+      'team cover: how many teammates of the department are off on the same days, and who. A ' +
+      'decision shows at once and the next request opens, but it is sent only when the Undo ' +
+      'window of its message has passed: Undo brings the request back with the remarks typed. ' +
+      'The decision history keeps who decided, when and the remarks, and filters by Approved, ' +
+      'Rejected and Cancelled; employees who cancelled their own request show as "Employee", and ' +
+      'a decision without remarks says "No remarks" (LV-E21). The seeded requests are only read; ' +
+      'the test decides its own request and cancels the approved leave again.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const writes = trackWrites(page);
+    const cards = page.locator('button.q');
+    let people = new Map<number, EmployeeItem>();
+    let waiting: FullApplication[] = [];
+
+    // LV-E19
+    await step('Leave Approvals list the waiting requests, the soonest start first', async () => {
+      await page.goto('/leave/approvals');
+      await loaded(page);
+      people = new Map((await allEmployees(page)).map((e) => [e.id, e]));
+      waiting = (await allApplications(page))
+        .filter((a) => a.status === 'Submitted' && a.startDate && a.endDate)
+        .sort(
+          (a, b) =>
+            a.startDate!.localeCompare(b.startDate!) ||
+            a.appliedOn.localeCompare(b.appliedOn) ||
+            a.id - b.id,
+        );
+      expect(waiting.length, 'requests are waiting (seeded)').toBeGreaterThan(1);
+      await expect(cards).toHaveCount(waiting.length, { timeout: 15_000 });
+      for (const [i, a] of waiting.slice(0, 5).entries()) {
+        await expect(cards.nth(i)).toHaveAttribute('data-id', String(a.id));
+        await expect(cards.nth(i).locator('.q__name')).toHaveText(
+          people.get(a.employeeId)!.fullName,
+        );
+      }
+      await expect(panel(page)).toContainText(waiting[0].applicationNo);
+      await expect(panel(page).locator('.p-foot__count')).toHaveText(
+        `1 of ${waiting.length} waiting`,
+      );
+    });
+
+    // LV-E19 (seeded: Pyae Phyo Kyaw's annual leave, with two Engineering teammates off then)
+    await step('Pyae Phyo Kyaw’s request shows its days, balance and team cover', async () => {
+      const pyae = [...people.values()].find((e) => e.employeeCode === 'EMP016')!;
+      const request = waiting.find((a) => a.employeeId === pyae.id);
+      expect(request, 'the seeded waiting request of EMP016').toBeTruthy();
+      const teammates = [...people.values()].filter(
+        (e) =>
+          e.departmentId === pyae.departmentId &&
+          e.id !== pyae.id &&
+          !['Resigned', 'Terminated'].includes(e.employmentStatus),
+      ).length;
+      const card = page.locator(`button.q[data-id="${request!.id}"]`);
+      await expect(card).toContainText('2 teammates off then');
+      await card.click();
+      await expect(panel(page)).toContainText(request!.applicationNo);
+      await expect(panel(page)).toContainText('Engineering cover');
+      await expect(panel(page).locator('.cover__title')).toHaveText(
+        `2 of ${teammates} teammates also off`,
+      );
+      await expect(panel(page).locator('ul.cover > li')).toHaveCount(2);
+      await expect(panel(page).locator('ul.cover')).toContainText('Phyu Sin Thant');
+
+      const start = Date.parse(`${request!.startDate}T00:00:00Z`);
+      const span = (Date.parse(`${request!.endDate}T00:00:00Z`) - start) / DAY_MS + 1;
+      await expect(panel(page).locator('app-leave-day-cells li')).toHaveCount(span);
+      const weekend = Array.from({ length: span }, (_, i) =>
+        new Date(start + i * DAY_MS).getUTCDay(),
+      ).filter((d) => d === 0 || d === 6).length;
+      expect(
+        await panel(page).locator('app-leave-day-cells li.cell--off').count(),
+        'weekend days are shown as days off',
+      ).toBeGreaterThanOrEqual(weekend);
+
+      const balances = await api<
+        { leaveTypeId: number; entitled: number; taken: number; pending: number }[]
+      >(page, 'GET', `/api/leave/balances?employeeId=${pyae.id}&year=${THIS_YEAR}`);
+      const b = balances.json.find((x) => x.leaveTypeId === request!.leaveTypeId)!;
+      const after = b.entitled - b.taken - (b.pending - request!.days) - request!.days;
+      await expect(panel(page).locator('.balance__figures')).toHaveText(
+        `${after + request!.days} → ${after} days`,
+      );
+      await expect(panel(page)).toContainText(
+        `${b.taken} of ${b.entitled} days already used this year`,
+      );
+    });
+
+    const { no } = await createDraftOn(page, `${RUN_ID} undo flow`);
+    await submit(page, no);
+    const remark = `${RUN_ID} approved after undo`;
+
+    await step('The approver approves; the next request opens at once', async () => {
+      const mine = (await applicationsOfRun(page)).find((a) => a.applicationNo === no)!;
+      await page.goto('/leave/approvals');
+      await loaded(page);
+      await page.locator(`button.q[data-id="${mine.id}"]`).click();
+      await expect(panel(page)).toContainText(no);
+      const before = await cards.count();
+      await panel(page).getByPlaceholder('Shown to the employee').fill(remark);
+      await panel(page).getByRole('button', { name: 'Approve', exact: true }).click();
+      await expect(page.getByText(new RegExp(`for ${PERSON} approved\\.`))).toBeVisible();
+      await expect(cards).toHaveCount(before - 1);
+      await expect(panel(page)).not.toContainText(no);
+    });
+
+    await step('Undo brings the request back with its remarks; nothing was sent', async () => {
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(page.getByText(`Decision on ${no} undone. It is waiting again.`)).toBeVisible();
+      await expect(panel(page)).toContainText(no);
+      await expect(panel(page).getByPlaceholder('Shown to the employee')).toHaveValue(remark);
+      expect(writes.filter((w) => w.endsWith('/approve'))).toEqual([]);
+    });
+
+    await step('The approver approves it again; it is sent when the window closes', async () => {
+      await decide(page, 'Approve');
+      expect(writes.filter((w) => w.endsWith('/approve'))).toHaveLength(1);
+    });
+
+    await step('The history shows the decision, its remarks, who decided and when', async () => {
+      await page.getByRole('button', { name: /^Decision history/ }).click();
+      const decided = await findRow(page, SEARCH, no);
+      await expect(decided.locator('.status')).toHaveText('Approved');
+      await expect(decided).toContainText(remark);
+      await expect(decided).toContainText(MY_NAME);
+      await expect(decided).toContainText(shortDay(TODAY));
+    });
+
+    // LV-E21
+    await step('The history filters by Approved, Rejected and Cancelled', async () => {
+      await page.getByRole('searchbox', { name: SEARCH }).fill('');
+      const statuses = page.locator('tr.h-row .status');
+      for (const chip of ['Approved', 'Rejected', 'Cancelled']) {
+        const button = page.locator('.chip', { hasText: chip });
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(statuses.first()).toBeVisible();
+        await expect(statuses.filter({ hasNotText: chip })).toHaveCount(0);
+      }
+    });
+
+    await step('A request the employee cancelled shows "Employee" as who acted', async () => {
+      const own = (await allApplications(page)).find(
+        (a) =>
+          a.status === 'Cancelled' &&
+          !!a.startDate &&
+          a.actionedByName === people.get(a.employeeId)?.fullName,
+      );
+      expect(own, 'a seeded request its employee cancelled').toBeTruthy();
+      const row = await findRow(page, SEARCH, own!.applicationNo);
+      await expect(row.locator('.by-employee')).toHaveText('Employee');
+    });
+
+    await step('A decision without remarks says "No remarks"', async () => {
+      const plain = (await allApplications(page)).find(
+        (a) => a.status === 'Approved' && !!a.startDate && !a.approverRemarks,
+      );
+      expect(plain, 'an approved request without remarks').toBeTruthy();
+      await page.locator('.chip', { hasText: 'Approved' }).click();
+      const row = await findRow(page, SEARCH, plain!.applicationNo);
+      await expect(row.locator('.remarks-cell')).toHaveText('No remarks');
+    });
+
+    await step('HR cancels the approved future leave after confirming (clean-up)', async () => {
+      await page.goto('/leave/applications');
+      const row = await openApplication(page, no);
+      await dialog(page).getByRole('button', { name: 'Cancel leave' }).click();
+      await dialogFocused(page);
+      await alertDialog(page).getByLabel('Reason (optional)').fill(`${RUN_ID} clean-up`);
+      await alertDialog(page).getByRole('button', { name: 'Cancel leave' }).click();
+      await expect(page.getByText(`${no} cancelled.`)).toBeVisible();
+      await expect(row).toContainText('Cancelled');
+    });
+  },
+);
+
+test(
+  'LV-RS-10: a newcomer’s annual leave is checked against the year it starts in',
+  flow(
+    'LV-RS-10',
+    'Rahul Sharma (EMP050) joined this month. Annual leave needs 3 months of service, so he has ' +
+      'none this year, but next year’s entitlement is measured at 31 December, when he has the ' +
+      'service: 15 days. A day of annual leave this year is refused: the form says so on submit ' +
+      'and, when the saved draft is submitted from its details, the server refuses it with ' +
+      '"Insufficient Annual Leave balance" (LV-E16). A week next year is accepted and held as ' +
+      'pending in next year’s balance only (LV-E31). HR deletes the draft and withdraws the ' +
+      'request, so both years end where they started.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const NEWCOMER = 'Rahul Sharma (EMP050)';
+    const CODE = 'EMP050';
+    const ANNUAL = /^Annual leave/i;
+    const CARD = /Annual leave/i;
+    const REFUSAL = 'Insufficient Annual Leave balance: 1 day(s) requested, 0 available.';
+    let thisYear: Figures | undefined;
+    let nextYear: Figures | undefined;
+
+    await step('His annual leave: none this year, 15 days next year', async () => {
+      await openBalances(page, THIS_YEAR);
+      thisYear = await readFigures(page, CODE, CARD);
+      expect(thisYear.entitled, 'no annual leave before 3 months of service').toBe('0');
+      await openBalances(page, NEXT_YEAR);
+      nextYear = await readFigures(page, CODE, CARD);
+      expect(nextYear.entitled, 'next year by the standard policy').toBe('15');
+    });
+
+    // LV-E16
+    await step('A working day this year is over his balance: the form refuses it', async () => {
+      const writes = trackWrites(page);
+      await startApplicationOf(page, NEWCOMER, ANNUAL);
+      await dialog(page).getByLabel('Reason').fill(`${RUN_ID} newcomer this year`);
+      const days = dialog(page).locator('.summary strong');
+      const offDay = dialog(page)
+        .getByText(/weekend or holiday/)
+        .first();
+      let found = '';
+      for (let d = new Date(Date.now() + DAY_MS); d.getFullYear() === THIS_YEAR;) {
+        const day = isoLocal(d);
+        await dialog(page).getByLabel('First day').fill(day);
+        await dialog(page).getByLabel('Last day').fill(day);
+        await expect(days.or(offDay)).toBeVisible();
+        if ((await days.isVisible()) && (await days.innerText()).trim() === '1') {
+          found = day;
+          break;
+        }
+        d = new Date(d.getTime() + DAY_MS);
+      }
+      expect(found, 'a working day is left this year').not.toBe('');
+      const over = dialog(page).getByText(
+        'Only 0 days of Annual Leave left. Shorten the dates or choose another leave type.',
+      );
+      await expect(over).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+      await expect(over).toBeVisible();
+      await expect(dialog(page)).toBeVisible();
+      expect(writes, 'nothing is sent').toEqual([]);
+    });
+
+    let draft = '';
+    await step('Saved as a draft, it is refused by the server on submit', async () => {
+      const saved = page.getByText(/LV-\d{4}-\d{4} saved as a draft\./);
+      await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
+      await expect(saved).toBeVisible();
+      draft = /LV-\d{4}-\d{4}/.exec(await saved.innerText())![0];
+      const row = await openApplication(page, draft);
+      const answer = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/submit'),
+      );
+      await dialog(page).getByRole('button', { name: 'Submit', exact: true }).click();
+      const confirm = dialog(page).filter({ hasText: 'Submit for approval?' });
+      await confirm.getByRole('button', { name: 'Submit', exact: true }).click();
+      const response = await answer;
+      expect(response.status(), 'the server refuses the submit').toBeGreaterThanOrEqual(400);
+      expect(await response.text()).toContain(REFUSAL);
+      await expect(page.getByText(REFUSAL)).toBeVisible();
+      await expect(row).toContainText('Draft');
+    });
+
+    await deleteDraft(page, draft);
+
+    // LV-E31
+    let request = '';
+    await step('A working week next year is accepted and submitted', async () => {
+      await startApplicationOf(page, NEWCOMER, ANNUAL);
+      await dialog(page).getByLabel('Reason').fill(`${RUN_ID} newcomer next year`);
+      request = (await saveInFreeWeek(page, 5, true)).no;
+    });
+
+    await step('Next year holds the 5 days as pending; this year does not change', async () => {
+      await expectFigures(page, NEXT_YEAR, CODE, CARD, {
+        ...nextYear!,
+        pending: plus(nextYear!.pending, 5),
+        left: plus(nextYear!.left, -5),
+      });
+      await expectFigures(page, THIS_YEAR, CODE, CARD, thisYear!);
+    });
+
+    await withdraw(page, request);
+
+    await step('Next year is back where it started', async () => {
+      await expectFigures(page, NEXT_YEAR, CODE, CARD, nextYear!);
+    });
+  },
+);
+
+test(
+  'LV-RS-11: entitlements follow the leave policies; the details link to the employee’s applications',
+  flow(
+    'LV-RS-11',
+    'Each employee’s annual entitlement comes from the policy that fits them (LV-E23): the ' +
+      'standard policy gives 15 days after 3 months (Sai Htoo Aung, EMP056), job grade G6 ' +
+      'managers get 18 (Daniel Carter, EMP005) and interns 6 (Chan Myae Aung, EMP058). Leave ' +
+      'Balances show the same number in the list and in the details. From the details HR opens ' +
+      'the employee’s applications: that link opens the list on All dates, not on today ' +
+      '(LV-E35), searched for the employee. Nothing is changed.',
+  ),
+  async ({ page }) => {
+    const writes = trackWrites(page);
+    await openBalances(page, THIS_YEAR);
+    for (const [code, name, days] of [
+      ['EMP056', 'Sai Htoo Aung', '15'],
+      ['EMP005', 'Daniel Carter', '18'],
+      ['EMP058', 'Chan Myae Aung', '6'],
+    ]) {
+      // LV-E23
+      await step(`${name} (${code}) is entitled to ${days} days of annual leave`, async () => {
+        const row = await findRow(page, BALANCE_SEARCH, code);
+        await expect(
+          row.getByText(new RegExp(`^Annual( leave)?: [\\d.]+ of ${days} days left`, 'i')),
+        ).toBeAttached();
+        expect((await readFigures(page, code, /Annual leave/i)).entitled).toBe(days);
+      });
+    }
+
+    // LV-E35 (a ?q= link)
+    await step('The details link to Sai Htoo Aung’s applications on All dates', async () => {
+      const row = await findRow(page, BALANCE_SEARCH, 'EMP056');
+      await row.click();
+      await dialog(page)
+        .getByRole('button', { name: /^View .+’s applications$/ })
+        .click();
+      await expect(page).toHaveURL(/\/leave\/applications\?q=EMP056$/);
+      await loaded(page);
+      await expect(leaveDates(page)).toHaveText('All dates');
+      await expect(page.getByRole('searchbox', { name: SEARCH })).toHaveValue('EMP056');
+      const found = page.locator('tr.app-row');
+      await expect(found.first()).toBeVisible({ timeout: 15_000 });
+      await expect(found.filter({ hasNotText: 'EMP056' })).toHaveCount(0);
+    });
+    expect(writes, 'nothing is changed').toEqual([]);
+  },
+);
+
+test(
+  'LV-RS-12: the Leave dates filter opens on today, offers presets and a custom range, and keeps a saved application in view',
+  flow(
+    'LV-RS-12',
+    'Approvers follow who is off, so Leave Applications open on Today: only applications whose ' +
+      'dates overlap today, and the status tabs count those (LV-E33). The filter offers All ' +
+      'dates, Today, This week, This month, Next month, Last month and Custom range; All dates ' +
+      'shows every application, drafts without dates too. Custom range shows a From – To ' +
+      'calendar joined to the dropdown, opening on today (from All dates) or on the dates shown ' +
+      'so far; the list keeps the applications that overlap the range, and an Excel export of ' +
+      'the list uses the same dates (LV-E34). A request saved while the filter would hide it ' +
+      'switches the list to All dates, so it never vanishes (LV-E35). HR deletes both drafts.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const EMP = 'Sai Htoo Aung (EMP056)';
+    let dated = { no: '', first: '', last: '' };
+    let undated = '';
+
+    // LV-E33
+    await step('The list opens on Today; the tabs count only today’s leave', async () => {
+      await page.goto('/leave/applications');
+      await loaded(page);
+      await expect(leaveDates(page)).toHaveText('Today');
+      const today = await allApplications(page, `&dateFrom=${TODAY}&dateTo=${TODAY}`);
+      await expect(tabCount(page, 'All')).toHaveText(String(today.length), { timeout: 15_000 });
+      const waiting = today.filter((a) => a.status === 'Submitted').length;
+      await expect(tabCount(page, 'Waiting')).toHaveText(String(waiting));
+      await expect(page.locator('tr.app-row')).toHaveCount(today.length);
+    });
+
+    await step('The filter offers the presets and Custom range', async () => {
+      await openSelect(leaveDates(page));
+      await expect(page.getByRole('option')).toHaveText([
+        'All dates',
+        'Today',
+        'This week',
+        'This month',
+        'Next month',
+        'Last month',
+        'Custom range',
+      ]);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+    });
+
+    // LV-E35
+    await step(`With Today chosen, HR saves annual leave for ${EMP} next year`, async () => {
+      await openDialog(page, 'Apply for leave');
+      await chooseInDialog(page, 'Employee', EMP);
+      await dialog(page)
+        .getByRole('radio', { name: /^Annual leave/i })
+        .click();
+      await dialog(page).getByLabel('Reason').fill(`${RUN_ID} dates filter`);
+      dated = await saveInFreeWeek(page, 2);
+    });
+
+    await step('The list switches to All dates and shows the new application', async () => {
+      await expect(leaveDates(page)).toHaveText('All dates');
+      const row = await findRow(page, SEARCH, dated.no);
+      await expect(row).toContainText('Draft');
+      await page.getByRole('searchbox', { name: SEARCH }).fill('');
+    });
+
+    await step('Back on Today, a draft without dates also switches to All dates', async () => {
+      await chooseLeaveDates(page, 'Today');
+      await expect(leaveDates(page)).toHaveText('Today');
+      await openDialog(page, 'Apply for leave');
+      await chooseInDialog(page, 'Employee', EMP);
+      await dialog(page).getByRole('radio', { name: LEAVE_TYPE }).click();
+      await dialog(page).getByLabel('Reason').fill(`${RUN_ID} dates filter undated`);
+      // The message of the first draft may still be on screen: wait for this one.
+      const saved = page
+        .getByText(/LV-\d{4}-\d{4} saved as a draft\./)
+        .filter({ hasNotText: dated.no });
+      await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
+      await expect(saved).toBeVisible({ timeout: 15_000 });
+      undated = /LV-\d{4}-\d{4}/.exec(await saved.innerText())![0];
+      await expect(leaveDates(page)).toHaveText('All dates');
+      const row = await findRow(page, SEARCH, undated);
+      await expect(row).toContainText('Dates not chosen yet');
+    });
+
+    // LV-E33
+    await step('All dates count every application, the undated draft included', async () => {
+      await page.getByRole('searchbox', { name: SEARCH }).fill('');
+      const all = await allApplications(page);
+      expect(all.some((a) => a.applicationNo === undated && a.startDate === null)).toBe(true);
+      await expect(tabCount(page, 'All')).toHaveText(String(all.length));
+    });
+
+    // LV-E34
+    const from = page.getByRole('textbox', { name: 'Leave dates from' });
+    const to = page.getByRole('textbox', { name: 'Leave dates to' });
+    const closeCalendar = async () => {
+      await expect(page.locator('mat-calendar')).toBeVisible();
+      // Material ignores Esc while the calendar is still opening (its open animation).
+      await expect(page.locator('mat-calendar .mat-calendar-body-active')).toBeFocused();
+      await expect(page.locator('.mat-datepicker-content-animating')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('mat-calendar')).toHaveCount(0);
+    };
+
+    await step('Custom range from All dates opens the calendar on today, joined', async () => {
+      await chooseLeaveDates(page, 'Custom range');
+      await expect(page.locator('app-period-filter .pf--custom')).toBeVisible();
+      await expect(
+        page.locator('mat-calendar .mat-calendar-body-active .mat-calendar-body-today'),
+      ).toBeVisible();
+      await closeCalendar();
+      await expect(from).toHaveValue(typed(TODAY));
+      await expect(to).toHaveValue(typed(TODAY));
+    });
+
+    await step('From This month, Custom range starts on the dates shown so far', async () => {
+      const now = new Date();
+      const first = isoLocal(new Date(now.getFullYear(), now.getMonth(), 1));
+      const last = isoLocal(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+      await chooseLeaveDates(page, 'This month');
+      await expect(from).toHaveCount(0);
+      await chooseLeaveDates(page, 'Custom range');
+      await closeCalendar();
+      await expect(from).toHaveValue(typed(first));
+      await expect(to).toHaveValue(typed(last));
+    });
+
+    let rangeEnd = '';
+    await step('A typed range keeps only the applications that overlap it', async () => {
+      rangeEnd = isoLocal(new Date(Date.parse(`${dated.first}T00:00:00`) + 4 * DAY_MS));
+      // The end first: a start after the old end would be put in order with it.
+      await to.fill(typed(rangeEnd));
+      await to.blur();
+      await from.fill(typed(dated.first));
+      await from.blur();
+      await expect(from).toHaveValue(typed(dated.first));
+      await expect(to).toHaveValue(typed(rangeEnd));
+      const inRange = await allApplications(page, `&dateFrom=${dated.first}&dateTo=${rangeEnd}`);
+      expect(inRange.some((a) => a.applicationNo === dated.no)).toBe(true);
+      await expect(tabCount(page, 'All')).toHaveText(String(inRange.length), { timeout: 15_000 });
+      await page.getByRole('searchbox', { name: SEARCH }).fill(`${RUN_ID} dates filter`);
+      await expect(page.locator('tr.app-row')).toHaveCount(1);
+      await expect(page.locator('tr.app-row').first()).toContainText(dated.no);
+      await page.getByRole('searchbox', { name: SEARCH }).fill('');
+    });
+
+    await step('The Excel export of the list uses the same dates', async () => {
+      await page.getByRole('button', { name: 'Export', exact: true }).click();
+      await expect(
+        dialog(page).getByRole('heading', { name: /^Export .+ to Excel$/ }),
+      ).toBeVisible();
+      await expect(
+        dialog(page).getByRole('radio', { name: /matching the current filters/ }),
+      ).toBeChecked();
+      await expect(dialog(page)).toContainText(
+        `Leave dates: ${shortDay(dated.first)} – ${shortDay(rangeEnd)}`,
+      );
+      const sent = page.waitForRequest(
+        (r) =>
+          r.method() === 'POST' &&
+          new URL(r.url()).pathname.endsWith('/excel/exports/leave-applications'),
+      );
+      const downloading = page.waitForEvent('download');
+      await dialog(page).getByRole('button', { name: 'Export to Excel' }).click();
+      const request = await sent;
+      const body = request.postDataJSON() as { filters?: Record<string, unknown> };
+      expect(body.filters).toMatchObject({ dateFrom: dated.first, dateTo: rangeEnd });
+      expect((await request.response())?.status()).toBe(200);
+      expect((await downloading).suggestedFilename()).toMatch(/\.xlsx$/);
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await deleteDraft(page, dated.no);
+    await deleteDraft(page, undated);
   },
 );

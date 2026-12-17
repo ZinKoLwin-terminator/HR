@@ -148,6 +148,44 @@ export const FLOW_DB = {
     reads: ['org.Department', 'org.Section', 'org.JobGrade', 'org.Position'],
     stays: 'nothing (the form is cancelled)',
   },
+  'ORG-RS-11': {
+    writes: [],
+    reads: [
+      'org.Company',
+      'org.Branch',
+      'org.Department',
+      'org.Section',
+      'org.JobGrade',
+      'org.Position',
+    ],
+    stays: 'nothing (both creates are refused; the forms are discarded)',
+  },
+  'ORG-RS-12': {
+    writes: [],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'org.Branch',
+      'org.Department',
+      'org.Section',
+      'org.JobGrade',
+      'org.Position',
+    ],
+    stays: 'nothing (read-only; the PNG files are downloads of the test browser)',
+  },
+  'ORG-RS-13': {
+    writes: [],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'org.Branch',
+      'org.Department',
+      'org.Section',
+      'org.JobGrade',
+      'org.Position',
+    ],
+    stays: 'nothing (read-only)',
+  },
 
   // Employees
   'EMP-RS-01': {
@@ -231,6 +269,97 @@ export const FLOW_DB = {
     ],
     reads: ['sec.Role', 'hr.Employee'],
     stays: 'app.ActivityLog and history rows; the account and the former employee are deleted',
+  },
+  'EMP-RS-15': {
+    writes: [
+      ...NEW_HIRE,
+      'hr.Employee (PaymentMethod Cash, then Bank)',
+      'hr.EmployeeBankAccount (insert on edit, deleted with the employee)',
+      ACTIVITY,
+    ],
+    reads: ['org.Company', 'org.Branch', 'org.Department', 'org.Position', 'org.JobGrade'],
+    stays: 'app.ActivityLog and history rows; the cashier is deleted',
+  },
+  'EMP-RS-16': {
+    writes: ['hr.Employee (one save of EMP002 with nothing changed: a new row version)', ACTIVITY],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'hr.EmployeeFamilyMember',
+      'hr.EmployeeWorkExperience',
+      'hr.EmployeeQualification',
+      'sec.AppUser',
+    ],
+    stays:
+      'one old row version of EMP002 in hr.EmployeeHistory and app.ActivityLog; the refused ' +
+      'changes save nothing and EMP002 is checked unchanged',
+  },
+  'EMP-RS-17': {
+    writes: [
+      ...NEW_HIRE,
+      'hr.EmployeeBankAccount',
+      'hr.EmployeeFamilyMember',
+      'hr.EmployeeWorkExperience (insert, then delete)',
+      'hr.EmployeeQualification',
+      ACTIVITY,
+    ],
+    reads: ['org.Company', 'org.Branch', 'org.Department', 'org.Position', 'org.JobGrade'],
+    stays:
+      'app.ActivityLog and history rows; the hire is deleted and its background rows go with it ' +
+      '(ON DELETE CASCADE); the refused 21-row save writes nothing',
+  },
+  'EMP-RS-18': {
+    writes: [
+      ...NEW_HIRE,
+      'hr.EmployeeBankAccount',
+      'hr.Employee (PhotoUrl set, replaced, cleared)',
+      "photo files in the API's file storage (each replaced or removed one is deleted)",
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee'],
+    stays: 'app.ActivityLog and history rows; the hire and its photo files are deleted',
+  },
+  'EMP-RS-19': {
+    writes: [...NEW_HIRE, 'hr.EmployeeBankAccount', 'hr.Employee (work email)', ACTIVITY],
+    reads: ['hr.Employee'],
+    stays: 'app.ActivityLog and history rows; both photos are refused, the hire is deleted',
+  },
+  'EMP-RS-20': {
+    writes: [
+      ...NEW_HIRE,
+      'hr.EmployeeBankAccount',
+      'hr.EmployeeFamilyMember',
+      'sec.Role (insert, grants changed, then delete)',
+      'sec.RolePermission (insert, delete, then cascade-deleted)',
+      'sec.AppUser (insert, sign-in time, delete)',
+      'auth.User (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'hr.EmployeeFamilyMember',
+      'sec.RolePermission',
+    ],
+    stays:
+      'app.ActivityLog and history rows; the account, the role and both hires are deleted. Seeded ' +
+      'roles are not changed',
+  },
+  'EMP-RS-21': {
+    writes: [
+      ...NEW_HIRE,
+      'hr.EmployeeBankAccount',
+      'hr.Employee (phone, photo, position)',
+      "a photo file in the API's file storage",
+      ACTIVITY,
+    ],
+    reads: ['org.Position', 'org.JobGrade'],
+    stays: 'app.ActivityLog and history rows; the hire and its photo file are deleted',
+  },
+  'EMP-RS-22': {
+    writes: [...NEW_HIRE, 'hr.EmployeeBankAccount', 'hr.Employee (position, phone)', ACTIVITY],
+    reads: ['org.Position', 'org.JobGrade'],
+    stays: 'app.ActivityLog and history rows; the hire is deleted',
   },
 
   // Attendance
@@ -400,6 +529,108 @@ export const FLOW_DB = {
     reads: ['org.Branch', 'org.Company', 'hr.Employee'],
     stays: 'nothing: the form sends nothing and the server refuses the direct updates',
   },
+  // Rotation patterns built from two test shifts
+  'ATT-RS-16': {
+    writes: [
+      'att.Shift (insert, then delete)',
+      'att.ShiftWorkDay (insert, then delete)',
+      'att.RotationPattern (insert, then delete)',
+      'att.RotationPatternStep (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['att.Shift', 'att.RotationPattern', 'att.RotationPatternStep'],
+    stays:
+      'app.ActivityLog and the history rows of the deleted pattern; the test shifts and the ' +
+      'pattern are deleted',
+  },
+  // Rotation assigned to three test hires and shown on Work Schedules
+  'ATT-RS-17': {
+    writes: [
+      ...NEW_HIRE.map((t) => `${t} (insert, then delete)`),
+      'att.EmployeeShiftAssignment (insert, then delete)',
+      'att.RotationPattern (7A7B deactivated, then activated again)',
+      ACTIVITY,
+    ],
+    reads: [
+      'att.Shift',
+      'att.RotationPattern',
+      'att.RotationPatternStep',
+      'att.Holiday',
+      'lve.LeaveApplication',
+      'org.Branch',
+    ],
+    stays:
+      'app.ActivityLog and the history rows (att.EmployeeShiftAssignmentHistory, ' +
+      'att.RotationPatternHistory: 7A7B has two new row versions but is Active again); the ' +
+      'three hires are deleted',
+  },
+  // Shift moves of one test hire: today, scheduled, replaced, edit form, rotation, exit
+  'ATT-RS-18': {
+    writes: [
+      ...NEW_HIRE.map((t) => `${t} (insert, exit, then delete)`),
+      'att.EmployeeShiftAssignment (insert, update, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['att.Shift', 'att.RotationPattern', 'att.RotationPatternStep', 'org.Branch'],
+    stays:
+      'app.ActivityLog and the history rows (hr.EmployeeHistory, ' +
+      'att.EmployeeShiftAssignmentHistory); the hire is deleted',
+  },
+  // Missing-day adjustments on free 2024 days of Htet Aung Lin, approved together
+  'ATT-RS-19': {
+    writes: [
+      'att.AttendanceAdjustment (insert, then approve)',
+      'att.AttendanceRecord (insert: one record per approved missing day)',
+      'att.OvertimeRecord (insert, then approve)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'lve.LeaveApplication',
+      'pay.OvertimePolicy',
+    ],
+    stays:
+      'three 2024 attendance records of Htet Aung Lin (EMP014) with their approved ' +
+      'adjustments, one approved overtime entry and app.ActivityLog; an approval cannot be ' +
+      'undone, so later runs choose other free days',
+  },
+  // Adjustments for today: no check-out, bulk adjustment, bulk approve and reject
+  'ATT-RS-20': {
+    writes: [
+      'att.AttendanceAdjustment (insert, approve, reject or delete)',
+      'att.AttendanceRecord (insert or update: today only)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'att.AttendanceRecord',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'lve.LeaveApplication',
+    ],
+    stays:
+      "today's attendance records created or completed by the approved adjustments, the " +
+      'approved and rejected adjustments and app.ActivityLog; the remaining own pending ' +
+      'request is deleted',
+  },
+  // Lists, filters, sources and refusals that change nothing
+  'ATT-RS-21': {
+    writes: [],
+    reads: [
+      'att.AttendanceRecord',
+      'att.AttendanceAdjustment',
+      'att.OvertimeRecord',
+      'att.PunchLocation',
+      'hr.Employee',
+      'org.Branch',
+      'lve.LeaveApplication',
+    ],
+    stays: 'nothing: the refused punch saves no record',
+  },
 
   // Leave
   'LV-RS-01': {
@@ -448,6 +679,54 @@ export const FLOW_DB = {
     writes: ['lve.LeaveApplication (insert, submit, cancel; the approval is refused)', ACTIVITY],
     reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee'],
     stays: "Su Myat Noe's withdrawn (Cancelled) application",
+  },
+  'LV-RS-09': {
+    writes: [
+      'lve.LeaveApplication (insert, submit, approve, cancel; the undone decision is never sent)',
+      ACTIVITY,
+    ],
+    // The queue reads the waiting requests, the balances (policies) and the department for cover.
+    reads: [
+      'lve.LeaveApplication',
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'hr.Employee',
+      'org.Department',
+    ],
+    stays: 'the Cancelled application; the seeded requests are only read',
+  },
+  'LV-RS-10': {
+    writes: [
+      'lve.LeaveApplication (insert, delete; insert, submit, cancel; the over-balance submit is refused)',
+      ACTIVITY,
+    ],
+    reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee'],
+    stays:
+      'the withdrawn (Cancelled) next-year request, app.ActivityLog and the history rows of the deleted draft',
+  },
+  'LV-RS-11': {
+    writes: [],
+    reads: [
+      'hr.Employee',
+      'org.JobGrade',
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'lve.LeaveApplication',
+    ],
+    stays: 'nothing (read-only)',
+  },
+  'LV-RS-12': {
+    writes: ['lve.LeaveApplication (insert two drafts, then delete them)', ACTIVITY],
+    reads: [
+      'lve.LeaveApplication',
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'hr.Employee',
+    ],
+    stays:
+      'app.ActivityLog (the drafts and the Excel export) and the history rows of the deleted drafts',
   },
 
   // Recruitment
@@ -1023,6 +1302,50 @@ export const FLOW_DB = {
     reads: ['pay.FineType', 'pay.Fine', 'hr.Employee', 'org.Department'],
     stays: 'app.ActivityLog only; the fine and the RS fine type are deleted',
   },
+  'FIN-RS-07': {
+    // The fine of the type without approval is approved but never charged; the period is
+    // processed, returned to draft and deleted, never approved or paid.
+    writes: [
+      'pay.FinePolicy (insert, then delete)',
+      'pay.FinePolicyTier (insert, then delete)',
+      'pay.FineType (insert three, then delete)',
+      'pay.Fine (insert, approve, reopen, delete)',
+      'pay.FineCharge (insert at process, delete at return to draft)',
+      'pay.PayrollRun (insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.FineType',
+      'pay.FinePolicy',
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.EmployeeShiftAssignment',
+      'att.RotationPattern',
+      'att.RotationPatternStep',
+      'att.Shift',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'pay.OvertimePolicyRate',
+      'cfg.GeneralSettings',
+    ],
+    stays:
+      'pay.PayrollRunHistory rows and app.ActivityLog entries of the deleted June 2025 period; ' +
+      'the fines, the three types and the company rule are deleted (afterAll cleans up after a ' +
+      'failure)',
+  },
 
   // Announcements (no ann table is system-versioned). Every announcement of a run is for one
   // person only (EMP002 herself, or EMP006 who has no account): nobody else is notified.
@@ -1107,6 +1430,20 @@ export const FLOW_DB = {
     ],
     reads: ['hr.Employee', 'sec.AppUser', 'sec.Role', 'ann.Receipt', 'app.Notification'],
     stays: 'app.ActivityLog only; the draft is deleted',
+  },
+  'ANN-RS-06': {
+    // The background publisher (every minute) publishes the scheduled one and writes its
+    // notification; the expired state is worked out from ExpiresAtUtc, nothing writes it.
+    writes: [
+      'ann.Announcement (insert, schedule, published by the publisher, publish, pin, withdraw)',
+      'ann.Audience (insert)',
+      'app.Notification (one for EMP002 per announcement)',
+      ACTIVITY,
+    ],
+    reads: ['hr.Employee', 'sec.AppUser', 'sec.Role', 'ann.Receipt', 'app.Notification'],
+    stays:
+      'the two withdrawn announcements for EMP002, their audience rows and her two unread ' +
+      'notifications; app.ActivityLog',
   },
 
   // Leave setup
