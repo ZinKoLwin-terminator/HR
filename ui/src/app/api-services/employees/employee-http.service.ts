@@ -134,8 +134,10 @@ const EXITED: readonly EmploymentStatus[] = ['Resigned', 'Terminated'];
  *    account means "no account yet". The profile only gets the MASKED account number: the full number
  *    is read again at save time when the bank section changed and is never kept.
  *  - `update`: PUT /{id} (employment), PUT /{id}/personal, PUT /{id}/bank-account, each only when its
- *    section changed and each with its own rowVersion; a status change calls the exit, reinstate or
- *    status command. A failure names the section that failed. The employment PUT always carries the
+ *    section changed; a status change calls the exit, reinstate or status command. The employment,
+ *    personal, status and photo requests share the employee's one RowVersion, so each sends the
+ *    version the previous one answered with; the bank account has its own. A failure names the
+ *    section that failed. The employment PUT always carries the
  *    stored payment method unless the user changed it: the API refuses (403) a DIFFERENT method on
  *    the caller's own record or without employees:EditBank, and that reason lands on the
  *    `paymentMethod` field. The bank account PUT is refused (403) on the caller's own record.
@@ -384,7 +386,7 @@ export class EmployeeHttpService implements EmployeeDataService {
       rowVersion: current.rowVersion,
     };
     return this.http.put<EmployeeApi>(`${this.url}/${id}`, body).pipe(
-      tap((dto) => this.records.set(id, normalizeEmployee(dto))),
+      tap((dto) => this.storeRecord(id, dto, current.rowVersion)),
       map(() => undefined),
       // A refused payment method (own record, no employees:EditBank) lands on its field.
       catchError((e) =>
@@ -417,13 +419,18 @@ export class EmployeeHttpService implements EmployeeDataService {
             rowVersion: state.rowVersion,
           })
           .pipe(
-            tap((api) =>
+            tap((api) => {
               this.personals.set(id, {
                 values: toPersonalValues(api),
                 rowVersion: api.rowVersion,
                 forbidden: false,
-              }),
-            ),
+              });
+              // Same column as the record's rowVersion: the next request of this save needs it.
+              const record = this.records.get(id);
+              if (record && record.rowVersion === state.rowVersion) {
+                this.records.set(id, { ...record, rowVersion: api.rowVersion });
+              }
+            }),
             map(() => undefined),
             catchError((e) =>
               throwError(() =>
@@ -527,7 +534,7 @@ export class EmployeeHttpService implements EmployeeDataService {
       body = { rowVersion: current.rowVersion, status: next };
     }
     return this.http.post<EmployeeApi>(`${this.url}/${id}/${command}`, body).pipe(
-      tap((dto) => this.records.set(id, normalizeEmployee(dto))),
+      tap((dto) => this.storeRecord(id, dto, current.rowVersion)),
       map(() => undefined),
       catchError((e) =>
         throwError(() => describeFailure(mapHttpError(e), 'Employment status', STATUS_FIELD_MAP)),
@@ -554,7 +561,7 @@ export class EmployeeHttpService implements EmployeeDataService {
             .delete<EmployeeApi>(`${this.url}/${id}/photo`, {
               body: { rowVersion: current.rowVersion },
             })
-            .pipe(tap((dto) => this.records.set(id, normalizeEmployee(dto))));
+            .pipe(tap((dto) => this.storeRecord(id, dto, current.rowVersion)));
         }
         return of(current);
       }),
@@ -577,10 +584,10 @@ export class EmployeeHttpService implements EmployeeDataService {
         body.append('rowVersion', current.rowVersion);
         body.append('file', file, file.name);
         // No Content-Type header: the browser sets it with the multipart boundary.
-        return this.http.post<EmployeeApi>(`${this.url}/${id}/photo`, body);
+        return this.http
+          .post<EmployeeApi>(`${this.url}/${id}/photo`, body)
+          .pipe(map((dto) => this.storeRecord(id, dto, current.rowVersion)));
       }),
-      map((dto) => normalizeEmployee(dto)),
-      tap((dto) => this.records.set(id, dto)),
     );
   }
 
@@ -698,6 +705,22 @@ export class EmployeeHttpService implements EmployeeDataService {
       map((dto) => normalizeEmployee(dto)),
       tap((dto) => this.records.set(id, dto)),
     );
+  }
+
+  /**
+   * Keeps the record a write of this adapter answered with. hr.Employee has ONE RowVersion for the
+   * employment, personal, status and photo writes, so the personal state moves to the new version
+   * too, but only when it was read at the version this write was sent with: personal values read at
+   * an older version keep it, and their PUT still ends in a 409.
+   */
+  private storeRecord(id: number, answer: EmployeeApi, sentRowVersion: string): EmployeeApi {
+    const dto = normalizeEmployee(answer);
+    this.records.set(id, dto);
+    const personal = this.personals.get(id);
+    if (personal && !personal.forbidden && personal.rowVersion === sentRowVersion) {
+      this.personals.set(id, { ...personal, rowVersion: dto.rowVersion });
+    }
+    return dto;
   }
 
   private rowVersionFor(id: number): Observable<string> {
