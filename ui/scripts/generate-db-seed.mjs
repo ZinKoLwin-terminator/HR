@@ -339,7 +339,8 @@ function sql(data) {
 --      notifications and Excel import history. The history tables of the temporal tables involved are emptied too.
 --      The payroll and grievance "final" triggers are disabled for the delete and enabled again afterwards.
 --   2. Deletes all Organization and Employees data (companies to positions, employees, bank accounts, documents,
---      employment history, family members, work experience, qualifications, do-not-rehire list).
+--      employment history, family members, work experience, qualifications, do-not-rehire list; the shift timeline
+--      att.EmployeeShiftAssignment goes with the employees through its cascading foreign key).
 --   3. Inserts ${data.MOCK_COMPANIES.length} companies, ${data.MOCK_BRANCHES.length} branches, ${data.MOCK_DEPARTMENTS.length} departments, ${data.MOCK_SECTIONS.length} sections, ${data.MOCK_JOB_GRADES.length} job grades, ${data.MOCK_POSITIONS.length} positions,
 --      ${employees.length} employees (${employees.filter((e) => e.paymentMethod === 'Cash').length} paid in cash, the others by bank) with ${withBank.length} bank accounts, ${data.MOCK_EMPLOYEE_DOCUMENTS.length} documents,
 --      ${data.MOCK_EMPLOYMENT_HISTORY.length} history entries, ${data.MOCK_BLACKLIST.length} do-not-rehire entry and the background of ${background.length} employees (${family.length} family members,
@@ -358,7 +359,9 @@ function sql(data) {
 --   * The leave, job opening and grievance case number sequences restart at 1 (seed-modules.sql sets them after its
 --     sample).
 --   * The sample shifts (${data.MOCK_SHIFTS.map((s) => s.code).join(', ')}) are added when no shift has their code (an existing shift is never
---     changed). Employees get their shift by shift code; with no such shift the employee has none.
+--     changed). Employees get their shift by shift code; with no such shift the employee has none. Every employee with a
+--     shift (${employees.filter((e) => e.shiftId !== null).length} in the sample) gets the first row of their shift timeline (att.EmployeeShiftAssignment), as the API writes it
+--     for a new hire: the shift from the joining date (from ${today} for a future joiner), applied.
 --   * The sample rotation patterns (${patterns.map((p) => p.code).join(', ')}) are added when no pattern has their code (an existing pattern
 --     is never changed). Their steps find their shift by code. No employee is put on a rotation: the demo starts with
 --     none in use (assign one in Attendance > Shift Assignment).
@@ -721,6 +724,16 @@ ${rows(
 ${rows(employees.filter((e) => e.managerId !== null).map((e) => [num(e.id), num(e.managerId)]))}
     ) AS v ([Id], [ManagerEmployeeId]) ON v.[Id] = e.[Id];
 
+    -- ---- 3. Insert: the first row of each shift timeline --------------------------------------------
+    -- The row the API's Employee.Create writes for a new hire: the shift from the joining date (from ${today}, the day this
+    -- script was generated, for a future joiner: a row is never applied before it starts), applied. Without it the days before
+    -- an employee's first shift change have no row and fall back to the employee's current shift, the NEW one.
+    INSERT INTO [att].[EmployeeShiftAssignment] ([EmployeeId], [ShiftId], [EffectiveFrom], [AppliedOn])
+    SELECT e.[Id], e.[ShiftId], s.[EffectiveFrom], s.[EffectiveFrom]
+    FROM [hr].[Employee] AS e
+    CROSS APPLY (SELECT CASE WHEN e.[JoiningDate] < ${date(today)} THEN e.[JoiningDate] ELSE CAST(${date(today)} AS date) END AS [EffectiveFrom]) AS s
+    WHERE e.[ShiftId] IS NOT NULL;
+
     UPDATE b SET b.[ManagerEmployeeId] = v.[EmployeeId]
     FROM [org].[Branch] AS b
     JOIN (VALUES
@@ -915,6 +928,7 @@ UNION ALL SELECT N'hr.EmployeeQualification', COUNT(*) FROM [hr].[EmployeeQualif
 UNION ALL SELECT N'hr.Employee paid in cash', COUNT(*) FROM [hr].[Employee] WHERE [PaymentMethod] = 'Cash'
 UNION ALL SELECT N'att.RotationPattern', COUNT(*) FROM [att].[RotationPattern]
 UNION ALL SELECT N'att.RotationPatternStep', COUNT(*) FROM [att].[RotationPatternStep]
+UNION ALL SELECT N'att.EmployeeShiftAssignment', COUNT(*) FROM [att].[EmployeeShiftAssignment]
 UNION ALL SELECT N'hr.Employee without shift', COUNT(*) FROM [hr].[Employee] WHERE [ShiftId] IS NULL;
 
 SELECT u.[Email], u.[DisplayName], e.[EmployeeCode]

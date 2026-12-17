@@ -101,7 +101,9 @@ Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.servi
   (`appliedOn` null = scheduled), persisted under the key `shift_assignments` when browser persistence is on. A row is
   Fixed (`shiftId`), Rotation (`rotationPatternId` and `rotationAnchorDate`, no `shiftId`) or Removed (neither). Rows saved
   before rotations existed have no rotation fields and read as Fixed or Removed. There is no seed: an employee without rows
-  has been on the current shift since joining, so Since falls back to the joining date.
+  has been on the current shift since joining, so Since falls back to the joining date. The first move of such an
+  employee who has a shift (today's or a scheduled one) first writes that shift as an applied row from the joining date,
+  as the API does, so the days before the move keep it instead of falling back to the new current shift.
 - **Rules it repeats** (the API's, with the API's field messages): all or nothing; 1 to 200 employees, none unknown or
   exited; exactly one of an active shift and an active rotation pattern ("Choose a shift or a rotation."); a start date
   from today to a year ahead; a cycle start only with a rotation, defaulting to the start date, on or before it and at
