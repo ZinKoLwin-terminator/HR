@@ -45,16 +45,16 @@ name, every form field is labelled, images have alt text, no horizontal page scr
 [modules/fines.md](modules/fines.md), [modules/announcements.md](modules/announcements.md),
 [modules/geofence.md](modules/geofence.md)):
 
-| Layer | Fines | Announcements | Check-in location |
-| --- | --- | --- | --- |
-| UI unit (Vitest) | `core/utilities/fines.spec.ts`, `features/fines/fines-data.spec.ts`, `api-services/payroll/fine-http.spec.ts` | `features/announcements/announcements-data.spec.ts` | `features/attendance/check-in/check-in.component.spec.ts` (sends a position only where the branch checks it; no web check-in under Enforce) |
-| E2E (Playwright, mock) | `ui/e2e/fines.spec.ts`: rule, types, generate, add, bulk approve, waive, My Fines, payroll deduction | None | None (the mock never reads a position) |
-| E2E (Playwright, real system) | `ui/e2e-api/fines.flow.spec.ts` (FIN-RS-01 to 06) | `ui/e2e-api/announcements.flow.spec.ts` (ANN-RS-01 to 05) | `ui/e2e-api/attendance.flow.spec.ts` (ATT-RS-13 to 15) |
-| API domain (xUnit) | `Apex.Hrms.Domain.Tests/Payroll/LateFineTests.cs` | | `Apex.Hrms.Domain.Tests/Attendance/GeofenceTests.cs` |
-| API application (xUnit) | `Apex.Hrms.Application.Tests/Payroll/FineHandlerTests.cs` | `Apex.Hrms.Application.Tests/Announcements/AnnouncementTests.cs` | `Apex.Hrms.Application.Tests/Attendance/PunchGeofenceTests.cs` |
-| API mapping (xUnit) | | `Apex.Hrms.Infrastructure.Tests/AnnouncementSchemaMappingTests.cs` | |
-| API integration (xUnit, local SQL Server) | `Apex.Hrms.IntegrationTests/FineTests.cs` | `Apex.Hrms.IntegrationTests/AnnouncementTests.cs` | `Apex.Hrms.IntegrationTests/PunchLocationTests.cs` |
-| Mobile API (xUnit) | | | `mobile-api/tests/Apex.Hrms.MobileApi.Tests/MobilePunchLocationTests.cs` |
+| Layer                                     | Fines                                                                                                         | Announcements                                                      | Check-in location                                                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI unit (Vitest)                          | `core/utilities/fines.spec.ts`, `features/fines/fines-data.spec.ts`, `api-services/payroll/fine-http.spec.ts` | `features/announcements/announcements-data.spec.ts`                | `features/attendance/check-in/check-in.component.spec.ts` (sends a position only where the branch checks it; no web check-in under Enforce) |
+| E2E (Playwright, mock)                    | `ui/e2e/fines.spec.ts`: rule, types, generate, add, bulk approve, waive, My Fines, payroll deduction          | None                                                               | None (the mock never reads a position)                                                                                                      |
+| E2E (Playwright, real system)             | `ui/e2e-api/fines.flow.spec.ts` (FIN-RS-01 to 06)                                                             | `ui/e2e-api/announcements.flow.spec.ts` (ANN-RS-01 to 05)          | `ui/e2e-api/attendance.flow.spec.ts` (ATT-RS-13 to 15)                                                                                      |
+| API domain (xUnit)                        | `Apex.Hrms.Domain.Tests/Payroll/LateFineTests.cs`                                                             |                                                                    | `Apex.Hrms.Domain.Tests/Attendance/GeofenceTests.cs`                                                                                        |
+| API application (xUnit)                   | `Apex.Hrms.Application.Tests/Payroll/FineHandlerTests.cs`                                                     | `Apex.Hrms.Application.Tests/Announcements/AnnouncementTests.cs`   | `Apex.Hrms.Application.Tests/Attendance/PunchGeofenceTests.cs`                                                                              |
+| API mapping (xUnit)                       |                                                                                                               | `Apex.Hrms.Infrastructure.Tests/AnnouncementSchemaMappingTests.cs` |                                                                                                                                             |
+| API integration (xUnit, local SQL Server) | `Apex.Hrms.IntegrationTests/FineTests.cs`                                                                     | `Apex.Hrms.IntegrationTests/AnnouncementTests.cs`                  | `Apex.Hrms.IntegrationTests/PunchLocationTests.cs`                                                                                          |
+| Mobile API (xUnit)                        |                                                                                                               |                                                                    | `mobile-api/tests/Apex.Hrms.MobileApi.Tests/MobilePunchLocationTests.cs`                                                                    |
 
 The API test projects are under `api/tests/`; `dotnet test Apex.Hrms.slnx` runs them (the integration tests need a local
 SQL Server).
@@ -112,8 +112,14 @@ system**: the UI in API mode, the .NET API and a local SQL Server database. Its 
 commands and ready-made Claude Code prompts. The first run signs in by hand in the headed browser (or
 with `HRMS_E2E_EMAIL` / `HRMS_E2E_PASSWORD`); the session is kept in `ui/playwright/.auth/`
 (git-ignored) and reused while the API accepts it. `HRMS_E2E_SLOWMO=300` slows a headed run down to
-watch it. Results: `ui/test-results/api/` (screenshots, video, trace, `error-context.md` per failed
-test) and the HTML report in `ui/playwright-report/api/`.
+watch it. Each run keeps its own folder per module, and nothing from earlier runs is deleted:
+`<root>/<module>/<run>/report/` (HTML report) and `<root>/<module>/<run>/results/` (screenshots, video,
+trace, `error-context.md` per failed test). `<root>` is `HRMS_E2E_REPORT_ROOT` (e.g.
+`D:\HR-test-reports`, outside the repository), else `ui/test-reports/api` (git-ignored). `<module>` is
+`HRMS_E2E_MODULE`, else taken from the one spec file on the command line (`employees.flow.spec.ts` →
+`employees`, `real-system.spec.ts` → `read-only`), `sign-in` for the setup project, `all` otherwise.
+`<run>` is the start time plus `HRMS_E2E_RUN_NAME` when set (e.g. `2026-12-17_14-05-09_prompt2-final`).
+Delete old run folders by hand.
 
 **Gotchas learned**
 
