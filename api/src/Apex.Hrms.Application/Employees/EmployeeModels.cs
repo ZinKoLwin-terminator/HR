@@ -20,7 +20,8 @@ namespace Apex.Hrms.Application.Employees;
 /// <see cref="NextRotationPatternId"/> (rotation) says what it is, both null for a scheduled removal.
 /// <see cref="ManagerId"/> is the reporting line (org placement, not personal data; <see cref="EmployeeDto"/> has it too), so the
 /// reporting structure can be drawn from the list. <see cref="PaymentMethod"/> is how the salary is paid, "Bank" or "Cash" (not
-/// personal data).
+/// personal data). <see cref="SectionId"/> and <see cref="JobGradeId"/> are org placement as well (<see cref="EmployeeDto"/> has
+/// them too, for the same callers), so the reporting structure can group by section and order by seniority from the list.
 /// </summary>
 public sealed record EmployeeListItemDto(
     int Id,
@@ -34,7 +35,9 @@ public sealed record EmployeeListItemDto(
     int CompanyId,
     int BranchId,
     int DepartmentId,
+    int? SectionId,
     int PositionId,
+    int JobGradeId,
     int? ManagerId,
     string EmploymentType,
     string EmploymentStatus,

@@ -274,6 +274,31 @@ describe('EmployeeHttpService', () => {
       http.verify();
     });
 
+    it('getAll keeps the section and job grade of a list row, so the reporting structure can group and order', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.getAll());
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            { ...listItem, id: 3, sectionId: 7, jobGradeId: 2 },
+            { ...listItem, sectionId: null, jobGradeId: 5 },
+            { ...listItem, id: 6 }, // an older server without the fields
+          ],
+          total: 3,
+          pageIndex: 0,
+          pageSize: 200,
+        });
+      const [placed, direct, older] = await promise;
+      expect(placed.sectionId).toBe(7);
+      expect(placed.jobGradeId).toBe(2);
+      expect(direct.sectionId).toBeNull();
+      expect(direct.jobGradeId).toBe(5);
+      expect(older.sectionId).toBeNull();
+      expect(older.jobGradeId).toBe(0);
+      http.verify();
+    });
+
     it('sends withoutShift as a query parameter and leaves out an empty shift filter', async () => {
       const { http, service } = setup();
       const promise = firstValueFrom(
