@@ -483,6 +483,26 @@ public sealed class AdjustmentOvertimeAndViewTests : IDisposable
     }
 
     [Fact]
+    public async Task A_first_change_today_keeps_the_earlier_days_of_the_week_on_the_old_shift()
+    {
+        // Regression: an employee with a shift but no timeline row (loaded by the seed SQL; here hired through the host, whose
+        // in-memory timeline never sees the row the aggregate keeps) was moved on Thursday with effect from today, and Monday to
+        // Wednesday then showed the new shift too: before the first row the schedule falls back to the current shift.
+        var (_, employee, day) = await SeedWorkerAsync();
+        var evening = await host.CreateShiftAsync(NewShift("EVE", "Evening Shift", At(14, 0), At(22, 30), workDays: [1, 2, 3, 4, 5, 6]));
+        host.Clock.Today = Monday.AddDays(3);
+        ResultAssert.Succeeded(await host.Get<IShiftAssignmentHandler>().HandleAsync(
+            new ShiftAssignmentRequest([employee.Id], evening.Id, host.Clock.Today), default));
+
+        var week = ResultAssert.Succeeded(await host.Get<IWorkScheduleHandler>().HandleAsync(new WorkScheduleRequest(Monday), default));
+
+        var row = Assert.Single(week.Rows);
+        Assert.Equal(["09:00–18:00", "09:00–18:00", "09:00–18:00", "14:00–22:30", "14:00–22:30", "14:00–22:30", "Off"], row.Cells.Select(cell => cell.Label));
+        Assert.All(row.Cells.Take(3), cell => Assert.Equal(day.Id, cell.ShiftId));
+        Assert.All(row.Cells.Skip(3), cell => Assert.Equal(evening.Id, cell.ShiftId));
+    }
+
+    [Fact]
     public async Task An_employee_without_a_shift_has_no_shift_days_but_keeps_holidays()
     {
         var org = await host.SeedOrgAsync();

@@ -437,6 +437,12 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
   ("The shift of an employee who has left cannot be changed."). This also fails an Excel row (employees or
   `shift-assignments`) that changes a former employee's shift.
 * **Create** (`POST /api/employees`) with a shift adds the first row, from the joining date (from today for a future joiner).
+  An employee who has a shift but no applied row (loaded by SQL, for example an older seed script) gets that row with the
+  first change (today's or a scheduled one, also through the PUT), in the same save: the shift they had, from the joining
+  date (from today for a future joiner), applied today. Without it the days before the change would have no row and would
+  fall back to the current shift, which is the new shift once the change applies (the work schedule, the attendance
+  overview, the working days of the attendance bonus and absence deduction, payroll overtime and overtime requests then
+  judged the earlier days against the new shift). An employee without a shift gets no such row, as on create.
   **Exit** (`POST /api/employees/{id}/exit`, also when an employee Excel row sets Resigned or Terminated) deletes the
   employee's scheduled move in the same save, so a leaver's shift is never changed by the activator.
 * **Activity:** one entry per request (category `attendance`), employees by code, never by name, at most ten codes and then
@@ -466,7 +472,8 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
   `hr.Employee.ShiftId IS NULL`.
 * **Work schedule.** `GET /api/attendance/schedule` resolves the shift day by day (see "Shift rotations"): the latest timeline
   row starting on or before the day decides (applied or still scheduled), so a scheduled move shows from its start date;
-  before an employee's first row it is the current shift. A rotation's day off is the cell `{ kind: "Off", label: "Off" }`
+  before an employee's first row it is the current shift (every employee with a shift has a first row from the joining
+  date once they were created through the API or their shift was first changed, see "Create" above). A rotation's day off is the cell `{ kind: "Off", label: "Off" }`
   with no `shiftId`.
 * **Shift delete.** A shift named by any timeline row (past, current or scheduled) or by a rotation pattern step cannot be
   deleted (`409`, "... used by N shift assignment(s)" / "... N rotation pattern(s)"; the foreign keys have no cascade).

@@ -357,9 +357,12 @@ public sealed class Employee : AuditedEntity
     /// a rotation, otherwise <see cref="ShiftId"/>. A second change on the same day that goes back to the target before today removes
     /// today's row, so the employee is on it since its original start. <paramref name="openRows"/> are the rows of this employee the
     /// caller loaded for change: the scheduled one, today's one and the applied rows before today (rows of other employees are
-    /// ignored). The caller deletes <see cref="ShiftChange.Remove"/> and adds <see cref="ShiftChange.Add"/>; the other rows are
-    /// changed in place. A row that is added never shares a unique key (one row per employee and date, one scheduled row per
-    /// employee) with a row that is deleted, so the save may write them in any order.
+    /// ignored). The caller deletes <see cref="ShiftChange.Remove"/> and adds <see cref="ShiftChange.Baseline"/> and
+    /// <see cref="ShiftChange.Add"/>; the other rows are changed in place. An employee with a shift but without any applied row
+    /// (sample data loaded with SQL) first gets a baseline row for that shift from the joining date, so the days before the move
+    /// keep it instead of falling back to the new current shift. A row that is added never shares a unique key (one row per
+    /// employee and date, one scheduled row per employee) with a row that is deleted or with the other added row, so the save may
+    /// write them in any order.
     /// </summary>
     public Result<ShiftChange> ChangeSchedule(
         ScheduleTarget target,
@@ -397,9 +400,13 @@ public sealed class Employee : AuditedEntity
                 : Result.Success(new ShiftChange(ShiftAssignmentOutcome.Assigned, [pending], null));
         }
 
-        return effectiveFrom == today
-            ? Result.Success(ApplyToday(target, mine, pending, todays, today))
-            : Result.Success(Schedule(target, effectiveFrom, pending));
+        // Read before the change: ApplyToday moves ShiftId to the target.
+        var baseline = BaselineFor(mine, effectiveFrom, today);
+        var change = effectiveFrom == today
+            ? ApplyToday(target, mine, pending, todays, today)
+            : Schedule(target, effectiveFrom, pending);
+        return Result.Success(
+            baseline is null || change.Outcome == ShiftAssignmentOutcome.Skipped ? change : change with { Baseline = baseline });
     }
 
     /// <summary>
@@ -494,6 +501,28 @@ public sealed class Employee : AuditedEntity
             .LastOrDefault() is { Kind: ShiftAssignmentKind.Rotation } row
             ? ScheduleTarget.Rotation(row.RotationPatternId!.Value, row.RotationAnchorDate!.Value, ShiftId)
             : ScheduleTarget.Shift(ShiftId);
+
+    /// <summary>
+    /// The first applied row of an employee who has a shift but no applied row yet (sample data loaded with SQL, or employees from
+    /// before the timeline): that shift from the joining date, or from today for a future joiner, as <see cref="Create"/> writes
+    /// it. Without it the days before <paramref name="effectiveFrom"/> have no row and fall back to <see cref="ShiftId"/>, which is
+    /// the NEW shift once the move applies. Null when the employee has no shift (as <see cref="Create"/>, no row then), already has
+    /// an applied row (a rotation always does), when no day before <paramref name="effectiveFrom"/> is left to keep, or when a
+    /// loaded row already starts on that day (one row per employee and date; only a scheduled row due today can, for a joiner of
+    /// today or later).
+    /// </summary>
+    private EmployeeShiftAssignment? BaselineFor(List<EmployeeShiftAssignment> mine, DateOnly effectiveFrom, DateOnly today)
+    {
+        if (ShiftId is null || mine.Any(row => !row.IsPending))
+        {
+            return null;
+        }
+
+        var from = JoiningDate < today ? JoiningDate : today;
+        return from >= effectiveFrom || mine.Any(row => row.EffectiveFrom == from)
+            ? null
+            : EmployeeShiftAssignment.Create(Id, ScheduleTarget.Shift(ShiftId), from, today);
+    }
 
     private ShiftChange ApplyToday(
         ScheduleTarget target,
