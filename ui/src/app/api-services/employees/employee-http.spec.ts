@@ -68,7 +68,9 @@ const personal = {
     country: 'Myanmar',
   },
   emergencyContact: { name: 'Sample Person', relationship: 'Sibling', phone: '+95 9 111 111 111' },
-  rowVersion: 'AAAAP1',
+  // The employee's own RowVersion: hr.Employee has one, shared by the employment, personal, status
+  // and photo writes.
+  rowVersion: 'AAAAV1',
 };
 
 const bank = {
@@ -274,6 +276,31 @@ describe('EmployeeHttpService', () => {
       http.verify();
     });
 
+    it('getAll keeps the section and job grade of a list row, so the reporting structure can group and order', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.getAll());
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            { ...listItem, id: 3, sectionId: 7, jobGradeId: 2 },
+            { ...listItem, sectionId: null, jobGradeId: 5 },
+            { ...listItem, id: 6 }, // an older server without the fields
+          ],
+          total: 3,
+          pageIndex: 0,
+          pageSize: 200,
+        });
+      const [placed, direct, older] = await promise;
+      expect(placed.sectionId).toBe(7);
+      expect(placed.jobGradeId).toBe(2);
+      expect(direct.sectionId).toBeNull();
+      expect(direct.jobGradeId).toBe(5);
+      expect(older.sectionId).toBeNull();
+      expect(older.jobGradeId).toBe(0);
+      http.verify();
+    });
+
     it('sends withoutShift as a query parameter and leaves out an empty shift filter', async () => {
       const { http, service } = setup();
       const promise = firstValueFrom(
@@ -427,7 +454,7 @@ describe('EmployeeHttpService', () => {
   });
 
   describe('update', () => {
-    it('sends each changed section to its own endpoint with its own rowVersion', async () => {
+    it('sends each changed section to its own endpoint with the newest rowVersion', async () => {
       const { http, service } = setup();
       const employee = await loadEmployee(http, service);
       const promise = firstValueFrom(
@@ -450,10 +477,11 @@ describe('EmployeeHttpService', () => {
       await tick();
 
       const putPersonal = http.expectOne({ method: 'PUT', url: `${BASE}/5/personal` });
-      expect(putPersonal.request.body.rowVersion).toBe('AAAAP1');
+      // The employment PUT changed the shared employee RowVersion: the personal PUT carries the new one.
+      expect(putPersonal.request.body.rowVersion).toBe('AAAAV2');
       expect(putPersonal.request.body.phone).toBe('+95 9 222 222 222');
       expect('firstName' in putPersonal.request.body).toBe(false);
-      putPersonal.flush({ ...personal, phone: '+95 9 222 222 222', rowVersion: 'AAAAP2' });
+      putPersonal.flush({ ...personal, phone: '+95 9 222 222 222', rowVersion: 'AAAAV3' });
       await tick();
 
       const putBank = http.expectOne({ method: 'PUT', url: `${BASE}/5/bank-account` });
@@ -509,7 +537,7 @@ describe('EmployeeHttpService', () => {
       await tick();
       http
         .expectOne({ method: 'PUT', url: `${BASE}/5/personal` })
-        .flush({ ...personal, phone: '+95 9 333 333 333', rowVersion: 'AAAAP2' });
+        .flush({ ...personal, phone: '+95 9 333 333 333', rowVersion: 'AAAAV2' });
       const saved = await promise;
       expect(saved.bank.accountNumber).toBe('******7890');
       http.verify(); // no bank-account read or write
@@ -1110,6 +1138,158 @@ describe('EmployeeHttpService', () => {
       const conflict = await stale;
       expect(conflict.code).toBe('Conflict');
       expect(conflict.message).toBe('Photo not saved. The record changed. Reload and try again.');
+    });
+  });
+
+  // hr.Employee has ONE RowVersion, checked by PUT /{id}, PUT /{id}/personal, the status commands
+  // and the photo. One Save that changes several of them must send each request the version the
+  // previous one answered with, and still end in a 409 when the form was stale from the start.
+  describe('one save that changes several parts of the record', () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+    it('uploads the photo with the version the personal PUT answered with (phone + photo)', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const promise = firstValueFrom(
+        service.update(5, { ...employee, phone: '+95 9 444 444 444', photoUrl: PNG }),
+      );
+      await tick();
+      const putPersonal = http.expectOne({ method: 'PUT', url: `${BASE}/5/personal` });
+      expect(putPersonal.request.body.rowVersion).toBe('AAAAV1');
+      putPersonal.flush({ ...personal, phone: '+95 9 444 444 444', rowVersion: 'AAAAV2' });
+      await tick();
+
+      const upload = http.expectOne({ method: 'POST', url: `${BASE}/5/photo` });
+      expect((upload.request.body as FormData).get('rowVersion')).toBe('AAAAV2');
+      const url = '/api/employees/5/photo/0123456789abcdef0123456789abcdef';
+      upload.flush({ ...record, photoUrl: url, rowVersion: 'AAAAV3' });
+
+      const saved = await promise;
+      expect(saved.phone).toBe('+95 9 444 444 444');
+      expect(saved.photoUrl).toBe(url);
+      http.verify();
+    });
+
+    it('sends the personal PUT the version the employment PUT answered with (position + phone)', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const promise = firstValueFrom(
+        service.update(5, { ...employee, positionId: 7, phone: '+95 9 555 555 555' }),
+      );
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      expect(put.request.body.rowVersion).toBe('AAAAV1');
+      put.flush({ ...record, positionId: 7, rowVersion: 'AAAAV2' });
+      await tick();
+
+      const putPersonal = http.expectOne({ method: 'PUT', url: `${BASE}/5/personal` });
+      expect(putPersonal.request.body.rowVersion).toBe('AAAAV2');
+      putPersonal.flush({ ...personal, phone: '+95 9 555 555 555', rowVersion: 'AAAAV3' });
+      const saved = await promise;
+      expect(saved.positionId).toBe(7);
+      expect(saved.phone).toBe('+95 9 555 555 555');
+
+      // The next save starts from the version the personal PUT answered with.
+      const next = firstValueFrom(service.update(5, { ...saved, positionId: 8 }));
+      const again = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      expect(again.request.body.rowVersion).toBe('AAAAV3');
+      again.flush({ ...record, positionId: 8, rowVersion: 'AAAAV4' });
+      await next;
+      http.verify();
+    });
+
+    it('sends the exit command the version the personal PUT answered with (phone + status)', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const promise = firstValueFrom(
+        service.update(5, {
+          ...employee,
+          phone: '+95 9 666 666 666',
+          employmentStatus: 'Resigned',
+          exitDate: '2025-06-30',
+        }),
+      );
+      await tick();
+      const putPersonal = http.expectOne({ method: 'PUT', url: `${BASE}/5/personal` });
+      expect(putPersonal.request.body.rowVersion).toBe('AAAAV1');
+      putPersonal.flush({ ...personal, phone: '+95 9 666 666 666', rowVersion: 'AAAAV2' });
+      await tick();
+
+      const exit = http.expectOne({ method: 'POST', url: `${BASE}/5/exit` });
+      expect(exit.request.body.rowVersion).toBe('AAAAV2');
+      exit.flush({
+        ...record,
+        employmentStatus: 'Resigned',
+        exitDate: '2025-06-30',
+        rowVersion: 'AAAAV3',
+      });
+      expect((await promise).employmentStatus).toBe('Resigned');
+
+      // A personal change after the exit carries the version the exit answered with.
+      const later = firstValueFrom(service.update(5, { phone: '+95 9 777 777 777' }));
+      await tick();
+      const putLater = http.expectOne({ method: 'PUT', url: `${BASE}/5/personal` });
+      expect(putLater.request.body.rowVersion).toBe('AAAAV3');
+      putLater.flush({ ...personal, phone: '+95 9 777 777 777', rowVersion: 'AAAAV4' });
+      await later;
+      http.verify();
+    });
+
+    it('still ends in the reload message when the form was stale from the start', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      const failure = rejection(
+        firstValueFrom(
+          service.update(5, { ...employee, positionId: 7, phone: '+95 9 555 555 555' }),
+        ),
+      );
+      // Someone else saved the record since it was read: the first request is refused.
+      http
+        .expectOne({ method: 'PUT', url: `${BASE}/5` })
+        .flush({ code: 'Conflict' }, { status: 409, statusText: 'Conflict' });
+      const error = await failure;
+      expect(error.code).toBe('Conflict');
+      expect(error.message).toContain('Employment details not saved');
+      http.verify(); // no personal PUT after the refusal, and no retry
+    });
+
+    it('does not move personal data read at an older version onto a newer record', async () => {
+      const { http, service } = setup();
+      const employee = await loadEmployee(http, service);
+      // A list read shows the record changed elsewhere (V5): the cached record is dropped, but the
+      // personal values on the form are still the ones read at V1.
+      const all = firstValueFrom(service.getAll());
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [{ ...listItem, rowVersion: 'AAAAV5' }],
+          total: 1,
+          pageIndex: 0,
+          pageSize: 200,
+        });
+      await all;
+
+      const failure = rejection(
+        firstValueFrom(
+          service.update(5, { ...employee, positionId: 7, phone: '+95 9 555 555 555' }),
+        ),
+      );
+      http
+        .expectOne({ method: 'GET', url: `${BASE}/5` })
+        .flush({ ...record, rowVersion: 'AAAAV5' });
+      await tick();
+      const put = http.expectOne({ method: 'PUT', url: `${BASE}/5` });
+      expect(put.request.body.rowVersion).toBe('AAAAV5');
+      put.flush({ ...record, positionId: 7, rowVersion: 'AAAAV6' });
+      await tick();
+
+      // The personal PUT keeps the version its values were read at, so the server refuses it.
+      const putPersonal = http.expectOne({ method: 'PUT', url: `${BASE}/5/personal` });
+      expect(putPersonal.request.body.rowVersion).toBe('AAAAV1');
+      putPersonal.flush({ code: 'Conflict' }, { status: 409, statusText: 'Conflict' });
+      const error = await failure;
+      expect(error.code).toBe('Conflict');
+      expect(error.message).toContain('Personal details not saved');
+      http.verify();
     });
   });
 

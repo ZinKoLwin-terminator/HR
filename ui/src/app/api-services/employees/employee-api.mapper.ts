@@ -32,7 +32,14 @@ export interface EmployeeListItemApi {
   companyId: number;
   branchId: number;
   departmentId: number;
+  /** Org placement, so the reporting structure can group people by section from the list. */
+  sectionId?: number | null;
   positionId: number;
+  /**
+   * Org placement, so the reporting structure can order people by seniority from the list. Always
+   * on the record (`GET /{id}`); missing only on the list rows of an older API.
+   */
+  jobGradeId?: number;
   /** The reporting line, so the reporting structure can be drawn from the list. */
   managerId?: number | null;
   employmentType: EmploymentType;
@@ -61,7 +68,6 @@ export interface EmployeeListItemApi {
 
 /** The employment record without personal data. */
 export interface EmployeeApi extends EmployeeListItemApi {
-  sectionId?: number | null;
   jobGradeId: number;
   probationEndDate?: string | null;
   /**

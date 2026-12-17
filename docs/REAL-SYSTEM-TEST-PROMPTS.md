@@ -35,7 +35,8 @@ Run the real-system E2E tests (ui/playwright.api.config.ts) against my local HRM
    For each test, also explain its business flow and the database tables it reads
    (see docs/REAL-SYSTEM-TEST-FLOWS.md), and name the matching flow in
    docs/BUSINESS-FLOW-LEARNING-GUIDE.md (Flow 1-8) so I can repeat it by hand.
-5. Open the HTML report (playwright-report/api) on 127.0.0.1.
+5. Open this run's HTML report on 127.0.0.1. Set HRMS_E2E_REPORT_ROOT=D:\HR-test-reports before
+   each run; the report is in D:\HR-test-reports\<module>\<run>\report. Never delete earlier runs.
 ```
 
 ## Prompt 2: Module အားလုံးအတွက် flow test စစ်ပြီး ဖြည့်ရန်
@@ -168,6 +169,7 @@ cd d:\HR\ui; npx ng serve --configuration api --port 4201
 # Terminal 3: tests
 cd d:\HR\ui
 $env:HRMS_E2E_SLOWMO = '300'
+$env:HRMS_E2E_REPORT_ROOT = 'D:\HR-test-reports'                                     # reports outside the repo
 npx playwright test -c playwright.api.config.ts --project=setup --headed             # sign in once by hand
 npx playwright test -c playwright.api.config.ts --project=real-system --no-deps --headed   # read-only
 
@@ -175,8 +177,15 @@ $env:HRMS_E2E_ALLOW_WRITES = '1'                                                
 npx playwright test -c playwright.api.config.ts --project=real-system-write --no-deps --headed
 npx playwright test -c playwright.api.config.ts --project=real-system-write --no-deps --debug  # step by step
 
-npx playwright show-report playwright-report/api
+npx playwright show-report D:\HR-test-reports\<module>\<run>\report   # e.g. employees\2026-12-17_14-05-09
 ```
+
+- Run တစ်ခါစီကို module အလိုက် သီးသန့် folder ထဲ သိမ်းပါတယ်၊ အဟောင်းတွေကို မဖျက်ပါဘူး:
+  `D:\HR-test-reports\<module>\<run>\report\` (HTML report) နဲ့ `...\results\` (screenshot, video, trace)။
+  - `<module>`: command line မှာ spec file တစ်ခုပဲ ပေးရင် အဲဒီနာမည် (`e2e-api/employees.flow.spec.ts` → `employees`၊
+    read-only → `read-only`၊ sign in → `sign-in`)၊ spec များရင် `all`။ `$env:HRMS_E2E_MODULE = 'employees'` နဲ့ ကိုယ်တိုင် ပေးလို့ရတယ်။
+  - `<run>`: run စတဲ့အချိန်။ `$env:HRMS_E2E_RUN_NAME = 'prompt2-final'` set လုပ်ရင် နောက်မှာ ထပ်ပါတယ် (`2026-12-17_14-05-09_prompt2-final`)။
+  - `HRMS_E2E_REPORT_ROOT` မ set ရင် `ui/test-reports/api/` (git-ignored) ထဲ သိမ်းပါတယ်။ မလိုတော့တဲ့ folder တွေကို ကိုယ်တိုင် ဖျက်ပါ။
 
 - Login session ကို `ui/playwright/.auth/` မှာ သိမ်းပါတယ် (git-ignored)။ Login ပြန်ဝင်ချင်ရင် အဲဒီ folder ကို ဖျက်ပါ။
 - Test တွေက `localhost` / `127.0.0.1` မဟုတ်တဲ့ URL ကို run ခွင့်မပြုပါဘူး။

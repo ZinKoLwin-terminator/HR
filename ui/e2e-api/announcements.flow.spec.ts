@@ -24,8 +24,10 @@ import { SESSION_FILE } from './session';
  *
  * ANN-RS-01 publishes one for Su Myat Noe, reads and confirms it; ANN-RS-02 pins, unpins and
  * withdraws it. ANN-RS-03 checks the form rules and publishes one for EMP006, then withdraws it.
- * ANN-RS-04 (files) and ANN-RS-05 (scheduling) delete their drafts. A published announcement cannot
- * be deleted (only withdrawn), so two withdrawn announcements of each run stay.
+ * ANN-RS-04 (files) and ANN-RS-05 (scheduling) delete their drafts. ANN-RS-06 waits for the
+ * background publisher and for an expiry (real clock, about three minutes) and withdraws both. A
+ * published announcement cannot be deleted (only withdrawn), so four withdrawn announcements of
+ * each run stay.
  *
  * A safety net (afterAll) deletes this run's drafts, takes a scheduled one back to draft and deletes
  * it, and withdraws a published one, if a test stopped half-way.
@@ -1137,6 +1139,138 @@ test(
       expect((await api(page, 'GET', `/api/announcements/${id}`)).status).toBe(404);
       expect(await notificationsAbout(page, id)).toEqual([]);
     });
+  },
+);
+
+// ANN-20, ANN-24
+test(
+  'ANN-RS-06: the publisher sends a due scheduled announcement once; an expired one is hidden but can still be pinned and withdrawn',
+  flow(
+    'ANN-RS-06',
+    'HR schedules a draft for Su Myat Noe about two minutes ahead. The background publisher ' +
+      '(every minute) publishes it when it falls due and notifies each recipient once, so she ' +
+      'gets one notification and can read it (ANN-20). A second announcement for her is ' +
+      'published now with an expiry two and a half minutes ahead: once the expiry passes, HR ' +
+      'sees it as Expired (list and State filter), the employee no longer sees it, and HR can ' +
+      'still pin it and withdraw it (ANN-24). Both are withdrawn at the end. The test waits for ' +
+      'the real clock (about three minutes).',
+  ),
+  async ({ page }) => {
+    test.setTimeout(10 * 60_000);
+    const due = `RS Due ${RUN_ID}`;
+    const expiring = `RS Expiring ${RUN_ID}`;
+    await page.goto('/announcements');
+    await loaded(page);
+    const dueDraft = await createDraft(page, due, ME.code);
+    const expiresAt = new Date(Date.now() + 150_000);
+    const expiringDraft = await createDraft(page, expiring, ME.code, {
+      expiresAt: expiresAt.toISOString(),
+    });
+    // The next whole minute plus one: one to two minutes ahead, never in the past at the click.
+    const at = new Date();
+    at.setSeconds(0, 0);
+    at.setMinutes(at.getMinutes() + 2);
+
+    await step('HR schedules the first one about two minutes ahead (ANN-20)', async () => {
+      await openDetail(page, dueDraft.id, due);
+      await page.getByLabel('Or publish later').fill(localInput(at));
+      const answer = commandSent(page, 'publish');
+      await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+      expect((await answer).status()).toBe(200);
+      await expect(page.getByText('Scheduled. It goes out at the chosen time.')).toBeVisible();
+      await expect(stateBadge(page)).toContainText('Scheduled');
+      expect(await notificationsAbout(page, dueDraft.id)).toEqual([]);
+    });
+
+    await step('HR publishes the second one now; it shows its expiry (ANN-24)', async () => {
+      await openDetail(page, expiringDraft.id, expiring);
+      await expect(page.getByText(/Expires \d/)).toBeVisible();
+      await page.getByRole('button', { name: 'Publish now' }).click();
+      const answer = commandSent(page, 'publish');
+      await confirmIn(dialog(page), 'Publish now?', 'Publish');
+      expect((await answer).status()).toBe(200);
+      await expect(page.getByText('Published. People have been notified.')).toBeVisible();
+      await expect(stateBadge(page)).toContainText('Published');
+      expect((await api(page, 'GET', `/api/me/announcements/${expiringDraft.id}`)).status).toBe(
+        200,
+      );
+    });
+
+    await step('The publisher publishes the due one and notifies her once (ANN-20)', async () => {
+      await expect
+        .poll(async () => (await detail(page, dueDraft.id)).state, {
+          message: 'published by the background publisher',
+          timeout: 4 * 60_000,
+          intervals: [5_000],
+        })
+        .toBe('Published');
+      const saved = await detail(page, dueDraft.id);
+      expect(new Date(saved.publishAt!).getTime()).toBe(at.getTime());
+      expect(saved.publishedBy).toBe(ME.name);
+      const notes = await notificationsAbout(page, dueDraft.id);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({ title: due, icon: 'campaign', read: false });
+      const mine = await api(page, 'GET', `/api/me/announcements/${dueDraft.id}`);
+      expect(mine.status, mine.text).toBe(200);
+      await openDetail(page, dueDraft.id, due);
+      await expect(stateBadge(page)).toContainText('Published');
+    });
+
+    await step('Once its expiry passes, HR sees the second one as Expired (ANN-24)', async () => {
+      await expect
+        .poll(async () => (await detail(page, expiringDraft.id)).state, {
+          message: 'expired',
+          timeout: 4 * 60_000,
+          intervals: [5_000],
+        })
+        .toBe('Expired');
+      await page.goto('/announcements');
+      await loaded(page);
+      await page.getByRole('combobox', { name: 'State' }).selectOption('Expired');
+      const row = await findRow(page, /Search announcements/, expiring);
+      await expect(row).toContainText('Expired');
+    });
+
+    await step('The employee no longer sees the expired one (ANN-24)', async () => {
+      const mine = await api(page, 'GET', `/api/me/announcements/${expiringDraft.id}`);
+      expect(mine.status, mine.text).toBe(404);
+      const list = await api<Paged<{ id: number }>>(
+        page,
+        'GET',
+        '/api/me/announcements?pageIndex=0&pageSize=100',
+      );
+      expect(list.json.items.map((a) => a.id)).not.toContain(expiringDraft.id);
+      await page.goto(`/my/announcements/${expiringDraft.id}`);
+      await expect(page.getByText('This announcement is not available')).toBeVisible({
+        timeout: 15_000,
+      });
+    });
+
+    await step('HR can still pin and withdraw the expired one (ANN-24)', async () => {
+      await openDetail(page, expiringDraft.id, expiring);
+      await expect(stateBadge(page)).toContainText('Expired');
+      await page.getByRole('button', { name: 'Pin', exact: true }).click();
+      await expect(page.getByText('Pinned on top.')).toBeVisible();
+      expect((await detail(page, expiringDraft.id)).isPinned).toBe(true);
+      const sent = commandSent(page, 'withdraw');
+      await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+      await confirmIn(alertDialog(page), 'Withdraw this announcement?', 'Withdraw');
+      expect((await sent).status()).toBe(200);
+      await expect(page.getByText('Withdrawn.', { exact: true })).toBeVisible();
+      expect((await detail(page, expiringDraft.id)).state).toBe('Withdrawn');
+    });
+
+    await step(
+      'She still has one notification about the first one; HR withdraws it (ANN-20)',
+      async () => {
+        expect(await notificationsAbout(page, dueDraft.id)).toHaveLength(1);
+        await openDetail(page, dueDraft.id, due);
+        await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+        await confirmIn(alertDialog(page), 'Withdraw this announcement?', 'Withdraw');
+        await expect(page.getByText('Withdrawn.', { exact: true })).toBeVisible();
+        expect((await detail(page, dueDraft.id)).state).toBe('Withdrawn');
+      },
+    );
   },
 );
 

@@ -41,6 +41,7 @@ __screenshots__/
 /ui/playwright-report
 /ui/test-results
 /ui/test-results-*
+/ui/test-reports
 /ui/blob-report
 /ui/playwright/.auth
 

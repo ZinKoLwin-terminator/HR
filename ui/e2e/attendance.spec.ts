@@ -156,8 +156,12 @@ test.describe('attendance records', () => {
     await expect(period).toContainText('Today');
     await choosePeriod('Custom range');
     await expect(page.getByRole('dialog').locator('mat-calendar')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('mat-calendar')).toHaveCount(0);
+    // Material ignores Escape while the calendar is still animating open: press it again until
+    // the calendar has closed, instead of guessing how long the animation takes.
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(page.locator('mat-calendar')).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
     const start = new Date();
     start.setDate(start.getDate() - 29);
     const p2 = (n: number) => String(n).padStart(2, '0');
@@ -749,7 +753,9 @@ test.describe('attendance adjustments', () => {
       .getByRole('navigation', { name: 'Main navigation' })
       .getByRole('link', { name: 'Attendance Records' })
       .click();
-    // The day is within the default "Last 7 days"; show days off too in case it was one.
+    // The list opens on today; the corrected day (4 days ago) is within "Last 7 days". Show days off
+    // too in case it was one.
+    await choose(page, 'Period', 'Last 7 days');
     await page.getByRole('searchbox', { name: 'Search name or code' }).fill('daniel carter');
     await page.getByRole('checkbox', { name: 'Hide days off & holidays' }).uncheck();
     const corrected = recordRows(page).filter({ hasText: '07:11' });

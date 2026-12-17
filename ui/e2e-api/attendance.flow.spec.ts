@@ -1,4 +1,5 @@
 import { Browser, expect, Locator, Page, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import {
   alertDialog,
   blockWebFonts,
@@ -451,6 +452,9 @@ async function cleanUp(browser: Browser, baseURL: string) {
     await blockWebFonts(page);
     await page.goto('/attendance/overview');
     await loaded(page);
+    // The rotation and shift-move flows (ATT-RS-16 to ATT-RS-18) first: their hires and patterns
+    // must be gone before their shifts can be deleted.
+    await cleanUpRotation(page);
     // Pending requests of this run (decided ones are the record and stay).
     for (const kind of ['attendance-adjustments', 'overtime-records']) {
       const found = await api<Paged<RequestRow>>(
@@ -755,6 +759,318 @@ test.afterAll(async ({ browser }, testInfo) => {
     await context.close();
   }
 });
+
+// ---------------------------------------------------------------------------------------------
+// Shift rotation, shift moves of fictional hires, missing-day and bulk adjustments: helpers and
+// their safety net (ATT-RS-16 to ATT-RS-21)
+// ---------------------------------------------------------------------------------------------
+
+/** Two shifts of this run for the rotation pattern of ATT-RS-16 (code at most 10 characters). */
+const ROTA_DAY = { code: `RA-${SHORT}`, name: `RS Rota Day ${SHORT}` };
+const ROTA_EVENING = { code: `RB-${SHORT}`, name: `RS Rota Evening ${SHORT}` };
+/** The rotation pattern of ATT-RS-16 (code at most 20 characters, name at most 60). */
+const PATTERN = { code: `P-${SHORT}`, name: `RS Two-week rota ${SHORT}` };
+/** The seeded patterns (docs/test-data seed): the scenario rows ATT-90 to ATT-94 name them. */
+const SEED_7A7B = { code: '7A7B', name: 'Two-week day/evening', option: /^7A7B · / };
+const SEED_4ON2OFF = { code: '4ON2OFF', name: 'Four on, two off', option: /^4ON2OFF · / };
+/**
+ * Fictional employees of this run. The rotation and shift-move flows give them shifts, so no
+ * employee of the seed is ever moved; they have no attendance, so they can be deleted afterwards.
+ */
+const ROTATORS = [1, 2, 3].map((n) => ({
+  code: `R${n}-${SHORT}`,
+  first: 'Fictional',
+  last: `Rotator ${n} ${SHORT}`,
+  name: `Fictional Rotator ${n} ${SHORT}`,
+}));
+const MOVER = {
+  code: `MV-${SHORT}`,
+  first: 'Fictional',
+  last: `Mover ${SHORT}`,
+  name: `Fictional Mover ${SHORT}`,
+};
+/** The employee of the 2024 missing-day flow (ATT-RS-19): General Shift, joined in 2019. */
+const MISSING_DAY = { option: 'Htet Aung Lin (EMP014)', code: 'EMP014', name: 'Htet Aung Lin' };
+/**
+ * Employees the "today" flow (ATT-RS-20) may use, none of which another flow test uses: the first
+ * ones with no attendance record and no leave today are taken.
+ */
+const TODAY_CANDIDATES = [
+  'EMP016',
+  'EMP017',
+  'EMP018',
+  'EMP019',
+  'EMP023',
+  'EMP036',
+  'EMP039',
+  'EMP041',
+  'EMP015',
+  'EMP022',
+  'EMP024',
+  'EMP025',
+  'EMP026',
+  'EMP027',
+  'EMP028',
+  'EMP029',
+  'EMP032',
+  'EMP033',
+  'EMP034',
+];
+/** Set while ATT-RS-17 has the seeded pattern 7A7B deactivated; the safety net activates it. */
+let seedPatternDeactivated = false;
+
+interface EmployeeRow {
+  id: number;
+  employeeCode: string;
+  fullName: string;
+  employmentStatus: string;
+  shiftId: number | null;
+  shiftSince: string | null;
+  nextShiftId: number | null;
+  nextShiftFrom: string | null;
+  rotationPatternId: number | null;
+  rotationAnchorDate: string | null;
+  nextRotationPatternId: number | null;
+  nextRotationAnchorDate: string | null;
+  rowVersion: string;
+}
+interface PatternRow {
+  id: number;
+  code: string;
+  name: string;
+  status: string;
+  inUse: boolean;
+  color: string;
+  steps: { sequence: number; shiftId: number | null; days: number }[];
+  rowVersion: string;
+}
+interface ShiftRow {
+  id: number;
+  code: string;
+  name: string;
+  color: string;
+  status: string;
+  rowVersion: string;
+}
+interface AdjustmentRow extends RequestRow {
+  employeeId: number;
+  currentCheckIn: string | null;
+  currentCheckOut: string | null;
+  requestedCheckIn: string | null;
+  requestedCheckOut: string | null;
+  decidedBy: string | null;
+}
+interface FullRecord extends RecordRow {
+  id: number;
+  employeeCode: string;
+  workedMinutes: number;
+  lateMinutes: number;
+  overtimeMinutes: number;
+  checkInSource: string | null;
+  checkOutSource: string | null;
+  remarks: string;
+}
+
+/** dd/MM/yyyy: how the date pickers of Shift Assignment and the records filter are typed. */
+const typedDate = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+const todayIso = () => isoDate(new Date());
+
+/** The employee list item of one code (exact match), or undefined. */
+async function employeeRow(page: Page, code: string): Promise<EmployeeRow | undefined> {
+  const found = await api<Paged<EmployeeRow>>(
+    page,
+    'GET',
+    `/api/employees/query?search=${encodeURIComponent(code)}&pageSize=10`,
+  );
+  return found.json?.items.find((e) => e.employeeCode === code);
+}
+
+async function patternOf(page: Page, code: string): Promise<PatternRow | undefined> {
+  const all = await api<PatternRow[]>(page, 'GET', '/api/rotation-patterns');
+  return (all.json ?? []).find((p) => p.code === code);
+}
+
+async function shiftOf(page: Page, code: string): Promise<ShiftRow | undefined> {
+  const all = await api<ShiftRow[]>(page, 'GET', '/api/shifts');
+  return (all.json ?? []).find((s) => s.code === code);
+}
+
+/**
+ * Registers a fictional employee straight through the API (HR's hire screens are the subject of
+ * ATT-RS-02 and the employee flows; here the employee is only the test data of a shift flow). The
+ * placement is copied from Hnin Ei Phyu (Human Resources, Yangon Head Office).
+ */
+async function hireByApi(
+  page: Page,
+  h: { code: string; first: string; last: string },
+  shiftId: number | null,
+): Promise<number> {
+  const model = await api<{
+    companyId: number;
+    branchId: number;
+    departmentId: number;
+    sectionId: number | null;
+    positionId: number;
+    jobGradeId: number;
+  }>(page, 'GET', `/api/employees/${await employeeId(page, EMPLOYEE_CODE)}`);
+  const m = model.json;
+  const answer = await api<{ id: number }>(page, 'POST', '/api/employees', {
+    employeeCode: h.code,
+    firstName: h.first,
+    lastName: h.last,
+    gender: 'Male',
+    workEmail: `${h.code.toLowerCase()}@apexhorizon.example`,
+    photoUrl: null,
+    companyId: m.companyId,
+    branchId: m.branchId,
+    departmentId: m.departmentId,
+    sectionId: m.sectionId,
+    positionId: m.positionId,
+    jobGradeId: m.jobGradeId,
+    managerId: null,
+    shiftId,
+    employmentType: 'Full-time',
+    joiningDate: '2025-01-06',
+    probationEndDate: null,
+    employmentStatus: 'Active',
+    dateOfBirth: '1995-05-05',
+    maritalStatus: 'Single',
+    nationality: 'Myanmar',
+    nationalId: `RS/${h.code}(N)000000`,
+    personalEmail: null,
+    phone: '+95 9 000 000 000',
+    alternatePhone: null,
+    address: {
+      line1: 'No. 1, Fictional Road',
+      line2: '',
+      city: 'Yangon',
+      state: '',
+      postalCode: '',
+      country: 'Myanmar',
+    },
+    emergencyContact: {
+      name: 'Fictional Contact',
+      relationship: 'Father',
+      phone: '+95 9 000 000 001',
+    },
+    // Paid in cash: a fictional employee needs no bank account.
+    paymentMethod: 'Cash',
+  });
+  expect(answer.status, `the fictional employee ${h.code} is created: ${answer.text}`).toBe(201);
+  return JSON.parse(answer.text).id as number;
+}
+
+/** Deletes a fictional employee of this run (one without attendance) through the API. */
+async function removeHire(page: Page, code: string): Promise<number> {
+  const row = await employeeRow(page, code);
+  if (!row) return 204;
+  const gone = await api(page, 'DELETE', `/api/employees/${row.id}`, {
+    rowVersion: row.rowVersion,
+  });
+  return gone.status;
+}
+
+/** POST /api/employees/shift-assignments as the screen sends it. */
+const assignShifts = (page: Page, body: Record<string, unknown>) =>
+  api<{ assigned: number; scheduled: number; skipped: number }>(
+    page,
+    'POST',
+    '/api/employees/shift-assignments',
+    body,
+  );
+
+/** One week of an employee on Work Schedules: the shift name of each day, or the cell's kind. */
+async function weekCells(page: Page, name: string) {
+  await page.getByRole('searchbox', { name: 'Search employee' }).fill(name);
+  const row = page
+    .getByRole('region', { name: 'Weekly schedule' })
+    .locator('tr.person-row')
+    .filter({ hasText: name });
+  await expect(row).toHaveCount(1, { timeout: 15_000 });
+  await expect(
+    page.getByRole('region', { name: 'Weekly schedule' }).locator('tr.person-row'),
+  ).toHaveCount(1, { timeout: 15_000 });
+  const cells = row.locator('td .cell');
+  await expect(cells).toHaveCount(7);
+  const days: { kind: string; shift: string; stripe: string }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const cell = cells.nth(i);
+    const kind = (await cell.getAttribute('data-kind')) ?? '';
+    days.push({
+      kind,
+      shift: kind === 'Shift' ? (await cell.locator('.cell__sub').innerText()).trim() : '',
+      stripe: await cell.evaluate((el) =>
+        (el as HTMLElement).style.getPropertyValue('--stripe').trim().toLowerCase(),
+      ),
+    });
+  }
+  return days;
+}
+
+/** Moves Work Schedules forward to the week that starts on `monday`. */
+async function scheduleWeekOf(page: Page, monday: Date) {
+  await page.goto('/attendance/schedules');
+  await loaded(page);
+  const label = page.locator('.week-label');
+  await expect(label).not.toBeEmpty();
+  const weeks = Math.round((monday.getTime() - mondayOfThisWeek().getTime()) / (7 * 86_400_000));
+  for (let i = 0; i < weeks; i++) {
+    const before = await label.innerText();
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await expect(label).not.toHaveText(before);
+    await loaded(page);
+  }
+}
+
+/** The adjustments of this run (reason holds the run id). */
+async function runAdjustments(page: Page): Promise<AdjustmentRow[]> {
+  const found = await api<Paged<AdjustmentRow>>(
+    page,
+    'GET',
+    `/api/attendance-adjustments/query?search=${encodeURIComponent(RUN_ID)}&pageSize=100`,
+  );
+  return found.json?.items ?? [];
+}
+
+/** The attendance record of an employee on one day, as the API returns it. */
+async function recordOn(page: Page, id: number, date: string): Promise<FullRecord | undefined> {
+  const found = await api<Paged<FullRecord>>(
+    page,
+    'GET',
+    `/api/attendance-records/query?employeeId=${id}&dateFrom=${date}&dateTo=${date}&pageSize=5`,
+  );
+  return found.json?.items[0];
+}
+
+/**
+ * Safety net of the rotation and shift-move flows: deletes this run's fictional employees (which
+ * also drops their scheduled moves), patterns and shifts, and activates the seeded pattern 7A7B
+ * again if ATT-RS-17 stopped while it was deactivated.
+ */
+async function cleanUpRotation(page: Page) {
+  for (const code of [...ROTATORS.map((r) => r.code), MOVER.code]) {
+    const status = await removeHire(page, code);
+    if (status >= 400) console.error(`Could not delete the fictional employee ${code}: ${status}`);
+  }
+  const ours = await patternOf(page, PATTERN.code);
+  if (ours) {
+    await api(page, 'DELETE', `/api/rotation-patterns/${ours.id}`, { rowVersion: ours.rowVersion });
+  }
+  if (seedPatternDeactivated) {
+    const seeded = await patternOf(page, SEED_7A7B.code);
+    if (seeded && seeded.status !== 'Active') {
+      await api(page, 'POST', `/api/rotation-patterns/${seeded.id}/activate`, {
+        rowVersion: seeded.rowVersion,
+      });
+    }
+  }
+  for (const code of [ROTA_DAY.code, ROTA_EVENING.code]) {
+    const shift = await shiftOf(page, code);
+    if (shift) {
+      await api(page, 'DELETE', `/api/shifts/${shift.id}`, { rowVersion: shift.rowVersion });
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Tests
@@ -1672,8 +1988,9 @@ test(
         );
         const request = saved.json.items.find((r) => r.reason === missingDay)!;
         expect(request).toMatchObject({ currentCheckIn: null, currentCheckOut: null });
-        // Withdrawn again, so the day stays without a record.
-        await openDetails(page, row);
+        // Withdrawn again, so the day stays without a record. (Test fix 2026-12-17: the details
+        // were opened twice; deleteFromDetails opens them itself, and the open dialog blocked the
+        // second click on the row.)
         await deleteFromDetails(page, row, /ADJ-\d{4} deleted\./);
         await expect(rows(page).filter({ hasText: missingDay })).toHaveCount(0);
       },
@@ -2708,5 +3025,1988 @@ test(
       expect(now.rowVersion, 'not saved').toBe(hq.rowVersion);
       expect(geofenceOf(now)).toEqual(geofenceOf(hq));
     });
+  },
+);
+
+// ATT-88, ATT-89, ATT-96, ATT-07 (the calendar colour is saved with the shift)
+test(
+  'ATT-RS-16: HR builds a two-week rotation pattern; the pattern rules are enforced',
+  flow(
+    'ATT-RS-16',
+    'Some teams rotate: one week on a day shift, the next on an evening shift. HR describes such ' +
+      'a cycle once as a rotation pattern (Attendance > Setup > Rotation Patterns): a code, a name ' +
+      'and steps, each a shift (or Off) for 1 to 90 days, at least one of them a working step, at ' +
+      'most 366 days in all. The form previews four weeks while HR types. A code is unique, so a ' +
+      'second "7A7B" is refused. The server applies the same rules to a request sent directly ' +
+      '(name length, colour, no steps, an inactive shift). A shift that a pattern step uses cannot ' +
+      'be deleted. At the end HR deletes the unused pattern and its two shifts.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const patterns = '/attendance/rotation-patterns';
+    const search = 'Search by code or name';
+    const stepsAlert = () => dialog(page).locator('p.error[role="alert"]');
+    const chooseStep = async (n: number, option: string | RegExp) => {
+      await openSelect(dialog(page).getByRole('combobox', { name: `Step ${n} shift` }));
+      await page.getByRole('option', { name: option }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+    };
+    const stepDays = (n: number) =>
+      dialog(page).getByRole('spinbutton', { name: `Step ${n} days` });
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/rotation-patterns') {
+        writes.push(r.url());
+      }
+    });
+
+    await step(
+      `HR creates the shifts "${ROTA_DAY.name}" (06:00–14:00, calendar colour #0f9d76) and ` +
+        `"${ROTA_EVENING.name}" (14:00–22:00)`,
+      async () => {
+        await page.goto('/attendance/shifts');
+        await openDialog(page, 'Add shift');
+        await fillShift(page, { ...ROTA_DAY, start: '06:00', end: '14:00' });
+        const colour = dialog(page).getByRole('radio', { name: '#0f9d76' });
+        await colour.click();
+        await expect(colour).toHaveAttribute('aria-checked', 'true');
+        await dialog(page).getByRole('button', { name: 'Create shift' }).click();
+        await expect(
+          page.getByText(`Shift "${ROTA_DAY.name}" created successfully.`),
+        ).toBeVisible();
+        expect((await shiftOf(page, ROTA_DAY.code))?.color, 'the colour is saved').toBe('#0f9d76');
+        await createShift(page, { ...ROTA_EVENING, start: '14:00', end: '22:00' });
+      },
+    );
+
+    await step('HR opens Rotation Patterns and starts a new pattern', async () => {
+      await page.goto(patterns);
+      await listLoaded(page);
+      await expect(rows(page).filter({ hasText: SEED_7A7B.code })).toHaveCount(1);
+      await openDialog(page, 'Add pattern');
+      await expect(
+        dialog(page).getByRole('heading', { name: 'Add rotation pattern' }),
+      ).toBeVisible();
+    });
+
+    await step('The code is required and may hold only letters, numbers and dashes', async () => {
+      await dialog(page).getByRole('button', { name: 'Create pattern' }).click();
+      await expect(dialog(page).getByText('Code is required.')).toBeVisible();
+      await dialog(page).getByLabel('Code').fill('7a 7b');
+      await expect(dialog(page).getByLabel('Code')).toHaveValue('7A 7B');
+      await expect(dialog(page).getByText('Use letters, numbers and dashes only.')).toBeVisible();
+      expect(writes, 'nothing is sent').toEqual([]);
+    });
+
+    await step('A cycle of only days off is refused: it needs a working step', async () => {
+      await dialog(page).getByLabel('Name').fill(PATTERN.name);
+      await chooseStep(1, 'Off (day off)');
+      await stepDays(1).fill('7');
+      await expect(stepsAlert()).toHaveText('Add at least one working step.');
+    });
+
+    await step('A step lasts 1 to 90 days; the whole cycle at most 366 days', async () => {
+      await chooseStep(1, new RegExp(`^${ROTA_DAY.code} · `));
+      await stepDays(1).fill('91');
+      await expect(stepsAlert()).toHaveText('Each step lasts 1 to 90 days.');
+      await stepDays(1).fill('90');
+      await expect(stepsAlert()).toHaveCount(0);
+      // 90 + 90 + 90 + 90 + 7 = 367 days.
+      for (const [n, days] of [
+        [2, '90'],
+        [3, '90'],
+        [4, '90'],
+        [5, '7'],
+      ] as const) {
+        await dialog(page).getByRole('button', { name: 'Add step' }).click();
+        await chooseStep(n, 'Off (day off)');
+        await stepDays(n).fill(days);
+      }
+      await expect(dialog(page).getByText('Cycle: 367 days')).toBeVisible();
+      await expect(stepsAlert()).toHaveText('A cycle can be at most 366 days.');
+      await dialog(page).getByRole('button', { name: 'Create pattern' }).click();
+      await expect(dialog(page)).toBeVisible();
+      expect(writes, 'nothing is sent').toEqual([]);
+    });
+
+    await step(
+      'HR sets the steps to day shift 7 days, then evening shift 7 days: a 14-day cycle',
+      async () => {
+        for (const n of [5, 4, 3]) {
+          await dialog(page)
+            .getByRole('button', { name: `Remove step ${n}` })
+            .click();
+        }
+        await stepDays(1).fill('7');
+        await chooseStep(2, new RegExp(`^${ROTA_EVENING.code} · `));
+        await stepDays(2).fill('7');
+        await expect(stepsAlert()).toHaveCount(0);
+        await expect(dialog(page).getByText('Cycle: 14 days')).toBeVisible();
+        // Four weeks of the cycle, Monday first.
+        const preview = dialog(page).locator('table.preview');
+        await expect(preview.locator('thead th').first()).toHaveText('Mon');
+        await expect(preview.locator('tbody tr')).toHaveCount(4);
+        await expect(preview.locator('tbody td').filter({ hasText: ROTA_DAY.code })).toHaveCount(
+          14,
+        );
+      },
+    );
+
+    await step('The code of the seeded pattern "7A7B" (typed "7a7b") is already used', async () => {
+      await dialog(page).getByLabel('Code').fill('7a7b');
+      await dialog(page).getByRole('button', { name: 'Create pattern' }).click();
+      await expect(dialog(page).getByText('This code is already used.').first()).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(dialog(page)).toBeVisible();
+    });
+
+    await step(`HR saves the pattern as ${PATTERN.code}`, async () => {
+      await dialog(page).getByLabel('Code').fill(PATTERN.code);
+      await dialog(page).getByRole('button', { name: 'Create pattern' }).click();
+      await expect(
+        page.getByText(`Rotation pattern "${PATTERN.name}" created successfully.`),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(dialog(page)).toHaveCount(0);
+      const row = await searchRow(page, search, PATTERN.code);
+      await expect(row).toContainText(PATTERN.name);
+      await expect(row).toContainText(`${ROTA_DAY.code} 7d`);
+      await expect(row).toContainText(`${ROTA_EVENING.code} 7d`);
+      await expect(row).toContainText('14 days');
+      await expect(row).toContainText('Active');
+      await expect(row).toContainText('Not used');
+      const saved = await patternOf(page, PATTERN.code);
+      expect(saved).toMatchObject({ cycleDays: 14, inUse: false, status: 'Active' });
+    });
+
+    await step('The server refuses the same rules in a request sent directly', async () => {
+      const night = await shiftOf(page, 'NIGHT');
+      const day = await shiftOf(page, ROTA_DAY.code);
+      expect(night?.status, 'the seeded Night Shift is inactive').toBe('Inactive');
+      const body = (code: string, extra: Record<string, unknown>) => ({
+        code,
+        name: `RS refused ${SHORT}`,
+        color: '#0f9d76',
+        status: 'Active',
+        steps: [{ shiftId: day!.id, days: 7 }],
+        ...extra,
+      });
+      const refusals: [Record<string, unknown>, RegExp][] = [
+        [body(`X1-${SHORT}`, { name: 'N'.repeat(61) }), /Name .*60 characters/],
+        [body(`X2-${SHORT}`, { color: 'blue' }), /Use a colour like #3f6fd8\./],
+        [body(`X3-${SHORT}`, { steps: [] }), /Add at least one working step\./],
+        [
+          body(`X4-${SHORT}`, { steps: [{ shiftId: night!.id, days: 7 }] }),
+          /Choose an active shift\./,
+        ],
+      ];
+      for (const [request, message] of refusals) {
+        const answer = await api(page, 'POST', '/api/rotation-patterns', request);
+        expect(answer.status, answer.text).toBe(400);
+        expect(answer.text).toMatch(message);
+        expect(
+          await patternOf(page, request['code'] as string),
+          'nothing is saved',
+        ).toBeUndefined();
+      }
+    });
+
+    await step(
+      `HR tries to delete "${ROTA_DAY.name}", which a pattern step uses: refused`,
+      async () => {
+        await page.goto('/attendance/shifts');
+        await openDetails(page, await searchRow(page, 'Search by code or name', ROTA_DAY.code));
+        await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+        await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+        await expect(
+          page.getByText(/cannot be deleted because it is used by 1 rotation pattern/).first(),
+        ).toBeVisible();
+        expect(await shiftOf(page, ROTA_DAY.code), 'the shift is kept').toBeTruthy();
+      },
+    );
+
+    await step('Clean-up: HR deletes the unused pattern, then its two shifts', async () => {
+      await page.goto(patterns);
+      const row = await searchRow(page, search, PATTERN.code);
+      await row.getByRole('button', { name: `Actions for ${PATTERN.code}` }).click();
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByText(`Rotation pattern "${PATTERN.name}" deleted.`)).toBeVisible();
+      expect(await patternOf(page, PATTERN.code)).toBeUndefined();
+      await page.goto('/attendance/shifts');
+      for (const s of [ROTA_DAY, ROTA_EVENING]) {
+        await deleteFromDetails(
+          page,
+          await searchRow(page, 'Search by code or name', s.code),
+          `Shift "${s.name}" deleted.`,
+        );
+      }
+    });
+  },
+);
+
+// ATT-90, ATT-91, ATT-92 (the schedule part), ATT-94, ATT-07 (cells in the shift's colour)
+test(
+  'ATT-RS-17: two employees rotate on one pattern with different cycle starts; the roster follows',
+  flow(
+    'ATT-RS-17',
+    'HR gives the seeded pattern 7A7B (Warehouse Morning 7 days, then Warehouse Evening 7 days) ' +
+      'to two new (fictional) warehouse employees from a Monday two weeks ahead: the first starts ' +
+      'the cycle that day, the second one week earlier, so they are always on opposite shifts. A ' +
+      'third gets 4ON2OFF (Support Rotational 4 days, then 2 days off). Until the start date ' +
+      'everyone keeps the current shift and the list says "Moves to rotation …". Work Schedules ' +
+      'follows each cycle day by day, whatever the weekday (Sunday included), shows the Off steps ' +
+      'as days off and draws each shift in its colour; holidays still win. A pattern in use keeps ' +
+      'its steps (copy it instead) and cannot be deleted, but it can be deactivated: the employees ' +
+      'keep rotating and nobody new can get it. HR then puts the employees back on their shift, ' +
+      'which cancels the moves, and removes them.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const bar = page.getByRole('region', { name: 'Assign shift to selected employees' });
+    const start = addDays(mondayOfThisWeek(), 14);
+    const ids: number[] = [];
+    let shiftColour = new Map<string, string>();
+
+    /** Gives one employee a rotation from `start`, with an optional cycle start. */
+    const assignRotation = async (
+      who: (typeof ROTATORS)[number],
+      pattern: typeof SEED_7A7B,
+      cycleStart: Date | null,
+    ) => {
+      const row = await searchRow(page, 'Search name or code', who.code);
+      await row.getByRole('checkbox').check();
+      await expect(bar).toContainText('1 employee selected');
+      await bar.getByRole('button', { name: 'Rotation', exact: true }).click();
+      await openSelect(bar.getByRole('combobox', { name: 'Rotation pattern' }));
+      await page.getByRole('option', { name: pattern.option }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      const startsOn = bar.getByRole('textbox', { name: 'Starts on' });
+      await startsOn.fill(typedDate(start));
+      await startsOn.press('Tab');
+      if (cycleStart) {
+        const cycle = bar.getByRole('textbox', { name: 'Cycle starts' });
+        await cycle.fill(typedDate(cycleStart));
+        await cycle.press('Tab');
+      } else {
+        await expect(bar).toContainText('Empty: the start date is day 1');
+      }
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      const toast = page
+        .getByText(
+          new RegExp(`1 employee moves to rotation ${pattern.code} · ${pattern.name} from `),
+        )
+        .first();
+      await expect(toast).toBeVisible({ timeout: 15_000 });
+      const when = /from (.+)$/.exec((await toast.innerText()).trim())![1];
+      await expect(bar).toHaveCount(0);
+      const after = await searchRow(page, 'Search name or code', who.code);
+      await expect(after).toContainText('General Shift');
+      await expect(after).toContainText(
+        `Moves to rotation ${pattern.code} · ${pattern.name} on ${when}`,
+      );
+      await expect(after).toContainText('(cycle from');
+    };
+
+    await step(
+      'Three fictional employees join the warehouse team on the General Shift',
+      async () => {
+        await page.goto('/attendance/shift-assignment');
+        await listLoaded(page);
+        for (const r of ROTATORS) ids.push(await hireByApi(page, r, 1));
+        const all = await api<ShiftRow[]>(page, 'GET', '/api/shifts');
+        shiftColour = new Map((all.json ?? []).map((s) => [s.name, s.color.toLowerCase()]));
+        for (const p of [SEED_7A7B, SEED_4ON2OFF]) {
+          expect(await patternOf(page, p.code), `the seeded pattern ${p.code}`).toMatchObject({
+            status: 'Active',
+            inUse: false,
+          });
+        }
+      },
+    );
+
+    await step(
+      `HR gives 7A7B to ${ROTATORS[0].name} from ${isoDate(start)}; the cycle starts that day`,
+      async () => {
+        await page.goto('/attendance/shift-assignment');
+        await listLoaded(page);
+        await assignRotation(ROTATORS[0], SEED_7A7B, null);
+      },
+    );
+
+    await step(
+      `HR gives 7A7B to ${ROTATORS[1].name} from the same day, with the cycle one week earlier`,
+      () => assignRotation(ROTATORS[1], SEED_7A7B, addDays(start, -7)),
+    );
+
+    await step(`HR gives 4ON2OFF to ${ROTATORS[2].name} from the same day`, () =>
+      assignRotation(ROTATORS[2], SEED_4ON2OFF, null),
+    );
+
+    await step('The moves are stored as scheduled rotations with their cycle starts', async () => {
+      const a = await patternOf(page, SEED_7A7B.code);
+      const b = await patternOf(page, SEED_4ON2OFF.code);
+      const expected = [
+        [a!.id, isoDate(start)],
+        [a!.id, isoDate(addDays(start, -7))],
+        [b!.id, isoDate(start)],
+      ];
+      for (const [i, r] of ROTATORS.entries()) {
+        expect(await employeeRow(page, r.code), r.code).toMatchObject({
+          shiftId: 1,
+          nextShiftId: null,
+          nextShiftFrom: isoDate(start),
+          nextRotationPatternId: expected[i][0],
+          nextRotationAnchorDate: expected[i][1],
+        });
+      }
+    });
+
+    /** What the cycle gives on day `i` after the start (holidays are left out). */
+    const warehouse = (i: number) => (i % 14 < 7 ? 'Warehouse Morning' : 'Warehouse Evening');
+    const expectWeek = (
+      cells: { kind: string; shift: string; stripe: string }[],
+      expected: (day: number) => string,
+      offset: number,
+    ) => {
+      cells.forEach((cell, d) => {
+        if (cell.kind === 'Holiday' || cell.kind === 'Leave') return;
+        const want = expected(offset + d);
+        if (want === 'Off') {
+          expect(cell.kind, `day ${offset + d} is a day off`).toBe('Off');
+        } else {
+          expect(cell.kind, `day ${offset + d}`).toBe('Shift');
+          expect(cell.shift, `day ${offset + d}`).toBe(want);
+          expect(cell.stripe, `the colour of ${want}`).toBe(shiftColour.get(want));
+        }
+      });
+    };
+
+    await step(
+      `Work Schedules, week of ${isoDate(start)}: every day follows each cycle, Sunday included`,
+      async () => {
+        await scheduleWeekOf(page, start);
+        expectWeek(await weekCells(page, ROTATORS[0].name), warehouse, 0);
+        expectWeek(await weekCells(page, ROTATORS[1].name), (i) => warehouse(i + 7), 0);
+        // 4ON2OFF: Support Rotational on days 0–3, Off on days 4 and 5, then again.
+        expectWeek(
+          await weekCells(page, ROTATORS[2].name),
+          (i) => (i % 6 < 4 ? 'Support Rotational' : 'Off'),
+          0,
+        );
+      },
+    );
+
+    await step('The week after, the two 7A7B employees have swapped shifts', async () => {
+      await page.getByRole('button', { name: 'Next week' }).click();
+      await loaded(page);
+      expectWeek(await weekCells(page, ROTATORS[0].name), warehouse, 7);
+      expectWeek(await weekCells(page, ROTATORS[1].name), (i) => warehouse(i + 7), 7);
+    });
+
+    await step(
+      'Rotation Patterns: 7A7B is in use; its steps are locked; Copy offers a new code',
+      async () => {
+        await page.goto('/attendance/rotation-patterns');
+        await listLoaded(page);
+        const row = await searchRow(page, 'Search by code or name', SEED_7A7B.code);
+        await expect(row).toContainText('In use');
+        await row.getByRole('button', { name: `Actions for ${SEED_7A7B.code}` }).click();
+        await expect(page.getByRole('menuitem', { name: 'Delete (in use)' })).toBeDisabled();
+        await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+        await dialogFocused(page);
+        await expect(dialog(page).getByRole('note')).toContainText(
+          'This pattern is in use, so its steps cannot change.',
+        );
+        await expect(dialog(page).getByRole('combobox', { name: 'Step 1 shift' })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+        await expect(dialog(page).getByRole('button', { name: 'Add step' })).toHaveCount(0);
+        await dialog(page).getByRole('note').getByRole('button', { name: 'Copy' }).click();
+        await expect(
+          dialog(page).getByRole('heading', { name: 'Add rotation pattern' }),
+        ).toBeVisible();
+        await expect(dialog(page).getByLabel('Code')).toHaveValue('7A7B-2');
+        await expect(dialog(page).getByLabel('Name')).toHaveValue('Two-week day/evening (copy)');
+        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        expect(await patternOf(page, '7A7B-2'), 'the copy was not saved').toBeUndefined();
+      },
+    );
+
+    await step(
+      'The server keeps the steps of a pattern in use and refuses to delete it',
+      async () => {
+        const p = (await patternOf(page, SEED_7A7B.code))!;
+        const changed = await api(page, 'PUT', `/api/rotation-patterns/${p.id}`, {
+          code: p.code,
+          name: p.name,
+          color: p.color,
+          steps: [...p.steps].reverse().map((s) => ({ shiftId: s.shiftId, days: s.days })),
+          rowVersion: p.rowVersion,
+        });
+        expect(changed.status, changed.text).toBe(409);
+        expect(changed.text).toContain(
+          'The steps of a rotation pattern in use cannot change. Copy the pattern instead.',
+        );
+        const deleted = await api(page, 'DELETE', `/api/rotation-patterns/${p.id}`, {
+          rowVersion: p.rowVersion,
+        });
+        expect(deleted.status, deleted.text).toBe(409);
+        expect(deleted.text).toContain(
+          'This rotation pattern is in use and cannot be deleted. Deactivate it instead.',
+        );
+        expect((await patternOf(page, SEED_7A7B.code))?.steps).toEqual(p.steps);
+      },
+    );
+
+    await step('HR deactivates 7A7B: the employees keep it, nobody new can get it', async () => {
+      const row = await searchRow(page, 'Search by code or name', SEED_7A7B.code);
+      await row.getByRole('button', { name: `Actions for ${SEED_7A7B.code}` }).click();
+      seedPatternDeactivated = true;
+      await page.getByRole('menuitem', { name: 'Deactivate' }).click();
+      await expect(
+        page.getByText(`Rotation pattern "${SEED_7A7B.name}" deactivated.`),
+      ).toBeVisible();
+      await expect(row).toContainText('Inactive');
+      await page.goto('/attendance/shift-assignment');
+      const first = await searchRow(page, 'Search name or code', ROTATORS[0].code);
+      await expect(first).toContainText(`Moves to rotation ${SEED_7A7B.code}`);
+      await first.getByRole('checkbox').check();
+      await bar.getByRole('button', { name: 'Rotation', exact: true }).click();
+      await openSelect(bar.getByRole('combobox', { name: 'Rotation pattern' }));
+      await expect(page.getByRole('option', { name: SEED_7A7B.option })).toContainText(
+        '(inactive)',
+      );
+      await expect(page.getByRole('option', { name: SEED_7A7B.option })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await page.keyboard.press('Escape');
+      await bar.getByRole('button', { name: 'Clear selection' }).click();
+      await expect(bar).toHaveCount(0);
+    });
+
+    await step('HR activates 7A7B again', async () => {
+      await page.goto('/attendance/rotation-patterns');
+      const row = await searchRow(page, 'Search by code or name', SEED_7A7B.code);
+      await row.getByRole('button', { name: `Actions for ${SEED_7A7B.code}` }).click();
+      await page.getByRole('menuitem', { name: 'Activate' }).click();
+      await expect(page.getByText(`Rotation pattern "${SEED_7A7B.name}" activated.`)).toBeVisible();
+      await expect(row).toContainText('Active');
+      seedPatternDeactivated = false;
+    });
+
+    await step('HR puts the three back on the General Shift: the moves are cancelled', async () => {
+      await page.goto('/attendance/shift-assignment');
+      await listLoaded(page);
+      await page.getByRole('searchbox', { name: 'Search name or code' }).fill(SHORT);
+      await expect(rows(page).filter({ hasText: 'Fictional Rotator' })).toHaveCount(3, {
+        timeout: 15_000,
+      });
+      for (const r of ROTATORS) {
+        await rows(page).filter({ hasText: r.code }).getByRole('checkbox').check();
+      }
+      await expect(bar).toContainText('3 employees selected');
+      await openSelect(bar.getByRole('combobox', { name: 'Assign shift' }));
+      await page.getByRole('option', { name: /^General Shift · / }).click();
+      await bar.getByRole('button', { name: 'Assign to 3 employees' }).click();
+      await expect(page.getByText('3 scheduled moves cancelled').first()).toBeVisible();
+      for (const r of ROTATORS) {
+        expect(await employeeRow(page, r.code), r.code).toMatchObject({
+          shiftId: 1,
+          nextShiftFrom: null,
+          nextRotationPatternId: null,
+        });
+      }
+      for (const p of [SEED_7A7B, SEED_4ON2OFF]) {
+        expect((await patternOf(page, p.code))?.inUse, `${p.code} is no longer in use`).toBe(false);
+      }
+    });
+
+    await step('Clean-up: the three fictional employees are deleted', async () => {
+      for (const r of ROTATORS) {
+        expect(await removeHire(page, r.code), `${r.code} is deleted`).toBeLessThan(300);
+      }
+    });
+  },
+);
+
+// ATT-55, ATT-57, ATT-59 (a), ATT-60, ATT-95, ATT-93, ATT-64, ATT-61 (the API limit), ATT-66
+test(
+  'ATT-RS-18: a new employee gets a shift; moves are limited, replaced, ended by the form or an exit',
+  flow(
+    'ATT-RS-18',
+    'A (fictional) employee is registered without a shift, so Shift Assignment counts him under ' +
+      '"No shift yet". HR gives him the General Shift from today. A move can start at most a year ' +
+      'ahead (today + 366 is refused, today + 365 is scheduled), and a new move replaces the ' +
+      'scheduled one (only one "Moves to …"). Changing the shift on the employee form applies it ' +
+      'today and drops the scheduled move. A rotation from today shows at once; saving the form ' +
+      'without touching the shift keeps it, changing the shift ends it today. The server refuses ' +
+      'wrong assignment requests (no employee, unknown or departed employees, an inactive shift or ' +
+      'pattern, a past date, more than 200 employees, a body over 16 KiB, a wrong cycle start) and ' +
+      'saves nothing. When the employee leaves, his scheduled move is deleted and his shift can no ' +
+      'longer be changed. At the end HR removes him.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const bar = page.getByRole('region', { name: 'Assign shift to selected employees' });
+    const startsOn = bar.getByRole('textbox', { name: 'Starts on' });
+    const today = startOfToday();
+    let id = 0;
+    const me = () => searchRow(page, 'Search name or code', MOVER.code);
+    const select = async () => {
+      await (await me()).getByRole('checkbox').check();
+      await expect(bar).toContainText('1 employee selected');
+    };
+    const chooseShift = async (option: RegExp) => {
+      await openSelect(bar.getByRole('combobox', { name: 'Assign shift' }));
+      await page.getByRole('option', { name: option }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+    };
+    const startOn = async (d: Date) => {
+      await startsOn.fill(typedDate(d));
+      await startsOn.press('Tab');
+    };
+    const assignment = () =>
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === 'POST' &&
+          new URL(r.url()).pathname === '/api/employees/shift-assignments',
+        { timeout: 15_000 },
+      );
+    const editShift = async (option: string | null, employmentType?: string) => {
+      await page.goto(`/employees/${id}/edit`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
+      await expect(page.getByLabel('First name')).toHaveValue(MOVER.first, { timeout: 15_000 });
+      await loaded(page);
+      const choose = async (name: string, value: string) => {
+        await openSelect(page.getByRole('combobox', { name, exact: true }));
+        await page.getByRole('option', { name: value, exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+      };
+      if (option) await choose('Work shift', option);
+      if (employmentType) {
+        // A segmented radio group on the form, not a select.
+        const type = page
+          .getByRole('radiogroup', { name: /Employment type/ })
+          .getByRole('radio', { name: employmentType, exact: true });
+        await type.click();
+        await expect(type).toHaveAttribute('aria-checked', 'true');
+      }
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(
+        page.getByText(`Employee "${MOVER.name}" updated successfully.`).first(),
+      ).toBeVisible({ timeout: 15_000 });
+    };
+
+    await step(`${MOVER.name} is registered without a shift`, async () => {
+      await page.goto('/attendance/shift-assignment');
+      await listLoaded(page);
+      id = await hireByApi(page, MOVER, null);
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        shiftId: null,
+        shiftSince: null,
+      });
+    });
+
+    await step(
+      'The "No shift yet" card lists only employees without a shift, him included',
+      async () => {
+        await page.goto('/attendance/shift-assignment');
+        await listLoaded(page);
+        const card = page.getByRole('button', { name: /^No shift yet/ });
+        await expect(card.locator('.card__count')).not.toHaveText('–');
+        expect(Number(await card.locator('.card__count').innerText())).toBeGreaterThanOrEqual(1);
+        await card.click();
+        await expect(card).toHaveAttribute('aria-pressed', 'true');
+        await loaded(page);
+        await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
+        await expect(rows(page).filter({ hasNotText: 'No shift assigned' })).toHaveCount(0);
+        await expect(await me()).toContainText('No shift assigned');
+        const all = page.getByRole('button', { name: /^All employees/ });
+        await all.click();
+        await expect(all).toHaveAttribute('aria-pressed', 'true');
+        await expect(card).toHaveAttribute('aria-pressed', 'false');
+      },
+    );
+
+    await step('HR gives him the General Shift from today', async () => {
+      await select();
+      await chooseShift(/^General Shift · /);
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      await expect(
+        page.getByText('1 employee moves to General Shift from today').first(),
+      ).toBeVisible();
+      await expect(await me()).toContainText('General Shift');
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        shiftId: 1,
+        shiftSince: todayIso(),
+        nextShiftFrom: null,
+      });
+    });
+
+    const inAYear = addDays(today, 365);
+    await step(
+      'A move more than a year ahead is refused; exactly a year ahead is scheduled',
+      async () => {
+        await select();
+        await chooseShift(/^Warehouse Morning · /);
+        await startOn(addDays(today, 366));
+        await expect(bar.getByRole('alert')).toHaveText(
+          'The start date cannot be more than a year ahead.',
+        );
+        const refused = assignment();
+        await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+        expect((await refused).status(), 'refused by the server').toBe(400);
+        await expect(bar.getByRole('alert')).toHaveText(
+          'The start date cannot be more than a year ahead.',
+        );
+        expect(
+          (await employeeRow(page, MOVER.code))?.nextShiftFrom,
+          'nothing scheduled',
+        ).toBeNull();
+        await startOn(inAYear);
+        await expect(bar.getByRole('alert')).toHaveCount(0);
+        const accepted = assignment();
+        await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+        expect((await accepted).ok(), 'scheduled').toBe(true);
+        await expect(
+          page.getByText(/1 employee moves to Warehouse Morning from /).first(),
+        ).toBeVisible();
+        await expect(await me()).toContainText(/Moves to Warehouse Morning on \S/);
+        expect(await employeeRow(page, MOVER.code)).toMatchObject({
+          shiftId: 1,
+          nextShiftId: 2,
+          nextShiftFrom: isoDate(inAYear),
+        });
+      },
+    );
+
+    await step('A move to Warehouse Evening in two weeks replaces the scheduled one', async () => {
+      await select();
+      await chooseShift(/^Warehouse Evening · /);
+      await startOn(addDays(today, 14));
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      await expect(
+        page.getByText(/1 employee moves to Warehouse Evening from /).first(),
+      ).toBeVisible();
+      const row = await me();
+      await expect(row).toContainText(/Moves to Warehouse Evening on \S/);
+      await expect(row).not.toContainText('Moves to Warehouse Morning');
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        shiftId: 1,
+        nextShiftId: 3,
+        nextShiftFrom: isoDate(addDays(today, 14)),
+      });
+    });
+
+    await step(
+      'HR changes his shift on the employee form: it applies today, the move is gone',
+      async () => {
+        await editShift('Warehouse Morning (06:00–14:30)');
+        expect(await employeeRow(page, MOVER.code)).toMatchObject({
+          shiftId: 2,
+          shiftSince: todayIso(),
+          nextShiftId: null,
+          nextShiftFrom: null,
+        });
+        await page.goto('/attendance/shift-assignment');
+        const row = await me();
+        await expect(row).toContainText('Warehouse Morning');
+        await expect(row).not.toContainText('Moves to');
+      },
+    );
+
+    let rotation = 0;
+    await step('HR gives him the rotation 4ON2OFF from today: it applies at once', async () => {
+      rotation = (await patternOf(page, SEED_4ON2OFF.code))!.id;
+      await select();
+      await bar.getByRole('button', { name: 'Rotation', exact: true }).click();
+      await openSelect(bar.getByRole('combobox', { name: 'Rotation pattern' }));
+      await page.getByRole('option', { name: SEED_4ON2OFF.option }).click();
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      await expect(
+        page
+          .getByText(
+            `1 employee moves to rotation ${SEED_4ON2OFF.code} · ${SEED_4ON2OFF.name} from today`,
+          )
+          .first(),
+      ).toBeVisible();
+      await expect(await me()).toContainText(SEED_4ON2OFF.code);
+      await expect(await me()).toContainText('Rotation, cycle from');
+      // The current shift is the representative one: the first working step (Support Rotational).
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        rotationPatternId: rotation,
+        rotationAnchorDate: todayIso(),
+        shiftId: 4,
+      });
+    });
+
+    await step('Saving the form with the shift unchanged keeps the rotation', async () => {
+      await editShift(null, 'Part-time');
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        rotationPatternId: rotation,
+        shiftId: 4,
+      });
+    });
+
+    await step('Changing the shift on the form ends the rotation today', async () => {
+      await editShift('General Shift (09:00–18:00)');
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        rotationPatternId: null,
+        shiftId: 1,
+        shiftSince: todayIso(),
+      });
+      await page.goto('/attendance/shift-assignment');
+      const row = await me();
+      await expect(row).toContainText('General Shift');
+      await expect(row).not.toContainText(SEED_4ON2OFF.code);
+    });
+
+    await step('The server refuses wrong shift assignments and saves nothing', async () => {
+      const before = await employeeRow(page, MOVER.code);
+      const night = (await shiftOf(page, 'NIGHT'))!;
+      const later = isoDate(addDays(today, 7));
+      const fixed = { employeeIds: [id], shiftId: 1, effectiveFrom: later };
+      const rota = { employeeIds: [id], rotationPatternId: rotation, effectiveFrom: later };
+      const refusals: [Record<string, unknown>, string[]][] = [
+        [
+          {},
+          [
+            'Choose at least one employee.',
+            'Choose a shift or a rotation.',
+            'Enter the date the shift starts.',
+          ],
+        ],
+        [{ ...fixed, employeeIds: [999_999] }, ['1 of the selected employees was not found.']],
+        [{ ...fixed, shiftId: night.id }, ['Choose an active shift.']],
+        [
+          { ...fixed, effectiveFrom: isoDate(addDays(today, -1)) },
+          ['The start date cannot be before today.'],
+        ],
+        [
+          { ...fixed, employeeIds: Array.from({ length: 201 }, (_, i) => i + 1) },
+          ['Choose at most 200 employees at a time.'],
+        ],
+        [{ ...rota, shiftId: 1 }, ['Choose a shift or a rotation.']],
+        [{ ...rota, rotationPatternId: 999_999 }, ['Choose an active rotation.']],
+        [{ ...fixed, rotationAnchorDate: later }, ['Only a rotation has a cycle start.']],
+        [
+          { ...rota, rotationAnchorDate: isoDate(addDays(today, 8)) },
+          ['The cycle start cannot be after the start date.'],
+        ],
+        [
+          { ...rota, rotationAnchorDate: isoDate(addDays(today, 7 - 367)) },
+          ['The cycle start can be at most 366 days before the start date.'],
+        ],
+      ];
+      for (const [body, messages] of refusals) {
+        const answer = await assignShifts(page, body);
+        expect(answer.status, answer.text).toBe(400);
+        for (const message of messages) expect(answer.text).toContain(message);
+      }
+      const huge = await assignShifts(page, {
+        ...fixed,
+        employeeIds: Array.from({ length: 4000 }, (_, i) => 100_000 + i),
+      });
+      expect(huge.status, 'a body over 16 KiB').toBe(413);
+      expect(await employeeRow(page, MOVER.code), 'nothing changed').toEqual(before);
+    });
+
+    await step('A cycle start exactly 366 days before the start date is accepted', async () => {
+      const answer = await assignShifts(page, {
+        employeeIds: [id],
+        rotationPatternId: rotation,
+        rotationAnchorDate: isoDate(addDays(today, 7 - 366)),
+        effectiveFrom: isoDate(addDays(today, 7)),
+      });
+      expect(answer.status, answer.text).toBe(200);
+      expect(answer.json).toMatchObject({ scheduled: 1 });
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        nextShiftFrom: isoDate(addDays(today, 7)),
+        nextRotationPatternId: rotation,
+        nextRotationAnchorDate: isoDate(addDays(today, 7 - 366)),
+      });
+    });
+
+    await step('He resigns today: his scheduled move is deleted', async () => {
+      const row = (await employeeRow(page, MOVER.code))!;
+      const exit = await api(page, 'POST', `/api/employees/${id}/exit`, {
+        rowVersion: row.rowVersion,
+        exitDate: todayIso(),
+        status: 'Resigned',
+      });
+      expect(exit.status, exit.text).toBe(200);
+      expect(await employeeRow(page, MOVER.code)).toMatchObject({
+        employmentStatus: 'Resigned',
+        shiftId: 1,
+        nextShiftFrom: null,
+        nextRotationPatternId: null,
+      });
+    });
+
+    await step('The shift of a former employee can no longer be changed or assigned', async () => {
+      const detail = await api<Record<string, unknown>>(page, 'GET', `/api/employees/${id}`);
+      const put = await api(page, 'PUT', `/api/employees/${id}`, { ...detail.json, shiftId: 2 });
+      expect(put.status, put.text).toBe(400);
+      expect(put.text).toContain('The shift of an employee who has left cannot be changed.');
+      const moved = await assignShifts(page, {
+        employeeIds: [id],
+        shiftId: 2,
+        effectiveFrom: isoDate(addDays(today, 7)),
+      });
+      expect(moved.status, moved.text).toBe(400);
+      expect(moved.text).toContain(`${MOVER.code} has left.`);
+      expect((await employeeRow(page, MOVER.code))?.shiftId, 'still on General Shift').toBe(1);
+    });
+
+    await step('Clean-up: HR deletes the fictional employee', async () => {
+      expect(await removeHire(page, MOVER.code), 'deleted').toBeLessThan(300);
+    });
+  },
+);
+
+// ATT-97, ATT-14, ATT-13, ATT-105 (a day without a record: both times Manual), ATT-73 (the form
+// for a day without a record, the quick reasons, the pending warning), ATT-98, ATT-101 (Approve
+// selected), ATT-34, ATT-69 (a decided entry)
+test(
+  'ATT-RS-19: forgotten 2024 days are added by adjustment, approved together and worked out from the times',
+  flow(
+    'ATT-RS-19',
+    'When an employee forgot to punch for a whole day, HR files an adjustment for that day with ' +
+      'the times worked. Approval creates the attendance record, worked out like a punched day: on ' +
+      'General Shift (09:00 to 18:00, 60-minute break) 09:00 to 18:30 is 8 h 30 min worked and ' +
+      'Present with no overtime (30 minutes after the shift end is not past the 30-minute ' +
+      'threshold); 09:00 to 09:30 is a half day of 30 minutes (no break deducted); 09:00 to 19:30 ' +
+      'gives 90 minutes of overtime. Both times are marked Manual and the remarks name the request. ' +
+      'A day before the joining date and a day of approved leave cannot be requested. HR approves ' +
+      'the three requests together with Approve selected. Overtime approved afterwards for the ' +
+      'same day does not change the record. The days are free working days of 2024 of Htet Aung ' +
+      'Lin, so no current attendance changes.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const marker = `${RUN_ID} 2024 day`;
+    const filed = [
+      { reason: `${marker} A: forgot both punches`, in: '09:00', out: '18:30' },
+      { reason: `${marker} B: left after a short visit`, in: '09:00', out: '09:30' },
+      { reason: `${marker} C: stayed for the stock count`, in: '09:00', out: '19:30' },
+    ];
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/') && r.method() !== 'GET') posts.push(r.url());
+    });
+    let days: string[] = [];
+    let id = 0;
+
+    await step(
+      'HR picks three working days of 2024 on which Htet Aung Lin has no record',
+      async () => {
+        await page.goto('/attendance/adjustments');
+        await loaded(page);
+        id = await employeeId(page, MISSING_DAY.code);
+        const range = `employeeId=${id}&dateFrom=2024-01-01&dateTo=2024-12-31&pageSize=200`;
+        const records = await api<Paged<RecordRow>>(
+          page,
+          'GET',
+          `/api/attendance-records/query?${range}`,
+        );
+        const pending = await api<Paged<RequestRow>>(
+          page,
+          'GET',
+          `/api/attendance-adjustments/query?${range}&status=Pending`,
+        );
+        const taken = new Set(
+          [...(records.json?.items ?? []), ...(pending.json?.items ?? [])].map((r) => r.date),
+        );
+        days = (await freeOvertimeDays(page, MISSING_DAY.code, [2, 3, 4]))
+          .filter((d) => !taken.has(d))
+          .slice(0, 3);
+        expect(days, 'three free working days of 2024').toHaveLength(3);
+      },
+    );
+
+    await step('A day before he joined (13 May 2019) is refused: not employed then', async () => {
+      await startAdjustment(page, '2019-05-07', 'none', MISSING_DAY.option);
+      await dialog(page).getByLabel('Correct check-in').fill('09:00');
+      await dialog(page).getByLabel('Correct check-out').fill('18:00');
+      await dialog(page)
+        .getByRole('textbox', { name: 'Reason', exact: true })
+        .fill(`${RUN_ID} before joining`);
+      const answer = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.url().includes('/api/attendance-adjustments'),
+      );
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      expect((await answer).status(), 'refused by the server').toBe(400);
+      await expect(
+        dialog(page)
+          .getByRole('alert')
+          .filter({ hasText: 'The employee was not employed on this date.' }),
+      ).toBeVisible();
+      await expect(
+        dialog(page).getByText('Choose a date within the employment period.').first(),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('A day of approved whole-day leave without a record is refused', async () => {
+      let leave: { date: string; option: string } | undefined;
+      for (let back = 0; back < 14 && !leave; back++) {
+        const date = isoDate(addDays(startOfToday(), -back));
+        const day = await api<{
+          onLeave: { employeeId: number; employeeCode: string; name: string; kind: string }[];
+        }>(page, 'GET', `/api/attendance/overview?date=${date}`);
+        for (const e of (day.json?.onLeave ?? []).filter((x) => x.kind === 'Leave')) {
+          if (!(await recordOn(page, e.employeeId, date))) {
+            leave = { date, option: `${e.name} (${e.employeeCode})` };
+            break;
+          }
+        }
+      }
+      expect(leave, 'someone on approved whole-day leave in the last two weeks').toBeDefined();
+      const before = posts.length;
+      await startAdjustment(page, leave!.date, 'none', leave!.option);
+      await dialog(page).getByLabel('Correct check-in').fill('09:00');
+      await dialog(page).getByLabel('Correct check-out').fill('18:00');
+      await dialog(page)
+        .getByRole('textbox', { name: 'Reason', exact: true })
+        .fill(`${RUN_ID} on leave`);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(
+        dialog(page)
+          .getByRole('alert')
+          .filter({ hasText: 'The employee is on approved leave on this date.' }),
+      ).toBeVisible();
+      await expect(dialog(page).getByText('This date is approved leave.').first()).toBeVisible();
+      expect(posts.length, 'one request was sent and refused').toBe(before + 1);
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+      const sent = await runAdjustments(page);
+      expect(
+        sent.filter((r) => r.reason.endsWith('on leave')),
+        'nothing saved',
+      ).toHaveLength(0);
+    });
+
+    await step(
+      `The form for ${days[0]}: no record, both times needed, the shift's times and quick reasons`,
+      async () => {
+        await startAdjustment(page, days[0], 'none', MISSING_DAY.option);
+        const form = dialog(page);
+        await expect(form.locator('.recorded')).toContainText(
+          'No record: one is created on approval',
+        );
+        await expect(form.getByText('Enter the times worked')).toBeVisible();
+        await expect(form.locator('label[for="adj-out"] .req'), 'check-out required').toHaveCount(
+          1,
+        );
+        await expect(form.getByLabel('Correct check-in')).toHaveValue('');
+        await expect(form.locator('.effect-box')).toContainText(
+          'Enter both times to see the effect',
+        );
+        await expect(form.locator('.shift-hint')).toContainText('Shift 09:00 – 18:00');
+        await form.getByRole('button', { name: 'Use shift times' }).click();
+        await expect(form.getByLabel('Correct check-in')).toHaveValue('09:00');
+        await expect(form.getByLabel('Correct check-out')).toHaveValue('18:00');
+        await expect(form.locator('.effect-box')).toContainText('After approval');
+        await expect(form.locator('.effect-box')).toContainText('Creates the attendance record');
+        const chips = form.getByRole('group', { name: 'Quick reasons' }).getByRole('button');
+        await expect(chips).toHaveText([
+          'Forgot to check in',
+          'Forgot to check out',
+          'Device was offline',
+          'Working off site',
+          'Medical appointment',
+        ]);
+        await chips.filter({ hasText: 'Forgot to check in' }).click();
+        await expect(chips.filter({ hasText: 'Forgot to check in' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        await expect(form.getByRole('textbox', { name: 'Reason', exact: true })).toHaveValue(
+          'Forgot to check in',
+        );
+        await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+      },
+    );
+
+    await step('HR files the three days: 09:00–18:30, 09:00–09:30 and 09:00–19:30', async () => {
+      for (const [i, f] of filed.entries()) {
+        await startAdjustment(page, days[i], 'none', MISSING_DAY.option);
+        await dialog(page).getByLabel('Correct check-in').fill(f.in);
+        await dialog(page).getByLabel('Correct check-out').fill(f.out);
+        await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(f.reason);
+        await expect(dialog(page).locator('.effect-box')).toContainText(
+          'Creates the attendance record',
+        );
+        await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+        await expect(page.getByText(/ADJ-\d{4} submitted for approval\./).first()).toBeVisible();
+        await expect(dialog(page)).toHaveCount(0);
+      }
+      await page.getByRole('searchbox', { name: search }).fill(marker);
+      await expect(rows(page).filter({ hasText: marker })).toHaveCount(3, { timeout: 15_000 });
+      await expect(rows(page)).toHaveCount(3);
+      await expect(rows(page).filter({ hasText: 'no check-in – no check-out' })).toHaveCount(3);
+      const saved = (await runAdjustments(page)).filter((r) => r.reason.startsWith(marker));
+      expect(saved.map((r) => [r.status, r.currentCheckIn, r.currentCheckOut])).toEqual([
+        ['Pending', null, null],
+        ['Pending', null, null],
+        ['Pending', null, null],
+      ]);
+    });
+
+    await step('A second request for the same day is warned about before it is sent', async () => {
+      await startAdjustment(page, days[0], 'none', MISSING_DAY.option);
+      await expect(
+        dialog(page).getByText('A pending request already exists for this employee and date.'),
+      ).toBeVisible();
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('The approver selects the three requests and approves them together', async () => {
+      await page.getByRole('searchbox', { name: search }).fill(marker);
+      await expect(rows(page)).toHaveCount(3, { timeout: 15_000 });
+      const select = new RegExp(`^Select ADJ-\\d{4} for ${MISSING_DAY.name}$`);
+      for (const f of filed) {
+        await rows(page)
+          .filter({ hasText: f.reason })
+          .getByRole('checkbox', { name: select })
+          .check();
+      }
+      const bar = page.getByRole('group', { name: 'Selected requests' });
+      await expect(bar).toContainText('3 selected');
+      await bar.getByRole('button', { name: 'Approve selected' }).click();
+      await expect(dialog(page)).toContainText('Approve 3 requests?');
+      await expect(dialog(page)).toContainText('Each request is applied to its attendance record.');
+      await dialog(page).getByRole('button', { name: 'Approve', exact: true }).click();
+      await expect(page.getByText('Approved 3 requests.').first()).toBeVisible({ timeout: 30_000 });
+      await expect(rows(page).filter({ hasText: marker })).toHaveCount(0, { timeout: 15_000 });
+      const saved = (await runAdjustments(page)).filter((r) => r.reason.startsWith(marker));
+      expect(saved.map((r) => r.status)).toEqual(['Approved', 'Approved', 'Approved']);
+    });
+
+    await step(
+      'Each approval created the day, worked out from the times on General Shift',
+      async () => {
+        const [a, b, c] = await Promise.all(days.map((d) => recordOn(page, id, d)));
+        expect(a, `${days[0]}: 8 h 30 min, Present, no overtime`).toMatchObject({
+          checkIn: '09:00',
+          checkOut: '18:30',
+          status: 'Present',
+          workedMinutes: 510,
+          lateMinutes: 0,
+          overtimeMinutes: 0,
+          checkInSource: 'Manual',
+          checkOutSource: 'Manual',
+        });
+        expect(a!.remarks).toMatch(/Adjusted \(ADJ-\d{4}\)/);
+        expect(b, `${days[1]}: a half day of 30 minutes`).toMatchObject({
+          status: 'Half Day',
+          workedMinutes: 30,
+          overtimeMinutes: 0,
+        });
+        expect(c, `${days[2]}: 90 minutes past the shift end`).toMatchObject({
+          status: 'Present',
+          workedMinutes: 570,
+          overtimeMinutes: 90,
+        });
+      },
+    );
+
+    await step('Attendance Records for a custom 2024 range show the three days', async () => {
+      await page.goto('/attendance/records');
+      await listLoaded(page);
+      await openSelect(page.getByRole('combobox', { name: 'Period' }));
+      await page.getByRole('option', { name: 'Custom range', exact: true }).click();
+      await expect(page.locator('mat-calendar')).toBeVisible();
+      // Material ignores Esc while the calendar is still opening (its open animation).
+      await expect(page.locator('mat-calendar .mat-calendar-body-active')).toBeFocused();
+      await expect(page.locator('.mat-datepicker-content-animating')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('mat-calendar')).toHaveCount(0);
+      const sorted = [...days].sort();
+      const from = page.getByRole('textbox', { name: 'Date from' });
+      await from.fill(typedDate(new Date(`${sorted[0]}T00:00:00`)));
+      await from.blur();
+      const to = page.getByRole('textbox', { name: 'Date to' });
+      await to.fill(typedDate(new Date(`${sorted[2]}T00:00:00`)));
+      await to.blur();
+      await page.getByRole('searchbox', { name: 'Search name or code' }).fill(MISSING_DAY.code);
+      await expect(rows(page).first()).toContainText(MISSING_DAY.code, { timeout: 15_000 });
+      await expect(rows(page).filter({ hasNotText: MISSING_DAY.code })).toHaveCount(0);
+      const rowOf = async (date: string) => {
+        const row = rows(page).filter({ hasText: listDate(date) });
+        await expect(async () => {
+          if ((await row.count()) === 0)
+            await page.getByRole('button', { name: 'Next page' }).click();
+          await expect(row).toHaveCount(1, { timeout: 3_000 });
+        }).toPass({ timeout: 30_000 });
+        return row;
+      };
+      const a = await rowOf(days[0]);
+      await expect(a).toContainText('18:30');
+      await expect(a.locator('.c-worked')).toHaveText('8h 30m');
+      await expect(a.locator('.c-ot')).toHaveText('—');
+      await expect(a.locator('.c-status')).toHaveText('Present');
+      await expect(a.locator('.io__src')).toContainText('Manual');
+      await openDetails(page, a);
+      const fact = (label: string) =>
+        dialog(page)
+          .locator('.fact')
+          .filter({ has: page.getByText(label, { exact: true }) })
+          .locator('dd');
+      await expect(fact('Check-in source')).toHaveText('Manual');
+      await expect(fact('Check-out source')).toHaveText('Manual');
+      await expect(fact('Remarks')).toContainText(/Adjusted \(ADJ-\d{4}\)/);
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+      const b = await rowOf(days[1]);
+      await expect(b.locator('.c-worked')).toHaveText('30 min');
+      await expect(b.locator('.c-status')).toHaveText('Half day');
+      const c = await rowOf(days[2]);
+      await expect(c.locator('.c-ot')).toHaveText('1h 30m');
+    });
+
+    const overtime = `${marker} C overtime: stock count`;
+    await step(
+      `Overtime 18:00–19:30 on ${days[2]} is approved; the record does not change`,
+      async () => {
+        const before = await recordOn(page, id, days[2]);
+        await page.goto('/attendance/overtime');
+        await loaded(page);
+        await openFormFor(page, 'Add overtime', MISSING_DAY.option);
+        await dialog(page).getByRole('textbox', { name: 'Date', exact: true }).fill(days[2]);
+        await dialog(page).getByLabel('Overtime start').fill('18:00');
+        await dialog(page).getByLabel('Overtime end').fill('19:30');
+        await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(overtime);
+        await dialog(page).getByRole('button', { name: 'Add overtime entry' }).click();
+        await expect(page.getByText(/Overtime entry for .* added \(.*\)\./).first()).toBeVisible();
+        const row = await searchRow(page, search, overtime);
+        await expect(row).toContainText('18:00 – 19:30');
+        await approveFromRow(
+          page,
+          row,
+          /^Approve overtime for/,
+          new RegExp(`Overtime for ${MISSING_DAY.name} approved\\.`),
+        );
+        const after = await recordOn(page, id, days[2]);
+        expect(after, 'the record keeps its own times and minutes').toMatchObject({
+          checkIn: before!.checkIn,
+          checkOut: before!.checkOut,
+          workedMinutes: before!.workedMinutes,
+          overtimeMinutes: before!.overtimeMinutes,
+          status: before!.status,
+        });
+      },
+    );
+
+    await step('The decided entry shows who approved it and offers only Close', async () => {
+      await statusTab(page, 'Approved');
+      const row = await searchRow(page, search, overtime);
+      await expect(row).toContainText('Approved');
+      await expect(row).toContainText(`by ${ME.name}`);
+      await openDetails(page, row);
+      await expect(dialog(page)).toContainText('Overtime after shift end');
+      await expect(dialog(page)).toContainText('General Shift 09:00 – 18:00');
+      await expect(dialog(page).getByRole('region', { name: 'History' })).toContainText(
+        'Requested',
+      );
+      await expect(dialog(page).getByRole('region', { name: 'History' })).toContainText(
+        `Approved by ${ME.name}`,
+      );
+      await expectActions(page, ['Close'], ['Approve', 'Reject', 'Delete', 'Edit']);
+    });
+  },
+);
+
+/** Opens Bulk adjustment once the people have arrived, and ticks the given employees. */
+async function openBulkFor(page: Page, people: { code: string }[]) {
+  const box = () => dialog(page).getByRole('searchbox', { name: 'Search employees' });
+  const group = () => dialog(page).getByRole('group', { name: 'Employees to adjust' });
+  const ticks = () => group().getByRole('checkbox');
+  // The name of a box is the label: name, then code, department and branch.
+  const tickOf = (code: string) => group().getByRole('checkbox', { name: new RegExp(code) });
+  await loaded(page);
+  await expect(async () => {
+    if (await dialog(page).isVisible()) {
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    }
+    await page.getByRole('button', { name: 'Bulk adjustment' }).click();
+    await expect(dialog(page).getByRole('heading', { name: 'Bulk adjustment' })).toBeVisible({
+      timeout: 3_000,
+    });
+    await box().fill(people[0].code);
+    await expect(tickOf(people[0].code)).toHaveCount(1, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  for (const p of people) {
+    // Wait for the list of this search: the previous one also shows a single employee.
+    await box().fill(p.code);
+    const tick = tickOf(p.code);
+    await expect(tick).toHaveCount(1, { timeout: 15_000 });
+    await expect(ticks()).toHaveCount(1);
+    await tick.check();
+  }
+  await box().fill('');
+  await expect(dialog(page).getByText(`${people.length} selected`)).toBeVisible();
+}
+
+/**
+ * Submits the open Bulk adjustment and returns the HTTP status. The counts and skip reasons are
+ * read from the result the dialog shows, and the requests themselves from the API: the browser may
+ * already have dropped the response body when a slow run asks for it.
+ */
+async function submitBulk(page: Page, n: number): Promise<{ status: number }> {
+  const answer = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/api/attendance-adjustments/bulk'),
+  );
+  await dialog(page)
+    .getByRole('button', { name: `Create for ${n} employee${n === 1 ? '' : 's'}` })
+    .click();
+  return { status: (await answer).status() };
+}
+
+// ATT-23a, ATT-23b, ATT-99, ATT-100, ATT-101, ATT-73 (no check-out needed today)
+test(
+  'ATT-RS-20: today without a check-out, bulk adjustments that fill only missing times, bulk decisions',
+  flow(
+    'ATT-RS-20',
+    'Today is still going on, so an adjustment for a day without a record needs only the check-in: ' +
+      'the check-out punch completes the day after approval. Bulk adjustment files one request per ' +
+      'employee for one date and fills only what each day is missing: without a check-out it ' +
+      'skips those who already checked in; with both times it asks only for the check-out of ' +
+      'someone who checked in, and skips those with both times or with a pending request. A ' +
+      'future date, an unknown employee, and a past date without a check-out are refused as a ' +
+      'whole. The approver decides several requests at once (a rejection needs remarks); her own ' +
+      'request cannot be selected. Three employees who have no attendance today are used.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const search = 'Search employee or reason';
+    const today = todayIso();
+    const people: { id: number; code: string; name: string; option: string }[] = [];
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/') && r.method() !== 'GET') posts.push(r.url());
+    });
+    const reasonOne = `${RUN_ID} today: forgot to check in`;
+    const bulkOne = `${RUN_ID} bulk today: device offline in the morning`;
+    const bulkTwo = `${RUN_ID} bulk today: device offline all day`;
+    const bulkThree = `${RUN_ID} bulk today: second pass`;
+
+    await step(
+      'HR picks three employees with no attendance, no request and no leave today',
+      async () => {
+        await page.goto('/attendance/adjustments');
+        await loaded(page);
+        const overview = await api<{ onLeave: { employeeCode: string }[] }>(
+          page,
+          'GET',
+          `/api/attendance/overview?date=${today}`,
+        );
+        const away = new Set((overview.json?.onLeave ?? []).map((e) => e.employeeCode));
+        for (const code of TODAY_CANDIDATES) {
+          if (away.has(code) || people.length === 3) continue;
+          const e = await employeeRow(page, code);
+          if (!e || !['Active', 'Probation'].includes(e.employmentStatus)) continue;
+          const range = `employeeId=${e.id}&dateFrom=${today}&dateTo=${today}&pageSize=5`;
+          const requests = await api<Paged<RequestRow>>(
+            page,
+            'GET',
+            `/api/attendance-adjustments/query?${range}&status=Pending`,
+          );
+          if (!(await recordOn(page, e.id, today)) && requests.json.total === 0) {
+            people.push({ id: e.id, code, name: e.fullName, option: `${e.fullName} (${code})` });
+          }
+        }
+        expect(people, 'three employees free today (see TODAY_CANDIDATES)').toHaveLength(3);
+      },
+    );
+
+    await step(
+      'Today with no record: the check-out may stay empty, the check-in may not',
+      async () => {
+        const [first] = people;
+        const before = posts.length;
+        await startAdjustment(page, today, 'none', first.option);
+        const form = dialog(page);
+        await expect(form.locator('label[for="adj-out"] .req'), 'check-out optional').toHaveCount(
+          0,
+        );
+        await expect(form.locator('#adj-out-hint')).toHaveText(
+          'Still at work? Leave it empty: your check-out punch completes the day once this ' +
+            'request is approved.',
+        );
+        await expect(form.locator('.effect-box')).toContainText(
+          'Enter the check-in time to see the effect',
+        );
+        await form.getByRole('textbox', { name: 'Reason', exact: true }).fill(reasonOne);
+        await form.getByRole('button', { name: 'Submit adjustment' }).click();
+        await expect(
+          form.getByRole('alert').filter({
+            hasText: 'Today has no attendance record yet: enter the check-in time.',
+          }),
+        ).toBeVisible();
+        expect(posts.length, 'nothing is sent without a check-in').toBe(before);
+      },
+    );
+
+    await step(`Filed with check-in 09:00 and no check-out, then approved`, async () => {
+      const [first] = people;
+      await dialog(page).getByLabel('Correct check-in').fill('09:00');
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(page.getByText(/ADJ-\d{4} submitted for approval\./).first()).toBeVisible();
+      const row = await searchRow(page, search, reasonOne);
+      await expect(row).toContainText('no check-in – no check-out');
+      const saved = (await runAdjustments(page)).find((r) => r.reason === reasonOne)!;
+      expect(saved).toMatchObject({ requestedCheckIn: '09:00', requestedCheckOut: null });
+      await approveFromRow(page, row, /^Approve ADJ-/, /approved and applied\./);
+      expect(await recordOn(page, first.id, today), 'the record is open').toMatchObject({
+        checkIn: '09:00',
+        checkOut: null,
+        checkInSource: 'Manual',
+        checkOutSource: null,
+      });
+    });
+
+    await step('Bulk without a check-out: the one already checked in is skipped', async () => {
+      const [first, second] = people;
+      await openBulkFor(page, [second, first]);
+      const bulk = dialog(page);
+      await expect(bulk.locator('#bulk-date')).toHaveValue(today);
+      await bulk.locator('#bulk-in').fill('08:00');
+      await expect(bulk.locator('label[for="bulk-out"] .req'), 'check-out optional').toHaveCount(0);
+      await expect(bulk.locator('#bulk-out-hint')).toContainText(
+        'Still at work? Leave it empty: only missing check-ins are filled',
+      );
+      await bulk.getByRole('textbox', { name: 'Reason', exact: true }).fill(bulkOne);
+      const sent = await submitBulk(page, 2);
+      expect(sent.status).toBe(200);
+      await expect(bulk.getByRole('status').filter({ hasText: 'created' })).toContainText(
+        '1 request created · 1 skipped',
+      );
+      const skipped = bulk.locator('.skipped li');
+      await expect(skipped).toHaveCount(1);
+      await expect(skipped).toContainText(first.name);
+      await expect(skipped).toContainText('Already has a check-in on this date.');
+      await bulk.getByRole('button', { name: 'Done' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+      const made = (await runAdjustments(page)).find((r) => r.reason === bulkOne)!;
+      expect(made).toMatchObject({
+        employeeId: second.id,
+        status: 'Pending',
+        requestedCheckIn: '08:00',
+        requestedCheckOut: null,
+      });
+    });
+
+    await step(
+      'Bulk 08:00–16:00: only missing times are asked for; a pending request is skipped',
+      async () => {
+        const [first, second, third] = people;
+        await openBulkFor(page, [third, first, second]);
+        const bulk = dialog(page);
+        await bulk.locator('#bulk-in').fill('08:00');
+        await bulk.locator('#bulk-out').fill('16:00');
+        await bulk.getByRole('textbox', { name: 'Reason', exact: true }).fill(bulkTwo);
+        const sent = await submitBulk(page, 3);
+        expect(sent.status).toBe(200);
+        await expect(bulk.getByRole('status').filter({ hasText: 'created' })).toContainText(
+          '2 requests created · 1 skipped',
+        );
+        await expect(bulk.locator('.skipped li')).toHaveCount(1);
+        await expect(bulk.locator('.skipped li')).toContainText(second.name);
+        await expect(bulk.locator('.skipped li')).toContainText(
+          'A pending request already exists for this date.',
+        );
+        await bulk.getByRole('button', { name: 'Done' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        const made = (await runAdjustments(page)).filter((r) => r.reason === bulkTwo);
+        expect(
+          made.find((r) => r.employeeId === first.id),
+          'only the check-out',
+        ).toMatchObject({
+          currentCheckIn: '09:00',
+          requestedCheckIn: null,
+          requestedCheckOut: '16:00',
+        });
+        expect(
+          made.find((r) => r.employeeId === third.id),
+          'both times',
+        ).toMatchObject({
+          currentCheckIn: null,
+          requestedCheckIn: '08:00',
+          requestedCheckOut: '16:00',
+        });
+      },
+    );
+
+    await step(
+      'The approver selects the three bulk requests and approves them together',
+      async () => {
+        const [first, second, third] = people;
+        await page.getByRole('searchbox', { name: search }).fill(`${RUN_ID} bulk today`);
+        await expect(rows(page)).toHaveCount(3, { timeout: 15_000 });
+        for (const p of [first, second, third]) {
+          await page
+            .getByRole('checkbox', { name: new RegExp(`^Select ADJ-\\d{4} for ${p.name}$`) })
+            .check();
+        }
+        const bar = page.getByRole('group', { name: 'Selected requests' });
+        await expect(bar).toContainText('3 selected');
+        await bar.getByRole('button', { name: 'Approve selected' }).click();
+        await expect(dialog(page)).toContainText('Approve 3 requests?');
+        await dialog(page).getByRole('button', { name: 'Approve', exact: true }).click();
+        await expect(page.getByText('Approved 3 requests.').first()).toBeVisible({
+          timeout: 30_000,
+        });
+        expect(await recordOn(page, first.id, today)).toMatchObject({
+          checkIn: '09:00',
+          checkOut: '16:00',
+        });
+        expect(await recordOn(page, second.id, today)).toMatchObject({
+          checkIn: '08:00',
+          checkOut: null,
+        });
+        expect(await recordOn(page, third.id, today)).toMatchObject({
+          checkIn: '08:00',
+          checkOut: '16:00',
+          checkInSource: 'Manual',
+          checkOutSource: 'Manual',
+        });
+      },
+    );
+
+    await step(
+      'A day with both times is skipped; the other gets a check-out request, then rejected',
+      async () => {
+        const [, second, third] = people;
+        await openBulkFor(page, [third, second]);
+        const bulk = dialog(page);
+        await bulk.locator('#bulk-in').fill('08:00');
+        await bulk.locator('#bulk-out').fill('16:00');
+        await bulk.getByRole('textbox', { name: 'Reason', exact: true }).fill(bulkThree);
+        expect((await submitBulk(page, 2)).status).toBe(200);
+        await expect(bulk.getByRole('status').filter({ hasText: 'created' })).toContainText(
+          '1 request created · 1 skipped',
+        );
+        await expect(bulk.locator('.skipped li')).toContainText(third.name);
+        await expect(bulk.locator('.skipped li')).toContainText(
+          'Already has a check-in and a check-out on this date.',
+        );
+        await bulk.getByRole('button', { name: 'Done' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        const row = await searchRow(page, search, bulkThree);
+        await row
+          .getByRole('checkbox', { name: new RegExp(`^Select ADJ-\\d{4} for ${second.name}$`) })
+          .check();
+        const bar = page.getByRole('group', { name: 'Selected requests' });
+        await bar.getByRole('button', { name: 'Reject selected' }).click();
+        const prompt = alertDialog(page);
+        await expect(prompt).toContainText('Reject 1 request?');
+        await prompt.getByRole('button', { name: 'Reject', exact: true }).click();
+        await expect(prompt.getByText('Remarks is required.')).toBeVisible();
+        await prompt
+          .getByRole('textbox', { name: 'Remarks' })
+          .fill(`${RUN_ID} she checks out herself`);
+        await prompt.getByRole('button', { name: 'Reject', exact: true }).click();
+        await expect(page.getByText('Rejected 1 request.').first()).toBeVisible({
+          timeout: 30_000,
+        });
+        const decided = (await runAdjustments(page)).find((r) => r.reason === bulkThree)!;
+        expect(decided.status).toBe('Rejected');
+        expect(await recordOn(page, second.id, today), 'still open').toMatchObject({
+          checkOut: null,
+        });
+      },
+    );
+
+    await step('The form refuses a future date and a past date without a check-out', async () => {
+      const [, , third] = people;
+      const before = posts.length;
+      await openBulkFor(page, [third]);
+      const bulk = dialog(page);
+      await bulk.locator('#bulk-date').fill(isoDate(addDays(startOfToday(), 1)));
+      await bulk.locator('#bulk-in').fill('08:00');
+      await bulk.locator('#bulk-out').fill('16:00');
+      await bulk.getByRole('textbox', { name: 'Reason', exact: true }).fill(`${RUN_ID} future`);
+      await bulk.getByRole('button', { name: 'Create for 1 employee' }).click();
+      await expect(bulk.getByText('Date cannot be in the future.')).toBeVisible();
+      await bulk.locator('#bulk-date').fill(isoDate(addDays(startOfToday(), -1)));
+      await bulk.locator('#bulk-out').fill('');
+      await expect(bulk.locator('label[for="bulk-out"] .req'), 'check-out required').toHaveCount(1);
+      await bulk.getByRole('button', { name: 'Create for 1 employee' }).click();
+      await expect(bulk.getByText('Check-out is required.')).toBeVisible();
+      expect(posts.length, 'nothing is sent').toBe(before);
+      await bulk.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step('The server refuses the same requests sent directly; nothing is saved', async () => {
+      const [, , third] = people;
+      const count = (await runAdjustments(page)).length;
+      const body = {
+        employeeIds: [third.id],
+        date: isoDate(addDays(startOfToday(), 1)),
+        requestedCheckIn: '08:00',
+        requestedCheckOut: '16:00',
+        requestedStatus: null,
+        reason: `${RUN_ID} direct`,
+      };
+      const future = await api(page, 'POST', '/api/attendance-adjustments/bulk', body);
+      expect(future.status).toBe(400);
+      expect(future.text).toContain('Choose today or an earlier date.');
+      const unknown = await api(page, 'POST', '/api/attendance-adjustments/bulk', {
+        ...body,
+        date: today,
+        employeeIds: [third.id, 99_999_999],
+      });
+      expect(unknown.status).toBe(400);
+      expect(unknown.text).toContain('1 of the selected employees was not found.');
+      const open = await api(page, 'POST', '/api/attendance-adjustments/bulk', {
+        ...body,
+        date: isoDate(addDays(startOfToday(), -1)),
+        requestedCheckOut: null,
+      });
+      expect(open.status).toBe(400);
+      expect(open.text).toContain('The check-out time can be left empty only for today.');
+      expect((await runAdjustments(page)).length, 'nothing saved').toBe(count);
+    });
+
+    const own = `${RUN_ID} own request: forgot both punches`;
+    await step('Her own pending request cannot be selected; she withdraws it', async () => {
+      const mine = await employeeId(page, ME.code);
+      const range = `employeeId=${mine}&dateFrom=2024-01-01&dateTo=2024-12-31&pageSize=200`;
+      const records = await api<Paged<RecordRow>>(
+        page,
+        'GET',
+        `/api/attendance-records/query?${range}`,
+      );
+      const pending = await api<Paged<RequestRow>>(
+        page,
+        'GET',
+        `/api/attendance-adjustments/query?${range}&status=Pending`,
+      );
+      const taken = new Set(
+        [...(records.json?.items ?? []), ...(pending.json?.items ?? [])].map((r) => r.date),
+      );
+      const day = (await freeOvertimeDays(page, ME.code, [2, 3, 4])).find((d) => !taken.has(d))!;
+      await startAdjustment(page, day, 'none', ME.option);
+      await dialog(page).getByLabel('Correct check-in').fill('09:00');
+      await dialog(page).getByLabel('Correct check-out').fill('18:00');
+      await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(own);
+      await dialog(page).getByRole('button', { name: 'Submit adjustment' }).click();
+      await expect(page.getByText(/ADJ-\d{4} submitted for approval\./).first()).toBeVisible();
+      const row = await searchRow(page, search, own);
+      await expect(row.getByRole('checkbox')).toHaveCount(0);
+      await expect(row.getByRole('button', { name: /^Approve ADJ-/ })).toHaveCount(0);
+      await deleteFromDetails(page, row, /ADJ-\d{4} deleted\./);
+      await expect(rows(page).filter({ hasText: own })).toHaveCount(0);
+    });
+  },
+);
+
+// ATT-67, ATT-69 (a pending entry), ATT-71, ATT-102, ATT-103, ATT-104, ATT-106, ATT-36, ATT-39,
+// ATT-80
+test(
+  'ATT-RS-21: the approval lists, record filters, sources and exception lists read the data correctly',
+  flow(
+    'ATT-RS-21',
+    'Managers read attendance through lists. Overtime and Adjustments open on the requests ' +
+      'waiting for a decision and count every tab. Attendance Records open on today and take a ' +
+      'preset or a custom period; each time shows how it was recorded (fingerprint, mobile, web, ' +
+      'manual), the Source filter keeps the records with a time from that source, and the Excel ' +
+      'export carries both sources. Late & early opens on the last 14 days and its cards count ' +
+      'within the period. The dashboard lists the eight longest delays and eight absentees. A ' +
+      'punch cannot be sent for another date: the server stamps it today. With the location check ' +
+      'Off nobody is asked for a position. Nothing is changed.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const today = todayIso();
+    const totals = async (kind: string) => {
+      const count = async (status?: string) =>
+        (
+          await api<Paged<unknown>>(
+            page,
+            'GET',
+            `/api/${kind}/query?pageSize=1${status ? `&status=${status}` : ''}`,
+          )
+        ).json.total;
+      return {
+        Pending: await count('Pending'),
+        Approved: await count('Approved'),
+        Rejected: await count('Rejected'),
+        All: await count(),
+      };
+    };
+    const tabsShow = async (expected: Record<string, number>) => {
+      const tabs = page.getByRole('group', { name: 'Status' });
+      await expect(tabs.getByRole('button', { name: /^Pending/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      for (const [tab, n] of Object.entries(expected)) {
+        await expect(tabs.locator(`.tab__count[data-tab="${tab}"]`), `${tab} count`).toHaveText(
+          String(n),
+        );
+      }
+    };
+    const stat = (region: string, label: string) =>
+      page
+        .getByRole('region', { name: region })
+        .locator('.stat')
+        .filter({ has: page.getByText(label, { exact: true }) })
+        .locator('.stat__value');
+
+    await step('Overtime opens on Pending, counts every tab and offers the decisions', async () => {
+      await page.goto('/attendance/overtime');
+      await listLoaded(page);
+      const expected = await totals('overtime-records');
+      await tabsShow(expected);
+      await expect(stat('Overtime summary', 'Waiting for approval')).toHaveText(
+        String(expected.Pending),
+      );
+      for (const label of [
+        'Pending hours',
+        'Approved this month',
+        'People with overtime this month',
+      ]) {
+        await expect(stat('Overtime summary', label)).toBeVisible();
+      }
+      const other = rows(page).filter({ hasNotText: ME.name }).first();
+      await expect(other.getByRole('button', { name: /^Reject overtime for/ })).toBeVisible();
+      await expect(other.getByRole('button', { name: /^Approve overtime for/ })).toBeVisible();
+      await expect(other.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
+    });
+
+    await step(
+      'A pending overtime entry of May Thu Kyaw shows the shift, the reason and its state',
+      async () => {
+        const id = await employeeId(page, 'EMP004');
+        const found = await api<
+          Paged<{ date: string; startTime: string; endTime: string; reason: string }>
+        >(page, 'GET', `/api/overtime-records/query?employeeId=${id}&status=Pending&pageSize=20`);
+        const entry = found.json.items.find((o) => o.startTime >= '18:00');
+        expect(entry, 'a pending entry after the shift end').toBeDefined();
+        await page
+          .getByRole('searchbox', { name: 'Search employee or reason' })
+          .fill('May Thu Kyaw');
+        const row = page.getByRole('row', { name: `May Thu Kyaw, ${entry!.date}, open details` });
+        await expect(row).toBeVisible({ timeout: 15_000 });
+        await openDetails(page, row);
+        await expect(dialog(page)).toContainText(`${entry!.startTime} – ${entry!.endTime}`);
+        await expect(dialog(page)).toContainText('General Shift 09:00 – 18:00');
+        await expect(dialog(page)).toContainText('Overtime after shift end');
+        await expect(dialog(page)).toContainText(entry!.reason);
+        const history = dialog(page).getByRole('region', { name: 'History' });
+        await expect(history).toContainText('Requested');
+        await expect(history).toContainText('Waiting for a decision');
+        await expectActions(page, ['Approve', 'Reject', 'Delete'], ['Edit']);
+      },
+    );
+
+    await step('Adjustments open on Pending with the same layout', async () => {
+      await page.goto('/attendance/adjustments');
+      await listLoaded(page);
+      await tabsShow(await totals('attendance-adjustments'));
+      const pending = (await totals('attendance-adjustments')).Pending;
+      await expect(stat('Adjustments summary', 'Waiting for approval')).toHaveText(String(pending));
+      for (const label of ['Missing punches', 'Would remove a late mark', 'Decided this month']) {
+        await expect(stat('Adjustments summary', label)).toBeVisible();
+      }
+      const table = page.getByRole('table', { name: 'Adjustment requests' });
+      for (const header of ['Employee', 'Times', 'Effect', 'Reason', 'Status']) {
+        await expect(table.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+      }
+      await expect(rows(page).first()).toContainText('Recorded');
+      await expect(rows(page).first()).toContainText('Requested');
+    });
+
+    const period = page.getByRole('combobox', { name: 'Period' });
+    await step(
+      'Attendance Records open on Today; Clear goes back to it; a custom start applies',
+      async () => {
+        await page.goto('/attendance/records');
+        await listLoaded(page);
+        await expect(period).toContainText('Today');
+        await openSelect(period);
+        await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
+        await expect(page.getByText(/Showing 1–10 of \d+/)).toBeVisible({ timeout: 15_000 });
+        await page.getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(period).toContainText('Today');
+        await openSelect(period);
+        await page.getByRole('option', { name: 'Custom range', exact: true }).click();
+        await expect(page.locator('mat-calendar')).toBeVisible();
+        // Material ignores Esc while the calendar is still opening (its open animation).
+        await expect(page.locator('mat-calendar .mat-calendar-body-active')).toBeFocused();
+        await expect(page.locator('.mat-datepicker-content-animating')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('mat-calendar')).toHaveCount(0);
+        const from = page.getByRole('textbox', { name: 'Date from' });
+        const start = addDays(startOfToday(), -29);
+        await from.fill(typedDate(start));
+        await from.blur();
+        const expected = await api<Paged<unknown>>(
+          page,
+          'GET',
+          `/api/attendance-records/query?dateFrom=${isoDate(start)}&dateTo=${today}` +
+            '&workingDaysOnly=true&pageSize=1',
+        );
+        await expect(page.getByText(`Showing 1–10 of ${expected.json.total}`)).toBeVisible({
+          timeout: 15_000,
+        });
+      },
+    );
+
+    await step('A Fingerprint check-in with a Mobile check-out shows both sources', async () => {
+      const found = await api<Paged<FullRecord>>(
+        page,
+        'GET',
+        `/api/attendance-records/query?dateFrom=${recordsFrom()}&dateTo=${today}&source=Mobile` +
+          '&sort=date:desc&pageSize=100',
+      );
+      const mixed = found.json.items.find(
+        (r) => r.checkInSource === 'Fingerprint' && r.checkOutSource === 'Mobile',
+      );
+      expect(mixed, 'a record with a Fingerprint check-in and a Mobile check-out').toBeDefined();
+      const row = await recordOf(page, mixed!.employeeCode, mixed!.date);
+      await expect(row.locator('.io__src')).toContainText('Fingerprint → Mobile');
+      await openDetails(page, row);
+      const fact = (label: string) =>
+        dialog(page)
+          .locator('.fact')
+          .filter({ has: page.getByText(label, { exact: true }) })
+          .locator('dd');
+      await expect(fact('Check-in source')).toHaveText('Fingerprint');
+      await expect(fact('Check-out source')).toHaveText('Mobile');
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await step(
+      'Source "Mobile" keeps only records with a Mobile time; the export carries it',
+      async () => {
+        await page.goto('/attendance/records');
+        await listLoaded(page);
+        await openSelect(period);
+        await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
+        const source = page.getByRole('combobox', { name: 'Check-in or check-out source' });
+        await expect(source).toContainText('All sources');
+        await openSelect(source);
+        await page.getByRole('option', { name: 'Mobile', exact: true }).click();
+        const expected = await api<Paged<unknown>>(
+          page,
+          'GET',
+          `/api/attendance-records/query?dateFrom=${recordsFrom()}&dateTo=${today}&source=Mobile` +
+            '&workingDaysOnly=true&pageSize=1',
+        );
+        await expect(page.getByText(`Showing 1–10 of ${expected.json.total}`)).toBeVisible({
+          timeout: 15_000,
+        });
+        await expect(rows(page).filter({ hasNotText: 'Mobile' })).toHaveCount(0);
+        await page.getByRole('button', { name: 'Export', exact: true }).click();
+        await expect(
+          dialog(page).getByRole('heading', { name: /^Export .+ to Excel$/ }),
+        ).toBeVisible();
+        // The filters of the list, Source included, are named in the dialog and sent along.
+        const scope = dialog(page).getByRole('radio', {
+          name: /Records matching the current filters/,
+        });
+        await expect(scope).toBeChecked();
+        await expect(dialog(page).locator('mat-radio-button').first()).toContainText(
+          'Source: Mobile',
+        );
+        const downloading = page.waitForEvent('download');
+        const sent = page.waitForRequest(
+          (r) => r.method() === 'POST' && r.url().includes('/api/excel/exports/'),
+        );
+        await dialog(page).getByRole('button', { name: 'Export to Excel' }).click();
+        expect((await sent).postDataJSON()).toMatchObject({
+          scope: 'Filtered',
+          filters: { source: 'Mobile' },
+        });
+        const download = await downloading;
+        const JSZip = (await import('jszip')).default;
+        const zip = await JSZip.loadAsync(await readFile(await download.path()));
+        let text = '';
+        for (const name of Object.keys(zip.files).filter((n) => n.endsWith('.xml'))) {
+          text += await zip.file(name)!.async('string');
+        }
+        expect(text).toContain('Check In Source');
+        expect(text).toContain('Check Out Source');
+        await page.getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(source).toContainText('All sources');
+      },
+    );
+
+    await step(
+      'The API filters by source; there is no single "source" field any more',
+      async () => {
+        const mine = await employeeId(page, ME.code);
+        const web = await api<Paged<FullRecord & { source?: unknown }>>(
+          page,
+          'GET',
+          `/api/attendance-records/query?employeeId=${mine}&dateFrom=${today}&dateTo=${today}&source=Web`,
+        );
+        expect(web.json.total, "Su Myat Noe's web check-in of today (ATT-RS-03)").toBe(1);
+        expect(web.json.items[0].checkInSource).toBe('Web');
+        expect(web.json.items[0]).not.toHaveProperty('source');
+        const unknown = await api<Paged<unknown>>(
+          page,
+          'GET',
+          `/api/attendance-records/query?dateFrom=${today}&dateTo=${today}&source=Unknown`,
+        );
+        expect(unknown.json.total).toBe(0);
+      },
+    );
+
+    await step(
+      'Late & early opens on the last 14 days; its cards count within the period',
+      async () => {
+        const summary = page.waitForResponse((r) =>
+          r.url().includes('/api/attendance-records/summary'),
+        );
+        await page.goto('/attendance/exceptions');
+        const counted = (await (await summary).json()) as {
+          late: number;
+          latePeople: number;
+          early: number;
+          earlyPeople: number;
+        };
+        await listLoaded(page);
+        await expect(period).toContainText('Last 14 days');
+        const card = (view: string) => page.locator(`.card[data-view="${view}"]`);
+        await expect(card('late').locator('.card__count')).toHaveText(String(counted.late));
+        await expect(card('late').locator('.card__people')).toHaveText(
+          `${counted.latePeople} people`,
+        );
+        await expect(card('early').locator('.card__count')).toHaveText(String(counted.early));
+        await expect(page.locator('.filters__count')).toHaveText(`${counted.late} late arrivals`);
+        const wider = page.waitForResponse((r) =>
+          r.url().includes('/api/attendance-records/summary'),
+        );
+        await openSelect(period);
+        await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
+        const more = (await (await wider).json()) as { late: number };
+        expect(more.late).toBeGreaterThanOrEqual(counted.late);
+        await expect(card('late').locator('.card__count')).toHaveText(String(more.late));
+        await page.getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(period).toContainText('Last 14 days');
+        await expect(card('late').locator('.card__count')).toHaveText(String(counted.late));
+      },
+    );
+
+    await step('The dashboard lists the eight longest delays and eight absentees', async () => {
+      interface Overview {
+        summary: { late: number; absent: number };
+        late: { name: string; lateMinutes: number }[];
+        absent: { name: string }[];
+      }
+      // The newest day with more than 8 late arrivals, and the newest (today included) with more
+      // than 8 absentees: the seed rarely has both on one day.
+      let lateDay = '';
+      let absentDay = '';
+      let late: Overview['late'] = [];
+      let absent: Overview['absent'] = [];
+      for (let back = 0; back <= 30 && (!lateDay || !absentDay); back++) {
+        const date = isoDate(addDays(startOfToday(), -back));
+        const o = (await api<Overview>(page, 'GET', `/api/attendance/overview?date=${date}`)).json;
+        if (!lateDay && o.summary.late > 8) [lateDay, late] = [date, o.late];
+        if (!absentDay && o.summary.absent > 8) [absentDay, absent] = [date, o.absent];
+      }
+      expect(lateDay, 'a day with more than 8 late arrivals').not.toBe('');
+      expect(absentDay, 'a day with more than 8 absentees').not.toBe('');
+      const records = await api<Paged<FullRecord>>(
+        page,
+        'GET',
+        `/api/attendance-records/query?dateFrom=${lateDay}&dateTo=${lateDay}&lateOnly=true` +
+          '&pageSize=100',
+      );
+      const delays = records.json.items.map((r) => r.lateMinutes).sort((a, b) => b - a);
+      expect(
+        late.map((p) => p.lateMinutes),
+        'the 8 longest, longest first',
+      ).toEqual(delays.slice(0, 8));
+      expect(absent, 'eight absentees').toHaveLength(8);
+      await page.goto('/attendance/overview');
+      await loaded(page);
+      const list = (heading: string) =>
+        page.getByRole('region', { name: heading }).locator('li.person .person__name');
+      const showDay = async (day: string) => {
+        const date = page.getByRole('textbox', { name: 'Date', exact: true });
+        await date.fill(day);
+        await date.dispatchEvent('change');
+        await expect(page.locator('.page[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+      };
+      await showDay(lateDay);
+      await expect(list('Late arrivals')).toHaveText(late.map((p) => p.name));
+      await showDay(absentDay);
+      await expect(list('Absent')).toHaveText(absent.map((p) => p.name));
+    });
+
+    await step(
+      'A punch sent for another date is stamped today and refused; no location is logged',
+      async () => {
+        const mine = await employeeId(page, ME.code);
+        expect((await headOffice(page)).geofenceMode, 'Yangon Head Office checks no location').toBe(
+          'Off',
+        );
+        expect(
+          (await recordOn(page, mine, today))?.checkIn,
+          'she checked in today (ATT-RS-03)',
+        ).toBeTruthy();
+        const logged = (await newestLocation(page, mine)).total;
+        const punch = await api(page, 'POST', '/api/attendance/punches', {
+          employeeId: mine,
+          kind: 'CheckIn',
+          date: '2024-01-02',
+          time: '09:00',
+        });
+        expect(punch.status, punch.text).toBe(409);
+        expect(punch.text).toContain('Already checked in');
+        expect(
+          await recordOn(page, mine, '2024-01-02'),
+          'no record on the date sent',
+        ).toBeUndefined();
+        expect((await newestLocation(page, mine)).total, 'no location row with the check Off').toBe(
+          logged,
+        );
+      },
+    );
+
+    await step(
+      'With the check Off, Check In / Out asks for no position and shows no note',
+      async () => {
+        await page.addInitScript(() => {
+          const w = window as unknown as { __positionAsked: number };
+          w.__positionAsked = 0;
+          const geo = navigator.geolocation;
+          if (geo) {
+            geo.getCurrentPosition = () => {
+              w.__positionAsked++;
+            };
+            geo.watchPosition = () => {
+              w.__positionAsked++;
+              return 0;
+            };
+          }
+        });
+        await page.goto('/attendance/check-in');
+        await dayShown(page);
+        await expect(page.getByText('Your branch records your location')).toHaveCount(0);
+        expect(
+          await page.evaluate(
+            () => (window as unknown as { __positionAsked: number }).__positionAsked,
+          ),
+        ).toBe(0);
+      },
+    );
   },
 );
