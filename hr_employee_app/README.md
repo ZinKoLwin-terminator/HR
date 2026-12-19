@@ -166,7 +166,6 @@ is untouched:
 |---|---|---|
 | `Platform.operatingSystem` | `android` / `ios` | `web` |
 | Payslip PDF download + open | App-private storage, handed to a viewer | Declines with a message — an unencrypted payslip must not land in a shared computer's Downloads folder |
-| Profile photo size check | Checked before upload | Skipped: a browser cannot stat a path |
 
 ## Architecture
 
@@ -266,7 +265,7 @@ test/                        unit, provider and widget tests
 | **Leave** | Balances, apply with attachments and upload progress, paginated requests with status filter, detail, withdraw |
 | **Payslip** | Monthly list, full earnings/deductions breakdown, PDF download to app-private storage, masked amounts |
 | **Fines** | The employee's own fines (read only), their totals, and a way to ask for a correction of a late day. Opened from Profile → My fines |
-| **Profile** | Full employee record, self-editable contact and emergency contact, photo upload, change password |
+| **Profile** | Full employee record and the photo HR uploaded on the web (read only), self-editable contact and emergency contact, change password |
 | **Notifications** | Inbox with unread filter, mark one/all read, deep links into leave, attendance and payslips |
 | **Grievances** | The employee's own grievances only (HR's case screens stay on the web): list with status filter and unread dot, new/edit draft with category rules and an honest anonymity explanation, submit with a declaration, detail with status history (HR's reasons included), message thread and "Respond" when HR asks a question, delete a draft. Opened from Profile → My grievances. Written against the real API, see `docs/api_contracts.md` §10 |
 

@@ -49,6 +49,24 @@ const LATE_MONTH = { value: '2026-11', from: '2026-11-01' };
 /** The payroll period of FIN-RS-05 (PAY-RS-07 uses it too; both create and delete it). */
 const APRIL = { year: 2025, month: 4, name: 'April 2025', day: '2025-04-15' };
 /** The tiers FIN-RS-04 saves: the seeded ones, with the last one a fixed amount. */
+/**
+ * FIN-RS-07: three more types of this run, all deleted again: one that drops what is above the
+ * monthly limit, one that carries it over, and one without an approval number (never deducted).
+ */
+const LIMIT_TYPES = {
+  drop: { code: `FD-${SHORT}`, name: `RS Drop ${SHORT}`, carryOver: false, approval: true },
+  carry: { code: `FC-${SHORT}`, name: `RS Carry ${SHORT}`, carryOver: true, approval: true },
+  unapproved: {
+    code: `FX-${SHORT}`,
+    name: `RS No approval ${SHORT}`,
+    carryOver: false,
+    approval: false,
+  },
+};
+/** The payroll period of FIN-RS-07 (no other spec uses it; created and deleted again). */
+const JUNE = { year: 2025, month: 6, name: 'June 2025', to: '2025-06-30' };
+/** The monthly limit FIN-RS-07 gives the company: 10 % of basic, for staff (manual) fines. */
+const CAP_PERCENT = 10;
 const TIERS = [
   { from: 1, amount: 1000 },
   { from: 16, amount: 2000 },
@@ -77,6 +95,8 @@ interface FineDto extends Versioned {
   reason: string;
   state: string;
   remaining: number;
+  charged: number;
+  dropped: number;
 }
 interface FinePolicyDto extends Versioned {
   companyId: number | null;
@@ -141,9 +161,9 @@ const tomorrowIso = () => {
 const amount = (text: string) => Number(text.replace(/[^\d.-]/g, ''));
 
 /** This run's fine type, if it exists. */
-async function findType(page: Page): Promise<FineTypeDto | undefined> {
+async function findType(page: Page, code = TYPE.code): Promise<FineTypeDto | undefined> {
   const types = await api<FineTypeDto[]>(page, 'GET', '/api/fine-types');
-  return types.json?.find((t) => t.code === TYPE.code);
+  return types.json?.find((t) => t.code === code);
 }
 
 /**
@@ -180,15 +200,15 @@ async function finesOfType(page: Page, typeId: number): Promise<FineDto[]> {
 }
 
 /** Opens Staff fines on a month (yyyy-MM), showing only fines of this run's type. */
-async function openStaffFines(page: Page, month: string) {
+async function openStaffFines(page: Page, month: string, typeName = TYPE.name) {
   await page.goto('/fines/staff');
   await loaded(page);
   await page.getByLabel('Month', { exact: true }).fill(month);
   const types = page.locator('select[aria-label="Fine type"]');
-  await expect(types.locator('option', { hasText: TYPE.name })).toHaveCount(1, {
+  await expect(types.locator('option', { hasText: typeName })).toHaveCount(1, {
     timeout: 15_000,
   });
-  await types.selectOption({ label: TYPE.name });
+  await types.selectOption({ label: typeName });
   await loaded(page);
 }
 
@@ -306,6 +326,9 @@ function tierAmount(minutes: number): number {
 /** Whether this run created April 2025 / the company rule: the safety net touches no other. */
 let createdPeriod = false;
 let createdRule = false;
+/** FIN-RS-07's period, and the company whose own rule the safety net removes. */
+let createdJune = false;
+let ruleCompanyId = COMPANY.id;
 
 test.afterAll(async ({ browser }, testInfo) => {
   if (process.env['HRMS_E2E_ALLOW_WRITES'] !== '1') return;
@@ -320,9 +343,10 @@ async function cleanUp(browser: Browser, baseURL: string) {
     await page.goto('/fines/types');
     await loaded(page);
     // The period first: a fine it charged can be taken back to pending only after the draft.
-    if (createdPeriod) {
+    for (const period of [createdPeriod ? APRIL.name : '', createdJune ? JUNE.name : '']) {
+      if (!period) continue;
       const runs = await api<Run[]>(page, 'GET', '/api/payroll-runs');
-      const run = runs.json?.find((r) => r.periodName === APRIL.name);
+      const run = runs.json?.find((r) => r.periodName === period);
       if (run && (run.status === 'Draft' || run.status === 'Pending Approval')) {
         let version = run.rowVersion;
         if (run.status !== 'Draft') {
@@ -337,8 +361,9 @@ async function cleanUp(browser: Browser, baseURL: string) {
         await api(page, 'DELETE', `/api/payroll-runs/${run.id}`, { rowVersion: version });
       }
     }
-    const type = await findType(page);
-    if (type) {
+    for (const code of [TYPE.code, ...Object.values(LIMIT_TYPES).map((t) => t.code)]) {
+      const type = await findType(page, code);
+      if (!type) continue;
       for (const fine of await finesOfType(page, type.id)) {
         let version = fine.rowVersion;
         if (fine.state !== 'Pending') {
@@ -349,13 +374,13 @@ async function cleanUp(browser: Browser, baseURL: string) {
         }
         await api(page, 'DELETE', `/api/fines/${fine.id}`, { rowVersion: version });
       }
-      const fresh = await findType(page);
+      const fresh = await findType(page, code);
       if (fresh)
         await api(page, 'DELETE', `/api/fine-types/${fresh.id}`, { rowVersion: fresh.rowVersion });
     }
     if (createdRule) {
       const policies = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
-      const own = policies.json?.find((p) => p.companyId === COMPANY.id);
+      const own = policies.json?.find((p) => p.companyId === ruleCompanyId);
       if (own)
         await api(page, 'DELETE', `/api/fine-policies/${own.id}`, { rowVersion: own.rowVersion });
     }
@@ -1066,6 +1091,312 @@ test(
       await expect(page.getByText(`Fine type "${TYPE.name}" deleted.`)).toBeVisible();
       await expect(rows(page).filter({ hasText: TYPE.code })).toHaveCount(0, { timeout: 15_000 });
       expect(await findType(page)).toBeUndefined();
+    });
+  },
+);
+
+/** Rounds money to cents, as the API does. */
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+// FIN-22 (a manual type without approval: the rule is the same for every type), FIN-23 (staff
+// fines only; the late-fine part needs attendance fines, which the real system cannot remove)
+test(
+  'FIN-RS-07: payroll keeps staff fines within the monthly limit, carries or drops the rest, and skips a type without approval',
+  flow(
+    'FIN-RS-07',
+    'SAMPLE rules. Payroll deducts only fines whose type carries an approval number: an approved ' +
+      'fine of a type without one is not deducted, and processing says so (FIN-22). Staff ' +
+      '(manual) fines are deducted only up to the monthly limit of the company’s rule (a share ' +
+      'of basic, and never more than the pay leaves); what is above it is carried over to later ' +
+      'months for a type that carries over, and dropped for one that does not (FIN-23). The test ' +
+      'gives Hnin Ei Phyu’s company a Preview rule with a 10 % limit, fines her in June 2025 with ' +
+      'a carry-over type (far above the limit), a drop type and a type without approval, ' +
+      'processes June 2025, returns it to draft (which gives every fine back) and deletes the ' +
+      'period, the fines, the types and the rule. It never approves or pays the period.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const types: Record<keyof typeof LIMIT_TYPES, FineTypeDto> = {} as never;
+    const fines: Record<keyof typeof LIMIT_TYPES, number> = {} as never;
+    const big = 9_000_000;
+    const amounts = { carry: big, drop: 1000, unapproved: 1000 };
+    const days = { carry: '2025-06-10', unapproved: '2025-06-11', drop: '2025-06-12' };
+    let employeeId = 0;
+    let runId = 0;
+    let limit = 0;
+
+    await step('June 2025, the company rule and her earlier fines are free', async () => {
+      await page.goto('/fines/types');
+      await loaded(page);
+      const runs = await api<Run[]>(page, 'GET', '/api/payroll-runs');
+      expect(
+        runs.json.map((r) => r.periodName),
+        `${JUNE.name} must not exist yet (a leftover of an earlier run? delete it first)`,
+      ).not.toContain(JUNE.name);
+      const lookup = await api<{ items: { id: number; employeeCode: string }[] }>(
+        page,
+        'GET',
+        `/api/employees/lookup?pageIndex=0&pageSize=20&search=${EMPLOYEE_CODE}`,
+      );
+      employeeId = lookup.json.items.find((e) => e.employeeCode === EMPLOYEE_CODE)!.id;
+      const employee = await api<{ companyId: number }>(
+        page,
+        'GET',
+        `/api/employees/${employeeId}`,
+      );
+      expect(employee.status, employee.text).toBe(200);
+      ruleCompanyId = employee.json.companyId;
+      const policies = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
+      expect(
+        policies.json.filter((p) => p.companyId === ruleCompanyId),
+        'her company must not have a rule of its own yet',
+      ).toEqual([]);
+      // Payroll takes every approved fine due up to the end of the period, in date order.
+      const earlier = await api<{ items: FineDto[] }>(
+        page,
+        'GET',
+        `/api/fines/query?employeeId=${employeeId}&dateTo=${JUNE.to}&pageSize=200`,
+      );
+      expect(
+        earlier.json.items.filter((f) => f.state === 'Approved' && f.remaining > 0),
+        `${EMPLOYEE_CODE} must have no approved fine still to deduct up to June 2025`,
+      ).toEqual([]);
+    });
+
+    await step(
+      `Her company gets a Preview rule with a ${CAP_PERCENT} % monthly limit; three fine types are added`,
+      async () => {
+        const rule = await api(page, 'POST', '/api/fine-policies', {
+          companyId: ruleCompanyId,
+          mode: 'Preview',
+          effectiveFrom: '2025-06-01',
+          freeOccurrences: 0,
+          capPercent: CAP_PERCENT,
+          tiers: [{ fromMinutes: 1, method: 'Fixed', value: 1000 }],
+        });
+        expect(rule.status, rule.text).toBe(201);
+        createdRule = true;
+        for (const [key, t] of Object.entries(LIMIT_TYPES) as [
+          keyof typeof LIMIT_TYPES,
+          (typeof LIMIT_TYPES)[keyof typeof LIMIT_TYPES],
+        ][]) {
+          const created = await api<FineTypeDto>(page, 'POST', '/api/fine-types', {
+            code: t.code,
+            name: t.name,
+            defaultAmount: 1000,
+            carryOver: t.carryOver,
+            approvalReference: t.approval ? `LD-${RUN_ID}` : null,
+            approvalDate: t.approval ? todayIso() : null,
+            description: null,
+            status: 'Active',
+          });
+          expect(created.status, created.text).toBe(201);
+          types[key] = created.json;
+        }
+      },
+    );
+
+    await step('FIN-22: the type without approval reads "Missing: not deducted"', async () => {
+      await page.goto('/fines/types');
+      await listLoaded(page);
+      const row = await findRow(page, /Search fine types/, LIMIT_TYPES.unapproved.code);
+      await expect(row).toContainText('Missing: not deducted');
+    });
+
+    await step('HR fines her with the three types in June 2025 and approves them', async () => {
+      for (const key of ['carry', 'unapproved', 'drop'] as const) {
+        const created = await api<FineDto>(page, 'POST', '/api/fines', {
+          employeeId,
+          fineTypeId: types[key].id,
+          date: days[key],
+          amount: amounts[key],
+          reason: `${RUN_ID} ${key}`,
+        });
+        expect(created.status, created.text).toBe(201);
+        fines[key] = created.json.id;
+      }
+      const approved = await api<{ approved: number }>(page, 'POST', '/api/fines/approve', {
+        ids: Object.values(fines),
+      });
+      expect(approved.status, approved.text).toBe(200);
+      expect(approved.json.approved).toBe(3);
+      await openStaffFines(page, '2025-06', LIMIT_TYPES.unapproved.name);
+      const note = page
+        .getByRole('note')
+        .filter({ hasText: 'Not deducted yet, because the type has no approval number:' });
+      await expect(note).toContainText(LIMIT_TYPES.unapproved.name);
+      await expect(fineRow(page, `${RUN_ID} unapproved`)).toContainText('Approved', {
+        timeout: 15_000,
+      });
+    });
+
+    await step(`Payroll creates ${JUNE.name} and processes it`, async () => {
+      const created = await api<Run>(page, 'POST', '/api/payroll-runs', {
+        year: JUNE.year,
+        month: JUNE.month,
+      });
+      expect(created.status, created.text).toBe(201);
+      createdJune = true;
+      runId = created.json.id;
+      await page.goto(`/payroll/processing/${runId}`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(`${JUNE.name} payroll`, {
+        timeout: 15_000,
+      });
+      await page.getByRole('button', { name: 'Process payroll' }).first().click();
+      await expect(dialog(page)).toContainText(`Process ${JUNE.name} payroll?`);
+      await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+      await expect(
+        page.getByText(`${JUNE.name} processed. Review the payslips, then approve.`),
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(/Pending approval/i);
+    });
+
+    await step(
+      'FIN-22: processing notes that the fine of the type without approval was not deducted',
+      async () => {
+        const notes = page.locator('details.banner--warn');
+        await notes.locator('summary').click();
+        await expect(notes.getByRole('listitem')).toContainText([
+          `1 approved fine(s) of type ${LIMIT_TYPES.unapproved.code} were not deducted: the type has no approval number.`,
+        ]);
+      },
+    );
+
+    await step(
+      `FIN-22, FIN-23: her payslip deducts staff fines only up to ${CAP_PERCENT} % of basic`,
+      async () => {
+        const payslips = await api<{
+          items: {
+            id: number;
+            basicSalary: number;
+            grossSalary: number;
+            totalDeductions: number;
+            deductions: PayLine[];
+          }[];
+        }>(page, 'GET', `/api/payslips/query?runId=${runId}&search=${EMPLOYEE_CODE}&pageSize=5`);
+        expect(payslips.json.items, `one payslip of ${EMPLOYEE_CODE}`).toHaveLength(1);
+        const payslip = payslips.json.items[0];
+        const fineLines = payslip.deductions.filter((l) => l.code.startsWith('FINE-'));
+        const carry = fineLines.find((l) => l.code === `FINE-${LIMIT_TYPES.carry.code}`);
+        expect(carry, `a FINE-${LIMIT_TYPES.carry.code} line`).toBeDefined();
+        const others = payslip.totalDeductions - carry!.amount;
+        limit = round2(
+          Math.max(
+            0,
+            Math.min((payslip.basicSalary * CAP_PERCENT) / 100, payslip.grossSalary - others),
+          ),
+        );
+        expect(limit, 'the limit is above 0 and below the carry-over fine').toBeGreaterThan(0);
+        expect(limit).toBeLessThan(big);
+        expect(carry).toEqual({
+          code: `FINE-${LIMIT_TYPES.carry.code}`,
+          name: LIMIT_TYPES.carry.name,
+          amount: limit,
+          basis: '1 fine(s)',
+        });
+        expect(
+          fineLines.map((l) => l.code),
+          'the drop type got nothing (limit used up) and the unapproved type is skipped',
+        ).toEqual([`FINE-${LIMIT_TYPES.carry.code}`]);
+        await page.goto(`/payroll/payslips/${payslip.id}`);
+        const sheet = page.getByRole('article', { name: `Payslip, ${PERSON}, ${JUNE.name}` });
+        await expect(sheet).toBeVisible({ timeout: 15_000 });
+        const deductions = sheet.getByRole('table', { name: 'Deductions' });
+        await expect(
+          deductions.locator('tbody tr', { hasText: LIMIT_TYPES.carry.name }),
+        ).toContainText('1 fine(s)');
+        await expect(
+          deductions.locator('tbody tr', { hasText: LIMIT_TYPES.drop.name }),
+        ).toHaveCount(0);
+        await expect(
+          deductions.locator('tbody tr', { hasText: LIMIT_TYPES.unapproved.name }),
+        ).toHaveCount(0);
+      },
+    );
+
+    await step(
+      'FIN-23: the carry-over fine keeps the rest to deduct; the drop fine is dropped',
+      async () => {
+        const byId = async (id: number) =>
+          (await api<FineDto>(page, 'GET', `/api/fines/${id}`)).json;
+        const carry = await byId(fines.carry);
+        expect(carry).toMatchObject({
+          state: 'In payroll',
+          charged: limit,
+          dropped: 0,
+          remaining: round2(big - limit),
+        });
+        const drop = await byId(fines.drop);
+        expect(drop).toMatchObject({ charged: 0, dropped: 1000, remaining: 0 });
+        const unapproved = await byId(fines.unapproved);
+        expect(unapproved).toMatchObject({
+          state: 'Approved',
+          charged: 0,
+          dropped: 0,
+          remaining: 1000,
+        });
+        await openStaffFines(page, '2025-06', LIMIT_TYPES.carry.name);
+        await expect(fineRow(page, `${RUN_ID} carry`)).toContainText('In payroll', {
+          timeout: 15_000,
+        });
+      },
+    );
+
+    await step(`${JUNE.name} returns to draft: every fine is whole again`, async () => {
+      const run = (await api<Run>(page, 'GET', `/api/payroll-runs/${runId}`)).json;
+      const back = await api<Run>(page, 'POST', `/api/payroll-runs/${runId}/return-to-draft`, {
+        rowVersion: run.rowVersion,
+        reason: `${RUN_ID} test`,
+      });
+      expect(back.status, back.text).toBe(200);
+      for (const key of ['carry', 'drop', 'unapproved'] as const) {
+        const fine = (await api<FineDto>(page, 'GET', `/api/fines/${fines[key]}`)).json;
+        expect(fine, key).toMatchObject({
+          state: 'Approved',
+          charged: 0,
+          dropped: 0,
+          remaining: amounts[key],
+        });
+      }
+    });
+
+    await step('Clean-up: period, fines, types and the rule are deleted', async () => {
+      const run = (await api<Run>(page, 'GET', `/api/payroll-runs/${runId}`)).json;
+      expect(run.status).toBe('Draft');
+      const removed = await api(page, 'DELETE', `/api/payroll-runs/${runId}`, {
+        rowVersion: run.rowVersion,
+      });
+      expect(removed.status, removed.text).toBe(204);
+      createdJune = false;
+      for (const id of Object.values(fines)) {
+        const fine = (await api<FineDto>(page, 'GET', `/api/fines/${id}`)).json;
+        const reopened = await api<Versioned>(page, 'POST', `/api/fines/${id}/reopen`, {
+          rowVersion: fine.rowVersion,
+        });
+        expect(reopened.status, reopened.text).toBe(200);
+        const deleted = await api(page, 'DELETE', `/api/fines/${id}`, {
+          rowVersion: reopened.json.rowVersion,
+        });
+        expect(deleted.status, deleted.text).toBe(204);
+      }
+      for (const t of Object.values(LIMIT_TYPES)) {
+        const type = (await findType(page, t.code))!;
+        const deleted = await api(page, 'DELETE', `/api/fine-types/${type.id}`, {
+          rowVersion: type.rowVersion,
+        });
+        expect(deleted.status, deleted.text).toBe(204);
+      }
+      const policies = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
+      const own = policies.json.find((p) => p.companyId === ruleCompanyId)!;
+      const shared = JSON.stringify(policies.json.find((p) => p.companyId === null));
+      const deleted = await api(page, 'DELETE', `/api/fine-policies/${own.id}`, {
+        rowVersion: own.rowVersion,
+      });
+      expect(deleted.status, deleted.text).toBe(204);
+      createdRule = false;
+      const after = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
+      expect(after.json.filter((p) => p.companyId === ruleCompanyId)).toEqual([]);
+      expect(JSON.stringify(after.json.find((p) => p.companyId === null))).toBe(shared);
     });
   },
 );

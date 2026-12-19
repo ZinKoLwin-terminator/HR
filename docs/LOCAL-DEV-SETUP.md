@@ -73,8 +73,11 @@ API က upload file တွေကို ဒီ folder တွေမှာ သိ�
 အလိုလို ဖန်တီးပေးပေမယ့် ကြိုဖန်တီးထားလို့ရပါတယ်:
 
 ```powershell
-New-Item -ItemType Directory -Force D:\HrmsDev\kpi-evidence, D:\HrmsDev\grievance-files
+New-Item -ItemType Directory -Force D:\HrmsDev\kpi-evidence, D:\HrmsDev\grievance-files, D:\HrmsDev\announcement-files, D:\HrmsDev\employee-photos
 ```
+
+`D:\HrmsDev\employee-photos` (`Employee:PhotoFolder`) က employee profile photo တွေပါ (personal data)။ Mobile API
+(`mobile-api`) ကလည်း ဒီ folder တစ်ခုတည်းကို ဖတ်ပါတယ်။
 
 ## 4. ပထမဆုံး administrator (တစ်ကြိမ်ပဲ)
 

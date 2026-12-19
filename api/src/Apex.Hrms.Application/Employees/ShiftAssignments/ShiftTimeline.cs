@@ -7,7 +7,8 @@ namespace Apex.Hrms.Application.Employees.ShiftAssignments;
 /// Loads the timeline rows <see cref="Employee.ChangeSchedule"/> needs, tracked: the scheduled row, today's row and the applied
 /// rows before today of each employee (the latest applied row tells whether the employee is on a rotation now, and the one before
 /// today whether a second change on the same day goes back to the earlier target). Writes what the domain decided: the rows to
-/// delete and the row to add; rows changed in place need nothing more.
+/// delete and the rows to add (the move and, for an employee without an applied row yet, the baseline row from the joining date);
+/// rows changed in place need nothing more.
 /// </summary>
 internal sealed class ShiftTimeline(IRepository<EmployeeShiftAssignment> rows)
 {
@@ -37,6 +38,11 @@ internal sealed class ShiftTimeline(IRepository<EmployeeShiftAssignment> rows)
         foreach (var row in change.Remove)
         {
             rows.Remove(row);
+        }
+
+        if (change.Baseline is { } baseline)
+        {
+            rows.Add(baseline);
         }
 
         if (change.Add is { } added)

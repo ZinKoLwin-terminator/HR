@@ -4,14 +4,14 @@ Nov 19, 2026 · @ApexStudy
 
 ## စတင်ရန်
 
-Flow ၈ ခုကို အစဉ်လိုက် လုပ်ကြည့်ပါ။ တစ်ခုကို ၆၀–၉၀ မိနစ် ကြာပါတယ်။ Step တစ်ခုပြီးတိုင်း checkbox ကို ခြစ်ပါ။ မျှော်လင့်ထားတဲ့ result မထွက်ရင် အောက်မှာ note ရေးထားပါ။ ဒီမှာ သုံးထားတဲ့ ဝန်ထမ်းတွေ၊ ကုမ္ပဏီတွေက အမှန်မဟုတ်တဲ့ sample data တွေပါ။
+Flow ၁၀ ခုကို အစဉ်လိုက် လုပ်ကြည့်ပါ။ တစ်ခုကို ၆၀–၉၀ မိနစ် ကြာပါတယ်။ Step တစ်ခုပြီးတိုင်း checkbox ကို ခြစ်ပါ။ မျှော်လင့်ထားတဲ့ result မထွက်ရင် အောက်မှာ note ရေးထားပါ။ ဒီမှာ သုံးထားတဲ့ ဝန်ထမ်းတွေ၊ ကုမ္ပဏီတွေက အမှန်မဟုတ်တဲ့ sample data တွေပါ။
 
 **App ဖွင့်နည်း**
 
 | Version | ဘယ် module တွေ ပါလဲ | ဖွင့်နည်း |
 | --- | --- | --- |
 | Live demo | Organization, Employees, Attendance, Leave, Payroll, Recruitment, Data Exchange, Settings (Flow 1–5, 8) | [zinkolwin-terminator.github.io/HR](https://zinkolwin-terminator.github.io/HR/) |
-| Full version (local) | Module အားလုံး၊ Performance နဲ့ Grievances ပါ (Flow 1–8) | Developer က `integrate/all-features` branch မှာ `cd ui` → `npm start` လုပ်ပြီး http://localhost:4200 ကို ဖွင့်ပေးပါမယ် |
+| Full version (local) | Module အားလုံး၊ Performance, Grievances, Fines နဲ့ Announcements ပါ (Flow 1–10) | Developer က `integrate/all-features` branch မှာ `cd ui` → `npm start` လုပ်ပြီး http://localhost:4200 ကို ဖွင့်ပေးပါမယ် |
 
 **Sign in အကောင့်တွေ** (password အားလုံး `Welcome@123`)
 
@@ -63,22 +63,25 @@ Demo မှာ data ကို browser ထဲမှာပဲ သိမ်းပ�
 | Menu နဲ့ ခလုတ်တွေ | Account တိုင်း အကုန် မြင် | Role မှာ ခွင့်ရှိတာပဲ မြင် |
 | EMP012 Locked (Flow 8) | Seed မှာ Locked | Locked အဖြစ် ဖန်တီးလို့ မရ။ Password မှား ၅ ကြိမ် ရိုက်မှ Locked ဖြစ် |
 | Payroll approve (Flow 4) | Process လုပ်တဲ့သူ approve လုပ်လို့ရ | တခြားလူပဲ approve လုပ်လို့ရ (May Thu Kyaw နဲ့ approve လုပ်ပါ) |
+| Mark as paid (Flow 4) | Reset data နဲ့ ပြန်စလို့ရ | ပြန်ပြင်လို့ မရ (Return to draft မရ)။ ပြန်စချင်ရင် seed ကို ပြန် run ရ။ စမ်းရုံဆိုရင် Approved အထိပဲ လုပ်ပြီး Reopen ပါ |
 | Grievance sample ထဲက file တွေ | Sample PDF ဖွင့်လို့ရ | File မရှိ၊ download လုပ်ရင် "file … not available" |
 | Anonymous grievance | Simulation | Server က တကယ် ဖုံးထား (sample case တွေက development key နဲ့သာ အလုပ်လုပ်) |
 | Notification | Sample တွေ | Sample တွေ။ Read လုပ်ရင် လူတိုင်းအတွက် read ဖြစ် |
+| Scheduled announcement (Flow 10) | အချိန်ရောက်ရင် published လို့ ပြပေမယ့် ဘယ်သူ့ကိုမှ notification မပို့ | Server ရဲ့ background publisher က တစ်မိနစ်တစ်ခါ စစ်ပြီး publish လုပ်ကာ လက်ခံသူတစ်ယောက်ကို တစ်ခါပဲ notification ပို့ |
+| Announcement file (Flow 10) | Browser memory ထဲမှာပဲ၊ reload လုပ်ရင် download မရတော့ | Server မှာ သိမ်း၊ file အမျိုးအစားကို content နဲ့ စစ် |
 
 Data တွေက database ထဲမှာ သိမ်းလို့ Reset data ခလုတ်က HR database ကို မဖျက်ပါဘူး။ အစကနေ ပြန်စချင်ရင် step 2, 4, 5 ကို ပြန် run ပါ။
 
 ## အမြန်လမ်းကြောင်း (\~၇၀ မိနစ်)
 
-အချိန်မရရင် ဒီ step ၁၀ ခုကိုပဲ လုပ်ပါ။ Main business flow တိုင်းရဲ့ happy path ကို တစ်ကြိမ်စီ ဖြတ်သွားပါတယ်။ Data ကို အောက်က table ကနေ copy ယူပါ။ အသေးစိတ် သိချင်ရင် အောက်က Flow 1–8 ကို ကြည့်ပါ။
+အချိန်မရရင် ဒီ step ၁၀ ခုကိုပဲ လုပ်ပါ။ Main business flow တိုင်းရဲ့ happy path ကို တစ်ကြိမ်စီ ဖြတ်သွားပါတယ်။ Data ကို အောက်က table ကနေ copy ယူပါ။ အသေးစိတ် သိချင်ရင် အောက်က Flow 1–10 ကို ကြည့်ပါ။
 
 | # | မိနစ် | ဝင်ရမယ့်သူ | လုပ်ရမယ့်အလုပ် | မြင်ရမယ့် result |
 | --- | --- | --- | --- | --- |
 | 1 | 5 | Su Myat Noe | **Employees > Add Employee**: Data A နဲ့ ဝန်ထမ်းသစ် ထည့် | Profile history မှာ "Joined as HR Executive" |
-| 2 | 5 | Su Myat Noe | **Leave Applications**: Data B နဲ့ လျှောက်၊ Submit၊ **Leave Approvals** မှာ Approve။ **Leave Balances** မှာ Year ကို **2027** ရွေးပြီး Hnin Ei Phyu ကို ဖွင့် | ရက် 5 ရက်၊ Approved။ 2027 Annual မှာ Taken 5 (2026 balance မပြောင်း) |
+| 2 | 5 | Su Myat Noe | **Leave Applications**: Data B နဲ့ လျှောက်၊ Submit (list က Today နဲ့ ဖွင့်လို့ 2027 leave ကို မြင်ဖို့ Leave dates မှာ **All dates** ရွေး)၊ **Leave Approvals** မှာ Approve။ **Leave Balances** မှာ Year ကို **2027** ရွေးပြီး Hnin Ei Phyu ကို ဖွင့် | ရက် 5 ရက်၊ Approved။ 2027 Annual မှာ Taken 5 (2026 balance မပြောင်း) |
 | 3 | 5 | Su Myat Noe | **Attendance > Check In / Out**: EMP056 Check in (real system မှာ ကိုယ့်အတွက်ပဲ check in လုပ်လို့ရလို့ Su Myat Noe ကိုယ်တိုင်)။ **Overtime**: Data C ထည့်ပြီး Approve | Present/Late (holiday နဲ့ ရုံးပိတ်ရက်ဆိုရင် အမြဲ Present)၊ overtime 120 မိနစ် Approved |
-| 4 | 10 | Su Myat Noe → May Thu Kyaw | **Employee Salaries**: Data D။ **Payroll Processing**: ယခုလ Draft ကို Process။ May Thu Kyaw နဲ့ Approve → Mark paid | EMP056 payslip မှာ Overtime pay ပါ၊ Paid |
+| 4 | 10 | Su Myat Noe → May Thu Kyaw | **Employee Salaries**: Data D။ **Payroll Processing**: ယခုလ Draft ကို Process။ May Thu Kyaw နဲ့ Approve → Mark paid (real system မှာ Paid က ပြန်ပြင်မရ) | EMP056 payslip မှာ Overtime pay ပါ၊ Paid |
 | 5 | 10 | Sophia Bennett | **Job Openings**: Data E နဲ့ ဖန်တီး၊ Publish။ **Candidates**: Data F။ **Pipeline**: application ထည့် → Screening → interview schedule | Stage Interview |
 | 6 | 5 | Sophia Bennett | **Interviews**: Completed + Strong hire။ Pipeline မှာ Selected သို့ ရွှေ့ | Selected၊ job Filled |
 | 7 | 5 | Thura Aung → Su Myat Noe | **Performance > Reviews**: EMP002 Start review → Approve (Data G) | "approved and finalized" |
@@ -122,9 +125,12 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 - [ ] Company နာမည် (ဥပမာ `APEX Logistics`) ကို နှိပ်ပါ → modal မဟုတ်ဘဲ company detail page ပွင့်ပါတယ် (Overview / Branches tab)။ **Branches** tab မှာ **Add branch** နှိပ်ရင် Company က lock ဖြစ်နေပြီး branch type ကို chip နဲ့ ရွေးရပါတယ်။ Create လုပ်ရင် branch အသစ်က "New" နဲ့ list ထဲ ပေါ်ပါတယ်။ **Edit company** က page သီးသန့် (section ပုံစံ၊ အောက်ခြေမှာ Save bar ကပ်နေ) ဖြစ်ပါတယ်
 - [ ] **Organization > Departments** မှာ company အလိုက် filter လုပ်ပါ။ Department တစ်ခုမှာ Add နှိပ်ပြီး Company `AHT` ရွေးရင် Branch မှာ AHT ရဲ့ branch ၄ ခုပဲ ပေါ်ပါတယ် (Cancel နဲ့ ပိတ်ပါ)
 - [ ] **Organization > Job Grades** နဲ့ **Positions** ကို ကြည့်ပါ။ Position တိုင်းမှာ grade (G1–G9) တစ်ခု ပါပါတယ်
-- [ ] **Organization > Reporting Structure** မှာ ဘယ်သူက ဘယ်သူ့ကို report လုပ်လဲ chart ကို expand လုပ်ပြီး ကြည့်ပါ
+- [ ] **Organization > Reporting Structure** မှာ ဘယ်သူက ဘယ်သူ့ကို report လုပ်လဲ chart ကို expand လုပ်ပြီး ကြည့်ပါ။ View dropdown (Show the structure) မှာ **By employee** (manager အလိုက်) အစား **By department** (company → department → section → ဝန်ထမ်း) နဲ့ **By position** (job grade → position → ဝန်ထမ်း) ကို ပြောင်းကြည့်ပါ။ Chart / List ကိုလည်း ပြောင်းလို့ရပါတယ်။ **Export image** နှိပ်ရင် လက်ရှိ chart ကို PNG file (`reporting-structure-<view>-<ရက်စွဲ>.png`) အဖြစ် သိမ်းပြီး "The chart image is saved." ပေါ်ပါတယ်။ ပြစရာ မရှိရင် ခလုတ်ကို နှိပ်လို့ မရပါဘူး
 - [ ] **Employees > Add Employee** မှာ Code က အလိုအလျောက် ဖြည့်ထားပါတယ်။ Nilar Htay, Female, DOB 1996-04-12, work email `nilar.htay@apexhorizon.example`, APEX Technologies / Yangon Head Office / Human Resources / HR Executive ကို ဖြည့်ပြီး save လုပ်ပါ → Grade G2 က အလိုလို ဖြည့်ပေးပြီး profile ရဲ့ history မှာ "Joined as HR Executive" ပေါ်ရပါမယ်
 - [ ] Nilar ရဲ့ profile မှာ tab တွေကို ဖွင့်ကြည့်ပါ။ **Employees > Employee Documents** မှာ PDF တစ်ခုကို type Contract အဖြစ် upload လုပ်ပါ
+- [ ] **လစာပေးပုံ (Full version):** Nilar ကို Edit လုပ်ပြီး **Salary payment** section ကို သွားပါ။ **Payment method** မှာ **Bank transfer** ဆိုရင် bank name, account name, account number ၃ ခုလုံး လိုပါတယ်။ **Cash** ကို ရွေးရင် bank account ကို ဗလာထားလို့ရပြီး "Salary is paid in cash; payslips show no bank account." ပေါ်ပါတယ်။ Account ရှိပြီးသားလူကို Cash ပြောင်းရင် account က ဆက်သိမ်းထားပါတယ် ("The account stays on file; salary is paid in cash while the method is Cash.")။ Sample data မှာ EMP038 Bo Bo Han က Cash (account ရှိ)၊ EMP053 Ingyin Thwe က Cash (account မရှိ) ပါ
+- [ ] **နောက်ခံအချက်အလက် (Full version):** Edit form မှာ **Family** (Add family member)၊ **Work experience** (Add work experience)၊ **Qualifications** (Add qualification) section တွေမှာ row တစ်ခုစီ ထည့်ပြီး save လုပ်ပါ (ဥပမာ family member `Aye Aye Htay`, Relationship ရွေး)။ Profile ရဲ့ **Background** tab မှာ ပေါ်ရပါမယ်။ Family member ကို အများဆုံး ၂၀ ယောက် ထည့်လို့ရပါတယ်။ "Dependent" switch က မှတ်တမ်းအတွက်ပဲ ဖြစ်ပြီး payroll က မသုံးပါဘူး
+- [ ] **Profile photo (Full version):** Edit form ရဲ့ **Profile photo** section မှာ "Choose a profile photo" (စက်ဝိုင်း) ကို နှိပ်ပြီး PNG ဒါမှမဟုတ် JPG ပုံ (1 MB အထိ) ကို ရွေးပြီး save လုပ်ပါ → Profile မှာ ပုံ ပေါ်ပါတယ်။ Change နဲ့ ပြောင်း၊ Remove နဲ့ ဖယ်လို့ရပြီး ပုံမရှိရင် နာမည်အတိုကောက် (initials) ပြပါတယ်။ PDF လို file ဆိုရင် "Choose a PNG or JPG image."၊ 1 MB ကျော်ရင် "The image is larger than 1 MB." ပေါ်ပါတယ်
 - [ ] **Leave > Leave Applications** မှာ Nilar အတွက် Annual Leave ၁ ရက်ကို **ဒီနှစ်ထဲက** ရုံးဖွင့်ရက် (ဥပမာ နောက်အပတ် တနင်္လာနေ့) နဲ့ လျှောက်ပြီး Submit လုပ်ကြည့်ပါ → "Insufficient … balance" ပေါ်ရပါမယ်။ ဝန်ထမ်းသစ်ဟာ အလုပ်ဝင်တာ ၃ လ မပြည့်သေးလို့ annual leave မရသေးပါဘူး။ 2027 ရက်နဲ့ဆိုရင်တော့ လက်ခံပါတယ်။ နောက်နှစ်ရဲ့ ခွင့်ရက်ကို ၃၁ ဒီဇင်ဘာ အထိ တွက်လို့ အဲဒီအချိန်မှာ ၃ လ ပြည့်ပြီးသားမို့ပါ
 - [ ] **ရာထူးတိုး:** EMP046 Hein Thant Zin ကို Edit လုပ်ပြီး position ကို Senior Backend Engineer (G4) သို့ ပြောင်းပါ → History မှာ "Promotion" ပေါ်ရပါမယ်
 - [ ] **Letter:** EMP001 Thura Aung ရဲ့ profile → Letters and certificates → Employment certificate ကို ရွေးပါ → ဝန်ထမ်း data နဲ့ ဖြည့်ထားတဲ့ စာကို preview မှာ မြင်ရပါမယ်
@@ -141,6 +147,7 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 - [ ] **Attendance > Holiday Calendar** မှာ `2027-03-03`, name `Test Holiday`, type Company ကို ထည့်ပါ
 - [ ] **Leave Applications** မှာ New နှိပ်ပြီး EMP006 Hnin Ei Phyu ကို ရွေးပါ → Leave type မှာ Maternity ပါပြီး Paternity မပါပါဘူး (အမျိုးသမီးမို့)
 - [ ] Annual Leave `2027-03-01` ကနေ `2027-03-05` ကို ရွေးပါ → ရက် **၄** ရက် ဖြစ်ရပါမယ် (holiday ကို ခုန်လို့)။ Save လုပ်ပြီး Submit လုပ်ပါ
+- [ ] **List မှာ မမြင်ရရင်:** Approve လုပ်ခွင့်ရှိသူ (Su Myat Noe လို) အတွက် Leave Applications က **Leave dates = Today** နဲ့ ဖွင့်ပါတယ် (ဒီနေ့ ခွင့်ယူနေသူတွေပဲ ပေါ်)။ 2027 လို နောက်ရက်တွေရဲ့ leave ကို မြင်ဖို့ Leave dates မှာ **All dates** (ဒါမှမဟုတ် Next month, Custom range) ကို ရွေးပါ။ Approve ခွင့် မရှိသူတွေကတော့ All dates နဲ့ ဖွင့်ပါတယ်
 - [ ] Medical Leave တစ်ခုကို document မပါဘဲ submit လုပ်ကြည့်ပါ → "needs a supporting document" ပေါ်ရပါမယ်
 - [ ] **Leave Approvals** မှာ EMP006 ရဲ့ Annual leave ကို remark နဲ့ Approve လုပ်ပါ → Status Approved
 - [ ] **Leave Balances** မှာ Hnin Ei Phyu ကို ရှာပြီး ဖွင့်ပါ → 2026 Annual က မပြောင်းပါဘူး။ Filter ထဲက Year ကို **2027** ပြောင်းပြီး ပြန်ဖွင့်ပါ → Annual Taken 4 (holiday မထည့်ရင် 5)၊ Available က အဲဒီလောက် လျော့ပါတယ်
@@ -159,6 +166,7 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 - [ ] **Attendance > Shift Management** မှာ shift တွေကို ကြည့်ပါ (GEN 09:00–18:00 စသည်)။ ပြီးရင် Add နဲ့ code `TST-DAY`, 08:00–16:00, break 60, grace 10, Monday–Friday ကို ဖန်တီးပါ
 - [ ] **Shift Assignment** မှာ `TST-DAY` ကို ဝန်ထမ်း ၂ ယောက်ကို တစ်ခါတည်း assign လုပ်ပါ → **Work Schedules** မှာ သူတို့ရဲ့ shift ပေါ်ပါတယ်။ Holiday နဲ့ approved leave ရက်တွေလည်း ပေါ်ပါတယ်
 - [ ] **Shift Assignment** မှာ ဝန်ထမ်းတစ်ယောက်ကို ရွေးပြီး Warehouse Morning နဲ့ **Starts on** ကို နောက်တစ်ပတ်ရက် ရွေးပြီး Assign လုပ်ပါ → Toast "1 employee moves to Warehouse Morning from …" ပေါ်ပါတယ်။ Current shift က မပြောင်းသေးဘဲ **Since** ကော်လံမှာ "Moves to Warehouse Morning on …" ပေါ်ပါတယ်။ ထိုရက် စတဲ့အခါ shift ပြောင်းပါတယ်။ **Work Schedules** မှာ အဲဒီရက်ကစပြီး shift အသစ် ပေါ်ပါတယ်။ ခွဲပေးမှုအသစ် (ဒီ screen၊ employee form ဒါမှမဟုတ် Excel import) က စီစဉ်ထားတဲ့ ပြောင်းရွှေ့မှုကို အစားထိုးပါတယ်။ Excel import က ယနေ့ကစ သက်ရောက်ပြီး သတိပေးချက် မပါဘဲ စီစဉ်ထားတာကို ဖျက်ပါတယ်
+- [ ] **Attendance > Setup > Rotation Patterns** မှာ sample pattern ၂ ခု (`7A7B` Two-week day/evening: WH-AM ၇ ရက်၊ WH-PM ၇ ရက်၊ `4ON2OFF` Four on, two off: SUP ၄ ရက်၊ Off ၂ ရက်) ကို ကြည့်ပါ။ **Shift Assignment** မှာ ဝန်ထမ်းတစ်ယောက်ကို ရွေးပြီး **Assign: Rotation**၊ Rotation pattern `4ON2OFF`၊ Starts on ကို နောက်တစ်ပတ်ရက် ရွေး (Cycle starts ကို အလွတ်ထားရင် Starts on ရက်က day 1) ပြီး Assign → Toast "1 employee moves to rotation 4ON2OFF · Four on, two off from …"။ **Work Schedules** မှာ အဲဒီရက်ကစပြီး Support Rotational ၄ ရက်၊ Off ၂ ရက် ပြန်ပြန်လည်လည် ပေါ်ပါတယ် (holiday နဲ့ approved leave က cycle ထက် ဦးစားပေး)။ Off ရက်မှာ check in လုပ်ရင် Present၊ late 0၊ remark "Worked on a weekend"။ Employee form ဒါမှမဟုတ် Excel မှာ shift ပြောင်းရင် rotation ဒီနေ့ ဆုံးပါတယ် (သတိပေးချက် မပါ)
 - [ ] **No shift yet** ကတ်ကို နှိပ်ပါ → Shift မရှိသေးတဲ့ ဝန်ထမ်းတွေပဲ ပေါ်ပါတယ်။ ယနေ့မတိုင်ခင် ရက် (ဥပမာ မနေ့က) ကို Starts on မှာ ရိုက်ထည့်ရင် "The start date cannot be before today." ပေါ်ပါတယ်
 - [ ] Employee EMP056 ကို Edit လုပ်ပြီး shift NIGHT (Inactive) ကို ရွေးကြည့်ပါ → "This shift is inactive." (Cancel နဲ့ ပိတ်ပါ)
 - [ ] **Check In / Out** မှာ EMP056 Sai Htoo Aung ကို Check in လုပ်ပါ → "Checked in at HH:MM" နဲ့ Present (သို့) နောက်ကျရင် Late။ နောက်မှ Check out လုပ်ပါ
@@ -175,23 +183,46 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 
 ## Flow 4: လစဉ်လစာထုတ်တာနဲ့ payslip
 
-**သင်ယူရမယ့်အချက်:** လစာက salary structure (components) နဲ့ ဝန်ထမ်းရဲ့ salary assignment ပေါ် မူတည်ပါတယ်။ Payroll run က Draft → Pending Approval → Approved → Paid အဆင့်တွေကို ဖြတ်ပါတယ်။ Unpaid leave က လစာကို နှုတ်ပြီး approved overtime ကို overtime policy အတိုင်း ပေါင်းပေးပါတယ်။ လုပ်သူ: **Su Myat Noe** (process) နဲ့ **May Thu Kyaw, Payroll Officer** (approve)
+**သင်ယူရမယ့်အချက်:** လစာက salary structure (components) နဲ့ ဝန်ထမ်းရဲ့ salary assignment ပေါ် မူတည်ပါတယ်။ လစဉ် ပြောင်းတဲ့ ပမာဏ (ဆုကြေး၊ ပြန်အမ်းငွေ စသည်) ကို **pay item** နဲ့ ထည့်ပြီး ရုံးတက်ရက်ပေါ် မူတည်တဲ့ bonus ကို **attendance bonus** rule က generate လုပ်ပေးပါတယ်။ လမပြည့်တဲ့ ဝန်ထမ်းသစ်ရဲ့ လစာကို **salary proration** rule က ရက်အလိုက် တွက်ပါတယ်။ Payroll run က Draft → Pending Approval → Approved → Paid အဆင့်တွေကို ဖြတ်ပါတယ်။ Unpaid leave က လစာကို နှုတ်ပြီး approved overtime ကို overtime policy အတိုင်း ပေါင်းပေးပါတယ်။ Process လုပ်သူနဲ့ approve လုပ်သူ မတူရပါဘူး။ လုပ်သူ: **Su Myat Noe** (setup နဲ့ process) နဲ့ **May Thu Kyaw, Payroll Officer** (approve)
 
-- [ ] **Payroll > Salary Components** နဲ့ **Salary Structures** ကို ကြည့်ပါ (HOUSING, TRANSPORT, TAX, SOCIAL စသည်၊ structure STAFF, MGMT, EXEC)။ Component တစ်ခု Add ကြည့်ပါ: `TST-ALW`, Earning, Fixed 25000
-- [ ] **Employee Salaries** မှာ EMP056 Sai Htoo Aung အတွက် structure STAFF, basic 800,000, effective date = ယခုလ ၁ ရက်နေ့ ကို ထည့်ပါ။ G2 ရဲ့ band (600,000–1,000,000) ပြင်ပကောင်းရင် လက်မခံပါဘူး
+**A. Setup: လစာ ဖွဲ့စည်းပုံ**
+
+- [ ] **Payroll > Salary Components** နဲ့ **Salary Structures** ကို ကြည့်ပါ (HOUSING, TRANSPORT, TAX, SOCIAL စသည်၊ structure STAFF, MGMT, EXEC)။ Component တစ်ခု Add ကြည့်ပါ: `TST-ALW`, Earning, Fixed 25000။ Percentage 120 ဆိုရင် (100 ကျော်) လက်မခံပါဘူး
+- [ ] **Salary Components** ရဲ့ "Try it on a salary" မှာ sample basic တစ်ခုစီ ရွေးကြည့်ပါ → Structure အလိုက် total ပြောင်းပါတယ်။ "Pay difference (+)" လို pay item component တွေက "pay items only" လို့ ပြပြီး total ထဲ မပါပါဘူး
+- [ ] **Employee Salaries** မှာ EMP056 Sai Htoo Aung အတွက် structure STAFF, basic 800,000, effective date = ယခုလ ၁ ရက်နေ့ ကို ထည့်ပါ။ G2 ရဲ့ band (600,000–1,000,000) ပြင်ပကောင်းရင် လက်မခံပါဘူး။ ကိုယ့်ကိုယ်ကို (EMP002) salary ထည့်ကြည့်ပါ → "You cannot change your own salary."
 - [ ] **Overtime Policies** ကို ဖွင့်ပါ → `Default` (Everyone, ×1.5) ကို တွေ့ရပါမယ်။ **Add policy** နှိပ်ပြီး Company တစ်ခုရွေး၊ Paid as = Amount per hour၊ Rate = 1700 ထည့်ကြည့်ပါ → "What it pays" မှာ 2 h 30 min အတွက် 4,250 ပေါ်ပါမယ်။ ပြီးရင် **Cancel** နှိပ်ပါ (သိမ်းရင် အောက်က Overtime pay ပမာဏ ပြောင်းသွားပါမယ်)
+- [ ] **Salary Proration** (Full version) ကို ဖွင့်ပါ။ Rule က "Days employed ÷ 30" ဆိုရင် Try it မှာ basic 330,000 နဲ့ ၄ ရက် အလုပ်ဝင်တဲ့ joiner အတွက် 330,000 × 4 ÷ 30 = 44,000 ပေါ်ပါတယ်။ ဥပမာ sample data ထဲက EMP055 Myat Noe Khin (6 October 2025 ဝင်) ရဲ့ October payslip မှာ basic × 25/30 ရပြီး "5 of 30 days not employed" ဆိုတဲ့ စာ ပါပါတယ် (လ ၃၁ ရက်ရှိလည်း ÷30 ပဲ၊ ၃၁ ရက်နေ့ကို မရေတွက်)။ Fixed allowance တွေလည်း အလားတူ ရက်အလိုက် လျော့ပါတယ်။ လပြည့် လုပ်တဲ့သူကတော့ အပြည့်ရပါတယ်
+- [ ] **Attendance Bonus** (Full version) ကို ဖွင့်ပါ။ All companies rule မှာ "ရက် ဘယ်နှရက် ပျက်ရင် ဘယ်လောက်" ဆိုတဲ့ tier တွေ ထည့်ရပါတယ် (ဥပမာ 0 ရက် 60,000၊ 0.5 ရက် 30,000၊ 1.5 ရက် 0)။ Try it မှာ ၁ ရက် ရိုက်ရင် "1 day counted is in the tier 0.5–1 day → MMK 30,000" ပေါ်ပါတယ်။ ရေတွက်တဲ့ ရက်က leave ရက် + absent ရက် + အလုပ်မဝင်သေးတဲ့ ရက် ပါ။ Bonus ပေးမယ့် component က earning ဖြစ်ရပါမယ်။ All companies rule ကို ဖျက်လို့ မရပါဘူး၊ ပိတ် (Inactive) ပဲ လုပ်လို့ရပါတယ်
+
+**B. လစဉ် ပြင်ဆင်ချက် (pay items)**
+
 - [ ] Flow 2 အတိုင်း EMP056 အတွက် ယခုလထဲက အလုပ်ရက် ၂ ရက် Unpaid Leave တင်ပြီး approve လုပ်ပါ။ Flow 3 က overtime (approved တစ်ခု၊ pending တစ်ခု) လည်း ယခုလထဲမှာ ရှိရပါမယ်
-- [ ] **Payroll Processing** မှာ ယခုလရဲ့ Draft period ကို Process လုပ်ပါ → Pending Approval ဖြစ်ပြီး payslip တွေ ထွက်လာပါမယ်။ Salary assignment မရှိတဲ့သူတွေကို warning အဖြစ် ပြပါတယ်
-- [ ] EMP056 ရဲ့ payslip ကို ဖွင့်ပါ → Basic, earnings, "Unpaid leave" deduction (2 ရက်), "Overtime pay" (approved ဖြစ်တဲ့ 2 နာရီပဲ၊ Default policy), gross, deductions, net ပါရပါမယ်။ အောက်က **Overtime details** မှာ entry တစ်ခုချင်းကို policy၊ မိနစ်၊ နှုန်းနဲ့ ပြပါတယ်။ Bank account က နောက်ဆုံး ၄ လုံးပဲ ပေါ်ပါတယ်
-- [ ] Sign out လုပ်ပြီး **May Thu Kyaw** နဲ့ ဝင်ပါ။ Period ကို Approve လုပ်ပြီး Mark paid လုပ်ပါ → Approved, ပြီးရင် Paid
+- [ ] **Pay Items** (Full version) မှာ ယခုလ (Draft) ကို ရွေးပြီး **Add item** နဲ့ EMP056, component "Pay difference (+)", amount 50,000 ထည့်ပါ။ အလားတူ ထပ်ထည့်ရင် လက်မခံပါဘူး (ဝန်ထမ်းတစ်ယောက်၊ လတစ်လ၊ component တစ်ခုကို item တစ်ခုပဲ)။ "Pay difference (−)" ကတော့ component မတူလို့ ထည့်လို့ရပါတယ်။ Amount 0, 1.005 ဆိုရင် လက်မခံပါ။ Note က စာလုံး ၂၀၀ အထိပဲ ရပါတယ်
+- [ ] Pay Items မှာ **Generate attendance bonus** နှိပ်ပါ → Preview ပဲ ပြပြီး Save မလုပ်မချင်း ဘာမှ မသိမ်းပါဘူး။ Save လုပ်ရင် item တွေက "Generated" badge နဲ့ note "Attendance bonus: N day(s)" ပါပြီး ပေါ်ပါတယ်။ Generated item တစ်ခုကို HR က ပြင်ရင် နောက်တစ်ခါ generate လုပ်တဲ့အခါ "Kept: entered by HR" နဲ့ မပြောင်းပါဘူး။ Absent ရက်မှာ pending adjustment ဒါမှမဟုတ် pending leave ရှိရင် "Disputed" ပြပါတယ်
+- [ ] Pay Items ရဲ့ **Excel** (Full version): Template ကို download လုပ်ပါ (Employee Code, Year, Month, Component Code နဲ့ "Component codes" sheet ပါ)။ Import လုပ်ရင် review table မှာ key column ၄ ခုပဲ ပြပြီး amount ကို မပြပါဘူး (`••••` နဲ့ ဖုံး)။ ရှိပြီးသား item ကို ထပ် import ရင် item အသစ် မထပ်ဘဲ ပမာဏကို update လုပ်ပါတယ်
+
+**C. Process, review, approve**
+
+- [ ] **Payroll Processing** မှာ ယခုလရဲ့ Draft period ကို Process လုပ်ပါ → Pending Approval ဖြစ်ပြီး payslip တွေ ထွက်လာပါမယ်။ လ အစဉ်လိုက်ပဲ process လုပ်လို့ရပါတယ် (အရင်လ ဖွင့်ထားရင် နောက်လ process မရ)။ Warning တွေက process ကို မတားပါဘူး၊ စစ်ဖို့ပဲ ပြပါတယ်: salary assignment မရှိတဲ့သူ၊ "negative net pay"၊ "deductions of more than half of the gross pay"၊ "pay item(s) this month but no payslip"။ Warning ထဲမှာ ဝန်ထမ်းကို code နဲ့ပဲ ပြပါတယ်
+- [ ] Process လုပ်ပြီးရင် ဒီလရဲ့ Pay Items က lock ဖြစ်ပါတယ် (banner ပေါ်ပြီး Add item နဲ့ Actions မပေး)။ ပြင်ချင်ရင် period ကို Return to draft လုပ်ရပါမယ်
+- [ ] EMP056 ရဲ့ payslip ကို ဖွင့်ပါ → Basic, earnings, "Unpaid leave" deduction (2 ရက်), "Overtime pay" (approved ဖြစ်တဲ့ 2 နာရီပဲ၊ Default policy), pay items (အဆုံးမှာ "Monthly item"), gross, deductions, net ပါရပါမယ်။ အောက်က **Overtime details** မှာ entry တစ်ခုချင်းကို policy၊ မိနစ်၊ နှုန်းနဲ့ ပြပါတယ်။ Bank account က နောက်ဆုံး ၄ လုံးပဲ ပေါ်ပါတယ်
+- [ ] **Cash နဲ့ လစာယူသူ** (Full version): EMP038 Bo Bo Han (Cash၊ account ရှိ) နဲ့ EMP053 Ingyin Thwe (Cash၊ account မရှိ) ရဲ့ payslip ကို ဖွင့်ပါ → နှစ်ယောက်လုံး "Cash" ဖြစ်ပြီး bank name နဲ့ account မပြပါဘူး။ Bank transfer file ထဲ မပါဘဲ run ရဲ့ note မှာ Cash payslip အရေအတွက် ပြပါတယ်။ Payment method Bank ဖြစ်ပြီး account မရှိတဲ့သူဆိုရင် payslip ကို Cash အဖြစ် ထုတ်ပြီး "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." warning ပြပါတယ်
+- [ ] **Payroll > Payslips** ကို ဖွင့်ပါ → **Sheet** view က default ပါ။ Payslip တစ်စောင်ကို row တစ်ကြောင်း၊ အောက်ဆုံးမှာ "Total (n)" row ပါပါတယ်။ Department filter နဲ့ name search လုပ်ပြီး **Export Excel** နှိပ်ရင် ပြထားတဲ့အတိုင်း Excel ထုတ်ပါတယ်။ **Table** view ကို ပြောင်းရင် access column (Not released / Released / Viewed by employee) ပေါ်ပြီး payslip တွေ ရွေးပြီး print ဒါမှမဟုတ် PDF (ZIP) download လုပ်လို့ရပါတယ်။ ရွေးထားတဲ့ view က reload လုပ်လည်း ကျန်ပါတယ်
+- [ ] Su Myat Noe ကိုယ်တိုင် Approve လုပ်ကြည့်ပါ → Process လုပ်သူမို့ လက်မခံပါဘူး (real system မှာ)
+- [ ] Sign out လုပ်ပြီး **May Thu Kyaw** နဲ့ ဝင်ပါ။ Period ကို Approve လုပ်ပါ → Approved ဖြစ်ပြီး banner မှာ "Approved by May Thu Kyaw on …" ပေါ်ပါတယ်။ Approved ဖြစ်ပြီဆိုရင် ဝန်ထမ်းတွေ payslip ကို မြင်ရပါပြီ။ May Thu Kyaw ရဲ့ account မှာ `payroll:Approve` ပါတဲ့ role (Payroll Officer) လိုပါတယ်
+- [ ] **Mark as paid** လုပ်ပါ → Paid ⚠ **Paid က final ပါ။** Return to draft မရတော့ပါဘူး။ Demo မှာဆိုရင် Reset data နဲ့ ပြန်စလို့ရပေမဲ့ real system မှာ seed ကို ပြန် run ရပါမယ်။ Real system မှာ စမ်းရုံသက်သက်ဆိုရင် Approved အထိပဲ လုပ်ပြီး Return to draft (Reopen) နဲ့ ပြန်ဖွင့်ပါ
 - [ ] **Payroll History** မှာ processed period တွေ (Draft မပါ) ကို chart နဲ့ table မှာ ကြည့်ပါ
-- [ ] Su Myat Noe နဲ့ ပြန်ဝင်ပြီး sidebar က **My Payslips** ကို ဖွင့်ပါ → Approved နဲ့ Paid လတွေရဲ့ ကိုယ့် payslip တွေပဲ ပေါ်ပါတယ်။ Payslip တစ်ခုကို ဖွင့်ပြီး Print payslip ကို နှိပ်ပါ
+- [ ] Su Myat Noe နဲ့ ပြန်ဝင်ပြီး sidebar က **My Payslips** ကို ဖွင့်ပါ → Approved နဲ့ Paid လတွေရဲ့ ကိုယ့် payslip တွေပဲ ပေါ်ပါတယ်။ Payslip တစ်ခုကို ဖွင့်ပြီး Print payslip ကို နှိပ်ပါ။ My Payslips က payroll permission မလိုပါဘူး (ဝန်ထမ်းတိုင်း ကိုယ့်ဟာ ကြည့်လို့ရ)
 
-မေးခွန်း: Process လုပ်ပြီးမှ မှားနေတာတွေ့ရင် ဘာလုပ်လို့ရလဲ? (အဖြေ: Approve မလုပ်ခင် reason နဲ့ Return to draft လုပ်ပြီး ပြန် process လုပ်လို့ရပါတယ်)
+**ကိုယ့်ဟာ ကိုယ် မပြင်ရ (separation of duties):** Process လုပ်သူက approve မလုပ်ရ၊ ကိုယ့် salary နဲ့ ကိုယ့် pay item ကို မပြင်ရ ("You cannot change your own pay items.")၊ overtime policy ကို ဖန်တီး ဒါမှမဟုတ် နောက်ဆုံး ပြင်ခဲ့သူက အဲဒီ policy သုံးတဲ့ payroll ကို approve မလုပ်ရပါဘူး။
 
-မေးခွန်း: Period ကို Paid လုပ်ပြီးမှ အဲဒီလရဲ့ overtime ကို approve လုပ်ရင် ဘာဖြစ်မလဲ? (အဖြေ: Overtime policy ပေါ် မူတည်ပါတယ်။ Default policy က "Not paid, with a warning" မို့ နောက်လ run မှာ warning ပဲ ပြပါတယ်။ "Paid in the next payroll" policy ဆိုရင် နောက်လ payslip မှာ ပေးပါတယ်)
+မေးခွန်း: Process လုပ်ပြီးမှ မှားနေတာတွေ့ရင် ဘာလုပ်လို့ရလဲ? (အဖြေ: Paid မဖြစ်ခင် (Pending Approval ဒါမှမဟုတ် Approved) reason နဲ့ Return to draft လုပ်ပြီး ပြင်၊ ပြန် process လုပ်လို့ရပါတယ်)
 
-သတိပြုရန်: လစာပမာဏတွေက demo အတွက် တွက်ထားတာပါ။ Overtime policy တွေလည်း နမူနာစည်းမျဉ်းပါ။ Tax နဲ့ SSB ကို မြန်မာနိုင်ငံ ဥပဒေအတိုင်း မတွက်ပါဘူး။
+မေးခွန်း: Period ကို approve လုပ်ပြီးမှ အဲဒီလရဲ့ overtime ကို approve လုပ်ရင် ဘာဖြစ်မလဲ? (အဖြေ: Paid အထိ မစောင့်ပါဘူး၊ Approved ဖြစ်ရုံနဲ့ "late" overtime ဖြစ်ပါတယ်။ Overtime policy ပေါ် မူတည်ပါတယ်။ Default policy က "Not paid, with a warning" မို့ နောက်လ run မှာ warning ပဲ ပြပါတယ်။ "Paid in the next payroll" policy ဆိုရင် နောက်လ payslip မှာ အဲဒီလရဲ့ basic နဲ့ တွက်ပြီး ပေးပါတယ်)
+
+မေးခွန်း: Process လုပ်ပြီးသားလမှာ pay item ထည့်ချင်ရင်? (အဖြေ: Lock ဖြစ်နေလို့ မရပါဘူး။ Return to draft လုပ်ပြီးမှ ထည့်ပြီး ပြန် process လုပ်ပါ)
+
+သတိပြုရန်: လစာပမာဏတွေက demo အတွက် တွက်ထားတာပါ။ Overtime policy, attendance bonus, proration rule တွေလည်း နမူနာစည်းမျဉ်းပါ။ Tax နဲ့ SSB ကို မြန်မာနိုင်ငံ ဥပဒေအတိုင်း မတွက်ပါဘူး။
 
 ## Flow 5: ဝန်ထမ်းခေါ်ယူတာ (recruitment)
 
@@ -282,6 +313,46 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 
 မေးခွန်း: ဝန်ထမ်း ၁၀၀ ယောက်ကို တစ်ခါတည်း ထည့်ချင်ရင် ဘယ်လိုလုပ်မလဲ? (အဖြေ: Template နဲ့ Excel import လုပ်ပါ)
 
+## Flow 9: ဒဏ်ကြေး (fines, Full version)
+
+**သင်ယူရမယ့်အချက်:** Fine type တစ်ခုကို approval number နဲ့ approval date ရှိမှ payroll က နှုတ်ပါတယ်။ နောက်ကျတာအတွက် ဒဏ်ကြေးကို attendance policy (မိနစ်အလိုက် tier) က တွက်ပြီး၊ HR က ကိုယ်တိုင်လည်း fine ထည့်လို့ရပါတယ်။ Fine တစ်ခုက Pending → Approved (သို့) Rejected ဖြစ်ပြီး Waived လည်း လုပ်လို့ရပါတယ်။ ကိုယ့် fine ကို ကိုယ် မပြင်၊ မဆုံးဖြတ်ရပါဘူး။ လုပ်သူ: **Su Myat Noe**
+
+- [ ] **Fines > Attendance Policy** ကို ဖွင့်ပါ။ Try it ရဲ့ **Minutes late** မှာ 45 ရိုက်ပါ → "5,000 (31–60 min: 5,000) …" ပေါ်ပါတယ်။ Sample tier တွေက 1 / 16 / 31 မိနစ်အတွက် 1,000 / 2,000 / 5,000၊ 61 မိနစ်ကစပြီး တစ်ရက်လစာရဲ့ 50% ပါ
+- [ ] **Mode** ကို On ပြောင်းပြီး Monthly limit ဗလာနဲ့ **Save rule** နှိပ်ပါ → "Required before fines can be made." ပေါ်ပါတယ်။ **Effective from** ကို ယခုလ ၁ ရက်နေ့၊ **Monthly limit (% of basic)** ကို 20 ထည့်ပြီး Save rule → confirm မှာ **Turn on** → "Attendance policy saved."
+- [ ] **Fines > Fine Types** မှာ `Late fine` (LATE) row က "Missing: not deducted" ဖြစ်နေပါတယ် (approval number မရှိလို့)။ သူ့ကို Edit လုပ်ပြီး **Approval number** (ဥပမာ `LD-1`) နဲ့ **Approval date** ထည့်ပြီး save လုပ်ပါ။ Number ပဲထည့်ပြီး date မထည့်ရင် "Enter the approval date as well."
+- [ ] **Add fine type** နဲ့ Code `UNIFORM`, Fine name `Uniform`, Default amount 3000, Approval number `LD-2`, Approval date ကို ထည့်ပြီး ဖန်တီးပါ → List မှာ `UNIFORM` ပေါ်ပါတယ်
+- [ ] **Fines > Staff Fines** မှာ **Generate attendance fines** နှိပ်ပါ → ယခုလရဲ့ late day တွေ "Fines start as Pending …" နဲ့ ပေါ်ပါတယ်။ **Save fines** → "N attendance fine(s) updated."။ ထပ် generate လုပ်ရင် ပြောင်းလဲမှု မရှိတာတွေက "Unchanged" ဖြစ်ပြီး နှစ်ခါ မဖြစ်ပါဘူး
+- [ ] **Add fine** နဲ့ Employee `EMP006`, Fine type `Uniform` ရွေးပါ → Amount က 3000 အလိုလို ဖြည့်ပါတယ်။ Reason `No uniform` ထည့်ပြီး Add fine → "Fine added. Approve it to deduct it." (Pending)။ ကိုယ့်အတွက် (EMP002) ထည့်ကြည့်ရင် "You cannot change or decide your own fines."
+- [ ] **Approve all pending** → **Approve all** → Pending fine တွေ Approved ဖြစ်ပါတယ်။ ကိုယ့် fine တွေကတော့ Pending အတိုင်း ကျန်ပါတယ်
+- [ ] **Approved** chip ကို နှိပ်ပြီး fine တစ်ခုရဲ့ menu က **Waive** ကို ရွေးပါ။ Reason ဗလာဆိုရင် "Reason is required."။ `Flooded road` ထည့်ပြီး Waive → "Fine waived."
+- [ ] **By staff** ကို နှိပ်ပါ → ဝန်ထမ်းတစ်ယောက်ကို row တစ်ခု (အရေအတွက်၊ pending၊ ပမာဏ၊ နှုတ်ပြီး၊ နှုတ်ရန်ကျန်) ပြပါတယ်
+- [ ] Sidebar က **My Fines** ကို ဖွင့်ပါ → ကိုယ့် fine တွေပဲ ပေါ်ပါတယ် (EMP006 ရဲ့ fine မပါ)
+- [ ] **Payroll > Payroll Processing** မှာ Draft period တစ်ခု (fine ရက်စွဲ ပါတဲ့လ၊ Flow 4 မှာ Paid လုပ်ပြီးသားဆိုရင် နောက်လ) ကို Process လုပ်ပါ → EMP006 ရဲ့ payslip မှာ "Uniform" deduction ပါပြီး Staff Fines မှာ အဲဒီ fine က "In payroll" ဖြစ်ကာ ပြင်လို့ မရတော့ပါဘူး။ Return to draft လုပ်ရင် fine ကို ပြန်ပေးပါတယ်
+
+**Real system မှာ:** Attendance fine တွေကို Save fines လုပ်ပြီးရင် database ကနေ ပြန်ဖယ်လို့ မရပါဘူး။ Mode ကို **Preview** နဲ့ပဲ စမ်းပါ (rows တွေ "Preview only" ပေါ်ပြီး fine မဖြစ်ပါ)။ Manual fine နဲ့ payroll ကို စမ်းရင် နောက်ဆုံးမှာ period ကို Return to draft လုပ်ပြီး fine တွေကို ဖျက်ပါ။
+
+မေးခွန်း: Approval number မရှိတဲ့ type ရဲ့ approved fine က payroll မှာ ဘာဖြစ်မလဲ? (အဖြေ: မနှုတ်ပါဘူး။ Process လုပ်ရင် "… were not deducted: the type has no approval number." ဆိုတဲ့ note ပေါ်ပါတယ်)
+
+သတိပြုရန်: ဒဏ်ကြေး စည်းမျဉ်းနဲ့ ပမာဏတွေက **SAMPLE** သာ ဖြစ်ပြီး ဥပဒေအကြံပြုချက် မဟုတ်ပါဘူး။ တကယ်သုံးမယ်ဆိုရင် အလုပ်သမားဥပဒေနဲ့ ကိုက်မကိုက် HR နဲ့ ဥပဒေအကြံပေးကို စစ်ခိုင်းရပါမယ်။
+
+## Flow 10: ကြေညာချက် (announcements, Full version)
+
+**သင်ယူရမယ့်အချက်:** HR က ကြေညာချက်ကို Draft အဖြစ် ရေးပြီး ဘယ်သူတွေအတွက်လဲ (Everybody သို့မဟုတ် company, branch, department, လူ) ရွေးပါတယ်။ Publish လုပ်တော့မှ လက်ခံသူတိုင်းကို notification ပို့ပါတယ်။ Publish လုပ်ပြီးရင် မပြင်ရတော့ဘဲ Withdraw ပဲ လုပ်လို့ရပါတယ်။ ဝန်ထမ်းက My Announcements မှာ ဖတ်ပြီး HR တောင်းထားရင် "I have read it" နဲ့ အတည်ပြုပါတယ်။ လုပ်သူ: **Su Myat Noe** နဲ့ **Daniel Carter**
+
+- [ ] **Announcements** ကို ဖွင့်ပါ → Sample ၃ ခု (pin ထားတဲ့ leave policy ကြေညာချက်၊ fire drill၊ year-end gathering draft) ကို ကြည့်ပါ
+- [ ] **New announcement** နှိပ်ပြီး ဘာမှမဖြည့်ဘဲ Save draft → "Title is required." စတဲ့ error တွေ ပေါ်ပါတယ်
+- [ ] Title `Lift maintenance on Saturday`, Summary, Message ကို ဖြည့်ပါ။ Category, Priority ရွေးပြီး **Ask people to confirm they read it** ကို ဖွင့်ပါ။ **Chosen groups or people** ရွေးပြီး EMP005 Daniel Carter ကို ထည့်ပါ → **Save draft** → "Draft saved. Publish it from its page."။ File (PDF, PNG, JPEG၊ 10 MB အထိ၊ အများဆုံး ၅ ခု) ကို draft သိမ်းပြီးမှ **Add file** နဲ့ ထည့်လို့ရပါတယ်
+- [ ] Announcement page မှာ **Publish now** → "Publish now?" မှာ "1 people will see it and get a notification …" ကို ဖတ်ပြီး Publish → "Published. People have been notified."။ Edit နဲ့ Delete မရှိတော့ပါဘူး
+- [ ] **Pin** လုပ်ပါ → "Pinned on top."။ ထပ်နှိပ်ရင် "Unpinned."
+- [ ] **Daniel Carter** နဲ့ ဝင်ပါ။ Notification bell မှာ ကြေညာချက် ပေါ်ပါတယ်။ **My Announcements** မှာ Unread နဲ့ "Please confirm" ပါပါတယ်။ ဖွင့်ပြီး **I have read it** နှိပ်ပါ → "Thank you. Your confirmation was recorded."
+- [ ] **Su Myat Noe** နဲ့ ပြန်ဝင်ပြီး announcement ကို ဖွင့်ပါ → "1 of 1 read" နဲ့ readers list မှာ Daniel (Confirmed) ကို မြင်ရပါတယ်
+- [ ] Draft အသစ်တစ်ခု ဖန်တီးပြီး **Or publish later** နဲ့ နောက်ရက်တစ်ရက်ကို ရွေးပါ → "Scheduled. It goes out at the chosen time."။ အဲဒီ announcement ကို back to draft ပြန်လုပ်ရင် "Back to a draft."
+- [ ] ပထမ announcement ကို **Withdraw** လုပ်ပါ (confirm လုပ်ရ) → "Withdrawn."။ Daniel ဘက်မှာ မမြင်ရတော့ပါဘူး
+
+**Real system မှာ:** **Everybody** ကို မရွေးပါနဲ့။ Sign in ဝင်လို့ရတဲ့ account အားလုံးကို notification ပို့ပါတယ်။ လူတစ်ယောက် (ဥပမာ EMP005 Daniel Carter) ကိုပဲ ရွေးပါ။ Publish လုပ်ပြီးရင် ဖျက်လို့ မရဘဲ Withdraw ပဲ လုပ်လို့ရပါတယ်။
+
+မေးခွန်း: Publish လုပ်ပြီးသား ကြေညာချက်မှာ စာလုံးပေါင်းမှားတာ တွေ့ရင် ဘာလုပ်မလဲ? (အဖြေ: ပြင်လို့ မရပါဘူး။ Withdraw လုပ်ပြီး အသစ်တစ်ခု ရေးပြီး publish လုပ်ရပါတယ်)
+
 ## Demo ရဲ့ ကန့်သတ်ချက်တွေ
 
 Demo က business flow တွေကို သင်ယူဖို့ လုပ်ထားတာပါ။ အောက်ပါအချက်တွေက demo မှာသာ ဖြစ်ပြီး server နဲ့ database ပါတဲ့ တကယ့် system မှာ မဖြစ်ပါဘူး။
@@ -298,6 +369,7 @@ Demo က business flow တွေကို သင်ယူဖို့ လုပ�
 
 - လစာပမာဏတွေက demonstration အတွက်ပဲ ဖြစ်ပါတယ်။ Tax, SSB နဲ့ bank file ကို implementation မှာ သတ်မှတ်ရပါမယ်
 - Selected candidate က employee အဖြစ် အလိုအလျောက် မဖြစ်ပါဘူး။ Add Employee နဲ့ ထည့်ရပါတယ်
-- Notification တွေက sample တွေပါ။ အလုပ်လုပ်ရင် notification အသစ် မထွက်သေးပါဘူး
+- Notification တွေက sample တွေပါ။ ကြေညာချက် publish လုပ်တာ (Flow 10) ကလွဲရင် တခြားအလုပ်တွေ လုပ်လို့ notification အသစ် မထွက်သေးပါဘူး
+- ဒဏ်ကြေး စည်းမျဉ်းတွေ (Flow 9) က SAMPLE သာ ဖြစ်ပြီး ဥပဒေအကြံပြုချက် မဟုတ်ပါဘူး
 
 မရှင်းတာတွေ့ရင်၊ မျှော်လင့်တဲ့ result မထွက်ရင် ဒီ doc ထဲမှာပဲ အဲဒီ step နားမှာ comment ရေးထားပါ။

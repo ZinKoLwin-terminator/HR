@@ -26,7 +26,8 @@ test.describe('fines', () => {
     await page.getByRole('button', { name: 'Save rule' }).click();
     await expect(page.getByText('Required before fines can be made.')).toBeVisible();
     await page.getByLabel('Effective from').fill('2026-11-01');
-    await page.getByLabel('Monthly limit (% of basic)').fill('20');
+    // The limit covers staff fines only; late fines do not count toward it.
+    await page.getByLabel('Staff fine limit a month (% of basic)').fill('20');
     await page.getByRole('button', { name: 'Save rule' }).click();
     await page.getByRole('button', { name: 'Turn on' }).click();
     await expect(page.getByText('Attendance policy saved.')).toBeVisible();

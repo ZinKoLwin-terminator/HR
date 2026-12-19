@@ -112,8 +112,10 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
       (proposed priority; added 2026-12-01).
 - [ ] **P3** Company-specific weekend: `Business:WeekendDays` is one setting for every company. It decides the working days
       of payroll (the `ActualWorkingDays` divisor) and the rest day of an employee without a shift (proposed priority).
-- [ ] **P3** `pay.Payslip` requires a bank account: employees without one are skipped with a warning. Decide whether
-      cash or cheque payment is needed.
+- [x] **P3** Payment without a bank account: each employee has a salary payment method (`hr.Employee.PaymentMethod`,
+      Bank or Cash; added 2026-12-15). Cash payslips carry no bank details and are left out of the bank transfer file; a
+      Bank employee without a usable account is paid in cash with a run warning. See FEATURES.md, "Salary payment
+      method". Cheque is not supported.
 - [x] **P3** Salary assignment create is tier-checked first (a creator outside the tier gets 404 before any band or date
       rule), and nobody changes their own salary (409). Keep `payroll:Create` and `Edit` together with `payroll:Approve`
       in a custom role, so the creator can see what they made.
@@ -136,8 +138,10 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
       weekend" or "Worked on a holiday"), although an overtime policy can pay such a day. Display only: pay comes from
       approved requests (proposed priority).
 - [ ] **P3** A future exit date ends access immediately (product decision: keep or change to "on the exit date").
-- [ ] **P2** Location check-in and check-out (geofencing): record whether the employee punched **Onsite** or
-      **Offsite** (proposed priority; added 2026-11-28, not started). Today a punch carries no location.
+- [x] **P2** Location check-in and check-out (geofencing): record whether the employee punched **Onsite** or
+      **Offsite** (added 2026-11-28). Built in the API: see `docs/modules/geofence.md` (branch setting Off, Monitor or
+      Enforce; the demo build never reads a position). The bullets below are the original proposal; the guide
+      describes what was built.
   - **Office range:** HR defines each office site (latitude, longitude, allowed radius in metres) per branch, under
     Organization > Branches. Decide whether a branch can have more than one site.
   - **Punch:** the app sends the device position with each check-in and check-out (latitude, longitude, accuracy,
@@ -156,8 +160,9 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
   - **Tell customers:** GPS can be faked (the mocked flag catches only some cases) and indoor accuracy can be poor,
     so pick the radius with that margin.
 - [ ] **P2** Attendance fine rules: deduct a fine in payroll for late arrival, early leave or absence (proposed
-      priority; added 2026-11-28, not started). Today attendance never changes pay: only approved overtime and
-      approved unpaid leave do.
+      priority; added 2026-11-28). **Late arrival is built** (see `docs/modules/fines.md`: fine types, the attendance
+      rule with tiers, staff fines, payroll deduction with a monthly limit). Early leave, absence, half day, a missing
+      check-out and an Offsite punch are not fined yet. The bullets below are the original proposal.
   - **Rule setup (HR):** per company or per shift. Fine type: a fixed amount per occurrence, an amount per block of
     minutes (for example per 15 late minutes), or a share of the daily rate. Free occurrences per month before fines
     start, and a monthly cap per employee.
@@ -325,13 +330,17 @@ patterns". Proposed priorities:
 
 ## 6. Documentation
 
-- [ ] **P2** Module guides: `docs/modules/` has only Organization, Payroll and Performance. Add Employees, Leave, Attendance,
+- [ ] **P2** Module guides: `docs/modules/` has Organization, Payroll, Performance, Fines, Overtime policy, Check-in
+      location (geofence), Announcements and Grievance. Add Employees, Leave, Attendance,
       Recruitment, Settings, Excel. Printing and the do-not-rehire list need a guide too (proposed).
 - [ ] **P2** Keep `docs/E2E-TEST-SCENARIOS.md` updated with every behaviour change (470 scenarios as of 2026-11-18,
-      including KPI-01 to KPI-47; shift rotation added ATT-88 to ATT-96).
+      including KPI-01 to KPI-47; shift rotation added ATT-88 to ATT-96; on 2026-12-16 background, profile photo,
+      Leave dates, punch sources, period filters, proration and other December features added ORG-E26, EMP-E41 to
+      EMP-E48, LV-E33 to LV-E35, ATT-102 to ATT-108 and PAY-77 to PAY-84).
 - [x] **P2** KPI module guide: `docs/modules/performance.md`.
 - [ ] **P3** Regenerate `docs/DATABASE-ER-DIAGRAM.md` from the `HR DBPJ` project: its totals are stale (for example the
-      pay schema). The shift rotation tables were added by hand.
+      pay schema). The shift rotation tables were added by hand, and so were the employee background tables and
+      `hr.Employee.PaymentMethod` (2026-12-16).
 - [ ] **P3** Audit the in-app guides in `ui/src/app/core/constants` for any remaining "mock only" wording, and check the
       printing and Excel guides against the code.
 - [ ] **P3** Host-specific deployment steps once hosting is decided (the host-neutral guide is `docs/DEPLOYMENT.md`).

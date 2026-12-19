@@ -77,6 +77,8 @@ test.describe('overtime policies', () => {
 
     // ---- The payslip: the line, and how the entry was paid.
     await openMenuLink(page, 'Payroll', 'Payslips');
+    // The sheet is the default view; the person links are in the table.
+    await page.getByRole('radio', { name: 'Table' }).click();
     await page.getByRole('searchbox').fill('EMP005');
     await page.locator('.person__name').filter({ hasText: 'Daniel Carter' }).first().click();
     const sheet = page.getByRole('article', { name: /^Payslip, / });

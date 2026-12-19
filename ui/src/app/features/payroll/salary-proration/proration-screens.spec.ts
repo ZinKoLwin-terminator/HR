@@ -60,6 +60,31 @@ describe('ProrationPolicyPageComponent', () => {
     expect(policy.fixedDays).toBe(31);
   });
 
+  it('tries days employed for a joiner and a leaver as payroll pays them', async () => {
+    configure();
+    const fixture = TestBed.createComponent(ProrationPolicyPageComponent);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const page = fixture.componentInstance;
+
+    expect(el.querySelector('[formcontrolname="partMonth"]')).toBeNull();
+    page['form'].controls.method.setValue('DaysEmployed');
+    await settle(fixture, 2);
+
+    // Joined on the 27th of July (5 of 31 days): the 31st is past the 30 fixed days, so 4 are paid.
+    expect(el.querySelector('[formcontrolname="partMonth"]')).not.toBeNull();
+    expect(el.querySelector('.result')?.textContent).toContain(
+      '330,000 × 4 ÷ 30 = MMK 44,000 basic',
+    );
+
+    // Left on the 5th: all 5 days fall in the first 30.
+    page['sample'].controls.partMonth.setValue('Left');
+    await settle(fixture, 2);
+    expect(el.querySelector('.result')?.textContent).toContain(
+      '330,000 × 5 ÷ 30 = MMK 55,000 basic',
+    );
+  });
+
   it('refuses a fixed month outside 28 to 31 days', async () => {
     configure();
     const fixture = TestBed.createComponent(ProrationPolicyPageComponent);

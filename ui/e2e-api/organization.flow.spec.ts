@@ -233,6 +233,15 @@ test.afterAll(async ({ playwright }, testInfo) => {
   if (left.length) console.warn(`Organization records of ${RUN_ID} left behind:`, left);
 });
 
+/** A number of the reporting structure's summary, read from its label ("People managers: 15"). */
+async function summaryValue(page: Page, label: string): Promise<number> {
+  const item = page
+    .getByRole('list', { name: 'Structure summary' })
+    .getByRole('listitem', { name: new RegExp(`^${escape(label)}: \\d`) });
+  await expect(item).toHaveCount(1, { timeout: 15_000 });
+  return Number(/:\s*([\d.]+)$/.exec((await item.getAttribute('aria-label')) ?? '')?.[1]);
+}
+
 // ---- Tests --------------------------------------------------------------------------------
 
 test(
@@ -654,8 +663,8 @@ test(
       },
     );
     await step('The CEO has people reporting to him', async () => {
-      const card = page.locator('app-stat-card').filter({ hasText: 'People managers' });
-      const managers = Number(/\d+/.exec(await card.innerText())?.[0]);
+      // The chart's summary is a list ("15 managers"), each item labelled "People managers: 15".
+      const managers = await summaryValue(page, 'People managers');
       expect(managers, 'people who have someone reporting to them').toBeGreaterThan(0);
     });
     await step('HR folds the chart: only the top of the tree stays visible', async () => {
@@ -1044,6 +1053,369 @@ test(
 
     await step('HR cancels, discards the typing and nothing is saved', async () => {
       await discard(page);
+      expect(writes, 'nothing is sent to the API').toEqual([]);
+    });
+  },
+);
+
+// ---- Server rules the forms cannot reach, and the reporting structure's views ---------------
+
+/** The seeded record with exactly this code, read through the list query. */
+async function seededByCode(page: Page, resource: string, code: string): Promise<OrgRow> {
+  const response = await page.request.get(`/api/${resource}/query`, {
+    params: { search: code, pageIndex: 0, pageSize: 50 },
+  });
+  expect(response.ok(), `GET /api/${resource}/query`).toBe(true);
+  const items = ((await response.json()) as { items: OrgRow[] }).items;
+  const found = items.find((i) => i.code === code);
+  expect(found, `the seed has ${resource} ${code}`).toBeDefined();
+  return found!;
+}
+
+/** How many records have exactly this code (0 when nothing was saved). */
+async function countByCode(page: Page, resource: string, code: string): Promise<number> {
+  const response = await page.request.get(`/api/${resource}/query`, {
+    params: { search: code, pageIndex: 0, pageSize: 50 },
+  });
+  expect(response.ok(), `GET /api/${resource}/query`).toBe(true);
+  return ((await response.json()) as { items: OrgRow[] }).items.filter((i) => i.code === code)
+    .length;
+}
+
+interface Problem {
+  status: number;
+  detail?: string;
+  code?: string;
+  errors?: Record<string, string[]>;
+}
+
+/**
+ * Saves the form page while one id of its create request is replaced on the way to the API, as an
+ * out-of-date screen or another client could send it (the form itself only offers valid choices).
+ * Returns the API's answer.
+ */
+async function saveWithChangedId(
+  page: Page,
+  resource: string,
+  button: string,
+  key: string,
+  id: number,
+): Promise<Problem> {
+  const path = `/api/${resource}`;
+  const isCreate = (url: URL) => url.pathname === path;
+  await page.route(isCreate, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    await route.continue({ postData: JSON.stringify({ ...body, [key]: id }) });
+  });
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === path,
+    { timeout: 15_000 },
+  );
+  await save(page, button);
+  const response = await answered;
+  await page.unroute(isCreate);
+  return { status: response.status(), ...((await response.json()) as Omit<Problem, 'status'>) };
+}
+
+test(
+  'ORG-RS-11: the server refuses a department in another company’s branch and a position in another department’s section',
+  flow(
+    'ORG-RS-11',
+    'The forms only offer the branches of the chosen company and the sections of the chosen ' +
+      'department (ORG-RS-03, ORG-RS-10), but the server checks it again, because a request can ' +
+      'also come from an out-of-date screen or another client. HR fills in a department of APEX ' +
+      'Logistics, and the request arrives with the Yangon Head Office of APEX Technologies; then a ' +
+      'position in Engineering arrives with Tier 1 Support of Customer Support. The server refuses ' +
+      'both, the form shows the reason on the Branch and on the Section field, and nothing is ' +
+      'saved (ORG-E14, ORG-E20).',
+  ),
+  async ({ page }) => {
+    // ORG-E14, ORG-E20 (the server side; ORG-RS-10 covers the form side of ORG-E20)
+    leftovers = true;
+    const department = { code: `DX-${TAG}`, name: `Test Dept ${RUN_ID} X` };
+    const position = { code: `PX-${TAG}`, title: `Test Position ${RUN_ID} X` };
+    let otherBranch = 0;
+    let otherSection = 0;
+
+    await step('The seed has YGN-HQ (APEX Technologies) and CS-T1 (Customer Support)', async () => {
+      otherBranch = (await seededByCode(page, 'branches', 'YGN-HQ')).id;
+      otherSection = (await seededByCode(page, 'sections', 'CS-T1')).id;
+    });
+
+    await step(
+      'HR fills in a department of APEX Logistics in its Yangon Logistics Hub',
+      async () => {
+        await openAddPage(page, SCREENS.departments, 'Add department');
+        await choose(page, 'Company', 'APEX Logistics');
+        await choose(page, 'Branch', 'Yangon Logistics Hub');
+        await field(page, 'Department code').fill(department.code);
+        await field(page, 'Department name').fill(department.name);
+      },
+    );
+
+    await step(
+      'The request names the Yangon Head Office instead: refused on the Branch field',
+      async () => {
+        const answer = await saveWithChangedId(
+          page,
+          'departments',
+          'Create department',
+          'branchId',
+          otherBranch,
+        );
+        expect(answer.status).toBe(400);
+        expect(answer.code).toBe('Validation');
+        expect(answer.detail).toBe('The selected branch does not belong to the selected company.');
+        expect(answer.errors).toEqual({ branchId: ['Choose a branch of the selected company.'] });
+        await expect(form(page).getByRole('alert')).toContainText(
+          'The selected branch does not belong to the selected company.',
+        );
+        await expect(form(page).locator('[data-field="branchId"]')).toContainText(
+          'Choose a branch of the selected company.',
+        );
+        await expect(page).toHaveURL(/\/departments\/new$/);
+      },
+    );
+
+    await step('HR discards the form; no department was saved', async () => {
+      await discard(page);
+      expect(await countByCode(page, 'departments', department.code)).toBe(0);
+    });
+
+    await step(
+      'HR fills in a position in the Backend Development team of Engineering',
+      async () => {
+        await openAddPage(page, SCREENS.positions, 'Add position');
+        await choose(page, 'Department', 'Engineering');
+        await choose(page, 'Section', 'Backend Development');
+        await field(page, 'Position code').fill(position.code);
+        await field(page, 'Position title').fill(position.title);
+        await choose(page, 'Job grade', 'G2 · Associate');
+      },
+    );
+
+    await step(
+      'The request names Tier 1 Support instead: refused on the Section field',
+      async () => {
+        const answer = await saveWithChangedId(
+          page,
+          'positions',
+          'Create position',
+          'sectionId',
+          otherSection,
+        );
+        expect(answer.status).toBe(400);
+        expect(answer.code).toBe('Validation');
+        expect(answer.detail).toBe(
+          'The selected section does not belong to the selected department.',
+        );
+        expect(answer.errors).toEqual({
+          sectionId: ['Choose a section of the selected department.'],
+        });
+        await expect(form(page).getByRole('alert')).toContainText(
+          'The selected section does not belong to the selected department.',
+        );
+        await expect(form(page).locator('[data-field="sectionId"]')).toContainText(
+          'Choose a section of the selected department.',
+        );
+        await expect(page).toHaveURL(/\/positions\/new$/);
+      },
+    );
+
+    await step('HR discards the form; no position was saved', async () => {
+      await discard(page);
+      expect(await countByCode(page, 'positions', position.code)).toBe(0);
+    });
+    leftovers = false;
+  },
+);
+
+/** Width and height of a PNG, from its IHDR header (bytes 16 to 23). */
+function pngSize(file: Buffer): { width: number; height: number } {
+  expect(file.subarray(0, 8).toString('hex'), 'a PNG file').toBe('89504e470d0a1a0a');
+  return { width: file.readUInt32BE(16), height: file.readUInt32BE(20) };
+}
+
+test(
+  'ORG-RS-12: the reporting structure switches views and layouts and saves the open chart as an image',
+  flow(
+    'ORG-RS-12',
+    'HR looks at the organization three ways: who reports to whom, by department (company → ' +
+      'department → section → people) and by position (job grades, most senior first → positions ' +
+      '→ people); each view has its own summary. The List layout shows the same tree indented. ' +
+      'To share the chart, HR narrows the department view to one person and saves it as a PNG: ' +
+      'the image holds only what is open on screen, so it is smaller than the image of the whole ' +
+      'view. With nothing on screen the button is disabled, and a browser that cannot draw says ' +
+      'so. Nothing is changed (ORG-E22 for the reporting structure, ORG-E26).',
+  ),
+  async ({ page }) => {
+    // ORG-E22 (its reporting-structure row: views, summaries, Chart and List), ORG-E26. Read-only.
+    const writes = watchWrites(page);
+    const chart = page.getByRole('region', { name: /^Organization chart/ });
+    const viewSelect = page.getByRole('combobox', { name: 'Show the structure' });
+    const find = page.getByRole('searchbox', { name: 'Find a person' });
+    const exportImage = chart.getByRole('button', { name: 'Export image' });
+    /** The boxes at the top of the chart, and those of another kind than the one given. */
+    const topBoxes = chart.locator('ul.flow > li > .box-wrap > .box');
+    const topBoxesOtherThan = (kind: string) =>
+      chart.locator(`ul.flow > li > .box-wrap > .box:not([data-kind="${kind}"])`);
+    const showView = async (label: string, value: string) => {
+      await openSelect(viewSelect);
+      await page.getByRole('option', { name: label }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(chart).toHaveAttribute('aria-label', `Organization chart, ${value}`);
+    };
+    const images: { width: number; height: number }[] = [];
+    const saveImage = async (view: string) => {
+      const before = new Date().toISOString().slice(0, 10);
+      const downloading = page.waitForEvent('download');
+      await exportImage.click();
+      const download = await downloading;
+      const after = new Date().toISOString().slice(0, 10);
+      expect([
+        `reporting-structure-${view}-${before}.png`,
+        `reporting-structure-${view}-${after}.png`,
+      ]).toContain(download.suggestedFilename());
+      await expect(toast(page, 'The chart image is saved.')).toBeVisible();
+      const size = pngSize(readFileSync((await download.path())!));
+      expect(size.width * size.height, 'the image is not empty').toBeGreaterThan(0);
+      images.push(size);
+    };
+
+    await step('HR opens the reporting structure: who reports to whom, as a chart', async () => {
+      await page.goto('/organization/reporting-structure');
+      await loaded(page);
+      await expect(chart).toHaveAttribute('aria-label', 'Organization chart, employee', {
+        timeout: 15_000,
+      });
+      await expect(chart.getByText('Thura Aung')).toBeVisible({ timeout: 15_000 });
+      expect(await summaryValue(page, 'People in structure')).toBeGreaterThan(0);
+    });
+
+    // The sections under each department are checked on their own in ORG-RS-13.
+    await step('By department: companies at the top, their departments below', async () => {
+      await showView('By department', 'department');
+      await expect(topBoxes.first()).toBeVisible();
+      await expect(topBoxesOtherThan('company')).toHaveCount(0);
+      await expect(topBoxes.filter({ hasText: 'APEX Technologies' })).toHaveCount(1);
+      await expect(chart.locator('.box[data-kind="department"]').first()).toBeVisible();
+      expect(await summaryValue(page, 'Departments')).toBeGreaterThan(0);
+      await expect(
+        page.getByRole('listitem', { name: /^People managers:/ }),
+        'the summary changes with the view',
+      ).toHaveCount(0);
+    });
+
+    await step('By position: job grades at the top, the most senior first', async () => {
+      await showView('By position', 'position');
+      await expect(topBoxes.first()).toBeVisible();
+      await expect(topBoxesOtherThan('grade')).toHaveCount(0);
+      const levels = (await topBoxes.locator('.meta').allInnerTexts()).map((meta) =>
+        Number(/Level (\d+)/.exec(meta)?.[1]),
+      );
+      expect(levels.length, 'more than one job grade').toBeGreaterThan(1);
+      expect(levels, 'job grades from the highest level down').toEqual(
+        [...levels].sort((a, b) => b - a),
+      );
+      expect(await summaryValue(page, 'Job grades')).toBe(levels.length);
+      expect(await summaryValue(page, 'Positions held')).toBeGreaterThan(0);
+    });
+
+    await step('The List layout shows the same tree indented, Chart draws it again', async () => {
+      const list = page.getByRole('radio', { name: 'List' });
+      const chartLayout = page.getByRole('radio', { name: 'Chart' });
+      await expect(chartLayout).toHaveAttribute('aria-checked', 'true');
+      await list.click();
+      await expect(list).toHaveAttribute('aria-checked', 'true');
+      await expect(chart.locator('ul.tree')).toBeVisible();
+      await expect(chart.locator('ul.flow')).toHaveCount(0);
+      await expect(chart.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
+      await chartLayout.click();
+      await expect(chart.locator('ul.flow')).toBeVisible();
+    });
+
+    await step(
+      'HR narrows the department view to Thura Aung and saves it as an image',
+      async () => {
+        await showView('By department', 'department');
+        await find.fill('Thura');
+        await expect(chart.getByText('Thura Aung')).toBeVisible();
+        await expect(chart.getByText('Su Myat Noe')).toBeHidden();
+        await saveImage('department');
+      },
+    );
+
+    await step('The image of the whole department view is larger', async () => {
+      await find.fill('');
+      await expect(chart.getByText('Thura Aung')).toBeHidden();
+      await saveImage('department');
+      const [narrowed, whole] = images;
+      expect(narrowed.width * narrowed.height, 'only what is open on screen is drawn').toBeLessThan(
+        whole.width * whole.height,
+      );
+    });
+
+    await step('With nothing on screen the button is disabled', async () => {
+      await find.fill(`nobody ${RUN_ID}`);
+      await expect(chart.getByText('Nothing matches')).toBeVisible();
+      await expect(exportImage).toBeDisabled();
+      await find.fill('');
+      await expect(exportImage).toBeEnabled();
+    });
+
+    await step('A browser that cannot draw says so and saves nothing', async () => {
+      const downloads: string[] = [];
+      page.on('download', (d) => downloads.push(d.suggestedFilename()));
+      // Stands in for a browser without a 2D canvas; this page is not used afterwards.
+      await page.evaluate(() => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
+      await exportImage.click();
+      await expect(toast(page, 'This browser cannot draw the image.')).toBeVisible();
+      expect(downloads, 'no file is saved').toEqual([]);
+      expect(writes, 'nothing is sent to the API').toEqual([]);
+    });
+  },
+);
+
+test(
+  'ORG-RS-13: the department view places each department’s people in its sections',
+  flow(
+    'ORG-RS-13',
+    'In the department view each department shows its sections (teams) with the people in them, ' +
+      'so HR sees how a department is split up: Engineering shows its Backend Development team, ' +
+      'where the software engineers work, and the summary counts the sections that have people. ' +
+      'Nothing is changed (ORG-E22 for the reporting structure).',
+  ),
+  async ({ page }) => {
+    // ORG-E22 (its reporting-structure row: "departments ... with sections and people"). Read-only.
+    // Kept last and apart from ORG-RS-12: it found an app bug (the employee list of the API has no
+    // sectionId, so every person sits directly under the department; see the module's report).
+    const writes = watchWrites(page);
+    const chart = page.getByRole('region', { name: /^Organization chart/ });
+
+    await step('HR opens the reporting structure by department', async () => {
+      await page.goto('/organization/reporting-structure');
+      await loaded(page);
+      await expect(chart.getByText('Thura Aung')).toBeVisible({ timeout: 15_000 });
+      await openSelect(page.getByRole('combobox', { name: 'Show the structure' }));
+      await page.getByRole('option', { name: 'By department' }).click();
+      await expect(chart).toHaveAttribute('aria-label', 'Organization chart, department');
+    });
+
+    await step('Engineering shows its Backend Development team', async () => {
+      await page.getByRole('searchbox', { name: 'Find a person' }).fill('Engineering');
+      await expect(
+        chart.locator('.box[data-kind="department"]').filter({ hasText: 'Engineering' }).first(),
+      ).toBeVisible();
+      await expect(
+        chart.locator('.box[data-kind="section"]').filter({ hasText: 'Backend Development' }),
+      ).toHaveCount(1);
+    });
+
+    await step('The summary counts the sections that have people', async () => {
+      expect(await summaryValue(page, 'Sections')).toBeGreaterThan(0);
       expect(writes, 'nothing is sent to the API').toEqual([]);
     });
   },

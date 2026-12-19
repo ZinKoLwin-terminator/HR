@@ -131,10 +131,18 @@ public sealed record PlacementNotes(string? PreviousPositionTitle, string? NewPo
 }
 
 /// <summary>
-/// The result of <see cref="Employee.ChangeShift"/>: the outcome, the timeline rows the caller must delete and the one it must
+/// The result of <see cref="Employee.ChangeShift"/>: the outcome, the timeline rows the caller must delete and the ones it must
 /// add (rows changed in place need nothing: they are already loaded for change).
 /// </summary>
+/// <param name="Outcome">Assigned, Scheduled or Skipped.</param>
+/// <param name="Remove">The rows to delete.</param>
+/// <param name="Add">The row of the move (today's applied row or the scheduled row), when one is added.</param>
+/// <param name="Baseline">
+/// For an employee with a shift but no applied row yet: the applied row that keeps that shift from the joining date, so the days
+/// before the move do not fall back to the new current shift. Never on the date of another row.
+/// </param>
 public sealed record ShiftChange(
     ShiftAssignmentOutcome Outcome,
     IReadOnlyList<EmployeeShiftAssignment> Remove,
-    EmployeeShiftAssignment? Add);
+    EmployeeShiftAssignment? Add,
+    EmployeeShiftAssignment? Baseline = null);

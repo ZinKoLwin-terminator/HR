@@ -489,6 +489,31 @@ public sealed class EmployeeHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_items_carry_the_section_and_job_grade_so_the_reporting_structure_can_group_and_order()
+    {
+        var host = NewHost();
+        var org = await host.SeedOrgAsync();
+        var section = await host.CreateSectionAsync(org.Department.Id);
+        var senior = await host.CreateJobGradeAsync("G2");
+        var placed = await host.CreateEmployeeAsync(
+            EmployeeFixtures.NewEmployee(org, "EMP001", "placed@example.test") with { SectionId = section.Id, JobGradeId = senior.Id });
+        var direct = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org, "EMP002", "direct@example.test"));
+        var query = host.Get<IQueryHandler<EmployeeListItemDto, EmployeeFilter>>();
+
+        var page = ResultAssert.Succeeded(await query.HandleAsync(new PageRequest<EmployeeFilter>(0, 10, null, null, new EmployeeFilter()), default));
+
+        var placedItem = page.Items.Single(item => item.Id == placed.Id);
+        var directItem = page.Items.Single(item => item.Id == direct.Id);
+        Assert.Equal(section.Id, placedItem.SectionId);
+        Assert.Equal(senior.Id, placedItem.JobGradeId);
+        Assert.Null(directItem.SectionId);
+        Assert.Equal(org.Grade.Id, directItem.JobGradeId);
+        // The list agrees with the detail record (GET /api/employees/{id}) for the same caller.
+        Assert.Equal(placed.SectionId, placedItem.SectionId);
+        Assert.Equal(placed.JobGradeId, placedItem.JobGradeId);
+    }
+
+    [Fact]
     public async Task Page_size_is_limited_to_200()
     {
         var host = NewHost();

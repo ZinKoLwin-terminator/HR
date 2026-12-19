@@ -1,5 +1,7 @@
+using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Tests.Attendance;
 
 namespace Apex.Hrms.Domain.Tests.Employees;
 
@@ -444,6 +446,153 @@ public sealed class EmployeeShiftTests
         var change = Changed(employee.ChangeShift(Evening, Today.AddDays(365), [], Today));
 
         Assert.Equal(ShiftAssignmentOutcome.Scheduled, change.Outcome);
+    }
+
+    // ---- An employee with a shift but no timeline row (the seed SQL writes none) ----
+    // Regression: the first change left the days before it without a row, so they fell back to hr.Employee.ShiftId, the NEW shift.
+
+    private static Shift DayShift(int id) =>
+        Shift.Create(new ShiftDetails($"S{id}", $"Shift {id}", new TimeOnly(9, 0), new TimeOnly(18, 0), 60, 15, [1, 2, 3, 4, 5], false, "#3f6fd8"), RecordStatus.Active)
+            .Value.WithId(id);
+
+    private static ShiftCatalog Catalog() =>
+        new([DayShift(Morning), DayShift(Evening), DayShift(Night)], [], new HashSet<DayOfWeek> { DayOfWeek.Saturday, DayOfWeek.Sunday });
+
+    private static int? ShiftOn(Employee employee, DateOnly date, params EmployeeShiftAssignment?[] rows) =>
+        ShiftSchedule.DayOn(date, employee.ShiftId, rows.OfType<EmployeeShiftAssignment>(), Catalog()).ShiftId;
+
+    [Fact]
+    public void A_first_change_today_without_a_timeline_adds_a_baseline_so_the_earlier_days_keep_the_old_shift()
+    {
+        var employee = NewEmployee(Morning);
+
+        var change = Changed(employee.ChangeShift(Evening, Today, [], Today));
+
+        var baseline = Assert.IsType<EmployeeShiftAssignment>(change.Baseline);
+        Assert.Equal((12, (int?)Morning, Joined, (DateOnly?)Today), (baseline.EmployeeId, baseline.ShiftId, baseline.EffectiveFrom, baseline.AppliedOn));
+        Assert.Equal(ShiftAssignmentKind.Fixed, baseline.Kind);
+        Assert.Equal(Evening, employee.ShiftId);
+        Assert.Equal(Morning, ShiftOn(employee, Today.AddDays(-3), baseline, change.Add));
+        Assert.Equal(Morning, ShiftOn(employee, Today.AddDays(-1), baseline, change.Add));
+        Assert.Equal(Evening, ShiftOn(employee, Today, baseline, change.Add));
+        Assert.Equal(Evening, ShiftOn(employee, Today.AddDays(5), baseline, change.Add));
+
+        // Without the baseline (the bug) the day before today resolves to the new shift.
+        Assert.Equal(Evening, ShiftOn(employee, Today.AddDays(-1), change.Add));
+    }
+
+    [Fact]
+    public void A_first_scheduled_change_without_a_timeline_adds_a_baseline_that_keeps_the_days_before_it_once_applied()
+    {
+        var employee = NewEmployee(Morning);
+        var from = Today.AddDays(10);
+
+        var change = Changed(employee.ChangeShift(Evening, from, [], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Scheduled, change.Outcome);
+        var baseline = Assert.IsType<EmployeeShiftAssignment>(change.Baseline);
+        Assert.Equal(((int?)Morning, Joined, (DateOnly?)Today), (baseline.ShiftId, baseline.EffectiveFrom, baseline.AppliedOn));
+        Assert.True(change.Add!.IsPending);
+
+        // Applied when due: the activator (SQL) copies the shift to the employee. The days before still resolve to the old shift.
+        typeof(Employee).GetProperty(nameof(Employee.ShiftId))!.SetValue(employee, Evening);
+        Assert.Equal(Morning, ShiftOn(employee, Today.AddDays(-1), baseline, change.Add));
+        Assert.Equal(Morning, ShiftOn(employee, from.AddDays(-1), baseline, change.Add));
+        Assert.Equal(Evening, ShiftOn(employee, from, baseline, change.Add));
+    }
+
+    [Fact]
+    public void Joining_on_the_start_date_adds_no_baseline_there_are_no_earlier_days_to_keep()
+    {
+        var employee = NewEmployee(Morning, joined: Today);
+
+        var change = Changed(employee.ChangeShift(Evening, Today, [], Today));
+
+        Assert.Null(change.Baseline);
+        Assert.Equal(Today, change.Add!.EffectiveFrom);
+    }
+
+    [Fact]
+    public void A_future_joiner_moved_later_gets_a_baseline_from_today_like_the_first_row_of_create()
+    {
+        var employee = NewEmployee(Morning, joined: Today.AddDays(5));
+
+        var later = Changed(employee.ChangeShift(Evening, Today.AddDays(10), [], Today));
+        var onJoining = Changed(NewEmployee(Morning, joined: Today.AddDays(5)).ChangeShift(Evening, Today.AddDays(5), [], Today));
+
+        Assert.Equal((Today, (DateOnly?)Today), (later.Baseline!.EffectiveFrom, later.Baseline.AppliedOn));
+        Assert.Equal(Today, onJoining.Baseline!.EffectiveFrom);
+    }
+
+    [Fact]
+    public void No_baseline_without_a_shift_as_create_writes_no_row_without_one()
+    {
+        var employee = NewEmployee(shiftId: null);
+
+        var change = Changed(employee.ChangeShift(Morning, Today, [], Today));
+
+        Assert.Null(change.Baseline);
+        Assert.Equal(Morning, change.Add!.ShiftId);
+    }
+
+    [Fact]
+    public void An_employee_with_an_applied_row_gets_no_baseline()
+    {
+        var employee = NewEmployee(Morning);
+        var joinedRow = Assert.Single(employee.ShiftAssignments);
+
+        var today = Changed(employee.ChangeShift(Evening, Today, [joinedRow], Today));
+        var scheduled = Changed(NewEmployee(Morning).ChangeShift(Night, Today.AddDays(3), [joinedRow], Today));
+
+        Assert.Null(today.Baseline);
+        Assert.Null(scheduled.Baseline);
+    }
+
+    [Fact]
+    public void A_skipped_change_or_a_cancelled_move_adds_no_baseline()
+    {
+        var employee = NewEmployee(Morning);
+        var pending = Scheduled(employee, Evening, Today.AddDays(10));
+
+        var same = Changed(employee.ChangeShift(Evening, Today.AddDays(10), [pending], Today));
+        var cancel = Changed(employee.ChangeShift(Morning, Today, [pending], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Skipped, same.Outcome);
+        Assert.Null(same.Baseline);
+        Assert.Same(pending, Assert.Single(cancel.Remove));
+        Assert.Null(cancel.Baseline);
+    }
+
+    [Fact]
+    public void A_scheduled_row_due_today_turned_into_todays_row_still_gets_a_baseline_before_it()
+    {
+        var employee = NewEmployee(Morning);
+        var due = Scheduled(employee, Night, Today); // scheduled before the fix, without a baseline; the activator has not run
+
+        var change = Changed(employee.ChangeShift(Evening, Today, [due], Today));
+
+        Assert.Null(change.Add);
+        Assert.Equal((Evening, (DateOnly?)Today), (due.ShiftId!.Value, due.AppliedOn));
+        Assert.Equal((Morning, Joined), (change.Baseline!.ShiftId!.Value, change.Baseline.EffectiveFrom));
+    }
+
+    [Fact]
+    public void Going_back_on_the_same_day_after_a_first_change_removes_todays_row_and_keeps_the_baseline()
+    {
+        var employee = NewEmployee(Morning);
+        var first = Changed(employee.ChangeShift(Evening, Today, [], Today));
+        var baseline = first.Baseline!;
+        var todays = first.Add!;
+
+        var back = Changed(employee.ChangeShift(Morning, Today, [baseline, todays], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Assigned, back.Outcome);
+        Assert.Same(todays, Assert.Single(back.Remove));
+        Assert.Null(back.Add);
+        Assert.Null(back.Baseline);
+        Assert.Equal(Morning, employee.ShiftId);
+        Assert.Equal(Morning, ShiftOn(employee, Today.AddDays(-1), baseline));
+        Assert.Equal(Morning, ShiftOn(employee, Today, baseline));
     }
 
     // ---- Open rows of other employees ----

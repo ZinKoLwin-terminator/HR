@@ -106,6 +106,17 @@ Resigned/Terminated), and a consistent organization assignment (company → bran
 existing and matching; inactive units refused when newly assigned; manager and shift must exist).
 History entries (Joined, Promotion, Transfer…) are recorded for every way of saving.
 
+**Payment Method column (both builds).** The Employees module has a **Payment Method** column (`Bank` or `Cash`, not
+sensitive, so it is in the export without the personal columns). A blank cell keeps the current method of an existing
+employee; for a new employee it is Bank when a Bank Name is given, otherwise Cash. The bank columns (Bank Name, Bank Branch,
+Bank Account Holder, Account Number) stay sensitive and are no longer required as such: the account the employee ends up with
+(the row's cells, else the stored ones) must be complete when the method is Bank ("<column> is required when the payment
+method is Bank.") and, for Cash, whenever the row gives any bank cell ("<column> is required when bank details are given.").
+API: importing needs `employees:Create`, `Edit`, `EditSensitive` and `EditBank`; exporting the bank columns needs
+`employees:ViewSensitive` and `ViewBank`. A row is saved through the same employee update handler as the form, so the API's
+payment rules (nobody changes their own method or bank account) apply to it too. The demo build's import does not check the
+own-record rule (only the form's path does).
+
 ## Shift assignments and the shift timeline (API and demo build)
 
 The `shift-assignments` module (columns Employee Code and Shift Code) sets an employee's shift through the employee
@@ -114,6 +125,10 @@ update rules, in both builds. Since shifts became effective-dated (`api/README.m
 - A row that changes the shift applies it **today** and **silently cancels** a move scheduled on the Shift assignment
   screen; the preview does not warn. A row with the employee's current shift changes nothing and keeps the scheduled move.
   The same holds for the shift column of the Employees import.
+- **Rotations** (shift rotation, phase 1): a row that changes the shift of an employee on a rotation ends the rotation
+  today (a fixed row from today), with no warning, as the employee form does. A row with the employee's representative
+  shift (the shift of the pattern's first working step, which `Employee.ShiftId` holds) changes nothing and the rotation
+  goes on. A rotation cannot be imported or exported; the export shows the representative shift.
 - There is no "Starts on" column yet, so a later start date can only be set on the screen. The export has no Since or Next
   columns. Both are planned together for the API and demo modules.
 - API: a row that changes the shift of an employee who has left is refused on Shift Code ("The shift of an employee who has

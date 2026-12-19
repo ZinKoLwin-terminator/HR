@@ -6,7 +6,8 @@ name: Build UAT APK
 # Signing: when the ANDROID_KEYSTORE_* secrets exist, with that fixed release key (so a new build installs over the old one);
 # otherwise with the runner's throwaway debug key. Distribution: when FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_APP_ID exist,
 # the APK also goes to Firebase App Distribution, group "uat-testers" (testers get an email and install it from there).
-# Setup of the secrets and the Firebase project: deploy/uat/README.md, section "Mobile app (APK) distribution".
+# Every build is also published to the VPS download link (login page QR) with the VPS_* secrets of the deploy-vps-*.yml
+# workflows. Setup of the signing and Firebase secrets: deploy/vps/README.md, section "6. Mobile app (APK)".
 # FIREBASE_SERVICE_ACCOUNT_JSON must be a service account key ("type": "service_account"), not google-services.json.
 on:
   push:

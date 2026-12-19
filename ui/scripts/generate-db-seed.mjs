@@ -41,9 +41,12 @@ export { MOCK_EMPLOYEES } from './src/app/mock-data/employees/employees.mock';
 export { MOCK_EMPLOYMENT_HISTORY } from './src/app/mock-data/employees/history.mock';
 export { MOCK_EMPLOYEE_DOCUMENTS } from './src/app/mock-data/employees/documents.mock';
 export { MOCK_BLACKLIST } from './src/app/mock-data/employees/blacklist.mock';
+export { MOCK_EMPLOYEE_BACKGROUND } from './src/app/mock-data/employees/background.mock';
+export { MOCK_ROTATION_PATTERNS } from './src/app/mock-data/attendance/rotation-patterns.mock';
 export { MOCK_SHIFTS } from './src/app/mock-data/attendance/shifts.mock';
 export { MOCK_HOLIDAYS } from './src/app/mock-data/attendance/holidays.mock';
 export { MOCK_ATTENDANCE_RECORDS } from './src/app/mock-data/attendance/attendance-records.mock';
+export { ATTENDANCE_SOURCES } from './src/app/core/models/attendance.models';
 export { MOCK_ATTENDANCE_ADJUSTMENTS } from './src/app/mock-data/attendance/adjustments.mock';
 export { MOCK_OVERTIME_RECORDS } from './src/app/mock-data/attendance/overtime.mock';
 export { MOCK_LEAVE_TYPES } from './src/app/mock-data/leave/leave-types.mock';
@@ -200,7 +203,11 @@ function check(data) {
     if (employee.managerId === employee.id) fail(`${code}: manages themselves`);
     if (['Resigned', 'Terminated'].includes(employee.employmentStatus) && !employee.exitDate)
       fail(`${code}: exit date`);
-    if (!/^\d{8,20}$/.test(employee.bank.accountNumber)) fail(`${code}: bank account number`);
+    if (!['Bank', 'Cash'].includes(employee.paymentMethod)) fail(`${code}: payment method`);
+    // Paid in cash: the bank account is optional (empty fields = none on file). Paid by bank: one is needed.
+    if (hasBankAccount(employee)) {
+      if (!/^\d{8,20}$/.test(employee.bank.accountNumber)) fail(`${code}: bank account number`);
+    } else if (employee.paymentMethod === 'Bank') fail(`${code}: paid by bank without an account`);
   }
   unique(
     e.map((x) => x.workEmail),
@@ -227,9 +234,82 @@ function check(data) {
   return shiftCodes;
 }
 
+/** A bank account on file (a cash-paid employee may have none: the mock leaves its fields empty). */
+function hasBankAccount(employee) {
+  return Boolean(employee.bank?.accountNumber);
+}
+
+/** Background rows (family, earlier jobs, qualifications) of employees that exist, with fitting field lengths. */
+function checkBackground(data) {
+  const ids = new Set(data.MOCK_EMPLOYEES.map((e) => e.id));
+  for (const b of data.MOCK_EMPLOYEE_BACKGROUND) {
+    const who = `background of employee ${b.employeeId}`;
+    if (!ids.has(b.employeeId)) fail(`${who}: unknown employee`);
+    for (const m of b.family) {
+      fits(m.name, 80, `${who} family name`);
+      fits(m.occupation, 80, `${who} occupation`);
+      fits(m.phone, 25, `${who} phone`);
+      if (!['Spouse', 'Child', 'Father', 'Mother', 'Sibling', 'Other'].includes(m.relationship))
+        fail(`${who}: relationship ${m.relationship}`);
+    }
+    for (const j of b.workExperience) {
+      fits(j.companyName, 120, `${who} company`);
+      fits(j.jobTitle, 100, `${who} job title`);
+      fits(j.responsibilities, 1000, `${who} responsibilities`);
+      fits(j.reasonForLeaving, 300, `${who} reason for leaving`);
+      if (j.endDate && j.endDate < j.startDate) fail(`${who}: job ends before it starts`);
+    }
+    for (const q of b.qualifications) {
+      fits(q.name, 150, `${who} qualification`);
+      fits(q.institution, 150, `${who} institution`);
+      fits(q.fieldOfStudy, 100, `${who} field of study`);
+      fits(q.grade, 40, `${who} grade`);
+      if (!['Degree', 'Diploma', 'Certificate', 'Training'].includes(q.type))
+        fail(`${who}: qualification type ${q.type}`);
+    }
+  }
+}
+
+/** Rotation patterns: codes, colours, steps of known shifts and the cycle limits of the API. */
+function checkRotationPatterns(data, shiftCodes) {
+  unique(
+    data.MOCK_ROTATION_PATTERNS.map((p) => p.code),
+    'rotation pattern code',
+  );
+  for (const p of data.MOCK_ROTATION_PATTERNS) {
+    if (!/^[A-Z0-9][A-Z0-9-]*$/.test(p.code)) fail(`rotation pattern ${p.code}: code`);
+    fits(p.name, 60, `rotation pattern ${p.code} name`);
+    if (!/^#[0-9A-Fa-f]{6}$/.test(p.color)) fail(`rotation pattern ${p.code}: colour`);
+    if (!p.steps.some((s) => s.shiftId !== null))
+      fail(`rotation pattern ${p.code}: no working step`);
+    for (const s of p.steps) {
+      if (s.shiftId !== null && !shiftCodes.has(s.shiftId))
+        fail(`rotation pattern ${p.code}: unknown shift`);
+      if (!Number.isInteger(s.days) || s.days < 1 || s.days > 90)
+        fail(`rotation pattern ${p.code}: step days`);
+    }
+    if (p.steps.reduce((sum, s) => sum + s.days, 0) > 366)
+      fail(`rotation pattern ${p.code}: cycle`);
+  }
+}
+
 function sql(data) {
   const shiftCodes = check(data);
+  checkBackground(data);
+  checkRotationPatterns(data, shiftCodes);
   const today = data.todayIso();
+  const background = data.MOCK_EMPLOYEE_BACKGROUND;
+  const family = background.flatMap((b) =>
+    b.family.map((m) => ({ employeeId: b.employeeId, ...m })),
+  );
+  const jobs = background.flatMap((b) =>
+    b.workExperience.map((j) => ({ employeeId: b.employeeId, ...j })),
+  );
+  const qualifications = background.flatMap((b) =>
+    b.qualifications.map((q) => ({ employeeId: b.employeeId, ...q })),
+  );
+  const patterns = data.MOCK_ROTATION_PATTERNS;
+  const withBank = data.MOCK_EMPLOYEES.filter(hasBankAccount);
   const employees = data.MOCK_EMPLOYEES;
   const fullName = (id) => {
     const employee = employees.find((x) => x.id === id);
@@ -253,30 +333,50 @@ function sql(data) {
 --
 -- What it does, in one transaction (any error rolls everything back):
 --   1. Deletes every row that depends on employees or organization units, in all modules:
---      attendance records, adjustments and overtime; leave applications; payroll runs, payslips and salary
---      assignments; recruitment openings, candidates, applications and interviews; KPI scorecards, evaluation periods
+--      attendance records, adjustments and overtime; leave applications; payroll runs, payslips, salary
+--      assignments, monthly pay items and fines; announcements; recruitment openings, candidates, applications and interviews; KPI scorecards, evaluation periods
 --      and attachments; grievance cases and everything under them, including the grievance audit log; activity log,
 --      notifications and Excel import history. The history tables of the temporal tables involved are emptied too.
 --      The payroll and grievance "final" triggers are disabled for the delete and enabled again afterwards.
 --   2. Deletes all Organization and Employees data (companies to positions, employees, bank accounts, documents,
---      employment history, family members, work experience, qualifications, do-not-rehire list).
+--      employment history, family members, work experience, qualifications, do-not-rehire list; the shift timeline
+--      att.EmployeeShiftAssignment goes with the employees through its cascading foreign key).
 --   3. Inserts ${data.MOCK_COMPANIES.length} companies, ${data.MOCK_BRANCHES.length} branches, ${data.MOCK_DEPARTMENTS.length} departments, ${data.MOCK_SECTIONS.length} sections, ${data.MOCK_JOB_GRADES.length} job grades, ${data.MOCK_POSITIONS.length} positions,
---      ${employees.length} employees with bank accounts, ${data.MOCK_EMPLOYEE_DOCUMENTS.length} documents, ${data.MOCK_EMPLOYMENT_HISTORY.length} history entries and ${data.MOCK_BLACKLIST.length} do-not-rehire entry.
+--      ${employees.length} employees (${employees.filter((e) => e.paymentMethod === 'Cash').length} paid in cash, the others by bank) with ${withBank.length} bank accounts, ${data.MOCK_EMPLOYEE_DOCUMENTS.length} documents,
+--      ${data.MOCK_EMPLOYMENT_HISTORY.length} history entries, ${data.MOCK_BLACKLIST.length} do-not-rehire entry and the background of ${background.length} employees (${family.length} family members,
+--      ${jobs.length} earlier jobs, ${qualifications.length} qualifications).
 --
 -- Kept: general settings, roles, permissions, user accounts and sign-ins, shifts, holidays, leave types and policies,
 -- salary components and structures, KPI categories, templates and rating bands, grievance categories.
 --   * User accounts (sec.AppUser) change in one column only: EmployeeId. Every account is unlinked from its employee and
 --     linked again to the new employee with the same email (AppUser.Email = Employee.WorkEmail). An account whose email
 --     is no sample employee's work email ends with EmployeeId NULL. Names, roles, status and sign-ins are not changed.
---   * Overtime policies scoped to a company or a job grade are deleted; the others are kept.
+--   * Overtime policies scoped to a company or a job grade are deleted; the others are kept. So are the absence
+--     deduction, attendance bonus, fine and proration rules of one company (the All companies rules are kept), and the
+--     job grades excluded from an attendance bonus.
 --   * Leave policies scoped to a job grade and KPI templates scoped to a department are re-pointed by code
 --     (G6, ENG, ...). One whose code is not in the new data is deleted.
 --   * The leave, job opening and grievance case number sequences restart at 1 (seed-modules.sql sets them after its
 --     sample).
 --   * The sample shifts (${data.MOCK_SHIFTS.map((s) => s.code).join(', ')}) are added when no shift has their code (an existing shift is never
---     changed). Employees get their shift by shift code; with no such shift the employee has none.
+--     changed). Employees get their shift by shift code; with no such shift the employee has none. Every employee with a
+--     shift (${employees.filter((e) => e.shiftId !== null).length} in the sample) gets the first row of their shift timeline (att.EmployeeShiftAssignment), as the API writes it
+--     for a new hire: the shift from the joining date (from ${today} for a future joiner), applied.
+--   * The sample rotation patterns (${patterns.map((p) => p.code).join(', ')}) are added when no pattern has their code (an existing pattern
+--     is never changed). Their steps find their shift by code. No employee is put on a rotation: the demo starts with
+--     none in use (assign one in Attendance > Shift Assignment).
 -- Files in storage (KPI evidence, grievance attachments, CVs) are not deleted; only their database rows are.
 -- =================================================================================================
+-- sqlcmd starts a session with QUOTED_IDENTIFIER OFF, and a DELETE on a table with a filtered index then fails
+-- (Msg 1934). Set the options SQL Server needs for filtered indexes in a batch of their own, before the rest is parsed.
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -324,6 +424,13 @@ ${deleteModuleData('1. Data of the other modules')}
     -- Overtime policies of a company or a job grade go with it (their rates and components cascade). The policies for
     -- everyone and those of an employment type only stay, with their history.
     DELETE FROM [pay].[OvertimePolicy] WHERE [CompanyId] IS NOT NULL OR [JobGradeId] IS NOT NULL;
+    -- The same for the other payroll rules of one company (their tiers cascade); the All companies rules stay. The job
+    -- grades excluded from an attendance bonus are removed with the grades (the rule itself stays).
+    DELETE FROM [pay].[AbsenceDeductionPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[AttendanceBonusPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[AttendanceBonusPolicyExcludedGrade];
+    DELETE FROM [pay].[FinePolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [pay].[ProrationPolicy] WHERE [CompanyId] IS NOT NULL;
 
     DELETE FROM [org].[Position];
     DELETE FROM [org].[Section];
@@ -375,6 +482,48 @@ ${rows(
 ${rows(data.MOCK_SHIFTS.flatMap((s) => s.workDays.map((d) => [str(s.code), num(d)])))}
     ) AS v ([Code], [DayOfWeek])
     JOIN @NewShift AS n ON n.[Code] = v.[Code];
+
+    -- ---- Sample rotation patterns that are missing (by code; an existing pattern is kept as it is) ------
+    DECLARE @NewPattern TABLE ([Id] int NOT NULL, [Code] nvarchar(20) NOT NULL);
+    INSERT INTO [att].[RotationPattern] ([Code], [Name], [Color], [Status])
+    OUTPUT inserted.[Id], inserted.[Code] INTO @NewPattern ([Id], [Code])
+    SELECT v.[Code], v.[Name], v.[Color], v.[Status]
+    FROM (VALUES
+${rows(patterns.map((p) => [str(p.code), str(p.name), `'${p.color}'`, `'${p.status}'`]))}
+    ) AS v ([Code], [Name], [Color], [Status])
+    WHERE NOT EXISTS (SELECT 1 FROM [att].[RotationPattern] AS p WHERE p.[Code] = v.[Code]);
+
+    -- Off steps have no shift (ShiftCode NULL). A step whose shift code is missing would turn into days off, so the
+    -- script stops instead.
+    IF EXISTS (
+        SELECT 1
+        FROM (VALUES
+${rows(
+  patterns.flatMap((p) =>
+    p.steps.map((s) => [str(p.code), str(s.shiftId === null ? null : shiftCodes.get(s.shiftId))]),
+  ),
+)}
+        ) AS v ([Code], [ShiftCode])
+        JOIN @NewPattern AS n ON n.[Code] = v.[Code]
+        WHERE v.[ShiftCode] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [att].[Shift] AS s WHERE s.[Code] = v.[ShiftCode]))
+        THROW 50003, N'A rotation pattern step names a shift code that is not in att.Shift.', 1;
+
+    INSERT INTO [att].[RotationPatternStep] ([RotationPatternId], [Sequence], [ShiftId], [Days])
+    SELECT n.[Id], v.[Sequence], s.[Id], v.[Days]
+    FROM (VALUES
+${rows(
+  patterns.flatMap((p) =>
+    p.steps.map((s) => [
+      str(p.code),
+      num(s.sequence),
+      str(s.shiftId === null ? null : shiftCodes.get(s.shiftId)),
+      num(s.days),
+    ]),
+  ),
+)}
+    ) AS v ([Code], [Sequence], [ShiftCode], [Days])
+    JOIN @NewPattern AS n ON n.[Code] = v.[Code]
+    LEFT JOIN [att].[Shift] AS s ON s.[Code] = v.[ShiftCode];
 
     -- ---- 3. Insert: organization (people links are set after the employees exist) -------------------
     SET IDENTITY_INSERT [org].[Company] ON;
@@ -512,13 +661,14 @@ ${rows(
          [AddressCity], [AddressState], [AddressPostalCode], [AddressCountry], [EmergencyContactName],
          [EmergencyContactRelationship], [EmergencyContactPhone], [CompanyId], [BranchId], [DepartmentId], [SectionId],
          [PositionId], [JobGradeId], [ShiftId], [EmploymentType], [EmploymentStatus], [JoiningDate], [ProbationEndDate],
-         [ExitDate], [PhotoUrl])
+         [ExitDate], [PhotoUrl], [PaymentMethod])
     SELECT v.[Id], v.[EmployeeCode], v.[FirstName], v.[LastName], v.[Gender], v.[DateOfBirth], v.[MaritalStatus],
            v.[Nationality], v.[NationalId], v.[WorkEmail], v.[PersonalEmail], v.[Phone], v.[AlternatePhone],
            v.[AddressLine1], v.[AddressLine2], v.[AddressCity], v.[AddressState], v.[AddressPostalCode],
            v.[AddressCountry], v.[EmergencyContactName], v.[EmergencyContactRelationship], v.[EmergencyContactPhone],
            v.[CompanyId], v.[BranchId], v.[DepartmentId], v.[SectionId], v.[PositionId], v.[JobGradeId], s.[Id],
-           v.[EmploymentType], v.[EmploymentStatus], v.[JoiningDate], v.[ProbationEndDate], v.[ExitDate], NULL
+           v.[EmploymentType], v.[EmploymentStatus], v.[JoiningDate], v.[ProbationEndDate], v.[ExitDate], NULL,
+           v.[PaymentMethod]
     FROM (VALUES
 ${rows(
   employees.map((e) => [
@@ -556,6 +706,7 @@ ${rows(
     date(e.joiningDate),
     date(e.probationEndDate),
     date(e.exitDate),
+    `'${e.paymentMethod}'`,
   ]),
 )}
     ) AS v ([Id], [EmployeeCode], [FirstName], [LastName], [Gender], [DateOfBirth], [MaritalStatus], [Nationality],
@@ -563,7 +714,7 @@ ${rows(
             [AddressCity], [AddressState], [AddressPostalCode], [AddressCountry], [EmergencyContactName],
             [EmergencyContactRelationship], [EmergencyContactPhone], [CompanyId], [BranchId], [DepartmentId],
             [SectionId], [PositionId], [JobGradeId], [ShiftCode], [EmploymentType], [EmploymentStatus], [JoiningDate],
-            [ProbationEndDate], [ExitDate])
+            [ProbationEndDate], [ExitDate], [PaymentMethod])
     LEFT JOIN [att].[Shift] AS s ON s.[Code] = v.[ShiftCode];
     SET IDENTITY_INSERT [hr].[Employee] OFF;
 
@@ -572,6 +723,16 @@ ${rows(
     JOIN (VALUES
 ${rows(employees.filter((e) => e.managerId !== null).map((e) => [num(e.id), num(e.managerId)]))}
     ) AS v ([Id], [ManagerEmployeeId]) ON v.[Id] = e.[Id];
+
+    -- ---- 3. Insert: the first row of each shift timeline --------------------------------------------
+    -- The row the API's Employee.Create writes for a new hire: the shift from the joining date (from ${today}, the day this
+    -- script was generated, for a future joiner: a row is never applied before it starts), applied. Without it the days before
+    -- an employee's first shift change have no row and fall back to the employee's current shift, the NEW one.
+    INSERT INTO [att].[EmployeeShiftAssignment] ([EmployeeId], [ShiftId], [EffectiveFrom], [AppliedOn])
+    SELECT e.[Id], e.[ShiftId], s.[EffectiveFrom], s.[EffectiveFrom]
+    FROM [hr].[Employee] AS e
+    CROSS APPLY (SELECT CASE WHEN e.[JoiningDate] < ${date(today)} THEN e.[JoiningDate] ELSE CAST(${date(today)} AS date) END AS [EffectiveFrom]) AS s
+    WHERE e.[ShiftId] IS NOT NULL;
 
     UPDATE b SET b.[ManagerEmployeeId] = v.[EmployeeId]
     FROM [org].[Branch] AS b
@@ -597,10 +758,11 @@ ${rows(
     ) AS v ([Id], [EmployeeId]) ON v.[Id] = s.[Id];
 
     -- ---- 3. Insert: bank accounts, documents, employment history ----------------------------------
+    -- Employees paid in cash may have no bank account (${employees.length - withBank.length} here).
     INSERT INTO [hr].[EmployeeBankAccount] ([EmployeeId], [BankName], [BranchName], [AccountName], [AccountNumber])
     VALUES
 ${rows(
-  employees.map((e) => [
+  withBank.map((e) => [
     num(e.id),
     str(e.bank.bankName),
     str(e.bank.branchName),
@@ -632,6 +794,49 @@ ${rows(
     str(h.title),
     str(h.details),
     str(h.recordedBy),
+  ]),
+)};
+
+    -- ---- 3. Insert: background (family, earlier jobs, qualifications) --------------------------------
+    INSERT INTO [hr].[EmployeeFamilyMember] ([EmployeeId], [Name], [Relationship], [DateOfBirth], [Occupation], [Phone], [IsDependent])
+    VALUES
+${rows(
+  family.map((m) => [
+    num(m.employeeId),
+    str(m.name),
+    `'${m.relationship}'`,
+    date(m.dateOfBirth),
+    str(m.occupation),
+    str(m.phone),
+    bit(m.isDependent),
+  ]),
+)};
+
+    INSERT INTO [hr].[EmployeeWorkExperience] ([EmployeeId], [CompanyName], [JobTitle], [StartDate], [EndDate], [Responsibilities], [ReasonForLeaving])
+    VALUES
+${rows(
+  jobs.map((j) => [
+    num(j.employeeId),
+    str(j.companyName),
+    str(j.jobTitle),
+    date(j.startDate),
+    date(j.endDate),
+    str(j.responsibilities),
+    str(j.reasonForLeaving),
+  ]),
+)};
+
+    INSERT INTO [hr].[EmployeeQualification] ([EmployeeId], [Type], [Name], [Institution], [FieldOfStudy], [YearCompleted], [Grade])
+    VALUES
+${rows(
+  qualifications.map((q) => [
+    num(q.employeeId),
+    `'${q.type}'`,
+    str(q.name),
+    str(q.institution),
+    str(q.fieldOfStudy),
+    num(q.yearCompleted),
+    str(q.grade),
   ]),
 )};
 
@@ -720,6 +925,10 @@ UNION ALL SELECT N'hr.EmployeeBlacklist', COUNT(*) FROM [hr].[EmployeeBlacklist]
 UNION ALL SELECT N'hr.EmployeeFamilyMember', COUNT(*) FROM [hr].[EmployeeFamilyMember]
 UNION ALL SELECT N'hr.EmployeeWorkExperience', COUNT(*) FROM [hr].[EmployeeWorkExperience]
 UNION ALL SELECT N'hr.EmployeeQualification', COUNT(*) FROM [hr].[EmployeeQualification]
+UNION ALL SELECT N'hr.Employee paid in cash', COUNT(*) FROM [hr].[Employee] WHERE [PaymentMethod] = 'Cash'
+UNION ALL SELECT N'att.RotationPattern', COUNT(*) FROM [att].[RotationPattern]
+UNION ALL SELECT N'att.RotationPatternStep', COUNT(*) FROM [att].[RotationPatternStep]
+UNION ALL SELECT N'att.EmployeeShiftAssignment', COUNT(*) FROM [att].[EmployeeShiftAssignment]
 UNION ALL SELECT N'hr.Employee without shift', COUNT(*) FROM [hr].[Employee] WHERE [ShiftId] IS NULL;
 
 SELECT u.[Email], u.[DisplayName], e.[EmployeeCode]
@@ -853,6 +1062,7 @@ const MODULE_TEMPORAL = [
   ['[kpi].[EvaluationPeriod]', '[kpi].[EvaluationPeriodHistory]'],
   ['[kpi].[Scorecard]', '[kpi].[ScorecardHistory]'],
   ['[kpi].[ScorecardItem]', '[kpi].[ScorecardItemHistory]'],
+  ['[pay].[PayItem]', '[pay].[PayItemHistory]'],
 ];
 
 /** Triggers that forbid deleting (or inserting) paid runs and submitted or closed cases. */
@@ -862,6 +1072,8 @@ const FINAL_TRIGGERS = [
   ['[pay].[TR_Payslip_PaidRunIsFinal]', '[pay].[Payslip]'],
   ['[pay].[TR_PayslipLine_PaidRunIsFinal]', '[pay].[PayslipLine]'],
   ['[pay].[TR_PayslipOvertime_PaidRunIsFinal]', '[pay].[PayslipOvertime]'],
+  ['[pay].[TR_FineCharge_PaidRunIsFinal]', '[pay].[FineCharge]'],
+  ['[pay].[TR_PayItem_PaidRunIsFinal]', '[pay].[PayItem]'],
   ['[grv].[TR_Attachment_Fixed]', '[grv].[Attachment]'],
   ['[grv].[TR_Case_ClosedIsFinal]', '[grv].[Case]'],
   ['[grv].[TR_Case_SubmittedIsFixed]', '[grv].[Case]'],
@@ -883,6 +1095,12 @@ ${MODULE_TEMPORAL.map(([t]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_VERS
     DELETE FROM [app].[ActivityLog];
     DELETE FROM [app].[ImportIssue];
     DELETE FROM [app].[ImportBatch];
+
+    -- Announcements (their audiences name companies, branches, departments and employees). Files stay in storage.
+    DELETE FROM [ann].[Receipt];
+    DELETE FROM [ann].[Audience];
+    DELETE FROM [ann].[Attachment];
+    DELETE FROM [ann].[Announcement];
 
     DELETE FROM [grv].[Attachment];
     DELETE FROM [grv].[Assignment];
@@ -907,6 +1125,9 @@ ${MODULE_TEMPORAL.map(([t]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_VERS
     DELETE FROM [rec].[JobOpening];
     DELETE FROM [rec].[Candidate];
 
+    DELETE FROM [pay].[FineCharge];
+    DELETE FROM [pay].[Fine];
+    DELETE FROM [pay].[PayItem];
     DELETE FROM [pay].[PayslipOvertime];
     DELETE FROM [pay].[PayslipLine];
     DELETE FROM [pay].[Payslip];
@@ -1053,15 +1274,25 @@ function checkModules(data) {
       )
     )
       fail(`attendance ${key}: status`);
-    if (!['Biometric', 'Web', 'Mobile', 'Manual'].includes(r.source))
-      fail(`attendance ${key}: source`);
+    for (const [time, source, what] of [
+      [r.checkIn, r.checkInSource, 'check-in'],
+      [r.checkOut, r.checkOutSource, 'check-out'],
+    ]) {
+      if (source !== null && !data.ATTENDANCE_SOURCES.includes(source))
+        fail(`attendance ${key}: ${what} source ${source}`);
+      if ((time === null) !== (source === null))
+        fail(`attendance ${key}: ${what} source without a time (or a time without one)`);
+    }
     if (r.date > today) fail(`attendance ${key}: in the future`);
     fits(r.remarks, 250, `attendance ${key} remarks`);
   }
   const pending = new Set();
   for (const a of data.MOCK_ATTENDANCE_ADJUSTMENTS) {
     const key = `${a.employeeId}|${a.date}`;
-    if (!recordKeys.has(key)) fail(`adjustment ${key}: no attendance record`);
+    // A request may be for a day without a record (no punch): approving it opens the record. Then it has no
+    // current times.
+    if (!recordKeys.has(key) && (a.currentCheckIn || a.currentCheckOut))
+      fail(`adjustment ${key}: current times without an attendance record`);
     if (!a.requestedCheckIn && !a.requestedCheckOut && !a.requestedStatus)
       fail(`adjustment ${key}: nothing requested`);
     if (a.status === 'Pending') {
@@ -1143,7 +1374,11 @@ function checkModules(data) {
     const key = `payslip ${p.periodName} ${p.employeeCode}`;
     if (p.id !== index + 1) fail(`payslip ids must be 1..n`);
     employee(p.employeeId, key);
-    if (!/^•{4} \d{4}$/.test(p.accountMasked)) fail(`${key}: masked account`);
+    const method = p.paymentMethod ?? 'Bank';
+    if (method === 'Cash') {
+      if (p.bankName || p.accountMasked) fail(`${key}: bank details on a cash payslip`);
+    } else if (!p.bankName || !/^•{4} \d{4}$/.test(p.accountMasked ?? ''))
+      fail(`${key}: masked account`);
     for (const v of [p.basicSalary, p.grossSalary, p.totalDeductions, p.netSalary]) {
       if (!isCents(v) || v < 0) fail(`${key}: amounts`);
     }
@@ -1493,7 +1728,9 @@ function modulesSql(data, key) {
     num(r.earlyLeaveMinutes),
     num(r.overtimeMinutes),
     `'${r.status}'`,
-    `'${r.source}'`,
+    r.checkInSource ? `'${r.checkInSource}'` : 'NULL',
+    r.checkOutSource ? `'${r.checkOutSource}'` : 'NULL',
+    bit(r.isAdjusted),
     str(r.remarks),
   ]);
   const adjustments = data.MOCK_ATTENDANCE_ADJUSTMENTS.map((a) => [
@@ -1578,6 +1815,7 @@ function modulesSql(data, key) {
     str(p.companyName),
     str(p.bankName),
     str(p.accountMasked),
+    `'${p.paymentMethod ?? 'Bank'}'`,
     money(p.basicSalary),
     money(p.grossSalary),
     money(p.totalDeductions),
@@ -1985,7 +2223,7 @@ function modulesSql(data, key) {
 --
 -- What it does, in one transaction (any error rolls everything back):
 --   1. Deletes the data of the modules, as seed-organization-employees.sql does in its step 1 (attendance, leave
---      applications, payroll runs and salary assignments, recruitment, KPI periods and scorecards, grievances with
+--      applications, payroll runs, salary assignments, pay items and fines, announcements, recruitment, KPI periods and scorecards, grievances with
 --      their audit log, activity log, notifications, Excel import history), with the history of the temporal tables.
 --   2. Adds the reference records the sample data needs when no record has their code (existing records are never
 --      changed): leave types (${lt.map((x) => x.code).join(', ')}), ${policies.length} leave policies (by name), the ${data.MOCK_HOLIDAYS.length} sample holidays
@@ -2022,6 +2260,16 @@ function modulesSql(data, key) {
 -- Files: the grievance file records have no files behind them (downloading one answers "The file of this
 -- attachment is not available."). The leave documents and CVs are file names only, as in the demo.
 -- =================================================================================================
+-- sqlcmd starts a session with QUOTED_IDENTIFIER OFF, and a DELETE on a table with a filtered index then fails
+-- (Msg 1934). Set the options SQL Server needs for filtered indexes in a batch of their own, before the rest is parsed.
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -2138,7 +2386,9 @@ ${rows(
     str(c.name),
     `'${c.type}'`,
     `'${c.calculation}'`,
-    money(c.value),
+    // The API and pay.SalaryComponent need a value above 0. The demo keeps 0 on the components used only as
+    // monthly pay items (no structure pays them; each pay item has its own amount), so they get 1.00 here.
+    money(c.calculation === 'Fixed' && c.value === 0 ? 1 : c.value),
     str(c.description),
     `'${c.status}'`,
   ]),
@@ -2254,7 +2504,7 @@ ${insertRows(
 ${insertRows(
   `INSERT INTO [att].[AttendanceRecord]
         ([EmployeeId], [Date], [ShiftId], [CheckIn], [CheckOut], [WorkedMinutes], [LateMinutes], [EarlyLeaveMinutes],
-         [OvertimeMinutes], [Status], [Source], [Remarks])`,
+         [OvertimeMinutes], [Status], [CheckInSource], [CheckOutSource], [IsAdjusted], [Remarks])`,
   attendance,
 )}
 
@@ -2292,7 +2542,8 @@ ${insertRows(
 ${insertRows(
   `INSERT INTO [pay].[Payslip]
         ([Id], [PayrollRunId], [EmployeeId], [PeriodName], [EmployeeCode], [EmployeeName], [DepartmentId],
-         [DepartmentName], [PositionTitle], [CompanyName], [BankName], [AccountMasked], [BasicSalary], [GrossSalary],
+         [DepartmentName], [PositionTitle], [CompanyName], [BankName], [AccountMasked], [PaymentMethod], [BasicSalary],
+         [GrossSalary],
          [TotalDeductions], [NetSalary], [PeriodDays], [DaysEmployed], [WorkingDays], [UnpaidLeaveDays],
          [OvertimeMinutes], [GeneratedOn])`,
   payslips,

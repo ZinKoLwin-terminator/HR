@@ -623,6 +623,54 @@ describe('ShiftAssignmentMockService', () => {
     expect(timeline().countForShift(3)).toBe(0);
   });
 
+  /** An active employee with a shift other than `shiftId`, who joined over a week ago. */
+  const onAnotherShift = async (shiftId: number) => {
+    const page = await firstValueFrom(
+      employees.query({ pageIndex: 0, pageSize: 500, filters: { employmentStatus: 'Active' } }),
+    );
+    const weekAgo = addDays(todayIso(), -7);
+    return page.items.find(
+      (e) => e.shiftId !== null && e.shiftId !== shiftId && e.joiningDate < weekAgo,
+    )!;
+  };
+
+  // Regression: the first move of a sample employee (no timeline row) made the days before it
+  // fall back to the new current shift.
+  it('a first move today keeps the earlier days on the old shift', async () => {
+    const employee = await onAnotherShift(3);
+    const old = employee.shiftId!;
+    const today = todayIso();
+    await firstValueFrom(
+      assignments.assign({ employeeIds: [employee.id], shiftId: 3, effectiveFrom: today }),
+    );
+
+    expect(
+      timeline().scheduledDay({ id: employee.id, shiftId: 3 }, addDays(today, -3)).shiftId,
+    ).toBe(old);
+    expect(timeline().scheduledDay({ id: employee.id, shiftId: 3 }, today).shiftId).toBe(3);
+  });
+
+  it('a first scheduled move keeps the days before it on the old shift once applied', async () => {
+    const employee = await onAnotherShift(3);
+    const old = employee.shiftId!;
+    const today = todayIso();
+    const from = addDays(today, 10);
+    await firstValueFrom(
+      assignments.assign({ employeeIds: [employee.id], shiftId: 3, effectiveFrom: from }),
+    );
+    // Since is unchanged: the baseline starts on the joining date.
+    expect((await row(employee.id)).shiftSince).toBe(employee.joiningDate);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${from}T09:00:00`));
+    expect(await row(employee.id)).toMatchObject({ shiftId: 3, shiftSince: from });
+
+    const applied = { id: employee.id, shiftId: 3 };
+    expect(timeline().scheduledDay(applied, addDays(today, -1)).shiftId).toBe(old);
+    expect(timeline().scheduledDay(applied, addDays(from, -1)).shiftId).toBe(old);
+    expect(timeline().scheduledDay(applied, from).shiftId).toBe(3);
+  });
+
   it('refuses to change the shift of an employee who has left (other fields still save)', async () => {
     const page = await firstValueFrom(
       employees.query({ pageIndex: 0, pageSize: 500, filters: { employmentStatus: 'Resigned' } }),

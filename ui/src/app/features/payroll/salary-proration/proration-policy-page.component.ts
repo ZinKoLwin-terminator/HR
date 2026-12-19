@@ -23,6 +23,7 @@ import {
   PRORATION_MAX_FIXED_DAYS,
   PRORATION_METHODS,
   PRORATION_MIN_FIXED_DAYS,
+  prorationDaysPastFixed,
   prorationPolicyErrors,
   prorationUsesDays,
 } from '../../../core/utilities/proration';
@@ -61,7 +62,7 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
   template: `
     <app-page-header
       title="Salary proration"
-      description="How payroll prorates the basic salary and the Fixed components of a part month (joining or leaving during the month): by calendar days (days employed ÷ days of the month), or on a fixed month ((fixed days − days not employed) ÷ fixed days; a full month is always paid in full). Percentages follow the prorated basic; unpaid leave, absences and overtime keep their own daily rates. Without an active rule payroll uses calendar days. Sample rules."
+      description="How payroll prorates the basic salary and the Fixed components of a part month (joining or leaving during the month): by calendar days (days employed ÷ days of the month), on a fixed month ((fixed days − days not employed) ÷ fixed days), or by days employed ÷ fixed days (only the days employed in the first fixed days count); a full month is always paid in full. Percentages follow the prorated basic; unpaid leave, absences and overtime keep their own daily rates. Without an active rule payroll uses calendar days. Sample rules."
     />
 
     @if (data.error()) {
@@ -165,6 +166,16 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
               <input matInput type="number" min="1" step="1" formControlName="daysEmployed" />
               <mat-hint>From joining, or up to leaving</mat-hint>
             </mat-form-field>
+            @if (values().method === 'DaysEmployed') {
+              <mat-form-field>
+                <mat-label>Part month</mat-label>
+                <mat-select formControlName="partMonth">
+                  <mat-option value="Joined">Joined in the month</mat-option>
+                  <mat-option value="Left">Left in the month</mat-option>
+                </mat-select>
+                <mat-hint>Days after the fixed days are not paid</mat-hint>
+              </mat-form-field>
+            }
           </div>
           <p class="result" aria-live="polite">{{ sampleText() }}</p>
         </section>
@@ -329,6 +340,8 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     basic: this.fb.control<number | null>(330000),
     monthDays: this.fb.control<number | null>(31),
     daysEmployed: this.fb.control<number | null>(5),
+    /** DaysEmployed: a joiner is employed to the month end, a leaver from the 1st. */
+    partMonth: this.fb.nonNullable.control<'Joined' | 'Left'>('Joined'),
   });
 
   protected readonly values = toSignal(
@@ -344,7 +357,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     initialValue: this.sample.value,
   });
   protected readonly sampleText = computed(() => {
-    const { basic, monthDays, daysEmployed } = this.sampleValues();
+    const { basic, monthDays, daysEmployed, partMonth } = this.sampleValues();
     const policy = this.read();
     if (
       basic == null ||
@@ -362,13 +375,18 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     }
     if (Object.keys(prorationPolicyErrors(policy)).length > 0) return 'Complete the rule first.';
     const fixedDays = prorationUsesDays(policy.method) ? (policy.fixedDays ?? null) : null;
+    const countsDaysEmployed = policy.method === 'DaysEmployed';
+    // The days employed, as days of the month: a joiner to the month end, a leaver from the 1st.
+    const [firstDay, lastDay] =
+      partMonth === 'Left' ? [1, daysEmployed] : [monthDays - daysEmployed + 1, monthDays];
     return prorationExample(
       basic,
       monthDays,
       daysEmployed,
       fixedDays,
       this.currency(),
-      policy.method === 'DaysEmployed',
+      countsDaysEmployed,
+      countsDaysEmployed && fixedDays ? prorationDaysPastFixed(fixedDays, firstDay, lastDay) : 0,
     );
   });
   /** The formula with the rule's method, as the form stands. */

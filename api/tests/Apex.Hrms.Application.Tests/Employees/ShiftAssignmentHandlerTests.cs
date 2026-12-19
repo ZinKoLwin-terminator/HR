@@ -15,11 +15,16 @@ namespace Apex.Hrms.Application.Tests.Employees;
 /// the employee list decorator (<c>shiftSince</c>, <c>nextShiftId</c>, <c>nextShiftFrom</c>), the <c>withoutShift</c> filter and
 /// the shift delete guard. The fake clock says today is Monday 2026-11-09. Employees created with a shift keep their first
 /// timeline row inside the aggregate (EF saves it through the navigation); the in-memory timeline repository only sees rows the
-/// handlers add, so the tests build timelines through the handlers.
+/// handlers add, so the tests build timelines through the handlers. An employee hired with a shift therefore has no applied row
+/// in that repository, exactly like an employee loaded by the seed SQL: the first change also writes the baseline row that keeps
+/// the shift from the joining date (<see cref="Baselines"/>; <see cref="Moves"/> are the other rows).
 /// </summary>
 public sealed class ShiftAssignmentHandlerTests : IDisposable
 {
     private static readonly DateOnly Today = new(2026, 11, 9);
+
+    /// <summary>The joining date of <see cref="EmployeeFixtures.NewEmployee"/>.</summary>
+    private static readonly DateOnly Joined = new(2024, 3, 1);
 
     private readonly TestHost host = new();
 
@@ -28,6 +33,12 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
     private IShiftAssignmentHandler Handler => host.Get<IShiftAssignmentHandler>();
 
     private InMemoryRepository<EmployeeShiftAssignment> Timeline => host.Repository<EmployeeShiftAssignment>();
+
+    /// <summary>The baseline rows: applied, from the joining date.</summary>
+    private List<EmployeeShiftAssignment> Baselines => [.. Timeline.Items.Where(row => row.EffectiveFrom == Joined)];
+
+    /// <summary>Every row but the baselines.</summary>
+    private List<EmployeeShiftAssignment> Moves => [.. Timeline.Items.Where(row => row.EffectiveFrom != Joined)];
 
     private Task<Result<ShiftAssignmentResultDto>> Assign(IReadOnlyList<int>? ids, int? shiftId, DateOnly? from) =>
         Handler.HandleAsync(new ShiftAssignmentRequest(ids, shiftId, from), default);
@@ -278,13 +289,17 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
             result.Employees.Select(line => (line.EmployeeId, line.Outcome)));
         Assert.All(new[] { none.Id, onEvening.Id, onMorning.Id }, id => Assert.Equal(morning.Id, Stored(id).ShiftId));
         Assert.Equal(saves + 1, host.UnitOfWork.SaveCount);
-        Assert.Equal(2, Timeline.Items.Count);
-        Assert.All(Timeline.Items, row =>
+        Assert.Equal(2, Moves.Count);
+        Assert.All(Moves, row =>
         {
             Assert.Equal(morning.Id, row.ShiftId);
             Assert.Equal(Today, row.EffectiveFrom);
             Assert.Equal(Today, row.AppliedOn);
         });
+
+        // Only the employee who had a shift keeps it before today; the one without a shift gets no baseline.
+        var baseline = Assert.Single(Baselines);
+        Assert.Equal((onEvening.Id, (int?)evening.Id, (DateOnly?)Today), (baseline.EmployeeId, baseline.ShiftId, baseline.AppliedOn));
     }
 
     [Fact]
@@ -302,12 +317,16 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         Assert.Equal([(mia.Id, "Scheduled"), (ben.Id, "Skipped")], result.Employees.Select(line => (line.EmployeeId, line.Outcome)));
         Assert.Equal(evening.Id, Stored(mia.Id).ShiftId);
         Assert.Equal(evening.Id, Stored(ben.Id).ShiftId);
-        Assert.Equal(2, Timeline.Items.Count);
-        Assert.All(Timeline.Items, row =>
+        Assert.Equal(2, Moves.Count);
+        Assert.All(Moves, row =>
         {
             Assert.True(row.IsPending);
             Assert.Equal(from, row.EffectiveFrom);
         });
+
+        // Each keeps the evening shift before the move once it applies; the skipped repeat added no second baseline.
+        Assert.Equal([mia.Id, ben.Id], Baselines.Select(row => row.EmployeeId).Order());
+        Assert.All(Baselines, row => Assert.Equal((evening.Id, false), (row.ShiftId!.Value, row.IsPending)));
     }
 
     [Fact]
@@ -343,7 +362,8 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         var result = await AssignAsync([mia.Id], morning.Id, Today.AddDays(3));
 
         Assert.Equal((1, 0, 0), (result.Assigned, result.Scheduled, result.Skipped));
-        Assert.Empty(Timeline.Items);
+        Assert.Empty(Moves);
+        Assert.Equal(morning.Id, Assert.Single(Baselines).ShiftId); // written with the scheduled move; still true once it is cancelled
         Assert.Equal(morning.Id, Stored(mia.Id).ShiftId);
     }
 
@@ -464,7 +484,7 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
 
         await ExitAsync(mia.Id);
 
-        var left = Assert.Single(Timeline.Items);
+        var left = Assert.Single(Moves);
         Assert.Equal(ben.Id, left.EmployeeId);
         Assert.Equal(morning.Id, Stored(mia.Id).ShiftId);
     }
@@ -483,10 +503,11 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         var updated = ResultAssert.Succeeded(await host.UpdateEmployee(mia.Id, EmployeeFixtures.UpdateOf(current) with { ShiftId = night.Id }));
 
         Assert.Equal(night.Id, updated.ShiftId);
-        var row = Assert.Single(Timeline.Items);
+        var row = Assert.Single(Moves);
         Assert.Equal(night.Id, row.ShiftId);
         Assert.Equal(Today, row.EffectiveFrom);
         Assert.Equal(Today, row.AppliedOn);
+        Assert.Equal(morning.Id, Assert.Single(Baselines).ShiftId);
     }
 
     [Fact]
@@ -499,7 +520,7 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
 
         ResultAssert.Succeeded(await host.UpdateEmployee(mia.Id, EmployeeFixtures.UpdateOf(current) with { FirstName = "Mya" }));
 
-        var pending = Assert.Single(Timeline.Items);
+        var pending = Assert.Single(Moves);
         Assert.True(pending.IsPending);
         Assert.Equal(evening.Id, pending.ShiftId);
         Assert.Equal(morning.Id, Stored(mia.Id).ShiftId);
@@ -515,9 +536,10 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         var updated = ResultAssert.Succeeded(await host.UpdateEmployee(mia.Id, EmployeeFixtures.UpdateOf(current) with { ShiftId = null }));
 
         Assert.Null(updated.ShiftId);
-        var row = Assert.Single(Timeline.Items);
+        var row = Assert.Single(Moves);
         Assert.Null(row.ShiftId);
         Assert.Equal(Today, row.EffectiveFrom);
+        Assert.Equal(morning.Id, Assert.Single(Baselines).ShiftId); // the days before today keep the shift
     }
 
     [Fact]

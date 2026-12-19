@@ -157,6 +157,8 @@ Mobile API က web API ရဲ့ `/etc/hrms/hrms.env` (connection string၊ `Gri
 
 ## Mobile app (APK) ဖြန့်ဝေခြင်း: Firebase App Distribution
 
+> **Retired:** APK ကို အခု `uat_deploy` ကနေ VPS mobile API နဲ့ build လုပ်ပါတယ်။ လက်ရှိ setup ကို `deploy/vps/README.md` ရဲ့ "6. Mobile app (APK)" မှာ ကြည့်ပါ။ အောက်ကစာက AWS UAT အတွက် မှတ်တမ်းအဖြစ်ပဲ ကျန်ပါတယ်။
+
 `uat_deploy_ui` ကို `hr_employee_app/` ပြောင်းထားတာ push လုပ်တိုင်း `.github/workflows/build-uat-apk.yml` က APK ကို build လုပ်ပါတယ် (UAT mobile API ကို ချိတ်ထားပါတယ်)။ Secret တွေ ထည့်ထားရင် release key နဲ့ sign လုပ်ပြီး Firebase App Distribution ရဲ့ `uat-testers` group ကို ပို့ပါတယ်။ Secret မရှိရင် အဲ့အဆင့်တွေကို ကျော်ပြီး APK ကို run ရဲ့ artifact အဖြစ်ပဲ ထားပါတယ်။ Build number က GitHub run number ဖြစ်လို့ build အသစ်က အဟောင်းပေါ် update တင်လို့ရပါတယ်။
 
 **တစ်ကြိမ်ပဲ လုပ်ရမယ့် setup**

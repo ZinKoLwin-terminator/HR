@@ -401,6 +401,8 @@ export class ShiftAssignmentMockService implements ShiftAssignmentDataService {
       this.employees().setShift(employee.id, this.employeeShift(target));
       return 'Assigned';
     }
+    // A first move keeps the days before it once it applies.
+    this.rows.update((all) => withBaseline(all, employee, from, today));
     this.rows.update((rows) => [
       ...rows,
       {
@@ -457,10 +459,28 @@ function startOf(employee: Pick<Employee, 'joiningDate'>, today: string): string
 }
 
 /**
+ * The baseline of a first move (the API's `Employee.ChangeSchedule` does the same): an employee
+ * with a shift but no applied row (sample data) first gets the row the API's backfill would hold,
+ * the shift they had from the joining date. Without it the days before the move have no row and
+ * fall back to the employee's current shift, which is the NEW shift once the move applies. Nothing
+ * when no day before `effectiveFrom` is left to keep. Pending rows are already removed.
+ */
+function withBaseline(
+  rows: ShiftAssignmentRow[],
+  before: Pick<Employee, 'id' | 'shiftId' | 'joiningDate'>,
+  effectiveFrom: string,
+  today: string,
+): ShiftAssignmentRow[] {
+  const from = startOf(before, today);
+  const hasApplied = rows.some((r) => r.employeeId === before.id && r.appliedOn !== null);
+  if (hasApplied || before.shiftId === null || from >= effectiveFrom) return rows;
+  return upsertApplied(rows, before.id, FIXED(before.shiftId), from);
+}
+
+/**
  * Writes today's applied row for a change made today (pending rows already removed).
  *
- *  - An employee without rows (sample data) first gets the row the API's backfill would hold: the
- *    shift they had, from the joining date.
+ *  - A first move keeps the days before it ({@link withBaseline}).
  *  - Changing back to what was in force before today (the same kind, shift, pattern and anchor)
  *    removes today's row, so Since keeps the earlier date; otherwise today's row is added or
  *    rewritten.
@@ -471,12 +491,8 @@ function applyToday(
   target: ShiftAssignmentTarget,
   today: string,
 ): ShiftAssignmentRow[] {
-  let next = rows;
+  const next = withBaseline(rows, before, today, today);
   const own = () => next.filter((r) => r.employeeId === before.id && r.appliedOn !== null);
-  const from = startOf(before, today);
-  if (own().length === 0 && before.shiftId !== null && from < today) {
-    next = upsertApplied(next, before.id, FIXED(before.shiftId), from);
-  }
   const earlier = own()
     .filter((r) => r.effectiveFrom < today)
     .reduce<ShiftAssignmentRow | undefined>(

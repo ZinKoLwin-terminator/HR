@@ -126,6 +126,11 @@ Scenarios below use these seeded records (`ui/src/app/mock-data`). **Fixed** dat
 | EMP-41 | − | As Su Myat Noe (EMP002, your own record) open Edit employee for EMP002 | Payment method read-only with "You cannot change your own payment method."; the four bank fields read-only with "You cannot change your own bank account."; other fields save, the method and account go back unchanged. EMP005 stays fully editable. API: a PUT with another method or bank account for your own record answers 403 with the same text, whatever the role |
 | EMP-42 | + | Add a new employee as a role without `EditBank` | The payment method can be chosen (Bank or Cash): the rule applies to editing only |
 | EMP-43 | − | **API**. A role without `employees:ViewBank` opens the profiles of EMP038 (Cash, account on file) and EMP053 (Cash, no account), and their print | `bankAccountMasked` is null; the overview shows the method only, with no "kept on file" or "No bank account yet" note; the print has no Bank information section: nothing says whether an account exists |
+| EMP-44 | + | Edit EMP003 and add a family member, a work experience and a qualification (Add family member / Add work experience / Add qualification), save, open the profile's **Background** tab | Rows saved; the tab shows the tables Family members, Work experience and Qualifications. **API**: the activity says `Employee background "EMP003" updated` (code only) |
+| EMP-45 | − | Edit EMP002 (your own record) and look at Family, Work experience and Qualifications | Read-only with "You cannot change your own family, work experience or qualifications."; no Add/Remove; no Edit link on the Background tab. API: the PUT answers 403 whatever the role |
+| EMP-46 | B | Add a 21st family member | Add is disabled at 20: "Limit reached: up to 20 family members." (API: "Add at most 20 family members.") |
+| EMP-47 | − | Work experience start `01/06/2020`, end `31/01/2019`; then a start date in the future | "End date must be on or after the start date." / "Start date cannot be in the future." |
+| EMP-48 | + | Profile photo: choose a PNG under 1 MB and save; then a GIF; then a 2 MB JPG; then Remove and save | Photo shown on the avatar / "Choose a PNG or JPG image." / "The image is larger than 1 MB." / initials again. **API**: the photo is uploaded as a file after the employee is saved (`POST /api/employees/{id}/photo`, needs `employees:Edit`); more than 4096 × 4096 pixels: "Photo not saved. The image must be at most 4096 × 4096 pixels." |
 
 ## 2. Organization Management
 
@@ -192,6 +197,15 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | OT-08 | − | GEN employee, working day, 17:00–19:00; then a Saturday 10:00–12:00 | "Overtime cannot overlap the shift (09:00 to 18:00)." / Accepted (rest day) |
 | OT-09 | B | Policy with Shortest request 30 and Longest request 240: 29 / 30 / 240 / 241 min | Rejected / Accepted / Accepted / Rejected, "Overtime must be between 30 and 240 minutes." |
 | OT-10 | + | Policy with "Overtime is paid" off | The form says it will not be paid; filing still works |
+| ATT-21 | + | Attendance Records: look at the times of a few rows, open one; choose Source **Mobile** | Each row shows how its times were made (`Fingerprint`, or `Fingerprint → Mobile` when the check-out came another way); the dialog shows Check-in source and Check-out source. Source Mobile keeps only records with a check-in or check-out from Mobile; the chip counts follow |
+| ATT-22 | + | Approve an adjustment that changes only the check-out of a record whose check-in came from Fingerprint | Check-in source stays Fingerprint; check-out source becomes Manual; remark "Adjusted (ADJ-nnnn)" |
+| ROT-01 | + | Attendance > Setup > Rotation Patterns | `7A7B` Two-week day/evening (WH-AM 7 days, WH-PM 7 days, 14 days) and `4ON2OFF` Four on, two off (SUP 4 days, Off 2 days, 6 days). Add pattern shows "Cycle: N days" and a four-week preview while typing |
+| ROT-02 | − | Add pattern with: code `7A7B`; only Off steps; a step of 91 days; steps adding up to 367 days | "This code is already used." / "Add at least one working step." / "Each step lasts 1 to 90 days." / "A cycle can be at most 366 days." Nothing saved |
+| ROT-03 | + | Shift Assignment: select one employee, **Assign: Rotation**, pattern `4ON2OFF`, Starts on next Monday, Cycle starts empty, Assign; open Work Schedules on that week | Toast "1 employee moves to rotation 4ON2OFF · Four on, two off from …"; Since shows "Moves to rotation 4ON2OFF · Four on, two off on … (cycle from …)". From that Monday: Support Rotational 4 days, Off 2 days, repeating, weekends included; holidays and approved leave win over the cycle |
+| ROT-04 | B | After the rotation starts, check in on an Off day | Present, late 0, remark "Worked on a weekend" |
+| ROT-05 | B | Edit `4ON2OFF` while an employee uses it; open its menu | Steps locked ("This pattern is in use, so its steps cannot change. Copy it …"); name, colour and status can change; Copy opens `4ON2OFF-2` "Four on, two off (copy)"; "Delete (in use)" is disabled |
+| ROT-06 | X | For an employee on a rotation: save the employee form without touching Work shift; then change Work shift (or import a `shift-assignments` row with another shift) | Unchanged: the rotation goes on (the form shows the representative shift). Changed: the rotation ends today, Since shows today, no warning |
+| ROT-07 | G | Open Check In / Out for an employee whose rotation has an Off day today; count leave days and payroll working days across Off days | The note before the punch follows the representative shift's weekdays, so it may not say the day is off; leave and payroll working days still use the business weekend, not the cycle (Known gap, FUTURE-TODO) |
 
 ## 4. Leave Management
 
@@ -268,6 +282,8 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-S16 | X | Edit or delete a policy a payslip used | Not offered; Revise (later first day) or End only. End is not offered for Everyone |
 | PAY-S17 | + | Revise a used policy with a first day after the last overtime on a payslip | New version; the old one ends the day before; payslips unchanged |
 | PAY-S18 | − | Delete HOUSING, a company or a grade that an overtime policy uses | Conflict |
+| PAY-S19 | + | Salary proration (`/payroll/salary-proration`): All companies, From month the current month, **Days employed ÷ fixed days**, 30 days, Active; Try it 330,000, 31, 5, Part month "Left in the month"; Save rule | Formula "Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"; Try it "330,000 × 5 ÷ 30 = … 55,000 basic" ("Joined in the month", the default, shows "330,000 × 4 ÷ 30 = … 44,000 basic": the 31st is not paid); "Proration rule saved."; table "Part months: days employed ÷ 30" |
+| PAY-S20 | − | Same rule with 27 or 32 days; no From month | "Enter the days from 28 to 31." / "Choose a month." |
 
 ### 5.2 Period and workflow
 
@@ -315,7 +331,7 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-C13 | G | Mid-month joiner with unpaid leave or OT | Daily/hourly rate uses the **full** basic, not the prorated basic (fixed overtime amounts do not use it) |
 | PAY-C14 | + | Salary revised mid-month | Assignment in force at the **period end date** applies to the whole month |
 | PAY-C15 | + | Inactive component in the structure | Ignored in the calculation |
-| PAY-C16 | + | Late arrivals and Absent days in attendance | No effect on pay (punches limit overtime only under a policy with "Approved, at most the punched time") |
+| PAY-C16 | + | Late arrivals and Absent days in attendance, in a month with no absence deduction rule in force (the demo rule starts next month) and the attendance fine rule Off | No effect on pay (punches limit overtime only under a policy with "Approved, at most the punched time"). With an active absence deduction rule absent days give an ABS line; with the fine rule On, approved late fines give a `FINE-LATE` line |
 | PAY-C17 | + | Payslip is a snapshot: change a component or department afterwards | Existing payslip unchanged until the period is reprocessed |
 | PAY-C18 | + | Payslip view / print and payroll history chart | Figures match the run totals |
 | PAY-C19 | + | 1,700 per hour: 2 h 30 min | "Overtime pay", "2.5 h × 1700" = 4,250.00, whatever the basic |
@@ -326,6 +342,9 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | PAY-C24 | B | Basic exactly at / above "Only up to this basic salary" | Paid / 0 with "Basic salary is above the policy limit." on the payslip details, no run warning |
 | PAY-C25 | + | Late approval with "Not paid, with a warning" / "Paid in the next payroll" | Warning only / paid in the next run at its own month's basic and working days |
 | PAY-C26 | + | All of `docs/test-data/overtime-golden.json` | API and UI unit tests run the same cases |
+| PAY-C27 | + | Rule Days employed ÷ fixed days, 30 days: joined on the 3rd of a 31-day month | Basic × 28 ÷ 30 (the 31st does not count); Fixed lines "…, 2 of 30 days not employed" |
+| PAY-C28 | B | Same rule: left on the 27th of a 31-day month; 27 days employed in February; a full month | 27 ÷ 30 / 27 ÷ 30 / full basic |
+| PAY-C29 | + | Basic 330,000, employed the 1st to the 5th of a 31-day month: no rule / Fixed month of days 30 / Days employed ÷ fixed days 30 | 53,225.81 / 44,000.00 / 55,000.00 (unpaid leave, absence deduction and overtime unchanged) |
 
 ## 6. Settings / Users / Roles (supporting)
 
@@ -391,7 +410,11 @@ Applies to every form built on the shared form field (employee form, leave, over
 | DT-18 | + | Apply several filters, remove one chip, then **Clear filters** | Chip removal drops only that filter; Clear resets all including dates |
 | DT-19 | + | Combine Status + Department + date range | Rows must match **all** filters; empty result shows "No employees found" |
 | DT-20 | X | Phone width (360 px): open a calendar | Fits the screen; no horizontal page scroll |
-| DT-21 | G | Open "from / to" filters on other lists (attendance, CRUD pages) and the Excel export dialog | Still the browser's native date input (different look, `mm/dd/yyyy` in some locales) |
+| DT-21 | G | Open "from / to" filters on other lists (CRUD pages) and the Excel export dialog | Still the browser's native date input (different look, `mm/dd/yyyy` in some locales). Attendance Records, Late & early and Leave Applications use the Period filter instead (DT-22 to DT-25) |
+| DT-22 | + | Attendance Records: open the **Period** dropdown | Today (selected), Last 7 days, Last 14 days, Last 30 days, This month, Last month, Custom range. Late & early opens on Last 14 days |
+| DT-23 | + | Choose **Custom range** | A From – To field appears joined to the dropdown and its calendar opens at once on the dates shown so far; typing `dd/mm/yyyy` also works; a start date alone covers that one day; the list changes when the calendar closes |
+| DT-24 | + | Change the period, then press **Clear** | Back to the view's default (Today, or Last 14 days on Late & early) |
+| DT-25 | + | Leave Applications: **Leave dates** as Su Myat Noe | Opens on Today (she has `leave:Approve`); options All dates, Today, This week, This month, Next month, Last month, Custom range; an application shows when its dates overlap the range |
 
 ## 9. Recruitment
 
@@ -680,6 +703,11 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | EMP-41 | − | Su Myat Noe (EMP002၊ ကိုယ့် record) အဖြစ် EMP002 ကို Edit employee ဖွင့် | Payment method read-only၊ "You cannot change your own payment method."; bank field လေးခု read-only၊ "You cannot change your own bank account."; တခြား field တွေ သိမ်းရ၊ method နဲ့ account ကို မပြောင်းဘဲ ပြန်ပို့။ EMP005 ကို အကုန်ပြင်ရ။ API: ကိုယ့် record ရဲ့ method/bank account ပြောင်းတဲ့ PUT က role ဘာပဲဖြစ်ဖြစ် 403 (စာသားတူ) |
 | EMP-42 | + | `EditBank` မရှိတဲ့ role နဲ့ employee အသစ်ထည့် | Payment method (Bank / Cash) ရွေးလို့ရ: rule က Edit မှာပဲ |
 | EMP-43 | − | **API**။ `employees:ViewBank` မရှိတဲ့ role နဲ့ EMP038 (Cash၊ account ရှိ)၊ EMP053 (Cash၊ account မရှိ) profile နဲ့ print ကိုဖွင့် | `bankAccountMasked` null; overview မှာ method ပဲပြ၊ "kept on file" / "No bank account yet" note မပြ; print မှာ Bank information မပါ: account ရှိမရှိ ဘာမှ မပြော |
+| EMP-44 | + | EMP003 ကို edit ပြီး family member၊ work experience၊ qualification တစ်ခုစီ ထည့် (Add family member / Add work experience / Add qualification)၊ save၊ profile ရဲ့ **Background** tab ဖွင့် | Row များ သိမ်း; tab တွင် Family members၊ Work experience၊ Qualifications ဇယား ပြ။ **API**: activity `Employee background "EMP003" updated` (ကုဒ်သာ) |
+| EMP-45 | − | EMP002 (ကိုယ့် record) ကို edit ပြီး Family၊ Work experience၊ Qualifications ကိုကြည့် | Read-only၊ "You cannot change your own family, work experience or qualifications."; Add/Remove မရှိ; Background tab တွင် Edit link မရှိ။ API: role ဘာပဲဖြစ်ဖြစ် PUT က 403 |
+| EMP-46 | B | ၂၁ ယောက်မြောက် family member ထည့် | ၂၀ ပြည့်ရင် Add ပိတ်: "Limit reached: up to 20 family members." (API: "Add at most 20 family members.") |
+| EMP-47 | − | Work experience start `01/06/2020`၊ end `31/01/2019`; ထို့နောက် အနာဂတ် start date | "End date must be on or after the start date." / "Start date cannot be in the future." |
+| EMP-48 | + | Profile photo: 1 MB အောက် PNG ရွေးပြီး save; ထို့နောက် GIF; 2 MB JPG; Remove ပြီး save | Avatar တွင် ဓာတ်ပုံ / "Choose a PNG or JPG image." / "The image is larger than 1 MB." / initials ပြန်ပြ။ **API**: employee save ပြီးမှ ဓာတ်ပုံကို file အဖြစ် upload (`POST /api/employees/{id}/photo`၊ `employees:Edit` လို); 4096 × 4096 pixel ကျော်ရင် "Photo not saved. The image must be at most 4096 × 4096 pixels." |
 
 ## ၂။ Organization Management
 
@@ -746,6 +774,15 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | OT-08 | − | GEN employee၊ အလုပ်ရက် ၁၇:၀၀–၁၉:၀၀; ထို့နောက် စနေနေ့ ၁၀:၀၀–၁၂:၀၀ | "Overtime cannot overlap the shift (09:00 to 18:00)." / လက်ခံ (နားရက်) |
 | OT-09 | B | Shortest request 30၊ Longest request 240 ဖြစ်သော policy: ၂၉ / ၃၀ / ၂၄၀ / ၂၄၁ မိနစ် | ငြင်း / လက်ခံ / လက်ခံ / ငြင်း၊ "Overtime must be between 30 and 240 minutes." |
 | OT-10 | + | "Overtime is paid" ပိတ်ထားသော policy | Form က မပေးကြောင်းပြ၊ တင်လို့ရသည် |
+| ATT-21 | + | Attendance Records တွင် row အချို့ရဲ့ အချိန်ကိုကြည့်ပြီး တစ်ခုဖွင့်; Source **Mobile** ရွေး | Row တိုင်းမှာ အချိန်ကို ဘယ်လိုမှတ်လဲ ပြ (`Fingerprint`၊ check-out က တခြားနည်းဆို `Fingerprint → Mobile`); dialog မှာ Check-in source နဲ့ Check-out source ပြ။ Source Mobile ဆို check-in ဒါမှမဟုတ် check-out က Mobile ဖြစ်တဲ့ record သာ ကျန်၊ chip count လိုက်ပြောင်း |
+| ATT-22 | + | Check-in က Fingerprint ဖြစ်တဲ့ record ရဲ့ check-out ကိုပဲ ပြင်တဲ့ adjustment ကို approve | Check-in source က Fingerprint အတိုင်း; check-out source က Manual; remark "Adjusted (ADJ-nnnn)" |
+| ROT-01 | + | Attendance > Setup > Rotation Patterns | `7A7B` Two-week day/evening (WH-AM ၇ ရက်၊ WH-PM ၇ ရက်၊ ၁၄ ရက်) နှင့် `4ON2OFF` Four on, two off (SUP ၄ ရက်၊ Off ၂ ရက်၊ ၆ ရက်)။ Add pattern တွင် ရိုက်နေစဉ် "Cycle: N days" နှင့် ၄ ပတ်စာ preview ပြ |
+| ROT-02 | − | Add pattern: code `7A7B`; Off step သာ; ၉၁ ရက် step; စုစုပေါင်း ၃၆၇ ရက် | "This code is already used." / "Add at least one working step." / "Each step lasts 1 to 90 days." / "A cycle can be at most 366 days."။ မသိမ်း |
+| ROT-03 | + | Shift Assignment: employee တစ်ယောက်ရွေး၊ **Assign: Rotation**၊ pattern `4ON2OFF`၊ Starts on နောက်တနင်္လာ၊ Cycle starts အလွတ်၊ Assign; ထိုအပတ်ကို Work Schedules တွင်ဖွင့် | Toast "1 employee moves to rotation 4ON2OFF · Four on, two off from …"; Since တွင် "Moves to rotation 4ON2OFF · Four on, two off on … (cycle from …)"။ ထိုတနင်္လာမှစ၍ Support Rotational ၄ ရက်၊ Off ၂ ရက် ပြန်ပြန်လည် (စနေ/တနင်္ဂနွေ ပါ); holiday နှင့် approved leave က cycle ထက် ဦးစား |
+| ROT-04 | B | Rotation စပြီးနောက် Off ရက်တွင် check in | Present၊ late 0၊ remark "Worked on a weekend" |
+| ROT-05 | B | Employee သုံးနေစဉ် `4ON2OFF` ကို edit; menu ဖွင့် | Step များ lock ("This pattern is in use, so its steps cannot change. Copy it …"); name၊ colour၊ status ပြင်ရ; Copy က `4ON2OFF-2` "Four on, two off (copy)" ဖွင့်; "Delete (in use)" ပိတ် |
+| ROT-06 | X | Rotation ပေါ်က employee: Work shift မထိဘဲ employee form ကို save; ထို့နောက် Work shift ပြောင်း (သို့မဟုတ် shift တခြားဖြစ်တဲ့ `shift-assignments` row ကို import) | မပြောင်း: rotation ဆက်ရှိ (form က representative shift ပြ)။ ပြောင်း: rotation ယနေ့ ဆုံး၊ Since = ယနေ့၊ warning မရှိ |
+| ROT-07 | G | ယနေ့ Off ရက်ဖြစ်တဲ့ rotation ပေါ်က employee အတွက် Check In / Out ဖွင့်; Off ရက်ကျော်တဲ့ leave ရက်နဲ့ payroll working days ကို ရေ | Punch မတိုင်ခင် note က representative shift ရဲ့ weekday ကိုလိုက်လို့ နားရက်ဖြစ်ကြောင်း မပြောနိုင်; leave နဲ့ payroll working days က cycle မဟုတ်ဘဲ business weekend ကိုသုံး (Known gap၊ FUTURE-TODO) |
 
 ## ၄။ Leave Management
 
@@ -822,6 +859,8 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-S16 | X | Payslip သုံးပြီးသား policy ကို edit/delete | မပေး; Revise (နောက်ရက်စွဲ) သို့မဟုတ် End သာ။ Everyone တွင် End မပေး |
 | PAY-S17 | + | သုံးပြီးသား policy ကို payslip ပေါ်က နောက်ဆုံး OT ရက်နောက်မှ Revise | Version အသစ်; အဟောင်းက တစ်ရက်အလိုဆုံး; payslip မပြောင်း |
 | PAY-S18 | − | Overtime policy သုံးနေသော HOUSING၊ company သို့မဟုတ် grade ကို delete | Conflict |
+| PAY-S19 | + | Salary proration (`/payroll/salary-proration`): All companies၊ From month ယခုလ၊ **Days employed ÷ fixed days**၊ 30 days၊ Active; Try it 330,000၊ 31၊ 5၊ Part month "Left in the month"; Save rule | ပုံသေနည်း "Basic paid = basic salary × days employed ÷ 30 (at most the full salary)"; Try it "330,000 × 5 ÷ 30 = … 55,000 basic" (default "Joined in the month" ဆို "330,000 × 4 ÷ 30 = … 44,000 basic"၊ ၃၁ ရက်နေ့ကို မပေး); "Proration rule saved."; ဇယားတွင် "Part months: days employed ÷ 30" |
+| PAY-S20 | − | တူညီသော rule ကို 27 သို့မဟုတ် 32 ရက်ဖြင့်; From month မပါ | "Enter the days from 28 to 31." / "Choose a month." |
 
 ### ၅.၂ Period နှင့် workflow
 
@@ -869,7 +908,7 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-C13 | G | လအလယ်ဝင်သူ၌ unpaid leave သို့မဟုတ် OT | နေ့စား/နာရီနှုန်းက **basic အပြည့်** ကိုသုံး (prorate မလုပ်၊ ပုံသေငွေ OT က မသုံး) |
 | PAY-C14 | + | လအလယ်မှာ လစာပြင် | **Period ကုန်ရက်** မှာ အသက်ဝင်သော assignment ကို တစ်လလုံးသုံး |
 | PAY-C15 | + | Structure ထဲက inactive component | တွက်ချက်မှုမှ ချန် |
-| PAY-C16 | + | Attendance မှ Late နှင့် Absent ရက်များ | လစာကို မသက်ရောက် ("Approved, at most the punched time" policy မှသာ punch က OT ကို ကန့်သတ်) |
+| PAY-C16 | + | Attendance မှ Late နှင့် Absent ရက်များ၊ absence deduction rule မသက်ရောက်သေးသော လ (demo rule က နောက်လမှ စ) နှင့် attendance fine rule Off | လစာကို မသက်ရောက် ("Approved, at most the punched time" policy မှသာ punch က OT ကို ကန့်သတ်)။ Active absence deduction rule ရှိရင် absent ရက်က ABS line ဖြစ်၊ fine rule On ဆိုရင် approved late fine က `FINE-LATE` line ဖြစ် |
 | PAY-C17 | + | Payslip က snapshot: နောက်မှ component သို့မဟုတ် department ပြောင်း | ရှိပြီးသား payslip မပြောင်း၊ period ကို ပြန် process မှသာ ပြောင်း |
 | PAY-C18 | + | Payslip ကြည့်/print နှင့် payroll history chart | ကိန်းဂဏန်းများက run စုစုပေါင်းနှင့် ကိုက် |
 | PAY-C19 | + | တစ်နာရီ 1,700: ၂ နာရီ ၃၀ မိနစ် | "Overtime pay"၊ "2.5 h × 1700" = 4,250.00၊ basic နှင့် မသက်ဆိုင် |
@@ -880,6 +919,9 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | PAY-C24 | B | Basic က "Only up to this basic salary" အတိအကျ / ကျော် | ပေး / 0၊ payslip details တွင် "Basic salary is above the policy limit."၊ run warning မပြ |
 | PAY-C25 | + | Late approval: "Not paid, with a warning" / "Paid in the next payroll" | Warning သာ / နောက် run တွင် မူလလ၏ basic နှင့်အလုပ်ရက်ဖြင့် ပေး |
 | PAY-C26 | + | `docs/test-data/overtime-golden.json` အားလုံး | API နှင့် UI unit test က case တူတူ run |
+| PAY-C27 | + | Rule Days employed ÷ fixed days၊ 30 ရက်: ၃၁ ရက်ရှိသော လ၏ ၃ ရက်နေ့ဝင် | Basic × 28 ÷ 30 (၃၁ ရက်နေ့ကို မရေတွက်); Fixed line "…, 2 of 30 days not employed" |
+| PAY-C28 | B | တူညီသော rule: ၃၁ ရက်လ၏ ၂၇ ရက်နေ့ထွက်; ဖေဖော်ဝါရီတွင် ၂၇ ရက်အလုပ်ရှိ; တစ်လပြည့် | 27 ÷ 30 / 27 ÷ 30 / basic အပြည့် |
+| PAY-C29 | + | Basic 330,000၊ ၃၁ ရက်လ၏ ၁ ရက်မှ ၅ ရက်အထိ အလုပ်ရှိ: rule မရှိ / Fixed month of days 30 / Days employed ÷ fixed days 30 | 53,225.81 / 44,000.00 / 55,000.00 (unpaid leave၊ absence deduction၊ OT မပြောင်း) |
 
 ## ၆။ Settings / Users / Roles (ထောက်ကူ)
 
@@ -944,7 +986,11 @@ Shared form field သုံးသော form အားလုံး (employee for
 | DT-18 | + | Filter များစွာသုံး၊ chip တစ်ခုဖယ်၊ ပြီးမှ **Clear filters** | Chip ဖယ်လျှင် ထို filter သာပြေ၊ Clear က ရက်စွဲအပါအဝင် အားလုံး reset |
 | DT-19 | + | Status + Department + ရက်အပိုင်းအခြား ပေါင်းသုံး | Filter **အားလုံး**နှင့်ကိုက်သော row သာ၊ မတွေ့လျှင် "No employees found" |
 | DT-20 | X | ဖုန်းအကျယ် (360 px): calendar ဖွင့် | Screen ထဲဝင်၊ page ဘေးတိုက် scroll မဖြစ် |
-| DT-21 | G | တခြား list များ (attendance, CRUD page) ၏ "from / to" filter နှင့် Excel export dialog ကိုဖွင့် | Browser ၏ native date input အတိုင်းကျန် (ပုံစံကွဲ၊ အချို့ locale တွင် `mm/dd/yyyy`) |
+| DT-21 | G | တခြား list များ (CRUD page) ၏ "from / to" filter နှင့် Excel export dialog ကိုဖွင့် | Browser ၏ native date input အတိုင်းကျန် (ပုံစံကွဲ၊ အချို့ locale တွင် `mm/dd/yyyy`)။ Attendance Records၊ Late & early နှင့် Leave Applications က Period filter ကိုသုံး (DT-22 မှ DT-25) |
+| DT-22 | + | Attendance Records: **Period** dropdown ဖွင့် | Today (ရွေးထား)၊ Last 7 days၊ Last 14 days၊ Last 30 days၊ This month၊ Last month၊ Custom range။ Late & early က Last 14 days ဖြင့်ဖွင့် |
+| DT-23 | + | **Custom range** ရွေး | Dropdown ဘေးတွင် From – To field ကပ်ပေါ်ပြီး calendar ချက်ချင်းပွင့် (ပြထားသောရက်ဖြင့်စ); `dd/mm/yyyy` ရိုက်လည်းရ; start တစ်ခုတည်းဆို ထိုတစ်ရက်; calendar ပိတ်မှ list ပြောင်း |
+| DT-24 | + | Period ပြောင်းပြီး **Clear** နှိပ် | View ၏ default (Today၊ Late & early တွင် Last 14 days) ပြန် |
+| DT-25 | + | Leave Applications: Su Myat Noe အဖြစ် **Leave dates** | Today ဖြင့်ဖွင့် (`leave:Approve` ရှိ); option များ All dates၊ Today၊ This week၊ This month၊ Next month၊ Last month၊ Custom range; ခွင့်ရက်က range နှင့်ထပ်ရင် ပြ |
 
 ## ၉။ Recruitment
 

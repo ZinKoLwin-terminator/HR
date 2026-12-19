@@ -1,4 +1,13 @@
-import { APIRequestContext, expect, Locator, Page, test } from '@playwright/test';
+import {
+  APIRequestContext,
+  APIResponse,
+  Browser,
+  expect,
+  Locator,
+  Page,
+  Request,
+  test,
+} from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { closeFilters, openFilters } from '../e2e/filters';
 import {
@@ -50,6 +59,8 @@ interface Hire {
   department?: string;
   position?: string;
   manager?: string;
+  /** Cash: the hire is paid in cash and gets no bank account (EMP-E35). Bank by default. */
+  payment?: 'Cash';
 }
 
 interface Hired {
@@ -104,6 +115,10 @@ async function fillHire(page: Page, h: Hire) {
   await choose(page, 'Department', h.department ?? 'Human Resources');
   await choose(page, 'Position', h.position ?? 'HR Executive');
   if (h.manager) await choose(page, 'Reports to', h.manager);
+  if (h.payment === 'Cash') {
+    await methodGroup(page).getByRole('radio', { name: 'Cash' }).click();
+    return;
+  }
   await page.getByLabel('Bank name').fill('KBZ Bank');
   await page.getByLabel('Account holder name').fill(`${h.first} ${h.last}`.toUpperCase());
   await page.getByLabel('Account number').fill(ACCOUNT_NUMBER);
@@ -228,20 +243,221 @@ function isoDay(offset: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+// ---- Helpers of the payment, background and photo tests (EMP-RS-15 to EMP-RS-22) -----------
+
+/** The Bank transfer / Cash choice in the Salary payment section. */
+const methodGroup = (page: Page) => page.getByRole('radiogroup', { name: /^Payment method/ });
+/** A section card of the employee form (`#sec-bank`, `#sec-family`, `#sec-photo`, ...). */
+const formSection = (page: Page, id: string) => page.locator(`#sec-${id}`);
+/** The label above a field of the Salary payment section: "Bank name *" or "Bank name (optional)". */
+const bankLabel = (page: Page, name: string) =>
+  formSection(page, 'bank').locator('label.above').filter({ hasText: name });
+const BANK_FIELDS = ['Bank name', 'Account holder name', 'Account number'] as const;
+/** A background row: a fieldset whose legend reads "Family member 1" and the like. */
+const bgRow = (page: Page, legend: string) =>
+  page.getByRole('group', { name: legend, exact: true });
+const bgTable = (page: Page, caption: string) => page.getByRole('table', { name: caption });
+const bgRows = (page: Page, caption: string) => bgTable(page, caption).locator('tbody tr');
+/** The Salary payment card of the profile's Overview tab. */
+const payCard = (page: Page) =>
+  page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { level: 2, name: 'Salary payment' }) });
+
+const CASH_BANK_HINT = 'Leave empty to pay salary in cash, or keep an account on file.';
+const CASH_KEEPS_ACCOUNT_HINT =
+  'The account stays on file; salary is paid in cash while the method is Cash.';
+const ACCOUNT_KEPT_NOTE = 'A bank account is kept on file but not paid into.';
+const NO_ACCOUNT_NOTE = 'No bank account yet: payslips are paid in cash until one is added.';
+const OWN_METHOD = 'You cannot change your own payment method.';
+const OWN_BANK = 'You cannot change your own bank account.';
+const OWN_BACKGROUND = 'You cannot change your own family, work experience or qualifications.';
+const METHOD_NEEDS_BANK_HINT =
+  'Only a user with the bank account permission can change the payment method.';
+const METHOD_NEEDS_BANK =
+  'Changing the payment method needs the bank account permission (employees:EditBank).';
+const ROLE_READONLY = 'Your role can view this but not change it.';
+
+/** Two fictional 1 × 1 pictures (a white and a black pixel). */
+const PNG_A = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+  'base64',
+);
+const PNG_B = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+/** PNG_A with a header that claims 5000 × 1 pixels: a small file that would decode to a huge bitmap. */
+const PNG_TOO_WIDE = (() => {
+  const wide = Buffer.from(PNG_A);
+  wide.writeUInt32BE(5000, 16);
+  return wide;
+})();
+const png = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer });
+
+/** Every request the page sends to the employees API, with its JSON body when it has one. */
+function recordRequests(page: Page) {
+  const sent: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
+  const onRequest = (r: Request) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/api/employees')) return;
+    let body: Record<string, unknown> | null;
+    try {
+      body = r.postDataJSON() as Record<string, unknown> | null;
+    } catch {
+      body = null; // multipart (the photo)
+    }
+    sent.push({ method: r.method(), path, body });
+  };
+  page.on('request', onRequest);
+  return {
+    sent,
+    clear: () => sent.splice(0),
+    stop: () => page.off('request', onRequest),
+  };
+}
+
+/** The newest activity messages (newest first), read as HR. */
+async function activityMessages(page: Page): Promise<string[]> {
+  const found = await getJson<{ items: { message: string }[] }>(
+    page,
+    '/api/activity/query?pageIndex=0&pageSize=100',
+  );
+  return found.items.map((i) => i.message);
+}
+
+/** The employee as the API gives it to the caller (`GET /api/employees/{id}`). */
+interface EmployeeDto {
+  id: number;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  gender: string;
+  workEmail: string;
+  photoUrl: string | null;
+  companyId: number;
+  branchId: number;
+  departmentId: number;
+  sectionId: number | null;
+  positionId: number;
+  jobGradeId: number;
+  managerId: number | null;
+  shiftId: number | null;
+  employmentType: string;
+  joiningDate: string;
+  probationEndDate: string | null;
+  bankAccountMasked: string | null;
+  paymentMethod: 'Bank' | 'Cash';
+  rowVersion: string;
+}
+
+/** The body of `PUT /api/employees/{id}` that keeps the record as it is, apart from `changes`. */
+function employmentBody(e: EmployeeDto, changes: Partial<EmployeeDto> = {}) {
+  const merged = { ...e, ...changes };
+  return {
+    employeeCode: merged.employeeCode,
+    firstName: merged.firstName,
+    lastName: merged.lastName,
+    gender: merged.gender,
+    workEmail: merged.workEmail,
+    photoUrl: merged.photoUrl,
+    companyId: merged.companyId,
+    branchId: merged.branchId,
+    departmentId: merged.departmentId,
+    sectionId: merged.sectionId,
+    positionId: merged.positionId,
+    jobGradeId: merged.jobGradeId,
+    managerId: merged.managerId,
+    shiftId: merged.shiftId,
+    employmentType: merged.employmentType,
+    joiningDate: merged.joiningDate,
+    probationEndDate: merged.probationEndDate,
+    paymentMethod: merged.paymentMethod,
+    rowVersion: merged.rowVersion,
+  };
+}
+
+/** One family member for `PUT /api/employees/{id}/background` (fictional). */
+const familyRow = (n: number) => ({
+  id: null,
+  name: `Sample Relative ${n}`,
+  relationship: 'Sibling',
+  dateOfBirth: null,
+  occupation: null,
+  phone: null,
+  isDependent: false,
+});
+
+/** Uploads a photo the way the screen does (multipart `file` + `rowVersion`), from inside the app. */
+async function uploadPhoto(
+  page: Page,
+  id: number,
+  rowVersion: string,
+  file: Buffer,
+): Promise<{ status: number; text: string }> {
+  return page.evaluate(
+    async ({ id, rowVersion, bytes }) => {
+      const xsrf = decodeURIComponent(
+        /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1] ?? '',
+      );
+      const body = new FormData();
+      body.append('rowVersion', rowVersion);
+      body.append('file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'photo.png');
+      const response = await fetch(`/api/employees/${id}/photo`, {
+        method: 'POST',
+        headers: { 'X-XSRF-TOKEN': xsrf },
+        body,
+      });
+      return { status: response.status, text: await response.text() };
+    },
+    { id, rowVersion, bytes: [...file] },
+  );
+}
+
+/** Deletes one of this run's hires from its profile, after the confirmation. */
+async function deleteHire(page: Page, who: Hired) {
+  await deleteFromProfile(page, who);
+  await expect(toast(page, `Employee "${who.name}" deleted.`)).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/employees\/list$/);
+}
+
+/** The throwaway role of EMP-RS-20, deleted again by the test (or by the safety net). */
+const EMP_ROLE = `RS Emp Editor ${RUN_ID}`;
+
+/**
+ * The items of a list answer. An answer that is not a JSON list (an expired session answers 401)
+ * gives none and a note, so the safety net reports what it could not check instead of crashing.
+ */
+async function itemsOf<T>(response: APIResponse, what: string, left: string[]): Promise<T[]> {
+  if (!response.ok()) {
+    left.push(`${what}: HTTP ${response.status()}, not checked`);
+    return [];
+  }
+  const body = (await response.json().catch(() => null)) as { items?: T[] } | null;
+  if (!Array.isArray(body?.items)) {
+    left.push(`${what}: not a JSON list, not checked`);
+    return [];
+  }
+  return body.items;
+}
+
 /** Safety net: deletes, through the API, what a failed test of this run left behind. */
 async function removeLeftovers(api: APIRequestContext): Promise<string[]> {
   const xsrf = (await api.storageState()).cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
   const headers = { 'X-XSRF-TOKEN': decodeURIComponent(xsrf ?? '') };
   const left: string[] = [];
-  // Sign-in accounts of this run's hires (EMP-RS-14) go before their employees.
+  // Sign-in accounts of this run's hires (EMP-RS-14, EMP-RS-20) go before their employees. The
+  // users list is searched by name, and the hires' last names carry the run id.
   const users = await api.get('/api/users/query', {
     params: { search: RUN_ID, pageIndex: 0, pageSize: 50 },
   });
   const accounts = (
-    (await users.json()) as {
-      items: { id: number; employeeId: number; displayName: string; rowVersion: string }[];
-    }
-  ).items.filter((u) => created.includes(u.employeeId));
+    await itemsOf<{ id: number; employeeId: number; displayName: string; rowVersion: string }>(
+      users,
+      'users',
+      left,
+    )
+  ).filter((u) => created.includes(u.employeeId));
   for (const account of accounts) {
     const deleted = await api.delete(`/api/users/${account.id}`, {
       data: { rowVersion: account.rowVersion },
@@ -249,13 +465,26 @@ async function removeLeftovers(api: APIRequestContext): Promise<string[]> {
     });
     if (!deleted.ok()) left.push(`user ${account.displayName}`);
   }
+  // The throwaway role of EMP-RS-20 (its account is gone by now). Seeded roles are never touched.
+  const roles = await api.get('/api/roles');
+  const roleList = roles.ok()
+    ? ((await roles.json().catch(() => [])) as { id: number; name: string; rowVersion: string }[])
+    : [];
+  if (!roles.ok()) left.push(`roles: HTTP ${roles.status()}, not checked`);
+  for (const role of roleList.filter((r) => r.name === EMP_ROLE)) {
+    const deleted = await api.delete(`/api/roles/${role.id}`, {
+      data: { rowVersion: role.rowVersion },
+      headers,
+    });
+    if (!deleted.ok()) left.push(`role ${role.name}`);
+  }
   // Documents of this run (EMP-RS-05, EMP-RS-12): their titles carry the run id.
   const documents = await api.get('/api/employee-documents/query', {
     params: { search: RUN_ID, pageIndex: 0, pageSize: 50 },
   });
   const ownDocuments = (
-    (await documents.json()) as { items: { id: number; title: string; rowVersion: string }[] }
-  ).items.filter((d) => d.title.includes(RUN_ID));
+    await itemsOf<{ id: number; title: string; rowVersion: string }>(documents, 'documents', left)
+  ).filter((d) => d.title.includes(RUN_ID));
   for (const document of ownDocuments) {
     const deleted = await api.delete(`/api/employee-documents/${document.id}`, {
       data: { rowVersion: document.rowVersion },
@@ -267,6 +496,10 @@ async function removeLeftovers(api: APIRequestContext): Promise<string[]> {
   for (const id of [...created].reverse()) {
     const found = await api.get(`/api/employees/${id}`);
     if (found.status() === 404) continue;
+    if (!found.ok()) {
+      left.push(`employee #${id}: HTTP ${found.status()}, not checked`);
+      continue;
+    }
     const { rowVersion, employeeCode } = (await found.json()) as {
       rowVersion: string;
       employeeCode: string;
@@ -279,8 +512,8 @@ async function removeLeftovers(api: APIRequestContext): Promise<string[]> {
       params: { search: TAG, pageIndex: 0, pageSize: 50 },
     });
     const items = (
-      (await found.json()) as { items: { id: number; code: string; rowVersion: string }[] }
-    ).items.filter((i) => i.code.includes(TAG));
+      await itemsOf<{ id: number; code: string; rowVersion: string }>(found, resource, left)
+    ).filter((i) => i.code.includes(TAG));
     for (const item of items) {
       const deleted = await api.delete(`/api/${resource}/${item.id}`, {
         data: { rowVersion: item.rowVersion },
@@ -321,7 +554,7 @@ test(
     'EMP-RS-01',
     'A new person joins the company. HR opens the add-employee form, where the system has already ' +
       'suggested the next employee number. The form refuses an incomplete or impossible record: ' +
-      'required details missing, an applicant younger than 18, a probation that ends before the ' +
+      'required details missing, an applicant younger than 16, a probation that ends before the ' +
       'person starts, a phone number that is not a number. Once the details are right HR saves; ' +
       'choosing the position fills in its job grade. The new employee’s profile opens with every ' +
       'tab, the history records that they joined, and no salary is assigned yet.',
@@ -345,32 +578,33 @@ test(
     });
 
     await step(
-      'A 17-year-old, a phone "abc" and a probation ending too early are refused',
+      'A 15-year-old, a phone "abc" and a probation ending too early are refused',
       async () => {
         const today = new Date();
         const pad = (n: number) => String(n).padStart(2, '0');
-        // One day short of 18 years: still too young.
-        const young = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate() + 1);
+        // One day short of 16 years: still too young. The minimum age is 16 since 2026-12-06
+        // (commit fdedd53, "Lower the minimum employee age from 18 to 16").
+        const young = new Date(today.getFullYear() - 16, today.getMonth(), today.getDate() + 1);
         await page
           .getByLabel('Date of birth')
           .fill(`${young.getFullYear()}-${pad(young.getMonth() + 1)}-${pad(young.getDate())}`);
         await page.getByLabel('Mobile phone').fill('abc');
         await page.getByLabel('Probation end date').fill('2020-01-01');
         await page.getByLabel('Last name').click();
-        await expect(page.getByText('Employee must be at least 18 years old.')).toBeVisible();
+        await expect(page.getByText('Employee must be at least 16 years old.')).toBeVisible();
         await expect(page.getByText(/Enter a valid phone number/)).toBeVisible();
         await expect(page.getByText('End date must be on or after the start date.')).toBeVisible();
       },
     );
 
-    await step('Exactly 18 years old is old enough', async () => {
+    await step('Exactly 16 years old is old enough', async () => {
       const today = new Date();
       const pad = (n: number) => String(n).padStart(2, '0');
       await page
         .getByLabel('Date of birth')
-        .fill(`${today.getFullYear() - 18}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
+        .fill(`${today.getFullYear() - 16}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
       await page.getByLabel('Last name').click();
-      await expect(page.getByText('Employee must be at least 18 years old.')).toBeHidden();
+      await expect(page.getByText('Employee must be at least 16 years old.')).toBeHidden();
     });
 
     await step('HR fills in the hire’s details; the position brings its job grade', async () => {
@@ -423,6 +657,7 @@ test(
       'the full account number; the system keeps the stored number as it is.',
   ),
   async ({ page }) => {
+    // EMP-E33
     await step('HR opens the employee’s record for editing', async () => {
       await openEdit(page, hired);
       await expect(page.getByLabel('Account number')).toHaveValue(
@@ -1435,6 +1670,1209 @@ test(
       });
       await page.goto(`/employees/${leaver.id}`);
       await expect(page.getByText('Employee not found')).toBeVisible({ timeout: 15_000 });
+    });
+    leftovers = false;
+  },
+);
+
+test(
+  'EMP-RS-15: a hire paid in cash needs no bank account, and an account on file stays',
+  flow(
+    'EMP-RS-15',
+    'Salary is paid by bank transfer unless HR chooses Cash (EMP-E34). With Cash the bank details ' +
+      'become optional, but all or nothing: a bank name alone is refused, because a payslip cannot ' +
+      'be paid into half an account (EMP-E36). HR hires a cashier paid in cash with no account; ' +
+      'no bank account is sent (EMP-E35). Later HR records an account for the cashier, who is ' +
+      'still paid in cash: the account stays on file and cannot be removed again, only replaced. ' +
+      'When HR switches the cashier to bank transfer, the activity feed records the account and ' +
+      'the method change by employee code only, never the bank or the number (EMP-E39). HR then ' +
+      'deletes the cashier.',
+  ),
+  async ({ page }) => {
+    // EMP-E34, EMP-E35, EMP-E36, EMP-E39 (another employee's account and method)
+    test.setTimeout(240_000);
+    const cashier: Hire = {
+      first: 'Sample',
+      last: `Cashier ${RUN_ID}`,
+      email: `sample.cashier.${runMail}@apexhorizon.example`,
+      payment: 'Cash',
+    };
+    const requests = recordRequests(page);
+    let code = '';
+    let who!: Hired;
+
+    await step('HR opens the add form: salary goes by bank transfer by default', async () => {
+      leftovers = true;
+      code = await openAddForm(page);
+      await expect(methodGroup(page).getByRole('radio', { name: 'Bank transfer' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      for (const field of BANK_FIELDS) {
+        await expect(bankLabel(page, field).locator('.above__req')).toHaveCount(1);
+      }
+    });
+
+    await step('With Cash the three bank fields become optional', async () => {
+      await methodGroup(page).getByRole('radio', { name: 'Cash' }).click();
+      await expect(methodGroup(page).getByRole('radio', { name: 'Cash' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      for (const field of BANK_FIELDS) {
+        await expect(bankLabel(page, field)).toContainText('(optional)');
+      }
+      await expect(formSection(page, 'bank')).toContainText(CASH_BANK_HINT);
+    });
+
+    await step('A bank name alone is refused: holder and number are required again', async () => {
+      await page.getByLabel('Bank name').fill('KBZ Bank');
+      for (const field of BANK_FIELDS) {
+        await expect(bankLabel(page, field).locator('.above__req')).toHaveCount(1);
+      }
+      await page.getByRole('button', { name: 'Create employee' }).click();
+      await expect(page.getByText('Account holder name is required.')).toBeVisible();
+      await expect(page.getByText('Account number is required.')).toBeVisible();
+      await expect(page).toHaveURL(/\/employees\/new$/);
+    });
+
+    await step('HR fills in the cashier and leaves the bank fields empty', async () => {
+      await page.getByLabel('Bank name').fill('');
+      await fillHire(page, cashier);
+      await expect(page.getByText('Account holder name is required.')).toHaveCount(0);
+      await expect(page.getByText('Account number is required.')).toHaveCount(0);
+    });
+
+    await step('Saved: paid in cash, and no bank account was sent', async () => {
+      requests.clear();
+      who = await saveHire(page, cashier, code);
+      const posted = requests.sent.filter(
+        (r) => r.method === 'POST' && r.path === '/api/employees',
+      );
+      expect(posted).toHaveLength(1);
+      expect(posted[0].body?.['paymentMethod']).toBe('Cash');
+      expect(
+        requests.sent.filter((r) => r.path.endsWith('/bank-account') && r.method !== 'GET'),
+      ).toEqual([]);
+      await expect(payCard(page).locator('dd').first()).toHaveText('Cash');
+      await expect(payCard(page)).not.toContainText('Account number');
+      await expect(payCard(page)).not.toContainText(ACCOUNT_KEPT_NOTE);
+      const saved = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+      expect(saved.paymentMethod).toBe('Cash');
+      expect(saved.bankAccountMasked).toBeNull();
+      expect((await callApi(page, 'GET', `/api/employees/${who.id}/bank-account`)).status).toBe(
+        404,
+      );
+    });
+
+    await step('HR records an account for the cashier, who is still paid in cash', async () => {
+      await openEdit(page, who);
+      await expect(formSection(page, 'bank')).toContainText(CASH_BANK_HINT);
+      await page.getByLabel('Bank name').fill('KBZ Bank');
+      await page.getByLabel('Account holder name').fill(who.name.toUpperCase());
+      await page.getByLabel('Account number').fill(ACCOUNT_NUMBER);
+      await saveEdit(page, who);
+      await expect(payCard(page).locator('dd').first()).toContainText('Cash');
+      await expect(payCard(page)).toContainText(ACCOUNT_KEPT_NOTE);
+      await expect(payCard(page)).toContainText(`•••• •••• ${ACCOUNT_NUMBER.slice(-4)}`);
+    });
+
+    await step(
+      'The account on file cannot be removed: cleared, the fields are required',
+      async () => {
+        await openEdit(page, who);
+        await expect(formSection(page, 'bank')).toContainText(CASH_KEEPS_ACCOUNT_HINT);
+        for (const field of BANK_FIELDS) {
+          await expect(bankLabel(page, field).locator('.above__req')).toHaveCount(1);
+          await page.getByLabel(field).fill('');
+        }
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect(page.getByText('Bank name is required.')).toBeVisible();
+        await expect(page.getByText('Account holder name is required.')).toBeVisible();
+        await expect(page.getByText('Account number is required.')).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/employees/${who.id}/edit$`));
+        await page.getByRole('link', { name: 'Back' }).click();
+        await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+        await expect(page).not.toHaveURL(/\/edit$/);
+        const kept = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+        expect(kept.bankAccountMasked).toMatch(new RegExp(`${ACCOUNT_NUMBER.slice(-4)}$`));
+      },
+    );
+
+    await step('HR switches the cashier to bank transfer', async () => {
+      await openEdit(page, who);
+      await methodGroup(page).getByRole('radio', { name: 'Bank transfer' }).click();
+      await saveEdit(page, who);
+      await expect(payCard(page).locator('dd').first()).toContainText('Bank transfer');
+      await expect(payCard(page)).not.toContainText(ACCOUNT_KEPT_NOTE);
+      await expect(payCard(page)).not.toContainText(NO_ACCOUNT_NOTE);
+    });
+
+    await step('The activity feed names the employee code, never the bank or number', async () => {
+      const messages = await activityMessages(page);
+      expect(messages).toContain(`Bank account of "${who.code}" updated`);
+      expect(messages).toContain(`Payment method of "${who.code}" changed to Bank`);
+      const mine = messages.filter((m) => m.includes(who.code));
+      expect(mine.filter((m) => m.includes('KBZ') || m.includes(ACCOUNT_NUMBER.slice(-4)))).toEqual(
+        [],
+      );
+    });
+
+    await step('HR deletes the cashier after confirming', async () => {
+      await deleteHire(page, who);
+      requests.stop();
+    });
+    leftovers = false;
+  },
+);
+
+test(
+  'EMP-RS-16: nobody changes their own payment method, bank account or background',
+  flow(
+    'EMP-RS-16',
+    'Separation of duties: the person who pays salaries must not be able to redirect their own ' +
+      'salary or rewrite their own personal history. Su Myat Noe (EMP002) is an HR Administrator ' +
+      'with every employee permission, yet on her own record the payment method, the bank ' +
+      'account and the family, work experience and qualifications are read-only, each saying why ' +
+      '(EMP-E38, EMP-E39, EMP-E43). The server refuses the same changes sent to it directly, ' +
+      'whatever the role, while a save that keeps her method is accepted. Afterwards nothing ' +
+      'about her record has changed.',
+  ),
+  async ({ page }) => {
+    // EMP-E38, EMP-E39, EMP-E43
+    interface BankAccount {
+      bankName: string;
+      branchName: string | null;
+      accountName: string;
+      accountNumber: string;
+      rowVersion: string;
+    }
+    interface Background {
+      family: unknown[];
+      workExperience: unknown[];
+      qualifications: unknown[];
+      version: string | null;
+    }
+    let id = 0;
+    let before!: { employee: EmployeeDto; personal: unknown; bank: BankAccount; bg: Background };
+    const snapshot = async () => {
+      const strip = <T extends object>(o: T, ...keys: string[]) =>
+        Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+      return {
+        employee: strip(await getJson<EmployeeDto>(page, `/api/employees/${id}`), 'rowVersion'),
+        personal: strip(await getJson<object>(page, `/api/employees/${id}/personal`), 'rowVersion'),
+        bank: strip(
+          await getJson<BankAccount>(page, `/api/employees/${id}/bank-account`),
+          'rowVersion',
+        ),
+        bg: await getJson<Background>(page, `/api/employees/${id}/background`),
+      };
+    };
+
+    await step('Su Myat Noe (EMP002) is the signed-in HR Administrator', async () => {
+      await page.goto('/employees/list');
+      await listLoaded(page);
+      id = await employeeIdOf(page, 'EMP002');
+      const me = await getJson<{ employeeId: number | null }>(page, '/api/auth/me');
+      expect(me.employeeId, 'the saved session belongs to EMP002').toBe(id);
+      before = {
+        employee: await getJson<EmployeeDto>(page, `/api/employees/${id}`),
+        personal: await getJson<object>(page, `/api/employees/${id}/personal`),
+        bank: await getJson<BankAccount>(page, `/api/employees/${id}/bank-account`),
+        bg: await getJson<Background>(page, `/api/employees/${id}/background`),
+      };
+    });
+    const reference = { value: null as Awaited<ReturnType<typeof snapshot>> | null };
+
+    await step(
+      'Her own edit form shows the payment method and bank account read-only',
+      async () => {
+        reference.value = await snapshot();
+        await page.goto(`/employees/${id}/edit`);
+        await expect(page.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
+        await expect(page.getByLabel('First name')).toHaveValue(before.employee.firstName, {
+          timeout: 15_000,
+        });
+        const label = before.employee.paymentMethod === 'Cash' ? 'Cash' : 'Bank transfer';
+        await expect(methodGroup(page).getByRole('radio', { name: label })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
+        for (const radio of await methodGroup(page).getByRole('radio').all()) {
+          await expect(radio).toBeDisabled();
+        }
+        await expect(formSection(page, 'bank')).toContainText(OWN_METHOD);
+        await expect(formSection(page, 'bank')).toContainText(OWN_BANK);
+        for (const field of BANK_FIELDS) {
+          await expect(page.getByLabel(field)).toBeDisabled();
+        }
+      },
+    );
+
+    await step('Her family, work experience and qualifications are read-only too', async () => {
+      for (const [sectionId, add] of [
+        ['family', 'Add family member'],
+        ['work-experience', 'Add work experience'],
+        ['qualifications', 'Add qualification'],
+      ] as const) {
+        const section = formSection(page, sectionId);
+        await expect(section).toContainText(OWN_BACKGROUND);
+        await expect(section.getByRole('button', { name: add })).toHaveCount(0);
+        await expect(section.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+      }
+      if (before.bg.family.length) {
+        await expect(bgRow(page, 'Family member 1').getByLabel('Name')).toBeDisabled();
+      }
+    });
+
+    await step('She leaves the untouched form; her Background tab has no Edit link', async () => {
+      await page.getByRole('link', { name: 'Back' }).click();
+      await expect(alertDialog(page)).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/employees/${id}(\\?.*)?$`));
+      await page.getByRole('tab', { name: 'Background' }).click();
+      await loaded(page);
+      await expect(page.getByRole('heading', { level: 2, name: 'Family' })).toBeVisible();
+      for (const link of ['Edit family members', 'Edit work experience', 'Edit qualifications']) {
+        await expect(page.getByRole('link', { name: link })).toHaveCount(0);
+      }
+    });
+
+    await step('The server refuses another payment method on her own record', async () => {
+      const other = before.employee.paymentMethod === 'Cash' ? 'Bank' : 'Cash';
+      const current = await getJson<EmployeeDto>(page, `/api/employees/${id}`);
+      const refused = await callApi(
+        page,
+        'PUT',
+        `/api/employees/${id}`,
+        employmentBody(current, { paymentMethod: other }),
+      );
+      if (refused.status < 300) {
+        // Never leave her record changed, even when the server wrongly accepts.
+        const changed = JSON.parse(refused.text) as EmployeeDto;
+        await callApi(page, 'PUT', `/api/employees/${id}`, employmentBody(changed, current));
+      }
+      expect(refused.status).toBe(403);
+      expect(refused.text).toContain(OWN_METHOD);
+    });
+
+    await step('The server refuses a change to her own bank account', async () => {
+      const current = await getJson<BankAccount>(page, `/api/employees/${id}/bank-account`);
+      const refused = await callApi(page, 'PUT', `/api/employees/${id}/bank-account`, {
+        ...current,
+        bankName: `Other Bank ${TAG}`,
+      });
+      if (refused.status < 300) {
+        const changed = JSON.parse(refused.text) as BankAccount;
+        await callApi(page, 'PUT', `/api/employees/${id}/bank-account`, {
+          ...current,
+          rowVersion: changed.rowVersion,
+        });
+      }
+      expect(refused.status).toBe(403);
+      expect(refused.text).toContain(OWN_BANK);
+    });
+
+    await step('The server refuses a save of her own background', async () => {
+      const current = await getJson<Background>(page, `/api/employees/${id}/background`);
+      // The same lists she has: even a wrongly accepted save would change nothing.
+      const refused = await callApi(page, 'PUT', `/api/employees/${id}/background`, current);
+      expect(refused.status).toBe(403);
+      expect(refused.text).toContain(OWN_BACKGROUND);
+    });
+
+    await step('A save of her record that keeps her payment method is accepted', async () => {
+      const current = await getJson<EmployeeDto>(page, `/api/employees/${id}`);
+      const kept = await callApi(page, 'PUT', `/api/employees/${id}`, employmentBody(current));
+      expect(kept.status).toBe(200);
+      expect((JSON.parse(kept.text) as EmployeeDto).paymentMethod).toBe(
+        before.employee.paymentMethod,
+      );
+    });
+
+    await step('Nothing about Su Myat Noe has changed', async () => {
+      const after = await snapshot();
+      // Compared as text, so a difference never prints her personal or bank data.
+      for (const part of ['employee', 'personal', 'bank', 'bg'] as const) {
+        expect(
+          JSON.stringify(after[part]) === JSON.stringify(reference.value![part]),
+          `her ${part} data is unchanged`,
+        ).toBe(true);
+      }
+    });
+  },
+);
+
+test(
+  'EMP-RS-17: HR records a new hire’s family, earlier jobs and qualifications',
+  flow(
+    'EMP-RS-17',
+    'With a new hire HR records the background the company keeps on file: family members (for ' +
+      'benefits and emergencies), earlier jobs and qualifications. The form checks the dates of ' +
+      'an earlier job: it cannot end before it starts or start in the future, and nothing is ' +
+      'saved until that is corrected (EMP-E42). The saved background shows on the profile’s ' +
+      'Background tab, and HR can change the lists later from there (EMP-E41). A list holds at ' +
+      'most 20 rows: the form stops at 20 and the server refuses a 21st (EMP-E45). HR then ' +
+      'deletes the hire, and the background goes with it.',
+  ),
+  async ({ page }) => {
+    // EMP-E41, EMP-E42, EMP-E45
+    test.setTimeout(300_000);
+    const person: Hire = {
+      first: 'Thiri',
+      last: `Samplewin ${RUN_ID}`,
+      email: `thiri.samplewin.${runMail}@apexhorizon.example`,
+    };
+    const requests = recordRequests(page);
+    let code = '';
+    let who!: Hired;
+    const pick = async (scope: Locator, name: string, option: string) => {
+      await openSelect(scope.getByRole('combobox', { name, exact: true }));
+      await page.getByRole('option', { name: option, exact: true }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+    };
+    const job = () => bgRow(page, 'Work experience 1');
+
+    await step('HR opens the add form; the family list is empty and holds up to 20', async () => {
+      leftovers = true;
+      code = await openAddForm(page);
+      await expect(formSection(page, 'family')).toContainText('No family members added.');
+      await expect(formSection(page, 'family')).toContainText('Up to 20 family members.');
+      await fillHire(page, person);
+    });
+
+    await step('An earlier job that ends before it starts is refused', async () => {
+      await formSection(page, 'work-experience')
+        .getByRole('button', { name: 'Add work experience' })
+        .click();
+      await job().getByLabel('Company').fill('Example Logistics Ltd.');
+      await job().getByLabel('Job title').fill('Accounts Assistant');
+      await job().getByLabel('Start date').fill('2020-06-01');
+      await job().getByLabel('End date').fill('2019-01-31');
+      await job().getByLabel('Job title').click();
+      await expect(job().getByText('End date must be on or after the start date.')).toBeVisible();
+      requests.clear();
+      await page.getByRole('button', { name: 'Create employee' }).click();
+      await expect(formBanner(page)).toContainText('1 field needs your attention');
+      await expect(page.getByText('1 field to fix before saving')).toBeVisible();
+      await expect(formSection(page, 'work-experience')).toContainText('1 field to fix');
+      await expect(page).toHaveURL(/\/employees\/new$/);
+    });
+
+    await step('A start date in the future is refused; nothing has been saved', async () => {
+      await job().getByLabel('Start date').fill('2099-01-01');
+      await job().getByLabel('Job title').click();
+      await expect(job().getByText('Start date cannot be in the future.')).toBeVisible();
+      await page.getByRole('button', { name: 'Create employee' }).click();
+      await expect(page).toHaveURL(/\/employees\/new$/);
+      expect(requests.sent.filter((r) => r.method === 'POST')).toEqual([]);
+    });
+
+    await step('HR corrects the dates and adds a spouse and a degree', async () => {
+      await job().getByLabel('Start date').fill('2015-01-05');
+      await job().getByLabel('End date').fill('2018-03-31');
+      await job().getByLabel('Job title').click();
+      await expect(job().getByText('End date must be on or after the start date.')).toHaveCount(0);
+      await expect(job().getByText('Start date cannot be in the future.')).toHaveCount(0);
+
+      await formSection(page, 'family').getByRole('button', { name: 'Add family member' }).click();
+      const member = bgRow(page, 'Family member 1');
+      await expect(member.getByLabel('Name')).toBeFocused();
+      await member.getByLabel('Name').fill('Sample Spouse Thiri');
+      await pick(member, 'Relationship', 'Spouse');
+      await member.getByLabel('Occupation').fill('Teacher');
+      await member.getByRole('switch', { name: 'Dependent' }).click();
+      await expect(member.getByRole('switch', { name: 'Dependent' })).toBeChecked();
+
+      await formSection(page, 'qualifications')
+        .getByRole('button', { name: 'Add qualification' })
+        .click();
+      const degree = bgRow(page, 'Qualification 1');
+      await pick(degree, 'Type', 'Degree');
+      await degree.getByLabel('Qualification name').fill('B.Com. (sample)');
+      await degree.getByLabel('Institution').fill('Sample State University');
+      await degree.getByLabel('Year completed').fill('2016');
+
+      await expect(
+        page.getByRole('button', { name: 'Remove family member 1: Sample Spouse Thiri' }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Remove work experience 1: Example Logistics Ltd.' }),
+      ).toBeVisible();
+    });
+
+    await step('HR creates the employee; the Background tab shows the three lists', async () => {
+      who = await saveHire(page, person, code);
+      await page.getByRole('tab', { name: 'Background' }).click();
+      await expect(page).toHaveURL(/tab=background/);
+      await expect(bgRows(page, 'Family members')).toHaveCount(1, { timeout: 15_000 });
+      const member = bgRows(page, 'Family members').first();
+      await expect(member).toContainText('Sample Spouse Thiri');
+      await expect(member).toContainText('Spouse');
+      await expect(member.getByRole('cell').last()).toHaveText('Yes');
+      await expect(bgRows(page, 'Work experience')).toHaveCount(1);
+      await expect(bgRows(page, 'Work experience').first()).toContainText('Example Logistics Ltd.');
+      await expect(bgRows(page, 'Qualifications')).toHaveCount(1);
+      await expect(bgRows(page, 'Qualifications').first()).toContainText('B.Com. (sample)');
+      const saved = await getJson<{ family: unknown[]; workExperience: unknown[] }>(
+        page,
+        `/api/employees/${who.id}/background`,
+      );
+      expect(saved.family).toHaveLength(1);
+      expect(saved.workExperience).toHaveLength(1);
+    });
+
+    await step('From the tab HR drops the earlier job and adds a certificate', async () => {
+      await page.getByRole('link', { name: 'Edit work experience' }).click();
+      await expect(page).toHaveURL(new RegExp(`/employees/${who.id}/edit$`));
+      await expect(job().getByLabel('Company')).toHaveValue('Example Logistics Ltd.', {
+        timeout: 15_000,
+      });
+      await page
+        .getByRole('button', { name: 'Remove work experience 1: Example Logistics Ltd.' })
+        .click();
+      await expect(formSection(page, 'work-experience')).toContainText('No work experience added.');
+      await formSection(page, 'qualifications')
+        .getByRole('button', { name: 'Add qualification' })
+        .click();
+      const certificate = bgRow(page, 'Qualification 2');
+      await pick(certificate, 'Type', 'Certificate');
+      await certificate.getByLabel('Qualification name').fill('Payroll Basics (sample)');
+      await certificate.getByLabel('Institution').fill('Sample Training Centre');
+      await certificate.getByLabel('Year completed').fill('2019');
+      await saveEdit(page, who);
+    });
+
+    await step('The tab shows no earlier job and two qualifications', async () => {
+      await page.getByRole('tab', { name: 'Background' }).click();
+      await expect(bgRows(page, 'Qualifications')).toHaveCount(2, { timeout: 15_000 });
+      await expect(bgTable(page, 'Qualifications')).toContainText('Payroll Basics (sample)');
+      await expect(bgTable(page, 'Work experience')).toHaveCount(0);
+      await expect(page.getByText('No work experience recorded.')).toBeVisible();
+      await expect(bgRows(page, 'Family members')).toHaveCount(1);
+    });
+
+    await step('The form stops at 20 family members', async () => {
+      await openEdit(page, who);
+      const family = formSection(page, 'family');
+      const add = family.getByRole('button', { name: 'Add family member' });
+      await expect(bgRow(page, 'Family member 1')).toBeVisible();
+      for (let n = 2; n <= 20; n++) {
+        await add.click();
+        await expect(bgRow(page, `Family member ${n}`)).toBeVisible();
+      }
+      await expect(add).toBeDisabled();
+      await expect(family).toContainText('Limit reached: up to 20 family members.');
+      await page.getByRole('link', { name: 'Back' }).click();
+      await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page).not.toHaveURL(/\/edit$/);
+    });
+
+    await step('The server refuses 21 family members and keeps the list', async () => {
+      const current = await getJson<{
+        family: unknown[];
+        workExperience: unknown[];
+        qualifications: unknown[];
+        version: string | null;
+      }>(page, `/api/employees/${who.id}/background`);
+      const refused = await callApi(page, 'PUT', `/api/employees/${who.id}/background`, {
+        ...current,
+        family: Array.from({ length: 21 }, (_, i) => familyRow(i + 1)),
+      });
+      expect(refused.status).toBe(400);
+      expect(refused.text).toContain('Add at most 20 family members.');
+      const after = await getJson<{ family: { name: string }[] }>(
+        page,
+        `/api/employees/${who.id}/background`,
+      );
+      expect(after.family.map((f) => f.name)).toEqual(['Sample Spouse Thiri']);
+    });
+
+    await step('HR deletes the hire after confirming; the background goes with it', async () => {
+      await deleteHire(page, who);
+      expect((await callApi(page, 'GET', `/api/employees/${who.id}/background`)).status).toBe(404);
+      requests.stop();
+    });
+    leftovers = false;
+  },
+);
+
+/** The profile photo controls of the edit form. */
+const photoInput = (page: Page) => formSection(page, 'photo').locator('input[type=file]');
+/** The picture (or the initials) at the top of the profile. */
+const heroPicture = (page: Page, name: string) =>
+  page.getByLabel('Employee summary').getByRole('img', { name, exact: true });
+
+test(
+  'EMP-RS-18: HR adds a profile photo, changes it and removes it again',
+  flow(
+    'EMP-RS-18',
+    'A profile photo helps people recognise a colleague. HR picks one on the edit form: only a ' +
+      'PNG or JPG of at most 1 MB is taken, anything else is refused before it is sent (EMP-E46). ' +
+      'The save stores the employee first and then uploads the picture as a file; the server ' +
+      'keeps it under a new address and serves it from there, and the activity feed records the ' +
+      'change. A new photo replaces the old one, whose address stops working. A save that does ' +
+      'not touch the photo sends nothing for it. When HR removes the photo, the profile shows ' +
+      'the initials again (EMP-E47). HR then deletes the hire, and the photo file goes with it.',
+  ),
+  async ({ page }) => {
+    // EMP-E46, EMP-E47
+    test.setTimeout(240_000);
+    const person: Hire = {
+      first: 'Hla',
+      last: `Photo ${RUN_ID}`,
+      email: `hla.photo.${runMail}@apexhorizon.example`,
+    };
+    const requests = recordRequests(page);
+    const photoAddress = (id: number) => new RegExp(`^/api/employees/${id}/photo/[0-9a-f]{32}$`);
+    const saveWithPhoto = async (who: Hired) => {
+      requests.clear();
+      const uploaded = page.waitForResponse(
+        (r) =>
+          r.request().method() === 'POST' && r.url().endsWith(`/api/employees/${who.id}/photo`),
+      );
+      await saveEdit(page, who);
+      const response = await uploaded;
+      expect(response.status()).toBe(200);
+      const body = response.request().postData() ?? '';
+      expect(body).toContain('name="rowVersion"');
+      expect(body).toContain('name="file"');
+      return ((await response.json()) as EmployeeDto).photoUrl!;
+    };
+    const pictureLoads = async (address: string) => {
+      const picture = heroPicture(page, `${person.first} ${person.last}`);
+      await expect(picture).toHaveAttribute('src', address);
+      await expect
+        .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+    };
+    let who!: Hired;
+    let first = '';
+    let second = '';
+
+    await step('HR hires a new employee and opens the record for editing', async () => {
+      leftovers = true;
+      who = await hire(page, person);
+      await expect(heroPicture(page, who.name)).toHaveText(/^[A-Z]{1,2}$/);
+      await openEdit(page, who);
+      await expect(
+        formSection(page, 'photo').getByRole('button', { name: 'Choose a profile photo' }),
+      ).toBeVisible();
+    });
+
+    await step('A GIF and a JPG over 1 MB are refused on the form', async () => {
+      await photoInput(page).setInputFiles({
+        name: 'animation.gif',
+        mimeType: 'image/gif',
+        buffer: Buffer.from('GIF89a fictional'),
+      });
+      await expect(formSection(page, 'photo').getByRole('alert')).toHaveText(
+        'Choose a PNG or JPG image.',
+      );
+      await photoInput(page).setInputFiles({
+        name: 'large.jpg',
+        mimeType: 'image/jpeg',
+        buffer: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2 * 1024 * 1024)]),
+      });
+      await expect(formSection(page, 'photo').getByRole('alert')).toHaveText(
+        'The image is larger than 1 MB.',
+      );
+      await expect(formSection(page, 'photo').getByRole('button', { name: 'Remove' })).toHaveCount(
+        0,
+      );
+    });
+
+    await step(
+      'HR picks a PNG and saves: the employee first, then the photo as a file',
+      async () => {
+        await photoInput(page).setInputFiles(png('portrait.png', PNG_A));
+        await expect(formSection(page, 'photo').getByRole('alert')).toHaveCount(0);
+        await expect(
+          formSection(page, 'photo').getByRole('button', { name: 'Change' }),
+        ).toBeVisible();
+        first = await saveWithPhoto(who);
+        expect(first).toMatch(photoAddress(who.id));
+        // Only the photo changed: no employee PUT, and the JSON never carries the picture.
+        expect(requests.sent.filter((r) => r.method === 'PUT')).toEqual([]);
+        await pictureLoads(first);
+        const served = await page.request.get(first);
+        expect(served.status()).toBe(200);
+        expect(served.headers()['content-type']).toContain('image/png');
+        expect(await activityMessages(page)).toContain(`Employee "${who.code}" photo changed`);
+      },
+    );
+
+    await step('HR changes the photo; the old address stops working', async () => {
+      await openEdit(page, who);
+      await expect(
+        formSection(page, 'photo').getByRole('button', { name: 'Change' }),
+      ).toBeVisible();
+      await photoInput(page).setInputFiles(png('portrait-2.png', PNG_B));
+      second = await saveWithPhoto(who);
+      expect(second).toMatch(photoAddress(who.id));
+      expect(second).not.toBe(first);
+      await pictureLoads(second);
+      expect((await page.request.get(first)).status()).toBe(404);
+    });
+
+    await step('A save that does not touch the photo sends nothing for it', async () => {
+      await openEdit(page, who);
+      requests.clear();
+      await page.getByLabel('Mobile phone').fill('+95 9 555 000 222');
+      await saveEdit(page, who);
+      expect(requests.sent.filter((r) => r.path.includes('/photo'))).toEqual([]);
+      await pictureLoads(second);
+    });
+
+    await step('HR removes the photo; the initials come back', async () => {
+      await openEdit(page, who);
+      await formSection(page, 'photo').getByRole('button', { name: 'Remove' }).click();
+      await expect(
+        formSection(page, 'photo').getByRole('button', { name: 'Choose a profile photo' }),
+      ).toBeVisible();
+      requests.clear();
+      await saveEdit(page, who);
+      expect(
+        requests.sent.filter((r) => r.method === 'DELETE' && r.path.endsWith('/photo')),
+      ).toHaveLength(1);
+      await expect(heroPicture(page, who.name)).toHaveText(/^[A-Z]{1,2}$/);
+      const saved = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+      expect(saved.photoUrl).toBeNull();
+      expect((await page.request.get(second)).status()).toBe(404);
+      expect(await activityMessages(page)).toContain(`Employee "${who.code}" photo removed`);
+    });
+
+    await step('HR deletes the hire after confirming', async () => {
+      await deleteHire(page, who);
+      requests.stop();
+    });
+    leftovers = false;
+  },
+);
+
+test(
+  'EMP-RS-19: a photo the server refuses leaves the rest of the record saved',
+  flow(
+    'EMP-RS-19',
+    'The server checks every photo itself, whatever the screen allowed (EMP-E48). A small file ' +
+      'whose header claims a picture wider than 4096 pixels is refused, because it would take ' +
+      'huge memory to show; the other change of the same save (a new work email) is kept. When ' +
+      'someone else changed the record after HR opened it, the photo is refused as out of date ' +
+      'and HR is told to reload. Neither refusal stores a photo. HR then deletes the hire.',
+  ),
+  async ({ page }) => {
+    // EMP-E48 (pixel limit, stale row version; the role without employees:Edit is in EMP-RS-20,
+    // the 11th upload within a minute is skipped: see docs/REAL-SYSTEM-TEST-FLOWS.md section 3)
+    test.setTimeout(150_000);
+    const person: Hire = {
+      first: 'Kyaw',
+      last: `Pixel ${RUN_ID}`,
+      email: `kyaw.pixel.${runMail}@apexhorizon.example`,
+    };
+    const newEmail = `kyaw.pixel.new.${runMail}@apexhorizon.example`;
+    let who!: Hired;
+
+    await step('HR hires a new employee', async () => {
+      leftovers = true;
+      who = await hire(page, person);
+    });
+
+    await step('A picture wider than 4096 pixels is refused; the new email is kept', async () => {
+      await openEdit(page, who);
+      await page.getByLabel('Work email').fill(newEmail);
+      await photoInput(page).setInputFiles(png('too-wide.png', PNG_TOO_WIDE));
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(formBanner(page).filter({ hasText: 'could not be saved' })).toContainText(
+        'Photo not saved. The image must be at most 4096 × 4096 pixels.',
+        {
+          timeout: 15_000,
+        },
+      );
+      await expect(page).toHaveURL(new RegExp(`/employees/${who.id}/edit$`));
+      const saved = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+      expect(saved.workEmail).toBe(newEmail);
+      expect(saved.photoUrl).toBeNull();
+    });
+
+    await step('HR leaves the form without saving again', async () => {
+      await page.getByRole('link', { name: 'Back' }).click();
+      await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page).not.toHaveURL(/\/edit$/);
+    });
+
+    await step('Someone else changes the record while HR has it open', async () => {
+      await openEdit(page, who);
+      const current = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+      const changed = await callApi(
+        page,
+        'PUT',
+        `/api/employees/${who.id}`,
+        employmentBody(current, { workEmail: person.email }),
+      );
+      expect(changed.status).toBe(200);
+    });
+
+    await step('HR picks a photo and saves: it is refused as out of date', async () => {
+      await photoInput(page).setInputFiles(png('portrait.png', PNG_A));
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(formBanner(page).filter({ hasText: 'could not be saved' })).toContainText(
+        // The server's conflict text (docs/E2E-TEST-SCENARIOS.md EMP-E48 words it shorter).
+        'Photo not saved. The record was changed or deleted by someone else. Reload it and try again.',
+        {
+          timeout: 15_000,
+        },
+      );
+      const saved = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+      expect(saved.photoUrl).toBeNull();
+      expect(saved.workEmail).toBe(person.email);
+    });
+
+    await step('HR leaves the form and deletes the hire after confirming', async () => {
+      await page.getByRole('link', { name: 'Back' }).click();
+      await alertDialog(page).getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page).not.toHaveURL(/\/edit$/);
+      await deleteHire(page, who);
+    });
+    leftovers = false;
+  },
+);
+
+/** Signs in as another user in a fresh browser context (never with HR's saved session). */
+async function signInAs(browser: Browser, baseURL: string, email: string, password: string) {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 1440, height: 900 },
+    storageState: { cookies: [], origins: [] },
+  });
+  const user = await context.newPage();
+  await blockWebFonts(user);
+  await user.goto('/login');
+  await user.getByLabel('Email', { exact: true }).fill(email);
+  await user.getByLabel('Password', { exact: true }).fill(password);
+  await user.getByRole('button', { name: 'Sign in' }).click();
+  await expect(user).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
+  return { context, user };
+}
+
+/** Ticks and unticks permissions of this run's own role on the permission screen, as HR. */
+async function setGrants(page: Page, role: string, check: string[], uncheck: string[] = []) {
+  await page.goto('/settings/roles');
+  await listLoaded(page);
+  await rowMenu(await findOne(page, /Search roles/, role), 'Edit permissions');
+  await loaded(page);
+  for (const label of check) {
+    await page.getByRole('checkbox', { name: label, exact: true }).check();
+  }
+  for (const label of uncheck) {
+    await page.getByRole('checkbox', { name: label, exact: true }).uncheck();
+  }
+  await page.getByRole('button', { name: 'Save permissions' }).click();
+  await expect(page.getByText(`Permissions of ${role} saved.`)).toBeVisible({ timeout: 15_000 });
+}
+
+test(
+  'EMP-RS-20: what a role without the bank or sensitive keys may see and change',
+  flow(
+    'EMP-RS-20',
+    'Employee data comes in layers, each with its own permission: the record (View, Edit), ' +
+      'personal data and background (View / Edit sensitive) and the salary bank account (View / ' +
+      'Edit bank, which also decides the payment method). HR gives a new colleague an account ' +
+      'with a role of its own and changes the role step by step. Without the bank keys the ' +
+      'payment method is read-only and says why, a save never touches it, and nothing tells ' +
+      'whether an account exists, not even the printed profile (EMP-E37, EMP-E40). With View ' +
+      'bank the account shows masked but stays read-only. Without Edit sensitive the background ' +
+      'is read-only; without View sensitive it is not shown at all (EMP-E44). Without Edit the ' +
+      'photo cannot be uploaded or removed (EMP-E48). The server refuses each of these when ' +
+      'they are sent to it directly. HR then deletes the account, the role and both hires.',
+  ),
+  async ({ page, browser }, testInfo) => {
+    // EMP-E37, EMP-E40, EMP-E44, EMP-E48 (a role without employees:Edit)
+    test.setTimeout(600_000);
+    const password = randomBytes(18).toString('base64url');
+    let target!: Hired;
+    let tester!: Hired;
+    let email = '';
+
+    await step(
+      'HR hires a cashier (Cash, no account) and a colleague with an account',
+      async () => {
+        leftovers = true;
+        target = await hire(page, {
+          first: 'Cash',
+          last: `Target ${RUN_ID}`,
+          email: `cash.target.${runMail}@apexhorizon.example`,
+          payment: 'Cash',
+        });
+        tester = await hire(page, {
+          first: 'Role',
+          last: `Tester ${RUN_ID}`,
+          email: `role.tester.${runMail}@apexhorizon.example`,
+        });
+      },
+    );
+
+    await step('HR records one family member for the cashier', async () => {
+      const current = await getJson<{ version: string | null }>(
+        page,
+        `/api/employees/${target.id}/background`,
+      );
+      const saved = await callApi(page, 'PUT', `/api/employees/${target.id}/background`, {
+        family: [familyRow(1)],
+        workExperience: [],
+        qualifications: [],
+        version: current.version,
+      });
+      expect(saved.status).toBe(200);
+    });
+
+    await step(`HR creates the role "${EMP_ROLE}" without the bank keys`, async () => {
+      await page.goto('/settings/roles');
+      await openDialog(page, 'Add role');
+      await dialog(page).getByLabel('Role name').fill(EMP_ROLE);
+      await dialog(page).getByRole('button', { name: 'Create role' }).click();
+      await expect(toast(page, `Role "${EMP_ROLE}" created successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await setGrants(page, EMP_ROLE, [
+        'Dashboard View',
+        'Employees View',
+        'Employees Edit',
+        'Employees View sensitive',
+        'Employees Edit sensitive',
+      ]);
+    });
+
+    await step(`HR gives ${tester.name} an account with that role`, async () => {
+      await page.goto('/settings/users');
+      await openDialog(page, 'Add user');
+      await chooseInDialog(page, 'Employee', `${tester.name} (${tester.code})`);
+      await chooseInDialog(page, 'Role', EMP_ROLE);
+      // A throwaway password, generated for this run and never printed; the account is deleted below.
+      await dialog(page).getByLabel('Initial password').fill(password);
+      await dialog(page).getByRole('button', { name: 'Create user' }).click();
+      await expect(toast(page, `User "${tester.name}" created successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      const found = await getJson<{ items: { email: string; employeeId: number }[] }>(
+        page,
+        `/api/users/query?search=${encodeURIComponent(tester.name)}&pageIndex=0&pageSize=5`,
+      );
+      email = found.items.find((u) => u.employeeId === tester.id)!.email;
+    });
+
+    const signedIn = await signInAs(browser, testInfo.project.use.baseURL!, email, password);
+    const user = signedIn.user;
+    const openUserEdit = async (who: Hired) => {
+      await user.goto(`/employees/${who.id}/edit`);
+      await expect(user.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
+      await expect(user.getByLabel('First name')).toHaveValue(who.name.split(' ')[0], {
+        timeout: 15_000,
+      });
+    };
+    const saveUserEdit = async (who: Hired) => {
+      await user.getByRole('button', { name: 'Save changes' }).click();
+      await expect(toast(user, `Employee "${who.name}" updated successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+    };
+    const methodIsCash = async () => {
+      const radios = methodGroup(user).getByRole('radio');
+      await expect(methodGroup(user).getByRole('radio', { name: 'Cash' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      for (const radio of await radios.all()) await expect(radio).toBeDisabled();
+      await expect(formSection(user, 'bank')).toContainText(METHOD_NEEDS_BANK_HINT);
+    };
+    const requests = recordRequests(user);
+    try {
+      // EMP-E37 (first role: no bank key)
+      await step(
+        'Without the bank keys the method is read-only and the bank fields are left out',
+        async () => {
+          await openUserEdit(target);
+          await methodIsCash();
+          for (const field of BANK_FIELDS) {
+            await expect(formSection(user, 'bank').getByLabel(field)).toHaveCount(0);
+          }
+        },
+      );
+
+      await step('A phone change saves, and nothing touches the method or the bank', async () => {
+        requests.clear();
+        await user.getByLabel('Mobile phone').fill('+95 9 555 000 333');
+        await saveUserEdit(target);
+        expect(
+          requests.sent.filter((r) => r.path.endsWith('/bank-account') && r.method !== 'GET'),
+        ).toEqual([]);
+        for (const put of requests.sent.filter(
+          (r) => r.method === 'PUT' && r.path === `/api/employees/${target.id}`,
+        )) {
+          expect(put.body?.['paymentMethod']).toBe('Cash');
+        }
+      });
+
+      await step('The server refuses a change to Bank from this role', async () => {
+        const current = (await user.request
+          .get(`/api/employees/${target.id}`)
+          .then((r) => r.json())) as EmployeeDto;
+        const refused = await callApi(
+          user,
+          'PUT',
+          `/api/employees/${target.id}`,
+          employmentBody(current, { paymentMethod: 'Bank' }),
+        );
+        expect(refused.status).toBe(403);
+        expect(refused.text).toContain(METHOD_NEEDS_BANK);
+        const stored = await getJson<EmployeeDto>(page, `/api/employees/${target.id}`);
+        expect(stored.paymentMethod).toBe('Cash');
+      });
+
+      // EMP-E40
+      await step('Nothing tells this role whether an account exists', async () => {
+        for (const who of [tester, target]) {
+          const seen = (await user.request
+            .get(`/api/employees/${who.id}`)
+            .then((r) => r.json())) as EmployeeDto;
+          expect(seen.bankAccountMasked, `${who.code}: no masked number`).toBeNull();
+          await user.goto(`/employees/${who.id}`);
+          await expect(payCard(user).locator('dd').first()).toHaveText(
+            who === target ? 'Cash' : 'Bank transfer',
+            { timeout: 15_000 },
+          );
+          await expect(payCard(user)).not.toContainText(ACCOUNT_KEPT_NOTE);
+          await expect(payCard(user)).not.toContainText(NO_ACCOUNT_NOTE);
+          await expect(payCard(user).getByRole('button', { name: /account number/ })).toHaveCount(
+            0,
+          );
+        }
+        // HR, with the bank keys, sees that the colleague has an account.
+        const hrView = await getJson<EmployeeDto>(page, `/api/employees/${tester.id}`);
+        expect(hrView.bankAccountMasked).not.toBeNull();
+      });
+
+      await step('The printed profile has no bank information either', async () => {
+        await user.goto(`/employees/${tester.id}`);
+        await expect(user.getByRole('heading', { level: 1, name: tester.name })).toBeVisible({
+          timeout: 15_000,
+        });
+        await user.evaluate(() => {
+          const w = window as unknown as { printed: number };
+          w.printed = 0;
+          window.print = () => {
+            w.printed++;
+          };
+        });
+        await user.getByRole('button', { name: `Print profile of ${tester.name}` }).click();
+        await expect
+          .poll(() => user.evaluate(() => (window as unknown as { printed: number }).printed))
+          .toBeGreaterThan(0);
+        const printout = user.locator('app-profile-print');
+        await expect(printout).toContainText(tester.code);
+        await expect(printout).not.toContainText('Bank information');
+        await expect(printout).not.toContainText('No bank account on file.');
+      });
+
+      // EMP-E37 (second role: View bank, no Edit bank), EMP-E40 (with View bank)
+      await step('HR adds View bank to the role', async () => {
+        await setGrants(page, EMP_ROLE, ['Employees View bank']);
+      });
+
+      await step('With View bank the bank fields show read-only and are not required', async () => {
+        await openUserEdit(target);
+        await methodIsCash();
+        for (const field of BANK_FIELDS) {
+          await expect(formSection(user, 'bank').getByLabel(field)).toBeDisabled();
+          await expect(bankLabel(user, field).locator('.above__req')).toHaveCount(0);
+        }
+        requests.clear();
+        await user.getByLabel('Mobile phone').fill('+95 9 555 000 444');
+        await saveUserEdit(target);
+        expect(
+          requests.sent.filter((r) => r.path.endsWith('/bank-account') && r.method !== 'GET'),
+        ).toEqual([]);
+        const stored = await getJson<EmployeeDto>(page, `/api/employees/${target.id}`);
+        expect(stored.paymentMethod).toBe('Cash');
+      });
+
+      await step('With View bank the masked account number comes back', async () => {
+        const seen = (await user.request
+          .get(`/api/employees/${tester.id}`)
+          .then((r) => r.json())) as EmployeeDto;
+        expect(seen.bankAccountMasked).toMatch(new RegExp(`${ACCOUNT_NUMBER.slice(-4)}$`));
+        await user.goto(`/employees/${tester.id}`);
+        await expect(payCard(user)).toContainText(`•••• •••• ${ACCOUNT_NUMBER.slice(-4)}`, {
+          timeout: 15_000,
+        });
+      });
+
+      // EMP-E44
+      await step('HR takes Edit sensitive away from the role', async () => {
+        await setGrants(page, EMP_ROLE, [], ['Employees Edit sensitive']);
+      });
+
+      await step('The background is read-only, with no Add, Remove or Edit link', async () => {
+        await openUserEdit(target);
+        const family = formSection(user, 'family');
+        await expect(family).toContainText(ROLE_READONLY);
+        await expect(bgRow(user, 'Family member 1').getByLabel('Name')).toBeDisabled();
+        await expect(family.getByRole('button', { name: 'Add family member' })).toHaveCount(0);
+        await expect(family.getByRole('button', { name: /^Remove family member/ })).toHaveCount(0);
+        await user.goto(`/employees/${target.id}?tab=background`);
+        await expect(bgRows(user, 'Family members')).toHaveCount(1, { timeout: 15_000 });
+        await expect(user.getByRole('link', { name: 'Edit family members' })).toHaveCount(0);
+      });
+
+      await step('The server refuses a background save without Edit sensitive', async () => {
+        const current = await user.request.get(`/api/employees/${target.id}/background`);
+        expect(current.status()).toBe(200);
+        const refused = await callApi(
+          user,
+          'PUT',
+          `/api/employees/${target.id}/background`,
+          await current.json(),
+        );
+        expect(refused.status).toBe(403);
+      });
+
+      await step('HR takes View sensitive and View bank away as well', async () => {
+        await setGrants(page, EMP_ROLE, [], ['Employees View sensitive', 'Employees View bank']);
+      });
+
+      await step(
+        'The background is not shown at all, and the server refuses to read it',
+        async () => {
+          await user.goto(`/employees/${target.id}?tab=background`);
+          await expect(user.getByRole('tabpanel').getByText('Not available')).toBeVisible({
+            timeout: 15_000,
+          });
+          await expect(bgTable(user, 'Family members')).toHaveCount(0);
+          await openUserEdit(target);
+          await expect(formSection(user, 'employment')).toBeVisible();
+          await expect(formSection(user, 'family')).toHaveCount(0);
+          await expect(formSection(user, 'qualifications')).toHaveCount(0);
+          const read = await user.request.get(`/api/employees/${target.id}/background`);
+          expect(read.status()).toBe(403);
+        },
+      );
+
+      // EMP-E48 (a role without employees:Edit)
+      await step('HR takes Edit away; the photo can then not be uploaded or removed', async () => {
+        await setGrants(page, EMP_ROLE, [], ['Employees Edit']);
+        const { rowVersion } = await getJson<EmployeeDto>(page, `/api/employees/${target.id}`);
+        await user.goto('/dashboard');
+        const upload = await uploadPhoto(user, target.id, rowVersion, PNG_A);
+        expect(upload.status).toBe(403);
+        const remove = await callApi(user, 'DELETE', `/api/employees/${target.id}/photo`, {
+          rowVersion,
+        });
+        expect(remove.status).toBe(403);
+        const stored = await getJson<EmployeeDto>(page, `/api/employees/${target.id}`);
+        expect(stored.photoUrl).toBeNull();
+      });
+    } finally {
+      requests.stop();
+      await signedIn.context.close();
+    }
+
+    await step(`HR deletes the account of ${tester.name}, then the role`, async () => {
+      await page.goto('/settings/users');
+      await listLoaded(page);
+      await rowMenu(await findOne(page, /Search by name or email/, tester.name), 'Delete');
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(toast(page, `User "${tester.name}" deleted.`)).toBeVisible({ timeout: 15_000 });
+      await page.goto('/settings/roles');
+      await listLoaded(page);
+      await rowMenu(await findOne(page, /Search roles/, EMP_ROLE), 'Delete');
+      await alertDialog(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(toast(page, `Role "${EMP_ROLE}" deleted.`)).toBeVisible({ timeout: 15_000 });
+    });
+
+    await step('HR deletes both hires after confirming', async () => {
+      await deleteHire(page, tester);
+      await deleteHire(page, target);
+    });
+    leftovers = false;
+  },
+);
+
+test(
+  'EMP-RS-21: one save may change the phone together with the photo',
+  flow(
+    'EMP-RS-21',
+    'HR often corrects several things at once, here a new phone number and a new photo. The ' +
+      'screen sends each part to its own address (personal details first, then the photo), and ' +
+      'the photo must find the record as the personal details left it, so the whole save ' +
+      'succeeds. HR then deletes the hire.',
+  ),
+  async ({ page }) => {
+    // Regression check of the edit save order: personal details, then the photo
+    test.setTimeout(150_000);
+    const person: Hire = {
+      first: 'Mya',
+      last: `Combo ${RUN_ID}`,
+      email: `mya.combo.${runMail}@apexhorizon.example`,
+    };
+    let who!: Hired;
+
+    await step('HR hires a new employee', async () => {
+      leftovers = true;
+      who = await hire(page, person);
+    });
+
+    await step('HR changes the phone and picks a photo, then saves once', async () => {
+      await openEdit(page, who);
+      await page.getByLabel('Mobile phone').fill('+95 9 555 000 555');
+      await photoInput(page).setInputFiles(png('portrait.png', PNG_A));
+      await saveEdit(page, who);
+      const saved = await getJson<EmployeeDto>(page, `/api/employees/${who.id}`);
+      expect(saved.photoUrl).toMatch(new RegExp(`^/api/employees/${who.id}/photo/[0-9a-f]{32}$`));
+      const personal = await getJson<{ phone: string }>(page, `/api/employees/${who.id}/personal`);
+      expect(personal.phone).toBe('+95 9 555 000 555');
+    });
+
+    await step('HR deletes the hire after confirming', async () => {
+      await deleteHire(page, who);
+    });
+    leftovers = false;
+  },
+);
+
+test(
+  'EMP-RS-22: one save may change the position together with the phone',
+  flow(
+    'EMP-RS-22',
+    'HR moves an employee to another position and corrects the phone number in the same visit. ' +
+      'The screen saves the employment details first, then the personal details, and the second ' +
+      'part must find the record as the first left it, so the whole save succeeds and the ' +
+      'history records the promotion. HR then deletes the hire.',
+  ),
+  async ({ page }) => {
+    // Regression check of the edit save order: employment details, then personal details
+    test.setTimeout(150_000);
+    const person: Hire = {
+      first: 'Nwe',
+      last: `Combo ${RUN_ID}`,
+      email: `nwe.combo.${runMail}@apexhorizon.example`,
+    };
+    let who!: Hired;
+
+    await step('HR hires a new employee', async () => {
+      leftovers = true;
+      who = await hire(page, person);
+    });
+
+    await step('HR changes the position and the phone, then saves once', async () => {
+      await openEdit(page, who);
+      await choose(page, 'Position', 'Payroll Officer');
+      await page.getByLabel('Mobile phone').fill('+95 9 555 000 666');
+      await saveEdit(page, who);
+      await expect(page.getByText('Payroll Officer · Human Resources')).toBeVisible();
+      const personal = await getJson<{ phone: string }>(page, `/api/employees/${who.id}/personal`);
+      expect(personal.phone).toBe('+95 9 555 000 666');
+    });
+
+    await step('HR deletes the hire after confirming', async () => {
+      await deleteHire(page, who);
     });
     leftovers = false;
   },
