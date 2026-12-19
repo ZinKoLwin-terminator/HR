@@ -217,7 +217,11 @@ const CLOSE_MS = 180;
       height: 32px;
       border-radius: 10px;
       font-size: 18px;
-      background: color-mix(in srgb, var(--app-color-primary, var(--mat-sys-primary)) 12%, transparent);
+      background: color-mix(
+        in srgb,
+        var(--app-color-primary, var(--mat-sys-primary)) 12%,
+        transparent
+      );
       color: var(--app-color-primary, var(--mat-sys-primary));
     }
     .drawer__title {

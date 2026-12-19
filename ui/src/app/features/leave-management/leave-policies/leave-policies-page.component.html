@@ -168,11 +168,7 @@
           @let g = pg.group;
           <tbody class="group" [attr.aria-labelledby]="'policy-group-' + g.type.id">
             <tr class="group-row">
-              <th
-                scope="rowgroup"
-                colspan="5"
-                [style.box-shadow]="'inset 4px 0 0 ' + g.type.color"
-              >
+              <th scope="rowgroup" colspan="5" [style.box-shadow]="'inset 4px 0 0 ' + g.type.color">
                 <div class="group__head">
                   <span class="dot" aria-hidden="true" [style.background]="g.type.color"></span>
                   <div class="group__text">
