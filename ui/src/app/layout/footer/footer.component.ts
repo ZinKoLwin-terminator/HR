@@ -6,11 +6,7 @@ import { APP_CONFIG } from '../../core/configuration/app-config';
   selector: 'app-footer',
   template: `
     <footer class="footer">
-      <span
-        >© {{ year }} {{ config.appName }} · v{{
-          config.version
-        }}</span
-      >
+      <span>© {{ year }} {{ config.appName }} · v{{ config.version }}</span>
       @if (demo) {
         <span>Frontend demo · all figures are sample data</span>
       }

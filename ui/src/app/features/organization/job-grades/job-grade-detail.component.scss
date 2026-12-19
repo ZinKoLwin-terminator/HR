@@ -186,7 +186,11 @@
   background: color-mix(in srgb, var(--mat-sys-on-surface-variant) 30%, transparent);
 
   .is-current & {
-    background: linear-gradient(90deg, light-dark(var(--app-color-primary-lighter), var(--app-color-accent)), var(--app-color-primary));
+    background: linear-gradient(
+      90deg,
+      light-dark(var(--app-color-primary-lighter), var(--app-color-accent)),
+      var(--app-color-primary)
+    );
   }
 }
 

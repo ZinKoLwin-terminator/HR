@@ -255,8 +255,14 @@
 }
 
 .tile--overtime {
-  border-color: light-dark(#f0d39a, color-mix(in srgb, var(--app-color-primary-lighter) 45%, transparent));
-  background: light-dark(#fff8e8, color-mix(in srgb, var(--app-color-primary-lighter) 12%, transparent));
+  border-color: light-dark(
+    #f0d39a,
+    color-mix(in srgb, var(--app-color-primary-lighter) 45%, transparent)
+  );
+  background: light-dark(
+    #fff8e8,
+    color-mix(in srgb, var(--app-color-primary-lighter) 12%, transparent)
+  );
 
   .tile__value {
     color: var(--att-teal);
