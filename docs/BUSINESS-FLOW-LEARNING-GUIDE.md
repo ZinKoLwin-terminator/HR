@@ -63,6 +63,7 @@ Demo မှာ data ကို browser ထဲမှာပဲ သိမ်းပ�
 | Menu နဲ့ ခလုတ်တွေ | Account တိုင်း အကုန် မြင် | Role မှာ ခွင့်ရှိတာပဲ မြင် |
 | EMP012 Locked (Flow 8) | Seed မှာ Locked | Locked အဖြစ် ဖန်တီးလို့ မရ။ Password မှား ၅ ကြိမ် ရိုက်မှ Locked ဖြစ် |
 | Payroll approve (Flow 4) | Process လုပ်တဲ့သူ approve လုပ်လို့ရ | တခြားလူပဲ approve လုပ်လို့ရ (May Thu Kyaw နဲ့ approve လုပ်ပါ) |
+| Mark as paid (Flow 4) | Reset data နဲ့ ပြန်စလို့ရ | ပြန်ပြင်လို့ မရ (Return to draft မရ)။ ပြန်စချင်ရင် seed ကို ပြန် run ရ။ စမ်းရုံဆိုရင် Approved အထိပဲ လုပ်ပြီး Reopen ပါ |
 | Grievance sample ထဲက file တွေ | Sample PDF ဖွင့်လို့ရ | File မရှိ၊ download လုပ်ရင် "file … not available" |
 | Anonymous grievance | Simulation | Server က တကယ် ဖုံးထား (sample case တွေက development key နဲ့သာ အလုပ်လုပ်) |
 | Notification | Sample တွေ | Sample တွေ။ Read လုပ်ရင် လူတိုင်းအတွက် read ဖြစ် |
@@ -80,7 +81,7 @@ Data တွေက database ထဲမှာ သိမ်းလို့ Reset dat
 | 1 | 5 | Su Myat Noe | **Employees > Add Employee**: Data A နဲ့ ဝန်ထမ်းသစ် ထည့် | Profile history မှာ "Joined as HR Executive" |
 | 2 | 5 | Su Myat Noe | **Leave Applications**: Data B နဲ့ လျှောက်၊ Submit (list က Today နဲ့ ဖွင့်လို့ 2027 leave ကို မြင်ဖို့ Leave dates မှာ **All dates** ရွေး)၊ **Leave Approvals** မှာ Approve။ **Leave Balances** မှာ Year ကို **2027** ရွေးပြီး Hnin Ei Phyu ကို ဖွင့် | ရက် 5 ရက်၊ Approved။ 2027 Annual မှာ Taken 5 (2026 balance မပြောင်း) |
 | 3 | 5 | Su Myat Noe | **Attendance > Check In / Out**: EMP056 Check in (real system မှာ ကိုယ့်အတွက်ပဲ check in လုပ်လို့ရလို့ Su Myat Noe ကိုယ်တိုင်)။ **Overtime**: Data C ထည့်ပြီး Approve | Present/Late (holiday နဲ့ ရုံးပိတ်ရက်ဆိုရင် အမြဲ Present)၊ overtime 120 မိနစ် Approved |
-| 4 | 10 | Su Myat Noe → May Thu Kyaw | **Employee Salaries**: Data D။ **Payroll Processing**: ယခုလ Draft ကို Process။ May Thu Kyaw နဲ့ Approve → Mark paid | EMP056 payslip မှာ Overtime pay ပါ၊ Paid |
+| 4 | 10 | Su Myat Noe → May Thu Kyaw | **Employee Salaries**: Data D။ **Payroll Processing**: ယခုလ Draft ကို Process။ May Thu Kyaw နဲ့ Approve → Mark paid (real system မှာ Paid က ပြန်ပြင်မရ) | EMP056 payslip မှာ Overtime pay ပါ၊ Paid |
 | 5 | 10 | Sophia Bennett | **Job Openings**: Data E နဲ့ ဖန်တီး၊ Publish။ **Candidates**: Data F။ **Pipeline**: application ထည့် → Screening → interview schedule | Stage Interview |
 | 6 | 5 | Sophia Bennett | **Interviews**: Completed + Strong hire။ Pipeline မှာ Selected သို့ ရွှေ့ | Selected၊ job Filled |
 | 7 | 5 | Thura Aung → Su Myat Noe | **Performance > Reviews**: EMP002 Start review → Approve (Data G) | "approved and finalized" |
@@ -182,23 +183,46 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 
 ## Flow 4: လစဉ်လစာထုတ်တာနဲ့ payslip
 
-**သင်ယူရမယ့်အချက်:** လစာက salary structure (components) နဲ့ ဝန်ထမ်းရဲ့ salary assignment ပေါ် မူတည်ပါတယ်။ Payroll run က Draft → Pending Approval → Approved → Paid အဆင့်တွေကို ဖြတ်ပါတယ်။ Unpaid leave က လစာကို နှုတ်ပြီး approved overtime ကို overtime policy အတိုင်း ပေါင်းပေးပါတယ်။ လုပ်သူ: **Su Myat Noe** (process) နဲ့ **May Thu Kyaw, Payroll Officer** (approve)
+**သင်ယူရမယ့်အချက်:** လစာက salary structure (components) နဲ့ ဝန်ထမ်းရဲ့ salary assignment ပေါ် မူတည်ပါတယ်။ လစဉ် ပြောင်းတဲ့ ပမာဏ (ဆုကြေး၊ ပြန်အမ်းငွေ စသည်) ကို **pay item** နဲ့ ထည့်ပြီး ရုံးတက်ရက်ပေါ် မူတည်တဲ့ bonus ကို **attendance bonus** rule က generate လုပ်ပေးပါတယ်။ လမပြည့်တဲ့ ဝန်ထမ်းသစ်ရဲ့ လစာကို **salary proration** rule က ရက်အလိုက် တွက်ပါတယ်။ Payroll run က Draft → Pending Approval → Approved → Paid အဆင့်တွေကို ဖြတ်ပါတယ်။ Unpaid leave က လစာကို နှုတ်ပြီး approved overtime ကို overtime policy အတိုင်း ပေါင်းပေးပါတယ်။ Process လုပ်သူနဲ့ approve လုပ်သူ မတူရပါဘူး။ လုပ်သူ: **Su Myat Noe** (setup နဲ့ process) နဲ့ **May Thu Kyaw, Payroll Officer** (approve)
 
-- [ ] **Payroll > Salary Components** နဲ့ **Salary Structures** ကို ကြည့်ပါ (HOUSING, TRANSPORT, TAX, SOCIAL စသည်၊ structure STAFF, MGMT, EXEC)။ Component တစ်ခု Add ကြည့်ပါ: `TST-ALW`, Earning, Fixed 25000
-- [ ] **Employee Salaries** မှာ EMP056 Sai Htoo Aung အတွက် structure STAFF, basic 800,000, effective date = ယခုလ ၁ ရက်နေ့ ကို ထည့်ပါ။ G2 ရဲ့ band (600,000–1,000,000) ပြင်ပကောင်းရင် လက်မခံပါဘူး
+**A. Setup: လစာ ဖွဲ့စည်းပုံ**
+
+- [ ] **Payroll > Salary Components** နဲ့ **Salary Structures** ကို ကြည့်ပါ (HOUSING, TRANSPORT, TAX, SOCIAL စသည်၊ structure STAFF, MGMT, EXEC)။ Component တစ်ခု Add ကြည့်ပါ: `TST-ALW`, Earning, Fixed 25000။ Percentage 120 ဆိုရင် (100 ကျော်) လက်မခံပါဘူး
+- [ ] **Salary Components** ရဲ့ "Try it on a salary" မှာ sample basic တစ်ခုစီ ရွေးကြည့်ပါ → Structure အလိုက် total ပြောင်းပါတယ်။ "Pay difference (+)" လို pay item component တွေက "pay items only" လို့ ပြပြီး total ထဲ မပါပါဘူး
+- [ ] **Employee Salaries** မှာ EMP056 Sai Htoo Aung အတွက် structure STAFF, basic 800,000, effective date = ယခုလ ၁ ရက်နေ့ ကို ထည့်ပါ။ G2 ရဲ့ band (600,000–1,000,000) ပြင်ပကောင်းရင် လက်မခံပါဘူး။ ကိုယ့်ကိုယ်ကို (EMP002) salary ထည့်ကြည့်ပါ → "You cannot change your own salary."
 - [ ] **Overtime Policies** ကို ဖွင့်ပါ → `Default` (Everyone, ×1.5) ကို တွေ့ရပါမယ်။ **Add policy** နှိပ်ပြီး Company တစ်ခုရွေး၊ Paid as = Amount per hour၊ Rate = 1700 ထည့်ကြည့်ပါ → "What it pays" မှာ 2 h 30 min အတွက် 4,250 ပေါ်ပါမယ်။ ပြီးရင် **Cancel** နှိပ်ပါ (သိမ်းရင် အောက်က Overtime pay ပမာဏ ပြောင်းသွားပါမယ်)
+- [ ] **Salary Proration** (Full version) ကို ဖွင့်ပါ။ Rule က "Days employed ÷ 30" ဆိုရင် Try it မှာ basic 330,000 နဲ့ ၄ ရက် အလုပ်ဝင်တဲ့ joiner အတွက် 330,000 × 4 ÷ 30 = 44,000 ပေါ်ပါတယ်။ ဥပမာ sample data ထဲက EMP055 Myat Noe Khin (6 October 2025 ဝင်) ရဲ့ October payslip မှာ basic × 25/30 ရပြီး "5 of 30 days not employed" ဆိုတဲ့ စာ ပါပါတယ် (လ ၃၁ ရက်ရှိလည်း ÷30 ပဲ၊ ၃၁ ရက်နေ့ကို မရေတွက်)။ Fixed allowance တွေလည်း အလားတူ ရက်အလိုက် လျော့ပါတယ်။ လပြည့် လုပ်တဲ့သူကတော့ အပြည့်ရပါတယ်
+- [ ] **Attendance Bonus** (Full version) ကို ဖွင့်ပါ။ All companies rule မှာ "ရက် ဘယ်နှရက် ပျက်ရင် ဘယ်လောက်" ဆိုတဲ့ tier တွေ ထည့်ရပါတယ် (ဥပမာ 0 ရက် 60,000၊ 0.5 ရက် 30,000၊ 1.5 ရက် 0)။ Try it မှာ ၁ ရက် ရိုက်ရင် "1 day counted is in the tier 0.5–1 day → MMK 30,000" ပေါ်ပါတယ်။ ရေတွက်တဲ့ ရက်က leave ရက် + absent ရက် + အလုပ်မဝင်သေးတဲ့ ရက် ပါ။ Bonus ပေးမယ့် component က earning ဖြစ်ရပါမယ်။ All companies rule ကို ဖျက်လို့ မရပါဘူး၊ ပိတ် (Inactive) ပဲ လုပ်လို့ရပါတယ်
+
+**B. လစဉ် ပြင်ဆင်ချက် (pay items)**
+
 - [ ] Flow 2 အတိုင်း EMP056 အတွက် ယခုလထဲက အလုပ်ရက် ၂ ရက် Unpaid Leave တင်ပြီး approve လုပ်ပါ။ Flow 3 က overtime (approved တစ်ခု၊ pending တစ်ခု) လည်း ယခုလထဲမှာ ရှိရပါမယ်
-- [ ] **Payroll Processing** မှာ ယခုလရဲ့ Draft period ကို Process လုပ်ပါ → Pending Approval ဖြစ်ပြီး payslip တွေ ထွက်လာပါမယ်။ Salary assignment မရှိတဲ့သူတွေကို warning အဖြစ် ပြပါတယ်
-- [ ] EMP056 ရဲ့ payslip ကို ဖွင့်ပါ → Basic, earnings, "Unpaid leave" deduction (2 ရက်), "Overtime pay" (approved ဖြစ်တဲ့ 2 နာရီပဲ၊ Default policy), gross, deductions, net ပါရပါမယ်။ အောက်က **Overtime details** မှာ entry တစ်ခုချင်းကို policy၊ မိနစ်၊ နှုန်းနဲ့ ပြပါတယ်။ Bank account က နောက်ဆုံး ၄ လုံးပဲ ပေါ်ပါတယ်
-- [ ] Sign out လုပ်ပြီး **May Thu Kyaw** နဲ့ ဝင်ပါ။ Period ကို Approve လုပ်ပြီး Mark paid လုပ်ပါ → Approved, ပြီးရင် Paid
+- [ ] **Pay Items** (Full version) မှာ ယခုလ (Draft) ကို ရွေးပြီး **Add item** နဲ့ EMP056, component "Pay difference (+)", amount 50,000 ထည့်ပါ။ အလားတူ ထပ်ထည့်ရင် လက်မခံပါဘူး (ဝန်ထမ်းတစ်ယောက်၊ လတစ်လ၊ component တစ်ခုကို item တစ်ခုပဲ)။ "Pay difference (−)" ကတော့ component မတူလို့ ထည့်လို့ရပါတယ်။ Amount 0, 1.005 ဆိုရင် လက်မခံပါ။ Note က စာလုံး ၂၀၀ အထိပဲ ရပါတယ်
+- [ ] Pay Items မှာ **Generate attendance bonus** နှိပ်ပါ → Preview ပဲ ပြပြီး Save မလုပ်မချင်း ဘာမှ မသိမ်းပါဘူး။ Save လုပ်ရင် item တွေက "Generated" badge နဲ့ note "Attendance bonus: N day(s)" ပါပြီး ပေါ်ပါတယ်။ Generated item တစ်ခုကို HR က ပြင်ရင် နောက်တစ်ခါ generate လုပ်တဲ့အခါ "Kept: entered by HR" နဲ့ မပြောင်းပါဘူး။ Absent ရက်မှာ pending adjustment ဒါမှမဟုတ် pending leave ရှိရင် "Disputed" ပြပါတယ်
+- [ ] Pay Items ရဲ့ **Excel** (Full version): Template ကို download လုပ်ပါ (Employee Code, Year, Month, Component Code နဲ့ "Component codes" sheet ပါ)။ Import လုပ်ရင် review table မှာ key column ၄ ခုပဲ ပြပြီး amount ကို မပြပါဘူး (`••••` နဲ့ ဖုံး)။ ရှိပြီးသား item ကို ထပ် import ရင် item အသစ် မထပ်ဘဲ ပမာဏကို update လုပ်ပါတယ်
+
+**C. Process, review, approve**
+
+- [ ] **Payroll Processing** မှာ ယခုလရဲ့ Draft period ကို Process လုပ်ပါ → Pending Approval ဖြစ်ပြီး payslip တွေ ထွက်လာပါမယ်။ လ အစဉ်လိုက်ပဲ process လုပ်လို့ရပါတယ် (အရင်လ ဖွင့်ထားရင် နောက်လ process မရ)။ Warning တွေက process ကို မတားပါဘူး၊ စစ်ဖို့ပဲ ပြပါတယ်: salary assignment မရှိတဲ့သူ၊ "negative net pay"၊ "deductions of more than half of the gross pay"၊ "pay item(s) this month but no payslip"။ Warning ထဲမှာ ဝန်ထမ်းကို code နဲ့ပဲ ပြပါတယ်
+- [ ] Process လုပ်ပြီးရင် ဒီလရဲ့ Pay Items က lock ဖြစ်ပါတယ် (banner ပေါ်ပြီး Add item နဲ့ Actions မပေး)။ ပြင်ချင်ရင် period ကို Return to draft လုပ်ရပါမယ်
+- [ ] EMP056 ရဲ့ payslip ကို ဖွင့်ပါ → Basic, earnings, "Unpaid leave" deduction (2 ရက်), "Overtime pay" (approved ဖြစ်တဲ့ 2 နာရီပဲ၊ Default policy), pay items (အဆုံးမှာ "Monthly item"), gross, deductions, net ပါရပါမယ်။ အောက်က **Overtime details** မှာ entry တစ်ခုချင်းကို policy၊ မိနစ်၊ နှုန်းနဲ့ ပြပါတယ်။ Bank account က နောက်ဆုံး ၄ လုံးပဲ ပေါ်ပါတယ်
+- [ ] **Cash နဲ့ လစာယူသူ** (Full version): EMP038 Bo Bo Han (Cash၊ account ရှိ) နဲ့ EMP053 Ingyin Thwe (Cash၊ account မရှိ) ရဲ့ payslip ကို ဖွင့်ပါ → နှစ်ယောက်လုံး "Cash" ဖြစ်ပြီး bank name နဲ့ account မပြပါဘူး။ Bank transfer file ထဲ မပါဘဲ run ရဲ့ note မှာ Cash payslip အရေအတွက် ပြပါတယ်။ Payment method Bank ဖြစ်ပြီး account မရှိတဲ့သူဆိုရင် payslip ကို Cash အဖြစ် ထုတ်ပြီး "<code>: the payment method is Bank but there is no bank account; the payslip is marked Cash." warning ပြပါတယ်
+- [ ] **Payroll > Payslips** ကို ဖွင့်ပါ → **Sheet** view က default ပါ။ Payslip တစ်စောင်ကို row တစ်ကြောင်း၊ အောက်ဆုံးမှာ "Total (n)" row ပါပါတယ်။ Department filter နဲ့ name search လုပ်ပြီး **Export Excel** နှိပ်ရင် ပြထားတဲ့အတိုင်း Excel ထုတ်ပါတယ်။ **Table** view ကို ပြောင်းရင် access column (Not released / Released / Viewed by employee) ပေါ်ပြီး payslip တွေ ရွေးပြီး print ဒါမှမဟုတ် PDF (ZIP) download လုပ်လို့ရပါတယ်။ ရွေးထားတဲ့ view က reload လုပ်လည်း ကျန်ပါတယ်
+- [ ] Su Myat Noe ကိုယ်တိုင် Approve လုပ်ကြည့်ပါ → Process လုပ်သူမို့ လက်မခံပါဘူး (real system မှာ)
+- [ ] Sign out လုပ်ပြီး **May Thu Kyaw** နဲ့ ဝင်ပါ။ Period ကို Approve လုပ်ပါ → Approved ဖြစ်ပြီး banner မှာ "Approved by May Thu Kyaw on …" ပေါ်ပါတယ်။ Approved ဖြစ်ပြီဆိုရင် ဝန်ထမ်းတွေ payslip ကို မြင်ရပါပြီ။ May Thu Kyaw ရဲ့ account မှာ `payroll:Approve` ပါတဲ့ role (Payroll Officer) လိုပါတယ်
+- [ ] **Mark as paid** လုပ်ပါ → Paid ⚠ **Paid က final ပါ။** Return to draft မရတော့ပါဘူး။ Demo မှာဆိုရင် Reset data နဲ့ ပြန်စလို့ရပေမဲ့ real system မှာ seed ကို ပြန် run ရပါမယ်။ Real system မှာ စမ်းရုံသက်သက်ဆိုရင် Approved အထိပဲ လုပ်ပြီး Return to draft (Reopen) နဲ့ ပြန်ဖွင့်ပါ
 - [ ] **Payroll History** မှာ processed period တွေ (Draft မပါ) ကို chart နဲ့ table မှာ ကြည့်ပါ
-- [ ] Su Myat Noe နဲ့ ပြန်ဝင်ပြီး sidebar က **My Payslips** ကို ဖွင့်ပါ → Approved နဲ့ Paid လတွေရဲ့ ကိုယ့် payslip တွေပဲ ပေါ်ပါတယ်။ Payslip တစ်ခုကို ဖွင့်ပြီး Print payslip ကို နှိပ်ပါ
+- [ ] Su Myat Noe နဲ့ ပြန်ဝင်ပြီး sidebar က **My Payslips** ကို ဖွင့်ပါ → Approved နဲ့ Paid လတွေရဲ့ ကိုယ့် payslip တွေပဲ ပေါ်ပါတယ်။ Payslip တစ်ခုကို ဖွင့်ပြီး Print payslip ကို နှိပ်ပါ။ My Payslips က payroll permission မလိုပါဘူး (ဝန်ထမ်းတိုင်း ကိုယ့်ဟာ ကြည့်လို့ရ)
 
-မေးခွန်း: Process လုပ်ပြီးမှ မှားနေတာတွေ့ရင် ဘာလုပ်လို့ရလဲ? (အဖြေ: Approve မလုပ်ခင် reason နဲ့ Return to draft လုပ်ပြီး ပြန် process လုပ်လို့ရပါတယ်)
+**ကိုယ့်ဟာ ကိုယ် မပြင်ရ (separation of duties):** Process လုပ်သူက approve မလုပ်ရ၊ ကိုယ့် salary နဲ့ ကိုယ့် pay item ကို မပြင်ရ ("You cannot change your own pay items.")၊ overtime policy ကို ဖန်တီး ဒါမှမဟုတ် နောက်ဆုံး ပြင်ခဲ့သူက အဲဒီ policy သုံးတဲ့ payroll ကို approve မလုပ်ရပါဘူး။
 
-မေးခွန်း: Period ကို Paid လုပ်ပြီးမှ အဲဒီလရဲ့ overtime ကို approve လုပ်ရင် ဘာဖြစ်မလဲ? (အဖြေ: Overtime policy ပေါ် မူတည်ပါတယ်။ Default policy က "Not paid, with a warning" မို့ နောက်လ run မှာ warning ပဲ ပြပါတယ်။ "Paid in the next payroll" policy ဆိုရင် နောက်လ payslip မှာ ပေးပါတယ်)
+မေးခွန်း: Process လုပ်ပြီးမှ မှားနေတာတွေ့ရင် ဘာလုပ်လို့ရလဲ? (အဖြေ: Paid မဖြစ်ခင် (Pending Approval ဒါမှမဟုတ် Approved) reason နဲ့ Return to draft လုပ်ပြီး ပြင်၊ ပြန် process လုပ်လို့ရပါတယ်)
 
-သတိပြုရန်: လစာပမာဏတွေက demo အတွက် တွက်ထားတာပါ။ Overtime policy တွေလည်း နမူနာစည်းမျဉ်းပါ။ Tax နဲ့ SSB ကို မြန်မာနိုင်ငံ ဥပဒေအတိုင်း မတွက်ပါဘူး။
+မေးခွန်း: Period ကို approve လုပ်ပြီးမှ အဲဒီလရဲ့ overtime ကို approve လုပ်ရင် ဘာဖြစ်မလဲ? (အဖြေ: Paid အထိ မစောင့်ပါဘူး၊ Approved ဖြစ်ရုံနဲ့ "late" overtime ဖြစ်ပါတယ်။ Overtime policy ပေါ် မူတည်ပါတယ်။ Default policy က "Not paid, with a warning" မို့ နောက်လ run မှာ warning ပဲ ပြပါတယ်။ "Paid in the next payroll" policy ဆိုရင် နောက်လ payslip မှာ အဲဒီလရဲ့ basic နဲ့ တွက်ပြီး ပေးပါတယ်)
+
+မေးခွန်း: Process လုပ်ပြီးသားလမှာ pay item ထည့်ချင်ရင်? (အဖြေ: Lock ဖြစ်နေလို့ မရပါဘူး။ Return to draft လုပ်ပြီးမှ ထည့်ပြီး ပြန် process လုပ်ပါ)
+
+သတိပြုရန်: လစာပမာဏတွေက demo အတွက် တွက်ထားတာပါ။ Overtime policy, attendance bonus, proration rule တွေလည်း နမူနာစည်းမျဉ်းပါ။ Tax နဲ့ SSB ကို မြန်မာနိုင်ငံ ဥပဒေအတိုင်း မတွက်ပါဘူး။
 
 ## Flow 5: ဝန်ထမ်းခေါ်ယူတာ (recruitment)
 
