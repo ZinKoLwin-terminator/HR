@@ -34,6 +34,12 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  chipText,
+  FilterChip,
+  FilterChipsComponent,
+  hasFilterValue,
+} from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
@@ -130,6 +136,7 @@ const yesNo = (value: boolean | undefined): YesNo =>
     ErrorBannerComponent,
     FilterFieldComponent,
     FilterPopupComponent,
+    FilterChipsComponent,
     GrievancePriorityComponent,
     MatButtonModule,
     MatDatepickerModule,
@@ -147,6 +154,12 @@ const yesNo = (value: boolean | undefined): YesNo =>
   ],
   template: `
     <app-page-header [title]="text().title" [description]="text().description">
+      <app-filter-chips
+        pageFilters
+        [chips]="filterChips()"
+        (removed)="removeChip($event)"
+        (cleared)="query.reset()"
+      />
       @if (canRecord()) {
         <a pageActions mat-flat-button routerLink="/grievances/cases/new">
           <mat-icon>add</mat-icon>Record grievance
@@ -158,7 +171,11 @@ const yesNo = (value: boolean | undefined): YesNo =>
           [value]="query.search()"
           (searchChange)="query.setSearch($event)"
         />
-        <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
+        <app-filter-popup
+          [activeCount]="query.activeFilterCount()"
+          [staging]="query"
+          (cleared)="query.reset()"
+        >
           <app-filter-field label="Status">
             <mat-form-field subscriptSizing="dynamic">
               <mat-select
@@ -457,6 +474,48 @@ export class GrievanceCaseListComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** Chips for the applied search and filters (not the edits open in the filter drawer). */
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const request = this.query.request();
+    const f = (request.filters ?? {}) as Partial<GrievanceCaseFilter>;
+    const opts = this.options.hasValue() ? this.options.value() : undefined;
+    const investigators = this.investigators.hasValue() ? this.investigators.value() : undefined;
+    const chips: FilterChip[] = [];
+    const add = (key: string, name: string, value: unknown, label?: string) => {
+      if (hasFilterValue(value)) chips.push({ key, name, label: label ?? chipText(value) });
+    };
+    if (request.search) add('search', 'Search', request.search);
+    add('status', 'Status', f.status, f.status ? this.statusLabels[f.status] : undefined);
+    add('priority', 'Priority', f.priority);
+    add(
+      'categoryId',
+      'Category',
+      f.categoryId,
+      opts?.categories?.find((c) => c.id === f.categoryId)?.name,
+    );
+    add(
+      'departmentId',
+      'Department',
+      f.departmentId,
+      opts?.departments?.find((d) => d.id === f.departmentId)?.name,
+    );
+    for (const flag of this.flags()) add(flag.key, flag.label, f[flag.key]);
+    add(
+      'investigatorEmployeeId',
+      'Investigator',
+      f.investigatorEmployeeId,
+      investigators?.find((o) => o.employeeId === f.investigatorEmployeeId)?.displayName,
+    );
+    add('submittedFrom', 'Submitted from', f.submittedFrom);
+    add('submittedTo', 'Submitted to', f.submittedTo);
+    return chips;
+  });
+
+  protected removeChip(key: string): void {
+    if (key === 'search') this.query.setSearch('');
+    else this.query.setFilter(key as keyof GrievanceCaseFilter, null);
+  }
 
   protected flagValue(key: 'isAnonymous' | 'isEscalated' | 'overdue' | 'archived'): YesNo {
     return yesNo(this.filters()[key]);

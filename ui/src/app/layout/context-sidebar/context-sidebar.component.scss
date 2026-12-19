@@ -1,0 +1,317 @@
+// Floating contextual sidebar (reference: .context-sidebar, "compact floating" variant).
+:host {
+  position: fixed;
+  z-index: 21;
+  left: var(--apex-context-gap);
+  top: calc(var(--apex-context-top) + var(--apex-context-gap));
+  bottom: var(--apex-context-gap);
+  width: calc(var(--apex-context-width) - 12px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 12px;
+  background: var(--apex-surface);
+  color: var(--apex-side-ink);
+  box-shadow: 0 3px 16px light-dark(#4a2f0e14, #0003);
+  overflow: hidden;
+}
+
+// The copyright line at the bottom of the card (the footer shows on Overview pages only).
+.side__foot {
+  flex: none;
+  margin: 0;
+  padding: 10px 14px 11px;
+  border-top: 1px solid var(--apex-line);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--apex-quiet);
+}
+
+// Below 1024px: an overlay drawer from the left edge.
+:host(.is-drawer) {
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(300px, 86vw);
+  border-radius: 0 14px 14px 0;
+  box-shadow: 0 18px 50px #0000004d;
+  transform: translateX(-105%);
+  visibility: hidden;
+  transition:
+    transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s linear 260ms;
+}
+
+:host(.is-drawer.is-open) {
+  transform: none;
+  visibility: visible;
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.side__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 53px;
+  flex: none;
+  padding: 11px 8px 9px 11px;
+  font-size: 13.3px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--apex-active-ink);
+  box-sizing: border-box;
+}
+
+.side__heading-icon {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--apex-tint);
+  color: var(--apex-active-ink);
+
+  mat-icon {
+    font-size: 17px;
+    width: 17px;
+    height: 17px;
+  }
+}
+
+.side__heading-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.side__close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--apex-side-muted);
+  cursor: pointer;
+  opacity: 0.7;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    background: var(--apex-hover);
+    color: var(--apex-active-ink);
+  }
+}
+
+.side__viewport {
+  flex: 1;
+  min-height: 0;
+  padding: 3px 7px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+
+  &:hover,
+  &:focus-within {
+    scrollbar-color: var(--apex-line) transparent;
+  }
+}
+
+.side__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side__category {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 29px;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--apex-side-muted);
+  font: inherit;
+  font-size: 11.6px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--apex-hover);
+    color: var(--apex-active-ink);
+  }
+
+  &.current {
+    color: var(--apex-active-ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--apex-gold);
+    outline-offset: -2px;
+  }
+}
+
+.side__category-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  color: var(--apex-side-icon);
+}
+
+.side__category-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.side__chevron {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  transition: transform 0.12s ease;
+}
+
+.side__category[aria-expanded='true'] .side__chevron {
+  transform: rotate(90deg);
+}
+
+.side__links {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.side__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 5px 5px 9px;
+  border-radius: 6px;
+  color: var(--apex-side-ink);
+  font-size: 12.1px;
+  font-weight: 550;
+  line-height: 1.25;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--apex-hover);
+    color: var(--apex-active-ink);
+  }
+
+  &.active,
+  &.active:hover {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+    font-weight: 650;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 2px;
+      height: 19px;
+      border-radius: 0 4px 4px 0;
+      transform: translateY(-50%);
+      background: var(--apex-gold);
+    }
+
+    .side__icon {
+      color: var(--apex-active-ink);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--apex-gold);
+    outline-offset: -2px;
+  }
+}
+
+.side__link--overview {
+  margin-bottom: 3px;
+}
+
+.side__icon {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  color: var(--apex-side-icon);
+
+  mat-icon {
+    font-size: 17px;
+    width: 17px;
+    height: 17px;
+  }
+}
+
+.side__label {
+  flex: 1;
+  min-width: 0;
+}
+
+:host(.is-drawer) {
+  .side__heading {
+    min-height: 58px;
+    padding: 12px 10px 10px 14px;
+    font-size: 14px;
+  }
+
+  .side__link {
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  .side__category {
+    min-height: 34px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.is-drawer),
+  :host(.is-drawer.is-open),
+  .side__chevron {
+    transition: none;
+  }
+}
+
+// Reference sizing: padding is part of the declared sizes.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

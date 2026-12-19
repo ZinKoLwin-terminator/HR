@@ -41,23 +41,25 @@ import { debounce, distinctUntilChanged, map, skip, timer } from 'rxjs';
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 36px;
+      height: 39px;
       padding-inline: 12px 6px;
-      border-radius: 10px;
-      border: 1px solid var(--mat-sys-outline-variant);
-      background: var(--mat-sys-surface-container-low);
+      border-radius: var(--apex-radius-ctl);
+      border: 1px solid transparent;
+      background: var(--apex-soft);
+      color: var(--apex-muted);
+      box-sizing: border-box;
       transition:
         border-color 120ms ease,
         background-color 120ms ease,
         box-shadow 120ms ease;
     }
     .search:hover {
-      border-color: var(--mat-sys-outline);
+      border-color: var(--apex-line);
     }
+    /* Reference: .equery:focus-within. */
     .search:focus-within {
-      border-color: var(--mat-sys-primary);
-      background: var(--mat-sys-surface-container-lowest);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mat-sys-primary) 18%, transparent);
+      background: var(--apex-surface);
+      box-shadow: 0 0 0 2px var(--apex-gold);
     }
     .search__icon {
       flex: none;
@@ -70,7 +72,7 @@ import { debounce, distinctUntilChanged, map, skip, timer } from 'rxjs';
       border: 0;
       outline: 0;
       background: transparent;
-      color: var(--mat-sys-on-surface);
+      color: var(--apex-ink);
       font: var(--mat-sys-body-medium);
     }
     .search__input::placeholder {

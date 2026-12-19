@@ -2,6 +2,12 @@
   title="Employees"
   description="Search, filter and manage employee records across the organization."
 >
+  <app-filter-chips
+    pageFilters
+    [chips]="activeChips()"
+    (removed)="removeChip($event)"
+    (cleared)="query.reset()"
+  />
   @if (permissions.can('excel:Import')) {
     <a
       pageActions
@@ -63,6 +69,7 @@
     [panelWidth]="400"
     [activeCount]="filterCount()"
     [doneLabel]="'Show ' + total() + ' employee' + (total() === 1 ? '' : 's')"
+    [staging]="query"
     (cleared)="query.reset()"
   >
     <div class="ef">
@@ -224,27 +231,6 @@
     </button>
   </div>
 </div>
-
-@if (activeChips().length > 0) {
-  <div class="active-filters" aria-label="Active filters">
-    @for (chip of activeChips(); track chip.key) {
-      <span class="active-chip">
-        <span class="active-chip__key">{{ chip.name }}:</span> {{ chip.label }}
-        <button
-          type="button"
-          class="active-chip__remove"
-          [attr.aria-label]="'Remove ' + chip.name + ' filter'"
-          (click)="removeChip(chip.key)"
-        >
-          <mat-icon>close</mat-icon>
-        </button>
-      </span>
-    }
-    <button mat-button type="button" class="active-filters__clear" (click)="query.reset()">
-      <mat-icon>filter_alt_off</mat-icon>Clear filters
-    </button>
-  </div>
-}
 
 <ng-template #pager>
   <div class="pager">

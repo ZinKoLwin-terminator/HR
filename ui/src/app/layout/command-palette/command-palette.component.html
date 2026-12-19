@@ -1,0 +1,68 @@
+<div class="palette" [class.palette--open]="hasResults()">
+  <div class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      class="search__input"
+      type="text"
+      role="combobox"
+      aria-label="Search pages and actions"
+      aria-autocomplete="list"
+      [attr.aria-expanded]="hasResults()"
+      aria-controls="palette-results"
+      [attr.aria-activedescendant]="flat().length ? 'palette-option-' + activeIndex() : null"
+      placeholder="Spotlight Search"
+      autocomplete="off"
+      spellcheck="false"
+      [value]="query()"
+      (input)="onInput($any($event.target).value)"
+      (keydown)="onKeydown($event)"
+    />
+    <button type="button" class="esc" (click)="close()" aria-label="Close search">esc</button>
+  </div>
+
+  @if (hasResults()) {
+    <div #list id="palette-results" class="results" role="listbox" aria-label="Results">
+      @for (s of sections(); track s.title) {
+        <div role="group" [attr.aria-labelledby]="'palette-' + s.title">
+          <div class="results__title" [id]="'palette-' + s.title" role="presentation">
+            {{ s.title }}
+          </div>
+          @for (r of s.results; track r.kind + r.route) {
+            @let p = parts(r.label);
+            <div
+              class="option"
+              role="option"
+              [id]="optionId(r)"
+              [class.active]="isActive(r)"
+              [attr.aria-selected]="isActive(r)"
+              tabindex="-1"
+              (click)="go(r)"
+              (keydown.enter)="go(r)"
+              (mousemove)="hover(r)"
+            >
+              <span class="option__icon" aria-hidden="true"
+                ><mat-icon>{{ r.icon }}</mat-icon></span
+              >
+              <span class="option__text">
+                <!-- prettier-ignore -->
+                <span class="option__label">{{ p.before }}<mark>{{ p.match }}</mark>{{ p.after }}</span>
+                <span class="option__sub">{{ r.sub }}</span>
+              </span>
+              <span class="option__kind">{{ r.kind }}</span>
+              <span class="option__enter" aria-hidden="true">Enter</span>
+            </div>
+          }
+        </div>
+      } @empty {
+        <p class="empty">Nothing matches “{{ query() }}”.</p>
+      }
+    </div>
+
+    <footer class="foot">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> to move</span>
+      <span><kbd>Enter</kbd> to open</span>
+      <span><kbd>Esc</kbd> to close</span>
+      <span class="foot__right">Searches every module and page</span>
+    </footer>
+  }
+</div>

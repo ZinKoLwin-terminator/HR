@@ -39,7 +39,7 @@ test.describe('employee list', () => {
     await expect(empRows(page)).toHaveCount(1);
     await expect(empRows(page).first()).toContainText('Daniel Carter');
 
-    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByRole('button', { name: 'Clear all filters' }).click();
     await expect(empRows(page)).toHaveCount(10);
 
     await choose(page, 'Department', 'Engineering');
@@ -53,7 +53,7 @@ test.describe('employee list', () => {
     await closeFilters(page);
     await expect(empRows(page).first()).toContainText('Probation');
 
-    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByRole('button', { name: 'Clear all filters' }).click();
     await page.getByRole('columnheader', { name: 'Employee', exact: true }).click();
     await expect(empRows(page).first()).toContainText('Andrew Lim');
     await page.getByRole('columnheader', { name: 'Employee', exact: true }).click();

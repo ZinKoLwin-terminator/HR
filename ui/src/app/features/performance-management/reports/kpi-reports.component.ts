@@ -41,6 +41,11 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  configChips,
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
@@ -143,6 +148,7 @@ interface ReportParams {
     ExcelActionsComponent,
     FilterFieldComponent,
     FilterPopupComponent,
+    FilterChipsComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -305,6 +311,15 @@ export class KpiReportsComponent {
       }))
       .filter((f) => f.options.length > 0),
   );
+
+  /** Chips for the applied More filters (not the edits open in the filter drawer). */
+  protected readonly filterChips = computed<FilterChip[]>(() =>
+    configChips(this.query.request().filters, this.filters()),
+  );
+
+  protected removeChip(key: string): void {
+    this.setFilter(key as keyof KpiReportFilter, null);
+  }
 
   /** Applied filters of the More filters popup. */
   protected readonly activeFilterCount = computed(

@@ -1,5 +1,5 @@
 import { Locator, Page } from '@playwright/test';
-import { expect } from './fixtures';
+import { expect, moduleTabs, openModulePage } from './fixtures';
 
 /**
  * Shared helpers of the grievance specs (`grievance-*.spec.ts`). Mock `e2e` build: the in-memory data
@@ -54,16 +54,11 @@ export async function signInAs(page: Page, email: string) {
 }
 
 /** The links of the expanded Grievances group (not the flyout, not another group's "Reports"). */
-export const grievanceLinks = (page: Page) => page.locator('#nav-group-grievances');
+export const grievanceLinks = (page: Page) => moduleTabs(page, 'Grievances');
 
 /** Opens a Grievances screen through the sidebar (keeps the in-memory data). */
 export async function openGrievances(page: Page, link: string) {
-  const group = nav(page).getByRole('button', { name: 'Grievances' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') {
-    await group.click();
-  }
-  await expect(group).toHaveAttribute('aria-expanded', 'true');
-  await grievanceLinks(page).getByRole('link', { name: link, exact: true }).click();
+  await openModulePage(page, 'Grievances', link);
 }
 
 /** Clicks a Material select at its arrow end (the floating label can sit over the centre). */

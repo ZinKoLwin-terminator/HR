@@ -83,6 +83,8 @@
       </div>
     </section>
 
+    <app-modules-grid [summary]="s" />
+
     <div class="grid">
       <app-attention-card [items]="attention()" />
       <app-attendance-card [day]="a" [trend]="s.attendanceTrend" [today]="today" />

@@ -174,7 +174,7 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
     ),
   ],
 
-  '/attendance/overview': [
+  '/attendance/dashboard': [
     b(
       'Any day at a glance: scheduled, checked in, late, absent, on leave and half day, the attendance rate (checked in ÷ scheduled people not on leave), a department breakdown and the last 14 days.',
       'မည်သည့်နေ့မဆို အကျဉ်းချုပ် — အလုပ်ဆင်းရမည့်သူ၊ ရောက်သူ၊ နောက်ကျသူ၊ ပျက်ကွက်သူ၊ ခွင့်ယူသူ၊ နေ့တစ်ဝက်၊ Attendance rate (ခွင့်မယူသူထဲမှ ရောက်သူ %)၊ ဌာနအလိုက်နှင့် နောက်ဆုံး ၁၄ ရက်။',

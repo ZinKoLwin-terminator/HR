@@ -57,6 +57,7 @@ export function buildDocumentsConfig(
     title: 'Employee documents',
     description: 'Contracts, IDs, certificates and permits. Keep an eye on expiry dates.',
     entityLabel: 'Document',
+    workspace: { plural: 'documents', hints: { total: 'Employee documents on file' } },
     // Documents are personal data: the server's personal-data keys govern them (UX; the server enforces).
     permissionKeys: {
       Create: 'employees:EditSensitive',

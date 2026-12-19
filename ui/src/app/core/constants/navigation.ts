@@ -161,7 +161,7 @@ export const NAVIGATION: NavItem[] = [
       {
         label: 'Dashboard',
         icon: 'monitoring',
-        route: '/attendance/overview',
+        route: '/attendance/dashboard',
         group: 'Report',
       },
       {

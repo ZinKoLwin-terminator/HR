@@ -26,6 +26,11 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  configChips,
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -68,6 +73,7 @@ export function reviewRowAction(tab: ReviewTab, row: Pick<Scorecard, 'status'>):
     ErrorBannerComponent,
     FilterFieldComponent,
     FilterPopupComponent,
+    FilterChipsComponent,
     LateChipComponent,
     MatButtonModule,
     MatFormFieldModule,
@@ -216,6 +222,20 @@ export class ReviewQueueComponent {
 
   protected reload(): void {
     this.page().reload();
+  }
+
+  /** Chips for the applied search and filters (not the edits open in the filter drawer). */
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const request = this.query.request();
+    const search: FilterChip[] = request.search
+      ? [{ key: 'search', name: 'Search', label: request.search }]
+      : [];
+    return [...search, ...configChips(request.filters, this.filters())];
+  });
+
+  protected removeChip(key: string): void {
+    if (key === 'search') this.query.setSearch('');
+    else this.setFilter(key, null);
   }
 
   protected filterValue(key: string): unknown {

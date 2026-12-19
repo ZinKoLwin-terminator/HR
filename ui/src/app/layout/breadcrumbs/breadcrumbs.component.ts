@@ -1,8 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, booleanAttribute, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
+import { ModuleNavService } from '../../core/services/module-nav.service';
 
 export interface Breadcrumb {
   label: string;
@@ -31,26 +32,67 @@ export function buildBreadcrumbs(root: ActivatedRouteSnapshot): Breadcrumb[] {
 @Component({
   selector: 'app-breadcrumbs',
   imports: [RouterLink, MatIconModule],
+  host: { '[class.inline]': 'inline()' },
+  // In the top bar (`inline`): always shown, one line. Otherwise only on pages below a module page.
   template: `
-    <nav aria-label="Breadcrumb" class="breadcrumbs">
-      <ol>
-        <li>
-          <a routerLink="/dashboard" aria-label="Home"><mat-icon class="home">home</mat-icon></a>
-        </li>
-        @for (crumb of crumbs(); track crumb.url; let last = $last) {
+    @if (inline() ? crumbs().length > 0 : crumbs().length > 2) {
+      <nav aria-label="Breadcrumb" class="breadcrumbs">
+        <ol>
           <li>
-            <mat-icon class="sep" aria-hidden="true">chevron_right</mat-icon>
-            @if (last) {
-              <span aria-current="page">{{ crumb.label }}</span>
-            } @else {
-              <a [routerLink]="crumb.url">{{ crumb.label }}</a>
-            }
+            <a routerLink="/dashboard" aria-label="Home"
+              ><mat-icon class="home" aria-hidden="true">home</mat-icon></a
+            >
           </li>
-        }
-      </ol>
-    </nav>
+          @for (crumb of crumbs(); track $index; let last = $last) {
+            <li>
+              <mat-icon class="sep" aria-hidden="true">chevron_right</mat-icon>
+              @if (last) {
+                <span aria-current="page">{{ crumb.label }}</span>
+              } @else {
+                <a [routerLink]="crumb.url">{{ crumb.label }}</a>
+              }
+            </li>
+          }
+        </ol>
+      </nav>
+    }
   `,
   styles: `
+    :host.inline {
+      display: block;
+      min-width: 0;
+    }
+    :host.inline .breadcrumbs ol {
+      flex-wrap: nowrap;
+      gap: 3px;
+      margin: 0;
+      font-size: 13px;
+      color: var(--apex-muted);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    :host.inline li {
+      min-width: 0;
+    }
+    :host.inline li:last-child span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    :host.inline [aria-current='page'] {
+      color: var(--apex-ink);
+      font-weight: 650;
+    }
+    :host.inline a:hover {
+      color: var(--apex-active);
+      text-decoration: none;
+    }
+    :host.inline .home,
+    :host.inline .sep {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      color: var(--apex-quiet);
+    }
     .breadcrumbs ol {
       display: flex;
       flex-wrap: wrap;
@@ -96,8 +138,22 @@ export function buildBreadcrumbs(root: ActivatedRouteSnapshot): Breadcrumb[] {
 })
 export class BreadcrumbsComponent {
   private readonly router = inject(Router);
+  private readonly nav = inject(ModuleNavService);
 
-  protected readonly crumbs = toSignal(
+  /** Top-bar variant: always shown, on one line. */
+  readonly inline = input(false, { transform: booleanAttribute });
+
+  /** Route crumbs; the generic module overview (`/modules/:id`) is prefixed with its module. */
+  protected readonly crumbs = computed<Breadcrumb[]>(() => {
+    const crumbs = this.routeCrumbs();
+    const m = this.nav.active();
+    if (m && /^\/modules\//.test(this.nav.url())) {
+      return [{ label: m.label, url: this.nav.url() }, ...crumbs];
+    }
+    return crumbs;
+  });
+
+  private readonly routeCrumbs = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
       startWith(null),

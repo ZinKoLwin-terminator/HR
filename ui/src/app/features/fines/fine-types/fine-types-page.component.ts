@@ -78,10 +78,14 @@ export class FineTypesPageComponent {
     description:
       'Kinds of fines. A type is deducted only once it has an approval number. Sample rules: get legal advice before deducting from wages.',
     entityLabel: 'Fine type',
+    workspace: {
+      plural: 'fine types',
+      hints: { total: 'All fine types', active: 'Can be issued', inactive: 'No longer issued' },
+    },
     service: new FineTypeRows(inject(FineTypeDataService)),
     searchLabel: 'Search fine types',
     defaultSort: { active: 'name', direction: 'asc' },
-    filters: [{ key: 'status', label: 'Status', options: STATUS_OPTIONS }],
+    // The workspace adds a Status filter under "More filters".
     nameOf: (t) => t.name,
     canDelete: (t) => t.kind === 'Manual',
     // The module has no Delete permission: deleting needs Edit.

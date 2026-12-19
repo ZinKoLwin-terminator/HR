@@ -1,0 +1,526 @@
+// Module overview, two sides: information on the left (title, key figures, frequent tasks),
+// the module's menus on the right (search, Icons / Details, category cards).
+:host {
+  display: block;
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding-top: 6px;
+}
+
+// ---- Left: information --------------------------------------------------------------------
+.info {
+  position: sticky;
+  top: calc(var(--apex-context-top, 46px) + 16px);
+  // A tall panel (Payroll's highlights) scrolls inside itself instead of running off screen.
+  max-height: calc(100dvh - var(--apex-context-top, 46px) - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 4px 28px 8px 0;
+  // Information, not a card: no panel and no divider; whitespace separates it from the menus.
+}
+
+.info__title {
+  margin: 0;
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 750;
+  line-height: 1.16;
+  letter-spacing: -0.9px;
+  color: var(--apex-ink);
+}
+
+.info__description {
+  margin: -12px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--apex-side-ink);
+}
+
+.info__heading {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: var(--apex-muted);
+}
+
+// Key figures: a compact 2 x 2 strip (dot, number, label), no boxes or rules.
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: -4px 0 0;
+}
+
+.facts__row {
+  --dot: var(--apex-gold);
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  grid-template-areas:
+    'dot value'
+    '. label';
+  column-gap: 8px;
+  row-gap: 1px;
+  align-items: center;
+  min-width: 0;
+  animation: rise-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms + 180ms);
+
+  &::before {
+    content: '';
+    grid-area: dot;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dot);
+  }
+
+  dd {
+    grid-area: value;
+    margin: 0;
+    font-size: 19px;
+    font-weight: 750;
+    line-height: 1.15;
+    letter-spacing: -0.4px;
+    color: var(--apex-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  dt {
+    grid-area: label;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--apex-muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &[data-tone='green'] {
+    --dot: #1fa67a;
+  }
+  &[data-tone='amber'] {
+    --dot: #e6a11f;
+  }
+  &[data-tone='violet'] {
+    --dot: #8b5cf6;
+  }
+  &[data-tone='blue'] {
+    --dot: #3b82c4;
+  }
+}
+
+// ---- Frequent tasks: a list of task rows with subtle motion ---------------------------------
+.quick {
+  display: grid;
+}
+
+.quick .info__heading {
+  margin-bottom: 6px;
+}
+
+.quick__tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 8px 11px 12px;
+  border-bottom: 1px solid var(--apex-line);
+  border-radius: 0;
+  color: var(--apex-ink);
+  text-decoration: none;
+  animation: rise-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 80ms + 320ms);
+  transition:
+    background-color 160ms ease,
+    padding-left 200ms ease;
+
+  // A gold accent line grows on the left on hover / focus.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--apex-gold);
+    transform: scaleY(0);
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  &:first-of-type {
+    border-top: 1px solid var(--apex-line);
+  }
+
+  &:hover,
+  &:focus-visible {
+    padding-left: 16px;
+    background: var(--apex-hover);
+
+    &::before {
+      transform: scaleY(1);
+    }
+
+    .quick__icon {
+      transform: scale(1.1) rotate(-6deg);
+    }
+
+    .quick__label {
+      color: var(--apex-active-ink);
+    }
+
+    .quick__go {
+      opacity: 1;
+      transform: none;
+      color: var(--apex-active);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--apex-focus);
+    outline-offset: -2px;
+  }
+}
+
+.quick__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--apex-tint);
+  color: var(--apex-active-ink);
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.quick__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick__label {
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.quick__hint {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--apex-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quick__go {
+  flex: none;
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--apex-quiet);
+  opacity: 0.45;
+  transform: translateX(-4px);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    color 180ms ease;
+}
+
+// The main task stands out by its gold icon only, which pulses gently once on arrival.
+.quick__tile--main .quick__icon {
+  background: var(--apex-gold);
+  color: var(--apex-on-gold);
+  animation: pulse-ring 1.6s ease-out 700ms 2;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 #edb43699;
+  }
+  100% {
+    box-shadow: 0 0 0 10px #edb43600;
+  }
+}
+
+// ---- Right: menus ---------------------------------------------------------------------------
+.menus {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.controls__toggle,
+.controls__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid light-dark(#50290013, #ffffff18);
+  border-radius: 24px;
+  background: var(--apex-surface);
+  box-shadow: 0 3px 10px #4328000d;
+  font: inherit;
+  font-size: 13px;
+  color: var(--apex-ink);
+
+  mat-icon {
+    font-size: 19px;
+    width: 19px;
+    height: 19px;
+    color: var(--apex-active);
+  }
+}
+
+.controls__search {
+  flex: 1;
+  min-width: 0;
+  color: var(--apex-muted);
+
+  mat-icon {
+    color: var(--apex-muted);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--apex-ink);
+    font: inherit;
+    font-size: 14px;
+  }
+
+  &:focus-within {
+    box-shadow: 0 0 0 2px var(--apex-gold);
+
+    mat-icon {
+      color: var(--apex-active);
+    }
+  }
+
+  kbd {
+    padding: 3px 6px;
+    border-radius: 5px;
+    background: var(--apex-bg);
+    font: 11px monospace;
+  }
+}
+
+.controls__toggle {
+  flex: none;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &[aria-pressed='true'] {
+    background: var(--apex-gold);
+    color: var(--apex-on-gold);
+    border-color: transparent;
+
+    mat-icon {
+      color: inherit;
+    }
+  }
+}
+
+// One column per category (Setup, Operations, Reports…), each a stack of compact cards.
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 18px 16px;
+  align-items: start;
+}
+
+.group {
+  min-width: 0;
+}
+
+.group__heading {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: var(--apex-muted);
+}
+
+.group__stack {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+
+// A module with a single category spreads its cards across the width instead.
+.group__stack--wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+
+.empty {
+  padding: 40px 10px;
+  text-align: center;
+  color: var(--apex-muted);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+// ---- Responsive ---------------------------------------------------------------------------
+// Narrower screens: one column, information first, then the menus.
+@media (max-width: 1100px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .info {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding: 0 0 22px;
+    border-bottom: 1px solid var(--apex-line);
+  }
+
+  // Wider than tall: the figures sit in one row.
+  .facts {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .info {
+    gap: 16px;
+  }
+
+  .info__title {
+    font-size: 23px;
+  }
+
+  .info__description {
+    font-size: 13px;
+  }
+
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quick__go {
+    opacity: 1;
+    transform: none;
+  }
+
+  .controls__search kbd {
+    display: none;
+  }
+
+  .controls__toggle,
+  .controls__search {
+    padding-inline: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .facts__row,
+  .quick__tile,
+  .quick__tile::before,
+  .quick__tile--main .quick__icon,
+  .quick__icon,
+  .quick__go {
+    animation: none;
+    transition: none;
+  }
+}
+
+// ---- Entrance sequence --------------------------------------------------------------------
+// Title, description, figures and tasks on the left; then the search and, column by column, the
+// menu cards on the right.
+.info__title,
+.info__description,
+.info__heading,
+.controls,
+.group__heading,
+app-menu-card,
+app-payroll-highlights {
+  animation: rise-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.info__title {
+  animation-delay: 40ms;
+}
+
+.info__description {
+  animation-delay: 110ms;
+}
+
+.info__heading {
+  animation-delay: 280ms;
+}
+
+.controls {
+  animation-delay: 120ms;
+}
+
+app-payroll-highlights {
+  animation-delay: 180ms;
+}
+
+.group__heading {
+  animation-delay: calc(var(--g, 0) * 90ms + 200ms);
+}
+
+app-menu-card {
+  animation-delay: calc(var(--g, 0) * 90ms + var(--c, 0) * 70ms + 250ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info__title,
+  .info__description,
+  .info__heading,
+  .controls,
+  .group__heading,
+  app-menu-card,
+  app-payroll-highlights {
+    animation: none;
+  }
+}
+
+// Reference sizing: padding is part of the declared sizes.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

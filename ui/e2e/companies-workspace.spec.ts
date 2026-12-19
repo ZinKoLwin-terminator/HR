@@ -17,12 +17,15 @@ test.describe('companies workspace list', () => {
     await expect(rows(page)).toHaveCount(3);
   });
 
-  test('shows the summary, counts per status tab and the numbered pager', async ({ page }) => {
+  test('shows the summary beside the title, the status tabs and the numbered pager', async ({
+    page,
+  }) => {
     await expect(summary(page)).toContainText('Total companies');
     await expect(summary(page)).toContainText('3');
-    await expect(tab(page, 'All')).toHaveText(/All\s*3/);
-    await expect(tab(page, 'Active')).toHaveText(/Active\s*2/);
-    await expect(tab(page, 'Inactive')).toHaveText(/Inactive\s*1/);
+    await expect(summary(page)).toContainText(/Active\s*2/);
+    await expect(summary(page)).toContainText(/Inactive\s*1/);
+    // The tabs filter only; the counts live in the summary.
+    await expect(tab(page, 'All')).toHaveText('All');
     await expect(page.getByText(/Showing\s*1\s*–\s*3\s*of\s*3\s*companies/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
       'aria-current',
@@ -31,7 +34,7 @@ test.describe('companies workspace list', () => {
     await expect(rows(page).first()).toContainText('APEX Logistics Co., Ltd.');
   });
 
-  test('filters by status tab and counts within the search', async ({ page }) => {
+  test('filters by status tab and within the search', async ({ page }) => {
     await tab(page, 'Inactive').click();
     await expect(tab(page, 'Inactive')).toHaveAttribute('aria-pressed', 'true');
     await expect(rows(page)).toHaveCount(1);
@@ -40,9 +43,7 @@ test.describe('companies workspace list', () => {
     await tab(page, 'All').click();
     await page.getByRole('searchbox', { name: /Search by code/ }).fill('logistics');
     await expect(rows(page)).toHaveCount(1);
-    await expect(tab(page, 'All')).toHaveText(/All\s*1/);
-    await expect(tab(page, 'Inactive')).toHaveText(/Inactive\s*0/);
-    // The summary cards keep counting the whole group.
+    // The summary keeps counting the whole group.
     await expect(summary(page)).toContainText(/Inactive\s*1/);
   });
 

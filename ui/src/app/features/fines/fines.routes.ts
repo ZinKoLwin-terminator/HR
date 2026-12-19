@@ -4,6 +4,13 @@ import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 export const FINE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'staff' },
   {
+    path: 'overview',
+    title: 'Fines',
+    data: { module: 'fines' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'staff',
     title: 'Staff Fines',
     data: { breadcrumb: 'Staff Fines' },

@@ -2,6 +2,12 @@
   title="KPI reviews"
   description="Scorecards waiting for you, oldest first. Open one to rate it, then approve, return or reject."
 >
+  <app-filter-chips
+    pageFilters
+    [chips]="filterChips()"
+    (removed)="removeChip($event)"
+    (cleared)="query.reset()"
+  />
   <ng-container pageSearch>
     <app-search-field
       label="Search by employee code or name"
@@ -9,7 +15,11 @@
       [value]="query.search()"
       (searchChange)="query.setSearch($event)"
     />
-    <app-filter-popup [activeCount]="query.activeFilterCount()" (cleared)="query.reset()">
+    <app-filter-popup
+      [activeCount]="query.activeFilterCount()"
+      [staging]="query"
+      (cleared)="query.reset()"
+    >
       @for (f of filters(); track f.key) {
         <app-filter-field [label]="f.label">
           <mat-form-field subscriptSizing="dynamic">

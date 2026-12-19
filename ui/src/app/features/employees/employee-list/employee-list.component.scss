@@ -78,19 +78,6 @@
     width: 19px;
     height: 19px;
   }
-
-  &[data-tone='neutral'] {
-    background: color-mix(in srgb, var(--app-color-primary) 10%, transparent);
-    color: var(--app-color-primary);
-  }
-  &[data-tone='success'] {
-    background: var(--app-success-container);
-    color: var(--app-on-success-container);
-  }
-  &[data-tone='warning'] {
-    background: var(--app-warning-container);
-    color: var(--app-on-warning-container);
-  }
 }
 
 .stat__text {
@@ -120,6 +107,14 @@
   gap: 10px;
   margin-bottom: 12px;
   padding: 10px 12px;
+
+  // The filter button sits on the right, beside the Table / Cards switch.
+  app-filter-popup {
+    margin-left: auto;
+  }
+  app-filter-popup + .views {
+    margin-left: 0;
+  }
 }
 
 .search {
@@ -290,57 +285,6 @@
 
 // ---- Active filter chips ---------------------------------------------------------
 
-.active-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.active-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 4px 0 12px;
-  border-radius: 999px;
-  font: var(--mat-sys-label-medium);
-  color: var(--mat-sys-on-secondary-container);
-  background: var(--mat-sys-secondary-container);
-}
-
-.active-chip__key {
-  opacity: 0.75;
-}
-
-.active-chip__remove {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-
-  &:hover {
-    background: color-mix(in srgb, currentColor 14%, transparent);
-  }
-
-  mat-icon {
-    width: 16px;
-    height: 16px;
-    font-size: 16px;
-  }
-}
-
-.active-filters__clear {
-  margin-left: auto;
-}
-
 // ---- Table -----------------------------------------------------------------------
 
 .panel {
@@ -426,6 +370,7 @@
 }
 
 .table-wrap {
+  position: relative; // keeps the absolutely positioned .sr-only labels inside the scroll area
   overflow-x: auto;
 }
 
@@ -597,66 +542,6 @@ th[aria-sort='descending'] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-// Employment type chip.
-.type {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: light-dark(#e1effe, #142a4a);
-  color: light-dark(#1d4ed8, #a4cafe);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-
-  &[data-type='intern'] {
-    background: light-dark(#f3e8ff, #2e1a4a);
-    color: light-dark(#7e22ce, #d8b4fe);
-  }
-  &[data-type='part-time'] {
-    background: light-dark(#ccfbf1, #0f3b36);
-    color: light-dark(#0f766e, #99f6e4);
-  }
-  &[data-type='contract'] {
-    background: var(--app-warning-container);
-    color: var(--app-on-warning-container);
-  }
-}
-
-// Status chip with a dot.
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--mat-sys-surface-container-high);
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-
-  &::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-
-  &[data-tone='success'] {
-    background: var(--app-success-container);
-    color: var(--app-on-success-container);
-  }
-  &[data-tone='warning'] {
-    background: var(--app-warning-container);
-    color: var(--app-on-warning-container);
-  }
-  &[data-tone='danger'] {
-    background: var(--mat-sys-error-container);
-    color: var(--mat-sys-on-error-container);
-  }
 }
 
 .go__link {
@@ -870,5 +755,388 @@ th[aria-sort='descending'] {
   }
   .views {
     margin-left: 0;
+  }
+}
+
+// =============================================================================
+// APEX CORE reference styling (APEX_CORE_Employees.html: .ed, .ek, .ep, .equery, .eviews,
+// .estatus, .enav). Layered over the structure above; behaviour is unchanged.
+// =============================================================================
+:host {
+  max-width: 1510px;
+  margin: 0 auto;
+  font-size: 13px;
+}
+
+.stat,
+.bar,
+.panel,
+.ecard {
+  border: 1px solid var(--apex-line);
+  border-radius: var(--apex-radius-card);
+  background: var(--apex-surface);
+  box-shadow: var(--apex-shade);
+}
+
+.stats {
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.stat {
+  position: relative;
+  gap: 14px;
+  padding: 17px 18px;
+  overflow: hidden;
+  transition: transform 0.15s;
+
+  &:hover:not(.is-on) {
+    border-color: var(--apex-line);
+    transform: translateY(-2px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--apex-gold);
+  }
+
+  &.is-on {
+    border-color: transparent;
+    background: linear-gradient(110deg, var(--apex-tint), var(--apex-surface));
+    box-shadow:
+      inset 0 -3px var(--apex-gold),
+      var(--apex-shade);
+  }
+}
+
+.stat__icon {
+  width: 43px;
+  height: 43px;
+  border-radius: 13px;
+  background: var(--apex-tint);
+  color: var(--apex-active-ink);
+
+  mat-icon {
+    font-size: 22px;
+    width: 22px;
+    height: 22px;
+  }
+
+  &[data-tone='neutral'] {
+    background: var(--apex-gold);
+    color: #362400;
+  }
+  &[data-tone='success'] {
+    background: var(--apex-mint);
+    color: var(--apex-good);
+  }
+  &[data-tone='warning'] {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+  }
+  &:not([data-tone='neutral']):not([data-tone='success']):not([data-tone='warning']) {
+    background: var(--apex-soft);
+    color: var(--apex-muted);
+  }
+}
+
+.stat__value {
+  font-size: 26px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.9px;
+  color: var(--apex-ink);
+}
+
+.stat__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--apex-muted);
+}
+
+.bar {
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 15px 18px;
+}
+
+.search {
+  flex: 1 1 auto;
+  max-width: 365px;
+  min-width: 150px;
+  height: 39px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--apex-radius-ctl);
+  background: var(--apex-soft);
+  color: var(--apex-muted);
+
+  &:focus-within {
+    box-shadow: 0 0 0 2px var(--apex-gold);
+  }
+
+  input {
+    color: var(--apex-ink);
+    font-size: 13px;
+  }
+}
+
+.views {
+  gap: 3px;
+  padding: 4px;
+  border-radius: var(--apex-radius-ctl);
+  background: var(--apex-soft);
+
+  button {
+    height: 31px;
+    padding: 0 12px;
+    border-radius: 7px;
+    color: var(--apex-muted);
+    font-size: 13px;
+
+    &.is-on {
+      background: var(--apex-surface);
+      color: var(--apex-ink);
+      box-shadow: 0 1px 5px #0001;
+    }
+  }
+}
+
+.ef__preset.is-on,
+.ef__chip.is-on {
+  border-color: transparent;
+  background: var(--apex-gold);
+  color: var(--apex-on-gold);
+}
+
+.selection {
+  background: var(--apex-tint);
+  color: var(--apex-active-ink);
+}
+
+.emp-table {
+  font-size: 13px;
+
+  th {
+    height: 42px;
+    padding: 0 10px;
+    border-top: 1px solid var(--apex-line);
+    border-bottom: 1px solid var(--apex-line);
+    background: var(--apex-soft);
+    font-size: 11px;
+    letter-spacing: 0.7px;
+    color: var(--apex-muted);
+  }
+
+  td {
+    padding: 12px 10px;
+    border-bottom-color: var(--apex-line);
+    color: var(--apex-ink);
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 20px;
+  }
+
+  td:last-child,
+  th:last-child {
+    padding-right: 17px;
+  }
+}
+
+.panel > .table-wrap .emp-table thead th {
+  border-top: 0;
+}
+
+.emp-row {
+  &:hover td {
+    background: var(--apex-hover);
+  }
+
+  &.is-selected td {
+    background: color-mix(in srgb, var(--apex-tint) 60%, transparent);
+  }
+}
+
+.person__avatar,
+.ecard__avatar {
+  font-weight: 700;
+}
+
+.person__name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--apex-ink);
+}
+
+.person:hover .person__name {
+  color: var(--apex-link);
+}
+
+.person__meta,
+.two__sub {
+  font-size: 12px;
+  color: var(--apex-muted);
+}
+
+.type {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--apex-info-bg);
+  color: var(--apex-info);
+
+  &[data-type='intern'] {
+    background: var(--apex-lilac);
+    color: var(--apex-plum);
+  }
+  &[data-type='part-time'] {
+    background: var(--apex-mint);
+    color: var(--apex-good);
+  }
+  &[data-type='contract'] {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+  }
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  white-space: nowrap;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 18px;
+  background: var(--apex-soft);
+  color: var(--apex-muted);
+  font-size: 12px;
+
+  &[data-tone='success'] {
+    background: var(--apex-mint);
+    color: var(--apex-good);
+  }
+  &[data-tone='warning'] {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+  }
+  &[data-tone='danger'] {
+    background: var(--apex-bad-bg);
+    color: var(--apex-bad);
+  }
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+.go__link {
+  color: var(--apex-muted);
+
+  &:hover {
+    color: var(--apex-active);
+  }
+}
+
+.pager {
+  padding: 15px 18px;
+  font-size: 12px;
+  color: var(--apex-muted);
+}
+
+.pager__size select {
+  min-height: 31px;
+  border: 1px solid var(--apex-line);
+  border-radius: 7px;
+  background: var(--apex-surface);
+  color: var(--apex-ink);
+}
+
+.pager__btn {
+  min-width: 31px;
+  min-height: 31px;
+  border-radius: 7px;
+
+  &:hover:not(:disabled),
+  &.is-on {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+    font-weight: 700;
+  }
+}
+
+.ecard {
+  border-radius: 12px;
+
+  &:hover {
+    background: var(--apex-hover);
+  }
+}
+
+@media (max-width: 1120px) {
+  .stat {
+    padding: 14px 10px;
+    gap: 8px;
+  }
+
+  .stats {
+    gap: 8px;
+  }
+
+  .stat__label {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 940px) {
+  .search {
+    max-width: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .stat__value {
+    font-size: 21px;
+  }
+
+  .stat__icon {
+    width: 33px;
+    height: 33px;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .stat__label {
+    font-size: 11px;
+  }
+
+  .bar,
+  .pager {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 540px) {
+  .views {
+    width: 100%;
+
+    button {
+      flex: 1;
+    }
+  }
+
+  .pager__pages {
+    flex-wrap: wrap;
   }
 }

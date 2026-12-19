@@ -107,6 +107,7 @@ export class JobOpeningsPageComponent {
       description:
         'Vacancies across the company. Publish an opening to start receiving applications.',
       entityLabel: 'Job opening',
+      workspace: { plural: 'job openings', hints: { total: 'Across all departments' } },
       service: this.jobs,
       hasStatus: false,
       searchLabel: 'Search by code or title',

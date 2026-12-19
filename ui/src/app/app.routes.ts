@@ -142,6 +142,17 @@ export const routes: Routes = [
           import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),
       },
       {
+        // Overview of a module that has no overview route of its own (Performance, Grievances,
+        // Data Exchange, My Workspace). It lists only the pages the user may open.
+        path: 'modules/:module',
+        title: 'Module overview',
+        data: { breadcrumb: 'Overview' },
+        loadComponent: () =>
+          import('./features/module-overview/module-overview.component').then(
+            (m) => m.ModuleOverviewComponent,
+          ),
+      },
+      {
         path: 'help',
         data: { breadcrumb: 'Help' },
         loadChildren: () => import('./features/help/help.routes').then((m) => m.HELP_ROUTES),

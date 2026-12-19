@@ -4,6 +4,13 @@ import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 export const SETTINGS_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'general' },
   {
+    path: 'overview',
+    title: 'Settings',
+    data: { module: 'settings' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'general',
     title: 'General Settings',
     data: { breadcrumb: 'General Settings' },

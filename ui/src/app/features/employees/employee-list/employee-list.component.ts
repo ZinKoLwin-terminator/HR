@@ -40,6 +40,7 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
+import { FilterChipsComponent } from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
@@ -77,8 +78,10 @@ const AVATAR_COLORS = [
 
 @Component({
   selector: 'app-employee-list',
+  host: { class: 'apex-workspace' },
   imports: [
     AppDatePipe,
+    FilterChipsComponent,
     NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
@@ -112,7 +115,10 @@ export class EmployeeListComponent {
   /** `?search=` query parameter (bound by the router; used by the header search box). */
   readonly search = input<string>();
 
-  protected readonly view = signal<View>('table');
+  /** Cards on narrow screens (as in the reference design), the table elsewhere. */
+  protected readonly view = signal<View>(
+    globalThis.matchMedia?.('(max-width: 849.98px)').matches ? 'cards' : 'table',
+  );
   protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
   protected readonly query = new ListQuery<EmployeeFilter>({
     pageSize: this.appConfig.defaultPageSize,
@@ -174,13 +180,18 @@ export class EmployeeListComponent {
 
   // ---- Filters ------------------------------------------------------------------
 
-  /** Removable chips describing every applied filter. */
+  /** Removable chips describing every applied filter (not the edits open in the filter drawer). */
   protected readonly activeChips = computed(() => {
-    const f = this.query.filters();
+    const request = this.query.request();
+    return this.chipsFor(request.filters ?? {}, request.search ?? '');
+  });
+  /** Number of filters set in the drawer (excluding the search term). */
+  protected readonly filterCount = computed(() => this.chipsFor(this.query.filters(), '').length);
+
+  private chipsFor(f: Partial<EmployeeFilter>, term: string) {
     const labelOf = (opts: { value: unknown; label: string }[], v: unknown) =>
       opts.find((o) => o.value === v)?.label ?? String(v);
     const chips: { key: keyof EmployeeFilter | 'search'; name: string; label: string }[] = [];
-    const term = this.query.search();
     if (term) chips.push({ key: 'search', name: 'Search', label: term });
     if (f.employmentStatus)
       chips.push({
@@ -212,11 +223,7 @@ export class EmployeeListComponent {
       chips.push({ key: 'joiningFrom', name: 'Joined from', label: f.joiningFrom });
     if (f.joiningTo) chips.push({ key: 'joiningTo', name: 'Joined to', label: f.joiningTo });
     return chips;
-  });
-  /** Number of applied filters (excluding the search term). */
-  protected readonly filterCount = computed(
-    () => this.activeChips().filter((c) => c.key !== 'search').length,
-  );
+  }
 
   protected readonly joinPresets = [
     { id: 'year', label: 'This year' },
@@ -423,9 +430,9 @@ export class EmployeeListComponent {
     }
   }
 
-  protected removeChip(key: keyof EmployeeFilter | 'search'): void {
+  protected removeChip(key: string): void {
     if (key === 'search') this.query.setSearch('');
-    else this.setFilter(key, null);
+    else this.setFilter(key as keyof EmployeeFilter, null);
   }
 
   protected value<K extends keyof EmployeeFilter>(key: K): EmployeeFilter[K] | null {

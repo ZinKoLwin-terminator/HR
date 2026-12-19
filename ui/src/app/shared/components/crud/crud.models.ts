@@ -167,10 +167,11 @@ export interface CrudPageConfig<T extends Entity> {
   /** Shows Export (and Import) buttons for this list, backed by the Excel module with this code. */
   excel?: { moduleCode: string; import?: boolean };
   /**
-   * Workspace layout for a status-bearing master list: summary cards (total / active / inactive),
-   * the search, All / Active / Inactive tabs and "More filters" in the table's own toolbar, row
-   * selection with bulk Export (CSV of the selected rows) and Activate / Deactivate, and a numbered
-   * pager. Ignored when `embedded` or when `hasStatus` is false.
+   * Workspace layout (the Companies list): summary cards (total / active / inactive), the search
+   * and "More filters" (with a Status filter added) in the table's own toolbar, row selection with
+   * bulk Export (CSV of the selected rows) and Activate / Deactivate, and a numbered pager.
+   * With `hasStatus: false` only the total card, the search and filters, and bulk Export show.
+   * Ignored when `embedded`.
    */
   workspace?: CrudWorkspaceConfig;
   /**
@@ -190,7 +191,7 @@ export interface CrudWorkspaceConfig {
   /** Hints under the summary card values. */
   hints?: { total?: string; active?: string; inactive?: string };
   /**
-   * One table card for short lists: no summary cards, status tabs or row selection; the
+   * One table card for short lists: no summary cards or row selection; the
    * toolbar shows "N of M <plural>" instead.
    */
   compact?: boolean;

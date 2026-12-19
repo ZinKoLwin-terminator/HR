@@ -1,48 +1,21 @@
-import { Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { Component, inject } from '@angular/core';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink } from '@angular/router';
-import { filter, map, startWith } from 'rxjs';
+import { RouterLink } from '@angular/router';
 import { MODULE_GUIDE_MENU } from '../../core/constants/module-guide-menu';
 import { AppNotification } from '../../core/models/activity.models';
-import { AuthService } from '../../core/services/auth.service';
 import { CurrentUserService } from '../../core/services/current-user.service';
-import { NotificationDataService } from '../../core/services/data/activity-data.service';
 import { LayoutService } from '../../core/services/layout.service';
+import { ModuleNavService } from '../../core/services/module-nav.service';
 import { ThemeService } from '../../core/services/theme.service';
-import { UiNotificationService } from '../../core/services/ui-notification.service';
 import { ThemePickerComponent } from '../../shared/components/theme-picker/theme-picker.component';
 import { RelativeTimePipe } from '../../shared/pipes/relative-time.pipe';
-import { safeValue } from '../../shared/utilities/resource-value';
-
-export interface Breadcrumb {
-  label: string;
-  url: string;
-}
-
-function buildBreadcrumbs(root: ActivatedRouteSnapshot): Breadcrumb[] {
-  const crumbs: Breadcrumb[] = [];
-  let url = '';
-  let route: ActivatedRouteSnapshot | null = root;
-  while (route) {
-    const segment = route.url.map((s) => s.path).join('/');
-    if (segment) {
-      url += `/${segment}`;
-    }
-    const label = route.data['breadcrumb'] as string | undefined;
-    if (label && crumbs.at(-1)?.label !== label) {
-      crumbs.push({ label, url: url || '/' });
-    }
-    route = route.firstChild;
-  }
-  return crumbs;
-}
+import { BreadcrumbsComponent } from '../breadcrumbs/breadcrumbs.component';
+import { ShellActionsService } from '../shell-actions.service';
 
 @Component({
   selector: 'app-header',
@@ -56,62 +29,48 @@ function buildBreadcrumbs(root: ActivatedRouteSnapshot): Breadcrumb[] {
     RouterLink,
     RelativeTimePipe,
     ThemePickerComponent,
+    BreadcrumbsComponent,
   ],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
+  host: { '(document:keydown)': 'onDocumentKeydown($event)' },
 })
 export class HeaderComponent {
   protected readonly guideModules = MODULE_GUIDE_MENU;
   protected readonly layout = inject(LayoutService);
+  protected readonly nav = inject(ModuleNavService);
   protected readonly theme = inject(ThemeService);
   protected readonly user = inject(CurrentUserService);
-  private readonly notificationsApi = inject(NotificationDataService);
-  private readonly auth = inject(AuthService);
-  private readonly toast = inject(UiNotificationService);
-  private readonly router = inject(Router);
+  private readonly actions = inject(ShellActionsService);
 
-  protected readonly crumbs = toSignal(
-    this.router.events.pipe(
-      filter((e) => e instanceof NavigationEnd),
-      startWith(null),
-      map(() => buildBreadcrumbs(this.router.routerState.snapshot.root)),
-    ),
-    { initialValue: [] as Breadcrumb[] },
-  );
-
-  protected readonly notifications = rxResource({
-    stream: () => this.notificationsApi.getNotifications(),
-    defaultValue: [] as AppNotification[],
-  });
-  /** The notifications, or none while loading or when the request failed (never throws). */
-  protected readonly notificationList = computed<AppNotification[]>(
-    () => safeValue(this.notifications) ?? [],
-  );
-  protected readonly unreadCount = computed(
-    () => this.notificationList().filter((n) => !n.read).length,
-  );
+  protected readonly notificationList = this.actions.notificationList;
+  protected readonly unreadCount = this.actions.unreadCount;
 
   protected open(notification: AppNotification): void {
-    if (!notification.read) {
-      this.notificationsApi.markAsRead(notification.id).subscribe({
-        next: () => this.notifications.reload(),
-        error: (error: unknown) => this.toast.error(error),
-      });
-    }
-    if (notification.link) {
-      this.router.navigateByUrl(notification.link);
-    }
+    this.actions.open(notification);
   }
 
   protected markAllRead(): void {
-    this.notificationsApi.markAllAsRead().subscribe({
-      next: () => this.notifications.reload(),
-      error: (error: unknown) => this.toast.error(error),
-    });
+    this.actions.markAllRead();
   }
 
   protected signOut(): void {
-    this.auth.signOut();
-    this.toast.info('You have been signed out.');
+    this.actions.signOut();
+  }
+
+  protected openSearch(): void {
+    this.actions.openSearch();
+  }
+
+  /** Ctrl K (Cmd K on a Mac) opens search; Ctrl B shows / hides the module menu. */
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.openSearch();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+      if (!this.nav.hasContext()) return;
+      event.preventDefault();
+      this.layout.toggleSidebar();
+    }
   }
 }

@@ -1,8 +1,13 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
 }
 
+// The card fills a taller host (a list workspace sized to the screen); the pager stays at the bottom.
 .table-card {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   position: relative;
   border-radius: var(--app-radius-lg);
   border: 1px solid var(--app-card-border);
@@ -19,6 +24,7 @@
 }
 
 .table-scroll {
+  flex: 1 0 auto;
   overflow-x: auto;
   &:focus-visible {
     outline: 2px solid var(--mat-sys-primary);
@@ -202,13 +208,13 @@ th.mat-mdc-header-cell {
   color: color-mix(in srgb, var(--mat-sys-on-surface) 72%, transparent);
   font-size: 11px;
   letter-spacing: 0.08em;
-  padding-block: 14px;
+  padding-block: 8px;
   border-bottom: 0;
 }
 
 td.mat-mdc-cell {
   border-bottom-color: color-mix(in srgb, var(--mat-sys-outline-variant) 35%, transparent);
-  padding-block: 12px;
+  padding-block: 6px;
 
   &.primary {
     color: var(--mat-sys-on-surface);
@@ -221,8 +227,13 @@ td.mat-mdc-cell:not(.primary):not(.actions-cell):not(.select-cell) {
   color: color-mix(in srgb, var(--mat-sys-on-surface) 80%, transparent);
 }
 
+// Compact rows: a slim header band and 40px data rows.
+tr.mat-mdc-header-row {
+  height: 36px;
+}
+
 tr.mat-mdc-row {
-  height: 52px;
+  height: 40px;
 
   td:first-child {
     box-shadow: inset 3px 0 0 transparent;
@@ -505,5 +516,25 @@ mat-paginator {
 @media (max-width: 599.98px) {
   .pager {
     justify-content: center;
+  }
+}
+
+// Smaller selection checkboxes (18px box → ~14px) with a tighter hover/focus ring.
+.select-cell .mat-mdc-checkbox {
+  --mat-checkbox-state-layer-size: 28px;
+
+  ::ng-deep .mdc-checkbox {
+    transform: scale(0.8);
+  }
+}
+
+// Smaller sort arrow (12px → 10px).
+th.mat-mdc-header-cell ::ng-deep .mat-sort-header-arrow {
+  width: 10px;
+  height: 10px;
+
+  svg {
+    width: 10px;
+    height: 10px;
   }
 }

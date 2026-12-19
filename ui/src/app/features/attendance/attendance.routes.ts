@@ -5,6 +5,13 @@ export const ATTENDANCE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'overview' },
   {
     path: 'overview',
+    title: 'Attendance',
+    data: { module: 'attendance' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
+    path: 'dashboard',
     title: 'Attendance Dashboard',
     data: { breadcrumb: 'Dashboard' },
     loadComponent: () =>

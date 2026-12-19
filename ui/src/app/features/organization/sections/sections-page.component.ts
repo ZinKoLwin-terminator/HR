@@ -41,7 +41,7 @@ export class SectionsPageComponent extends OrganizationPageBase<Section> {
       service: this.service,
       searchLabel: 'Search by code or name',
       defaultSort: { active: 'name', direction: 'asc' },
-      // Status is filtered by the workspace's All / Active / Inactive tabs.
+      // The workspace adds a Status filter under "More filters".
       filters: [{ key: 'departmentId', label: 'Department', options: departmentOptions }],
       nameOf: (s) => s.name,
       detailsRoute: (s) => ['/organization/sections', s.id],

@@ -215,7 +215,7 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
     screens: [
       {
         label: 'Dashboard',
-        route: '/attendance/overview',
+        route: '/attendance/dashboard',
         text: {
           en: 'Attendance status today and by department.',
           my: 'ယနေ့ / ဌာနအလိုက် တက်ရောက်မှုအခြေအနေ။',

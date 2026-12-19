@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { ExcelModuleCatalogDataService } from '../../../core/services/data/excel-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
@@ -15,21 +16,48 @@ import { ExcelExportService } from './excel-export.service';
  */
 @Component({
   selector: 'app-excel-actions',
-  imports: [MatButtonModule, MatIconModule, RouterLink],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, RouterLink],
   template: `
-    @if (canExport()) {
-      <button mat-stroked-button type="button" (click)="openExport()">
-        <mat-icon>download</mat-icon>Export
-      </button>
-    }
-    @if (canImport()) {
-      <a
-        mat-stroked-button
-        routerLink="/data-exchange/import"
-        [queryParams]="{ module: moduleCode() }"
-      >
-        <mat-icon>upload_file</mat-icon>Import
-      </a>
+    @if (iconOnly()) {
+      @if (canExport()) {
+        <button
+          mat-icon-button
+          type="button"
+          class="excel-icon"
+          aria-label="Export"
+          matTooltip="Export to Excel"
+          (click)="openExport()"
+        >
+          <mat-icon>download</mat-icon>
+        </button>
+      }
+      @if (canImport()) {
+        <a
+          mat-icon-button
+          class="excel-icon"
+          aria-label="Import"
+          matTooltip="Import from Excel"
+          routerLink="/data-exchange/import"
+          [queryParams]="{ module: moduleCode() }"
+        >
+          <mat-icon>upload_file</mat-icon>
+        </a>
+      }
+    } @else {
+      @if (canExport()) {
+        <button mat-stroked-button type="button" (click)="openExport()">
+          <mat-icon>download</mat-icon>Export
+        </button>
+      }
+      @if (canImport()) {
+        <a
+          mat-stroked-button
+          routerLink="/data-exchange/import"
+          [queryParams]="{ module: moduleCode() }"
+        >
+          <mat-icon>upload_file</mat-icon>Import
+        </a>
+      }
     }
   `,
   styles: `
@@ -42,6 +70,8 @@ export class ExcelActionsComponent {
   readonly moduleCode = input.required<string>();
   /** Set to `false` for screens that only export. */
   readonly allowImport = input(true);
+  /** Icon buttons with tooltips (the list workspace's table toolbar) instead of labelled ones. */
+  readonly iconOnly = input(false);
   readonly search = input<string | undefined>(undefined);
   readonly filters = input<object>({});
   /** Short texts describing the applied filters, shown in the export dialog. */

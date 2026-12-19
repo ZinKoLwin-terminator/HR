@@ -1,0 +1,105 @@
+@if (module(); as m) {
+  <section class="overview" [class.detailed]="detailed()">
+    <!-- Left: what the module is, its key figures and the tasks people do most. -->
+    <aside class="info" aria-label="Module information">
+      <h1 class="info__title">{{ m.label }} Overview</h1>
+      <p class="info__description">{{ config().description }}</p>
+      @if (stats().length) {
+        <dl class="facts" aria-label="Key figures">
+          @for (st of stats(); track st.label; let i = $index) {
+            <div class="facts__row" [attr.data-tone]="st.tone" [style.--i]="i">
+              <dt>{{ st.label }}</dt>
+              <dd>{{ st.value | number }}</dd>
+            </div>
+          }
+        </dl>
+      }
+      @if (quickActions().length) {
+        <nav class="quick" aria-labelledby="quick-heading">
+          <h2 class="info__heading" id="quick-heading">Frequent tasks</h2>
+          @for (q of quickActions(); track q.route; let i = $index) {
+            <a
+              class="quick__tile"
+              [class.quick__tile--main]="q.main"
+              [routerLink]="q.route"
+              [style.--i]="i"
+              [title]="q.hint"
+            >
+              <span class="quick__icon" aria-hidden="true"
+                ><mat-icon>{{ q.icon }}</mat-icon></span
+              >
+              <span class="quick__text">
+                <span class="quick__label">{{ q.label }}</span>
+                <span class="quick__hint">{{ q.hint }}</span>
+              </span>
+              <mat-icon class="quick__go" aria-hidden="true">arrow_forward</mat-icon>
+            </a>
+          }
+        </nav>
+      }
+    </aside>
+
+    <!-- Right: search the module's menus, then every page in its category cards. -->
+    <section class="menus" aria-label="Module menus">
+      <div class="controls">
+        <label class="controls__search">
+          <mat-icon aria-hidden="true">search</mat-icon>
+          <input
+            #searchInput
+            id="overview-search"
+            type="search"
+            placeholder="Search menu..."
+            aria-label="Search this module"
+            autocomplete="off"
+            (input)="onSearch(searchInput.value)"
+            (keydown)="onSearchKeydown($event, searchInput)"
+          />
+          <kbd>/</kbd>
+        </label>
+        <button
+          type="button"
+          class="controls__toggle"
+          [attr.aria-pressed]="detailed()"
+          aria-label="Show menu descriptions"
+          (click)="detailed.set(!detailed())"
+        >
+          <mat-icon aria-hidden="true">{{ detailed() ? 'view_agenda' : 'grid_view' }}</mat-icon>
+          <span>{{ detailed() ? 'Details' : 'Icons' }}</span>
+        </button>
+      </div>
+
+      @if (m.id === 'payroll') {
+        @if (data(); as s) {
+          <app-payroll-highlights [payroll]="s.payroll" [missingSalaries]="payrollAttention()" />
+        }
+      }
+
+      <div class="groups">
+        @for (g of tileGroups(); track g.heading; let gi = $index) {
+          <section class="group" [attr.aria-label]="g.heading" [style.--g]="gi">
+            <h2 class="group__heading">{{ g.heading }}</h2>
+            <div class="group__stack" [class.group__stack--wide]="tileGroups().length === 1">
+              @for (t of g.tiles; track t.title; let ti = $index) {
+                <app-menu-card
+                  [style.--c]="ti"
+                  [title]="t.title"
+                  [icon]="t.icon"
+                  [items]="t.shown"
+                  [total]="t.items.length"
+                  [detailed]="detailed()"
+                />
+              }
+            </div>
+          </section>
+        }
+      </div>
+      @if (noMatches()) {
+        <p class="empty" role="status">No matching menus.</p>
+      }
+    </section>
+  </section>
+} @else {
+  <section class="overview">
+    <p class="empty" role="status">This module has no pages you can open.</p>
+  </section>
+}

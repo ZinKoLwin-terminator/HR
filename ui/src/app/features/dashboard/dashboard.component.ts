@@ -29,6 +29,7 @@ import { AttendanceCardComponent } from './widgets/attendance-card.component';
 import { AnnouncementsCardComponent } from './widgets/announcements-card.component';
 import { AttentionCardComponent } from './widgets/attention-card.component';
 import { DepartmentChartComponent } from './widgets/department-chart.component';
+import { ModulesGridComponent } from './widgets/modules-grid.component';
 import { HeadcountGrowthChartComponent } from './widgets/headcount-growth-chart.component';
 import { PayrollSummaryCardComponent } from './widgets/payroll-summary-card.component';
 import { PendingLeavesCardComponent } from './widgets/pending-leaves-card.component';
@@ -56,6 +57,7 @@ import { UpcomingEventsCardComponent } from './widgets/upcoming-events-card.comp
     AttentionCardComponent,
     DepartmentChartComponent,
     HeadcountGrowthChartComponent,
+    ModulesGridComponent,
     PayrollSummaryCardComponent,
     PendingLeavesCardComponent,
     QuickAccessCardComponent,

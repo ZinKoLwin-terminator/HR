@@ -64,6 +64,13 @@ function recordRoutes(r: {
 export const ORGANIZATION_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'companies' },
   {
+    path: 'overview',
+    title: 'Organization',
+    data: { module: 'organization' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'companies',
     data: { breadcrumb: 'Companies' },
     children: [

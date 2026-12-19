@@ -1,4 +1,6 @@
 @use '@angular/material' as mat;
+// APEX CORE brand tokens, the default APEX Gold theme and the shared design system.
+@use 'styles/apex-design-system';
 
 // ---------------------------------------------------------------------------
 // Material 3 theme. `color-scheme` switches light/dark (see ThemeService).
@@ -204,9 +206,11 @@ html {
     0 1px 3px light-dark(rgb(16 24 40 / 5%), rgb(0 0 0 / 25%));
   --app-radius-lg: 16px;
   --app-radius-md: 12px;
-  --app-header-height: 56px;
+  --app-header-height: 52px;
   --app-sidebar-width: 216px;
   --app-sidebar-collapsed-width: 60px;
+  --app-rail-width: 92px;
+  --app-module-tabs-height: 40px;
 
   // Page background with mode-specific tint (darker in dark mode for contrast with sidebar)
   --app-page-bg: light-dark(
@@ -282,9 +286,32 @@ html {
 }
 
 // ---------------------------------------------------------------------------
-// Accent color themes (chosen via ThemeService; default is Azure above).
+// Accent color themes (chosen via ThemeService; default is "brand").
 // Each only re-maps the primary / tertiary palettes; everything else follows.
 // ---------------------------------------------------------------------------
+// "Theme color": the app's own brand (sidebar navy #0f4c75 + cyan #00d4ff).
+// No stock Material palette matches it, so the primary roles are set by hand.
+html.theme-brand {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$cyan-palette,
+      ),
+    )
+  );
+
+  --mat-sys-primary: light-dark(#0f4c75, #8ccdf0);
+  --mat-sys-on-primary: light-dark(#ffffff, #00344f);
+  --mat-sys-primary-container: light-dark(#cbe6ff, #0f4c75);
+  --mat-sys-on-primary-container: light-dark(#001e30, #cbe6ff);
+  --mat-sys-inverse-primary: light-dark(#8ccdf0, #0f4c75);
+  --mat-sys-surface-tint: light-dark(#0f4c75, #8ccdf0);
+  --mat-sys-primary-fixed: #cbe6ff;
+  --mat-sys-primary-fixed-dim: #8ccdf0;
+  --mat-sys-on-primary-fixed: #001e30;
+  --mat-sys-on-primary-fixed-variant: #0f4c75;
+}
 html.theme-violet {
   @include mat.theme(
     (
@@ -1103,9 +1130,12 @@ a {
 // Menus (row actions, user menu): compact, rounded, professional.
 // ---------------------------------------------------------------------------
 .mat-mdc-menu-panel {
+  --mat-menu-container-color: light-dark(rgb(255 255 255 / 40%), rgb(28 32 40 / 40%));
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
   min-width: 176px !important;
   border-radius: 12px !important;
-  border: 1px solid var(--app-card-border);
+  border: 1px solid light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 10%));
   box-shadow: var(--app-shadow-lg) !important;
 
   .mat-mdc-menu-content {
@@ -1171,13 +1201,17 @@ a {
 // Dialog backdrop: dimmed + blurred, gentle fade; panel gets deep soft shadow.
 // ---------------------------------------------------------------------------
 .cdk-overlay-dark-backdrop {
-  background: light-dark(rgb(15 23 42 / 42%), rgb(2 6 14 / 62%)) !important;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: light-dark(rgb(15 23 42 / 22%), rgb(2 6 14 / 45%)) !important;
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
 }
 
+// Popups are frosted glass: a translucent surface that blurs what is behind it.
 .mat-mdc-dialog-surface {
-  border: 1px solid var(--app-card-border);
+  --mat-dialog-container-color: light-dark(rgb(255 255 255 / 40%), rgb(28 32 40 / 40%));
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 10%));
   box-shadow:
     0 24px 48px -12px light-dark(rgb(15 23 42 / 28%), rgb(0 0 0 / 65%)),
     0 4px 12px light-dark(rgb(15 23 42 / 8%), rgb(0 0 0 / 40%)) !important;
@@ -1208,4 +1242,44 @@ a {
   display: none;
   width: 0;
   height: 0;
+}
+
+// ---- Module navigation overlays (All modules panel, Ctrl K search) ----------------------------
+.app-modules-backdrop {
+  background: rgb(15 23 42 / 20%);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+}
+
+// Spotlight search: no dimming, just a faint veil; the panel itself is frosted glass.
+.app-spotlight-backdrop {
+  background: light-dark(rgb(15 23 42 / 10%), rgb(0 0 0 / 25%));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+// The CDK dialog panel must not paint its own box around the Spotlight panel.
+.app-command-palette {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+// Module tabs: the dropdown of a page group. The current page is tinted and ticked.
+.module-tabs-menu {
+  min-width: 220px !important;
+
+  .mat-mdc-menu-item[aria-current='page'] {
+    background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+
+    .mat-mdc-menu-item-text,
+    .mat-icon {
+      color: var(--app-color-primary);
+      font-weight: 600;
+    }
+  }
+
+  .module-tabs-menu__check {
+    margin: 0 0 0 auto !important;
+    order: 2;
+  }
 }

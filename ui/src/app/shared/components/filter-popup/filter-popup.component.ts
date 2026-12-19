@@ -1,15 +1,22 @@
-import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
+import { A11yModule } from '@angular/cdk/a11y';
+import { Overlay, OverlayRef } from '@angular/cdk/overlay';
+import { TemplatePortal } from '@angular/cdk/portal';
 import {
   afterNextRender,
   Component,
+  DestroyRef,
   ElementRef,
   inject,
   input,
   output,
   signal,
+  TemplateRef,
+  viewChild,
+  ViewContainerRef,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { FilterStaging } from '../../utilities/list-query';
 
 /** Labelled wrapper for one control inside {@link FilterPopupComponent}. */
 @Component({
@@ -48,25 +55,31 @@ export class FilterFieldComponent {
   }
 }
 
+/** Duration of the drawer's slide-out animation (ms); keep in step with the CSS below. */
+const CLOSE_MS = 180;
+
 /**
- * Filter icon button that opens a popup (CDK overlay) holding projected filter
- * controls. Wrap each control in `<app-filter-field label="…">`.
+ * Filter button that opens a drawer sliding in from the right edge of the
+ * screen, holding projected filter controls. Wrap each control in
+ * `<app-filter-field label="…">`.
+ *
+ * Pass the page's query as `staging` so edits made in the drawer are applied
+ * (and searched) only when Done is pressed; dismissing the drawer discards them.
  */
 @Component({
   selector: 'app-filter-popup',
-  imports: [CdkConnectedOverlay, CdkOverlayOrigin, MatButtonModule, MatIconModule],
+  imports: [A11yModule, MatButtonModule, MatIconModule],
   template: `
     <button
+      #toggle
       mat-stroked-button
       type="button"
       class="toggle"
-      cdkOverlayOrigin
-      #origin="cdkOverlayOrigin"
       [class.toggle--active]="open() || activeCount() > 0"
       aria-label="Toggle filters"
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
-      (click)="open.set(!open())"
+      (click)="open() ? dismiss() : show()"
     >
       <mat-icon>tune</mat-icon>{{ buttonLabel() }}
       @if (activeCount() > 0) {
@@ -74,35 +87,35 @@ export class FilterFieldComponent {
       }
     </button>
 
-    <ng-template
-      cdkConnectedOverlay
-      [cdkConnectedOverlayOrigin]="origin"
-      [cdkConnectedOverlayOpen]="open()"
-      [cdkConnectedOverlayPositions]="align() === 'start' ? startPositions : positions"
-      [cdkConnectedOverlayOffsetY]="8"
-      (overlayOutsideClick)="onOutsideClick($event)"
-      (overlayKeydown)="$event.key === 'Escape' && open.set(false)"
-      (detach)="open.set(false)"
-    >
-      <div class="popup" role="dialog" [attr.aria-label]="title()" [style.width.px]="panelWidth()">
-        <div class="popup__header">
-          <mat-icon class="popup__icon" aria-hidden="true">tune</mat-icon>
-          <span class="popup__title">{{ title() }}</span>
+    <ng-template #drawer>
+      <div
+        class="drawer"
+        [class.drawer--closing]="closing()"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="title()"
+        [style.width.px]="drawerWidth()"
+        cdkTrapFocus
+        cdkTrapFocusAutoCapture
+      >
+        <div class="drawer__header">
+          <mat-icon class="drawer__icon" aria-hidden="true">tune</mat-icon>
+          <span class="drawer__title">{{ title() }}</span>
           @if (activeCount() > 0) {
-            <span class="popup__badge">{{ activeCount() }}</span>
+            <span class="drawer__badge">{{ activeCount() }}</span>
           }
           <button
             mat-icon-button
             type="button"
-            class="popup__close"
+            class="drawer__close"
             aria-label="Close filters"
-            (click)="open.set(false)"
+            (click)="dismiss()"
           >
             <mat-icon>close</mat-icon>
           </button>
         </div>
-        <div class="popup__body"><ng-content /></div>
-        <div class="popup__footer">
+        <div class="drawer__body"><ng-content /></div>
+        <div class="drawer__footer">
           <button
             mat-button
             type="button"
@@ -111,7 +124,7 @@ export class FilterFieldComponent {
           >
             Clear all
           </button>
-          <button mat-flat-button type="button" (click)="open.set(false)">
+          <button mat-flat-button type="button" (click)="apply()">
             {{ doneLabel() }}
           </button>
         </div>
@@ -151,39 +164,58 @@ export class FilterFieldComponent {
       line-height: 1;
     }
 
-    .popup {
+    .drawer {
       display: flex;
       flex-direction: column;
-      width: 320px;
-      max-width: calc(100vw - 32px);
-      overflow: hidden;
-      border: 1px solid var(--app-card-border);
-      border-radius: 14px;
+      height: 100%;
+      max-width: 100vw;
+      box-sizing: border-box;
+      border-left: 1px solid var(--app-card-border);
       background: var(--app-card-bg);
-      box-shadow:
-        0 12px 32px color-mix(in srgb, #000 16%, transparent),
-        0 2px 6px color-mix(in srgb, #000 10%, transparent);
+      box-shadow: -12px 0 32px color-mix(in srgb, #000 18%, transparent);
+      animation: drawer-in 220ms cubic-bezier(0.2, 0, 0, 1);
     }
-    .popup__header {
+    .drawer--closing {
+      animation: drawer-out 180ms cubic-bezier(0.3, 0, 1, 1) forwards;
+    }
+    @keyframes drawer-in {
+      from {
+        transform: translateX(100%);
+      }
+    }
+    @keyframes drawer-out {
+      to {
+        transform: translateX(100%);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .drawer,
+      .drawer--closing {
+        animation: none;
+      }
+    }
+    .drawer__header {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 6px 6px 16px;
+      min-height: 56px;
+      padding: 8px 8px 8px 20px;
+      box-sizing: border-box;
       border-bottom: 1px solid var(--app-card-border);
       background: var(--mat-sys-surface-container-low);
     }
-    .popup__icon {
+    .drawer__icon {
       width: 20px;
       height: 20px;
       font-size: 20px;
       color: var(--app-color-primary);
     }
-    .popup__title {
-      font: var(--mat-sys-title-small);
+    .drawer__title {
+      font: var(--mat-sys-title-medium);
       font-weight: 600;
       color: var(--mat-sys-on-surface);
     }
-    .popup__badge {
+    .drawer__badge {
       min-width: 20px;
       height: 20px;
       padding-inline: 6px;
@@ -194,32 +226,34 @@ export class FilterFieldComponent {
       line-height: 20px;
       text-align: center;
     }
-    .popup__close {
+    .drawer__close {
       margin-left: auto;
       color: var(--mat-sys-on-surface-variant);
     }
-    .popup__body {
+    .drawer__body {
       display: flex;
+      flex: 1;
       flex-direction: column;
-      gap: 14px;
-      max-height: min(60vh, 480px);
+      gap: 16px;
+      min-height: 0;
       overflow-y: auto;
-      padding: 16px;
+      padding: 20px;
     }
-    .popup__body ::ng-deep mat-form-field {
+    .drawer__body ::ng-deep mat-form-field {
       width: 100%;
       --mat-form-field-container-height: 40px;
       --mat-form-field-container-vertical-padding: 8px;
     }
     /* No selection means "All": show the placeholder as normal text. */
-    .popup__body ::ng-deep .mat-mdc-select-placeholder {
+    .drawer__body ::ng-deep .mat-mdc-select-placeholder {
       color: var(--mat-sys-on-surface);
     }
-    .popup__footer {
+    .drawer__footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px;
+      gap: 12px;
+      padding: 12px 16px;
       border-top: 1px solid var(--app-card-border);
       background: var(--mat-sys-surface-container-low);
     }
@@ -231,34 +265,98 @@ export class FilterPopupComponent {
   readonly title = input('Filters');
   /** Text of the toggle button (its accessible name stays "Toggle filters"). */
   readonly buttonLabel = input('Filter');
-  /** Text of the button that closes the popup (e.g. "Show 14 employees"). */
+  /** Text of the button that closes the drawer (e.g. "Show 14 employees"). */
   readonly doneLabel = input('Done');
-  /** Popup width in px. */
-  readonly panelWidth = input(320);
-  /** Which edge of the toggle the popup lines up with. */
+  /** Preferred drawer width in px (never narrower than 380). */
+  readonly panelWidth = input(380);
+  /** Kept for API compatibility with the former dropdown; the drawer always opens on the right. */
   readonly align = input<'start' | 'end'>('end');
-  /** Emitted when "Clear all" is pressed. */
+  /** Holds filter edits back until Done; dismissing the drawer rolls them back. */
+  readonly staging = input<FilterStaging | null>(null);
+  /** Emitted when "Clear all" is pressed (with `staging`, it clears the edits only). */
   readonly cleared = output<void>();
+  /** Emitted when Done is pressed. */
+  readonly applied = output<void>();
+  /** Emitted when the drawer is closed without Done (Esc, backdrop or the close button). */
+  readonly dismissed = output<void>();
 
   protected readonly open = signal(false);
+  protected readonly closing = signal(false);
+  protected readonly drawerWidth = () => Math.max(this.panelWidth(), 380);
 
-  /** Opens under the icon, right-aligned; flips above if there is no room. */
-  protected readonly positions: ConnectedPosition[] = [
-    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top' },
-    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom' },
-  ];
+  private readonly overlay = inject(Overlay);
+  private readonly viewContainerRef = inject(ViewContainerRef);
+  private readonly drawerTpl = viewChild.required<TemplateRef<unknown>>('drawer');
+  private readonly toggleBtn = viewChild.required('toggle', { read: ElementRef<HTMLElement> });
+  private overlayRef: OverlayRef | null = null;
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Opens under the button, left-aligned; flips above if there is no room. */
-  protected readonly startPositions: ConnectedPosition[] = [
-    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top' },
-    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom' },
-  ];
+  private destroyed = false;
 
-  /** Close on outside click, except inside select/datepicker panels or on the toggle itself. */
-  protected onOutsideClick(event: MouseEvent): void {
-    const target = event.target as HTMLElement | null;
-    const keepOpen = '.mat-mdc-select-panel, .mat-datepicker-content, .toggle';
-    if (target?.closest(keepOpen)) return;
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      if (this.overlayRef && !this.closing()) this.staging()?.commit();
+      this.dispose();
+    });
+  }
+
+  protected show(): void {
+    if (this.overlayRef) return;
+    const ref = this.overlay.create({
+      positionStrategy: this.overlay.position().global().top('0').right('0'),
+      height: '100%',
+      hasBackdrop: true,
+      backdropClass: 'cdk-overlay-dark-backdrop',
+      scrollStrategy: this.overlay.scrollStrategies.block(),
+    });
+    ref.attach(new TemplatePortal(this.drawerTpl(), this.viewContainerRef));
+    ref.backdropClick().subscribe(() => this.dismiss());
+    ref.keydownEvents().subscribe((e) => {
+      if (e.key === 'Escape') this.dismiss();
+    });
+    this.overlayRef = ref;
+    this.closing.set(false);
+    this.open.set(true);
+    this.staging()?.begin();
+  }
+
+  /** Applies the edits (the page searches now) and closes. */
+  protected apply(): void {
+    if (!this.overlayRef || this.closing()) return;
+    this.staging()?.commit();
+    this.applied.emit();
+    this.close();
+  }
+
+  /** Discards the edits and closes. */
+  protected dismiss(): void {
+    if (!this.overlayRef || this.closing()) return;
+    this.staging()?.rollback();
+    this.dismissed.emit();
+    this.close();
+  }
+
+  private close(): void {
+    if (!this.overlayRef || this.closing()) return;
+    this.closing.set(true);
+    this.overlayRef.detachBackdrop();
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.closeTimer = setTimeout(
+      () => {
+        this.dispose();
+        if (!this.destroyed) this.toggleBtn().nativeElement.focus();
+      },
+      reduced ? 0 : CLOSE_MS,
+    );
+  }
+
+  private dispose(): void {
+    if (this.closeTimer) clearTimeout(this.closeTimer);
+    this.closeTimer = null;
+    this.overlayRef?.dispose();
+    this.overlayRef = null;
+    this.closing.set(false);
     this.open.set(false);
   }
 }

@@ -52,14 +52,12 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
       gap: 12px;
       height: 100%;
       box-sizing: border-box;
-      padding: 14px 16px;
-      border-radius: var(--app-radius-md);
-      background: linear-gradient(
-        110deg,
-        color-mix(in srgb, var(--icon-bg) 70%, var(--app-card-bg)) 0%,
-        var(--app-card-bg) 70%
-      );
-      box-shadow: var(--app-shadow-sm);
+      padding: 15px 17px;
+      /* Reference: .ek summary cards. */
+      border-radius: var(--apex-radius-card);
+      border: 1px solid var(--apex-line);
+      background: var(--apex-surface);
+      box-shadow: var(--apex-shade);
       color: inherit;
       text-decoration: none;
       transition:
@@ -68,8 +66,8 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
         transform 150ms ease;
     }
     a.stat:hover {
-      box-shadow: var(--app-shadow-md);
-      transform: translateY(-1px);
+      box-shadow: var(--apex-shade-raised);
+      transform: translateY(-2px);
     }
     .stat__body {
       display: flex;
@@ -88,9 +86,9 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
     }
     .stat__value {
       // Scales down with the tile so long amounts ("MMK 709,484,766") never run into the icon.
-      font-size: clamp(15px, 5.2cqi, 20px);
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      font-size: clamp(16px, 6.5cqi, 26px);
+      font-weight: 750;
+      letter-spacing: -0.04em;
       line-height: 1.25;
       color: var(--mat-sys-on-surface);
       font-variant-numeric: tabular-nums;
@@ -109,13 +107,12 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
     .stat__icon {
       display: grid;
       place-items: center;
-      width: 40px;
-      height: 40px;
+      width: 43px;
+      height: 43px;
       flex: none;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--icon-bg) 85%, var(--app-card-bg));
+      border-radius: 13px;
+      background: var(--icon-bg);
       color: var(--icon-fg);
-      box-shadow: 0 0 0 5px color-mix(in srgb, var(--icon-bg) 35%, transparent);
     }
     .stat__icon mat-icon {
       font-size: 20px;
@@ -123,8 +120,8 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
       height: 20px;
     }
     [data-tone='primary'] {
-      --icon-bg: var(--mat-sys-primary-container);
-      --icon-fg: var(--mat-sys-primary);
+      --icon-bg: var(--apex-tint);
+      --icon-fg: var(--apex-active-ink);
     }
     [data-tone='success'] {
       --icon-bg: var(--app-success-container);
@@ -135,12 +132,12 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
       --icon-fg: var(--app-on-warning-container);
     }
     [data-tone='danger'] {
-      --icon-bg: var(--mat-sys-error-container);
-      --icon-fg: var(--mat-sys-error);
+      --icon-bg: var(--apex-bad-bg);
+      --icon-fg: var(--apex-bad);
     }
     [data-tone='neutral'] {
-      --icon-bg: var(--mat-sys-surface-container-highest);
-      --icon-fg: var(--mat-sys-on-surface-variant);
+      --icon-bg: var(--apex-soft);
+      --icon-fg: var(--apex-muted);
     }
     /* Leading variant: a rounded-square icon tile before the text, on a plain card. */
     .stat--leading {
@@ -148,8 +145,8 @@ export type StatTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
       justify-content: flex-end;
       gap: 12px;
       padding: 10px 14px;
-      background: var(--app-card-bg);
-      border: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 60%, transparent);
+      background: var(--apex-surface);
+      border: 1px solid var(--apex-line);
     }
     .stat--leading .stat__body {
       gap: 0;

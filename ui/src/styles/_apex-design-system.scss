@@ -1,0 +1,651 @@
+@use '@angular/material' as mat;
+
+// =============================================================================
+// APEX CORE design system (reference: Reference/APEX_CORE_Employees.html).
+//
+// 1. Brand tokens (`--apex-*`), light and dark through `light-dark()`; the shell and the shared
+//    components use them directly, so the chrome stays on brand whatever accent is picked.
+// 2. The "APEX Gold" accent (`html.theme-gold`, the default): maps Material's system roles and the
+//    older `--app-*` tokens onto the brand palette, so every existing screen follows.
+// 3. Global styles for the building blocks every module uses: buttons, inputs, dropdowns, tables,
+//    cards, modals, pagination, badges, tooltips, form controls, loading, empty states, dialogs.
+// =============================================================================
+
+html {
+  // ---- Brand ----------------------------------------------------------------
+  --apex-gold: #edb436;
+  --apex-gold-hover: #f8c85b;
+  --apex-gold-deep: #c18812;
+  --apex-on-gold: #302101;
+  --apex-red: #cc2424;
+  --apex-coal: #29282b;
+
+  // ---- Neutrals and text (reference :root / html.dark) ------------------------
+  --apex-ink: light-dark(#29272a, #f5f1eb);
+  --apex-muted: light-dark(#696361, #c0b9b1);
+  --apex-quiet: light-dark(#80776b, #b7afa7);
+  --apex-link: light-dark(#975d04, #f5c762);
+  --apex-active: light-dark(#855200, #ffc85e);
+  --apex-active-ink: light-dark(#663e00, #ffdf95);
+  // Light mode uses a plain white page; dark mode keeps its deep neutral.
+  --apex-bg: light-dark(#ffffff, #181719);
+  --apex-surface: light-dark(#ffffff, #262528);
+  --apex-soft: light-dark(#f6f5f3, #343336);
+  --apex-line: light-dark(#eae5dc, #413e3c);
+  --apex-tint: light-dark(#fff0cb, #493a20);
+  --apex-hover: light-dark(#fcf6eb, #383330);
+  --apex-card-gold: light-dark(#9b6500, #ffcb62);
+
+  // ---- Contextual sidebar ------------------------------------------------------
+  --apex-side-ink: light-dark(#504943, #e7e0d7);
+  --apex-side-muted: light-dark(#756960, #ccc3b8);
+  --apex-side-icon: light-dark(#88632d, #e9b958);
+
+  // ---- Status colours ----------------------------------------------------------
+  --apex-good: light-dark(#087557, #86ebc3);
+  --apex-mint: light-dark(#ddf6ea, #183e34);
+  --apex-warn: light-dark(#8a5300, #ffd27a);
+  --apex-warn-bg: light-dark(#fff0cb, #4a3a1c);
+  --apex-bad: light-dark(#b42318, #ffb4a8);
+  --apex-bad-bg: light-dark(#fde7e4, #4d2420);
+  --apex-info: light-dark(#285f91, #a9d1fb);
+  --apex-info-bg: light-dark(#dfeefd, #1f3549);
+  --apex-plum: light-dark(#7449ad, #d6b4fa);
+  --apex-lilac: light-dark(#eee7fd, #402f56);
+
+  // ---- Shape and depth ---------------------------------------------------------
+  --apex-radius-card: 15px;
+  --apex-radius-ctl: 9px;
+  --apex-radius-sm: 7px;
+  --apex-shade: 0 2px 3px light-dark(#39250006, #0003), 0 7px 20px light-dark(#39250008, #0004);
+  --apex-shade-raised:
+    0 4px 10px light-dark(#43280612, #0004), 0 16px 30px -8px light-dark(#41240036, #0007);
+  --apex-focus: #cb8a0b;
+  --apex-control-height: 39px;
+
+  // ---- Shell geometry (MainLayoutComponent keeps --apex-context-top up to date) --
+  --apex-context-width: 196px;
+  --apex-context-gap: 8px;
+  --apex-context-top: 112px;
+}
+
+@media (max-width: 1050px) {
+  html {
+    --apex-context-width: 184px;
+  }
+}
+
+// =============================================================================
+// 2. APEX Gold accent: Material roles + legacy app tokens
+// =============================================================================
+html.theme-gold {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$orange-palette,
+        tertiary: mat.$red-palette,
+      ),
+    )
+  );
+
+  --mat-sys-primary: light-dark(#855200, #ffc85e);
+  --mat-sys-on-primary: light-dark(#ffffff, #3a2600);
+  --mat-sys-primary-container: light-dark(#fff0cb, #493a20);
+  --mat-sys-on-primary-container: light-dark(#663e00, #ffdf95);
+  --mat-sys-secondary-container: light-dark(#fff0cb, #493a20);
+  --mat-sys-on-secondary-container: light-dark(#663e00, #ffdf95);
+  --mat-sys-inverse-primary: light-dark(#ffc85e, #855200);
+  --mat-sys-surface-tint: transparent;
+  --mat-sys-background: var(--apex-bg);
+  --mat-sys-on-background: var(--apex-ink);
+  --mat-sys-surface: var(--apex-surface);
+  --mat-sys-on-surface: var(--apex-ink);
+  --mat-sys-on-surface-variant: var(--apex-muted);
+  --mat-sys-surface-variant: var(--apex-soft);
+  --mat-sys-surface-container-lowest: light-dark(#ffffff, #1f1e21);
+  --mat-sys-surface-container-low: light-dark(#fcfbf9, #29282b);
+  --mat-sys-surface-container: light-dark(#f7f5f2, #2e2d30);
+  --mat-sys-surface-container-high: light-dark(#f2efea, #343336);
+  --mat-sys-surface-container-highest: light-dark(#ece8e1, #3a383b);
+  --mat-sys-outline: light-dark(#b9ae9f, #6f6862);
+  --mat-sys-outline-variant: var(--apex-line);
+
+  --app-color-primary: #855200;
+  --app-color-primary-light: #975d04;
+  --app-color-primary-lighter: #b57712;
+  --app-color-accent: #ffc85e;
+  --app-color-accent-light: #ffd889;
+  --app-color-info: #855200;
+  --app-page-bg: var(--apex-bg);
+  --app-card-bg: var(--apex-surface);
+  --app-card-border: var(--apex-line);
+  --app-success-container: var(--apex-mint);
+  --app-on-success-container: var(--apex-good);
+  --app-warning-container: var(--apex-warn-bg);
+  --app-on-warning-container: var(--apex-warn);
+  --app-shadow-sm: var(--apex-shade);
+
+  // Legacy "sidebar" tokens: dark brand panels (login, payroll and leave banners) in coal and gold.
+  --app-sidebar-bg: linear-gradient(135deg, #3b2c10 0%, #29282b 60%, #1f1e21 100%);
+  --app-sidebar-bg-solid: light-dark(#5c3b00, #3b2c10);
+  --app-sidebar-fg: #efe6d6;
+  --app-sidebar-fg-strong: #ffffff;
+  --app-sidebar-border: rgb(255 255 255 / 10%);
+  --app-sidebar-hover: rgb(255 255 255 / 10%);
+  --app-sidebar-active-bg: rgb(237 180 54 / 18%);
+  --app-sidebar-active-fg: #ffd889;
+  --app-sidebar-accent: #edb436;
+  --app-sidebar-accent-fg: #302101;
+
+  // Buttons: gold fill with dark text (both modes); outlined and text buttons in ink / gold.
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--apex-gold),
+      filled-label-text-color: var(--apex-on-gold),
+      filled-state-layer-color: var(--apex-on-gold),
+      filled-hover-state-layer-opacity: 0.06,
+      outlined-outline-color: var(--apex-line),
+      outlined-label-text-color: var(--apex-ink),
+      outlined-state-layer-color: var(--apex-active),
+      text-label-text-color: var(--apex-active),
+      text-state-layer-color: var(--apex-active),
+      protected-container-color: var(--apex-surface),
+      protected-label-text-color: var(--apex-ink),
+    )
+  );
+
+  .mat-mdc-unelevated-button:not(:disabled) {
+    box-shadow: 0 3px 9px #bf860f22;
+  }
+}
+
+// =============================================================================
+// 3. Design system: global building blocks
+// =============================================================================
+html {
+  // ---- Buttons ---------------------------------------------------------------
+  .mat-mdc-unelevated-button:not(:disabled):hover {
+    --mat-button-filled-container-color: var(--apex-gold-hover);
+  }
+
+  // Inside the app shell and overlays only: the sign-in pages style their own glass controls.
+  :is(.shell-main, .cdk-overlay-container) .mat-mdc-outlined-button:not(:disabled) {
+    background: var(--apex-surface);
+    box-shadow: 0 1px 3px #27170006;
+  }
+
+  :is(.shell-main, .cdk-overlay-container) .mat-mdc-outlined-button:not(:disabled):hover {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+    border-color: transparent;
+  }
+
+  // Plain HTML buttons that opt in (`class="apex-btn"`, `apex-btn--gold`, `apex-btn--ghost`).
+  .apex-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: var(--apex-control-height);
+    padding: 0 13px;
+    border: 1px solid var(--apex-line);
+    border-radius: var(--apex-radius-ctl);
+    background: var(--apex-surface);
+    color: var(--apex-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: none;
+    box-shadow: 0 1px 3px #27170006;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    &:hover:not(:disabled),
+    &.is-on {
+      background: var(--apex-tint);
+      color: var(--apex-active-ink);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+
+  .apex-btn--gold {
+    background: var(--apex-gold);
+    border-color: transparent;
+    color: var(--apex-on-gold);
+    box-shadow: 0 3px 9px #bf860f22;
+
+    &:hover:not(:disabled) {
+      background: var(--apex-gold-hover);
+      color: var(--apex-on-gold);
+    }
+  }
+
+  .apex-btn--ghost {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  // ---- Inputs and form controls ------------------------------------------------
+  .mat-mdc-form-field {
+    --mat-form-field-outlined-outline-color: var(--apex-line);
+    --mat-form-field-outlined-hover-outline-color: var(--mat-sys-outline);
+    --mat-form-field-outlined-focus-outline-color: var(--apex-gold-deep);
+    --mat-form-field-outlined-container-shape: var(--apex-radius-ctl);
+    --mat-form-field-focus-label-text-color: var(--apex-active);
+    --mat-form-field-outlined-focus-label-text-color: var(--apex-active);
+  }
+
+  :is(.shell-main, .cdk-overlay-container)
+    .mdc-text-field--outlined:not(.mdc-text-field--disabled) {
+    background: var(--apex-surface);
+    border-radius: var(--apex-radius-ctl);
+  }
+
+  // Native controls that opt in.
+  .apex-input,
+  .apex-select {
+    box-sizing: border-box;
+    min-height: var(--apex-control-height);
+    min-width: 0;
+    padding: 0 12px;
+    border: 1px solid var(--apex-line);
+    border-radius: var(--apex-radius-ctl);
+    background: var(--apex-surface);
+    color: var(--apex-ink);
+    font: inherit;
+    font-size: 13px;
+
+    &:focus {
+      outline: 2px solid var(--apex-gold);
+      outline-offset: 1px;
+    }
+  }
+
+  .mat-mdc-checkbox,
+  .mat-mdc-radio-button {
+    --mat-checkbox-selected-icon-color: #ac7400;
+    --mat-checkbox-selected-hover-icon-color: #ac7400;
+    --mat-checkbox-selected-focus-icon-color: #ac7400;
+    --mat-checkbox-selected-pressed-icon-color: #ac7400;
+    --mat-checkbox-selected-checkmark-color: #fff;
+    --mat-radio-selected-icon-color: #ac7400;
+    --mat-radio-selected-hover-icon-color: #ac7400;
+    --mat-radio-selected-focus-icon-color: #ac7400;
+  }
+
+  .mat-mdc-slide-toggle {
+    --mat-slide-toggle-selected-track-color: var(--apex-gold);
+    --mat-slide-toggle-selected-hover-track-color: var(--apex-gold-hover);
+    --mat-slide-toggle-selected-focus-track-color: var(--apex-gold-hover);
+    --mat-slide-toggle-selected-handle-color: #fff;
+    --mat-slide-toggle-selected-hover-handle-color: #fff;
+    --mat-slide-toggle-selected-focus-handle-color: #fff;
+    --mat-slide-toggle-selected-icon-color: var(--apex-on-gold);
+  }
+
+  // ---- Dropdowns (select / autocomplete / menu panels) -----------------------------
+  .mat-mdc-select-panel,
+  .mat-mdc-autocomplete-panel {
+    border-radius: 11px !important;
+    border: 1px solid var(--apex-line);
+    background: var(--apex-surface) !important;
+    box-shadow: 0 18px 36px light-dark(#4328001c, #0006) !important;
+  }
+
+  .mat-mdc-option.mdc-list-item--selected:not(.mdc-list-item--disabled),
+  .mat-mdc-option.mat-mdc-option-active {
+    background: var(--apex-tint);
+    --mat-option-selected-state-label-text-color: var(--apex-active-ink);
+  }
+
+  .mat-mdc-menu-panel {
+    --mat-menu-container-color: var(--apex-surface);
+    border: 1px solid var(--apex-line);
+  }
+
+  // ---- Cards -------------------------------------------------------------------
+  .card,
+  .apex-card {
+    border-radius: var(--apex-radius-card);
+    background: var(--apex-surface);
+    border: 1px solid var(--apex-line);
+    box-shadow: var(--apex-shade);
+  }
+
+  .apex-card {
+    padding: 18px;
+    min-width: 0;
+  }
+
+  // ---- Tables --------------------------------------------------------------------
+  .mat-mdc-table {
+    --mat-table-background-color: var(--apex-surface);
+    --mat-table-header-headline-color: var(--apex-muted);
+    --mat-table-row-item-outline-color: var(--apex-line);
+    --mat-table-header-headline-size: 11px;
+    --mat-table-header-headline-weight: 700;
+    --mat-table-header-headline-tracking: 0.07em;
+  }
+
+  .mat-mdc-header-row {
+    background: var(--apex-soft);
+  }
+
+  .mat-mdc-header-cell {
+    text-transform: uppercase;
+  }
+
+  .mat-mdc-row:hover .mat-mdc-cell {
+    background: var(--apex-hover);
+  }
+
+  .apex-table,
+  .simple-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+
+    th,
+    td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--apex-line);
+      text-align: left;
+    }
+
+    th {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--apex-muted);
+      background: var(--apex-soft);
+    }
+
+    tbody tr:hover {
+      background: var(--apex-hover);
+    }
+  }
+
+  // Scrollable wrapper: tables scroll inside their card, never the page.
+  .apex-scroll-x {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  // ---- Modals -------------------------------------------------------------------
+  .mat-mdc-dialog-container {
+    --mat-dialog-container-shape: var(--apex-radius-card);
+    --mat-dialog-container-color: var(--apex-surface);
+    --mat-dialog-subhead-color: var(--apex-ink);
+    --mat-dialog-supporting-text-color: var(--apex-muted);
+  }
+
+  .mat-mdc-dialog-surface {
+    border: 1px solid var(--apex-line);
+  }
+
+  .cdk-overlay-dark-backdrop {
+    background: light-dark(#29272a59, #000000a6);
+  }
+
+  // ---- Pagination ----------------------------------------------------------------
+  .mat-mdc-paginator {
+    --mat-paginator-container-background-color: transparent;
+    --mat-paginator-container-text-color: var(--apex-muted);
+    --mat-paginator-enabled-icon-color: var(--apex-ink);
+  }
+
+  .apex-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 18px;
+    font-size: 12px;
+    color: var(--apex-muted);
+
+    button {
+      min-width: 31px;
+      min-height: 31px;
+      display: inline-grid;
+      place-items: center;
+      border: 0;
+      border-radius: var(--apex-radius-sm);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+
+      &:hover:not(:disabled),
+      &[aria-current] {
+        background: var(--apex-tint);
+        color: var(--apex-active-ink);
+        font-weight: 700;
+      }
+
+      &:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+    }
+  }
+
+  // ---- Badges ------------------------------------------------------------------
+  .mat-badge {
+    --mat-badge-background-color: var(--apex-red);
+    --mat-badge-text-color: #fff;
+  }
+
+  .apex-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 18px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--apex-active-ink);
+    background: var(--apex-tint);
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+  }
+
+  // ---- Tooltips ------------------------------------------------------------------
+  .mat-mdc-tooltip {
+    --mat-tooltip-container-color: var(--apex-coal);
+    --mat-tooltip-supporting-text-color: #fff;
+    --mat-tooltip-container-shape: 7px;
+    --mat-tooltip-supporting-text-size: 12px;
+    --mat-tooltip-supporting-text-weight: 600;
+  }
+
+  // ---- Loading indicators ------------------------------------------------------
+  .mat-mdc-progress-bar {
+    --mat-progress-bar-active-indicator-color: var(--apex-gold);
+    --mat-progress-bar-track-color: var(--apex-tint);
+  }
+
+  .mat-mdc-progress-spinner {
+    --mat-progress-spinner-active-indicator-color: var(--apex-gold-deep);
+  }
+
+  .apex-skeleton {
+    border-radius: var(--apex-radius-sm);
+    background: linear-gradient(90deg, var(--apex-soft), var(--apex-hover), var(--apex-soft));
+    background-size: 200% 100%;
+    animation: apex-shimmer 1.4s ease-in-out infinite;
+  }
+
+  // ---- Tabs and button toggles ----------------------------------------------------
+  .mat-mdc-tab-group,
+  .mat-mdc-tab-nav-bar {
+    --mat-tab-active-indicator-color: var(--apex-gold);
+    --mat-tab-active-label-text-color: var(--apex-ink);
+    --mat-tab-active-focus-label-text-color: var(--apex-ink);
+    --mat-tab-active-hover-label-text-color: var(--apex-ink);
+    --mat-tab-active-focus-indicator-color: var(--apex-gold);
+    --mat-tab-active-hover-indicator-color: var(--apex-gold);
+  }
+
+  .mat-button-toggle-group {
+    --mat-button-toggle-selected-state-background-color: var(--apex-tint);
+    --mat-button-toggle-selected-state-text-color: var(--apex-active-ink);
+    --mat-button-toggle-divider-color: var(--apex-line);
+  }
+
+  .mat-mdc-standard-chip {
+    --mat-chip-selected-container-color: var(--apex-tint);
+    --mat-chip-selected-label-text-color: var(--apex-active-ink);
+  }
+
+  // ---- Focus ---------------------------------------------------------------------
+  :focus-visible {
+    outline-color: var(--apex-focus);
+  }
+
+  // ---- Toasts (snack bar) -----------------------------------------------------------
+  .mat-mdc-snack-bar-container {
+    --mat-snack-bar-container-color: var(--apex-coal);
+    --mat-snack-bar-supporting-text-color: #fff;
+    --mat-snack-bar-button-color: var(--apex-gold);
+  }
+}
+
+@keyframes apex-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apex-skeleton {
+    animation: none;
+  }
+}
+
+// ---- Page backgrounds ------------------------------------------------------------
+// Light mode: plain white behind every page (no gold wash). Dark mode keeps a soft warm wash
+// behind the overview pages.
+html.dark .shell-main:has(app-module-overview) {
+  max-width: none;
+  background: linear-gradient(135deg, #352919, #1b1a1d 50%, #2d261a);
+}
+
+// ---- No page-level horizontal overflow ---------------------------------------------
+// Wide content (tables, the module ribbon) scrolls inside its own container. Clipping at the
+// root also stops mobile browsers widening the layout viewport for transient overflow.
+html,
+body {
+  overflow-x: clip;
+}
+
+// Visually hidden labels inside table cells stay in the cell, so they never escape a table's
+// horizontal scroll wrapper and widen the page (an absolute element is placed against the page
+// when no ancestor is positioned).
+:is(th, td) .sr-only {
+  position: relative !important;
+  clip-path: inset(50%);
+}
+
+// ---- Page entrance animations ------------------------------------------------------------
+// Each routed page fades up when it opens; shared pieces (page header, summary cards) follow in a
+// short stagger. Quick and small, so the app stays snappy; off for reduced-motion users.
+@keyframes apex-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes apex-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.shell-main > router-outlet + * {
+  animation: apex-page-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.shell-main app-page-header {
+  animation: apex-page-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 40ms backwards;
+}
+
+.shell-main app-stat-card {
+  animation: apex-page-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+
+  @for $i from 1 through 8 {
+    &:nth-child(#{$i}) {
+      animation-delay: #{60 + $i * 50}ms;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-main > router-outlet + *,
+  .shell-main app-page-header,
+  .shell-main app-stat-card {
+    animation: none;
+  }
+}
+
+// Employee list: status cards one by one, then the search bar and the table, with the first rows
+// sliding in (kept here because the list's own stylesheet is at its size budget).
+app-employee-list {
+  .stats .stat,
+  .bar,
+  .panel,
+  .cards > li,
+  .emp-row {
+    animation: apex-page-in 400ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  @for $i from 1 through 4 {
+    .stats .stat:nth-child(#{$i}) {
+      animation-delay: #{60 + $i * 60}ms;
+    }
+  }
+
+  .bar {
+    animation-delay: 340ms;
+  }
+
+  .panel {
+    animation-delay: 400ms;
+  }
+
+  @for $i from 1 through 12 {
+    .emp-row:nth-child(#{$i}),
+    .cards > li:nth-child(#{$i}) {
+      animation-delay: #{420 + $i * 35}ms;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  app-employee-list :is(.stats .stat, .bar, .panel, .cards > li, .emp-row) {
+    animation: none;
+  }
+}

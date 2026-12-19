@@ -33,6 +33,7 @@ export const BACKGROUND_LOAD_ERROR =
 /** Routed wrapper: loads lookups (and the employee when editing), then shows the form. */
 @Component({
   selector: 'app-employee-form-page',
+  host: { class: 'apex-workspace' },
   imports: [
     RouterLink,
     MatButtonModule,
@@ -80,25 +81,26 @@ export const BACKGROUND_LOAD_ERROR =
     }
     .form-header__back {
       flex: none;
-      border: 1px solid var(--mat-sys-outline-variant);
-      background: var(--app-card-bg, var(--mat-sys-surface));
+      border: 1px solid var(--apex-line);
+      background: var(--apex-surface);
     }
     .form-header__text {
       flex: 1;
       min-width: 0;
     }
+    /* Reference: .ed h1 / .ed p. */
     h1 {
-      margin: 0;
-      font-size: 22px;
-      line-height: 1.2;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--app-color-primary);
+      margin: 0 0 4px;
+      font-size: clamp(23px, 2.15vw, 30px);
+      line-height: 1.17;
+      font-weight: 750;
+      letter-spacing: -0.9px;
+      color: var(--apex-ink);
     }
     p {
-      margin: 2px 0 0;
-      font: var(--mat-sys-body-small);
-      color: var(--mat-sys-on-surface-variant);
+      margin: 0;
+      font-size: 13px;
+      color: var(--apex-muted);
     }
     .form-header__chip {
       display: inline-flex;
@@ -107,8 +109,8 @@ export const BACKGROUND_LOAD_ERROR =
       flex: none;
       padding: 4px 12px;
       border-radius: 999px;
-      background: var(--app-warning-container);
-      color: var(--app-on-warning-container);
+      background: var(--apex-tint);
+      color: var(--apex-active-ink);
       font-size: 12px;
       font-weight: 600;
       white-space: nowrap;

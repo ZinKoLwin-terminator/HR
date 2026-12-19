@@ -49,6 +49,7 @@ export class CandidatesPageComponent {
       description:
         'People who applied or were referred. Sample data only — no real personal details.',
       entityLabel: 'Candidate',
+      workspace: { plural: 'candidates', hints: { total: 'In the talent pool' } },
       service: this.candidates,
       hasStatus: false,
       searchLabel: 'Search by name, email or employer',

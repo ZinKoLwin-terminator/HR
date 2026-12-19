@@ -641,3 +641,109 @@
     padding: 10px 12px;
   }
 }
+
+// =============================================================================
+// APEX CORE reference styling (APEX_CORE_Employees.html: .eform, .profilebox, .fields, .ef).
+// Layered over the structure above; validation and behaviour are unchanged.
+// =============================================================================
+:host {
+  --emp-success: var(--apex-good);
+  --emp-success-soft: var(--apex-mint);
+  --emp-on-success-soft: var(--apex-good);
+}
+
+.section-nav,
+.form-section,
+.action-bar {
+  border: 1px solid var(--apex-line);
+  border-radius: var(--apex-radius-card);
+  background: var(--apex-surface);
+  box-shadow: var(--apex-shade);
+}
+
+.section-nav__title {
+  color: var(--apex-ink);
+}
+
+.section-nav__progress {
+  background: var(--apex-soft);
+
+  span {
+    background: var(--apex-gold);
+  }
+}
+
+.section-nav button {
+  color: var(--apex-side-ink);
+
+  &:hover {
+    background: var(--apex-hover);
+  }
+
+  &.is-active {
+    background: var(--apex-tint);
+    color: var(--apex-active-ink);
+
+    &::before {
+      background: var(--apex-gold);
+    }
+
+    .nav-icon {
+      background: var(--apex-gold);
+      color: var(--apex-on-gold);
+    }
+  }
+}
+
+.nav-icon {
+  background: var(--apex-tint);
+  color: var(--apex-side-icon);
+}
+
+.section-head {
+  border-bottom-color: var(--apex-line);
+
+  h2 {
+    font-size: 17px;
+    letter-spacing: -0.35px;
+    color: var(--apex-ink);
+  }
+}
+
+.section-icon {
+  background: var(--apex-tint);
+  color: var(--apex-active-ink);
+}
+
+.photo__circle {
+  background: linear-gradient(145deg, var(--apex-gold) 15%, var(--apex-gold-deep));
+  color: var(--apex-on-gold);
+  box-shadow: 0 6px 16px -6px #bf860f88;
+}
+
+.photo__drop:hover,
+.photo__drop:focus-visible {
+  border-color: var(--apex-gold);
+  background: color-mix(in srgb, var(--apex-gold) 7%, transparent);
+}
+
+.doc-list__icon {
+  background: var(--apex-tint);
+  color: var(--apex-active-ink);
+}
+
+.action-bar {
+  box-shadow:
+    0 8px 24px -8px light-dark(#42230833, #0009),
+    var(--apex-shade);
+}
+
+@media (max-width: 540px) {
+  .action-bar__buttons {
+    width: 100%;
+
+    > * {
+      flex: 1;
+    }
+  }
+}

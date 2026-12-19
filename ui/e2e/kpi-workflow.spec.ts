@@ -1,5 +1,13 @@
 import { Locator, Page } from '@playwright/test';
-import { dialogFocused, expect, pickEmployeeOption, signedOutTest, test } from './fixtures';
+import {
+  dialogFocused,
+  expect,
+  pickEmployeeOption,
+  signedOutTest,
+  test,
+  moduleTabs,
+  openModulePage,
+} from './fixtures';
 
 /**
  * KPI submission and review (section 17 of docs/E2E-TEST-SCENARIOS.md, rows KPI-21 to KPI-36).
@@ -76,13 +84,9 @@ async function chooseIn(scope: Locator, page: Page, name: string, option: string
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
-/** Opens a Performance screen through the sidebar (keeps the in-memory data). */
+/** Opens a Performance screen in-app (keeps the in-memory data). */
 async function openPerformance(page: Page, link: string) {
-  const group = nav(page).getByRole('button', { name: 'Performance' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') {
-    await group.click();
-  }
-  await nav(page).getByRole('link', { name: link, exact: true }).click();
+  await openModulePage(page, 'Performance', link);
 }
 
 /** Signs out and in as someone else, inside the app (no reload: the data stays). */
@@ -132,15 +136,14 @@ signedOutTest.describe('KPI employee results and evidence', () => {
       // dashboard, never a setup screen.
       await page.goto('/performance');
       await expect(page).toHaveURL(/\/performance\/dashboard$/);
-      const group = nav(page).getByRole('button', { name: 'Performance' });
-      if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
+      const tabs = moduleTabs(page, 'Performance');
       for (const shown of ['My KPIs', 'Reports']) {
-        await expect(nav(page).getByRole('link', { name: shown, exact: true })).toBeVisible();
+        await expect(tabs.getByRole('link', { name: shown, exact: true })).toBeVisible();
       }
       for (const hidden of ['Reviews', 'Assignments', 'Templates', 'Evaluation Periods']) {
-        await expect(nav(page).getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
+        await expect(tabs.getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
       }
-      await nav(page).getByRole('link', { name: 'My KPIs', exact: true }).click();
+      await tabs.getByRole('link', { name: 'My KPIs', exact: true }).click();
 
       // My KPIs: own scorecards only, newest period first.
       await expect(page.getByRole('heading', { name: 'My KPIs', level: 1 })).toBeVisible();

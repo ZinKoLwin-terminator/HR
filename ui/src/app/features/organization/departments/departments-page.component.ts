@@ -42,7 +42,7 @@ export class DepartmentsPageComponent extends OrganizationPageBase<Department> {
       service: this.service,
       searchLabel: 'Search by code, name or cost center',
       defaultSort: { active: 'name', direction: 'asc' },
-      // Status is filtered by the workspace's All / Active / Inactive tabs.
+      // The workspace adds a Status filter under "More filters".
       filters: [
         { key: 'companyId', label: 'Company', options: companyOptions },
         { key: 'branchId', label: 'Branch', options: options(l.branches, (b) => b.name) },

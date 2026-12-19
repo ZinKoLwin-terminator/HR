@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="APEX HRMS">
+<path d="M256 23 457 139.5V372.5L256 489 55 372.5V139.5Z" stroke="#EDB436" stroke-width="13"/>
+<path d="M256 56 428 156V356L256 456 84 356V156Z" stroke="#29272A" stroke-width="5"/>
+<circle cx="256" cy="179" r="33" fill="#EDB436"/>
+<path d="M162 320 256 248 350 320" stroke="#EDB436" stroke-width="31"/>
+<path d="M126 383 256 284 386 383" stroke="#29272A" stroke-width="30"/>
+</svg>

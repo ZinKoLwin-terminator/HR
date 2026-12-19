@@ -20,13 +20,15 @@ export const APK_PATH = 'downloads/apex-hrms.apk';
         <img
           class="app-dl__qr"
           [src]="src"
-          width="96"
-          height="96"
+          width="72"
+          height="72"
           alt="QR code to download the Android app"
         />
         <div class="app-dl__text">
-          <strong><mat-icon aria-hidden="true">android</mat-icon> Get the mobile app</strong>
-          <small>Scan with your phone camera to download the Android app.</small>
+          <strong><mat-icon aria-hidden="true">smartphone</mat-icon> Get the mobile app</strong>
+          <small class="app-dl__scan"
+            >Scan the QR code with your phone to get the Android app.</small
+          >
           <a class="app-dl__link" [href]="url" download="apex-hrms.apk">
             <mat-icon aria-hidden="true">download</mat-icon> Download APK
           </a>
@@ -38,50 +40,76 @@ export const APK_PATH = 'downloads/apex-hrms.apk';
     .app-dl {
       display: flex;
       align-items: center;
-      gap: 14px;
-      margin-top: 18px;
-      padding: 12px;
-      border-radius: 14px;
-      background: rgb(255 255 255 / 8%);
-      border: 1px solid rgb(255 255 255 / 18%);
+      gap: 16px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid light-dark(#e3ded4, #514b42);
     }
     .app-dl__qr {
       flex: none;
-      border-radius: 8px;
+      margin: 6px;
+      border-radius: 2px;
       background: #fff;
+      box-shadow:
+        0 0 0 5px #fff,
+        0 0 0 6px light-dark(#e3ded4, #514b42);
     }
     .app-dl__text {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
       min-width: 0;
     }
     .app-dl__text strong {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font: var(--mat-sys-title-small);
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--apex-ink);
     }
     .app-dl__text small {
-      color: var(--mat-sys-on-surface-variant);
+      margin-bottom: 2px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--apex-muted);
     }
     .app-dl mat-icon {
-      font-size: 18px;
-      width: 18px;
-      height: 18px;
+      font-size: 17px;
+      width: 17px;
+      height: 17px;
     }
     .app-dl__link {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 7px;
       width: fit-content;
-      margin-top: 2px;
-      color: var(--mat-sys-primary);
-      font: var(--mat-sys-label-large);
+      color: var(--apex-link);
+      font-size: 14px;
+      font-weight: 650;
       text-decoration: none;
     }
     .app-dl__link:hover {
       text-decoration: underline;
+    }
+    .app-dl__link:focus-visible {
+      outline: 3px solid var(--apex-link);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+    /* Phones: no QR (you are already on the phone), just the download link. */
+    @media (max-width: 600px) {
+      .app-dl {
+        justify-content: center;
+        text-align: center;
+      }
+      .app-dl__qr,
+      .app-dl__scan {
+        display: none;
+      }
+      .app-dl__text {
+        align-items: center;
+      }
     }
   `,
 })

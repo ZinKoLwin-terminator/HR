@@ -7,6 +7,8 @@ import {
   searchEmployeesInApp,
   signedOutTest,
   test,
+  moduleTabs,
+  openModulePage,
 } from './fixtures';
 
 /**
@@ -131,11 +133,9 @@ async function filter(page: Page, name: string, option: string) {
   await closeFilters(page);
 }
 
-/** Opens a Performance screen through the sidebar (keeps the in-memory data). */
+/** Opens a Performance screen in-app (keeps the in-memory data). */
 async function openPerformance(page: Page, link: string) {
-  const group = nav(page).getByRole('button', { name: 'Performance' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
-  await nav(page).getByRole('link', { name: link, exact: true }).click();
+  await openModulePage(page, 'Performance', link);
 }
 
 test.describe('KPI dashboards', () => {

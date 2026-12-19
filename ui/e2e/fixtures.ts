@@ -1,17 +1,51 @@
 import { test as base, expect, Locator, Page } from '@playwright/test';
 
+/** Earlier module names used by the specs, and the module ribbon's label for each. */
+const MODULE_OF: Record<string, string> = {
+  People: 'Employees',
+  Leave: 'Leave Management',
+  'My space': 'My Workspace',
+  Home: 'Dashboard',
+};
+
+/** The gold module ribbon (one link per module). */
+export const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' });
+/** The contextual sidebar of a module's pages (a drawer on small screens). */
+export const moduleTabs = (page: Page, module: string) =>
+  page.getByRole('navigation', { name: `${MODULE_OF[module] ?? module} pages` });
+
 /**
- * Opens the employee list through the sidebar and searches it. The app has no global search,
- * and navigating inside the app (not page.goto) keeps the in-memory sample data.
+ * Opens a module page inside the app: the module in the ribbon, then the page in its contextual
+ * sidebar, or on the module's Overview page (which lists every page and shows no sidebar).
+ * Navigating inside the app (not page.goto) keeps the in-memory sample data.
  */
-export async function searchEmployeesInApp(page: Page, term: string) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const group = nav.getByRole('button', { name: 'Employees' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') {
-    await group.click();
+export async function openModulePage(page: Page, module: string, link: string) {
+  const name = MODULE_OF[module] ?? module;
+  const sideLink = moduleTabs(page, name).getByRole('link', { name: link, exact: true });
+  // Let the shell render first (the sign-in check and the lazy pages take a moment).
+  await expect(mainNav(page)).toBeVisible();
+  if (await sideLink.isVisible()) {
+    await sideLink.click();
+    return;
   }
-  await expect(group).toHaveAttribute('aria-expanded', 'true');
-  await nav.getByRole('link', { name: 'Employee List' }).click();
+  await mainNav(page).getByRole('link', { name, exact: true }).click();
+  const overviewLink = page.locator('app-menu-card').getByRole('link', { name: link, exact: true });
+  const menuButton = page.getByRole('button', { name: 'Open navigation menu' });
+  await expect(overviewLink.or(sideLink).or(menuButton).first()).toBeVisible();
+  if (await overviewLink.first().isVisible()) {
+    await overviewLink.first().click();
+  } else if (await sideLink.isVisible()) {
+    await sideLink.click();
+  } else {
+    // Small screens: the module's pages are in the drawer.
+    await menuButton.click();
+    await sideLink.click();
+  }
+}
+
+/** Opens the employee list in-app and searches it. */
+export async function searchEmployeesInApp(page: Page, term: string) {
+  await openModulePage(page, 'People', 'Employee List');
   await expect(page).toHaveURL(/\/employees\/list/);
   await page.getByRole('searchbox', { name: /Search by employee code/ }).fill(term);
 }
