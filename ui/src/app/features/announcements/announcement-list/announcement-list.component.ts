@@ -1,12 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { rxResource, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { debounceTime } from 'rxjs';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import {
   ANNOUNCEMENT_CATEGORIES,
   ANNOUNCEMENT_STATES,
@@ -21,24 +22,62 @@ import {
   ANNOUNCEMENT_STATE_TONES,
 } from '../../../core/utilities/announcements';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
-const PAGE_SIZE = 20;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
+
+/** Counts beside the title (every announcement, not the current filters). */
+const SUMMARY: {
+  state: AnnouncementState | null;
+  label: string;
+  tone: ListSummaryItem['tone'];
+}[] = [
+  { state: null, label: 'Total announcements', tone: 'primary' },
+  { state: 'Published', label: 'Published', tone: 'success' },
+  { state: 'Scheduled', label: 'Scheduled', tone: 'info' },
+  { state: 'Draft', label: 'Drafts', tone: 'neutral' },
+];
 
 /** Every announcement, newest first, with who has read it. */
 @Component({
   selector: 'app-announcement-list',
+  host: { class: 'list-page' },
   imports: [
     DatePipe,
     RouterLink,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatPaginatorModule,
-    MatProgressBarModule,
+    MatSelectModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
     StatusBadgeComponent,
   ],
   template: `
@@ -46,6 +85,13 @@ const PAGE_SIZE = 20;
       title="Announcements"
       description="Tell everybody, or a company, branch, department or person. Publishing notifies them."
     >
+      <app-filter-chips
+        pageFilters
+        [chips]="chips()"
+        (removed)="removeChip($event)"
+        (cleared)="clearFilters()"
+      />
+      <app-list-summary pageTools label="Announcements summary" [items]="summary()" />
       <ng-container pageActions>
         @if (canCreate()) {
           <a mat-flat-button routerLink="new"><mat-icon>add</mat-icon>New announcement</a>
@@ -53,47 +99,56 @@ const PAGE_SIZE = 20;
       </ng-container>
     </app-page-header>
 
-    <div class="bar">
-      <select
-        class="field"
-        aria-label="State"
-        (change)="state.set($any($event.target).value || null)"
-      >
-        <option value="">All states</option>
-        @for (s of states; track s) {
-          <option [value]="s">{{ s }}</option>
-        }
-      </select>
-      <select
-        class="field"
-        aria-label="Category"
-        (change)="category.set($any($event.target).value || null)"
-      >
-        <option value="">All categories</option>
-        @for (c of categories; track c) {
-          <option [value]="c">{{ c }}</option>
-        }
-      </select>
-      <input
-        class="field grow"
-        type="search"
-        placeholder="Title or summary"
-        aria-label="Search announcements"
-        [value]="search()"
-        (input)="search.set($any($event.target).value)"
-      />
-    </div>
+    @if (page.error() && !rows().length) {
+      <app-empty-state icon="error" title="Announcements could not be loaded" [message]="error()">
+        <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
+      </app-empty-state>
+    } @else {
+      <app-list-card [loading]="page.isLoading()">
+        <app-list-toolbar label="Filter announcements">
+          <app-search-field
+            label="Search announcements"
+            placeholder="Search title or summary"
+            [value]="search()"
+            [debounceMs]="250"
+            (searchChange)="setSearch($event)"
+          />
+          <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+            <app-filter-field label="State">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="State"
+                  [value]="state()"
+                  (selectionChange)="setState($event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (s of states; track s) {
+                    <mat-option [value]="s">{{ s }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+            <app-filter-field label="Category">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="Category"
+                  [value]="category()"
+                  (selectionChange)="setCategory($event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (c of categories; track c) {
+                    <mat-option [value]="c">{{ c }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+          </app-filter-popup>
+        </app-list-toolbar>
 
-    <section class="card" aria-label="Announcements">
-      @if (page.error()) {
-        <app-empty-state icon="error" title="Announcements could not be loaded" [message]="error()">
-          <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-        </app-empty-state>
-      } @else if (page.isLoading() && !rows().length) {
-        <mat-progress-bar mode="indeterminate" aria-label="Loading announcements" />
-      } @else {
-        <div class="table-wrap">
-          <table>
+        <div class="list-scroll">
+          <table class="list-table" aria-label="Announcements">
             <thead>
               <tr>
                 <th scope="col">Announcement</th>
@@ -144,27 +199,37 @@ const PAGE_SIZE = 20;
                   <td><app-status-badge [status]="a.state" [tone]="stateTones[a.state]" /></td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="5" class="none">No announcements match.</td>
-                </tr>
+                @if (!page.isLoading()) {
+                  <tr>
+                    <td colspan="5" class="none">No announcements match.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
         </div>
-        @if (total() > pageSize) {
-          <mat-paginator
-            [length]="total()"
-            [pageIndex]="pageIndex()"
-            [pageSize]="pageSize"
-            [hidePageSize]="true"
-            aria-label="Pages of announcements"
-            (page)="pageIndex.set($event.pageIndex)"
-          />
-        }
-      }
-    </section>
+
+        <app-list-pager
+          caption="Announcements"
+          itemsLabel="announcements"
+          [total]="total()"
+          [pageIndex]="pageIndex()"
+          [pageSize]="pageSize()"
+          (pageChange)="onPage($event)"
+        />
+      </app-list-card>
+    }
   `,
   styleUrl: '../announcements.scss',
+  styles: `
+    table.list-table .num {
+      text-align: end;
+    }
+    table.list-table .none {
+      padding: 28px 16px;
+      text-align: center;
+    }
+  `,
 })
 export class AnnouncementListComponent {
   private readonly api = inject(AnnouncementDataService);
@@ -175,24 +240,22 @@ export class AnnouncementListComponent {
   protected readonly categories = ANNOUNCEMENT_CATEGORIES;
   protected readonly stateTones = ANNOUNCEMENT_STATE_TONES;
   protected readonly priorityTones = ANNOUNCEMENT_PRIORITY_TONES;
-  protected readonly pageSize = PAGE_SIZE;
 
   protected readonly state = signal<AnnouncementState | null>(null);
   protected readonly category = signal<AnnouncementCategory | null>(null);
+  /** The search term (the search field debounces it). */
   protected readonly search = signal('');
-  private readonly term = toSignal(toObservable(this.search).pipe(debounceTime(250)), {
-    initialValue: '',
-  });
+  protected readonly pageSize = signal(PAGE_SIZE);
   protected readonly pageIndex = linkedSignal({
-    source: () => [this.state(), this.category(), this.term()],
+    source: () => [this.state(), this.category(), this.search(), this.pageSize()],
     computation: () => 0,
   });
 
   protected readonly page = rxResource({
     params: () => ({
       pageIndex: this.pageIndex(),
-      pageSize: PAGE_SIZE,
-      search: this.term(),
+      pageSize: this.pageSize(),
+      search: this.search(),
       filters: { state: this.state(), category: this.category() },
     }),
     stream: ({ params }) => this.api.query(params),
@@ -202,4 +265,72 @@ export class AnnouncementListComponent {
   protected readonly error = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** Head counts beside the title. A failure shows dashes. */
+  private readonly counts = rxResource({
+    stream: () =>
+      forkJoin(
+        SUMMARY.map((item) =>
+          this.api
+            .query({
+              pageIndex: 0,
+              pageSize: 1,
+              search: '',
+              filters: { state: item.state, category: null },
+            })
+            .pipe(map((result) => result.total)),
+        ),
+      ).pipe(catchError(() => of(null))),
+  });
+
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const totals = safeValue(this.counts);
+    return SUMMARY.map((item, i) => ({
+      label: item.label,
+      value: totals ? totals[i] : null,
+      tone: item.tone,
+    }));
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(
+    () => (this.state() ? 1 : 0) + (this.category() ? 1 : 0),
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const state = this.state();
+    const category = this.category();
+    if (state) chips.push({ key: 'state', name: 'State', label: state });
+    if (category) chips.push({ key: 'category', name: 'Category', label: category });
+    return chips;
+  });
+
+  protected setSearch(term: string): void {
+    this.search.set(term);
+  }
+
+  protected setState(state: AnnouncementState | null): void {
+    this.state.set(state);
+  }
+
+  protected setCategory(category: AnnouncementCategory | null): void {
+    this.category.set(category);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'state') this.state.set(null);
+    if (key === 'category') this.category.set(null);
+  }
+
+  /** "Clear all" (the drawer's and the chips'): the State and Category filters. */
+  protected clearFilters(): void {
+    this.state.set(null);
+    this.category.set(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 }

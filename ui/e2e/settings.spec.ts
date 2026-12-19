@@ -123,10 +123,10 @@ test.describe('settings', () => {
     await expect(page.getByRole('checkbox', { name: 'Leave View' })).toBeChecked(); // View follows
     await page.getByRole('checkbox', { name: 'Leave View' }).uncheck();
     await expect(page.getByRole('checkbox', { name: 'Leave Approve' })).not.toBeChecked();
-    await page.getByRole('checkbox', { name: 'Employees View' }).check();
+    await page.getByRole('checkbox', { name: 'Employees View', exact: true }).check();
     await page.getByRole('button', { name: 'Save permissions' }).click();
     await expect(page.getByText('Permissions of Trainer saved (simulation).')).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: 'Employees View' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Employees View', exact: true })).toBeChecked();
 
     // The administrator role is read-only
     await chooseIn(page.locator('body'), page, 'Role', 'HR Administrator');

@@ -2,17 +2,23 @@
   title="Evaluation periods"
   description="The windows KPIs are planned, measured and reviewed in. A period moves Draft → Active → Completed → Closed."
 >
-  <button
-    pageActions
-    mat-stroked-button
-    type="button"
-    [disabled]="visible().length === 0"
-    (click)="print()"
-  >
-    <mat-icon>print</mat-icon>Print
-  </button>
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="Evaluation periods summary" [items]="statusSummary()" />
   @if (canCreate) {
-    <button pageActions mat-flat-button type="button" [disabled]="!loaded()" (click)="openForm()">
+    <button
+      pageActions
+      mat-flat-button
+      type="button"
+      class="no-print"
+      [disabled]="!loaded()"
+      (click)="openForm()"
+    >
       <mat-icon>add</mat-icon>Add period
     </button>
   }
@@ -31,14 +37,6 @@
     <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
   </app-empty-state>
 } @else {
-  @if (data.isLoading()) {
-    <mat-progress-bar
-      class="page-progress"
-      mode="indeterminate"
-      aria-label="Loading evaluation periods"
-    />
-  }
-
   @if (loaded()) {
     <!-- Running now, and its scorecards -->
     <section class="card overview no-print" aria-label="Running now">
@@ -213,48 +211,61 @@
   }
 
   <!-- The list -->
-  <section class="card list" aria-label="Evaluation periods">
-    <div class="list-toolbar no-print">
-      <div class="status-tabs" role="group" aria-label="Status">
-        @for (tab of tabs; track tab.label) {
-          <button
-            type="button"
-            class="status-tab"
-            [class.status-tab--on]="status() === tab.value"
-            [attr.aria-pressed]="status() === tab.value"
-            (click)="status.set(tab.value)"
-          >
-            {{ tab.label }}
-            @if (loaded()) {
-              <span class="status-tab__count">{{ countFor(tab.value) }}</span>
-            }
-          </button>
-        }
-      </div>
-      @if (companyChoices().length > 1) {
-        <mat-form-field class="company" subscriptSizing="dynamic">
-          <mat-select
-            aria-label="Company"
-            [value]="companyId()"
-            (selectionChange)="chooseCompany($event.value)"
-          >
-            @for (c of companyChoices(); track c.id) {
-              <mat-option [value]="c.id">{{ c.name }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      } @else if (companyName()) {
-        <span class="company-name">{{ companyName() }}</span>
+  <app-list-card [loading]="data.isLoading()">
+    <app-list-toolbar class="no-print" label="Filter evaluation periods">
+      @if (companyName()) {
+        <span class="company-name">
+          <mat-icon aria-hidden="true">business</mat-icon>{{ companyName() }}
+        </span>
       }
-    </div>
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        @if (companyChoices().length > 1) {
+          <app-filter-field label="Company">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-select [value]="companyId()" (selectionChange)="chooseCompany($event.value)">
+                @for (c of companyChoices(); track c.id) {
+                  <mat-option [value]="c.id">{{ c.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </app-filter-field>
+        }
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status()"
+              (selectionChange)="setStatus($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (s of statusOptions; track s) {
+                <mat-option [value]="s">{{ s }} ({{ countFor(s) }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <button
+          mat-icon-button
+          type="button"
+          matTooltip="Print"
+          aria-label="Print evaluation periods"
+          [disabled]="visible().length === 0"
+          (click)="print()"
+        >
+          <mat-icon>print</mat-icon>
+        </button>
+      </ng-container>
+    </app-list-toolbar>
     @if (loaded() && !scorecardsKnown()) {
       <p class="notice" role="status">
         <mat-icon aria-hidden="true">info</mat-icon>
         The scorecards could not be loaded, so their progress is not shown.
       </p>
     }
-    <div class="table-wrap">
-      <table class="table">
+    <div class="list-scroll">
+      <table class="list-table">
         <caption class="cdk-visually-hidden">
           Evaluation periods
         </caption>
@@ -270,7 +281,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (p of visible(); track p.id) {
+          @for (p of paged(); track p.id) {
             @let s = summary(p);
             <tr
               class="row"
@@ -341,14 +352,14 @@
         </tbody>
       </table>
     </div>
-    @if (loaded()) {
-      <p class="footer" aria-live="polite">
-        @if (visible().length === periods().length) {
-          {{ periods().length }} period{{ periods().length === 1 ? '' : 's' }}
-        } @else {
-          {{ visible().length }} of {{ periods().length }} periods
-        }
-      </p>
-    }
-  </section>
+
+    <app-list-pager
+      caption="Evaluation periods"
+      itemsLabel="periods"
+      [total]="visible().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

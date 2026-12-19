@@ -32,7 +32,7 @@ import { monthShort, weekdayShort } from './holiday-utils';
       line-height: 12px;
     }
     .band[data-type='Company'] {
-      background: #14b8a6;
+      background: var(--app-color-primary-lighter);
     }
     .day {
       padding: 2px 0 3px;

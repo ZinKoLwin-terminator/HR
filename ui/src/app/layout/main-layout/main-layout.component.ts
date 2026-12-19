@@ -197,6 +197,9 @@ export class MainLayoutComponent {
         const bottom = Math.max(0, Math.round(rect.bottom));
         this.layout.ribbonPinned.set(win.scrollY > 0 && rect.top <= 0.5);
         root.style.setProperty('--apex-context-top', `${bottom}px`);
+        // The ribbon's own height: what still covers the page once the top bar has scrolled away
+        // (scroll-margin for in-page jumps).
+        root.style.setProperty('--apex-ribbon-height', `${Math.round(rect.height)}px`);
       };
       const schedule = () => (frame ||= win.requestAnimationFrame(sync));
       const observer = new ResizeObserver(schedule);

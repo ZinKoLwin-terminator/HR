@@ -1,9 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
 import { describeWorkDays } from '../../../core/constants/weekdays';
 import { Shift } from '../../../core/models/attendance.models';
@@ -18,7 +21,26 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { ShiftDayBarComponent } from './shift-day-bar.component';
 import {
@@ -38,18 +60,32 @@ import {
   workMinutes,
 } from './shift-utils';
 
-type StatusFilter = 'all' | 'Active' | 'Inactive';
+type StatusFilter = 'all' | Shift['status'];
 type View = 'list' | 'timeline';
+
+/** Rows per page of the list at first. */
+const PAGE_SIZE = 10;
 
 /** Shift management: list and 24-hour timeline, with details and add / edit dialogs. */
 @Component({
   selector: 'app-shifts-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
     ShiftDayBarComponent,
   ],
   templateUrl: './shifts-page.component.html',
@@ -73,11 +109,14 @@ export class ShiftsPageComponent {
   protected readonly status = signal<StatusFilter>('all');
   protected readonly view = signal<View>('list');
 
-  protected readonly statusTabs: { value: StatusFilter; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-  ];
+  /** The Status filter's choices ("All" is the empty choice). */
+  protected readonly statusOptions: Shift['status'][] = ['Active', 'Inactive'];
+  protected readonly pageSize = signal(PAGE_SIZE);
+  /** Back to the first page whenever the search or a filter changes. */
+  protected readonly pageIndex = linkedSignal({
+    source: () => [this.search(), this.status()],
+    computation: () => 0,
+  });
   protected readonly days = DAY_LETTERS;
   protected readonly hourMarks = [
     '00:00',
@@ -134,6 +173,29 @@ export class ShiftsPageComponent {
     );
   });
 
+  /**
+   * The list's rows of the current page (every row while Print prints them all; the timeline
+   * always shows every row).
+   */
+  protected readonly pageRows = computed(() =>
+    this.printer.printingAll()
+      ? this.rows()
+      : pageSlice(this.rows(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title. */
+  protected readonly listSummary = computed<ListSummaryItem[]>(() => [
+    { label: 'Total shifts', value: this.all().length, tone: 'primary' },
+    { label: 'Active', value: this.statusCount('Active'), tone: 'success' },
+    { label: 'Inactive', value: this.statusCount('Inactive'), tone: 'neutral' },
+  ]);
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.status() === 'all' ? 0 : 1));
+  protected readonly filterChips = computed<FilterChip[]>(() =>
+    this.status() === 'all' ? [] : [{ key: 'status', name: 'Status', label: this.status() }],
+  );
+
   /** Timeline summary of the active shifts. */
   protected readonly summary = computed(() => {
     const active = this.all().filter((s) => s.status === 'Active');
@@ -152,6 +214,19 @@ export class ShiftsPageComponent {
   );
 
   // ---- Template helpers ---------------------------------------------------------
+
+  protected statusCount(status: Shift['status']): number {
+    return this.all().filter((s) => s.status === status).length;
+  }
+
+  protected clearFilters(): void {
+    this.status.set('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 
   protected countOf(shift: Shift): number | null {
     return this.assigned()?.get(shift.id) ?? (this.assigned() ? 0 : null);
@@ -180,7 +255,7 @@ export class ShiftsPageComponent {
   // ---- Actions ------------------------------------------------------------------
 
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(shift: Shift): void {

@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, forkJoin, map, of } from 'rxjs';
 import { OvertimePolicy, OvertimePolicyStatus } from '../../../core/models/overtime-policy.models';
 import { SalaryComponent } from '../../../core/models/payroll.models';
@@ -17,7 +20,26 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
@@ -39,6 +61,9 @@ import { comparePolicies, groupParts, policyFacts, ratesSummary } from './overti
 
 type StatusTab = 'All' | OvertimePolicyStatus;
 
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
+
 interface PolicyRow {
   policy: OvertimePolicy;
   group: string[];
@@ -51,13 +76,24 @@ interface PolicyRow {
  */
 @Component({
   selector: 'app-overtime-policies-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     AppDatePipe,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './overtime-policies-page.component.html',
   styleUrl: './overtime-policies-page.component.scss',
@@ -91,9 +127,12 @@ export class OvertimePoliciesPageComponent {
       }),
   });
 
-  protected readonly tabs: StatusTab[] = ['All', 'Current', 'Upcoming', 'Ended'];
+  /** The Status filter's choices ("All" is the empty choice). */
+  protected readonly statusOptions: OvertimePolicyStatus[] = ['Current', 'Upcoming', 'Ended'];
   protected readonly tab = signal<StatusTab>('All');
   protected readonly search = signal('');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   private readonly names = computed(() => {
     const org = safeValue(this.lookups)?.org;
@@ -140,12 +179,57 @@ export class OvertimePoliciesPageComponent {
       );
   });
 
+  /** One page of rows; every row while the whole list prints. */
+  protected readonly pageRows = computed(() =>
+    this.printer.printingAll()
+      ? this.rows()
+      : pageSlice(this.rows(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const counts = this.counts();
+    return [
+      { label: 'Total policies', value: counts.All, tone: 'primary' },
+      { label: 'Current', value: counts.Current, tone: 'success' },
+      { label: 'Upcoming', value: counts.Upcoming, tone: 'info' },
+      { label: 'Ended', value: counts.Ended, tone: 'neutral' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.tab() === 'All' ? 0 : 1));
+
+  protected readonly chips = computed<FilterChip[]>(() =>
+    this.tab() === 'All' ? [] : [{ key: 'status', name: 'Status', label: this.tab() }],
+  );
+
   protected readonly errorText = computed(() =>
     this.policies.error() ? errorMessage(this.policies.error()) : '',
   );
 
+  protected setTab(tab: StatusTab): void {
+    this.tab.set(tab);
+    this.pageIndex.set(0);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected clearFilters(): void {
+    this.setTab('All');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
+
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   // ---- Actions ------------------------------------------------------------------------------------

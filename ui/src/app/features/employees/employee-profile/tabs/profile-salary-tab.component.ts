@@ -270,7 +270,7 @@ import { safeValue } from '../../../../shared/utilities/resource-value';
       position: relative;
       height: 8px;
       border-radius: 999px;
-      background: linear-gradient(90deg, #5eead4, var(--app-color-primary));
+      background: linear-gradient(90deg, var(--app-color-accent-light), var(--app-color-primary));
     }
     .band__marker {
       position: absolute;

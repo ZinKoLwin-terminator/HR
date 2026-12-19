@@ -15,6 +15,18 @@ async function showAllDates(page: Page) {
   await page.getByRole('option', { name: 'All dates', exact: true }).click();
 }
 
+/** The applications list's pager line, e.g. "Showing 1 – 10 of 32 applications". */
+const appTotal = (page: Page) => page.locator('app-list-pager .pager__range');
+
+/** Chooses a Status in the applications list's Filter drawer ("All" clears it). */
+async function filterStatus(page: Page, status: string) {
+  await openFilters(page);
+  const drawer = page.getByRole('dialog', { name: 'Filters' });
+  await drawer.getByRole('combobox', { name: 'Status' }).click();
+  await page.getByRole('option', { name: new RegExp(`^${status}\\b`) }).click();
+  await closeFilters(page);
+}
+
 /**
  * Opens a Material select by clicking its arrow end. The field's label (which Material makes
  * clickable) can sit over the centre, so Playwright's hit-test refuses a centred click.
@@ -31,6 +43,13 @@ async function choose(page: Page, name: string, option: string | RegExp, exact =
   await page.getByRole('option', { name: option, exact }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0); // let the panel close before the next action
   if (inFilters) await closeFilters(page);
+}
+
+/** Chooses the balance year, a date filter that stays in the toolbar (not in the Filter drawer). */
+async function chooseYear(page: Page, year: number | string) {
+  await openSelect(page.getByRole('combobox', { name: 'Year' }));
+  await page.getByRole('option', { name: String(year), exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 /** Same, for a dropdown inside the open dialog (page filters can share the label). */
@@ -177,8 +196,8 @@ test.describe('leave applications', () => {
   }) => {
     await page.goto('/leave/applications');
     await showAllDates(page);
-    await expect(appRows(page)).toHaveCount(32);
-    await expect(page.getByText('32 of 32 applications')).toBeVisible();
+    await expect(appRows(page)).toHaveCount(10);
+    await expect(appTotal(page)).toContainText('of 32 applications');
 
     await page.getByRole('button', { name: 'Apply for leave' }).click();
     await dialogFocused(page);
@@ -297,13 +316,13 @@ test.describe('leave applications', () => {
   test('filters by status and deletes a draft after confirmation', async ({ page }) => {
     await page.goto('/leave/applications');
     await showAllDates(page);
-    await expect(appRows(page)).toHaveCount(32);
+    await expect(appTotal(page)).toContainText('of 32 applications');
 
-    await page.getByRole('button', { name: /^Waiting/ }).click();
+    await filterStatus(page, 'Waiting');
     await expect(appRows(page)).toHaveCount(9);
     await expect(appRows(page).filter({ hasNotText: 'Waiting' })).toHaveCount(0);
 
-    await page.getByRole('button', { name: /^Draft/ }).click();
+    await filterStatus(page, 'Draft');
     await expect(appRows(page)).toHaveCount(2);
     await appRows(page).first().click();
     await dialog(page).getByRole('button', { name: 'Delete draft' }).click();
@@ -417,8 +436,8 @@ test.describe('leave approvals', () => {
     await expect(historyRows(page).filter({ hasText: 'Release week' })).toContainText('Rejected');
     await expect(historyRows(page).filter({ hasText: 'No remarks' }).first()).toBeVisible();
 
-    // Employees cancelled the cancelled requests themselves
-    await page.locator('.chip', { hasText: 'Cancelled' }).click();
+    // Employees cancelled the cancelled requests themselves (Decision is in the Filter drawer)
+    await choose(page, 'Decision', /^Cancelled\b/, false);
     await expect(historyRows(page)).toHaveCount(2);
     await expect(historyRows(page).filter({ hasNotText: 'Employee' })).toHaveCount(0);
   });
@@ -453,24 +472,22 @@ test.describe('leave balances', () => {
 
   test('shows policy-based entitlements, years and per-employee details', async ({ page }) => {
     await page.goto('/leave/balances');
-    await expect(balRows(page)).toHaveCount(50);
-    await expect(page.locator('.stat')).toHaveCount(4);
+    // Ten to a page; employees, the use of three leave types and low balances beside the title
+    await expect(balRows(page)).toHaveCount(10);
+    await expect(page.locator('app-list-pager .pager__range')).toContainText('of 58 employees');
+    await expect(page.locator('.summary__item')).toHaveCount(5);
     await expect(balRows(page).first()).toContainText('Thura Aung');
     await expect(balRows(page).first()).toContainText('/ 25');
 
     // A previous year has no leave taken
-    await page
-      .getByRole('combobox', { name: 'Year' })
-      .selectOption(String(new Date().getFullYear() - 1));
+    await chooseYear(page, new Date().getFullYear() - 1);
     await expect(balRows(page).first()).toContainText('Annual: 25 of 25 days left');
-    await page
-      .getByRole('combobox', { name: 'Year' })
-      .selectOption(String(new Date().getFullYear()));
+    await chooseYear(page, new Date().getFullYear());
 
-    // Low balance: annual or casual 2 days or fewer
-    await page.getByRole('button', { name: 'Low balance', exact: true }).click();
+    // Low balance (in the Filter drawer): annual or casual 2 days or fewer
+    await choose(page, 'Balance', 'Low balance');
     await expect(balRows(page).filter({ hasNot: page.locator('.cell--low') })).toHaveCount(0);
-    await page.getByRole('button', { name: 'All employees', exact: true }).click();
+    await choose(page, 'Balance', 'All');
 
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('aye chan');
     await expect(balRows(page)).toHaveCount(1);
@@ -485,9 +502,7 @@ test.describe('leave balances', () => {
     await expect(dialog(page)).toHaveCount(0);
 
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('');
-    await page
-      .getByRole('combobox', { name: 'Department' })
-      .selectOption({ label: 'Human Resources' });
+    await choose(page, 'Department', 'Human Resources');
     await expect(balRows(page).first()).toContainText('Human Resources');
     await expect(balRows(page).filter({ hasNotText: 'Human Resources' })).toHaveCount(0);
 
@@ -570,7 +585,7 @@ test.describe('leave balances', () => {
 
     // This year's balance is unchanged; next year's has the 5 days.
     expect(await annualTaken()).toBe('0');
-    await page.getByRole('combobox', { name: 'Year' }).selectOption('2027');
+    await chooseYear(page, 2027);
     await expect(dialog(page)).toHaveCount(0);
     await expect.poll(annualTaken, { timeout: 10_000 }).toBe('5');
   });

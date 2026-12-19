@@ -1,11 +1,8 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
-import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
@@ -22,10 +19,28 @@ import { errorMessage } from '../../../core/services/ui-notification.service';
 import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
+import {
+  DateRange,
+  DateRangeFieldComponent,
+} from '../../../shared/components/date-range-field/date-range-field.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  chipText,
+  FilterChip,
+  FilterChipsComponent,
+  hasFilterValue,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -66,30 +81,42 @@ export const GRIEVANCE_ACCESS_LOG_COLUMNS: TableColumn<AuditRow>[] = [
  */
 @Component({
   selector: 'app-grievance-access-log',
+  host: { class: 'list-page' },
   imports: [
     AppDatePipe,
     CellTemplateDirective,
     DataTableComponent,
+    DateRangeFieldComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
-    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatSelectModule,
     PageHeaderComponent,
     RouterLink,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     <app-page-header
       title="Grievance access log"
       description="Every read, download, export and change on grievance cases, newest first. Logs carry ids and codes only."
     >
+      @if (isAdmin()) {
+        <app-filter-chips
+          pageFilters
+          [chips]="chips()"
+          (removed)="removeChip($event)"
+          (cleared)="query.reset()"
+        />
+      }
+      @if (isAdmin()) {
+        <app-list-summary pageTools label="Access log summary" [items]="summary()" />
+      }
       <a pageActions mat-stroked-button routerLink="/grievances/reports">
         <mat-icon>arrow_back</mat-icon>Reports
       </a>
@@ -102,44 +129,6 @@ export const GRIEVANCE_ACCESS_LOG_COLUMNS: TableColumn<AuditRow>[] = [
         message="The grievance access log is open to HR Administrators."
       />
     } @else {
-      <div class="filters" role="group" aria-label="Access log filters">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-label>Action</mat-label>
-          <mat-select
-            [value]="query.filters().action ?? null"
-            (selectionChange)="query.setFilter('action', $event.value)"
-          >
-            <mat-option [value]="null">All</mat-option>
-            @for (a of actions; track a) {
-              <mat-option [value]="a">{{ a }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-label>From</mat-label>
-          <input
-            matInput
-            [matDatepicker]="fromPicker"
-            [value]="query.filters().from ?? null"
-            (dateChange)="query.setFilter('from', $event.value)"
-          />
-          <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
-          <mat-datepicker #fromPicker />
-        </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-label>To</mat-label>
-          <input
-            matInput
-            [matDatepicker]="toPicker"
-            [value]="query.filters().to ?? null"
-            (dateChange)="query.setFilter('to', $event.value)"
-          />
-          <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
-          <mat-datepicker #toPicker />
-        </mat-form-field>
-        <button mat-button type="button" (click)="query.reset()">Clear</button>
-      </div>
-
       @if (page.error() && !result()) {
         <app-empty-state
           icon="error"
@@ -162,11 +151,44 @@ export const GRIEVANCE_ACCESS_LOG_COLUMNS: TableColumn<AuditRow>[] = [
           [pageSizeOptions]="pageSizeOptions"
           [loading]="page.isLoading()"
           [rowLabel]="rowLabel"
+          pager="numbered"
+          itemsLabel="entries"
           emptyIcon="history"
           emptyTitle="Nothing logged"
           emptyMessage="Adjust the filters."
           (pageChange)="query.onPage($event)"
         >
+          <app-list-toolbar tableToolbar label="Filter the access log">
+            <!-- Date filter: stays in the toolbar. -->
+            <app-date-range-field
+              label="Date"
+              [clearable]="true"
+              [from]="query.filters().from ?? null"
+              [to]="query.filters().to ?? null"
+              (rangeChange)="setDates($event)"
+            />
+            <app-filter-popup
+              [activeCount]="query.filters().action ? 1 : 0"
+              [staging]="query"
+              (cleared)="query.setFilter('action', null)"
+            >
+              <app-filter-field label="Action">
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-select
+                    placeholder="All"
+                    aria-label="Action"
+                    [value]="query.filters().action ?? null"
+                    (selectionChange)="query.setFilter('action', $event.value)"
+                  >
+                    <mat-option [value]="null">All</mat-option>
+                    @for (a of actions; track a) {
+                      <mat-option [value]="a">{{ a }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </app-filter-field>
+            </app-filter-popup>
+          </app-list-toolbar>
           <ng-template appCellTemplate="occurredAtUtc" let-row>
             {{ row.occurredAtUtc | appDate }}
           </ng-template>
@@ -179,12 +201,6 @@ export const GRIEVANCE_ACCESS_LOG_COLUMNS: TableColumn<AuditRow>[] = [
       display: flex;
       flex-direction: column;
       gap: 12px;
-    }
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 12px;
     }
   `,
 })
@@ -214,4 +230,35 @@ export class GrievanceAccessLogComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** The count beside the title: the entries matching the action and dates. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => [
+    {
+      label: 'Total entries',
+      value: this.result()?.total,
+      tone: 'primary',
+      hint: 'Matching the action and dates',
+    },
+  ]);
+
+  /** Chips for the applied filters (not an edit still open in the filter drawer). */
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const f = (this.query.request().filters ?? {}) as Partial<GrievanceAuditFilter>;
+    const chips: FilterChip[] = [];
+    if (hasFilterValue(f.action))
+      chips.push({ key: 'action', name: 'Action', label: chipText(f.action) });
+    if (hasFilterValue(f.from)) chips.push({ key: 'from', name: 'From', label: chipText(f.from) });
+    if (hasFilterValue(f.to)) chips.push({ key: 'to', name: 'To', label: chipText(f.to) });
+    return chips;
+  });
+
+  protected removeChip(key: string): void {
+    this.query.setFilter(key as keyof GrievanceAuditFilter, null);
+  }
+
+  /** From the date range in the toolbar (no dates = every date). */
+  protected setDates({ from, to }: DateRange): void {
+    this.query.setFilter('from', from);
+    this.query.setFilter('to', to);
+  }
 }

@@ -20,6 +20,10 @@ import { DataTableComponent } from '../../../shared/components/data-table/data-t
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -60,6 +64,7 @@ const HISTORY_SIZE = 100;
  */
 @Component({
   selector: 'app-my-kpis',
+  host: { class: 'list-page' },
   imports: [
     CellTemplateDirective,
     DataTableComponent,
@@ -67,6 +72,7 @@ const HISTORY_SIZE = 100;
     EmptyStateComponent,
     ErrorBannerComponent,
     LateChipComponent,
+    ListSummaryComponent,
     MatButtonModule,
     MatIconModule,
     PageHeaderComponent,
@@ -140,6 +146,15 @@ export class MyKpisComponent {
 
   /** The finalized scores, oldest first, and the height of the chart's scale. */
   protected readonly history = computed(() => scoreHistory(this.rows()));
+  /** Counts beside the title: every scorecard, and the finalized ones. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => [
+    { label: 'Total scorecards', value: this.result()?.total ?? null, tone: 'primary' },
+    {
+      label: 'Finalized',
+      value: this.loaded() ? this.history().length : null,
+      tone: 'success',
+    },
+  ]);
   protected readonly chartTop = computed(() => {
     const top = Math.max(100, ...this.history().map((r) => r.overallScore ?? 0));
     return Math.ceil(top / 20) * 20;

@@ -55,14 +55,18 @@ describe('EmployeeSalariesPageComponent', () => {
     );
 
     const rows = () => el.querySelectorAll('tbody tr:not(:has(.none))');
-    expect(el.querySelector('.tab.is-on')?.textContent).toContain('Current');
-    expect(rows()).toHaveLength(withCurrent.size);
-    expect(el.querySelectorAll('tbody .state--Current')).toHaveLength(withCurrent.size);
+    const pager = () => el.querySelector('app-list-pager')?.textContent ?? '';
+    // Current rows at first (no filter applied); ten to a page.
+    expect(el.querySelector('app-filter-popup .toggle__count')).toBeNull();
+    expect(pager()).toContain(`of ${withCurrent.size} salary rows`);
+    expect(rows()).toHaveLength(Math.min(withCurrent.size, 10));
+    expect(el.querySelectorAll('tbody .state--Current')).toHaveLength(rows().length);
 
-    button(el, 'All history').click();
+    // "All history" is chosen in the Filter drawer.
+    (fixture.componentInstance as unknown as { setTab(tab: string): void }).setTab('all');
     await settle(fixture, 2);
-    expect(rows()).toHaveLength(all.length);
-    expect(el.querySelector('.panel__foot')?.textContent).toContain(`${all.length} rows`);
+    expect(rows()).toHaveLength(Math.min(all.length, 10));
+    expect(pager()).toContain(`of ${all.length} salary rows`);
   });
 
   it('opens the details of a row with its history', async () => {

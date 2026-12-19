@@ -1,172 +1,12 @@
-<app-page-header class="head" [title]="title()" [description]="description()">
-  <app-excel-actions
-    pageTools
-    moduleCode="attendance-records"
-    [allowImport]="false"
-    [search]="search()"
-    [filters]="filters()"
-    [filterSummary]="excelSummary()"
+<app-page-header [title]="title()" [description]="description()">
+  <app-filter-chips
+    pageFilters
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearDrawer()"
   />
+  <app-list-summary pageTools [label]="title() + ' summary'" [items]="summaryItems()" />
 </app-page-header>
-
-@if (!isRecords()) {
-  <div class="cards" role="tablist" aria-label="Exception type">
-    @for (card of cards(); track card.view) {
-      <button
-        type="button"
-        role="tab"
-        class="card"
-        [class]="'card card--' + card.view"
-        [class.card--selected]="mode() === card.view"
-        [id]="'attendance-tab-' + card.view"
-        [attr.data-view]="card.view"
-        aria-controls="attendance-exceptions-panel"
-        [attr.aria-selected]="mode() === card.view"
-        [tabIndex]="mode() === card.view ? 0 : -1"
-        (click)="selectView(card.view)"
-        (keydown)="onCardKey($event)"
-      >
-        <span class="card__icon" aria-hidden="true">
-          <mat-icon>{{ card.icon }}</mat-icon>
-        </span>
-        <span class="card__text">
-          <span class="card__title">{{ card.title }}</span>
-          <span class="card__sub">{{ card.text }}</span>
-        </span>
-        <span class="card__figures">
-          <span class="card__count">{{ card.count }}</span>
-          @if (card.people) {
-            <span class="card__people">{{ card.people }}</span>
-          }
-        </span>
-      </button>
-    }
-  </div>
-}
-
-<section class="filters" role="search" aria-label="Filters">
-  <div class="filters__row">
-    <app-search-field
-      class="filters__search"
-      label="Search name or code"
-      [value]="search()"
-      (searchChange)="search.set($event)"
-    />
-    <app-period-filter
-      label="Period"
-      dateLabel="Date"
-      [options]="periods"
-      [period]="period()"
-      [from]="customRange().dateFrom"
-      [to]="customRange().dateTo"
-      (periodChange)="setPeriod($event)"
-      (rangeChange)="setRange($event)"
-    />
-    <mat-form-field
-      appearance="outline"
-      subscriptSizing="dynamic"
-      class="filters__select filters__select--wide"
-    >
-      <mat-select
-        aria-label="Company"
-        placeholder="All companies"
-        panelWidth=""
-        [value]="companyId()"
-        (selectionChange)="setCompany($event.value)"
-      >
-        <mat-option [value]="null">All companies</mat-option>
-        @for (company of companies(); track company.id) {
-          <mat-option [value]="company.id">{{ company.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field
-      appearance="outline"
-      subscriptSizing="dynamic"
-      class="filters__select filters__select--wide"
-    >
-      <mat-select
-        aria-label="Department"
-        placeholder="All departments"
-        panelWidth=""
-        [value]="departmentId()"
-        (selectionChange)="setDepartment($event.value)"
-      >
-        <mat-option [value]="null">All departments</mat-option>
-        @for (department of departments(); track department.id) {
-          <mat-option [value]="department.id">{{ department.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filters__select">
-      <mat-select
-        aria-label="Check-in or check-out source"
-        placeholder="All sources"
-        panelWidth=""
-        [value]="source()"
-        (selectionChange)="source.set($event.value)"
-      >
-        <mat-option [value]="null">All sources</mat-option>
-        @for (option of sources; track option) {
-          <mat-option [value]="option">{{ option }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    @if (isRecords()) {
-      <mat-checkbox
-        class="filters__check"
-        [checked]="workingDaysOnly()"
-        (change)="workingDaysOnly.set($event.checked)"
-        >Hide days off &amp; holidays</mat-checkbox
-      >
-    }
-  </div>
-  <div class="filters__row">
-    @if (isRecords()) {
-      <div class="chips chips--status" role="group" aria-label="Status">
-        @for (chip of statusChips(); track chip.status) {
-          <button
-            type="button"
-            class="chip"
-            [class]="chip.tone ? 'chip tone-' + chip.tone : 'chip'"
-            [class.chip--on]="status() === chip.status"
-            [attr.aria-pressed]="status() === chip.status"
-            (click)="status.set(chip.status)"
-          >
-            @if (chip.tone) {
-              <span class="dot" aria-hidden="true"></span>
-            }
-            {{ chip.label }}
-            @if (chip.count !== null) {
-              <span class="chip__count">{{ chip.count }}</span>
-            }
-          </button>
-        }
-      </div>
-    } @else {
-      <div class="chips" role="group" aria-label="Minimum delay">
-        @for (option of delays; track option.minutes) {
-          <button
-            type="button"
-            class="chip"
-            [class.chip--on]="delay() === option.minutes"
-            [attr.aria-pressed]="delay() === option.minutes"
-            (click)="delay.set(option.minutes)"
-          >
-            {{ option.label }}
-          </button>
-        }
-      </div>
-    }
-    <span class="filters__end">
-      @if (hasFilters()) {
-        <button type="button" class="filters__clear" (click)="clear()">Clear</button>
-      }
-      <span class="filters__count" role="status">{{ countText() }}</span>
-    </span>
-  </div>
-</section>
 
 @if (page.error() && !result()) {
   <app-empty-state icon="error" title="Attendance could not be loaded" [message]="errorText()">
@@ -176,17 +16,119 @@
   @if (page.error()) {
     <app-error-banner [message]="errorText()" (retry)="page.reload()" />
   }
-  <section
-    class="sheet"
-    [attr.id]="isRecords() ? null : 'attendance-exceptions-panel'"
-    [attr.role]="isRecords() ? null : 'tabpanel'"
-    [attr.aria-labelledby]="isRecords() ? null : 'attendance-tab-' + mode()"
-    [attr.aria-label]="isRecords() ? 'Attendance records' : null"
-    [attr.aria-busy]="page.isLoading()"
-  >
-    @if (page.isLoading()) {
-      <mat-progress-bar class="sheet__progress" mode="indeterminate" aria-label="Loading" />
-    }
+  <app-list-card class="sheet" [loading]="page.isLoading()" [attr.aria-busy]="page.isLoading()">
+    <app-list-toolbar [label]="'Filter ' + title().toLowerCase()">
+      <app-search-field
+        label="Search name or code"
+        [value]="search()"
+        (searchChange)="search.set($event)"
+      />
+      <!-- Date filter: stays in the toolbar. -->
+      <app-period-filter
+        label="Period"
+        dateLabel="Date"
+        [options]="periods"
+        [period]="period()"
+        [from]="customRange().dateFrom"
+        [to]="customRange().dateTo"
+        (periodChange)="setPeriod($event)"
+        (rangeChange)="setRange($event)"
+      />
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearDrawer()">
+        @if (!isRecords()) {
+          <app-filter-field label="Exception">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-select [value]="mode()" (selectionChange)="selectView($event.value)">
+                @for (view of views(); track view.view) {
+                  <mat-option [value]="view.view">{{ view.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </app-filter-field>
+        } @else {
+          <app-filter-field label="Status">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-select
+                placeholder="All"
+                [value]="status()"
+                (selectionChange)="status.set($event.value)"
+              >
+                @for (option of statusOptions(); track option.status) {
+                  <mat-option [value]="option.status">{{ option.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </app-filter-field>
+        }
+        <app-filter-field label="Company">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="companyId()"
+              (selectionChange)="setCompany($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (company of companies(); track company.id) {
+                <mat-option [value]="company.id">{{ company.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Department">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="departmentId()"
+              (selectionChange)="setDepartment($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (department of departments(); track department.id) {
+                <mat-option [value]="department.id">{{ department.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Source">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="source()"
+              (selectionChange)="source.set($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (option of sources; track option) {
+                <mat-option [value]="option">{{ option }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        @if (isRecords()) {
+          <mat-checkbox [checked]="workingDaysOnly()" (change)="workingDaysOnly.set($event.checked)"
+            >Hide days off &amp; holidays</mat-checkbox
+          >
+        } @else {
+          <app-filter-field label="Minimum delay">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-select [value]="delay()" (selectionChange)="delay.set($event.value)">
+                @for (option of delays; track option.minutes) {
+                  <mat-option [value]="option.minutes">{{ option.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </app-filter-field>
+        }
+      </app-filter-popup>
+      <ng-container listTools>
+        <app-excel-actions
+          moduleCode="attendance-records"
+          [iconOnly]="true"
+          [allowImport]="false"
+          [search]="search()"
+          [filters]="filters()"
+          [filterSummary]="excelSummary()"
+        />
+      </ng-container>
+    </app-list-toolbar>
 
     @if (result() && total() === 0) {
       <app-empty-state
@@ -199,8 +141,8 @@
         }
       </app-empty-state>
     } @else {
-      <div class="sheet__scroll">
-        <table class="table" [class]="'table table--' + mode()">
+      <div class="list-scroll">
+        <table [class]="'list-table table table--' + mode()">
           <caption class="cdk-visually-hidden">
             {{
               title()
@@ -354,50 +296,15 @@
           </tbody>
         </table>
       </div>
-
-      @if (showPager()) {
-        <nav class="pager" aria-label="Pages">
-          <span class="pager__range">{{ rangeText() }}</span>
-          @if (pageCount() > 1) {
-            <span class="pager__pages">
-              <button
-                type="button"
-                class="pager__btn"
-                aria-label="Previous page"
-                [disabled]="pageIndex() === 0"
-                (click)="goTo(pageIndex() - 1)"
-              >
-                <mat-icon>chevron_left</mat-icon>
-              </button>
-              @for (p of pages(); track $index) {
-                @if (p === null) {
-                  <span class="pager__gap" aria-hidden="true">…</span>
-                } @else {
-                  <button
-                    type="button"
-                    class="pager__btn"
-                    [class.pager__btn--on]="p === pageIndex()"
-                    [attr.aria-current]="p === pageIndex() ? 'page' : null"
-                    [attr.aria-label]="'Page ' + (p + 1)"
-                    (click)="goTo(p)"
-                  >
-                    {{ p + 1 }}
-                  </button>
-                }
-              }
-              <button
-                type="button"
-                class="pager__btn"
-                aria-label="Next page"
-                [disabled]="pageIndex() >= pageCount() - 1"
-                (click)="goTo(pageIndex() + 1)"
-              >
-                <mat-icon>chevron_right</mat-icon>
-              </button>
-            </span>
-          }
-        </nav>
-      }
     }
-  </section>
+
+    <app-list-pager
+      [caption]="title()"
+      [itemsLabel]="itemsLabel()"
+      [total]="total()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

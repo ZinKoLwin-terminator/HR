@@ -546,10 +546,10 @@ function withoutId(policy: LeavePolicy): Omit<LeavePolicy, 'id'> {
       font-size: 18px;
       width: 18px;
       height: 18px;
-      color: light-dark(#0f766e, #5eead4);
+      color: var(--apex-active);
     }
     .summary strong {
-      color: light-dark(#115e59, #99f6e4);
+      color: light-dark(#115e59, var(--app-color-accent-light));
     }
     .foot {
       gap: 8px;

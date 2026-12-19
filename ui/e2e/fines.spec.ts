@@ -1,5 +1,6 @@
 import { Page } from '@playwright/test';
 import { dialogFocused, expect, test, openModulePage } from './fixtures';
+import { closeFilters, openFilters } from './filters';
 
 const dialog = (page: Page) => page.getByRole('dialog');
 
@@ -19,8 +20,17 @@ test.describe('fines', () => {
     // Rule: a limit is needed before fines can be made.
     await page.goto('/fines/attendance-policy');
     await expect(page.getByRole('heading', { name: 'Attendance policy' })).toBeVisible();
+    // Nothing is open at first: choose the rule that applies to every company.
+    await page.getByRole('combobox', { name: 'Select company' }).click();
+    await page.getByRole('option', { name: 'All companies' }).click();
+    // The sample calculator is in the Try it drawer.
+    await page
+      .getByRole('button', { name: 'Toggle filters' })
+      .filter({ hasText: 'Try it' })
+      .click();
     await page.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
     await expect(page.getByText(/5,000 \(31–60 min/)).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('combobox', { name: 'Mode' }).click();
     await page.getByRole('option', { name: 'On', exact: true }).click();
     await page.getByRole('button', { name: 'Save rule' }).click();
@@ -80,7 +90,16 @@ test.describe('fines', () => {
     await dialog(page).getByRole('button', { name: 'Approve all' }).click();
     // The signed-in user's own fines stay pending.
     await expect(page.getByText(/approved/).first()).toBeVisible();
-    await page.getByRole('button', { name: /^Approved \d/ }).click();
+    // The State filter is in the Filter drawer; its choices carry the counts. Let the confirmation
+    // close first, or its backdrop takes the click.
+    await expect(dialog(page)).toHaveCount(0);
+    await openFilters(page);
+    await page
+      .getByRole('dialog', { name: 'Filters' })
+      .getByRole('combobox', { name: 'State' })
+      .click();
+    await page.getByRole('option', { name: /^Approved \(\d/ }).click();
+    await closeFilters(page);
     await page
       .getByRole('button', { name: /^Actions for fine of/ })
       .first()
@@ -95,7 +114,9 @@ test.describe('fines', () => {
     // The employee's own view (the demo signs in as one who was late).
     await openModulePage(page, 'My space', 'My Fines');
     await expect(page.getByRole('heading', { name: 'My fines' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'My fines' })).toContainText('Pending');
+    await expect(page.getByRole('region', { name: 'My fines', exact: true })).toContainText(
+      'Pending',
+    );
 
     // Payroll deducts the approved fines.
     await openMenuLink(page, 'Payroll', 'Payroll Processing');
@@ -111,6 +132,8 @@ test.describe('fines', () => {
     await page.keyboard.press('Escape');
 
     await openMenuLink(page, 'Fines', 'Staff Fines');
-    await expect(page.getByRole('button', { name: /^In payroll [1-9]/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Staff fines summary' })).toContainText(
+      /In payroll\s*[1-9]/,
+    );
   });
 });

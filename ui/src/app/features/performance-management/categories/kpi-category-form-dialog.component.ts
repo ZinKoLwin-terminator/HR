@@ -348,8 +348,8 @@ type FieldKey = keyof CategoryFormValues;
       font-size: 11px;
       font-weight: 600;
       white-space: nowrap;
-      color: light-dark(#0f766e, #5eead4);
-      background: light-dark(#e6f4f1, color-mix(in srgb, #0f766e 30%, transparent));
+      color: var(--apex-active);
+      background: var(--apex-tint);
     }
     .switch-row {
       display: flex;

@@ -1,11 +1,8 @@
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
-import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
@@ -28,6 +25,10 @@ import { errorMessage } from '../../../core/services/ui-notification.service';
 import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
+import {
+  DateRange,
+  DateRangeFieldComponent,
+} from '../../../shared/components/date-range-field/date-range-field.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import {
@@ -40,9 +41,13 @@ import {
   FilterChipsComponent,
   hasFilterValue,
 } from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { GrievanceWorkspace } from '../shared/grievance-case-actions.component';
@@ -116,6 +121,9 @@ export const GRIEVANCE_CASE_COLUMNS: TableColumn<GrievanceCase>[] = [
   },
 ];
 
+/** The date filters: in the toolbar, not the Filter drawer. */
+const DATE_KEYS: readonly (keyof GrievanceCaseFilter)[] = ['submittedFrom', 'submittedTo'];
+
 type YesNo = 'yes' | 'no' | null;
 const yesNo = (value: boolean | undefined): YesNo =>
   value === undefined || value === null ? null : value ? 'yes' : 'no';
@@ -128,29 +136,27 @@ const yesNo = (value: boolean | undefined): YesNo =>
  */
 @Component({
   selector: 'app-grievance-case-list',
+  host: { class: 'list-page' },
   imports: [
     AppDatePipe,
     CellTemplateDirective,
     DataTableComponent,
+    DateRangeFieldComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
     FilterFieldComponent,
     FilterPopupComponent,
     FilterChipsComponent,
     GrievancePriorityComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
-    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatSelectModule,
     PageHeaderComponent,
     RouterLink,
     SearchFieldComponent,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     <app-page-header [title]="text().title" [description]="text().description">
@@ -160,152 +166,12 @@ const yesNo = (value: boolean | undefined): YesNo =>
         (removed)="removeChip($event)"
         (cleared)="query.reset()"
       />
+      <app-list-summary pageTools [label]="text().title + ' summary'" [items]="summary()" />
       @if (canRecord()) {
         <a pageActions mat-flat-button routerLink="/grievances/cases/new">
           <mat-icon>add</mat-icon>Record grievance
         </a>
       }
-      <ng-container pageSearch>
-        <app-search-field
-          label="Search by case number, subject or category"
-          [value]="query.search()"
-          (searchChange)="query.setSearch($event)"
-        />
-        <app-filter-popup
-          [activeCount]="query.activeFilterCount()"
-          [staging]="query"
-          (cleared)="query.reset()"
-        >
-          <app-filter-field label="Status">
-            <mat-form-field subscriptSizing="dynamic">
-              <mat-select
-                placeholder="All"
-                aria-label="Status"
-                [value]="filters().status ?? null"
-                (selectionChange)="query.setFilter('status', $event.value)"
-              >
-                <mat-option [value]="null">All</mat-option>
-                @for (s of statuses; track s) {
-                  <mat-option [value]="s">{{ statusLabels[s] }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </app-filter-field>
-          <app-filter-field label="Priority">
-            <mat-form-field subscriptSizing="dynamic">
-              <mat-select
-                placeholder="All"
-                aria-label="Priority"
-                [value]="filters().priority ?? null"
-                (selectionChange)="query.setFilter('priority', $event.value)"
-              >
-                <mat-option [value]="null">All</mat-option>
-                @for (p of priorities; track p) {
-                  <mat-option [value]="p">{{ p }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </app-filter-field>
-          <app-filter-field label="Category">
-            <mat-form-field subscriptSizing="dynamic">
-              <mat-select
-                placeholder="All"
-                aria-label="Category"
-                [value]="filters().categoryId ?? null"
-                (selectionChange)="query.setFilter('categoryId', $event.value)"
-              >
-                <mat-option [value]="null">All</mat-option>
-                @for (
-                  c of (options.hasValue() ? options.value() : undefined)?.categories ?? [];
-                  track c.id
-                ) {
-                  <mat-option [value]="c.id">{{ c.name }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </app-filter-field>
-          <app-filter-field label="Department">
-            <mat-form-field subscriptSizing="dynamic">
-              <mat-select
-                placeholder="All"
-                aria-label="Department"
-                [value]="filters().departmentId ?? null"
-                (selectionChange)="query.setFilter('departmentId', $event.value)"
-              >
-                <mat-option [value]="null">All</mat-option>
-                @for (
-                  d of (options.hasValue() ? options.value() : undefined)?.departments ?? [];
-                  track d.id
-                ) {
-                  <mat-option [value]="d.id">{{ d.name }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </app-filter-field>
-          @for (flag of flags(); track flag.key) {
-            <app-filter-field [label]="flag.label">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-select
-                  placeholder="All"
-                  [attr.aria-label]="flag.label"
-                  [value]="flagValue(flag.key)"
-                  (selectionChange)="setFlag(flag.key, $event.value)"
-                >
-                  <mat-option [value]="null">All</mat-option>
-                  <mat-option value="yes">Yes</mat-option>
-                  <mat-option value="no">No</mat-option>
-                </mat-select>
-              </mat-form-field>
-            </app-filter-field>
-          }
-          @if (workspace() === 'management') {
-            <app-filter-field label="Investigator">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-select
-                  placeholder="All"
-                  aria-label="Investigator"
-                  [value]="filters().investigatorEmployeeId ?? null"
-                  (selectionChange)="query.setFilter('investigatorEmployeeId', $event.value)"
-                >
-                  <mat-option [value]="null">All</mat-option>
-                  @for (
-                    o of (investigators.hasValue() ? investigators.value() : undefined) ?? [];
-                    track o.employeeId
-                  ) {
-                    <mat-option [value]="o.employeeId">{{ o.displayName }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            </app-filter-field>
-          }
-          <app-filter-field label="Submitted from">
-            <mat-form-field subscriptSizing="dynamic">
-              <input
-                matInput
-                aria-label="Submitted from"
-                [matDatepicker]="fromPicker"
-                [value]="filters().submittedFrom ?? null"
-                (dateChange)="query.setFilter('submittedFrom', $event.value)"
-              />
-              <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
-              <mat-datepicker #fromPicker />
-            </mat-form-field>
-          </app-filter-field>
-          <app-filter-field label="Submitted to">
-            <mat-form-field subscriptSizing="dynamic">
-              <input
-                matInput
-                aria-label="Submitted to"
-                [matDatepicker]="toPicker"
-                [value]="filters().submittedTo ?? null"
-                (dateChange)="query.setFilter('submittedTo', $event.value)"
-              />
-              <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
-              <mat-datepicker #toPicker />
-            </mat-form-field>
-          </app-filter-field>
-        </app-filter-popup>
-      </ng-container>
     </app-page-header>
 
     @if (page.error() && !result()) {
@@ -328,6 +194,8 @@ const yesNo = (value: boolean | undefined): YesNo =>
         [loading]="page.isLoading()"
         [rowLabel]="rowLabel"
         [clickableRows]="true"
+        pager="numbered"
+        itemsLabel="cases"
         emptyIcon="gavel"
         [emptyTitle]="text().emptyTitle"
         [emptyMessage]="text().emptyMessage"
@@ -335,6 +203,129 @@ const yesNo = (value: boolean | undefined): YesNo =>
         (sortChange)="sortBy($event)"
         (rowClick)="open($event)"
       >
+        <app-list-toolbar tableToolbar [label]="'Filter ' + text().caption.toLowerCase()">
+          <app-search-field
+            label="Search by case number, subject or category"
+            [value]="query.search()"
+            (searchChange)="query.setSearch($event)"
+          />
+          <!-- Date filter: stays in the toolbar. -->
+          <app-date-range-field
+            label="Submitted"
+            [clearable]="true"
+            [from]="filters().submittedFrom ?? null"
+            [to]="filters().submittedTo ?? null"
+            (rangeChange)="setSubmitted($event)"
+          />
+          <app-filter-popup
+            [activeCount]="drawerFilterCount()"
+            [staging]="query"
+            (cleared)="clearDrawer()"
+          >
+            <app-filter-field label="Status">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="Status"
+                  [value]="filters().status ?? null"
+                  (selectionChange)="query.setFilter('status', $event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (s of statuses; track s) {
+                    <mat-option [value]="s">{{ statusLabels[s] }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+            <app-filter-field label="Priority">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="Priority"
+                  [value]="filters().priority ?? null"
+                  (selectionChange)="query.setFilter('priority', $event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (p of priorities; track p) {
+                    <mat-option [value]="p">{{ p }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+            <app-filter-field label="Category">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="Category"
+                  [value]="filters().categoryId ?? null"
+                  (selectionChange)="query.setFilter('categoryId', $event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (
+                    c of (options.hasValue() ? options.value() : undefined)?.categories ?? [];
+                    track c.id
+                  ) {
+                    <mat-option [value]="c.id">{{ c.name }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+            <app-filter-field label="Department">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="Department"
+                  [value]="filters().departmentId ?? null"
+                  (selectionChange)="query.setFilter('departmentId', $event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (
+                    d of (options.hasValue() ? options.value() : undefined)?.departments ?? [];
+                    track d.id
+                  ) {
+                    <mat-option [value]="d.id">{{ d.name }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+            @for (flag of flags(); track flag.key) {
+              <app-filter-field [label]="flag.label">
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-select
+                    placeholder="All"
+                    [attr.aria-label]="flag.label"
+                    [value]="flagValue(flag.key)"
+                    (selectionChange)="setFlag(flag.key, $event.value)"
+                  >
+                    <mat-option [value]="null">All</mat-option>
+                    <mat-option value="yes">Yes</mat-option>
+                    <mat-option value="no">No</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              </app-filter-field>
+            }
+            @if (workspace() === 'management') {
+              <app-filter-field label="Investigator">
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-select
+                    placeholder="All"
+                    aria-label="Investigator"
+                    [value]="filters().investigatorEmployeeId ?? null"
+                    (selectionChange)="query.setFilter('investigatorEmployeeId', $event.value)"
+                  >
+                    <mat-option [value]="null">All</mat-option>
+                    @for (
+                      o of (investigators.hasValue() ? investigators.value() : undefined) ?? [];
+                      track o.employeeId
+                    ) {
+                      <mat-option [value]="o.employeeId">{{ o.displayName }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </app-filter-field>
+            }
+          </app-filter-popup>
+        </app-list-toolbar>
         <ng-template appCellTemplate="caseNo" let-row>
           <a
             class="row-link"
@@ -474,6 +465,38 @@ export class GrievanceCaseListComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** The count beside the title: the cases matching the search and filters. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => [
+    {
+      label: 'Total cases',
+      value: this.result()?.total,
+      tone: 'primary',
+      hint: 'Matching the search and filters',
+    },
+  ]);
+
+  /** Filters set in the Filter drawer (the submission dates stay in the toolbar). */
+  protected readonly drawerFilterCount = computed(
+    () =>
+      Object.entries(this.filters()).filter(
+        ([key, value]) =>
+          !DATE_KEYS.includes(key as keyof GrievanceCaseFilter) && hasFilterValue(value),
+      ).length,
+  );
+
+  /** The drawer's "Clear all": every drawer filter, not the search or the submission dates. */
+  protected clearDrawer(): void {
+    for (const key of Object.keys(this.filters()) as (keyof GrievanceCaseFilter)[]) {
+      if (!DATE_KEYS.includes(key)) this.query.setFilter(key, null);
+    }
+  }
+
+  /** From the Submitted date range in the toolbar (no dates = every submission date). */
+  protected setSubmitted({ from, to }: DateRange): void {
+    this.query.setFilter('submittedFrom', from);
+    this.query.setFilter('submittedTo', to);
+  }
 
   /** Chips for the applied search and filters (not the edits open in the filter drawer). */
   protected readonly filterChips = computed<FilterChip[]>(() => {

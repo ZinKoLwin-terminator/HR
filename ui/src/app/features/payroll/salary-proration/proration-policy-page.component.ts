@@ -28,15 +28,12 @@ import {
   prorationUsesDays,
 } from '../../../core/utilities/proration';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { FilterPopupComponent } from '../../../shared/components/filter-popup/filter-popup.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { addMonths, startOfMonth, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
-import {
-  initialPolicyScope,
-  monthLabel,
-  policyRuleRows,
-} from '../../../core/utilities/policy-scope';
+import { monthLabel, policyRuleRows } from '../../../core/utilities/policy-scope';
 import { PolicyRulesComponent } from '../../../shared/components/policy-rules/policy-rules.component';
 import { prorationExample, prorationFormula } from '../../../core/utilities/policy-formulas';
 
@@ -56,95 +53,23 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
     MatSelectModule,
     MatSlideToggleModule,
     PageHeaderComponent,
+    FilterPopupComponent,
     PolicyRulesComponent,
     EmptyStateComponent,
   ],
   template: `
     <app-page-header
       title="Salary proration"
-      description="How payroll prorates the basic salary and the Fixed components of a part month (joining or leaving during the month): by calendar days (days employed ÷ days of the month), on a fixed month ((fixed days − days not employed) ÷ fixed days), or by days employed ÷ fixed days (only the days employed in the first fixed days count); a full month is always paid in full. Percentages follow the prorated basic; unpaid leave, absences and overtime keep their own daily rates. Without an active rule payroll uses calendar days. Sample rules."
-    />
-
-    @if (data.error()) {
-      <app-empty-state icon="error" title="The rule could not be loaded" [message]="loadError()">
-        <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
-      </app-empty-state>
-    } @else if (data.hasValue()) {
-      <app-policy-rules
-        [rows]="rules()"
-        [selected]="scope()"
-        [locked]="form.dirty"
-        (pick)="scope.set($event)"
-      />
-      <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
-        <div class="grid">
-          <mat-form-field>
-            <mat-label>Applies to</mat-label>
-            <mat-select
-              [value]="scope()"
-              [disabled]="form.dirty"
-              (selectionChange)="scope.set($event.value)"
-            >
-              <mat-option [value]="0">All companies</mat-option>
-              @for (c of companies(); track c.id) {
-                <mat-option [value]="c.id">
-                  {{ c.name }}{{ hasOwn(c.id) ? ' (own rule)' : '' }}
-                </mat-option>
-              }
-            </mat-select>
-            <mat-hint>{{ form.dirty ? 'Save or reset to change this' : scopeHint() }}</mat-hint>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>From month</mat-label>
-            <input matInput type="month" formControlName="effectiveFrom" />
-            <mat-hint>Earlier months use calendar days</mat-hint>
-            <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Prorate a part month by</mat-label>
-            <mat-select formControlName="method">
-              @for (m of methods; track m.value) {
-                <mat-option [value]="m.value">{{ m.label }}</mat-option>
-              }
-            </mat-select>
-            <mat-error>{{ error(form.controls.method) }}</mat-error>
-          </mat-form-field>
-          @if (usesDays()) {
-            <mat-form-field>
-              <mat-label>Days in the fixed month</mat-label>
-              <input
-                matInput
-                type="number"
-                [min]="minDays"
-                [max]="maxDays"
-                step="1"
-                formControlName="fixedDays"
-              />
-              <mat-hint>{{ minDays }} to {{ maxDays }}, for example 30</mat-hint>
-              <mat-error>{{ error(form.controls.fixedDays) }}</mat-error>
-            </mat-form-field>
-          }
-        </div>
-        <mat-slide-toggle formControlName="isActive">
-          {{
-            values().isActive
-              ? 'Active: payroll prorates by this rule'
-              : 'Inactive: payroll uses calendar days'
-          }}
-        </mat-slide-toggle>
-
-        <section class="panel" aria-labelledby="formula-heading">
-          <h2 id="formula-heading">How it is worked out</h2>
-          <p class="formula">{{ formula().formula }}</p>
-          <ul class="steps">
-            @for (step of formula().steps; track $index) {
-              <li>{{ step }}</li>
-            }
-          </ul>
-        </section>
-
-        <section class="panel" aria-labelledby="try-heading" [formGroup]="sample">
-          <h2 id="try-heading">Try it</h2>
+      description="How the basic salary and Fixed components are prorated for a part month (joining or leaving): by calendar days, on a fixed month, or by days employed. Without an active rule, calendar days are used."
+    >
+      <app-filter-popup
+        pageActions
+        title="Try it"
+        buttonLabel="Try it"
+        doneLabel="Close"
+        [activeCount]="0"
+      >
+        <div class="try" [formGroup]="sample">
           <div class="grid">
             <mat-form-field>
               <mat-label>Basic salary ({{ currency() }})</mat-label>
@@ -178,30 +103,114 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
             }
           </div>
           <p class="result" aria-live="polite">{{ sampleText() }}</p>
-        </section>
-
-        @if (formError()) {
-          <p class="form-error" role="alert">{{ formError() }}</p>
-        }
-        <div class="actions">
-          @if (own() && scope() !== 0 && canEdit()) {
-            <button mat-stroked-button type="button" class="danger" (click)="removeOwn()">
-              Remove own rule
-            </button>
-          }
-          <span class="spacer"></span>
-          <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="load()">
-            Reset
-          </button>
-          <button
-            mat-flat-button
-            type="submit"
-            [disabled]="saving() || !canEdit() || (form.pristine && !!own())"
-          >
-            Save rule
-          </button>
         </div>
-      </form>
+      </app-filter-popup>
+    </app-page-header>
+
+    @if (data.error()) {
+      <app-empty-state icon="error" title="The rule could not be loaded" [message]="loadError()">
+        <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+      </app-empty-state>
+    } @else if (data.hasValue()) {
+      <div class="split">
+        <app-policy-rules
+          [rows]="rules()"
+          [selected]="scope() ?? -1"
+          (pick)="changeScope($event)"
+        />
+        <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
+          <section class="panel" aria-labelledby="details-heading">
+            <h2 id="details-heading">Rule details</h2>
+            <p class="muted">Who the rule applies to, from which month, and how it works.</p>
+            <div class="grid">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>{{ scope() === null ? 'Select company' : 'Applies to' }}</mat-label>
+                <mat-select
+                  [value]="scope()"
+                  (selectionChange)="changeScope($event.value, $event.source)"
+                >
+                  <mat-option [value]="0">All companies</mat-option>
+                  @for (c of companies(); track c.id) {
+                    <mat-option [value]="c.id">
+                      {{ c.name }}{{ hasOwn(c.id) ? ' (own rule)' : '' }}
+                    </mat-option>
+                  }
+                </mat-select>
+                <mat-hint>{{ scopeHint() }}</mat-hint>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>From month</mat-label>
+                <input matInput type="month" formControlName="effectiveFrom" />
+                <mat-hint>Earlier months use calendar days</mat-hint>
+                <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Prorate a part month by</mat-label>
+                <mat-select formControlName="method">
+                  @for (m of methods; track m.value) {
+                    <mat-option [value]="m.value">{{ m.label }}</mat-option>
+                  }
+                </mat-select>
+                <mat-error>{{ error(form.controls.method) }}</mat-error>
+              </mat-form-field>
+              @if (usesDays()) {
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-label>Days in the fixed month</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    [min]="minDays"
+                    [max]="maxDays"
+                    step="1"
+                    formControlName="fixedDays"
+                  />
+                  <mat-hint>{{ minDays }} to {{ maxDays }}, for example 30</mat-hint>
+                  <mat-error>{{ error(form.controls.fixedDays) }}</mat-error>
+                </mat-form-field>
+              }
+            </div>
+            <mat-slide-toggle class="active-toggle" formControlName="isActive">
+              {{
+                values().isActive
+                  ? 'Active: payroll prorates by this rule'
+                  : 'Inactive: payroll uses calendar days'
+              }}
+            </mat-slide-toggle>
+          </section>
+
+          <section class="panel" aria-labelledby="formula-heading">
+            <h2 id="formula-heading">How it is worked out</h2>
+            <p class="formula">{{ formula().formula }}</p>
+            <ul class="steps">
+              @for (step of formula().steps; track $index) {
+                <li>{{ step }}</li>
+              }
+            </ul>
+          </section>
+
+          @if (formError()) {
+            <p class="form-error" role="alert">{{ formError() }}</p>
+          }
+          <div class="actions">
+            @if (own() && scope() !== 0 && canEdit()) {
+              <button mat-stroked-button type="button" class="danger" (click)="removeOwn()">
+                Remove own rule
+              </button>
+            }
+            <span class="spacer"></span>
+            <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="load()">
+              Reset
+            </button>
+            <button
+              mat-flat-button
+              type="submit"
+              [disabled]="saving() || !canEdit() || scope() === null || (form.pristine && !!own())"
+            >
+              Save rule
+            </button>
+          </div>
+        </form>
+      </div>
     } @else {
       <mat-progress-bar mode="indeterminate" aria-label="Loading the rule" />
     }
@@ -210,16 +219,45 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
     :host {
       display: block;
     }
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .split > app-policy-rules {
+      max-width: none;
+      margin-bottom: 0;
+      position: sticky;
+      top: 16px;
+    }
     .form {
       display: flex;
       flex-direction: column;
       gap: 16px;
-      max-width: 960px;
+      min-width: 0;
+    }
+    .active-toggle {
+      margin-top: 12px;
+    }
+    .muted {
+      margin: 0 0 12px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    @media (max-width: 1199.98px) {
+      .split {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .split > app-policy-rules {
+        position: static;
+        margin-bottom: 16px;
+      }
     }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
       gap: 8px 16px;
+      align-items: start;
     }
     .panel {
       padding: 16px;
@@ -243,6 +281,11 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
     }
     .steps li {
       margin: 2px 0;
+    }
+    .try {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .result {
       margin: 0;
@@ -313,10 +356,12 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     this.data.error() ? errorMessage(this.data.error()) : '',
   );
 
-  /** A company id, or 0 for every company. */
-  protected readonly scope = signal(0);
-  protected readonly own = computed(
-    () => this.policies().find((p) => (p.companyId ?? 0) === this.scope()) ?? null,
+  /** A company id, 0 for every company, or null until one is chosen (the form stays empty). */
+  protected readonly scope = signal<number | null>(null);
+  protected readonly own = computed(() =>
+    this.scope() === null
+      ? null
+      : (this.policies().find((p) => (p.companyId ?? 0) === this.scope()) ?? null),
   );
   private readonly shared = computed(
     () => this.policies().find((p) => p.companyId === null) ?? null,
@@ -395,22 +440,34 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     return prorationFormula(method, fixedDays);
   });
 
-  /** False until the first load has picked the scope to open on. */
-  private scopeChosen = false;
-
   constructor() {
     // A saved or reloaded rule fills the form; so does another scope.
     effect(() => {
       if (!this.data.hasValue()) return;
-      if (!this.scopeChosen) {
-        // Open on the company's own rule when there is no rule for every company.
-        this.scopeChosen = true;
-        this.scope.set(untracked(() => initialPolicyScope(this.policies(), this.companies())));
-      }
       this.own();
       this.scope();
       untracked(() => this.load());
     });
+  }
+
+  /** Opens another rule; unsaved edits to the current one are discarded only after asking. */
+  protected changeScope(next: number, select?: { value: unknown }): void {
+    if (next === this.scope()) return;
+    if (!this.form.dirty) {
+      this.scope.set(next);
+      return;
+    }
+    this.confirm
+      .confirm({
+        title: 'Discard unsaved changes?',
+        message: 'This rule has changes that are not saved. Opening another rule discards them.',
+        confirmText: 'Discard and open',
+        destructive: true,
+      })
+      .subscribe((ok) => {
+        if (ok) this.scope.set(next);
+        else if (select) select.value = this.scope();
+      });
   }
 
   hasUnsavedChanges(): boolean {
@@ -424,6 +481,13 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
   /** The scope's rule, else the shared one to start from, else a new inactive rule from next month. */
   protected load(): void {
     const source = this.own() ?? this.shared();
+    this.formError.set('');
+    if (this.scope() === null) {
+      // Nothing is chosen yet: the form stays empty.
+      this.form.reset();
+      this.form.disable();
+      return;
+    }
     this.formError.set('');
     this.form.reset({
       // A company starts from the shared rule, but inactive until saved as its own.
@@ -441,7 +505,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
   }
 
   protected save(): void {
-    if (this.saving() || !this.canEdit()) return;
+    if (this.saving() || !this.canEdit() || this.scope() === null) return;
     const policy = this.read();
     this.clearErrors();
     const errors = prorationPolicyErrors(policy);
@@ -495,7 +559,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
   private read(): Omit<ProrationPolicy, 'id'> {
     const v = this.values();
     return {
-      companyId: this.scope() === 0 ? null : this.scope(),
+      companyId: !this.scope() ? null : this.scope(),
       isActive: v.isActive,
       effectiveFrom: v.effectiveFrom ? `${v.effectiveFrom}-01` : '',
       method: v.method,

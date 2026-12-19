@@ -2,11 +2,16 @@
   title="Rating bands"
   description="The label a scorecard earns: the band with the highest minimum score that the overall score reaches."
 >
-  <button pageActions mat-stroked-button type="button" [disabled]="!loaded()" (click)="print()">
-    <mat-icon>print</mat-icon>Print
-  </button>
+  <app-list-summary pageTools label="Rating bands summary" [items]="summary()" />
   @if (canCreate) {
-    <button pageActions mat-flat-button type="button" [disabled]="!loaded()" (click)="openForm()">
+    <button
+      pageActions
+      mat-flat-button
+      type="button"
+      class="no-print"
+      [disabled]="!loaded()"
+      (click)="openForm()"
+    >
       <mat-icon>add</mat-icon>Add band
     </button>
   }
@@ -21,14 +26,6 @@
     <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
   </app-empty-state>
 } @else {
-  @if (data.isLoading()) {
-    <mat-progress-bar
-      class="page-progress"
-      mode="indeterminate"
-      aria-label="Loading rating bands"
-    />
-  }
-
   @if (loaded()) {
     <section class="card overview" aria-label="The scale">
       <!-- The scale, and a score to try on it -->
@@ -42,44 +39,6 @@
         } @else {
           <p class="muted">No band is active, so no score gets a label.</p>
         }
-
-        <div class="try no-print">
-          <label class="eyebrow" for="try-score">Try a score</label>
-          <div class="try__row">
-            <input
-              id="try-score"
-              class="try__input"
-              autocomplete="off"
-              inputmode="decimal"
-              placeholder="e.g. 78.5"
-              [value]="tryText()"
-              (input)="tryText.set($any($event.target).value)"
-            />
-            <div class="try__chips" role="group" aria-label="Example scores">
-              @for (v of examples(); track v) {
-                <button type="button" class="chip" (click)="tryScore(v)">{{ score(v) }}</button>
-              }
-            </div>
-            <div class="try__result" aria-live="polite">
-              @if (tried(); as t) {
-                @if (t.band) {
-                  <span class="muted">earns</span>
-                  <span
-                    class="pill"
-                    [style.background-color]="color(toneOf(t.band))"
-                    [style.color]="ink(toneOf(t.band))"
-                    >{{ t.band.label }}</span
-                  >
-                } @else if (t.value !== null) {
-                  <span class="pill pill--none">No label</span>
-                }
-              }
-            </div>
-          </div>
-          <p class="try__reason" [class.try__reason--error]="tried() && tried()!.value === null">
-            {{ tried()?.reason ?? 'Type a score, or pick one, to see the label it earns.' }}
-          </p>
-        </div>
       </div>
 
       <!-- How the last period landed -->
@@ -146,9 +105,70 @@
   }
 
   <!-- The list -->
-  <section class="card list" aria-label="Rating bands">
-    <div class="table-wrap">
-      <table class="table">
+  <app-list-card [loading]="data.isLoading()">
+    <app-list-toolbar class="no-print" label="Rating bands">
+      @if (loaded()) {
+        <app-filter-popup
+          class="no-print"
+          title="Try a score"
+          buttonLabel="Try a score"
+          doneLabel="Close"
+          [activeCount]="0"
+        >
+          <div class="try">
+            <app-filter-field label="Score">
+              <input
+                id="try-score"
+                class="try__input"
+                autocomplete="off"
+                inputmode="decimal"
+                placeholder="e.g. 78.5"
+                [value]="tryText()"
+                (input)="tryText.set($any($event.target).value)"
+              />
+            </app-filter-field>
+            <div class="try__chips" role="group" aria-label="Example scores">
+              @for (v of examples(); track v) {
+                <button type="button" class="chip" (click)="tryScore(v)">{{ score(v) }}</button>
+              }
+            </div>
+            <div class="try__result" aria-live="polite">
+              @if (tried(); as t) {
+                @if (t.band) {
+                  <span class="muted">earns</span>
+                  <span
+                    class="pill"
+                    [style.background-color]="color(toneOf(t.band))"
+                    [style.color]="ink(toneOf(t.band))"
+                    >{{ t.band.label }}</span
+                  >
+                } @else if (t.value !== null) {
+                  <span class="pill pill--none">No label</span>
+                }
+              }
+            </div>
+            <p class="try__reason" [class.try__reason--error]="tried() && tried()!.value === null">
+              {{ tried()?.reason ?? 'Type a score, or pick one, to see the label it earns.' }}
+            </p>
+          </div>
+        </app-filter-popup>
+      }
+      <ng-container listTools>
+        <button
+          mat-icon-button
+          type="button"
+          matTooltip="Print"
+          aria-label="Print rating bands"
+          [disabled]="!loaded()"
+          (click)="print()"
+        >
+          <mat-icon>print</mat-icon>
+        </button>
+      </ng-container>
+    </app-list-toolbar>
+
+    <div class="list-scroll">
+      <table class="list-table">
         <caption class="cdk-visually-hidden">
           Rating bands
         </caption>
@@ -157,7 +177,7 @@
             <th scope="col">Score range</th>
             <th scope="col">Label</th>
             <th scope="col" class="col-description">Description</th>
-            <th scope="col" class="col-last num">Last period</th>
+            <th scope="col" class="col-last align-end">Last period</th>
             <th scope="col">Status</th>
             <th scope="col" class="col-action"><span class="cdk-visually-hidden">Actions</span></th>
           </tr>
@@ -188,7 +208,7 @@
                 </span>
               </td>
               <td class="col-description">{{ b.description || '—' }}</td>
-              <td class="col-last num nowrap">{{ lastPeriod(b) }}</td>
+              <td class="col-last align-end nowrap num">{{ lastPeriod(b) }}</td>
               <td><app-status-badge [status]="b.status" /></td>
               <td class="col-action">
                 @if (canEdit) {
@@ -219,7 +239,7 @@
       </table>
     </div>
     @if (loaded()) {
-      <div class="footer">
+      <div listFooter class="footer">
         <span>{{ bands().length }} band{{ bands().length === 1 ? '' : 's' }}</span>
         <span class="coverage" [class.coverage--warn]="!coverage().ok">
           @if (!coverage().ok) {
@@ -229,5 +249,5 @@
         </span>
       </div>
     }
-  </section>
+  </app-list-card>
 }

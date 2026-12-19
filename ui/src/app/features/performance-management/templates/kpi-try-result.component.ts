@@ -137,7 +137,7 @@ import { exampleResults, num, parseNumber, tryResult, two } from './kpi-template
       color: #0f172a;
     }
     .actual:focus-within {
-      outline: 2px solid #5eead4;
+      outline: 2px solid var(--app-color-accent-light);
       outline-offset: 2px;
     }
     .actual__label {
@@ -189,12 +189,12 @@ import { exampleResults, num, parseNumber, tryResult, two } from './kpi-template
       background: rgb(255 255 255 / 16%);
     }
     .pick:focus-visible {
-      outline: 2px solid #5eead4;
+      outline: 2px solid var(--app-color-accent-light);
       outline-offset: 2px;
     }
     .pick--on {
-      border-color: #5eead4;
-      background: #5eead4;
+      border-color: var(--app-color-accent-light);
+      background: var(--app-color-accent-light);
       color: #0f3a5f;
     }
     .figures {
@@ -221,7 +221,7 @@ import { exampleResults, num, parseNumber, tryResult, two } from './kpi-template
       font-size: 26px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      color: #5eead4;
+      color: var(--app-color-accent-light);
     }
     .figure__main--light {
       color: #ffffff;

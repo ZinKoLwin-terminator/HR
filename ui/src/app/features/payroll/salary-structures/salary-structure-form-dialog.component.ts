@@ -297,7 +297,7 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
   styles: `
     :host {
       display: block;
-      --plus: light-dark(#0f766e, #5eead4);
+      --plus: var(--apex-active);
       --minus: light-dark(#c62828, #fca5a5);
     }
     .head {
@@ -549,7 +549,7 @@ function withoutId(structure: SalaryStructure): Omit<SalaryStructure, 'id'> {
     }
     .chip--PercentOfBasic {
       background: light-dark(#d5f5ef, #0b3b35);
-      color: light-dark(#0f766e, #5eead4);
+      color: var(--apex-active);
     }
     .chip--PercentOfGross {
       background: light-dark(#e0e7ff, #1e1b4b);

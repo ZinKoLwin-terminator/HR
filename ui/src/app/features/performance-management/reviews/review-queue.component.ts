@@ -3,8 +3,6 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
@@ -31,6 +29,13 @@ import {
   FilterChip,
   FilterChipsComponent,
 } from '../../../shared/components/filter-chips/filter-chips.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -58,7 +63,7 @@ export function reviewRowAction(tab: ReviewTab, row: Pick<Scorecard, 'status'>):
 }
 
 /**
- * The reviewer's list, in two tabs. "Waiting for me": the scorecards waiting for the signed-in
+ * The reviewer's list, in two views (a switch in the toolbar; their counts beside the title). "Waiting for me": the scorecards waiting for the signed-in
  * reviewer (the manager stage of those naming them reviewer, HR sees every one; for HR also the
  * Approved ones waiting for the final review, except those they approved), oldest submission
  * first as the server answers. "Reviewed": the ones they decided on, latest decision first. Never
@@ -66,6 +71,7 @@ export function reviewRowAction(tab: ReviewTab, row: Pick<Scorecard, 'status'>):
  */
 @Component({
   selector: 'app-review-queue',
+  host: { class: 'list-page' },
   imports: [
     AvatarComponent,
     DecimalPipe,
@@ -75,10 +81,12 @@ export function reviewRowAction(tab: ReviewTab, row: Pick<Scorecard, 'status'>):
     FilterPopupComponent,
     FilterChipsComponent,
     LateChipComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
     MatFormFieldModule,
-    MatPaginatorModule,
-    MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
     RouterLink,
@@ -152,6 +160,15 @@ export class ReviewQueueComponent {
     const error = this.page().error();
     return error ? errorMessage(error) : '';
   });
+  /** Counts beside the title: each view's total. */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => [
+    {
+      label: 'Waiting for me',
+      value: this.waitingCount(),
+      tone: (this.waitingCount() ?? 0) > 0 ? 'warning' : 'neutral',
+    },
+    { label: 'Reviewed', value: this.reviewedCount(), tone: 'success' },
+  ]);
   protected readonly summary = computed(() =>
     this.tab() === 'waiting' ? queueSummary(this.waitingResult()?.items ?? [], this.today) : '',
   );

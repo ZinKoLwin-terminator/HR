@@ -8,7 +8,7 @@ $tone-neutral: light-dark(#64748b, #94a3b8);
 $tone-warning: light-dark(#c2410c, #fdba74);
 $tone-review: light-dark(#1d4ed8, #93c5fd);
 $tone-danger: light-dark(#c81e1e, #fca5a5);
-$tone-success: light-dark(#0f766e, #5eead4);
+$tone-success: var(--apex-active);
 
 $tones: (
   info: $tone-info,

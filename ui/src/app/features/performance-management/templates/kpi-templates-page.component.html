@@ -2,21 +2,21 @@
   title="KPI templates"
   description="Reusable KPI definitions. Assigning one copies it to the scorecard, so later edits never change a plan that's already running."
 >
-  <button
-    pageActions
-    mat-stroked-button
-    type="button"
-    [disabled]="visible().length === 0"
-    (click)="print()"
-  >
-    <mat-icon>print</mat-icon>Print
-  </button>
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="KPI templates summary" [items]="summary()" />
   @if (canCreate) {
     <!-- Disabled until the categories are loaded, so the form never opens with an empty list. -->
     <button
       pageActions
       mat-flat-button
       type="button"
+      class="no-print"
       [disabled]="data.isLoading()"
       (click)="openForm()"
     >
@@ -29,69 +29,65 @@
   <app-print-header title="KPI templates" [subtitle]="printSubtitle()" />
 </div>
 
-<div class="toolbar" role="search" aria-label="Filter KPI templates">
-  <div class="chips" role="group" aria-label="Scoring method">
-    <button
-      type="button"
-      class="chip"
-      [class.chip--on]="method() === null"
-      [attr.aria-pressed]="method() === null"
-      (click)="method.set(null)"
-    >
-      All
-      @if (loaded()) {
-        <span class="chip__count">{{ countFor(null) }}</span>
-      }
-    </button>
-    @for (m of methods; track m.value) {
-      <button
-        type="button"
-        class="chip"
-        [class.chip--on]="method() === m.value"
-        [attr.aria-pressed]="method() === m.value"
-        (click)="method.set(method() === m.value ? null : m.value)"
-      >
-        {{ m.chip }}
-        @if (loaded()) {
-          <span class="chip__count">{{ countFor(m.value) }}</span>
-        }
-      </button>
-    }
-  </div>
-  <span class="spacer"></span>
-  <mat-form-field class="category-filter" subscriptSizing="dynamic">
-    <mat-select
-      aria-label="Category"
-      placeholder="All categories"
-      [value]="categoryId()"
-      (selectionChange)="categoryId.set($event.value)"
-    >
-      <mat-option [value]="null">All categories</mat-option>
-      @for (c of categoryOptions(); track c.id) {
-        <mat-option [value]="c.id">{{ c.name }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  <app-search-field
-    class="search"
-    label="Search by code or name"
-    placeholder="Search code or name"
-    [value]="search()"
-    (searchChange)="search.set($event)"
-  />
-</div>
-
 @if (data.error() && !loaded()) {
   <app-empty-state icon="error" title="KPI templates could not be loaded" [message]="errorText()">
     <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
   </app-empty-state>
 } @else {
-  <section class="card" aria-label="KPI templates">
-    @if (data.isLoading()) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading KPI templates" />
-    }
-    <div class="table-wrap">
-      <table class="table">
+  <app-list-card [loading]="data.isLoading()">
+    <app-list-toolbar class="no-print" label="Filter KPI templates">
+      <app-search-field
+        label="Search by code or name"
+        placeholder="Search code or name"
+        [value]="search()"
+        (searchChange)="setSearch($event)"
+      />
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Scoring method">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="method()"
+              (selectionChange)="setMethod($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (m of methods; track m.value) {
+                <mat-option [value]="m.value">{{ m.label }} ({{ countFor(m.value) }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Category">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="categoryId()"
+              (selectionChange)="setCategory($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (c of categoryOptions(); track c.id) {
+                <mat-option [value]="c.id">{{ c.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <button
+          mat-icon-button
+          type="button"
+          matTooltip="Print"
+          aria-label="Print KPI templates"
+          [disabled]="visible().length === 0"
+          (click)="print()"
+        >
+          <mat-icon>print</mat-icon>
+        </button>
+      </ng-container>
+    </app-list-toolbar>
+
+    <div class="list-scroll">
+      <table class="list-table">
         <caption class="cdk-visually-hidden">
           KPI templates
         </caption>
@@ -107,7 +103,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of visible(); track row.template.id) {
+          @for (row of paged(); track row.template.id) {
             @let t = row.template;
             <tr
               class="row"
@@ -182,14 +178,14 @@
         </tbody>
       </table>
     </div>
-    @if (loaded()) {
-      <p class="footer" aria-live="polite">
-        @if (visible().length === rows().length) {
-          {{ rows().length }} template{{ rows().length === 1 ? '' : 's' }}
-        } @else {
-          {{ visible().length }} of {{ rows().length }} templates
-        }
-      </p>
-    }
-  </section>
+
+    <app-list-pager
+      caption="KPI templates"
+      itemsLabel="templates"
+      [total]="visible().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

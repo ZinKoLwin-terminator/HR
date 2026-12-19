@@ -1,14 +1,13 @@
 import { Component, inject } from '@angular/core';
 import { API_DATA_OPTIONS } from '../../api-data-options';
 import { APP_CONFIG } from '../../core/configuration/app-config';
-import { AppSettingsService } from '../../core/services/app-settings.service';
 
 @Component({
   selector: 'app-footer',
   template: `
     <footer class="footer">
       <span
-        >© {{ year }} {{ settings.organizationName() }} · {{ config.appName }} · v{{
+        >© {{ year }} {{ config.appName }} · v{{
           config.version
         }}</span
       >
@@ -38,7 +37,6 @@ import { AppSettingsService } from '../../core/services/app-settings.service';
   `,
 })
 export class FooterComponent {
-  protected readonly settings = inject(AppSettingsService);
   protected readonly config = inject(APP_CONFIG);
   protected readonly year = new Date().getFullYear();
   /** The demo note shows only in the mock build; the api build (UAT, production) has real data. */

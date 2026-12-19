@@ -1,7 +1,11 @@
 <app-page-header
   title="My KPIs"
   description="Your scorecards, newest first. Open the current one to enter results, attach evidence and submit it for review."
-/>
+>
+  @if (linked()) {
+    <app-list-summary pageTools label="My scorecards summary" [items]="summary()" />
+  }
+</app-page-header>
 
 @if (!linked()) {
   <app-empty-state
@@ -137,6 +141,8 @@
     [loading]="page.isLoading()"
     [rowLabel]="rowLabel"
     [clickableRows]="true"
+    pager="numbered"
+    itemsLabel="scorecards"
     emptyIcon="trending_up"
     emptyTitle="No scorecards yet"
     emptyMessage="Your KPIs appear here once HR has finalized your plan for an evaluation period."

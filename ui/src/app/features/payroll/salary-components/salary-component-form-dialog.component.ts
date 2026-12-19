@@ -319,7 +319,7 @@ function withoutId(component: SalaryComponent): Omit<SalaryComponent, 'id'> {
   styles: `
     :host {
       display: block;
-      --plus: light-dark(#0f766e, #5eead4);
+      --plus: var(--apex-active);
       --minus: light-dark(#c62828, #fca5a5);
     }
     .head {

@@ -144,7 +144,7 @@
 
 .step[data-state='done'] .step__mark {
   border-color: transparent;
-  background: light-dark(#14b8a6, #2dd4bf);
+  background: light-dark(var(--app-color-primary-lighter), var(--app-color-accent));
   color: #fff;
 }
 

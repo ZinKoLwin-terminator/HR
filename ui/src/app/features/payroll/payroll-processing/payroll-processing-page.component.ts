@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, filter, of } from 'rxjs';
@@ -23,7 +26,26 @@ import {
   withoutSalary,
 } from '../../../core/utilities/payroll-period';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -38,6 +60,9 @@ import { PayrollReadinessLoader } from './payroll-readiness';
 import { PayrollStatusComponent, PayrollStepsComponent } from './payroll-steps.component';
 
 type StatusFilter = 'all' | PayrollRunStatus;
+
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 interface PeriodRow {
   run: PayrollRun;
@@ -62,14 +87,25 @@ const MONTH_SHORT = [
 /** Payroll periods: the current one with its checks, net pay by month and every period. Sample data. */
 @Component({
   selector: 'app-payroll-processing-page',
+  host: { class: 'list-page' },
   imports: [
     RouterLink,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
+    MatSelectModule,
     MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
     PayrollStatusComponent,
     PayrollStepsComponent,
   ],
@@ -93,6 +129,8 @@ export class PayrollProcessingPageComponent {
   protected readonly today = todayIso();
   protected readonly status = signal<StatusFilter>('all');
   protected readonly search = signal('');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
   /** Periods deleted but still undoable: hidden until the toast closes. */
   private readonly hidden = signal<ReadonlySet<number>>(new Set());
 
@@ -128,20 +166,42 @@ export class PayrollProcessingPageComponent {
     return employed - missing;
   });
 
-  protected readonly filters = computed(() => {
+  /** The Status filter's choices with their counts ("All" is the empty choice). */
+  protected readonly statusOptions = computed(() => {
     const runs = this.all();
     const count = (s: PayrollRunStatus) => runs.filter((r) => r.status === s).length;
     return [
-      { value: 'all' as StatusFilter, label: 'All', count: runs.length },
-      { value: 'Draft' as StatusFilter, label: 'Draft', count: count('Draft') },
+      { value: 'Draft' as PayrollRunStatus, label: 'Draft', count: count('Draft') },
       {
-        value: 'Pending Approval' as StatusFilter,
+        value: 'Pending Approval' as PayrollRunStatus,
         label: 'Pending approval',
         count: count('Pending Approval'),
       },
-      { value: 'Approved' as StatusFilter, label: 'Approved', count: count('Approved') },
-      { value: 'Paid' as StatusFilter, label: 'Paid', count: count('Paid') },
+      { value: 'Approved' as PayrollRunStatus, label: 'Approved', count: count('Approved') },
+      { value: 'Paid' as PayrollRunStatus, label: 'Paid', count: count('Paid') },
     ];
+  });
+
+  /** Counts beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const count = (s: PayrollRunStatus) =>
+      this.statusOptions().find((o) => o.value === s)?.count ?? 0;
+    return [
+      { label: 'Total periods', value: this.all().length, tone: 'primary' },
+      { label: 'Draft', value: count('Draft'), tone: 'neutral' },
+      { label: 'Pending approval', value: count('Pending Approval'), tone: 'warning' },
+      { label: 'Paid', value: count('Paid'), tone: 'success' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.status() === 'all' ? 0 : 1));
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const status = this.status();
+    if (status === 'all') return [];
+    const label = this.statusOptions().find((o) => o.value === status)?.label ?? status;
+    return [{ key: 'status', name: 'Status', label }];
   });
 
   protected readonly rows = computed<PeriodRow[]>(() => {
@@ -159,6 +219,13 @@ export class PayrollProcessingPageComponent {
             : changePercent(run.totalNet, previousProcessedRun(run, runs)?.totalNet),
       }));
   });
+
+  /** One page of rows; every row while the whole list prints. */
+  protected readonly pageRows = computed(() =>
+    this.printer.printingAll()
+      ? this.rows()
+      : pageSlice(this.rows(), this.pageIndex(), this.pageSize()),
+  );
 
   /** The last six processed periods, oldest first. */
   protected readonly chart = computed(() => {
@@ -222,14 +289,34 @@ export class PayrollProcessingPageComponent {
     return `${run.periodName} payroll`;
   }
 
+  protected setStatus(status: StatusFilter): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected clearFilters(): void {
+    this.setStatus('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
+
   // ---- Actions ----------------------------------------------------------------------
 
   protected open(run: PayrollRun): void {
     this.router.navigate(['/payroll/processing', run.id]);
   }
 
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected newPeriod(): void {

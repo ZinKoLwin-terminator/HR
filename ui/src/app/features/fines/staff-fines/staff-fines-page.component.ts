@@ -1,24 +1,14 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { rxResource, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import {
-  EMPTY,
-  Observable,
-  catchError,
-  debounceTime,
-  expand,
-  filter,
-  map,
-  of,
-  reduce,
-  switchMap,
-} from 'rxjs';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { EMPTY, Observable, catchError, expand, filter, map, of, reduce, switchMap } from 'rxjs';
 import { Fine, FineFilter, FineState, FineType } from '../../../core/models/fine.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
@@ -34,14 +24,31 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { FINE_STATE_TONES, isFree } from '../../../core/utilities/fines';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { addMonths, endOfMonth, startOfMonth, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { FineFormData, FineFormDialogComponent } from './fine-form-dialog.component';
 import { GenerateFinesData, GenerateFinesDialogComponent } from './generate-fines-dialog.component';
 
-const PAGE_SIZE = 20;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 /** The largest page the API serves; bulk approval reads the pending fines in pages of it. */
 const BULK_PAGE = 200;
 const MAX_BULK = 1000;
@@ -49,15 +56,24 @@ const MAX_BULK = 1000;
 /** The fines of the staff: list, totals by employee, entering, generating and deciding. */
 @Component({
   selector: 'app-staff-fines-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
     MatCheckboxModule,
+    MatFormFieldModule,
     MatIconModule,
     MatMenuModule,
-    MatPaginatorModule,
-    MatProgressBarModule,
+    MatSelectModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
     StatusBadgeComponent,
   ],
   templateUrl: './staff-fines-page.component.html',
@@ -86,12 +102,10 @@ export class StaffFinesPageComponent {
   protected readonly month = signal(todayIso().slice(0, 7));
   protected readonly state = signal<FineState | null>(null);
   protected readonly typeId = signal<number | null>(null);
+  /** The search term (the search field debounces it). */
   protected readonly search = signal('');
   /** Set by choosing a row of the staff view. */
   protected readonly employee = signal<{ id: number; name: string } | null>(null);
-  private readonly term = toSignal(toObservable(this.search).pipe(debounceTime(250)), {
-    initialValue: '',
-  });
 
   private readonly filters = computed<Partial<FineFilter>>(() => {
     const month = this.month();
@@ -104,31 +118,31 @@ export class StaffFinesPageComponent {
   });
   private readonly listFilters = computed(() => ({ ...this.filters(), state: this.state() }));
   /** Any change of the filters starts at the first page. */
+  protected readonly pageSize = signal(PAGE_SIZE);
   protected readonly pageIndex = linkedSignal({
-    source: () => [this.listFilters(), this.term()],
+    source: () => [this.listFilters(), this.search(), this.pageSize()],
     computation: () => 0,
   });
-  protected readonly pageSize = PAGE_SIZE;
 
   // ---- Data ------------------------------------------------------------------------------
 
   protected readonly page = rxResource({
     params: () => ({
       pageIndex: this.pageIndex(),
-      pageSize: PAGE_SIZE,
-      search: this.term(),
+      pageSize: this.pageSize(),
+      search: this.search(),
       filters: this.listFilters(),
       sort: { active: 'date', direction: 'desc' as const },
     }),
     stream: ({ params }) => this.api.query(params),
   });
   protected readonly totals = rxResource({
-    params: () => ({ search: this.term(), filters: this.filters() }),
+    params: () => ({ search: this.search(), filters: this.filters() }),
     stream: ({ params }) => this.api.summary(params.search, params.filters),
   });
   protected readonly staff = rxResource({
     params: () =>
-      this.view() === 'staff' ? { search: this.term(), filters: this.filters() } : undefined,
+      this.view() === 'staff' ? { search: this.search(), filters: this.filters() } : undefined,
     stream: ({ params }) => this.api.byEmployee(params.search, params.filters),
   });
   private readonly typeList = rxResource({
@@ -150,6 +164,44 @@ export class StaffFinesPageComponent {
     () => this.chips().find((c) => c.state === 'Pending')?.count ?? 0,
   );
   protected readonly staffRows = computed(() => safeValue(this.staff) ?? []);
+
+  /** Counts beside the title, over the month, type, employee and search (every state). */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const totals = safeValue(this.totals);
+    const count = (state: FineState) => totals?.find((c) => c.state === state)?.count ?? 0;
+    return [
+      {
+        label: 'Total fines',
+        value: totals ? totals.reduce((sum, c) => sum + c.count, 0) : null,
+        tone: 'primary',
+      },
+      { label: 'Pending', value: totals ? count('Pending') : null, tone: 'warning' },
+      { label: 'Approved', value: totals ? count('Approved') : null, tone: 'success' },
+      { label: 'In payroll', value: totals ? count('In payroll') : null, tone: 'info' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that apply to the view shown (the month stays in the toolbar). */
+  protected readonly filterCount = computed(
+    () =>
+      (this.view() === 'list' && this.state() ? 1 : 0) +
+      (this.typeId() ? 1 : 0) +
+      (this.employee() ? 1 : 0),
+  );
+
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const state = this.state();
+    const typeId = this.typeId();
+    const employee = this.employee();
+    if (state && this.view() === 'list') chips.push({ key: 'state', name: 'State', label: state });
+    if (typeId) {
+      const label = this.types().find((t) => t.id === typeId)?.name ?? `Type #${typeId}`;
+      chips.push({ key: 'type', name: 'Fine type', label });
+    }
+    if (employee) chips.push({ key: 'employee', name: 'Employee', label: employee.name });
+    return chips;
+  });
   protected readonly pageError = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
@@ -215,6 +267,24 @@ export class StaffFinesPageComponent {
 
   protected money(value: number): string {
     return value.toLocaleString('en-US');
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'state') this.state.set(null);
+    if (key === 'type') this.typeId.set(null);
+    if (key === 'employee') this.employee.set(null);
+  }
+
+  /** "Clear all" (the drawer's and the chips'): state, type and employee; the month stays. */
+  protected clearFilters(): void {
+    this.state.set(null);
+    this.typeId.set(null);
+    this.employee.set(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   protected stepMonth(step: number): void {
@@ -303,7 +373,7 @@ export class StaffFinesPageComponent {
       this.api.query({
         pageIndex,
         pageSize: BULK_PAGE,
-        search: this.term(),
+        search: this.search(),
         filters: { ...this.filters(), state: 'Pending' },
       });
     return read(0).pipe(

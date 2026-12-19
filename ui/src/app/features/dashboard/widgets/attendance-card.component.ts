@@ -128,10 +128,10 @@ import { recentPresence } from '../dashboard-utils';
       flex-basis: 0;
     }
     [data-key='onTime'] {
-      background: light-dark(#0f766e, #2dd4bf);
+      background: var(--apex-active);
     }
     [data-key='late'] {
-      background: light-dark(#2dd4bf, #5eead4);
+      background: light-dark(var(--app-color-accent), var(--app-color-accent-light));
     }
     [data-key='onLeave'] {
       background: light-dark(#a78bfa, #c4b5fd);
@@ -211,7 +211,7 @@ import { recentPresence } from '../dashboard-utils';
       background: light-dark(#9fd6cf, #1f6f68);
     }
     .bars__day--latest .bars__fill {
-      background: light-dark(#0f766e, #2dd4bf);
+      background: var(--apex-active);
     }
     .bars__label {
       font: var(--mat-sys-label-small);

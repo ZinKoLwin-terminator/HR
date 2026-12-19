@@ -704,20 +704,24 @@ describe('Assign KPIs dialog', () => {
 });
 
 describe('KPI assignments list', () => {
-  it('shows one period, counts per status and filters by a status card', async () => {
+  it('shows one period, counts per status and filters by status', async () => {
     configure();
     const { fixture, el } = await render(AssignmentListComponent);
     await settle(fixture);
-    // The Active period is chosen first.
-    expect(el.querySelector('.period--on')?.textContent).toContain('Active');
+    // The Active period is chosen first (the period picker stays in the toolbar).
+    expect(el.querySelector('mat-select[aria-label="Evaluation period"]')?.textContent).toContain(
+      'Active',
+    );
+    // The counts sit beside the title; the table pages through the period's scorecards.
+    expect(el.querySelector('app-list-summary')?.textContent).toMatch(/Total scorecards\s*\d/);
+    expect(el.querySelector('app-list-pager')?.textContent).toMatch(/of\s*\d+\s*scorecards/);
     const rows = () => el.querySelectorAll('tbody tr.row');
     const all = rows().length;
     expect(all).toBeGreaterThan(0);
-    const planning = Array.from(el.querySelectorAll<HTMLButtonElement>('.status-card')).find((b) =>
-      b.textContent?.includes('Planning'),
-    )!;
-    planning.click();
+    // The Status choice of the Filter drawer.
+    internals<{ chooseStatus(status: string): void }>(fixture).chooseStatus('Planning');
     await settle(fixture, 2);
+    expect(el.querySelector('app-filter-chips')?.textContent).toContain('Planning');
     expect(rows().length).toBeLessThan(all);
     expect(Array.from(rows()).every((r) => r.textContent?.includes('Planning'))).toBe(true);
     expect(el.textContent).toContain('more weight');

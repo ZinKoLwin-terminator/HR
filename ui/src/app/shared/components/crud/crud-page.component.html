@@ -6,10 +6,21 @@
     [value]="query.search()"
     (searchChange)="query.setSearch($event)"
   />
-  @if (filters().length > 0 || cfg.dateFilter) {
+  <!-- Date filters stay in the toolbar; every other filter is in the Filter drawer. -->
+  @if (cfg.dateFilter; as df) {
+    <app-date-range-field
+      class="date-filter"
+      [label]="df.fromLabel + ' – ' + df.toLabel"
+      [clearable]="true"
+      [from]="dateValue(df.fromKey) || null"
+      [to]="dateValue(df.toKey) || null"
+      (rangeChange)="setDateRange(df, $event)"
+    />
+  }
+  @if (filters().length > 0) {
     <app-filter-popup
       [activeCount]="query.activeFilterCount()"
-      [buttonLabel]="workspace() ? 'More filters' : 'Filter'"
+      [buttonLabel]="workspace() ? 'Filters' : 'Filter'"
       [staging]="query"
       (cleared)="query.reset()"
     >
@@ -27,32 +38,6 @@
                 <mat-option [value]="option.value">{{ option.label }}</mat-option>
               }
             </mat-select>
-          </mat-form-field>
-        </app-filter-field>
-      }
-      @if (cfg.dateFilter; as df) {
-        <app-filter-field [label]="df.fromLabel">
-          <mat-form-field subscriptSizing="dynamic">
-            <input
-              matInput
-              type="date"
-              [attr.aria-label]="df.fromLabel"
-              [value]="dateValue(df.fromKey)"
-              [max]="dateValue(df.toKey)"
-              (change)="setDateFilter(df.fromKey, $any($event.target).value)"
-            />
-          </mat-form-field>
-        </app-filter-field>
-        <app-filter-field [label]="df.toLabel">
-          <mat-form-field subscriptSizing="dynamic">
-            <input
-              matInput
-              type="date"
-              [attr.aria-label]="df.toLabel"
-              [value]="dateValue(df.toKey)"
-              [min]="dateValue(df.fromKey)"
-              (change)="setDateFilter(df.toKey, $any($event.target).value)"
-            />
           </mat-form-field>
         </app-filter-field>
       }
@@ -232,7 +217,7 @@
     [emptyTitle]="'No ' + cfg.entityLabel.toLowerCase() + ' records found'"
     [selectable]="!!workspace() && !workspace()?.compact"
     [selectedIds]="selectedIds()"
-    [pager]="workspace() ? 'numbered' : 'compact'"
+    pager="numbered"
     [itemsLabel]="workspace()?.plural ?? 'rows'"
     (selectedIdsChange)="onSelection($event)"
     (pageChange)="query.onPage($event)"

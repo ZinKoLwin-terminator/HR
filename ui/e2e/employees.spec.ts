@@ -7,6 +7,8 @@ test.skip(({ isMobile }) => isMobile, 'Employee workflows are exercised on deskt
 const rows = (page: Page) => page.locator('tr.mat-mdc-row');
 /** Rows of the employee list (its own table, not the shared data table). */
 const empRows = (page: Page) => page.locator('tr.emp-row');
+/** "Showing 1 – 10 of 60 employees" under the employee list. */
+const empTotal = (page: Page) => page.locator('app-list-pager .pager__range');
 const profileDocuments = (page: Page) => page.locator('app-profile-documents-tab tbody tr');
 const dialog = (page: Page) => page.getByRole('dialog');
 const confirmDialog = (page: Page) => page.getByRole('alertdialog');
@@ -33,7 +35,7 @@ test.describe('employee list', () => {
   });
 
   test('pages, searches, filters, sorts and clears', async ({ page }) => {
-    await expect(page.getByText('Showing 1–10 of 60 employees')).toBeVisible();
+    await expect(empTotal(page)).toHaveText(/Showing 1 – 10 of 60 employees/);
 
     await page.getByRole('searchbox', { name: /Search by employee code/ }).fill('emp005');
     await expect(empRows(page)).toHaveCount(1);
@@ -44,13 +46,8 @@ test.describe('employee list', () => {
 
     await choose(page, 'Department', 'Engineering');
     await expect(empRows(page).first()).toContainText('Engineering');
-    await expect(page.getByText('of 60')).toBeHidden();
-    await openFilters(page);
-    await page
-      .getByRole('dialog', { name: 'Filters' })
-      .getByRole('button', { name: 'On probation' })
-      .click();
-    await closeFilters(page);
+    await expect(empTotal(page)).not.toContainText('of 60');
+    await choose(page, 'Status', 'On probation');
     await expect(empRows(page).first()).toContainText('Probation');
 
     await page.getByRole('button', { name: 'Clear all filters' }).click();
@@ -60,15 +57,29 @@ test.describe('employee list', () => {
     await expect(empRows(page).first()).toContainText('Zin Mar Oo');
 
     await page.getByRole('button', { name: 'Next page' }).click();
-    await expect(page.getByText('Showing 11–20 of 60 employees')).toBeVisible();
+    await expect(empTotal(page)).toHaveText(/Showing 11 – 20 of 60 employees/);
   });
 
   test('filters by joining date range', async ({ page }) => {
-    await openFilters(page);
-    await page.getByLabel('Joined from').fill('2014-01-01');
-    await page.getByLabel('Joined to').fill('2015-12-31');
-    await closeFilters(page);
+    // The Joined date filter sits in the toolbar, not in the Filter drawer.
+    await page.getByRole('combobox', { name: 'Joined' }).click();
+    await page.getByRole('option', { name: 'Custom range' }).click();
+    // Material ignores Escape while the calendar is still animating open: press it again until
+    // the calendar has closed.
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(page.locator('mat-calendar')).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+    const from = page.getByRole('textbox', { name: 'Joined from' });
+    const to = page.getByRole('textbox', { name: 'Joined to' });
+    await from.fill('01/01/2014');
+    await from.blur();
+    // A lone start date covers that day; wait for it before typing the end.
+    await expect(to).not.toHaveValue('');
+    await to.fill('31/12/2015');
+    await to.blur();
     await expect(empRows(page)).toHaveCount(3);
+    await expect(page.getByRole('button', { name: /Remove Joined to/ })).toBeVisible();
   });
 
   test('searches the list after navigating from another page', async ({ page }) => {
@@ -264,7 +275,7 @@ test.describe('add, edit and delete an employee', () => {
     await confirmDialog(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Employee "Nilar Htay" deleted.')).toBeVisible();
     await expect(page).toHaveURL(/\/employees\/list$/);
-    await expect(page.getByText('Showing 1–10 of 60 employees')).toBeVisible();
+    await expect(empTotal(page)).toHaveText(/Showing 1 – 10 of 60 employees/);
   });
 
   test('warns before discarding unsaved changes', async ({ page }) => {

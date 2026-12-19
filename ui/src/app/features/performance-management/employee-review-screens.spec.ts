@@ -398,9 +398,8 @@ describe('Reviews queue', () => {
     const open = el.querySelector('a[aria-label*="(EMP046)"]');
     expect(open?.textContent?.trim()).toBe('Review');
     expect(open?.getAttribute('aria-label')).toMatch(/^Review the scorecard of /);
-    expect(el.querySelector('[data-testid="tab-waiting"]')?.textContent).toMatch(
-      /Waiting for me\s*\d/,
-    );
+    // Each view's count sits beside the title.
+    expect(el.querySelector('app-list-summary')?.textContent).toMatch(/Waiting for me\s*\d/);
   });
 
   it('never lists the viewer’s own scorecard, and keeps the server’s order', async () => {
@@ -440,7 +439,7 @@ describe('Reviews queue', () => {
     const { fixture, el } = await render(ReviewQueueComponent);
     expect(reviewed).toHaveBeenCalled();
     // Seeded: the manager's four approvals of last quarter, and now this rejection.
-    expect(el.querySelector('[data-testid="tab-reviewed"]')?.textContent).toMatch(/Reviewed\s*5/);
+    expect(el.querySelector('app-list-summary')?.textContent).toMatch(/Reviewed\s*5/);
     expect(rowsOf(el).some((r) => r.includes('EMP046'))).toBe(false);
 
     (el.querySelector('[data-testid="tab-reviewed"]') as HTMLButtonElement).click();

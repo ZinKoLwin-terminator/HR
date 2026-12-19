@@ -42,7 +42,7 @@ const LABELS = ['Draft', 'Pending approval', 'Approved', 'Paid'];
     :host {
       display: block;
       --navy: var(--app-sidebar-bg-solid, var(--app-color-primary));
-      --done: light-dark(#14b8a6, #2dd4bf);
+      --done: light-dark(var(--app-color-primary-lighter), var(--app-color-accent));
     }
     .steps {
       display: flex;

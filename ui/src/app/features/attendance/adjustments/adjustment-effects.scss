@@ -21,7 +21,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   background: light-dark(#ccfbf1, rgb(20 184 166 / 18%));
-  color: light-dark(#0f766e, #5eead4);
+  color: var(--apex-active);
 
   &[data-kind='missing-in'],
   &[data-kind='missing-out'] {

@@ -6,7 +6,7 @@
 }
 
 $navy: light-dark(#0f3a66, #7aa7e6);
-$done: light-dark(#0f766e, #2dd4bf);
+$done: var(--apex-active);
 
 .card {
   border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));

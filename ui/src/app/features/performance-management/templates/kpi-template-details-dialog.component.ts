@@ -189,8 +189,8 @@ export type KpiTemplateDetailsResult = 'edit';
       flex: none;
       place-items: center;
       border-radius: 10px;
-      color: light-dark(#0f766e, #5eead4);
-      background: light-dark(#e6f4f1, color-mix(in srgb, #0f766e 30%, transparent));
+      color: var(--apex-active);
+      background: var(--apex-tint);
     }
     .head__icon {
       width: 46px;

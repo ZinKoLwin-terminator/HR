@@ -9,7 +9,7 @@
 }
 
 $navy: light-dark(#0f3a66, #0b2545);
-$good: light-dark(#0f766e, #2dd4bf);
+$good: var(--apex-active);
 $fair: light-dark(#2f6ea8, #7aa7e6);
 $low: light-dark(#d97706, #fbbf24);
 $error: light-dark(#dc2626, #f87171);

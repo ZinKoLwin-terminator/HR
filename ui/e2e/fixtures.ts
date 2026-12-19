@@ -80,7 +80,8 @@ export async function dialogFocused(page: Page) {
  */
 export async function pickEmployeeOption(page: Page, input: Locator, code: string) {
   await input.fill(code);
-  const options = page.getByRole('option');
+  // Only the autocomplete panel: a list page's "Rows per page" select also holds options.
+  const options = page.locator('.mat-mdc-autocomplete-panel').getByRole('option');
   await expect(options).toHaveText([new RegExp(`^\\s*${code} ·`)]);
   await options.first().click();
   await expect(input).toHaveValue(new RegExp(`^${code} ·`));

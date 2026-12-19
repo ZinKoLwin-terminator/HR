@@ -2,8 +2,10 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { catchError, filter, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
@@ -37,7 +39,26 @@ import { AvatarComponent } from '../../../shared/components/avatar/avatar.compon
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { readAllPages } from '../../../shared/utilities/paged-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -69,8 +90,8 @@ import {
   usageBar,
 } from './leave-balance-utils';
 
-/** Rows drawn at first; "Show more" adds the same again. */
-const PAGE = 50;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 /** Most employees read for a year (the API serves 200 per page). */
 const ROW_CAP = 5000;
 
@@ -87,20 +108,30 @@ interface Row {
 }
 
 /**
- * Leave balances: company-wide use per leave type, then one row per employee with the days left
+ * Leave balances: company-wide use per leave type beside the title, then one row per employee with the days left
  * of each leave type. A row opens every balance of the employee with where its days come from.
  */
 @Component({
   selector: 'app-leave-balances',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
     AvatarComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
     ExcelActionsComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './leave-balances.component.html',
   styleUrl: './leave-balances.component.scss',
@@ -127,16 +158,18 @@ export class LeaveBalancesComponent {
   protected readonly search = signal('');
   protected readonly departmentId = signal<number | null>(null);
   protected readonly view = signal<BalanceView>('all');
-  protected readonly limit = signal(PAGE);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   // UX only; the server enforces.
   private readonly canApply = computed(() => this.permissions.can('leave:Create'));
 
-  protected readonly views: readonly { value: BalanceView; label: string }[] = [
-    { value: 'all', label: 'All employees' },
-    { value: 'low', label: 'Low balance' },
-    { value: 'pending', label: 'Has pending leave' },
-  ];
+  /** The Balance filter's choices ("All" is the empty choice). */
+  protected readonly viewOptions: readonly { value: Exclude<BalanceView, 'all'>; label: string }[] =
+    [
+      { value: 'low', label: 'Low balance' },
+      { value: 'pending', label: 'Has pending leave' },
+    ];
 
   /** Every employee's balances for the year (the cards are company-wide; filters apply here). */
   protected readonly balances = rxResource({
@@ -202,7 +235,7 @@ export class LeaveBalancesComponent {
       .map((b) => ({ id: b.leaveTypeId, label: shortTypeName(b.name), color: b.color }));
   });
 
-  // ---- Cards ------------------------------------------------------------------------
+  // ---- Summary ----------------------------------------------------------------------
 
   protected readonly usage = computed(() =>
     SUMMARY_CODES.map((code) => typeUsage(this.all(), code)).filter(
@@ -210,9 +243,23 @@ export class LeaveBalancesComponent {
     ),
   );
   protected readonly lowCount = computed(() => this.all().filter(hasLowBalance).length);
-  protected readonly lowPercent = computed(() =>
-    this.all().length ? Math.round((this.lowCount() / this.all().length) * 100) : 0,
-  );
+
+  /** Beside the title, company-wide for the year: employees, use per leave type, low balances. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => [
+    { label: 'Employees', value: this.all().length, tone: 'primary' },
+    ...this.usage().map<ListSummaryItem>((u) => ({
+      label: `${u.name} used`,
+      value: `${u.percent}%`,
+      tone: 'info',
+      hint: `${days(u.taken)} of ${days(u.entitled)} days taken company-wide`,
+    })),
+    {
+      label: 'Low balance',
+      value: this.lowCount(),
+      tone: 'warning',
+      hint: `${LOW_BALANCE_DAYS} or fewer annual or casual days left`,
+    },
+  ]);
 
   // ---- List -------------------------------------------------------------------------
 
@@ -232,15 +279,13 @@ export class LeaveBalancesComponent {
 
   protected readonly rows = computed<Row[]>(() => {
     const columns = this.columns();
-    return this.filtered()
-      .slice(0, this.limit())
-      .map((data) => ({
-        data,
-        cells: columns.map((c) => {
-          const balance = data.balances.find((b) => b.leaveTypeId === c.id);
-          return balance ? { balance, tone: cellTone(balance), bar: usageBar(balance) } : null;
-        }),
-      }));
+    return pageSlice(this.filtered(), this.pageIndex(), this.pageSize()).map((data) => ({
+      data,
+      cells: columns.map((c) => {
+        const balance = data.balances.find((b) => b.leaveTypeId === c.id);
+        return balance ? { balance, tone: cellTone(balance), bar: usageBar(balance) } : null;
+      }),
+    }));
   });
 
   /** Filters of the Excel export (the year decides which balances are written). */
@@ -253,34 +298,59 @@ export class LeaveBalancesComponent {
     return [`Year: ${this.year()}`, ...(dept ? [`Department: ${dept.label}`] : [])];
   });
 
+  /** Filters in the Filter drawer that are applied (the year stays in the toolbar). */
+  protected readonly filterCount = computed(
+    () => (this.departmentId() === null ? 0 : 1) + (this.view() === 'all' ? 0 : 1),
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const dept = this.departmentOptions().find((o) => o.value === this.departmentId());
+    if (dept) chips.push({ key: 'department', name: 'Department', label: dept.label });
+    const view = this.viewOptions.find((v) => v.value === this.view());
+    if (view) chips.push({ key: 'balance', name: 'Balance', label: view.label });
+    return chips;
+  });
+
   protected readonly errorText = computed(() =>
     this.balances.error() ? errorMessage(this.balances.error()) : '',
   );
 
   // ---- Template helpers -------------------------------------------------------------
 
-  protected setYear(value: string): void {
+  protected setYear(value: number | string): void {
     this.year.set(Number(value) || this.currentYear);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
-  protected setDepartment(value: string): void {
-    this.departmentId.set(value ? Number(value) : null);
-    this.limit.set(PAGE);
+  protected setDepartment(value: number | null): void {
+    this.departmentId.set(value);
+    this.pageIndex.set(0);
   }
 
   protected setView(view: BalanceView): void {
     this.view.set(view);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
   protected setSearch(value: string): void {
     this.search.set(value);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
-  protected showMore(): void {
-    this.limit.update((n) => n + PAGE);
+  protected removeChip(key: string): void {
+    if (key === 'department') this.setDepartment(null);
+    if (key === 'balance') this.setView('all');
+  }
+
+  protected clearFilters(): void {
+    this.departmentId.set(null);
+    this.setView('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   /** Screen-reader text of a cell: "Annual: 15 of 22 days left, 3 waiting for approval". */

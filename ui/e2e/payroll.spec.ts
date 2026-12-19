@@ -1,5 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { dialogFocused, expect, test, openModulePage } from './fixtures';
+import { closeFilters, openFilters } from './filters';
 
 const dialog = (page: Page) => page.getByRole('dialog');
 const alertDialog = (page: Page) => page.getByRole('alertdialog');
@@ -17,6 +18,15 @@ async function chooseInDialog(page: Page, name: string, option: string | RegExp,
   await page.getByRole('option', { name: option, exact }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
+/** Chooses an option of a select in the list's Filter drawer, then closes the drawer. */
+async function chooseFilter(page: Page, name: string, option: string | RegExp) {
+  await openFilters(page);
+  const drawer = page.getByRole('dialog', { name: 'Filters' });
+  await openSelect(drawer.getByRole('combobox', { name }));
+  await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await closeFilters(page);
+}
 /** Navigates inside the app: `page.goto` would reload it and reset the in-memory data. */
 async function openMenuLink(page: Page, group: string, link: string) {
   await openModulePage(page, group, link);
@@ -32,9 +42,12 @@ test.describe('payroll setup', () => {
     await expect(row('Housing allowance')).toContainText('% of basic');
     await expect(row('Housing allowance')).toContainText('+ 50,000');
 
-    // Amounts follow the sample basic salary.
-    await page.getByRole('radio', { name: '1,000,000' }).click();
+    // Amounts follow the sample basic salary, chosen in the Filter drawer.
+    await chooseFilter(page, 'Sample basic salary', '1,000,000');
     await expect(row('Housing allowance')).toContainText('+ 100,000');
+    await expect(page.getByRole('region', { name: 'Salary components summary' })).toContainText(
+      'Net on 1,000,000',
+    );
 
     // Errors appear only once Save is pressed.
     await page.getByRole('button', { name: 'Add component' }).click();
@@ -81,14 +94,19 @@ test.describe('payroll setup', () => {
     await expect(card('Staff structure')).toContainText('10% of basic');
     await expect(card('Staff structure')).toContainText(/\d+ employees?/);
 
-    // Amounts follow the chosen basic: on 1,000,000 Housing (10%) is 100,000.
-    await page.getByRole('radio', { name: '1,000,000' }).click();
+    // Amounts follow the basic chosen in the Filter drawer: on 1,000,000 Housing (10%) is 100,000.
+    await chooseFilter(page, 'Basic salary for the pay preview', '3,000,000');
+    await expect(card('Staff structure')).toContainText('3,000,000');
+    await chooseFilter(page, 'Basic salary for the pay preview', '1,000,000');
     await expect(card('Staff structure')).toContainText('1,000,000');
 
-    // Status filter and search.
-    await page.getByRole('button', { name: /^Inactive/ }).click();
+    // Status filter (in the drawer; the counts sit in the summary) and search.
+    await expect(page.getByRole('region', { name: 'Salary structures summary' })).toContainText(
+      /Total structures\s*3/,
+    );
+    await chooseFilter(page, 'Status', /^Inactive/);
     await expect(page.getByRole('article')).toHaveCount(0);
-    await page.getByRole('button', { name: /^All/ }).click();
+    await chooseFilter(page, 'Status', 'All');
     await page.getByLabel('Search by code or name').fill('exec');
     await expect(page.getByRole('article')).toHaveCount(1);
     await page.getByLabel('Search by code or name').fill('');
@@ -99,7 +117,7 @@ test.describe('payroll setup', () => {
     await expect(table.getByRole('columnheader', { name: /Management structure/ })).toBeVisible();
     await expect(table.getByRole('row', { name: /Housing allowance/ })).toContainText('+ 100,000');
     await expect(table.getByRole('row', { name: /^Net pay/ })).toContainText('MMK');
-    await page.getByRole('button', { name: 'Structures' }).click();
+    await page.getByRole('button', { name: 'Structures', exact: true }).click();
 
     // Details: counts and the pay preview, which follows its own basic.
     await card('Staff structure').getByRole('button', { name: 'View details' }).click();
@@ -232,7 +250,7 @@ test.describe('payroll processing workflow', () => {
     await openMenuLink(page, 'Payroll', 'Payslips');
     await expect(page.getByRole('heading', { name: 'Payslips' })).toBeVisible();
     // The newest period is selected; it was just paid, so its payslips are released to employees.
-    await expect(page.getByRole('radio', { name: /Paid/, checked: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Payroll period' })).toContainText('Paid');
     // The sheet is the default view; the access column and the person links are in the table.
     await page.getByRole('radio', { name: 'Table' }).click();
     await expect(page.getByText('Released').first()).toBeVisible();

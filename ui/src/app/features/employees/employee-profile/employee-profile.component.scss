@@ -25,7 +25,7 @@
     top: 0;
     bottom: 0;
     width: 4px;
-    background: linear-gradient(180deg, #0d9488, var(--app-color-primary));
+    background: linear-gradient(180deg, var(--app-color-accent), var(--app-color-primary));
   }
 }
 
@@ -53,7 +53,7 @@
   }
 
   > span[role='img'] {
-    background: linear-gradient(145deg, #0d9488, var(--app-color-primary));
+    background: linear-gradient(145deg, var(--app-color-accent), var(--app-color-primary));
     color: #fff;
     font-size: 22px;
     font-weight: 700;
@@ -235,9 +235,9 @@
   --mat-tab-label-text-size: 13px;
   --mat-tab-label-text-weight: 600;
   --mat-tab-container-height: 42px;
-  --mat-tab-active-indicator-color: #0d9488;
-  --mat-tab-active-focus-indicator-color: #0d9488;
-  --mat-tab-active-hover-indicator-color: #0d9488;
+  --mat-tab-active-indicator-color: var(--app-color-primary-lighter);
+  --mat-tab-active-focus-indicator-color: var(--app-color-primary-lighter);
+  --mat-tab-active-hover-indicator-color: var(--app-color-primary-lighter);
   --mat-tab-active-label-text-color: var(--mat-sys-on-surface);
   --mat-tab-active-focus-label-text-color: var(--mat-sys-on-surface);
   --mat-tab-active-hover-label-text-color: var(--mat-sys-on-surface);

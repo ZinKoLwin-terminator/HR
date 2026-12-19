@@ -3,8 +3,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
 import {
   SalaryComponent,
@@ -26,7 +29,26 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { EmployeeRef, OrganizationLookupService } from '../../organization/organization-lookups';
 import { amountText, compareComponents } from '../salary-components/salary-component-utils';
@@ -54,6 +76,9 @@ import {
 type View = 'cards' | 'compare';
 type StatusTab = 'all' | 'Active' | 'Inactive';
 
+/** Cards per page at first. */
+const PAGE_SIZE = 10;
+
 /** One structure card: the structure, its components split by type, who is on it and its pay. */
 interface StructureCard {
   structure: SalaryStructure;
@@ -75,14 +100,25 @@ interface CompareRow {
  */
 @Component({
   selector: 'app-salary-structures-page',
+  host: { class: 'list-page' },
   imports: [
     NgTemplateOutlet,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     AvatarComponent,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './salary-structures-page.component.html',
   styleUrl: './salary-structures-page.component.scss',
@@ -109,6 +145,8 @@ export class SalaryStructuresPageComponent {
   protected readonly view = signal<View>('cards');
   protected readonly status = signal<StatusTab>('all');
   protected readonly search = signal('');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   protected readonly structures = rxResource({ stream: () => this.api.getAll() });
 
@@ -153,11 +191,8 @@ export class SalaryStructuresPageComponent {
     return { all: all.length, Active: active, Inactive: all.length - active };
   });
 
-  protected readonly statusTabs: { value: StatusTab; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-  ];
+  /** The Status filter's choices ("All" is the empty choice). */
+  protected readonly statusOptions: ('Active' | 'Inactive')[] = ['Active', 'Inactive'];
 
   protected readonly cards = computed<StructureCard[]>(() => {
     const byId = this.componentById();
@@ -174,6 +209,46 @@ export class SalaryStructuresPageComponent {
           pay: payPreview(basic, parts),
         };
       });
+  });
+
+  /** One page of rows; every row while the whole list prints. */
+  protected readonly pageCards = computed(() =>
+    this.printer.printingAll()
+      ? this.cards()
+      : pageSlice(this.cards(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title. */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => {
+    const counts = this.counts();
+    const employees = (safeValue(this.summary) ?? []).reduce((n, s) => n + s.employeeCount, 0);
+    return [
+      { label: 'Total structures', value: counts.all, tone: 'primary' },
+      { label: 'Active', value: counts.Active, tone: 'success' },
+      { label: 'Inactive', value: counts.Inactive, tone: 'neutral' },
+      { label: 'Employees', value: employees, tone: 'info', hint: 'Employees on a structure' },
+    ];
+  });
+
+  /** The status applies to the cards; the basic to both views. */
+  private readonly statusApplied = computed(
+    () => this.view() === 'cards' && this.status() !== 'all',
+  );
+
+  /** Filters in the Filter drawer that differ from the default. */
+  protected readonly filterCount = computed(
+    () => (this.statusApplied() ? 1 : 0) + (this.basic() === DEFAULT_BASIC ? 0 : 1),
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    if (this.statusApplied()) {
+      chips.push({ key: 'status', name: 'Status', label: this.status() });
+    }
+    if (this.basic() !== DEFAULT_BASIC) {
+      chips.push({ key: 'basic', name: 'Preview basic', label: amountText(this.basic()) });
+    }
+    return chips;
   });
 
   /** Every component (earnings first) against every structure, on the chosen basic. */
@@ -236,10 +311,36 @@ export class SalaryStructuresPageComponent {
     };
   }
 
+  protected setStatus(status: StatusTab): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'status') this.setStatus('all');
+    if (key === 'basic') this.basic.set(DEFAULT_BASIC);
+  }
+
+  protected clearFilters(): void {
+    this.setStatus('all');
+    this.basic.set(DEFAULT_BASIC);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
+
   // ---- Actions ------------------------------------------------------------------
 
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(structure: SalaryStructure): void {

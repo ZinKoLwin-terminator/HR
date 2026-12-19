@@ -40,6 +40,51 @@ async function render<T>(component: Type<T>, rounds?: number) {
 const rows = (fixture: ComponentFixture<unknown>) =>
   fixture.debugElement.queryAll(By.css('tr.mat-mdc-row'));
 
+/** The value of a count beside the title ("–" while unknown). */
+const summaryValue = (el: HTMLElement, label: string) =>
+  [...el.querySelectorAll('.summary__item')]
+    .find((i) => i.querySelector('.summary__label')?.textContent?.trim() === label)
+    ?.querySelector('.summary__value')
+    ?.textContent?.trim();
+
+/** The pager's "Showing 1 – 10 of 42 records", in one line. */
+const pagerText = (el: HTMLElement) =>
+  (el.querySelector('app-list-pager .pager__range')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+/** Opens a select of the Filter drawer (opening the drawer first) and returns its options. */
+async function drawerOptions(fixture: ComponentFixture<unknown>, label: string) {
+  const el = fixture.nativeElement as HTMLElement;
+  const toggle = el.querySelector<HTMLButtonElement>('button[aria-label="Toggle filters"]')!;
+  if (toggle.getAttribute('aria-expanded') !== 'true') {
+    toggle.click();
+    await settle(fixture, 2);
+  }
+  const field = [...document.querySelectorAll('app-filter-field')].find(
+    (f) => f.querySelector('.label')?.textContent?.trim() === label,
+  )!;
+  field.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+  await settle(fixture, 2);
+  return [...document.querySelectorAll<HTMLElement>('mat-option')];
+}
+
+/** Closes the Filter drawer with Done. */
+async function closeDrawer(fixture: ComponentFixture<unknown>) {
+  [...document.querySelectorAll<HTMLButtonElement>('.drawer__footer button')]
+    .find((b) => b.textContent?.trim() === 'Done')!
+    .click();
+  // The drawer slides out before it is removed.
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  await settle(fixture, 2);
+}
+
+/** Chooses an option of a select in the Filter drawer, then closes the drawer. */
+async function filterBy(fixture: ComponentFixture<unknown>, label: string, option: RegExp) {
+  const options = await drawerOptions(fixture, label);
+  options.find((o) => option.test(o.textContent?.trim() ?? ''))!.click();
+  await settle(fixture, 2);
+  await closeDrawer(fixture);
+}
+
 describe('attendance screens', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -79,10 +124,7 @@ describe('attendance screens', () => {
 
   describe('attendance records and late & early', () => {
     const recordRows = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>('tr.row'));
-    const chip = (el: HTMLElement, group: string, text: string) =>
-      Array.from(
-        el.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
-      ).find((b) => b.textContent?.trim().startsWith(text))!;
+    const pagerTotal = (el: HTMLElement) => Number(/of (\d+)/.exec(pagerText(el))![1]);
     const periodSelect = (el: HTMLElement) =>
       el.querySelector<HTMLElement>('mat-select[aria-label="Period"]')!;
     async function choosePeriod(
@@ -142,47 +184,46 @@ describe('attendance screens', () => {
         dateTo: todayIso(),
       });
 
-      // Clear goes back to today and hides the calendar field.
-      el.querySelector<HTMLButtonElement>('button.filters__clear')!.click();
-      await settle(fixture);
+      // Back to today hides the calendar field.
+      await choosePeriod(fixture, el, 'Today');
       expect(periodSelect(el).textContent).toContain('Today');
       expect(el.querySelector('app-date-range-field')).toBeNull();
       expect(lastFilters(query)).toMatchObject({ dateFrom: todayIso(), dateTo: todayIso() });
     }, 20_000);
 
-    it('lists records 10 per page with status chips counted by the summary', async () => {
+    it('lists records 10 per page with a Status filter counted by the summary', async () => {
       const { fixture, el } = await renderRecords();
       expect(el.querySelector('h1')?.textContent).toContain('Attendance records');
       expect(recordRows(el)).toHaveLength(10);
-      expect(el.querySelector('.pager__range')?.textContent).toMatch(/Showing 1–10 of \d+/);
-      const total = Number(/of (\d+)/.exec(el.querySelector('.pager__range')!.textContent!)![1]);
-      expect(el.querySelector('.filters__count')?.textContent).toContain(`${total} records`);
-      // Days off are hidden by default: no Weekend / Holiday chip or row.
-      expect(chip(el, 'Status', 'All').textContent).toContain(String(total));
-      expect(chip(el, 'Status', 'All').getAttribute('aria-pressed')).toBe('true');
-      expect(chip(el, 'Status', 'Weekend')).toBeUndefined();
-      expect(chip(el, 'Status', 'Holiday')).toBeUndefined();
-      const counted = Array.from(
-        el.querySelectorAll('[role="group"][aria-label="Status"] button .chip__count'),
-      ).map((c) => Number(c.textContent));
+      expect(pagerText(el)).toMatch(/^Showing 1 – 10 of \d+ records$/);
+      const total = pagerTotal(el);
+      expect(summaryValue(el, 'Total records')).toBe(String(total));
+      // Days off are hidden by default: no Weekend / Holiday choice or row.
+      const options = await drawerOptions(fixture, 'Status');
+      const labels = options.map((o) => o.textContent!.trim());
+      expect(labels[0]).toBe(`All (${total})`);
+      expect(labels.some((l) => l.startsWith('Weekend') || l.startsWith('Holiday'))).toBe(false);
+      const counted = labels.map((l) => Number(/\((\d+)\)$/.exec(l)![1]));
       expect(counted.length).toBeGreaterThan(2);
-      // "All" equals the sum of the status chips.
+      // "All" equals the sum of the statuses.
       expect(counted.slice(1).reduce((a, b) => a + b, 0)).toBe(counted[0]);
-
-      chip(el, 'Status', 'Late').click();
+      options.find((o) => o.textContent!.trim().startsWith('Late'))!.click();
+      await settle(fixture, 2);
+      await closeDrawer(fixture);
       await settle(fixture);
-      expect(chip(el, 'Status', 'Late').getAttribute('aria-pressed')).toBe('true');
+
+      expect(el.querySelector('app-filter-chips')?.textContent).toContain('Status:');
       const late = recordRows(el);
       expect(late.length).toBeGreaterThan(0);
       expect(late.every((r) => r.querySelector('.pill')?.textContent?.includes('Late'))).toBe(true);
       expect(late.every((r) => r.querySelector('.io--late'))).toBe(true);
 
       // Page 2 of the unfiltered list.
-      chip(el, 'Status', 'All').click();
+      await filterBy(fixture, 'Status', /^All/);
       await settle(fixture);
       el.querySelector<HTMLButtonElement>('button[aria-label="Page 2"]')!.click();
       await settle(fixture);
-      expect(el.querySelector('.pager__range')?.textContent).toContain('Showing 11–20');
+      expect(pagerText(el)).toContain('Showing 11 – 20');
       expect(el.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('2');
     }, 20_000);
 
@@ -190,25 +231,29 @@ describe('attendance screens', () => {
       vi.spyOn(TestBed.inject(AttendanceRecordDataService), 'summarize').mockReturnValue(
         throwError(() => ({ code: 'NotFound', message: 'No summary' })),
       );
-      const { el } = await renderRecords();
-      const total = Number(/of (\d+)/.exec(el.querySelector('.pager__range')!.textContent!)![1]);
+      const { fixture, el } = await renderRecords();
+      const total = pagerTotal(el);
       expect(total).toBeGreaterThan(0);
-      const labels = Array.from(
-        el.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Status"] button'),
-      ).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
-      expect(labels).toEqual([`All ${total}`]);
-      expect(el.querySelector('.filters__count')?.textContent).toContain(`${total} records`);
+      expect(pagerText(el)).toContain(`of ${total} records`);
+      expect(summaryValue(el, 'Total records')).toBe(String(total));
+      expect(summaryValue(el, 'Present')).toBe('–');
+      const options = await drawerOptions(fixture, 'Status');
+      expect(options.map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        `All (${total})`,
+      ]);
+      options[0].click();
+      await settle(fixture, 2);
+      await closeDrawer(fixture);
     }, 20_000);
 
-    it('shows the late and early cards with dashes when the summary fails', async () => {
+    it('shows the late and early counts as dashes when the summary fails', async () => {
       vi.spyOn(TestBed.inject(AttendanceRecordDataService), 'summarize').mockReturnValue(
         throwError(() => ({ code: 'NotFound', message: 'No summary' })),
       );
       const { el } = await render(AttendanceExceptionsPageComponent);
-      const counts = Array.from(el.querySelectorAll('.card__count')).map((c) => c.textContent);
-      expect(counts).toEqual(['—', '—']);
-      expect(el.querySelector('.card__people')).toBeNull();
-      expect(el.querySelector('.filters__count')?.textContent).toMatch(/\d+ late arrival/);
+      expect(summaryValue(el, 'Late arrivals')).toBe('–');
+      expect(summaryValue(el, 'Early departures')).toBe('–');
+      expect(pagerText(el)).toMatch(/of \d+ late arrivals$/);
     }, 20_000);
 
     it('opens the record dialog from a row by keyboard', async () => {
@@ -224,44 +269,43 @@ describe('attendance screens', () => {
       TestBed.inject(MatDialog).closeAll();
     }, 20_000);
 
-    it('switches between late arrivals and early departures with the cards and delay chips', async () => {
+    it('switches between late arrivals and early departures with the Exception and delay filters', async () => {
       const { fixture, el } = await render(AttendanceExceptionsPageComponent);
       const router = TestBed.inject(Router);
       const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
       expect(el.querySelector('h1')?.textContent).toContain('Late arrivals & early departures');
-      const tabs = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]'));
-      expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-      expect(tabs[0].textContent).toMatch(/Late arrivals.*\d+.*people/s);
-      const lateCount = Number(tabs[0].querySelector('.card__count')!.textContent);
-      expect(el.querySelector('.filters__count')?.textContent).toContain(
-        `${lateCount} late arrival`,
-      );
-      expect(el.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe(
-        'attendance-tab-late',
-      );
+      const lateCount = Number(summaryValue(el, 'Late arrivals'));
+      expect(lateCount).toBeGreaterThan(0);
+      expect(summaryValue(el, 'Early departures')).toMatch(/^\d+$/);
+      expect(pagerText(el)).toContain(`of ${lateCount} late arrivals`);
       expect(el.textContent).toContain('Late by');
       const delays = recordRows(el).map((r) => r.querySelector('.delay--late')!.textContent!);
-      expect(delays.length).toBe(Math.min(lateCount, 50));
+      expect(delays.length).toBe(Math.min(lateCount, 10));
 
       // 1 hour+ keeps only delays of an hour or more ("1h 05m").
-      chip(el, 'Minimum delay', '1 hour+').click();
+      await filterBy(fixture, 'Minimum delay', /^1 hour\+$/);
       await settle(fixture);
-      expect(chip(el, 'Minimum delay', '1 hour+').getAttribute('aria-pressed')).toBe('true');
-      expect(chip(el, 'Minimum delay', 'Any').getAttribute('aria-pressed')).toBe('false');
+      expect(el.querySelector('app-filter-chips')?.textContent).toContain('1 hour+');
       expect(
         recordRows(el).every((r) => /^\d+h \d{2}m$/.test(r.querySelector('.delay')!.textContent!)),
       ).toBe(true);
 
-      tabs[1].click();
+      // The Exception filter lists both views with their counts, and switches the view.
+      const views = await drawerOptions(fixture, 'Exception');
+      expect(views.map((o) => o.textContent!.trim())).toEqual([
+        `Late arrivals (${lateCount})`,
+        expect.stringMatching(/^Early departures \(\d+\)$/),
+      ]);
+      views[1].click();
+      await settle(fixture, 2);
+      await closeDrawer(fixture);
       expect(navigate).toHaveBeenCalledWith(
         [],
         expect.objectContaining({ queryParams: { view: 'early' } }),
       );
       fixture.componentRef.setInput('view', 'early');
       await settle(fixture);
-      expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
-        'Early departures',
-      );
+      expect(pagerText(el)).toMatch(/early departures$/);
       expect(el.textContent).toContain('Early by');
       expect(el.textContent).toContain('shift ends');
       expect(el.querySelector('.delay--early')).toBeTruthy();
@@ -357,17 +401,17 @@ describe('attendance screens', () => {
   it('lists overtime and adjustment requests with approval actions', async () => {
     const overtime = await render(OvertimePageComponent);
     expect(overtime.el.querySelector('h1')?.textContent).toContain('Overtime');
-    expect(overtime.el.querySelectorAll('.stat')).toHaveLength(4);
-    // Pending first, each with inline approve / reject.
+    expect(overtime.el.querySelectorAll('.summary__item')).toHaveLength(4);
+    // Pending first (the Status filter's chip), each with inline approve / reject.
     const otRows = overtime.el.querySelectorAll('tr.ot-row');
     expect(otRows.length).toBeGreaterThan(0);
-    expect(overtime.el.querySelector('.tab.is-on')?.textContent).toContain('Pending');
+    expect(overtime.el.querySelector('app-filter-chips')?.textContent).toContain('Pending');
     expect(overtime.el.querySelectorAll('.decide__approve').length).toBeGreaterThan(0);
 
     const adjustments = await render(AdjustmentsPageComponent);
     expect(adjustments.el.querySelector('h1')?.textContent).toContain('Attendance adjustments');
-    expect(adjustments.el.querySelectorAll('.stat')).toHaveLength(4);
-    expect(adjustments.el.querySelector('.tab.is-on')?.textContent).toContain('Pending');
+    expect(adjustments.el.querySelectorAll('.summary__item')).toHaveLength(4);
+    expect(adjustments.el.querySelector('app-filter-chips')?.textContent).toContain('Pending');
     expect(adjustments.el.querySelectorAll('tr.adj-row').length).toBeGreaterThan(0);
     expect(adjustments.el.textContent).toContain('Recorded');
     expect(adjustments.el.textContent).toContain('Requested');
