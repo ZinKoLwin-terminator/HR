@@ -3,6 +3,8 @@ using Apex.Hrms.Application.Employees;
 using Apex.Hrms.Application.Tests.Fakes;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
+using Apex.Hrms.Domain.Payroll;
 using static Apex.Hrms.Application.Tests.Fakes.AttendanceFixtures;
 
 namespace Apex.Hrms.Application.Tests.Dashboard;
@@ -195,6 +197,7 @@ public sealed class DashboardHandlerTests : IDisposable
     [InlineData("recruitment:View")]
     [InlineData("activity:View")]
     [InlineData("employees:ViewSensitive")]
+    [InlineData("fines:View")]
     public async Task Each_part_needs_only_its_own_permission(string grant)
     {
         await SeedCompanyFiguresAsync();
@@ -206,6 +209,7 @@ public sealed class DashboardHandlerTests : IDisposable
         Assert.Equal(grant == "recruitment:View", summary.Recruitment is not null);
         Assert.Equal(grant == "activity:View", summary.RecentActivities.Count > 0);
         Assert.Equal(grant == "employees:ViewSensitive", summary.UpcomingEvents.Any(e => e.Type == "Birthday"));
+        Assert.Equal(grant == "fines:View", summary.Fines is not null);
     }
 
     [Fact]
@@ -249,5 +253,42 @@ public sealed class DashboardHandlerTests : IDisposable
 
         Assert.Equal(new DateOnly(2026, 11, 6), payroll.ProcessedOn);
         Assert.Equal("Hnin Wai", payroll.ProcessedBy);
+    }
+
+    [Fact]
+    public async Task Departments_counts_every_active_department_even_without_employees()
+    {
+        var org = await host.SeedOrgAsync();
+
+        var summary = ResultAssert.Succeeded(await SummaryAsync());
+
+        Assert.Empty(summary.DepartmentDistribution);
+        Assert.Equal(host.Repository<Department>().Items.Count(d => d.IsActive), summary.Departments);
+        Assert.True(summary.Departments >= 1);
+        Assert.Contains(host.Repository<Department>().Items, d => d.Id == org.Department.Id);
+    }
+
+    [Fact]
+    public async Task Fines_count_pending_and_this_months_fines()
+    {
+        var (_, employee) = await SeedWorkerAsync();
+        var actor = new PayrollActor(1, "HR");
+        var today = host.Clock.Today;
+        Fine Add(DateOnly date, decimal amount)
+        {
+            var fine = ResultAssert.Succeeded(Fine.Create(new FineDetails(employee.Id, 1, date, amount, "Late"), today));
+            host.Repository<Fine>().Add(fine);
+            return fine;
+        }
+
+        Add(today.AddMonths(-2), 500m);
+        Assert.True(Add(today, 1000m).Approve(actor, today).IsSuccess);
+        Assert.True(Add(today, 3000m).Reject("No", actor, today).IsSuccess);
+        Add(today, 2000m);
+        Assert.True(Add(today.AddMonths(-1), 700m).Approve(actor, today).IsSuccess);
+
+        var fines = ResultAssert.Succeeded(await SummaryAsync()).Fines!;
+
+        Assert.Equal(new FineSummaryDto(Pending: 2, ThisMonth: 2, ApprovedThisMonth: 1, ApprovedAmountThisMonth: 1000m), fines);
     }
 }

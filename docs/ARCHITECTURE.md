@@ -60,8 +60,22 @@ Integration branches: every module before KPI on `integrate/all-features`; KPI o
 - `shared` — `CrudPageComponent`, `DataTableComponent`, `EntityFormDialog`, `ConfirmDialogService`
   (confirm and prompt), `StatusBadge`, `StatCard`, `PageHeader`, `EmptyState`, validators, pipes,
   date/query utilities, chart panel and chart theme.
-- `layout` — shell with sidebar (driven by `core/constants/navigation.ts`), header, breadcrumbs,
-  footer, theme toggle.
+- `layout` — the shell (`MainLayoutComponent`), after `Reference/APEX_CORE_Employees.html`: a sticky
+  header with the top bar (`HeaderComponent`: APEX HRMS logo, breadcrumbs, "Search menus" / Ctrl K,
+  module guide, theme, notifications, user menu) over the gold module ribbon
+  (`ModuleNavigationComponent`: icons with tooltips, names on demand, permission filtered). The
+  current module's pages sit in a floating contextual sidebar (`ContextSidebarComponent`: Module
+  Overview link, collapsible Setup / Operations / Reports groups), which becomes a drawer below
+  1024px and is hidden on Overview pages and for single-page modules (Ctrl B hides it on wide
+  screens). Modules are defined in `core/constants/modules.ts`; their pages and permission keys still
+  come from `core/constants/navigation.ts` (the single source). Every module with pages opens on an
+  Overview page (`features/module-overview`, menu cards from `shared/components/menu-card`); modules
+  without their own overview route use `/modules/:module`.
+- Design system: `src/styles/_apex-design-system.scss` holds the APEX CORE brand tokens (`--apex-*`,
+  light and dark), the default "APEX Gold" accent (`html.theme-gold`, mapped onto Material's system
+  roles and the older `--app-*` tokens) and the shared styling of buttons, inputs, dropdowns, tables,
+  cards, dialogs, pagination, badges, tooltips, loading and empty states. `ThemeService` sets the
+  accent and light / dark mode (`dark` and `dark-theme` classes on `<html>`).
 
 ## Routing
 

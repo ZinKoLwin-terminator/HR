@@ -3,6 +3,7 @@ using Apex.Hrms.Application.Attendance.Views;
 using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
+using Apex.Hrms.Domain.Payroll;
 
 namespace Apex.Hrms.Application.Dashboard;
 
@@ -148,6 +149,19 @@ public static class DashboardCalculations
     /// <summary>Current employees with no salary assignment in force on <paramref name="today"/>.</summary>
     public static int EmployeesWithoutSalary(IReadOnlyList<EmployeeFigureRow> employees, IReadOnlySet<int> employeesWithSalary) =>
         employees.Count(e => e.IsCurrent && !employeesWithSalary.Contains(e.Id));
+
+    /// <summary>Fine counts: pending of any date; of the month [<paramref name="from"/>, <paramref name="until"/>) all but rejected, and the approved ones with their total.</summary>
+    public static FineSummaryDto Fines(IEnumerable<Fine> fines, DateOnly from, DateOnly until)
+    {
+        var rows = fines.ToList();
+        var month = rows.Where(f => f.Date >= from && f.Date < until && f.Status != FineStatus.Rejected).ToList();
+        var approved = month.Where(f => f.Status == FineStatus.Approved).ToList();
+        return new FineSummaryDto(
+            rows.Count(f => f.Status == FineStatus.Pending),
+            month.Count,
+            approved.Count,
+            approved.Sum(f => f.Amount));
+    }
 
     public static RecruitmentSummaryDto Recruitment(RecruitmentRows rows)
     {
