@@ -10,6 +10,9 @@ process.env['TZ'] = 'Asia/Yangon';
 
 export default defineConfig({
   testDir: './e2e',
+  // The normal-flow tests (one long happy path per business flow) have their own config:
+  // playwright.normal-flow.config.ts (`npm run e2e:normal-flow`).
+  testIgnore: '**/normal-flow/**',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,

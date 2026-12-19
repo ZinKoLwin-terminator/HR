@@ -78,6 +78,48 @@ neutralising and sensitive-column handling (`excel-engine.spec.ts`, `excel-coerc
 - Google Fonts requests are aborted by `ui/e2e/fixtures.ts`, so icon fonts do not render in screenshots
   (icon names appear as text). This does not affect the app with network access.
 
+## Normal-flow tests (`ui/e2e/normal-flow/`)
+
+One spec per business flow of [BUSINESS-FLOW-LEARNING-GUIDE.md](BUSINESS-FLOW-LEARNING-GUIDE.md)
+(`01-organization-employees` … `10-announcements`, the guide's Flow 1–10). Each is one long test that
+walks the **happy path only**, in the guide's order and with the guide's people (it signs out and in
+as the next person, e.g. Su Myat Noe processes payroll and May Thu Kyaw approves it). Every guide
+step is a `test.step`, so the HTML report and the video read as the flow. Negative checks stay in the
+module specs. They are for learning a flow by watching it, and they also catch a broken happy path.
+
+The specs in `ui/e2e/normal-flow/` run on the mock data (port 4300, nothing saved), so a flow can go all the way (approve, pay,
+close) and every run starts from the same sample data. They have their own config,
+`playwright.normal-flow.config.ts`; `npm run e2e` and CI leave the folder out.
+
+```powershell
+cd ui
+npm run e2e:normal-flow                          # all flows
+npm run e2e:normal-flow -- 04-payroll --headed   # one flow, watch it
+$env:HRMS_E2E_SLOWMO = '500'                     # slower actions, for watching
+$env:HRMS_E2E_REPORT_ROOT = 'D:\HR-test-reports' # report outside the repo
+```
+
+Every run gets its own folder `<root>\normal-flow\<date_time>\{report,results}` (root defaults to
+`ui/test-reports`, git-ignored); videos and screenshots are always kept.
+
+The same ten flows also exist for the **real system** in `ui/e2e-api/normal-flow/` (project
+`normal-flow` of `playwright.api.config.ts`, see the next section). They write to the local database,
+so they differ from the mock versions:
+
+- They need `HRMS_E2E_ALLOW_WRITES=1` and a backup, like the flow specs.
+- HR's steps use the saved session. Every other person of a flow (payroll approver, manager,
+  recruiter, employee) is a throwaway account that the test gives to a current employee without an
+  account, with the guide's starter role and a generated password, and deletes at the end. The names
+  in the video therefore differ from the guide. Each person's window has its own video in the report.
+- Records are marked with `RUN_ID` and removed where the app allows it; changed settings are restored.
+- A payroll period is never marked Paid: the flow stops at Approved and returns December 2026 to Draft.
+
+```powershell
+cd ui
+$env:HRMS_E2E_ALLOW_WRITES = '1'; $env:HRMS_E2E_MODULE = 'normal-flow'
+node node_modules/@playwright/test/cli.js test -c playwright.api.config.ts --project=normal-flow
+```
+
 ## Real-system E2E tests (UI → API → local database)
 
 The tests above run on mock data. A second Playwright suite in `ui/e2e-api/` drives the **real
@@ -87,9 +129,10 @@ system**: the UI in API mode, the .NET API and a local SQL Server database. Its 
 
 | Project             | Files                                  | Changes data | Runs when                           |
 | ------------------- | -------------------------------------- | ------------ | ----------------------------------- |
-| `setup`             | `auth.setup.ts`                        | No           | Before both projects                |
+| `setup`             | `auth.setup.ts`                        | No           | Before the other projects           |
 | `real-system`       | `real-system.spec.ts`                  | No           | Always                              |
 | `real-system-write` | `*.flow.spec.ts` (one file per module) | **Yes**      | Only with `HRMS_E2E_ALLOW_WRITES=1` |
+| `normal-flow`       | `normal-flow/NN-*.spec.ts`             | **Yes**      | Only with `HRMS_E2E_ALLOW_WRITES=1` |
 
 - `real-system` opens every route of the sidebar (`core/constants/navigation.ts`), the employee
   profile tabs and the empty add-employee form, and fails on any API response ≥ 400 or browser error.
