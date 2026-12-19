@@ -204,12 +204,9 @@ async function weekOf(page: Page, name: string): Promise<string[]> {
   return week;
 }
 
-/** The Attendance > Dashboard link (other groups have a "Dashboard" link too). */
+/** The Attendance > Dashboard page (other modules have a "Dashboard" page too). */
 async function openAttendanceDashboard(page: Page) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const link = nav.locator('a[href$="/attendance/overview"]');
-  if (!(await link.isVisible())) await nav.getByRole('button', { name: 'Attendance' }).click();
-  await link.click();
+  await openMenu(page, 'Attendance', 'Dashboard');
 }
 
 /** Records every approve or reject command the page sends (for the Undo steps). */

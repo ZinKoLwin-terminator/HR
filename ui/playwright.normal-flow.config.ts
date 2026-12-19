@@ -45,7 +45,8 @@ export default defineConfig({
     viewport,
     video: { mode: 'on', size: viewport },
     screenshot: 'on',
-    trace: 'retain-on-failure',
+    // Always: the trace holds a picture of every step (the report's step-by-step view).
+    trace: 'on',
     launchOptions: { slowMo: Number(process.env['HRMS_E2E_SLOWMO'] ?? 0) },
   },
   webServer: {

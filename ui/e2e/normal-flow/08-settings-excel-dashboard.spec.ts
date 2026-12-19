@@ -1,5 +1,5 @@
 import { Download, Locator, Page } from '@playwright/test';
-import { dialogFocused } from '../fixtures';
+import { dialogFocused, moduleTabs } from '../fixtures';
 import { closeFilters, openFilters } from '../filters';
 import { PEOPLE, dialog, expect, openMenu, startAs, test } from './helpers';
 
@@ -162,8 +162,8 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await choose(page, page, 'Date format', 'dd MMM yyyy');
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expect(toast(page, 'General settings saved (simulation).')).toBeVisible();
-    // The sidebar shows the new name at once, and lists show dates as "19 Dec 2026".
-    await expect(page.locator('app-sidebar')).toContainText('APEX Group Test');
+    // The module sidebar's footer shows the new name at once, and lists show dates as "19 Dec 2026".
+    await expect(moduleTabs(page, 'Settings')).toContainText('APEX Group Test');
     await openMenu(page, 'Settings', 'Users');
     await expect(rows(page).first()).toContainText(/\b\d{2} [A-Z][a-z]{2} \d{4}\b/);
   });

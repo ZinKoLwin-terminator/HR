@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { signedOutTest } from '../fixtures';
+import { mainNav, openModulePage, signedOutTest } from '../fixtures';
 
 /**
  * Shared steps of the normal-flow tests. Each flow starts signed out and signs in as the person
@@ -69,21 +69,31 @@ export async function switchTo(page: Page, who: Person) {
   await signInAs(page, who);
 }
 
+/** Self-service entries, and the ribbon module they sit in. */
+const MODULE_OF_LINK: Record<string, string> = {
+  'My Payslips': 'My Workspace',
+  'My Fines': 'My Workspace',
+  'My Announcements': 'My Workspace',
+};
+/** Modules with one page: the ribbon link opens it (no Overview, no contextual sidebar). */
+const SINGLE_PAGE_MODULES = new Set(['Dashboard', 'Announcements']);
+
 /**
- * Opens a sidebar link inside the app, looking only inside its group (several groups have a
- * "Dashboard", "Reviews" or "Reports" link) and expanding the group first when needed.
+ * Opens a page inside the app through the module ribbon (`openModulePage` of e2e/fixtures.ts): the
+ * module in the ribbon, then the page in its contextual sidebar or on its Overview page, so a
+ * "Dashboard", "Reviews" or "Reports" link is always the one of that module. `group` is the
+ * module's label. The self-service pages (My Payslips, My Fines, My Announcements) are in "My
+ * Workspace" whatever group is passed, and a single-page module (Dashboard, Announcements) opens
+ * from the ribbon. Group '' finds the module from the link.
  */
 export async function openMenu(page: Page, group: string, link: string) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const button = nav.getByRole('button', { name: group }).first();
-  // Wait for the menu to render (count() does not wait): the group's button, or a top-level link.
-  await expect(button.or(nav.getByRole('link', { name: link, exact: true })).first()).toBeVisible();
-  // A top-level link (e.g. "My Payslips") has no group button: look in the whole menu.
-  const groupId = (await button.count()) ? await button.getAttribute('aria-controls') : null;
-  const scope = groupId ? page.locator(`#${groupId}`) : nav;
-  const target = scope.getByRole('link', { name: link, exact: true }).first();
-  if (groupId && !(await target.isVisible())) await button.click();
-  await target.click();
+  const module = MODULE_OF_LINK[link] ?? (group || link);
+  if (SINGLE_PAGE_MODULES.has(module)) {
+    await expect(mainNav(page)).toBeVisible();
+    await mainNav(page).getByRole('link', { name: module, exact: true }).click();
+    return;
+  }
+  await openModulePage(page, module, link);
 }
 
 /** The open dialog (the newest one). */

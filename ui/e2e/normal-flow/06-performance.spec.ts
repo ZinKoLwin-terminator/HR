@@ -1,6 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { dialogFocused, pickEmployeeOption } from '../fixtures';
-import { PEOPLE, dialog, expect, startAs, switchTo, test } from './helpers';
+import { PEOPLE, dialog, expect, openMenu, startAs, switchTo, test } from './helpers';
 
 /**
  * KPI and performance review, normal flow.
@@ -28,16 +28,10 @@ const scorecardStatus = (page: Page) => page.getByTestId('scorecard-status');
 const kpi = (page: Page, code: string) => page.locator(`li[data-kpi="${code}"]`);
 const stat = (page: Page, label: string) =>
   page.locator('app-stat-card').filter({ hasText: label }).locator('.stat__value');
-const nav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' });
 
-/** Opens a Performance screen from the sidebar (its group holds its own Dashboard and Reports). */
+/** Opens a Performance screen in-app (the module has its own Dashboard and Reports). */
 async function openPerformance(page: Page, link: string) {
-  const group = nav(page).getByRole('button', { name: 'Performance' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
-  await page
-    .locator('#nav-group-performance')
-    .getByRole('link', { name: link, exact: true })
-    .click();
+  await openMenu(page, 'Performance', link);
 }
 
 /** Opens a Material select at its arrow end (the floating label can sit over the centre). */

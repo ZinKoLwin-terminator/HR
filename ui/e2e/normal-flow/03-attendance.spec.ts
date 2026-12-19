@@ -92,12 +92,9 @@ async function weekOf(page: Page, code: string, name: string): Promise<string[]>
   return week;
 }
 
-/** The Attendance > Dashboard link (other groups have a "Dashboard" link too). */
+/** The Attendance > Dashboard page (other modules have a "Dashboard" page too). */
 async function openAttendanceDashboard(page: Page) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const link = nav.locator('a[href$="/attendance/overview"]');
-  if (!(await link.isVisible())) await nav.getByRole('button', { name: 'Attendance' }).click();
-  await link.click();
+  await openMenu(page, 'Attendance', 'Dashboard');
 }
 
 test('Flow 3: shifts, check-in, adjustment and overtime', async ({ page }) => {
