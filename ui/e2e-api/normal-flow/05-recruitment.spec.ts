@@ -316,7 +316,11 @@ test('recruitment: job opening to selected candidate', async ({ page, browser },
         (res) => res.url().includes('/api/employees/query') && res.url().includes(RUN_ID),
       );
       await page.getByRole('searchbox', { name: /Search by employee code/ }).fill(LAST_NAME);
-      const found = (await (await answer).json()) as { total: number };
+      const res = await answer;
+      // The list can drop a request it replaced, and then the browser keeps no body: ask again.
+      const found = (await res
+        .json()
+        .catch(async () => (await page.request.get(res.url())).json())) as { total: number };
       expect(found.total, 'employees named like the candidate').toBe(0);
       await loaded(page);
       await expect(rows(page).filter({ hasText: CANDIDATE })).toHaveCount(0);
