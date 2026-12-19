@@ -1,0 +1,31 @@
+/*
+ * Material Symbols Outlined (Apache 2.0), from the material-symbols 0.27.0 package, cut down to the
+ * axes the app uses: FILL 0..1, wght 400..450, GRAD 0, opsz 24. 0.57 MB instead of 3.36 MB.
+ * Re-cut with fontTools when an icon needs another weight, grade or optical size:
+ *   instancer.instantiateVariableFont(font, {"wght": (400, 450), "GRAD": 0, "opsz": 24})
+ */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400 450;
+  font-display: block;
+  src: url('./fonts/material-symbols-outlined.woff2') format('woff2');
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'liga';
+}

@@ -79,8 +79,8 @@
   }
 }
 
-a.kpi:hover,
-a.kpi:focus-visible {
+a.kpi[href]:hover,
+a.kpi[href]:focus-visible {
   outline: 0;
   background: color-mix(in srgb, var(--app-color-primary) 4%, transparent);
 }
