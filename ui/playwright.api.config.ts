@@ -9,12 +9,15 @@ import { SESSION_FILE } from './e2e-api/session';
  *   cd api; dotnet run --project src/Apex.Hrms.Api
  *   cd ui;  npx ng serve --configuration api --port 4201
  *
- * Two projects:
+ * Three projects:
  *   real-system         read-only: opens every screen, tab and form; changes no data.
  *   real-system-write   business flows (*.flow.spec.ts) that CREATE AND CHANGE records in the
  *                       database. They run only with HRMS_E2E_ALLOW_WRITES=1. Back up the local
  *                       `HR` database first, and run the seed scripts again afterwards to reset it
  *                       (docs/LOCAL-DEV-SETUP.md steps 5 to 7).
+ *   normal-flow         e2e-api/normal-flow/: the happy path of each business flow of
+ *                       docs/BUSINESS-FLOW-LEARNING-GUIDE.md on the real system (the mock version
+ *                       is e2e/normal-flow/). Writes too, so the same HRMS_E2E_ALLOW_WRITES=1 rule.
  *
  * Watch a run and sign in by hand in the browser window it opens:
  *
@@ -118,13 +121,20 @@ export default defineConfig({
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
     {
       name: 'real-system',
-      testIgnore: /.*\.flow\.spec\.ts/,
+      testIgnore: [/.*\.flow\.spec\.ts/, /normal-flow[\\/]/],
       use: desktop,
       dependencies: ['setup'],
     },
     {
       name: 'real-system-write',
       testMatch: /.*\.flow\.spec\.ts/,
+      testIgnore: /normal-flow[\\/]/,
+      use: desktop,
+      dependencies: ['setup'],
+    },
+    {
+      name: 'normal-flow',
+      testMatch: /normal-flow[\\/].*\.spec\.ts/,
       use: desktop,
       dependencies: ['setup'],
     },

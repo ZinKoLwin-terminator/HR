@@ -1,5 +1,6 @@
-import { Browser, BrowserContext, expect, Page } from '@playwright/test';
+import { Browser, BrowserContext, expect, Page, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { blockWebFonts, RUN_ID } from './helpers';
 
 /**
@@ -106,25 +107,28 @@ export async function createAccount(
   employeeId: number,
   roleId: number,
 ): Promise<Account> {
+  // The password never passes through a Playwright call (those are recorded with their values in
+  // the trace and the HTML report): Node's own fetch creates the account and signs it in, and only
+  // the session cookies go to the new browser.
+  const hr = CookieJar.fromStorageState(String(test.info().project.use.storageState), baseURL);
   const password = `${randomBytes(18).toString('base64url')}aA1`;
-  const created = await call<{ id: number; displayName: string; email: string }>(
-    page,
+  const created = await hr.call<{ id: number; displayName: string; email: string }>(
+    baseURL,
     'POST',
     '/api/users',
     { employeeId, roleId, status: 'Active', initialPassword: password },
   );
   expect(created.status, `account of employee ${employeeId}: ${created.status}`).toBe(201);
+  const session = await CookieJar.signIn(baseURL, created.json.email, password);
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 1440, height: 900 },
     storageState: { cookies: [], origins: [] },
   });
+  await context.addCookies(session.forBrowser(baseURL));
   const signedIn = await context.newPage();
   await blockWebFonts(signedIn);
-  await signedIn.goto('/login');
-  await signedIn.getByLabel('Email', { exact: true }).fill(created.json.email);
-  await signedIn.getByLabel('Password', { exact: true }).fill(password);
-  await signedIn.getByRole('button', { name: 'Sign in' }).click();
+  await signedIn.goto('/dashboard');
   await expect(signedIn).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
   return {
     id: created.json.id,
@@ -214,4 +218,80 @@ export function todayIso(): string {
   const now = new Date();
   const two = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/**
+ * Cookies for API calls made from Node rather than through Playwright, so that nothing they send
+ * is recorded. Used for the throwaway accounts' passwords, which a Playwright call (fill, evaluate, request)
+ * would record with its value in the trace and the HTML report.
+ */
+export class CookieJar {
+  private readonly cookies = new Map<string, string>();
+
+  /** Signs an account in; the password goes only to the API, never through Playwright. */
+  static async signIn(baseURL: string, email: string, password: string): Promise<CookieJar> {
+    const jar = new CookieJar();
+    await jar.call(baseURL, 'GET', '/api/auth/antiforgery');
+    const signedIn = await jar.call(baseURL, 'POST', '/api/auth/login', {
+      email,
+      password,
+      rememberMe: false,
+    });
+    expect(signedIn.status, `${email} signs in`).toBeLessThan(300);
+    // The anti-forgery token belongs to the signed-in identity: fetch the new one.
+    await jar.call(baseURL, 'GET', '/api/auth/antiforgery');
+    return jar;
+  }
+
+  /** HR's saved session (the setup project's storage state). */
+  static fromStorageState(file: string, baseURL: string): CookieJar {
+    const host = new URL(baseURL).hostname;
+    const state = JSON.parse(readFileSync(file, 'utf8')) as {
+      cookies: { name: string; value: string; domain: string }[];
+    };
+    const jar = new CookieJar();
+    for (const c of state.cookies) {
+      if (c.domain.replace(/^\./, '') === host) jar.cookies.set(c.name, c.value);
+    }
+    return jar;
+  }
+
+  async call<T>(baseURL: string, method: string, path: string, body?: unknown): Promise<Answer<T>> {
+    const response = await fetch(new URL(path, baseURL), {
+      method,
+      redirect: 'manual',
+      headers: {
+        'content-type': 'application/json',
+        'X-XSRF-TOKEN': decodeURIComponent(this.cookies.get('XSRF-TOKEN') ?? ''),
+        cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    for (const header of response.headers.getSetCookie()) {
+      const pair = header.split(';')[0];
+      const at = pair.indexOf('=');
+      this.cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1));
+    }
+    const text = await response.text();
+    let json: unknown = null;
+    if (response.ok && text) {
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = null;
+      }
+    }
+    return { status: response.status, json: json as T, text };
+  }
+
+  /** The cookies for a browser context (the session cookies are HTTP-only, as the API sets them). */
+  forBrowser(baseURL: string) {
+    return [...this.cookies].map(([name, value]) => ({
+      name,
+      value,
+      url: baseURL,
+      httpOnly: name !== 'XSRF-TOKEN',
+      sameSite: 'Strict' as const,
+    }));
+  }
 }
