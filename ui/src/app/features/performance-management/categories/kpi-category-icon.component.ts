@@ -32,7 +32,7 @@ import { categoryInitials, categoryTone } from './kpi-category-view';
       --fg: var(--app-color-primary);
     }
     [data-tone='teal'] {
-      --fg: #0f766e;
+      --fg: var(--app-color-primary);
     }
     [data-tone='blue'] {
       --fg: #0369a1;

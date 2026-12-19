@@ -167,12 +167,17 @@ const CLOSE_MS = 180;
     .drawer {
       display: flex;
       flex-direction: column;
-      height: 100%;
-      max-width: 100vw;
       box-sizing: border-box;
-      border-left: 1px solid var(--app-card-border);
+      margin: 12px;
+      height: calc(100% - 24px);
+      max-width: calc(100vw - 24px);
+      border: 1px solid var(--app-card-border);
+      border-radius: 16px;
+      overflow: hidden;
       background: var(--app-card-bg);
-      box-shadow: -12px 0 32px color-mix(in srgb, #000 18%, transparent);
+      box-shadow:
+        0 20px 40px -12px color-mix(in srgb, #0f172a 30%, transparent),
+        0 2px 8px color-mix(in srgb, #0f172a 10%, transparent);
       animation: drawer-in 220ms cubic-bezier(0.2, 0, 0, 1);
     }
     .drawer--closing {
@@ -180,12 +185,12 @@ const CLOSE_MS = 180;
     }
     @keyframes drawer-in {
       from {
-        transform: translateX(100%);
+        transform: translateX(calc(100% + 12px));
       }
     }
     @keyframes drawer-out {
       to {
-        transform: translateX(100%);
+        transform: translateX(calc(100% + 12px));
       }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -199,16 +204,21 @@ const CLOSE_MS = 180;
       align-items: center;
       gap: 8px;
       min-height: 56px;
-      padding: 8px 8px 8px 20px;
+      padding: 10px 10px 10px 16px;
       box-sizing: border-box;
       border-bottom: 1px solid var(--app-card-border);
-      background: var(--mat-sys-surface-container-low);
+      background: var(--app-card-bg);
     }
     .drawer__icon {
-      width: 20px;
-      height: 20px;
-      font-size: 20px;
-      color: var(--app-color-primary);
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      font-size: 18px;
+      background: color-mix(in srgb, var(--app-color-primary, var(--mat-sys-primary)) 12%, transparent);
+      color: var(--app-color-primary, var(--mat-sys-primary));
     }
     .drawer__title {
       font: var(--mat-sys-title-medium);
@@ -255,7 +265,11 @@ const CLOSE_MS = 180;
       gap: 12px;
       padding: 12px 16px;
       border-top: 1px solid var(--app-card-border);
-      background: var(--mat-sys-surface-container-low);
+      background: var(--app-card-bg);
+    }
+    .drawer__footer [mat-flat-button] {
+      border-radius: 10px;
+      min-width: 120px;
     }
   `,
 })
@@ -307,7 +321,7 @@ export class FilterPopupComponent {
       positionStrategy: this.overlay.position().global().top('0').right('0'),
       height: '100%',
       hasBackdrop: true,
-      backdropClass: 'cdk-overlay-dark-backdrop',
+      backdropClass: ['cdk-overlay-dark-backdrop', 'app-filter-backdrop'],
       scrollStrategy: this.overlay.scrollStrategies.block(),
     });
     ref.attach(new TemplatePortal(this.drawerTpl(), this.viewContainerRef));

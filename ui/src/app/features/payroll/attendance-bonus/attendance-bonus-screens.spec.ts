@@ -22,6 +22,25 @@ async function settle(fixture: ComponentFixture<unknown>, rounds = 8) {
   }
 }
 
+/** The "Try it" drawer is opened from the page header; its fields render in the overlay. */
+async function openTry(fixture: ComponentFixture<unknown>) {
+  const toggles = [
+    ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+      'button[aria-label="Toggle filters"]',
+    ),
+  ];
+  toggles.find((b) => b.textContent?.includes('Try it'))!.click();
+  await settle(fixture, 3);
+}
+
+/** Nothing is open at first: choose the saved rule from the Rules list. */
+async function openRule(fixture: ComponentFixture<unknown>) {
+  (fixture.nativeElement as HTMLElement)
+    .querySelector<HTMLButtonElement>('button[aria-label^="Open the rule for"]')!
+    .click();
+  await settle(fixture, 3);
+}
+
 function configure(dialogData: object = {}, close = vi.fn()) {
   TestBed.configureTestingModule({
     imports: [MatDialogModule],
@@ -98,10 +117,17 @@ describe('AttendanceBonusPolicyPageComponent', () => {
     const fixture = TestBed.createComponent(AttendanceBonusPolicyPageComponent);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
+    // By default nothing is chosen: the cards show, but with no tiers and nothing to save.
+    expect(el.querySelector('#tiers-heading')).not.toBeNull();
+    expect(el.querySelector('#formula-heading')).not.toBeNull();
+    expect(el.querySelector('.tier')).toBeNull();
+    expect(el.textContent).toContain('Select company');
+    await openRule(fixture);
+    await openTry(fixture);
 
     expect(el.textContent).toContain('0.5–1 day');
     expect(el.textContent).toContain('1.5+ days');
-    expect(el.querySelector('.result')?.textContent).toContain(
+    expect(document.querySelector('.result')?.textContent).toContain(
       '1 day counted is in the tier 0.5–1 day → MMK 30,000',
     );
     expect(el.querySelector('.steps')?.textContent).toContain('0.5–1 day counted → MMK 30,000');
@@ -123,6 +149,7 @@ describe('AttendanceBonusPolicyPageComponent', () => {
     const fixture = TestBed.createComponent(AttendanceBonusPolicyPageComponent);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
+    await openRule(fixture);
 
     const from = el.querySelector<HTMLInputElement>('.tier input[formcontrolname="fromDays"]')!;
     from.value = '1';

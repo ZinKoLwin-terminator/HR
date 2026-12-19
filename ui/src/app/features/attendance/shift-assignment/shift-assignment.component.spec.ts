@@ -40,7 +40,7 @@ const rows = (fixture: ComponentFixture<unknown>) =>
     .queryAll(By.css('tr.mat-mdc-row'))
     .map((r) => r.nativeElement as HTMLTableRowElement);
 
-// Each test renders the whole screen (cards, table, menus): allow for a busy machine.
+// Each test renders the whole screen (filters, table, menus): allow for a busy machine.
 describe('ShiftAssignmentComponent', { timeout: 15_000 }, () => {
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
@@ -67,10 +67,34 @@ describe('ShiftAssignmentComponent', { timeout: 15_000 }, () => {
     return { fixture, el, internals: fixture.componentInstance as unknown as Internals };
   }
 
-  const card = (el: HTMLElement, name: string) =>
-    Array.from(el.querySelectorAll<HTMLButtonElement>('.cards button')).find((b) =>
-      b.querySelector('.card__name')?.textContent?.includes(name),
+  /** The value of a count beside the title. */
+  const summaryValue = (el: HTMLElement, label: string) =>
+    [...el.querySelectorAll('.summary__item')]
+      .find((i) => i.querySelector('.summary__label')?.textContent?.trim() === label)
+      ?.querySelector('.summary__value')
+      ?.textContent?.trim();
+  /** Chooses an option of the Filter drawer's Shift select, then closes the drawer. */
+  async function chooseShift(fixture: ComponentFixture<unknown>, option: RegExp) {
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('button[aria-label="Toggle filters"]')!.click();
+    await settle(fixture, 2);
+    const field = [...document.querySelectorAll('app-filter-field')].find(
+      (f) => f.querySelector('.label')?.textContent?.trim() === 'Shift',
     )!;
+    field.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+    await settle(fixture, 2);
+    const options = [...document.querySelectorAll<HTMLElement>('mat-option')];
+    const labels = options.map((o) => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    options.find((o) => option.test(o.textContent?.trim() ?? ''))!.click();
+    await settle(fixture, 2);
+    [...document.querySelectorAll<HTMLButtonElement>('.drawer__footer button')]
+      .find((b) => b.textContent?.trim() === 'Done')!
+      .click();
+    // The drawer slides out before it is removed.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await settle(fixture);
+    return labels;
+  }
   const assignButton = (el: HTMLElement) =>
     el.querySelector<HTMLButtonElement>('section.assign button.assign__go')!;
 
@@ -155,44 +179,40 @@ describe('ShiftAssignmentComponent', { timeout: 15_000 }, () => {
     );
   });
 
-  it('the "No shift yet" card lists employees without a shift; a shift card clears it', async () => {
+  it('the "No shift yet" filter lists employees without a shift; a shift replaces it', async () => {
     const employees = TestBed.inject(EmployeeDataService);
     await firstValueFrom(employees.update(5, { shiftId: null }));
-    const { fixture, el, internals } = await render();
+    const { fixture, internals } = await render();
+    const el = fixture.nativeElement as HTMLElement;
 
-    const none = card(el, 'No shift yet');
-    expect(none.getAttribute('aria-pressed')).toBe('false');
-    expect(none.querySelector('.card__count')?.textContent?.trim()).toBe('1');
-    expect(none.classList).toContain('card--warn');
+    expect(summaryValue(el, 'No shift yet')).toBe('1');
+    expect(
+      el.querySelector('.summary__item[data-tone="warning"] .summary__label')?.textContent,
+    ).toContain('No shift yet');
 
-    none.click();
-    await settle(fixture);
-    expect(none.getAttribute('aria-pressed')).toBe('true');
-    expect(card(el, 'All employees').getAttribute('aria-pressed')).toBe('false');
+    const labels = await chooseShift(fixture, /^No shift yet/);
+    expect(labels[0]).toMatch(/^All \(\d+\)$/);
+    expect(labels).toContain('No shift yet (1)');
     expect(internals.query.filters().withoutShift).toBe(true);
     expect(internals.query.filters().shiftId ?? null).toBeNull();
+    expect(el.querySelector('app-filter-chips')?.textContent).toContain('No shift yet');
     expect(rows(fixture)).toHaveLength(1);
     expect(rows(fixture)[0].textContent).toContain('EMP005');
     expect(rows(fixture)[0].textContent).toContain('No shift assigned');
     // The row action offers "Assign" rather than "Change".
     expect(rows(fixture)[0].querySelector('button.change')?.textContent?.trim()).toBe('Assign');
 
-    const morning = card(el, 'Warehouse Morning');
-    morning.click();
-    await settle(fixture);
-    expect(morning.getAttribute('aria-pressed')).toBe('true');
-    expect(card(el, 'No shift yet').getAttribute('aria-pressed')).toBe('false');
+    await chooseShift(fixture, /^Warehouse Morning/);
     expect(internals.query.filters().withoutShift ?? null).toBeNull();
     expect(internals.query.filters().shiftId).toBe(2);
     expect(rows(fixture).length).toBeGreaterThan(0);
     expect(rows(fixture).every((r) => r.textContent?.includes('Warehouse Morning'))).toBe(true);
 
-    // "All employees" clears both.
-    card(el, 'All employees').click();
-    await settle(fixture);
-    expect(card(el, 'All employees').getAttribute('aria-pressed')).toBe('true');
+    // "All" clears both.
+    await chooseShift(fixture, /^All/);
     expect(internals.query.filters().withoutShift ?? null).toBeNull();
     expect(internals.query.filters().shiftId ?? null).toBeNull();
+    expect(el.querySelector('app-filter-chips .chip')).toBeNull();
   });
 
   it('refuses more than 200 employees at a time with a hint', async () => {

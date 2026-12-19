@@ -2,9 +2,14 @@
   title="Payroll processing"
   description="Create a period, process it, review, approve, then mark it as paid. Sample figures only — no real payments are made."
 >
-  <button pageActions mat-stroked-button type="button" class="no-print" (click)="print()">
-    <mat-icon>print</mat-icon>Print
-  </button>
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="clearFilters()"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="Payroll periods summary" [items]="summary()" />
   @if (canCreate()) {
     <button pageActions mat-flat-button type="button" class="no-print" (click)="newPeriod()">
       <mat-icon>add</mat-icon>New payroll period
@@ -150,36 +155,45 @@
     </section>
   </div>
 
-  <!-- Status filters and search -->
-  <div class="bar no-print">
-    <div class="pills" role="group" aria-label="Status">
-      @for (f of filters(); track f.value) {
-        <button
-          type="button"
-          class="pill"
-          [class.is-on]="status() === f.value"
-          [attr.aria-pressed]="status() === f.value"
-          (click)="status.set(f.value)"
-        >
-          {{ f.label }} <span class="pill__count">{{ f.count }}</span>
-        </button>
-      }
-    </div>
-    <label class="search">
-      <mat-icon aria-hidden="true">search</mat-icon>
-      <input
-        type="search"
+  <app-list-card [loading]="runs.isLoading()">
+    <app-list-toolbar class="no-print" label="Filter payroll periods">
+      <app-search-field
+        label="Search by period"
         placeholder="Search period"
-        aria-label="Search by period"
         [value]="search()"
-        (input)="search.set($any($event.target).value)"
+        (searchChange)="setSearch($event)"
       />
-    </label>
-  </div>
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status() === 'all' ? null : status()"
+              (selectionChange)="setStatus($event.value ?? 'all')"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (f of statusOptions(); track f.value) {
+                <mat-option [value]="f.value">{{ f.label }} ({{ f.count }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <button
+          mat-icon-button
+          type="button"
+          matTooltip="Print"
+          aria-label="Print payroll periods"
+          (click)="print()"
+        >
+          <mat-icon>print</mat-icon>
+        </button>
+      </ng-container>
+    </app-list-toolbar>
 
-  <section class="panel">
-    <div class="table-wrap">
-      <table class="grid" aria-label="Payroll periods">
+    <div class="list-scroll">
+      <table class="list-table grid" aria-label="Payroll periods">
         <thead>
           <tr>
             <th scope="col">Period</th>
@@ -194,7 +208,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of rows(); track row.run.id) {
+          @for (row of pageRows(); track row.run.id) {
             @let r = row.run;
             @let draft = r.status === 'Draft';
             <tr class="period-row">
@@ -321,8 +335,14 @@
         </tbody>
       </table>
     </div>
-    <footer class="panel__foot">
-      {{ rows().length }} {{ rows().length === 1 ? 'period' : 'periods' }}
-    </footer>
-  </section>
+
+    <app-list-pager
+      caption="Payroll periods"
+      itemsLabel="periods"
+      [total]="rows().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

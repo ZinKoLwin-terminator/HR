@@ -2,7 +2,14 @@
   title="Pay items"
   description="One-off earnings and deductions of a month, per employee and component. Payroll adds them as entered. Sample figures."
 >
-  <app-excel-actions pageActions moduleCode="pay-items" [filters]="filters()" />
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="Totals of the month" [items]="summaryItems()" />
   @if (canGenerate() && !locked()) {
     <button pageActions mat-stroked-button type="button" (click)="generateBonus()">
       <mat-icon>emoji_events</mat-icon>Generate attendance bonus
@@ -14,54 +21,6 @@
     </button>
   }
 </app-page-header>
-
-<div class="bar">
-  <div class="month">
-    <button mat-icon-button type="button" aria-label="Previous month" (click)="stepMonth(-1)">
-      <mat-icon>chevron_left</mat-icon>
-    </button>
-    <input
-      class="field"
-      type="month"
-      aria-label="Month"
-      [value]="month()"
-      (change)="setMonth($any($event.target).value)"
-    />
-    <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
-      <mat-icon>chevron_right</mat-icon>
-    </button>
-  </div>
-  <select
-    class="field"
-    aria-label="Department"
-    (change)="departmentId.set(numberOrNull($any($event.target).value))"
-  >
-    <option value="">All departments</option>
-    @for (d of departments(); track d.id) {
-      <option [value]="d.id" [selected]="departmentId() === d.id">{{ d.name }}</option>
-    }
-  </select>
-  <select
-    class="field"
-    aria-label="Component"
-    (change)="componentId.set(numberOrNull($any($event.target).value))"
-  >
-    <option value="">All components</option>
-    @for (c of components(); track c.id) {
-      <option [value]="c.id" [selected]="componentId() === c.id">{{ c.name }}</option>
-    }
-  </select>
-  <select
-    class="field field--grow"
-    aria-label="Employee"
-    (change)="employeeId.set(numberOrNull($any($event.target).value))"
-  >
-    <option value="">All employees</option>
-    @for (e of employeeOptions(); track e.id) {
-      <option [value]="e.id" [selected]="employeeId() === e.id">{{ e.label }}</option>
-    }
-  </select>
-</div>
 
 @if (locked()) {
   <p class="note note--lock" role="status">
@@ -78,46 +37,92 @@
   </p>
 }
 
-@let t = totals();
-<section class="tiles" aria-label="Totals of the month">
-  <div class="tile">
-    <span class="tile__label">Items</span>
-    <span class="tile__value">{{ t.count }}</span>
-  </div>
-  <div class="tile">
-    <span class="tile__label">Earnings ({{ currency() }})</span>
-    <span class="tile__value tile__value--plus">+{{ money(t.earnings) }}</span>
-  </div>
-  <div class="tile">
-    <span class="tile__label">Deductions ({{ currency() }})</span>
-    <span class="tile__value tile__value--minus">−{{ money(t.deductions) }}</span>
-  </div>
-  <div class="tile">
-    <span class="tile__label">Net effect ({{ currency() }})</span>
-    <span class="tile__value">{{ money(t.net) }}</span>
-  </div>
-</section>
-@if (t.rows.length) {
-  <ul class="by-component" aria-label="Totals by component">
-    @for (r of t.rows; track r.componentId) {
-      <li>
-        {{ r.name }} <span class="sub">{{ r.count }} ·</span>
-        {{ r.componentType === 'Earning' ? '+' : '−' }}{{ money(r.amount) }}
-      </li>
-    }
-  </ul>
-}
+@if (pageError()) {
+  <app-empty-state icon="error" title="Pay items could not be loaded" [message]="pageError()">
+    <button mat-flat-button type="button" (click)="reload()">Try again</button>
+  </app-empty-state>
+} @else {
+  <app-list-card [loading]="page.isLoading()">
+    <app-list-toolbar class="no-print" label="Filter pay items">
+      <!-- Date filter: the month stays in the toolbar. -->
+      <div class="month">
+        <button mat-icon-button type="button" aria-label="Previous month" (click)="stepMonth(-1)">
+          <mat-icon>chevron_left</mat-icon>
+        </button>
+        <input
+          class="field"
+          type="month"
+          aria-label="Month"
+          [value]="month()"
+          (change)="setMonth($any($event.target).value)"
+        />
+        <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
+          <mat-icon>chevron_right</mat-icon>
+        </button>
+      </div>
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Department">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="departmentId()"
+              (selectionChange)="departmentId.set($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (d of departments(); track d.id) {
+                <mat-option [value]="d.id">{{ d.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Component">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="componentId()"
+              (selectionChange)="componentId.set($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (c of components(); track c.id) {
+                <mat-option [value]="c.id">{{ c.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Employee">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="employeeId()"
+              (selectionChange)="employeeId.set($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (e of employeeOptions(); track e.id) {
+                <mat-option [value]="e.id">{{ e.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <app-excel-actions moduleCode="pay-items" [iconOnly]="true" [filters]="filters()" />
+      </ng-container>
+    </app-list-toolbar>
 
-<section class="card" aria-label="Pay items">
-  @if (pageError()) {
-    <app-empty-state icon="error" title="Pay items could not be loaded" [message]="pageError()">
-      <button mat-flat-button type="button" (click)="reload()">Try again</button>
-    </app-empty-state>
-  } @else if (page.isLoading() && !items().length) {
-    <mat-progress-bar mode="indeterminate" aria-label="Loading pay items" />
-  } @else {
-    <div class="table-wrap">
-      <table>
+    @let t = totals();
+    @if (t.rows.length) {
+      <ul class="by-component" aria-label="Totals by component">
+        @for (r of t.rows; track r.componentId) {
+          <li>
+            {{ r.name }} <span class="sub">{{ r.count }} ·</span>
+            {{ r.componentType === 'Earning' ? '+' : '−' }}{{ money(r.amount) }}
+          </li>
+        }
+      </ul>
+    }
+
+    <div class="list-scroll">
+      <table class="list-table" aria-label="Pay items">
         <thead>
           <tr>
             <th scope="col">Employee</th>
@@ -175,22 +180,23 @@
               </td>
             </tr>
           } @empty {
-            <tr>
-              <td colspan="6" class="none">No pay items in {{ periodName() }}.</td>
-            </tr>
+            @if (!page.isLoading()) {
+              <tr>
+                <td colspan="6" class="none">No pay items in {{ periodName() }}.</td>
+              </tr>
+            }
           }
         </tbody>
       </table>
     </div>
-    @if (total() > pageSize) {
-      <mat-paginator
-        [length]="total()"
-        [pageIndex]="pageIndex()"
-        [pageSize]="pageSize"
-        [hidePageSize]="true"
-        aria-label="Pages of pay items"
-        (page)="pageIndex.set($event.pageIndex)"
-      />
-    }
-  }
-</section>
+
+    <app-list-pager
+      caption="Pay items"
+      itemsLabel="pay items"
+      [total]="total()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
+}

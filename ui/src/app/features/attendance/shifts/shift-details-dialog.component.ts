@@ -304,6 +304,7 @@ export type ShiftDetailsResult = 'edit' | 'delete' | undefined;
       flex-direction: column;
       min-width: 0;
       padding: 10px 12px;
+      background: #fff;
       border: 1px solid var(--mat-sys-outline-variant);
       border-radius: var(--app-radius-md);
     }

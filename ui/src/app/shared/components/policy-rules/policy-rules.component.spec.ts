@@ -35,11 +35,11 @@ function render(rows: PolicyRuleRow[], selected: number, locked = false) {
 describe('PolicyRulesComponent', () => {
   it('lists every rule and marks the one shown below', () => {
     const el: HTMLElement = render(ROWS, 0).nativeElement;
-    const rows = el.querySelectorAll('tbody tr');
+    const rows = el.querySelectorAll('li.card');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('All companies');
     expect(rows[0].textContent).toContain('not started yet');
-    expect(rows[0].textContent).toContain('Shown below');
+    expect(rows[0].textContent).toContain('Shown beside');
     expect(rows[1].textContent).toContain('Preview');
     expect(rows[1].textContent).not.toContain('not started yet');
   });
@@ -56,13 +56,13 @@ describe('PolicyRulesComponent', () => {
 
   it('cannot open another rule while the form has changes', () => {
     const el: HTMLElement = render(ROWS, 0, true).nativeElement;
-    expect(el.querySelector<HTMLButtonElement>('tbody button')!.disabled).toBe(true);
+    expect(el.querySelector<HTMLButtonElement>('li.card button')!.disabled).toBe(true);
     expect(el.textContent).toContain('Save or reset the form');
   });
 
   it('says when no rule is saved', () => {
     const el: HTMLElement = render([], 0).nativeElement;
-    expect(el.querySelector('table')).toBeNull();
+    expect(el.querySelector('ul')).toBeNull();
     expect(el.textContent).toContain('No rule saved yet');
   });
 });

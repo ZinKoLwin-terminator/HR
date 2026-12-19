@@ -2,20 +2,19 @@
   title="Leave approvals"
   description="Review submitted leave with balance and team cover in view, then approve or reject."
 >
-  <span pageActions class="no-print excel">
-    <app-excel-actions
-      moduleCode="leave-applications"
-      [allowImport]="false"
-      [search]="search()"
-      [filters]="excelFilters()"
-      [filterSummary]="excelSummary()"
-    />
-  </span>
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="setHistoryFilter('all')"
+    (cleared)="setHistoryFilter('all')"
+  />
+  <app-list-summary pageTools label="Leave approvals summary" [items]="summary()" />
 </app-page-header>
 
-<!-- Tabs and search -->
-<div class="toolbar">
-  <div class="toolbar__left">
+<!-- The toolbar of both tabs: the tab switch, the search, the decision filter and the export. -->
+<ng-template #toolbar>
+  <app-list-toolbar class="no-print" label="Filter leave requests">
     <div class="tabs" role="group" aria-label="Approvals">
       <button
         type="button"
@@ -38,47 +37,44 @@
         <span class="count">{{ historyCounts().all }}</span>
       </button>
     </div>
-    @if (view() === 'history') {
-      <div class="chips" role="group" aria-label="Filter by decision">
-        <button
-          type="button"
-          class="chip"
-          [class.is-on]="historyFilter() === 'all'"
-          [attr.aria-pressed]="historyFilter() === 'all'"
-          (click)="setHistoryFilter('all')"
-        >
-          All <span class="chip__n">{{ historyCounts().all }}</span>
-        </button>
-        @for (s of decided; track s) {
-          <button
-            type="button"
-            class="chip"
-            [class.is-on]="historyFilter() === s"
-            [attr.aria-pressed]="historyFilter() === s"
-            (click)="setHistoryFilter(s)"
-          >
-            <span [class]="'dot dot--' + s" aria-hidden="true"></span>{{ s }}
-            <span class="chip__n">{{ historyCounts()[s] }}</span>
-          </button>
-        }
-      </div>
-    }
-  </div>
-  <label class="search">
-    <mat-icon aria-hidden="true">search</mat-icon>
-    <input
-      type="search"
+    <app-search-field
+      label="Search by name, application number or reason"
       placeholder="Search name, number or reason"
-      aria-label="Search by name, application number or reason"
       [value]="search()"
-      (input)="setSearch($any($event.target).value)"
+      (searchChange)="setSearch($event)"
     />
-  </label>
-</div>
+    @if (view() === 'history') {
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="setHistoryFilter('all')">
+        <app-filter-field label="Decision">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="historyFilter() === 'all' ? null : historyFilter()"
+              (selectionChange)="setHistoryFilter($event.value ?? 'all')"
+            >
+              <mat-option [value]="null">All ({{ historyCounts().all }})</mat-option>
+              @for (s of decided; track s) {
+                <mat-option [value]="s">{{ s }} ({{ historyCounts()[s] }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+    }
+    <ng-container listTools>
+      <app-excel-actions
+        moduleCode="leave-applications"
+        [iconOnly]="true"
+        [allowImport]="false"
+        [search]="search()"
+        [filters]="excelFilters()"
+        [filterSummary]="excelSummary()"
+      />
+    </ng-container>
+  </app-list-toolbar>
+</ng-template>
 
-@if (applications.isLoading() && !applications.hasValue()) {
-  <mat-progress-bar mode="indeterminate" aria-label="Loading leave requests" />
-} @else if (applications.error()) {
+@if (applications.error()) {
   <section class="card">
     <app-empty-state
       icon="error"
@@ -89,8 +85,15 @@
     </app-empty-state>
   </section>
 } @else if (view() === 'waiting') {
+  <app-list-card class="toolbar-card" [fill]="false" [loading]="applications.isLoading()">
+    <ng-container ngProjectAs="app-list-toolbar">
+      <ng-container *ngTemplateOutlet="toolbar" />
+    </ng-container>
+  </app-list-card>
   <!-- ==== Waiting: queue + review panel ==================================================== -->
-  @if (!waitingCount()) {
+  @if (!applications.hasValue()) {
+    <!-- Still loading: the bar runs along the toolbar. -->
+  } @else if (!waitingCount()) {
     <section class="card caught-up">
       <app-empty-state
         icon="task_alt"
@@ -357,9 +360,13 @@
   }
 } @else {
   <!-- ==== Decision history ================================================================== -->
-  <section class="card">
-    <div class="table-wrap">
-      <table class="h-table" aria-label="Decision history">
+  <app-list-card [loading]="applications.isLoading()">
+    <ng-container ngProjectAs="app-list-toolbar">
+      <ng-container *ngTemplateOutlet="toolbar" />
+    </ng-container>
+
+    <div class="list-scroll">
+      <table class="list-table h-table" aria-label="Decision history">
         <thead>
           <tr>
             <th scope="col">Employee</th>
@@ -425,6 +432,8 @@
               <td colspan="5" class="none">
                 @if (search() || historyFilter() !== 'all') {
                   No decisions match the search.
+                } @else if (applications.isLoading()) {
+                  Loading decisions…
                 } @else {
                   No decisions yet.
                 }
@@ -434,15 +443,13 @@
         </tbody>
       </table>
     </div>
-    <div class="foot">
-      <span class="foot__count"
-        >{{ historyRows().length }} of {{ historyFiltered().length }} decision{{
-          historyFiltered().length === 1 ? '' : 's'
-        }}</span
-      >
-      @if (historyRows().length < historyFiltered().length) {
-        <button mat-stroked-button type="button" (click)="showMore()">Show more</button>
-      }
-    </div>
-  </section>
+    <app-list-pager
+      caption="Decision history"
+      itemsLabel="decisions"
+      [total]="historyFiltered().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

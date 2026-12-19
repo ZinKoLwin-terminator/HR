@@ -1,11 +1,22 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, concatMap, filter, from, map, of, toArray } from 'rxjs';
 import {
@@ -30,7 +41,26 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { downloadCsv, toCsv } from '../../../shared/utilities/csv';
 import { parseIsoDate, todayIso } from '../../../shared/utilities/date.util';
@@ -63,8 +93,8 @@ import {
 
 type Tab = 'Pending' | 'Approved' | 'Rejected' | 'All';
 
-/** Rows shown at first, and added by "Show more". */
-const PAGE_SIZE = 25;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 /** How long an approval can be undone before it is sent. */
 const UNDO_MS = 6000;
 
@@ -86,15 +116,26 @@ interface Row {
  */
 @Component({
   selector: 'app-adjustments-page',
+  host: { class: 'list-page' },
   imports: [
     DatePipe,
     MatButtonModule,
     MatCheckboxModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     AvatarComponent,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
     StatusBadgeComponent,
   ],
   templateUrl: './adjustments-page.component.html',
@@ -123,10 +164,17 @@ export class AdjustmentsPageComponent {
   protected readonly canApprove = computed(() => this.permissions.can('attendance:Approve'));
   protected readonly canDelete = computed(() => this.permissions.can('attendance:Delete'));
 
-  protected readonly tabs: Tab[] = ['Pending', 'Approved', 'Rejected', 'All'];
+  /** The Status filter's choices ("All" is the empty choice). */
+  protected readonly statusOptions: Exclude<Tab, 'All'>[] = ['Pending', 'Approved', 'Rejected'];
+  /** The Status filter: Pending first. */
   protected readonly tab = signal<Tab>('Pending');
   protected readonly search = signal('');
-  protected readonly limit = signal(PAGE_SIZE);
+  protected readonly pageSize = signal(PAGE_SIZE);
+  /** Back to the first page whenever the search or the status changes. */
+  protected readonly pageIndex = linkedSignal({
+    source: () => [this.search(), this.tab()],
+    computation: () => 0,
+  });
 
   protected readonly requests = rxResource({ stream: () => this.adjustments.getAll() });
   /** The people the role may see; never fails (falls back to an empty list). */
@@ -261,7 +309,34 @@ export class AdjustmentsPageComponent {
       );
   });
 
-  protected readonly visible = computed(() => this.filtered().slice(0, this.limit()));
+  /** The rows of the current page (every row while Print prints them all). */
+  protected readonly visible = computed(() =>
+    this.printer.printingAll()
+      ? this.filtered()
+      : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title: every request, then what waits and what was decided this month. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const s = this.stats();
+    return [
+      { label: 'Total requests', value: this.counts().All, tone: 'primary' },
+      {
+        label: 'Waiting',
+        value: s.pending,
+        tone: 'warning',
+        hint: `Waiting for approval; ${s.lateRemoved} would remove a late mark`,
+      },
+      { label: 'Missing punches', value: s.missing, tone: 'danger' },
+      { label: 'Decided this month', value: s.decided, tone: 'success' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.tab() === 'All' ? 0 : 1));
+  protected readonly chips = computed<FilterChip[]>(() =>
+    this.tab() === 'All' ? [] : [{ key: 'status', name: 'Status', label: this.tab() }],
+  );
 
   // ---- Selection (approve / reject many) -------------------------------------------------
 
@@ -307,18 +382,17 @@ export class AdjustmentsPageComponent {
 
   protected setTab(tab: Tab): void {
     this.tab.set(tab);
-    this.limit.set(PAGE_SIZE);
     this.clearSelection();
   }
 
   protected setSearch(value: string): void {
     this.search.set(value);
-    this.limit.set(PAGE_SIZE);
     this.clearSelection();
   }
 
-  protected showMore(): void {
-    this.limit.update((n) => n + PAGE_SIZE);
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   // ---- Actions ------------------------------------------------------------------
@@ -532,7 +606,7 @@ export class AdjustmentsPageComponent {
   }
 
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   /** Saves the rows of the current tab and search as CSV. */

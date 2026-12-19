@@ -40,10 +40,11 @@ import {
   policyErrors,
   tierRange,
 } from '../../../core/utilities/fines';
-import { initialPolicyScope, dayLabel, policyRuleRows } from '../../../core/utilities/policy-scope';
+import { dayLabel, policyRuleRows } from '../../../core/utilities/policy-scope';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { PolicyRulesComponent } from '../../../shared/components/policy-rules/policy-rules.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { FilterPopupComponent } from '../../../shared/components/filter-popup/filter-popup.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
@@ -71,6 +72,7 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
     MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
+    FilterPopupComponent,
     PolicyRulesComponent,
     EmptyStateComponent,
   ],
@@ -78,130 +80,15 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
     <app-page-header
       title="Attendance policy"
       description="How much each late day costs. Fines are made in Staff fines and deducted only after approval. Sample rules, not legal advice."
-    />
-
-    @if (data.error()) {
-      <app-empty-state icon="error" title="The policy could not be loaded" [message]="loadError()">
-        <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
-      </app-empty-state>
-    } @else if (data.hasValue()) {
-      <app-policy-rules
-        [rows]="rules()"
-        [selected]="scope()"
-        [locked]="form.dirty"
-        (pick)="scope.set($event)"
-      />
-      <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
-        <div class="grid">
-          <mat-form-field>
-            <mat-label>Applies to</mat-label>
-            <mat-select
-              [value]="scope()"
-              [disabled]="form.dirty"
-              (selectionChange)="scope.set($event.value)"
-            >
-              <mat-option [value]="0">All companies</mat-option>
-              @for (c of companies(); track c.id) {
-                <mat-option [value]="c.id">
-                  {{ c.name }}{{ hasOwn(c.id) ? ' (own rule)' : '' }}
-                </mat-option>
-              }
-            </mat-select>
-            <mat-hint>{{ form.dirty ? 'Save or reset to change this' : scopeHint() }}</mat-hint>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Mode</mat-label>
-            <mat-select formControlName="mode">
-              @for (m of modes; track m) {
-                <mat-option [value]="m">{{ m }}</mat-option>
-              }
-            </mat-select>
-            <mat-hint>{{ modeHint() }}</mat-hint>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Effective from</mat-label>
-            <input matInput type="date" formControlName="effectiveFrom" />
-            <mat-hint>Earlier days are never fined</mat-hint>
-            <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Free late days a month</mat-label>
-            <input matInput type="number" min="0" max="31" formControlName="freeOccurrences" />
-            <mat-error>{{ error(form.controls.freeOccurrences) }}</mat-error>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Staff fine limit a month (% of basic)</mat-label>
-            <input
-              matInput
-              type="number"
-              min="0"
-              max="100"
-              step="0.5"
-              formControlName="capPercent"
-            />
-            <mat-hint>For staff fines only (late fines do not count), up to 100</mat-hint>
-            <mat-error>{{ error(form.controls.capPercent) }}</mat-error>
-          </mat-form-field>
-        </div>
-
-        <section class="panel" aria-labelledby="tiers-heading">
-          <h2 id="tiers-heading">Fine by minutes late</h2>
-          <p class="muted">
-            Minutes count from the shift start once the shift’s grace period has passed. Each tier
-            runs up to the next one.
-          </p>
-          <div formArrayName="tiers">
-            @for (tier of tiers.controls; track tier; let i = $index) {
-              <div class="tier" [formGroupName]="i">
-                <mat-form-field>
-                  <mat-label>From minute</mat-label>
-                  <input matInput type="number" min="1" max="1440" formControlName="fromMinutes" />
-                  <mat-hint>{{ range(i) }}</mat-hint>
-                  <mat-error>{{ error(tier.controls.fromMinutes) }}</mat-error>
-                </mat-form-field>
-                <mat-form-field>
-                  <mat-label>Fine</mat-label>
-                  <mat-select formControlName="method">
-                    @for (m of methods; track m) {
-                      <mat-option [value]="m">{{ methodLabels[m] }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
-                @if (tier.controls.method.value !== 'ProRata') {
-                  <mat-form-field>
-                    <mat-label>{{
-                      tier.controls.method.value === 'PercentOfDailyRate'
-                        ? 'Percentage'
-                        : 'Amount (' + currency() + ')'
-                    }}</mat-label>
-                    <input matInput type="number" min="0" formControlName="value" />
-                    <mat-hint>0 = no fine</mat-hint>
-                    <mat-error>{{ error(tier.controls.value) }}</mat-error>
-                  </mat-form-field>
-                } @else {
-                  <span></span>
-                }
-                <button
-                  mat-icon-button
-                  type="button"
-                  [attr.aria-label]="'Remove tier ' + (i + 1)"
-                  [disabled]="tiers.length === 1 || !canEdit()"
-                  (click)="removeTier(i)"
-                >
-                  <mat-icon>delete</mat-icon>
-                </button>
-              </div>
-            }
-          </div>
-          @if (canEdit()) {
-            <button mat-stroked-button type="button" (click)="addTier()">
-              <mat-icon>add</mat-icon>Add tier
-            </button>
-          }
-        </section>
-
-        <section class="panel" aria-labelledby="try-heading" [formGroup]="sample">
-          <h2 id="try-heading">Try it</h2>
+    >
+      <app-filter-popup
+        pageActions
+        title="Try it"
+        buttonLabel="Try it"
+        doneLabel="Close"
+        [activeCount]="0"
+      >
+        <div class="try" [formGroup]="sample">
           <div class="grid">
             <mat-form-field>
               <mat-label>Basic salary</mat-label>
@@ -217,30 +104,162 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
             </mat-form-field>
           </div>
           <p class="result" aria-live="polite">{{ sampleText() }}</p>
-        </section>
-
-        @if (formError()) {
-          <p class="form-error" role="alert">{{ formError() }}</p>
-        }
-        <div class="actions">
-          @if (own() && scope() !== 0 && canEdit()) {
-            <button mat-stroked-button type="button" class="danger" (click)="removeOwn()">
-              Remove own rule
-            </button>
-          }
-          <span class="spacer"></span>
-          <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="load()">
-            Reset
-          </button>
-          <button
-            mat-flat-button
-            type="submit"
-            [disabled]="saving() || !canEdit() || (form.pristine && !!own())"
-          >
-            Save rule
-          </button>
         </div>
-      </form>
+      </app-filter-popup>
+    </app-page-header>
+
+    @if (data.error()) {
+      <app-empty-state icon="error" title="The policy could not be loaded" [message]="loadError()">
+        <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+      </app-empty-state>
+    } @else if (data.hasValue()) {
+      <div class="split">
+        <app-policy-rules
+          [rows]="rules()"
+          [selected]="scope() ?? -1"
+          (pick)="changeScope($event)"
+        />
+        <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
+          <section class="panel" aria-labelledby="details-heading">
+            <h2 id="details-heading">Rule details</h2>
+            <p class="muted">Who the rule applies to, from which month, and how it works.</p>
+            <div class="grid">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>{{ scope() === null ? 'Select company' : 'Applies to' }}</mat-label>
+                <mat-select
+                  [value]="scope()"
+                  (selectionChange)="changeScope($event.value, $event.source)"
+                >
+                  <mat-option [value]="0">All companies</mat-option>
+                  @for (c of companies(); track c.id) {
+                    <mat-option [value]="c.id">
+                      {{ c.name }}{{ hasOwn(c.id) ? ' (own rule)' : '' }}
+                    </mat-option>
+                  }
+                </mat-select>
+                <mat-hint>{{ scopeHint() }}</mat-hint>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Mode</mat-label>
+                <mat-select formControlName="mode">
+                  @for (m of modes; track m) {
+                    <mat-option [value]="m">{{ m }}</mat-option>
+                  }
+                </mat-select>
+                <mat-hint>{{ modeHint() }}</mat-hint>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Effective from</mat-label>
+                <input matInput type="date" formControlName="effectiveFrom" />
+                <mat-hint>Earlier days are never fined</mat-hint>
+                <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Free late days a month</mat-label>
+                <input matInput type="number" min="0" max="31" formControlName="freeOccurrences" />
+                <mat-error>{{ error(form.controls.freeOccurrences) }}</mat-error>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Staff fine limit a month (% of basic)</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  formControlName="capPercent"
+                />
+                <mat-hint>For staff fines only (late fines do not count), up to 100</mat-hint>
+                <mat-error>{{ error(form.controls.capPercent) }}</mat-error>
+              </mat-form-field>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="tiers-heading">
+            <h2 id="tiers-heading">Fine by minutes late</h2>
+            <p class="muted">
+              Minutes count from the shift start once the shift’s grace period has passed. Each tier
+              runs up to the next one.
+            </p>
+            <div formArrayName="tiers">
+              @for (tier of tiers.controls; track tier; let i = $index) {
+                <div class="tier" [formGroupName]="i">
+                  <mat-form-field>
+                    <mat-label>From minute</mat-label>
+                    <input
+                      matInput
+                      type="number"
+                      min="1"
+                      max="1440"
+                      formControlName="fromMinutes"
+                    />
+                    <mat-hint>{{ range(i) }}</mat-hint>
+                    <mat-error>{{ error(tier.controls.fromMinutes) }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field>
+                    <mat-label>Fine</mat-label>
+                    <mat-select formControlName="method">
+                      @for (m of methods; track m) {
+                        <mat-option [value]="m">{{ methodLabels[m] }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  @if (tier.controls.method.value !== 'ProRata') {
+                    <mat-form-field>
+                      <mat-label>{{
+                        tier.controls.method.value === 'PercentOfDailyRate'
+                          ? 'Percentage'
+                          : 'Amount (' + currency() + ')'
+                      }}</mat-label>
+                      <input matInput type="number" min="0" formControlName="value" />
+                      <mat-hint>0 = no fine</mat-hint>
+                      <mat-error>{{ error(tier.controls.value) }}</mat-error>
+                    </mat-form-field>
+                  } @else {
+                    <span></span>
+                  }
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [attr.aria-label]="'Remove tier ' + (i + 1)"
+                    [disabled]="tiers.length === 1 || !canEdit()"
+                    (click)="removeTier(i)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
+              }
+            </div>
+            @if (canEdit()) {
+              <button mat-stroked-button type="button" (click)="addTier()">
+                <mat-icon>add</mat-icon>Add tier
+              </button>
+            }
+          </section>
+
+          @if (formError()) {
+            <p class="form-error" role="alert">{{ formError() }}</p>
+          }
+          <div class="actions">
+            @if (own() && scope() !== 0 && canEdit()) {
+              <button mat-stroked-button type="button" class="danger" (click)="removeOwn()">
+                Remove own rule
+              </button>
+            }
+            <span class="spacer"></span>
+            <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="load()">
+              Reset
+            </button>
+            <button
+              mat-flat-button
+              type="submit"
+              [disabled]="saving() || !canEdit() || scope() === null || (form.pristine && !!own())"
+            >
+              Save rule
+            </button>
+          </div>
+        </form>
+      </div>
     } @else {
       <mat-progress-bar mode="indeterminate" aria-label="Loading the policy" />
     }
@@ -249,16 +268,45 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
     :host {
       display: block;
     }
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .split > app-policy-rules {
+      max-width: none;
+      margin-bottom: 0;
+      position: sticky;
+      top: 16px;
+    }
     .form {
       display: flex;
       flex-direction: column;
       gap: 16px;
-      max-width: 960px;
+      min-width: 0;
+    }
+    .active-toggle {
+      margin-top: 12px;
+    }
+    .muted {
+      margin: 0 0 12px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    @media (max-width: 1199.98px) {
+      .split {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .split > app-policy-rules {
+        position: static;
+        margin-bottom: 16px;
+      }
     }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
       gap: 8px 16px;
+      align-items: start;
     }
     .panel {
       padding: 16px;
@@ -269,15 +317,16 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
       margin: 0 0 4px;
       font: var(--mat-sys-title-medium);
     }
-    .muted {
-      margin: 0 0 12px;
-      color: var(--mat-sys-on-surface-variant);
-    }
     .tier {
       display: grid;
       grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr) 48px;
       gap: 12px;
       margin-bottom: 8px;
+    }
+    .try {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .result {
       margin: 0;
@@ -355,10 +404,12 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
     this.data.error() ? errorMessage(this.data.error()) : '',
   );
 
-  /** A company id, or 0 for every company. */
-  protected readonly scope = signal(0);
-  protected readonly own = computed(
-    () => this.policies().find((p) => (p.companyId ?? 0) === this.scope()) ?? null,
+  /** A company id, 0 for every company, or null until one is chosen (the form stays empty). */
+  protected readonly scope = signal<number | null>(null);
+  protected readonly own = computed(() =>
+    this.scope() === null
+      ? null
+      : (this.policies().find((p) => (p.companyId ?? 0) === this.scope()) ?? null),
   );
   private readonly shared = computed(
     () => this.policies().find((p) => p.companyId === null) ?? null,
@@ -407,18 +458,10 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
     return `${this.currency()} ${text} (${fine.rule}), before free days and the monthly limit`;
   });
 
-  /** False until the first load has picked the scope to open on. */
-  private scopeChosen = false;
-
   constructor() {
     // A saved or reloaded rule fills the form; so does another scope.
     effect(() => {
       if (!this.data.hasValue()) return;
-      if (!this.scopeChosen) {
-        // Open on the company's own rule when there is no rule for every company.
-        this.scopeChosen = true;
-        this.scope.set(untracked(() => initialPolicyScope(this.policies(), this.companies())));
-      }
       this.own();
       this.scope();
       untracked(() => this.load());
@@ -427,6 +470,26 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
 
   protected get tiers(): FormArray<TierForm> {
     return this.form.controls.tiers;
+  }
+
+  /** Opens another rule; unsaved edits to the current one are discarded only after asking. */
+  protected changeScope(next: number, select?: { value: unknown }): void {
+    if (next === this.scope()) return;
+    if (!this.form.dirty) {
+      this.scope.set(next);
+      return;
+    }
+    this.confirm
+      .confirm({
+        title: 'Discard unsaved changes?',
+        message: 'This rule has changes that are not saved. Opening another rule discards them.',
+        confirmText: 'Discard and open',
+        destructive: true,
+      })
+      .subscribe((ok) => {
+        if (ok) this.scope.set(next);
+        else if (select) select.value = this.scope();
+      });
   }
 
   hasUnsavedChanges(): boolean {
@@ -439,8 +502,15 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
 
   protected load(): void {
     const source = this.own() ?? this.shared();
-    if (!source) return;
     this.formError.set('');
+    if (this.scope() === null) {
+      // Nothing is chosen yet: the form stays empty.
+      this.tiers.clear();
+      this.form.reset();
+      this.form.disable();
+      return;
+    }
+    if (!source) return;
     this.tiers.clear();
     for (const tier of source.tiers) this.tiers.push(this.tierForm(tier));
     this.form.reset({
@@ -476,7 +546,7 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
   }
 
   protected save(): void {
-    if (this.saving() || !this.canEdit()) return;
+    if (this.saving() || !this.canEdit() || this.scope() === null) return;
     const policy = this.read();
     this.clearErrors();
     const errors = policyErrors(policy);
@@ -546,7 +616,7 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
     const v = this.values();
     const number = (value: number | null) => value ?? NaN;
     return {
-      companyId: this.scope() === 0 ? null : this.scope(),
+      companyId: !this.scope() ? null : this.scope(),
       mode: v.mode,
       effectiveFrom: v.effectiveFrom,
       freeOccurrences: number(v.freeOccurrences),

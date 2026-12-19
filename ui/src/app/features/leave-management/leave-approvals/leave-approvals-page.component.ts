@@ -8,11 +8,14 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { catchError, filter, forkJoin, map, of, switchMap } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { Holiday } from '../../../core/models/attendance.models';
@@ -43,7 +46,26 @@ import {
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -89,9 +111,9 @@ function halfDayText(a: LeaveApplication): string {
 
 /** How long a decision can be undone before it is sent. */
 const UNDO_MS = 6000;
-/** History rows drawn at first; "Show more" adds the same again. */
-const PAGE = 50;
-/** The decision tab's statuses, as the filter chips list them. */
+/** History rows per page at first. */
+const PAGE_SIZE = 10;
+/** The decision tab's statuses, as the Decision filter lists them. */
 const DECIDED: readonly Decided[] = ['Approved', 'Rejected', 'Cancelled'];
 const REMARKS_MAX = 250;
 
@@ -145,15 +167,26 @@ interface HistoryRow {
  */
 @Component({
   selector: 'app-leave-approvals-page',
+  host: { class: 'list-page' },
   imports: [
+    NgTemplateOutlet,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
     AvatarComponent,
     EmptyStateComponent,
     ExcelActionsComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
     LeaveDayCellsComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './leave-approvals-page.component.html',
   styleUrl: './leave-approvals-page.component.scss',
@@ -180,7 +213,8 @@ export class LeaveApprovalsPageComponent {
   );
   protected readonly search = signal('');
   protected readonly historyFilter = signal<HistoryFilter>('all');
-  protected readonly limit = signal(PAGE);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
   protected readonly remarksMax = REMARKS_MAX;
   protected readonly decided = DECIDED;
 
@@ -468,7 +502,32 @@ export class LeaveApprovalsPageComponent {
     );
   });
 
-  protected readonly historyRows = computed(() => this.historyFiltered().slice(0, this.limit()));
+  protected readonly historyRows = computed(() =>
+    pageSlice(this.historyFiltered(), this.pageIndex(), this.pageSize()),
+  );
+
+  // ---- Header and filters -----------------------------------------------------------------
+
+  /** Counts beside the title, before the search: waiting, then the decisions by status. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const decided: Record<Decided, number> = { Approved: 0, Rejected: 0, Cancelled: 0 };
+    for (const row of this.history()) decided[row.app.status as Decided]++;
+    return [
+      { label: 'Waiting', value: this.waitingCount(), tone: 'warning' },
+      { label: 'Approved', value: decided.Approved, tone: 'success' },
+      { label: 'Rejected', value: decided.Rejected, tone: 'danger' },
+      { label: 'Cancelled', value: decided.Cancelled, tone: 'neutral' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (decision history only). */
+  protected readonly filterCount = computed(() =>
+    this.view() === 'history' && this.historyFilter() !== 'all' ? 1 : 0,
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() =>
+    this.filterCount() ? [{ key: 'decision', name: 'Decision', label: this.historyFilter() }] : [],
+  );
 
   // ---- Export -----------------------------------------------------------------------------
 
@@ -501,21 +560,22 @@ export class LeaveApprovalsPageComponent {
 
   protected setView(view: Tab): void {
     this.view.set(view);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
   protected setSearch(value: string): void {
     this.search.set(value);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
   protected setHistoryFilter(value: HistoryFilter): void {
     this.historyFilter.set(value);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
-  protected showMore(): void {
-    this.limit.update((n) => n + PAGE);
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   protected select(row: QueueRow): void {

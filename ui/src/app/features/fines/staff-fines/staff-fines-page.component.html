@@ -2,7 +2,25 @@
   title="Staff fines"
   description="Payroll deducts approved fines. Sample rules: get legal advice before deducting from wages."
 >
+  <app-filter-chips
+    pageFilters
+    [chips]="filterChips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="Staff fines summary" [items]="summary()" />
   <ng-container pageActions>
+    @if (view() === 'list' && canApprove()) {
+      @if (selected().size) {
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="approveSelected()">
+          <mat-icon>done_all</mat-icon>Approve {{ selected().size }} selected
+        </button>
+      } @else if (pendingCount()) {
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="approveAllPending()">
+          <mat-icon>done_all</mat-icon>Approve all pending ({{ pendingCount() }})
+        </button>
+      }
+    }
     @if (canCreate()) {
       <button mat-stroked-button type="button" (click)="generate()">
         <mat-icon>schedule</mat-icon>Generate attendance fines
@@ -21,71 +39,107 @@
   </p>
 }
 
-<div class="bar">
-  <div class="month">
-    <button mat-icon-button type="button" aria-label="Previous month" (click)="stepMonth(-1)">
-      <mat-icon>chevron_left</mat-icon>
-    </button>
-    <input
-      class="field"
-      type="month"
-      aria-label="Month"
-      [value]="month()"
-      (change)="month.set($any($event.target).value)"
+<app-list-card [loading]="view() === 'staff' ? staff.isLoading() : page.isLoading()">
+  <app-list-toolbar label="Filter staff fines">
+    <app-search-field
+      label="Search by employee name or code"
+      placeholder="Search name or code"
+      [value]="search()"
+      [debounceMs]="250"
+      (searchChange)="search.set($event)"
     />
-    <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
-      <mat-icon>chevron_right</mat-icon>
-    </button>
-  </div>
-  <select
-    class="field"
-    aria-label="Fine type"
-    (change)="typeId.set($any($event.target).value ? +$any($event.target).value : null)"
-  >
-    <option value="">All types</option>
-    @for (t of types(); track t.id) {
-      <option [value]="t.id" [selected]="typeId() === t.id">{{ t.name }}</option>
-    }
-  </select>
-  <input
-    class="field field--grow"
-    type="search"
-    placeholder="Name or code"
-    aria-label="Search by employee name or code"
-    [value]="search()"
-    (input)="search.set($any($event.target).value)"
-  />
-  <div class="views" role="group" aria-label="View">
-    <button
-      type="button"
-      class="pill"
-      [class.is-on]="view() === 'list'"
-      [attr.aria-pressed]="view() === 'list'"
-      (click)="view.set('list')"
-    >
-      Fines
-    </button>
-    <button
-      type="button"
-      class="pill"
-      [class.is-on]="view() === 'staff'"
-      [attr.aria-pressed]="view() === 'staff'"
-      (click)="view.set('staff')"
-    >
-      By staff
-    </button>
-  </div>
-</div>
+    <!-- Date filter: stays in the toolbar. -->
+    <div class="month">
+      <button mat-icon-button type="button" aria-label="Previous month" (click)="stepMonth(-1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <input
+        class="field"
+        type="month"
+        aria-label="Month"
+        [value]="month()"
+        (change)="month.set($any($event.target).value)"
+      />
+      <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </div>
+    <div class="views" role="group" aria-label="View">
+      <button
+        type="button"
+        [class.is-on]="view() === 'list'"
+        [attr.aria-pressed]="view() === 'list'"
+        (click)="view.set('list')"
+      >
+        Fines
+      </button>
+      <button
+        type="button"
+        [class.is-on]="view() === 'staff'"
+        [attr.aria-pressed]="view() === 'staff'"
+        (click)="view.set('staff')"
+      >
+        By staff
+      </button>
+    </div>
+    <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+      @if (view() === 'list') {
+        <app-filter-field label="State">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              aria-label="State"
+              [value]="state()"
+              (selectionChange)="state.set($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (c of chips(); track c.state) {
+                <mat-option [value]="c.state">{{ c.state }} ({{ c.count }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      }
+      <app-filter-field label="Fine type">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-select
+            placeholder="All"
+            aria-label="Fine type"
+            [value]="typeId()"
+            (selectionChange)="typeId.set($event.value)"
+          >
+            <mat-option [value]="null">All</mat-option>
+            @for (t of types(); track t.id) {
+              <mat-option [value]="t.id">{{ t.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </app-filter-field>
+      @if (employee(); as e) {
+        <!-- Set by choosing a row of the By staff view. -->
+        <app-filter-field label="Employee">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              aria-label="Employee"
+              [value]="e.id"
+              (selectionChange)="$event.value === null && employee.set(null)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              <mat-option [value]="e.id">{{ e.name }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      }
+    </app-filter-popup>
+  </app-list-toolbar>
 
-@if (view() === 'staff') {
-  <section class="card" aria-label="Fines by staff">
+  @if (view() === 'staff') {
     @if (staffError()) {
       <app-empty-state icon="error" title="Fines could not be loaded" [message]="staffError()" />
-    } @else if (staff.isLoading() && !staffRows().length) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading fines" />
     } @else {
-      <div class="table-wrap">
-        <table>
+      <div class="list-scroll" role="region" aria-label="Fines by staff">
+        <table class="list-table" aria-label="Totals by staff">
           <thead>
             <tr>
               <th scope="col">Employee</th>
@@ -120,71 +174,24 @@
                 </td>
               </tr>
             } @empty {
-              <tr>
-                <td colspan="7" class="none">No fines in this month.</td>
-              </tr>
+              @if (!staff.isLoading()) {
+                <tr>
+                  <td colspan="7" class="none">No fines in this month.</td>
+                </tr>
+              }
             }
           </tbody>
         </table>
       </div>
     }
-  </section>
-} @else {
-  <div class="chips" role="group" aria-label="State">
-    <button
-      type="button"
-      class="pill"
-      [class.is-on]="state() === null"
-      [attr.aria-pressed]="state() === null"
-      (click)="state.set(null)"
-    >
-      All
-    </button>
-    @for (c of chips(); track c.state) {
-      <button
-        type="button"
-        class="pill"
-        [class.is-on]="state() === c.state"
-        [attr.aria-pressed]="state() === c.state"
-        (click)="state.set(c.state)"
-      >
-        {{ c.state }} <span class="pill__count">{{ c.count }}</span>
-      </button>
-    }
-    @if (employee(); as e) {
-      <button
-        type="button"
-        class="pill is-on"
-        [attr.aria-label]="'Remove filter ' + e.name"
-        (click)="employee.set(null)"
-      >
-        {{ e.name }} <mat-icon aria-hidden="true">close</mat-icon>
-      </button>
-    }
-    <span class="spacer"></span>
-    @if (canApprove()) {
-      @if (selected().size) {
-        <button mat-flat-button type="button" [disabled]="busy()" (click)="approveSelected()">
-          Approve {{ selected().size }} selected
-        </button>
-      } @else if (pendingCount()) {
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="approveAllPending()">
-          Approve all pending ({{ pendingCount() }})
-        </button>
-      }
-    }
-  </div>
-
-  <section class="card" aria-label="Fines">
-    @if (pageError()) {
+  } @else {
+    @if (pageError() && !fines().length) {
       <app-empty-state icon="error" title="Fines could not be loaded" [message]="pageError()">
         <button mat-flat-button type="button" (click)="reload()">Try again</button>
       </app-empty-state>
-    } @else if (page.isLoading() && !fines().length) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading fines" />
     } @else {
-      <div class="table-wrap">
-        <table>
+      <div class="list-scroll">
+        <table class="list-table" aria-label="Fines">
           <thead>
             <tr>
               @if (canApprove()) {
@@ -277,23 +284,25 @@
                 </td>
               </tr>
             } @empty {
-              <tr>
-                <td colspan="8" class="none">No fines match.</td>
-              </tr>
+              @if (!page.isLoading()) {
+                <tr>
+                  <td colspan="8" class="none">No fines match.</td>
+                </tr>
+              }
             }
           </tbody>
         </table>
       </div>
-      @if (total() > pageSize) {
-        <mat-paginator
-          [length]="total()"
-          [pageIndex]="pageIndex()"
-          [pageSize]="pageSize"
-          [hidePageSize]="true"
-          aria-label="Pages of fines"
-          (page)="pageIndex.set($event.pageIndex)"
-        />
-      }
     }
-  </section>
-}
+  }
+  @if (view() === 'list') {
+    <app-list-pager
+      caption="Fines"
+      itemsLabel="fines"
+      [total]="total()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  }
+</app-list-card>

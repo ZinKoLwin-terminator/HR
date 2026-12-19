@@ -134,7 +134,7 @@ function endLabelsPlugin(color: string): Plugin<'line'> {
     .current__change {
       margin-top: 4px;
       font: var(--mat-sys-label-medium);
-      color: light-dark(#0f766e, #2dd4bf);
+      color: var(--apex-active);
     }
     .current__change--down {
       color: var(--mat-sys-error);
@@ -154,7 +154,7 @@ function endLabelsPlugin(color: string): Plugin<'line'> {
       font: var(--mat-sys-body-medium);
     }
     .up {
-      color: light-dark(#0f766e, #2dd4bf);
+      color: var(--apex-active);
     }
     .down {
       color: var(--mat-sys-error);

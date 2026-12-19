@@ -240,7 +240,7 @@ const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
     }
     .total[data-state='ok'] {
       background: light-dark(#ccfbf1, rgb(20 184 166 / 18%));
-      color: light-dark(#115e59, #99f6e4);
+      color: light-dark(#115e59, var(--app-color-accent-light));
     }
     .total[data-state='ok'] strong {
       font-size: 14px;

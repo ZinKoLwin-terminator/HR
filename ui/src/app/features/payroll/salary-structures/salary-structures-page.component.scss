@@ -1,6 +1,6 @@
 :host {
   display: block;
-  --plus: light-dark(#0f766e, #5eead4);
+  --plus: var(--apex-active);
   --minus: light-dark(#c62828, #fca5a5);
   --navy: var(--app-sidebar-bg-solid, var(--app-color-primary));
 }
@@ -9,23 +9,7 @@
   flex: 1;
 }
 
-// ---- View, status and search -------------------------------------------------------
-
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.bar__left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
+// ---- View switch (in the toolbar) ---------------------------------------------------
 
 .tabs {
   display: inline-flex;
@@ -36,8 +20,8 @@
 }
 
 .tab {
-  height: 34px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -63,150 +47,22 @@
   }
 }
 
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pill {
-  height: 34px;
-  padding: 0 13px;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: 999px;
-  background: var(--app-card-bg);
-  color: var(--mat-sys-on-surface);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-
-  &:hover:not(.is-on) {
-    background: var(--mat-sys-surface-container-low);
-  }
-
-  &.is-on {
-    border-color: var(--navy);
-    background: var(--navy);
-    color: #fff;
-
-    .pill__count {
-      color: rgb(255 255 255 / 75%);
-    }
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-}
-
-.pill__count {
-  margin-left: 3px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 306px;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: 10px;
-  background: var(--app-card-bg);
-  color: var(--mat-sys-on-surface-variant);
-
-  &:focus-within {
-    border-color: var(--app-color-primary);
-  }
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--mat-sys-on-surface);
-    font: inherit;
-    font-size: 13px;
-  }
-}
-
-// ---- Basic salary chips --------------------------------------------------------------
+// ---- The basic the pay is worked out on ------------------------------------------------
 
 .basis {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 16px;
-}
-
-.basis__label {
-  font-size: 13px;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.basis__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.basis__chip {
-  height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: 999px;
-  background: var(--app-card-bg);
-  color: var(--mat-sys-on-surface);
-  font: inherit;
+  margin: 0;
+  padding: 10px 16px 0;
   font-size: 12.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  color: var(--mat-sys-on-surface-variant);
 
-  &:hover:not(.is-on) {
-    background: var(--mat-sys-surface-container-low);
-  }
-
-  &.is-on {
-    border-color: var(--navy);
-    background: var(--navy);
-    color: #fff;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-}
-
-// ---- Panels ---------------------------------------------------------------------------
-
-.panel {
-  overflow: hidden;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: var(--app-radius-lg);
-  background: var(--app-card-bg);
-  box-shadow: var(--app-shadow-sm);
-
-  &--wide {
-    grid-column: 1 / -1;
+  strong {
+    font-variant-numeric: tabular-nums;
+    color: var(--mat-sys-on-surface);
   }
 }
 
 .none {
+  grid-column: 1 / -1;
   margin: 0;
   padding: 28px 20px;
   text-align: center;
@@ -220,6 +76,7 @@
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
   align-items: stretch;
+  padding: 12px 16px 16px;
 }
 
 .st-card {
@@ -428,7 +285,7 @@
 
   &--PercentOfBasic {
     background: light-dark(#d5f5ef, #0b3b35);
-    color: light-dark(#0f766e, #5eead4);
+    color: var(--apex-active);
   }
 
   &--PercentOfGross {
@@ -469,7 +326,7 @@
   }
 
   &--plus {
-    background: light-dark(#2dd4bf, #5eead4);
+    background: light-dark(var(--app-color-accent), var(--app-color-accent-light));
   }
 
   &--minus {
@@ -522,10 +379,6 @@
 }
 
 // ---- Compare --------------------------------------------------------------------------
-
-.table-wrap {
-  overflow-x: auto;
-}
 
 .cmp {
   width: 100%;
@@ -648,7 +501,7 @@
   height: 20px;
   margin-right: 8px;
   border-radius: 50%;
-  background: light-dark(#2dd4bf, #0f766e);
+  background: light-dark(var(--app-color-accent), var(--app-color-primary));
   color: #fff;
   vertical-align: middle;
 
@@ -704,10 +557,6 @@
 // ---- Small screens and print -------------------------------------------------------
 
 @media (max-width: 599.98px) {
-  .search {
-    flex-basis: 100%;
-  }
-
   .cards {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -2,7 +2,7 @@
 .card {
   position: relative;
   overflow: hidden;
-  padding: 16px 18px;
+  padding: 10px 14px;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: var(--app-radius-lg);
   background: var(--mat-sys-surface);
@@ -12,8 +12,8 @@
 :host {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .eyebrow {
@@ -33,7 +33,7 @@
 .card__head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .card__heading {
@@ -43,31 +43,31 @@
 
 .card__title {
   margin: 1px 0 0;
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .card__icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   color: #fff;
   background: linear-gradient(135deg, #64748b, #475569);
   box-shadow: 0 4px 10px -4px color-mix(in srgb, currentColor 40%, transparent);
 
   mat-icon {
-    font-size: 20px;
-    width: 20px;
-    height: 20px;
+    font-size: 17px;
+    width: 17px;
+    height: 17px;
   }
 }
 
 .card__icon--run {
-  background: linear-gradient(135deg, #14b8a6, #0f766e);
+  background: linear-gradient(135deg, var(--app-color-primary-lighter), var(--app-color-primary));
 }
 
 .card__icon--ok {
@@ -119,7 +119,7 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, #14b8a6 12%, transparent),
+    color-mix(in srgb, var(--app-color-primary-lighter) 12%, transparent),
     transparent 70%
   );
   pointer-events: none;
@@ -133,8 +133,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
   align-items: end;
-  gap: 12px 28px;
-  margin-top: 14px;
+  gap: 8px 24px;
+  margin-top: 8px;
 }
 
 .run__label {
@@ -144,13 +144,13 @@
 }
 
 .run__net {
-  margin: 2px 0 6px;
-  font-size: clamp(22px, 2vw, 28px);
+  margin: 0 0 4px;
+  font-size: clamp(18px, 1.6vw, 22px);
   line-height: 1.1;
   font-weight: 800;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: light-dark(#0f766e, #5eead4);
+  color: var(--apex-active);
 }
 
 .delta {
@@ -160,8 +160,8 @@
   padding: 2px 8px 2px 6px;
   border-radius: 999px;
   font: var(--mat-sys-label-medium);
-  color: light-dark(#0f766e, #5eead4);
-  background: color-mix(in srgb, #14b8a6 12%, transparent);
+  color: var(--apex-active);
+  background: color-mix(in srgb, var(--app-color-primary-lighter) 12%, transparent);
 
   mat-icon {
     font-size: 16px;
@@ -196,7 +196,7 @@
 
 .split__net {
   border-radius: 999px;
-  background: linear-gradient(90deg, #2dd4bf, #0f766e);
+  background: linear-gradient(90deg, var(--app-color-accent), var(--app-color-primary));
   transition: width 600ms ease;
 }
 
@@ -204,7 +204,7 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 4px;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
 
@@ -222,7 +222,7 @@
 }
 
 .dot--net {
-  background: #0f766e;
+  background: var(--app-color-primary);
 }
 
 .dot--ded {
@@ -233,14 +233,14 @@
 .stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 12px;
   background: color-mix(in srgb, var(--mat-sys-on-surface) 2.5%, transparent);
 
   div {
     min-width: 0;
-    padding: 8px 14px;
+    padding: 4px 12px;
 
     & + div {
       border-left: 1px solid var(--mat-sys-outline-variant);
@@ -267,8 +267,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
-  margin-top: 12px;
+  gap: 4px 16px;
+  margin-top: 6px;
 }
 
 .link {
@@ -295,14 +295,14 @@
 .attention {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .alert {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--mat-sys-error) 25%, transparent);
   border-radius: 12px;
   background: color-mix(in srgb, var(--mat-sys-error) 6%, var(--mat-sys-surface));
@@ -317,12 +317,12 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   background: var(--mat-sys-surface);
   color: var(--mat-sys-error);
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -344,7 +344,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 16px;
+  padding: 8px;
   border: 1px dashed color-mix(in srgb, #22c55e 35%, transparent);
   border-radius: 12px;
   background: color-mix(in srgb, #22c55e 6%, var(--mat-sys-surface));

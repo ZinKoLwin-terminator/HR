@@ -1,10 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { catchError, filter, forkJoin, of } from 'rxjs';
 import { RotationPattern, Shift } from '../../../core/models/attendance.models';
 import {
@@ -18,7 +20,26 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
   RotationPatternDialogComponent,
@@ -27,7 +48,10 @@ import {
 } from './rotation-pattern-dialog.component';
 import { copyCode, copyName } from './rotation-pattern-utils';
 
-type StatusFilter = 'all' | 'Active' | 'Inactive';
+type StatusFilter = 'all' | RotationPattern['status'];
+
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 /**
  * Rotation patterns: repeating cycles of shifts and days off that Shift Assignment gives to
@@ -36,13 +60,23 @@ type StatusFilter = 'all' | 'Active' | 'Inactive';
  */
 @Component({
   selector: 'app-rotation-patterns-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
     MatMenuModule,
-    MatProgressBarModule,
+    MatSelectModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './rotation-patterns-page.component.html',
   styleUrl: './rotation-patterns-page.component.scss',
@@ -61,11 +95,14 @@ export class RotationPatternsPageComponent {
 
   protected readonly search = signal('');
   protected readonly status = signal<StatusFilter>('all');
-  protected readonly statusTabs: { value: StatusFilter; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-  ];
+  /** The Status filter's choices ("All" is the empty choice). */
+  protected readonly statusOptions: RotationPattern['status'][] = ['Active', 'Inactive'];
+  protected readonly pageSize = signal(PAGE_SIZE);
+  /** Back to the first page whenever the search or a filter changes. */
+  protected readonly pageIndex = linkedSignal({
+    source: () => [this.search(), this.status()],
+    computation: () => 0,
+  });
   /** A save or status change is running (blocks double clicks). */
   protected readonly busy = signal(false);
 
@@ -85,7 +122,7 @@ export class RotationPatternsPageComponent {
     [...(safeValue(this.data)?.patterns ?? [])].sort((a, b) => a.code.localeCompare(b.code)),
   );
 
-  protected readonly rows = computed(() => {
+  protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
     const status = this.status();
     return this.all().filter(
@@ -95,11 +132,55 @@ export class RotationPatternsPageComponent {
     );
   });
 
+  /** The rows of the current page. */
+  protected readonly rows = computed(() =>
+    pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
+  );
+
+  protected readonly counts = computed(() => {
+    const all = this.all();
+    const active = all.filter((p) => p.status === 'Active').length;
+    return { all: all.length, Active: active, Inactive: all.length - active };
+  });
+
+  /** Counts beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const counts = this.counts();
+    return [
+      { label: 'Total patterns', value: counts.all, tone: 'primary' },
+      { label: 'Active', value: counts.Active, tone: 'success' },
+      { label: 'Inactive', value: counts.Inactive, tone: 'neutral' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.status() === 'all' ? 0 : 1));
+  protected readonly filterChips = computed<FilterChip[]>(() =>
+    this.status() === 'all' ? [] : [{ key: 'status', name: 'Status', label: this.status() }],
+  );
+
   protected readonly errorText = computed(() =>
     this.data.error() ? errorMessage(this.data.error()) : '',
   );
 
   // ---- Template helpers ---------------------------------------------------------
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+  }
+
+  protected setStatusFilter(value: StatusFilter): void {
+    this.status.set(value);
+  }
+
+  protected clearFilters(): void {
+    this.status.set('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 
   /** The steps as coloured chips: shift code (or Off) and days. */
   protected chips(pattern: RotationPattern) {

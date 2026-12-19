@@ -32,19 +32,29 @@ async function renderPage() {
   const fixture = TestBed.createComponent(OvertimePageComponent);
   await settle(fixture);
   const el = fixture.nativeElement as HTMLElement;
+  // "Waiting" beside the title: the pending entries.
   const pendingCount = () =>
-    Number(el.querySelector('.tab__count[data-tab="Pending"]')?.textContent?.trim());
+    Number(
+      [...el.querySelectorAll('.summary__item')]
+        .find((i) => i.querySelector('.summary__label')?.textContent?.trim() === 'Waiting')
+        ?.querySelector('.summary__value')
+        ?.textContent?.trim(),
+    );
   return { fixture, el, pendingCount };
 }
 
 describe('OvertimePageComponent', () => {
   afterEach(() => TestBed.inject(MatSnackBar).dismiss());
 
-  it('opens on Pending, with a count on every tab', async () => {
+  it('opens on Pending, with the counts beside the title', async () => {
     const { el, pendingCount } = await renderPage();
-    expect(el.querySelector('.tab.is-on')?.textContent).toContain('Pending');
-    expect(el.querySelectorAll('.tab__count')).toHaveLength(4);
-    const shown = Math.min(pendingCount(), 25); // first page
+    expect(el.querySelector('app-filter-chips')?.textContent).toContain('Status:');
+    expect(el.querySelector('app-filter-chips')?.textContent).toContain('Pending');
+    expect(el.querySelectorAll('.summary__item')).toHaveLength(4);
+    const shown = Math.min(pendingCount(), 10); // first page
+    expect(el.querySelector('app-list-pager .pager__range')?.textContent).toContain(
+      String(pendingCount()),
+    );
     expect(el.querySelectorAll('tr.ot-row')).toHaveLength(shown);
     // Every pending row can be decided, except the signed-in user's own (nobody approves their own).
     const me = TestBed.inject(AuthService).session()?.displayName;

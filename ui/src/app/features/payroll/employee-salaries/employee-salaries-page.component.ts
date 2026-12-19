@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
 import { Employee, fullName } from '../../../core/models/employee.models';
 import { JobGrade } from '../../../core/models/organization.models';
@@ -24,7 +27,26 @@ import {
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrgLookups, OrganizationLookupService } from '../../organization/organization-lookups';
@@ -54,6 +76,9 @@ import {
 
 type Tab = 'Current' | 'Scheduled' | 'all';
 
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
+
 /** Employees that are still employed: payroll runs include them. */
 function isEmployed(e: Employee): boolean {
   return !e.exitDate && e.employmentStatus !== 'Resigned' && e.employmentStatus !== 'Terminated';
@@ -76,14 +101,25 @@ const EMPTY_LOOKUPS: OrgLookups = {
  */
 @Component({
   selector: 'app-employee-salaries-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     AvatarComponent,
     EmptyStateComponent,
     ExcelActionsComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './employee-salaries-page.component.html',
   styleUrl: './employee-salaries-page.component.scss',
@@ -110,6 +146,8 @@ export class EmployeeSalariesPageComponent {
   protected readonly structureFilter = signal<number | null>(null);
   protected readonly search = signal('');
   protected readonly sortAsc = signal(false);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   protected readonly assignments = rxResource({ stream: () => this.api.getAll() });
 
@@ -257,6 +295,69 @@ export class EmployeeSalariesPageComponent {
       );
   });
 
+  /** One page of rows; every row while the whole list prints. */
+  protected readonly pageRows = computed(() =>
+    this.printer.printingAll()
+      ? this.visible()
+      : pageSlice(this.visible(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** The summary beside the title (people still employed, as payroll runs count them). */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const k = this.kpis();
+    const employed = this.employedCount();
+    return [
+      {
+        label: 'With a salary',
+        value: k.withSalary,
+        tone: 'primary',
+        hint: employed ? `Of ${employed} active employees` : 'With a salary in force today',
+      },
+      {
+        label: 'Scheduled',
+        value: k.scheduled,
+        tone: 'info',
+        hint: k.nextScheduled ? `Next on ${dayMonth(k.nextScheduled)}` : 'Nothing scheduled',
+      },
+      {
+        label: 'Avg change this year',
+        value: k.averageChange === null ? '—' : percentText(k.averageChange),
+        tone: (k.averageChange ?? 0) < 0 ? 'danger' : 'success',
+        hint: k.revisions
+          ? `Across ${k.revisions} ${k.revisions === 1 ? 'revision' : 'revisions'}`
+          : 'No revisions yet this year',
+      },
+      {
+        label: 'Monthly basic',
+        value: `${this.currency()} ${compactAmount(k.monthlyBasic)}`,
+        tone: 'neutral',
+        hint: 'Sum of current basic salaries',
+      },
+    ];
+  });
+
+  /** Filters in the Filter drawer that differ from the default (current rows of every structure). */
+  protected readonly filterCount = computed(
+    () => (this.tab() === 'Current' ? 0 : 1) + (this.structureFilter() === null ? 0 : 1),
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const tab = this.tab();
+    if (tab !== 'Current') {
+      chips.push({
+        key: 'rows',
+        name: 'Rows',
+        label: this.tabs.find((t) => t.value === tab)?.label ?? tab,
+      });
+    }
+    const structure = this.structureFilter();
+    if (structure !== null) {
+      chips.push({ key: 'structure', name: 'Structure', label: this.structureName(structure) });
+    }
+    return chips;
+  });
+
   protected readonly errorText = computed(() =>
     this.assignments.error() ? errorMessage(this.assignments.error()) : '',
   );
@@ -300,10 +401,6 @@ export class EmployeeSalariesPageComponent {
     return amount(value);
   }
 
-  protected compact(value: number): string {
-    return compactAmount(value);
-  }
-
   protected percent(value: number): string {
     return percentText(value);
   }
@@ -318,12 +415,44 @@ export class EmployeeSalariesPageComponent {
 
   protected toggleSort(): void {
     this.sortAsc.update((v) => !v);
+    this.pageIndex.set(0);
+  }
+
+  protected setTab(tab: Tab): void {
+    this.tab.set(tab);
+    this.pageIndex.set(0);
+  }
+
+  protected setStructure(id: number | null): void {
+    this.structureFilter.set(id);
+    this.pageIndex.set(0);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'rows') this.setTab('Current');
+    if (key === 'structure') this.setStructure(null);
+  }
+
+  protected clearFilters(): void {
+    this.setTab('Current');
+    this.setStructure(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   // ---- Actions ------------------------------------------------------------------
 
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(row: SalaryRow): void {

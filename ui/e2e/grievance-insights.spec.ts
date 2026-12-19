@@ -23,9 +23,9 @@ test.skip(({ isMobile }) => isMobile, 'Insight screens are exercised on desktop'
 const stat = (page: Page, label: string) =>
   page.locator('app-stat-card').filter({ hasText: label }).locator('.stat__value');
 
-/** The total of the paginator ("1 – 3 of 3"). */
+/** The total of the numbered pager ("Showing 1 – 3 of 3 cases"). */
 async function total(page: Page): Promise<number> {
-  const text = await page.locator('mat-paginator .mat-mdc-paginator-range-label').innerText();
+  const text = await page.locator('app-list-pager .pager__range').innerText();
   return Number(/of (\d+)/.exec(text)?.[1] ?? 0);
 }
 
@@ -258,7 +258,8 @@ test('GRV-E2E-47: the HR Administrator opens the access log from Reports; it rec
   await expect(page).toHaveURL(/\/grievances\/access-log$/);
   await expect(page.getByRole('heading', { name: 'Grievance access log', level: 1 })).toBeVisible();
   await expect(rows(page).first()).toBeVisible();
-  await choose(page, page, 'Action', 'Export');
+  // The Action filter is in the Filter drawer (the dates stay in the toolbar).
+  await filterBy(page, 'Action', 'Export');
   await expect(rows(page).first()).toContainText('Export');
   await expect(rows(page).first()).toContainText('Su Myat Noe');
   for (const row of await rows(page).all()) {

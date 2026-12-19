@@ -63,10 +63,12 @@ html {
   --apex-focus: #cb8a0b;
   --apex-control-height: 39px;
 
-  // ---- Shell geometry (MainLayoutComponent keeps --apex-context-top up to date) --
+  // ---- Shell geometry (MainLayoutComponent keeps --apex-context-top and
+  // --apex-ribbon-height up to date) ---------------------------------------------
   --apex-context-width: 196px;
   --apex-context-gap: 8px;
   --apex-context-top: 112px;
+  --apex-ribbon-height: 47px;
 }
 
 @media (max-width: 1050px) {
@@ -292,6 +294,18 @@ html {
     --mat-slide-toggle-selected-hover-handle-color: #fff;
     --mat-slide-toggle-selected-focus-handle-color: #fff;
     --mat-slide-toggle-selected-icon-color: var(--apex-on-gold);
+    // Compact switch: the Material default (52x32) is oversized next to 13px form text.
+    --mat-slide-toggle-track-width: 36px;
+    --mat-slide-toggle-track-height: 20px;
+    --mat-slide-toggle-unselected-handle-size: 12px;
+    --mat-slide-toggle-selected-handle-size: 14px;
+    --mat-slide-toggle-pressed-handle-size: 16px;
+    --mat-slide-toggle-with-icon-handle-size: 14px;
+    --mat-slide-toggle-selected-icon-size: 10px;
+    --mat-slide-toggle-unselected-icon-size: 10px;
+    --mat-slide-toggle-state-layer-size: 32px;
+    --mat-slide-toggle-touch-target-size: 32px;
+    --mat-slide-toggle-label-text-size: 13px;
   }
 
   // ---- Dropdowns (select / autocomplete / menu panels) -----------------------------

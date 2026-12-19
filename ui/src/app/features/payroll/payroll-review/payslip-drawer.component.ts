@@ -167,7 +167,7 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
       display: flex;
       flex-direction: column;
       height: 100%;
-      --plus: light-dark(#0f766e, #5eead4);
+      --plus: var(--apex-active);
       --minus: light-dark(#c62828, #fca5a5);
     }
     .head {

@@ -1,9 +1,12 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { PageEvent } from '@angular/material/paginator';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Observable, catchError, filter, map, of, switchMap } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
 import { Holiday } from '../../../core/models/attendance.models';
@@ -27,7 +30,26 @@ import { PeriodFilterComponent } from '../../../shared/components/period-filter/
 import { DateRange, periodOptions, presetRange } from '../../../shared/utilities/date-presets';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -60,8 +82,8 @@ import {
   LeaveApplicationFormResult,
 } from './leave-application-form-dialog.component';
 
-/** Rows drawn at first; "Show more" adds the same again. */
-const PAGE = 50;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 /** The Period presets of the list: leave lies ahead as often as behind. */
 type LeavePeriod = 'all' | 'today' | 'thisWeek' | 'thisMonth' | 'nextMonth' | 'lastMonth';
@@ -93,15 +115,26 @@ interface Row {
 /** Leave applications: status tabs, a searchable list, details and the apply / edit form. */
 @Component({
   selector: 'app-leave-applications-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     AvatarComponent,
     EmptyStateComponent,
     ExcelActionsComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
     PeriodFilterComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './leave-applications-page.component.html',
   styleUrl: './leave-applications-page.component.scss',
@@ -127,13 +160,15 @@ export class LeaveApplicationsPageComponent {
   /** Approvers (HR, managers) follow who is off today; employees see all their own requests. */
   private readonly canApprove = computed(() => this.permissions.can('leave:Approve'));
 
-  protected readonly tabs = STATUS_TABS;
+  /** The Status filter's choices (every status; "All" is the empty choice). */
+  protected readonly statusOptions = STATUS_TABS.filter((t) => t.value !== 'all');
   /** `?q=` from the address, e.g. an employee code from the leave balances details. */
   readonly q = input<string | undefined>();
 
   protected readonly tab = signal<StatusTab>('all');
   protected readonly search = linkedSignal(() => this.q() ?? '');
-  protected readonly limit = signal(PAGE);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
   protected readonly periods = LEAVE_PERIODS;
   /**
    * Which leave dates are shown: a preset or `custom` (the calendar). Approvers open on today,
@@ -250,7 +285,32 @@ export class LeaveApplicationsPageComponent {
     );
   });
 
-  protected readonly rows = computed(() => this.filtered().slice(0, this.limit()));
+  /** The current page; every matching row while the list is printed. */
+  protected readonly rows = computed(() =>
+    this.printer.printingAll()
+      ? this.filtered()
+      : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title, over the leave dates shown. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const counts = this.counts();
+    return [
+      { label: 'Total applications', value: counts['all'] ?? 0, tone: 'primary' },
+      { label: 'Waiting', value: counts['Submitted'] ?? 0, tone: 'warning' },
+      { label: 'Approved', value: counts['Approved'] ?? 0, tone: 'success' },
+      { label: 'Rejected', value: counts['Rejected'] ?? 0, tone: 'danger' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (the leave dates stay in the toolbar). */
+  protected readonly filterCount = computed(() => (this.tab() === 'all' ? 0 : 1));
+
+  protected readonly chips = computed<FilterChip[]>(() =>
+    this.tab() === 'all'
+      ? []
+      : [{ key: 'status', name: 'Status', label: statusLabel(this.tab() as never) }],
+  );
 
   /** The export overlaps the same leave dates as the list (API and mock alike). */
   protected readonly excelFilters = computed(() => {
@@ -281,12 +341,25 @@ export class LeaveApplicationsPageComponent {
 
   protected setTab(tab: StatusTab): void {
     this.tab.set(tab);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
   protected setSearch(value: string): void {
     this.search.set(value);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'status') this.setTab('all');
+  }
+
+  protected clearFilters(): void {
+    this.setTab('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   /** "Custom range" starts the calendar on the dates shown so far (today when there were none). */
@@ -296,24 +369,20 @@ export class LeaveApplicationsPageComponent {
       this.customRange.set(from && to ? { from, to } : presetRange('today'));
     }
     this.period.set(choice);
-    this.limit.set(PAGE);
+    this.pageIndex.set(0);
   }
 
   /** From the calendar (custom period). */
   protected setRange({ from, to }: DateRange): void {
     if (!from || !to) return;
     this.customRange.set({ from, to });
-    this.limit.set(PAGE);
-  }
-
-  protected showMore(): void {
-    this.limit.update((n) => n + PAGE);
+    this.pageIndex.set(0);
   }
 
   // ---- Actions ------------------------------------------------------------------
 
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(row: Row): void {

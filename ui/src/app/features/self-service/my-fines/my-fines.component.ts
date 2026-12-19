@@ -1,7 +1,7 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatPaginatorModule } from '@angular/material/paginator';
+import { PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { PagedResult } from '../../../core/models/common.models';
@@ -13,22 +13,32 @@ import { errorMessage } from '../../../core/services/ui-notification.service';
 import { FINE_STATE_TONES } from '../../../core/utilities/fines';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
 const PAGE_SIZE = 12;
+const PAGE_SIZE_OPTIONS = [12, 24, 60];
 
 /** The signed-in user's own fines, newest first (read only). Sample data only. */
 @Component({
   selector: 'app-my-fines',
+  host: { class: 'list-page' },
   imports: [
     RouterLink,
     MatButtonModule,
-    MatPaginatorModule,
     MatProgressBarModule,
     EmptyStateComponent,
     ErrorBannerComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
     PageHeaderComponent,
     StatusBadgeComponent,
   ],
@@ -36,7 +46,9 @@ const PAGE_SIZE = 12;
     <app-page-header
       title="My fines"
       description="Your own fines, newest first. Payroll deducts approved ones. Sample data only."
-    />
+    >
+      <app-list-summary pageTools label="My fines summary" [items]="summary()" />
+    </app-page-header>
 
     @if (page.error() && !result()) {
       <app-empty-state icon="error" title="Your fines could not be loaded" [message]="errorText()">
@@ -53,22 +65,6 @@ const PAGE_SIZE = 12;
           message="Fines appear here when HR adds one."
         />
       } @else {
-        @if (totalsValue(); as t) {
-          <dl class="totals">
-            <div>
-              <dt>Waiting for approval</dt>
-              <dd>{{ currency() }} {{ money(t.pending) }}</dd>
-            </div>
-            <div>
-              <dt>Still to deduct</dt>
-              <dd>{{ currency() }} {{ money(t.toDeduct) }}</dd>
-            </div>
-            <div>
-              <dt>Deducted so far</dt>
-              <dd>{{ currency() }} {{ money(t.deducted) }}</dd>
-            </div>
-          </dl>
-        }
         @if (canAdjust()) {
           <p class="hint">
             Is a late day wrong? Ask for an
@@ -76,9 +72,9 @@ const PAGE_SIZE = 12;
             approved.
           </p>
         }
-        <section class="card" aria-label="My fines">
-          <div class="table-wrap">
-            <table>
+        <app-list-card role="region" aria-label="My fines" [loading]="page.isLoading()">
+          <div class="list-scroll">
+            <table class="list-table">
               <thead>
                 <tr>
                   <th scope="col">Date</th>
@@ -111,87 +107,36 @@ const PAGE_SIZE = 12;
               </tbody>
             </table>
           </div>
-          @if (r.total > pageSize) {
-            <mat-paginator
-              [length]="r.total"
-              [pageIndex]="r.pageIndex"
-              [pageSize]="pageSize"
-              [hidePageSize]="true"
-              aria-label="Pages of my fines"
-              (page)="pageIndex.set($event.pageIndex)"
-            />
-          }
-        </section>
+          <app-list-pager
+            caption="My fines"
+            itemsLabel="fines"
+            [total]="r.total"
+            [pageIndex]="r.pageIndex"
+            [pageSize]="pageSize()"
+            [pageSizeOptions]="pageSizeOptions"
+            (pageChange)="onPage($event)"
+          />
+        </app-list-card>
       }
     } @else {
       <mat-progress-bar mode="indeterminate" aria-label="Loading my fines" />
     }
   `,
   styles: `
-    :host {
-      display: block;
-    }
-    .totals {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-      margin: 0 0 14px;
-    }
-    .totals > div,
-    .card {
-      border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-      border-radius: var(--app-radius-lg);
-      background: var(--app-card-bg);
-      box-shadow: var(--app-shadow-sm);
-    }
-    .totals > div {
-      padding: 14px 18px;
-    }
-    .card {
-      overflow: hidden;
-    }
-    dt,
     .sub,
-    .hint,
-    th {
+    .hint {
       color: var(--mat-sys-on-surface-variant);
     }
-    dt {
-      font-size: 12.5px;
-    }
-    dd {
-      margin: 2px 0 0;
-      font-size: 19px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
     .hint {
-      margin: 0 0 14px;
+      margin: 0 0 12px;
     }
     .hint a {
       color: var(--app-color-primary);
       font-weight: 700;
     }
-    .table-wrap {
-      overflow-x: auto;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13.5px;
-    }
-    th,
-    td {
-      padding: 10px 16px;
-      border-bottom: 1px solid var(--mat-sys-outline-variant);
-      text-align: left;
-    }
-    th,
-    .sub {
-      font-size: 12px;
-    }
     .sub {
       display: block;
+      font-size: 12px;
     }
     .num {
       text-align: right;
@@ -213,12 +158,13 @@ export class MyFinesComponent {
   protected readonly currency = inject(AppSettingsService).currencyCode;
 
   protected readonly tones = FINE_STATE_TONES;
-  protected readonly pageSize = PAGE_SIZE;
+  protected readonly pageSizeOptions = PAGE_SIZE_OPTIONS;
+  protected readonly pageSize = signal(PAGE_SIZE);
   protected readonly pageIndex = signal(0);
   protected readonly canAdjust = computed(() => this.permissions.can('attendance:View'));
 
   protected readonly page = rxResource({
-    params: () => ({ pageIndex: this.pageIndex(), pageSize: PAGE_SIZE }),
+    params: () => ({ pageIndex: this.pageIndex(), pageSize: this.pageSize() }),
     stream: ({ params }) => this.api.query(params),
   });
   /** A failure only hides the totals. */
@@ -235,6 +181,24 @@ export class MyFinesComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** The fine count and the totals beside the title (a failed totals call shows dashes). */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const t = this.totalsValue();
+    const amount = (value: number | undefined) =>
+      value === undefined ? null : `${this.currency()} ${this.money(value)}`;
+    return [
+      { label: 'Total fines', value: this.result()?.total, tone: 'primary' },
+      { label: 'Waiting for approval', value: amount(t?.pending), tone: 'warning' },
+      { label: 'Still to deduct', value: amount(t?.toDeduct), tone: 'danger' },
+      { label: 'Deducted so far', value: amount(t?.deducted), tone: 'success' },
+    ];
+  });
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 
   protected money(value: number): string {
     return value.toLocaleString('en-US');

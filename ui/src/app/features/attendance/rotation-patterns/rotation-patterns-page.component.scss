@@ -11,138 +11,9 @@
   white-space: nowrap;
 }
 
-// ---- Card shell -----------------------------------------------------------------
-
-.panel,
-.bar {
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: var(--app-radius-lg);
-  background: var(--app-card-bg);
-  box-shadow: var(--app-shadow-sm);
-}
-
-.panel {
-  overflow: hidden;
-}
-
-// ---- Search / status / view bar -------------------------------------------------
-
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 260px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 10px;
-  background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface-variant);
-
-  &:focus-within {
-    border-color: var(--app-color-primary);
-  }
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--mat-sys-on-surface);
-    font: inherit;
-    font-size: 12.5px;
-  }
-}
-
-.chips {
-  display: flex;
-  gap: 6px;
-}
-
-.chip-btn {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 999px;
-  background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover:not(.is-on) {
-    background: var(--mat-sys-surface-container-low);
-  }
-
-  &.is-on {
-    border-color: var(--app-color-primary);
-    background: var(--app-color-primary);
-    color: #fff;
-  }
-}
-
-.bar__count {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.chip-btn:focus-visible {
-  outline: 2px solid var(--mat-sys-primary);
-  outline-offset: 2px;
-}
-
-// ---- List ------------------------------------------------------------------------
-
-.table-wrap {
-  overflow-x: auto;
-}
+// ---- Table (the list card gives the header band, rows and hover) -------------------
 
 .pattern-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-
-  th {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-align: left;
-    text-transform: uppercase;
-    white-space: nowrap;
-    color: var(--mat-sys-on-surface-variant);
-  }
-
-  td {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    vertical-align: middle;
-    color: var(--mat-sys-on-surface);
-  }
-
-  tbody tr:last-child td {
-    border-bottom: 0;
-  }
-
   .strong {
     font-weight: 700;
     white-space: nowrap;
@@ -272,7 +143,9 @@
 }
 
 .note {
-  margin: 12px 2px 0;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 35%, transparent);
   font-size: 12px;
   color: var(--mat-sys-on-surface-variant);
 }
@@ -280,9 +153,5 @@
 @media (max-width: 599.98px) {
   .hide-sm {
     display: none;
-  }
-
-  .bar__count {
-    margin-left: 0;
   }
 }

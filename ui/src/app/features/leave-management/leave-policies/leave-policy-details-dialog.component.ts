@@ -326,7 +326,7 @@ export type LeavePolicyDetailsResult = 'edit' | 'delete' | undefined;
     }
     .chip--type {
       background: light-dark(#ccfbf1, #0d3b36);
-      color: light-dark(#115e59, #99f6e4);
+      color: light-dark(#115e59, var(--app-color-accent-light));
     }
     .explain {
       margin: 8px 0 0;

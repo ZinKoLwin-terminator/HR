@@ -123,7 +123,7 @@ const CATEGORY_ICONS: Readonly<Record<string, string>> = {
           }
         </div>
         <p class="side__foot">
-          © {{ year }} {{ settings.organizationName() }} · {{ config.appName }} · v{{
+          © {{ year }} {{ config.appName }} · v{{
             config.version
           }}
         </p>

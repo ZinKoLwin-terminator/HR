@@ -2,17 +2,16 @@
   title="KPI categories"
   description="Groups of KPIs, such as Productivity or Quality. Each KPI template belongs to one category."
 >
-  <button
-    pageActions
-    mat-stroked-button
-    type="button"
-    [disabled]="visible().length === 0"
-    (click)="print()"
-  >
-    <mat-icon>print</mat-icon>Print
-  </button>
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="KPI categories summary" [items]="summary()" />
   @if (canCreate) {
-    <button pageActions mat-flat-button type="button" (click)="openForm()">
+    <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
       <mat-icon>add</mat-icon>Add category
     </button>
   }
@@ -22,52 +21,57 @@
   <app-print-header title="KPI categories" [subtitle]="printSubtitle()" />
 </div>
 
-<div class="toolbar" role="search" aria-label="Filter KPI categories">
-  <div class="status-tabs" role="group" aria-label="Status">
-    @for (tab of tabs; track tab.label) {
-      <button
-        type="button"
-        class="status-tab"
-        [class.status-tab--on]="status() === tab.value"
-        [attr.aria-pressed]="status() === tab.value"
-        (click)="status.set(tab.value)"
-      >
-        {{ tab.label }}
-        @if (loaded()) {
-          <span class="status-tab__count">{{ countFor(tab.value) }}</span>
-        }
-      </button>
-    }
-  </div>
-  @if (summary()) {
-    <span class="summary">{{ summary() }}</span>
-  }
-  <app-search-field
-    class="search"
-    label="Search by code or name"
-    placeholder="Search code or name"
-    [value]="search()"
-    (searchChange)="search.set($event)"
-  />
-</div>
-
 @if (data.error() && !loaded()) {
   <app-empty-state icon="error" title="KPI categories could not be loaded" [message]="errorText()">
     <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
   </app-empty-state>
 } @else {
-  <section class="card" aria-label="KPI categories">
-    @if (data.isLoading()) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading KPI categories" />
-    }
+  <app-list-card [loading]="data.isLoading()">
+    <app-list-toolbar class="no-print" label="Filter KPI categories">
+      <app-search-field
+        label="Search by code or name"
+        placeholder="Search code or name"
+        [value]="search()"
+        (searchChange)="setSearch($event)"
+      />
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status()"
+              (selectionChange)="setStatus($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (s of statusOptions; track s) {
+                <mat-option [value]="s">{{ s }} ({{ counts()[s] }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <button
+          mat-icon-button
+          type="button"
+          matTooltip="Print"
+          aria-label="Print KPI categories"
+          [disabled]="visible().length === 0"
+          (click)="print()"
+        >
+          <mat-icon>print</mat-icon>
+        </button>
+      </ng-container>
+    </app-list-toolbar>
+
     @if (loaded() && !kpisKnown()) {
       <p class="notice" role="status">
         <mat-icon aria-hidden="true">info</mat-icon>
         The KPI templates could not be loaded, so the KPI counts are not shown.
       </p>
     }
-    <div class="table-wrap">
-      <table class="table">
+    <div class="list-scroll">
+      <table class="list-table">
         <caption class="cdk-visually-hidden">
           KPI categories
         </caption>
@@ -81,7 +85,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of visible(); track row.category.id) {
+          @for (row of paged(); track row.category.id) {
             @let c = row.category;
             <tr
               class="row"
@@ -147,14 +151,14 @@
         </tbody>
       </table>
     </div>
-    @if (loaded()) {
-      <p class="footer" aria-live="polite">
-        @if (visible().length === rows().length) {
-          {{ rows().length }} categor{{ rows().length === 1 ? 'y' : 'ies' }}
-        } @else {
-          {{ visible().length }} of {{ rows().length }} categories
-        }
-      </p>
-    }
-  </section>
+
+    <app-list-pager
+      caption="KPI categories"
+      itemsLabel="categories"
+      [total]="visible().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

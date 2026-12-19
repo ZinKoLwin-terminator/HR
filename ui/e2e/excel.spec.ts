@@ -25,9 +25,9 @@ async function choose(page: Page, name: string, option: string) {
   if (inFilters) await closeFilters(page);
 }
 async function total(page: Page): Promise<number> {
-  // The shared paginator, or the employee list's own pager ("Showing 1–10 of 60 employees").
+  // The shared paginator, or the list pager ("Showing 1 – 10 of 60 employees").
   const text = await page
-    .locator('mat-paginator .mat-mdc-paginator-range-label, .pager__info')
+    .locator('mat-paginator .mat-mdc-paginator-range-label, app-list-pager .pager__range')
     .first()
     .innerText();
   return Number(/of (\d+)/.exec(text)?.[1] ?? 0);

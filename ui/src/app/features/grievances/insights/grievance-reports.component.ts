@@ -9,12 +9,11 @@ import {
 } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
-import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
@@ -41,6 +40,10 @@ import { errorMessage } from '../../../core/services/ui-notification.service';
 import { CellTemplateDirective } from '../../../shared/components/data-table/cell-template.directive';
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
+import {
+  DateRange,
+  DateRangeFieldComponent,
+} from '../../../shared/components/date-range-field/date-range-field.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
@@ -54,10 +57,13 @@ import {
   FilterChipsComponent,
   hasFilterValue,
 } from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
-import { StatCardComponent } from '../../../shared/components/stat-card/stat-card.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { GrievancePriorityComponent } from '../shared/grievance-priority.component';
@@ -67,6 +73,9 @@ import { safeValue } from '../../../shared/utilities/resource-value';
 
 /** The Excel module of this report (export only; the API's `grievance-cases`). */
 export const GRIEVANCE_CASES_EXPORT_MODULE = 'grievance-cases';
+
+/** The date filters: in the toolbar, not the Filter drawer. */
+const DATE_KEYS: readonly (keyof GrievanceReportFilter)[] = ['submittedFrom', 'submittedTo'];
 
 /** A report row as the table needs it (keyed by the case id). */
 export type GrievanceReportTableRow = GrievanceReportRow & Entity;
@@ -142,10 +151,12 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
  */
 @Component({
   selector: 'app-grievance-reports',
+  host: { class: 'list-page' },
   imports: [
     AppDatePipe,
     CellTemplateDirective,
     DataTableComponent,
+    DateRangeFieldComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
     ExcelActionsComponent,
@@ -153,20 +164,17 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
     FilterPopupComponent,
     FilterChipsComponent,
     GrievancePriorityComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
-    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    MatTooltipModule,
     PageHeaderComponent,
     PrintHeaderComponent,
     RouterLink,
-    StatCardComponent,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     <app-page-header
@@ -180,133 +188,13 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
         (removed)="removeChip($event)"
         (cleared)="clear()"
       />
-      <ng-container pageSearch>
-        <app-filter-popup [activeCount]="activeFilterCount()" [staging]="query" (cleared)="clear()">
-          <app-filter-field label="Submitted from">
-            <mat-form-field subscriptSizing="dynamic">
-              <input
-                matInput
-                aria-label="Submitted from"
-                [matDatepicker]="fromPicker"
-                [value]="filters().submittedFrom ?? null"
-                (dateChange)="set('submittedFrom', $event.value)"
-              />
-              <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
-              <mat-datepicker #fromPicker />
-            </mat-form-field>
-          </app-filter-field>
-          <app-filter-field label="Submitted to">
-            <mat-form-field subscriptSizing="dynamic">
-              <input
-                matInput
-                aria-label="Submitted to"
-                [matDatepicker]="toPicker"
-                [value]="filters().submittedTo ?? null"
-                (dateChange)="set('submittedTo', $event.value)"
-              />
-              <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
-              <mat-datepicker #toPicker />
-            </mat-form-field>
-          </app-filter-field>
-          @for (f of selects(); track f.key) {
-            <app-filter-field [label]="f.label">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-select
-                  placeholder="All"
-                  [attr.aria-label]="f.label"
-                  [value]="filters()[f.key] ?? null"
-                  (selectionChange)="set(f.key, $event.value)"
-                >
-                  <mat-option [value]="null">All</mat-option>
-                  @for (o of f.options; track o.value) {
-                    <mat-option [value]="o.value">{{ o.label }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            </app-filter-field>
-          }
-          <app-filter-field label="Days to resolve, at least">
-            <mat-form-field subscriptSizing="dynamic">
-              <input
-                matInput
-                type="number"
-                min="0"
-                aria-label="Days to resolve, at least"
-                [value]="filters().minResolutionDays ?? ''"
-                (change)="setNumber('minResolutionDays', $event)"
-              />
-            </mat-form-field>
-          </app-filter-field>
-          <app-filter-field label="Days to resolve, at most">
-            <mat-form-field subscriptSizing="dynamic">
-              <input
-                matInput
-                type="number"
-                min="0"
-                aria-label="Days to resolve, at most"
-                [value]="filters().maxResolutionDays ?? ''"
-                (change)="setNumber('maxResolutionDays', $event)"
-              />
-            </mat-form-field>
-          </app-filter-field>
-        </app-filter-popup>
-      </ng-container>
-      <ng-container pageTools>
-        @if (isAdmin()) {
-          <a mat-stroked-button routerLink="/grievances/access-log">
-            <mat-icon>history</mat-icon>Access log
-          </a>
-        }
-        <button
-          mat-stroked-button
-          type="button"
-          aria-label="Print the grievance report"
-          [disabled]="!result()"
-          (click)="print()"
-        >
-          <mat-icon>print</mat-icon>Print
-        </button>
-        <app-excel-actions
-          [moduleCode]="exportModule"
-          [allowImport]="false"
-          [filters]="filters()"
-          [filterSummary]="filterSummary()"
-        />
-      </ng-container>
+      <app-list-summary pageTools label="Grievance report summary" [items]="summaryItems()" />
+      @if (isAdmin()) {
+        <a pageActions mat-stroked-button routerLink="/grievances/access-log">
+          <mat-icon>history</mat-icon>Access log
+        </a>
+      }
     </app-page-header>
-
-    @if (summary.hasValue() ? summary.value() : undefined; as s) {
-      <section class="stats" aria-label="Summary" [class.no-print]="printing()">
-        <app-stat-card label="Cases" [value]="s.total" icon="gavel" />
-        <app-stat-card label="Open" [value]="s.open" icon="pending_actions" />
-        <app-stat-card
-          label="Resolved or closed"
-          [value]="s.resolved + s.closed"
-          icon="task_alt"
-          tone="success"
-        />
-        <app-stat-card
-          label="Overdue"
-          [value]="s.overdue"
-          icon="schedule"
-          [tone]="s.overdue > 0 ? 'danger' : 'neutral'"
-        />
-        <app-stat-card
-          label="Resolution rate"
-          [value]="percent(s.resolutionRatePct)"
-          icon="donut_large"
-          tone="success"
-        />
-        <app-stat-card
-          label="Average resolution"
-          [value]="days(s.averageResolutionDays)"
-          icon="timer"
-        />
-      </section>
-      <p class="muted" [class.no-print]="printing()">
-        The summary follows the date, category and priority filters; the table follows all of them.
-      </p>
-    }
 
     @if (page.error() && !result()) {
       <app-empty-state icon="error" title="The report could not be loaded" [message]="errorText()">
@@ -328,12 +216,90 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
         [sort]="query.sort()"
         [loading]="page.isLoading()"
         [rowLabel]="rowLabel"
+        pager="numbered"
+        itemsLabel="cases"
         emptyIcon="query_stats"
         emptyTitle="No case matches"
         emptyMessage="Adjust the filters."
         (pageChange)="query.onPage($event)"
         (sortChange)="sortBy($event)"
       >
+        <app-list-toolbar tableToolbar label="Filter the grievance report">
+          <!-- Date filter: stays in the toolbar. -->
+          <app-date-range-field
+            label="Submitted"
+            [clearable]="true"
+            [from]="filters().submittedFrom ?? null"
+            [to]="filters().submittedTo ?? null"
+            (rangeChange)="setSubmitted($event)"
+          />
+          <app-filter-popup
+            [activeCount]="drawerFilterCount()"
+            [staging]="query"
+            (cleared)="clearDrawer()"
+          >
+            @for (f of selects(); track f.key) {
+              <app-filter-field [label]="f.label">
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-select
+                    placeholder="All"
+                    [attr.aria-label]="f.label"
+                    [value]="filters()[f.key] ?? null"
+                    (selectionChange)="set(f.key, $event.value)"
+                  >
+                    <mat-option [value]="null">All</mat-option>
+                    @for (o of f.options; track o.value) {
+                      <mat-option [value]="o.value">{{ o.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </app-filter-field>
+            }
+            <app-filter-field label="Days to resolve, at least">
+              <mat-form-field subscriptSizing="dynamic">
+                <input
+                  matInput
+                  type="number"
+                  min="0"
+                  aria-label="Days to resolve, at least"
+                  [value]="filters().minResolutionDays ?? ''"
+                  (change)="setNumber('minResolutionDays', $event)"
+                />
+              </mat-form-field>
+            </app-filter-field>
+            <app-filter-field label="Days to resolve, at most">
+              <mat-form-field subscriptSizing="dynamic">
+                <input
+                  matInput
+                  type="number"
+                  min="0"
+                  aria-label="Days to resolve, at most"
+                  [value]="filters().maxResolutionDays ?? ''"
+                  (change)="setNumber('maxResolutionDays', $event)"
+                />
+              </mat-form-field>
+            </app-filter-field>
+          </app-filter-popup>
+          <ng-container listTools>
+            <app-excel-actions
+              [moduleCode]="exportModule"
+              [iconOnly]="true"
+              [allowImport]="false"
+              [filters]="filters()"
+              [filterSummary]="filterSummary()"
+            />
+            <button
+              mat-icon-button
+              type="button"
+              matTooltip="Print"
+              aria-label="Print the grievance report"
+              [disabled]="!result()"
+              (click)="print()"
+            >
+              <mat-icon>print</mat-icon>
+            </button>
+          </ng-container>
+        </app-list-toolbar>
         <ng-template appCellTemplate="caseNo" let-row>
           <a
             class="row-link"
@@ -395,16 +361,6 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
       flex-direction: column;
       gap: 12px;
     }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
-    }
-    .muted {
-      margin: 0;
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-body-small);
-    }
     .row-link {
       font-weight: 600;
       color: var(--mat-sys-primary);
@@ -438,7 +394,14 @@ export class GrievanceReportsComponent {
     pageSize: this.appConfig.defaultPageSize,
   });
   protected readonly filters = this.query.filters;
-  protected readonly activeFilterCount = this.query.activeFilterCount;
+  /** Filters set in the Filter drawer (the submission dates stay in the toolbar). */
+  protected readonly drawerFilterCount = computed(
+    () =>
+      Object.entries(this.filters()).filter(
+        ([key, value]) =>
+          !DATE_KEYS.includes(key as keyof GrievanceReportFilter) && hasFilterValue(value),
+      ).length,
+  );
 
   private readonly options = rxResource({
     stream: () => this.mine.options().pipe(catchError(() => of(null))),
@@ -528,6 +491,33 @@ export class GrievanceReportsComponent {
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
 
+  /**
+   * The counts beside the title: the summary of the same dates, category and priority (the
+   * summary has no other filters; the table follows all of them).
+   */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => {
+    const s = safeValue(this.summary);
+    const scope = 'Follows the date, category and priority filters';
+    return [
+      { label: 'Cases', value: s?.total, tone: 'primary', hint: scope },
+      { label: 'Open', value: s?.open, tone: 'info', hint: scope },
+      {
+        label: 'Resolved or closed',
+        value: s ? s.resolved + s.closed : null,
+        tone: 'success',
+        hint: s
+          ? `Resolution rate ${percentText(s.resolutionRatePct)} · average resolution ${daysText(s.averageResolutionDays)}`
+          : scope,
+      },
+      {
+        label: 'Overdue',
+        value: s?.overdue,
+        tone: s && s.overdue > 0 ? 'danger' : 'neutral',
+        hint: scope,
+      },
+    ];
+  });
+
   /** Chips for the applied search and filters (not the edits open in the filter drawer). */
   protected readonly filterChips = computed<FilterChip[]>(() => {
     const request = this.query.request();
@@ -585,6 +575,19 @@ export class GrievanceReportsComponent {
 
   protected clear(): void {
     this.query.reset();
+  }
+
+  /** The drawer's "Clear all": every drawer filter, not the submission dates. */
+  protected clearDrawer(): void {
+    for (const key of Object.keys(this.filters()) as (keyof GrievanceReportFilter)[]) {
+      if (!DATE_KEYS.includes(key)) this.query.setFilter(key, null);
+    }
+  }
+
+  /** From the Submitted date range in the toolbar (no dates = every submission date). */
+  protected setSubmitted({ from, to }: DateRange): void {
+    this.query.setFilter('submittedFrom', from);
+    this.query.setFilter('submittedTo', to);
   }
 
   protected sortBy(sort: SortState): void {

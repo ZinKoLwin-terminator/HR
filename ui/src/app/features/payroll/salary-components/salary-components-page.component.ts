@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
 import {
   ComponentType,
@@ -24,7 +27,26 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { componentTotals } from '../../../core/utilities/payroll-calc';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
   SalaryComponentDetailsData,
@@ -48,11 +70,8 @@ import {
 
 type TypeTab = 'all' | ComponentType;
 
-interface ComponentGroup {
-  type: ComponentType;
-  title: string;
-  rows: SalaryComponent[];
-}
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 /**
  * Salary components: earnings and deductions grouped, each worked out on a sample basic salary,
@@ -60,12 +79,23 @@ interface ComponentGroup {
  */
 @Component({
   selector: 'app-salary-components-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './salary-components-page.component.html',
   styleUrl: './salary-components-page.component.scss',
@@ -90,6 +120,8 @@ export class SalaryComponentsPageComponent {
   protected readonly basic = signal(SAMPLE_BASICS[0]);
   protected readonly search = signal('');
   protected readonly tab = signal<TypeTab>('all');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   protected readonly components = rxResource({ stream: () => this.api.getAll() });
 
@@ -109,8 +141,8 @@ export class SalaryComponentsPageComponent {
     return { all: all.length, Earning: earnings, Deduction: all.length - earnings };
   });
 
-  protected readonly tabs: { value: TypeTab; label: string }[] = [
-    { value: 'all', label: 'All' },
+  /** The Type filter's choices ("All" is the empty choice). */
+  protected readonly typeOptions: { value: ComponentType; label: string }[] = [
     { value: 'Earning', label: 'Earnings' },
     { value: 'Deduction', label: 'Deductions' },
   ];
@@ -140,19 +172,66 @@ export class SalaryComponentsPageComponent {
   /** Gross, deductions, net and every component's amount on the chosen basic salary. */
   protected readonly totals = computed(() => componentTotals(this.basic(), this.inStructures()));
 
-  protected readonly groups = computed<ComponentGroup[]>(() => {
+  /** The components shown, earnings first (each page starts a group heading where the type changes). */
+  protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
     const tab = this.tab();
-    const rows = this.all().filter(
+    return this.all().filter(
       (c) =>
         (tab === 'all' || c.type === tab) &&
         (!term || c.code.toLowerCase().includes(term) || c.name.toLowerCase().includes(term)),
     );
-    const groups: ComponentGroup[] = [
-      { type: 'Earning', title: 'Earnings', rows: rows.filter((c) => c.type === 'Earning') },
-      { type: 'Deduction', title: 'Deductions', rows: rows.filter((c) => c.type === 'Deduction') },
+  });
+
+  /** One page of rows; every row while the whole list prints. */
+  protected readonly pageRows = computed(() =>
+    this.printer.printingAll()
+      ? this.filtered()
+      : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Components of each type shown, for the group headings. */
+  private readonly groupCounts = computed(() => {
+    const earnings = this.filtered().filter((c) => c.type === 'Earning').length;
+    return { Earning: earnings, Deduction: this.filtered().length - earnings };
+  });
+
+  /** Counts beside the title, and the net pay on the chosen basic salary. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const counts = this.counts();
+    const totals = this.totals();
+    return [
+      { label: 'Total components', value: counts.all, tone: 'primary' },
+      { label: 'Earnings', value: counts.Earning, tone: 'success' },
+      { label: 'Deductions', value: counts.Deduction, tone: 'danger' },
+      {
+        label: `Net on ${amountText(this.basic())}`,
+        value: amountText(totals.net),
+        tone: 'info',
+        hint: `Gross ${amountText(totals.gross)} – deductions ${amountText(totals.totalDeductions)}`,
+      },
     ];
-    return groups.filter((g) => g.rows.length);
+  });
+
+  /** Filters in the Filter drawer that differ from the default. */
+  protected readonly filterCount = computed(
+    () => (this.tab() === 'all' ? 0 : 1) + (this.basic() === SAMPLE_BASICS[0] ? 0 : 1),
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const tab = this.tab();
+    if (tab !== 'all') {
+      chips.push({
+        key: 'type',
+        name: 'Type',
+        label: this.typeOptions.find((t) => t.value === tab)?.label ?? tab,
+      });
+    }
+    if (this.basic() !== SAMPLE_BASICS[0]) {
+      chips.push({ key: 'basic', name: 'Sample basic', label: amountText(this.basic()) });
+    }
+    return chips;
   });
 
   protected readonly errorText = computed(() =>
@@ -160,6 +239,39 @@ export class SalaryComponentsPageComponent {
   );
 
   // ---- Template helpers ---------------------------------------------------------
+
+  protected groupCount(type: ComponentType): number {
+    return this.groupCounts()[type];
+  }
+
+  protected setTab(tab: TypeTab): void {
+    this.tab.set(tab);
+    this.pageIndex.set(0);
+  }
+
+  protected setBasic(basic: number): void {
+    this.basic.set(basic);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'type') this.setTab('all');
+    if (key === 'basic') this.setBasic(SAMPLE_BASICS[0]);
+  }
+
+  protected clearFilters(): void {
+    this.setTab('all');
+    this.setBasic(SAMPLE_BASICS[0]);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 
   protected amount(value: number): string {
     return amountText(value);
@@ -190,8 +302,9 @@ export class SalaryComponentsPageComponent {
 
   // ---- Actions ------------------------------------------------------------------
 
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(component: SalaryComponent): void {

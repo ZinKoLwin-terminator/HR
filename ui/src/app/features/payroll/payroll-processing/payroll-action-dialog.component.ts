@@ -104,7 +104,7 @@ export interface PayrollActionData {
         color: light-dark(#c2410c, #fdba74);
       }
       .is-good {
-        color: light-dark(#0f766e, #5eead4);
+        color: var(--apex-active);
       }
     }
     .foot {

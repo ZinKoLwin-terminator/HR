@@ -4,7 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Observable, catchError, filter, forkJoin, map, of, switchMap } from 'rxjs';
@@ -27,6 +27,24 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
@@ -64,10 +82,8 @@ import {
 /** The API's largest page; the scorecards are read page by page to count them per period. */
 const SCORECARD_PAGE = 200;
 
-const STATUS_TABS: { value: EvaluationPeriodStatus | null; label: string }[] = [
-  { value: null, label: 'All' },
-  ...EVALUATION_PERIOD_STATUSES.map((s) => ({ value: s, label: s })),
-];
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 /**
  * Evaluation periods (`kpi-setup`): the windows scorecards belong to. Periods are few, so the page
@@ -77,14 +93,21 @@ const STATUS_TABS: { value: EvaluationPeriodStatus | null; label: string }[] = [
  */
 @Component({
   selector: 'app-evaluation-periods-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
     MatSelectModule,
     MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
     PrintHeaderComponent,
     StatusBadgeComponent,
@@ -153,9 +176,10 @@ export class EvaluationPeriodsPageComponent {
 
   protected readonly companyName = computed(() => this.nameOfCompany(this.companyId()));
 
-  protected chooseCompany(id: number): void {
+  protected chooseCompany(id: number | null): void {
     this.chosenCompany.set(id);
     this.status.set(null);
+    this.pageIndex.set(0);
   }
 
   /** The company's periods, latest start first. */
@@ -231,13 +255,67 @@ export class EvaluationPeriodsPageComponent {
 
   // ---- Table ---------------------------------------------------------------------------------
 
-  protected readonly tabs = STATUS_TABS;
+  /** The Status filter's choices ("All" is the empty choice). */
+  protected readonly statusOptions = EVALUATION_PERIOD_STATUSES;
   protected readonly status = signal<EvaluationPeriodStatus | null>(null);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   protected readonly visible = computed(() => {
     const status = this.status();
     return status ? this.periods().filter((p) => p.status === status) : this.periods();
   });
+  protected readonly paged = computed(() =>
+    this.printer.printingAll()
+      ? this.visible()
+      : pageSlice(this.visible(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title, over the company's periods. */
+  protected readonly statusSummary = computed<ListSummaryItem[]>(() => {
+    const known = this.loaded() !== null;
+    const count = (status: EvaluationPeriodStatus) => (known ? this.countFor(status) : null);
+    return [
+      { label: 'Total periods', value: known ? this.periods().length : null, tone: 'primary' },
+      { label: 'Active', value: count('Active'), tone: 'success' },
+      { label: 'Draft', value: count('Draft'), tone: 'neutral' },
+      { label: 'Completed', value: count('Completed'), tone: 'info' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (a company picked by the user, the status). */
+  protected readonly filterCount = computed(
+    () => (this.status() ? 1 : 0) + (this.chosenCompany() !== null ? 1 : 0),
+  );
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    if (this.chosenCompany() !== null) {
+      chips.push({ key: 'company', name: 'Company', label: this.companyName() });
+    }
+    const status = this.status();
+    if (status) chips.push({ key: 'status', name: 'Status', label: status });
+    return chips;
+  });
+
+  protected setStatus(status: EvaluationPeriodStatus | null): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
+  }
+
+  /** Back to the company the page opens on, and every status. */
+  protected clearFilters(): void {
+    this.chooseCompany(null);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'company') this.chooseCompany(null);
+    if (key === 'status') this.setStatus(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 
   protected countFor(value: EvaluationPeriodStatus | null): number {
     return value ? this.periods().filter((p) => p.status === value).length : this.periods().length;
@@ -277,7 +355,7 @@ export class EvaluationPeriodsPageComponent {
   // ---- Print ---------------------------------------------------------------------------------
 
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected printSubtitle(): string {

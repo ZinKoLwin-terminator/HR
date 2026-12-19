@@ -36,6 +36,49 @@ async function render<T>(
 
 const text = (node: { nativeElement: HTMLElement }) => node.nativeElement.textContent ?? '';
 
+/** The pager line of a list, e.g. "Showing 1 – 10 of 32 applications". */
+const pagerText = (el: HTMLElement) =>
+  (el.querySelector('app-list-pager .pager__range')?.textContent ?? '').replace(/\s+/g, ' ');
+
+/** The "label value" pairs beside the title. */
+const summaryItems = (el: HTMLElement) =>
+  [...el.querySelectorAll('.summary__item')].map(
+    (i) =>
+      `${i.querySelector('.summary__label')?.textContent?.trim()} ${i.querySelector('.summary__value')?.textContent?.trim()}`,
+  );
+
+/** Chooses an option of a select in the Filter drawer ("All" clears it), then closes the drawer. */
+async function filterBy(fixture: ComponentFixture<unknown>, label: string, option: RegExp) {
+  const el = fixture.nativeElement as HTMLElement;
+  el.querySelector<HTMLButtonElement>('button[aria-label="Toggle filters"]')!.click();
+  await settle(fixture, 2);
+  const field = [...document.querySelectorAll('app-filter-field')].find(
+    (f) => f.querySelector('.label')?.textContent?.trim() === label,
+  )!;
+  field.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+  await settle(fixture, 2);
+  [...document.querySelectorAll<HTMLElement>('mat-option')]
+    .find((o) => option.test(o.textContent?.trim() ?? ''))!
+    .click();
+  await settle(fixture, 2);
+  [...document.querySelectorAll<HTMLButtonElement>('.drawer__footer button')]
+    .find((b) => b.textContent?.trim() === 'Done')!
+    .click();
+  // The drawer slides out before it is removed.
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  await settle(fixture, 2);
+}
+
+/** Types into a list's search box and waits for its debounce. */
+async function searchFor(fixture: ComponentFixture<unknown>, term: string) {
+  const el = fixture.nativeElement as HTMLElement;
+  const search = el.querySelector<HTMLInputElement>('app-search-field input')!;
+  search.value = term;
+  search.dispatchEvent(new Event('input'));
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  await settle(fixture, 2);
+}
+
 describe('leave screens', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -67,15 +110,13 @@ describe('leave screens', () => {
     const maternity = typeRows.find((r) => text(r).includes('Maternity'))!;
     expect(text(maternity)).toContain('Women only');
     expect(el.textContent).toContain(`Used in ${new Date().getFullYear()}`);
-    expect(el.querySelector('.bar__count')?.textContent).toContain('7 of 7 leave types');
+    expect(pagerText(el)).toContain('of 7 leave types');
+    expect(summaryItems(el)[0]).toBe('Total leave types 7');
 
-    // The rule chips filter the list
-    const chip = [...el.querySelectorAll<HTMLButtonElement>('.chip-btn')].find(
-      (b) => b.textContent?.trim() === 'Unpaid',
-    )!;
-    chip.click();
-    fixture.detectChanges();
+    // The Rule filter (in the Filter drawer) filters the list
+    await filterBy(fixture, 'Rule', /^Unpaid$/);
     expect(fixture.debugElement.queryAll(By.css('tr.type-row'))).toHaveLength(1);
+    expect(pagerText(el)).toContain('of 1 leave types');
   });
 
   it('lists leave policies grouped by leave type with targeting, days and accrual', async () => {
@@ -83,8 +124,9 @@ describe('leave screens', () => {
     expect(el.querySelector('h1')?.textContent).toContain('Leave policies');
     const policyRows = () => fixture.debugElement.queryAll(By.css('tr.policy-row'));
     expect(policyRows()).toHaveLength(9);
-    // One card per leave type that has policies: annual, casual, medical
-    expect(el.querySelectorAll('section.group')).toHaveLength(3);
+    // One row group per leave type that has policies: annual, casual, medical
+    expect(el.querySelectorAll('tbody.group')).toHaveLength(3);
+    expect(pagerText(el)).toContain('of 9 policies');
 
     const standard = policyRows().find((r) => text(r).includes('standard (after 3 months)'))!;
     expect(text(standard)).toContain('Base policy');
@@ -98,35 +140,45 @@ describe('leave screens', () => {
       '0.5 days a month',
     );
 
-    // The leave type tabs filter the cards
-    const casual = [...el.querySelectorAll<HTMLButtonElement>('button.tab')].find((b) =>
-      /casual/i.test(b.textContent ?? ''),
-    )!;
-    casual.click();
-    fixture.detectChanges();
+    // The Leave type filter (in the Filter drawer) keeps one leave type
+    await filterBy(fixture, 'Leave type', /^Casual/i);
     expect(policyRows()).toHaveLength(1);
+    expect(el.querySelectorAll('tbody.group')).toHaveLength(1);
   });
 
   it('shows which policy applies to an employee profile', async () => {
-    const { fixture, el } = await render(LeavePoliciesPageComponent);
-    const answer = () => el.querySelector('.finder__result')?.textContent ?? '';
-    const pick = (label: string, value: string) => {
-      const select = el.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-      select.value = value;
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
+    const { fixture } = await render(LeavePoliciesPageComponent);
+    // The finder is a drawer, opened from the toolbar.
+    const toggles = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+        'button[aria-label="Toggle filters"]',
+      ),
+    ];
+    toggles.find((t) => t.textContent?.includes('Which policy applies?'))!.click();
+    await settle(fixture, 3);
+    const answer = () => document.querySelector('.finder__result')?.textContent ?? '';
+    const pick = async (label: string, option: string) => {
+      const field = [...document.querySelectorAll<HTMLElement>('app-filter-field')].find(
+        (f) => f.querySelector('.label')?.textContent?.trim() === label,
+      )!;
+      field.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+      await settle(fixture, 3);
+      [...document.querySelectorAll<HTMLElement>('mat-option')]
+        .find((o) => o.textContent?.trim().startsWith(option))!
+        .click();
+      await settle(fixture, 3);
     };
     // Annual leave, a senior manager: the grade policy wins over the base policy
-    pick('Job grade', '7');
+    await pick('Job grade', 'G7');
     expect(answer()).toContain('20');
     expect(answer()).toContain('senior managers');
     // A new joiner on a grade without its own policy is not yet entitled (needs 3 months)
-    pick('Job grade', '1');
-    pick('Length of service', '0');
+    await pick('Job grade', 'G1');
+    await pick('Length of service', 'New joiner');
     expect(answer()).toMatch(/not yet entitled \(needs 3 months\)/i);
   });
 
-  it('lists applications with status tabs, search and the Apply button', async () => {
+  it('lists applications with a status filter, search and the Apply button', async () => {
     const { fixture, el } = await render(LeaveApplicationsPageComponent);
     expect(el.querySelector('h1')?.textContent).toContain('Leave applications');
     const appRows = () => fixture.debugElement.queryAll(By.css('tr.app-row'));
@@ -156,37 +208,29 @@ describe('leave screens', () => {
     // "All dates" shows every application
     await choose('All dates');
     expect(el.querySelector('app-date-range-field')).toBeNull();
-    expect(appRows()).toHaveLength(32); // every seeded application
+    // Every seeded application, ten to a page
+    expect(pagerText(el)).toContain('of 32 applications');
+    expect(appRows()).toHaveLength(10);
     // Newest first, with the number under the name and the days under the dates
     expect(text(appRows()[0])).toMatch(/LV-\d{4}-0032/);
     expect(text(appRows()[0])).toMatch(/\d+(\.5)? days?/);
-    expect(el.querySelector('.foot__count')?.textContent).toContain('32 of 32 applications');
     expect(el.querySelector('button[mat-flat-button]')?.textContent).toContain('Apply for leave');
 
-    const tab = (label: string) =>
-      [...el.querySelectorAll<HTMLButtonElement>('button.tab')].find((b) =>
-        b.textContent?.trim().startsWith(label),
-      )!;
-    // Waiting = submitted requests; its count is highlighted
-    expect(tab('Waiting').querySelector('.count--alert')?.textContent?.trim()).toBe('9');
-    tab('Waiting').click();
-    fixture.detectChanges();
+    // Waiting = submitted requests, counted beside the title
+    expect(summaryItems(el)).toContain('Waiting 9');
+    await filterBy(fixture, 'Status', /^Waiting\b/);
     expect(appRows()).toHaveLength(9);
     expect(appRows().every((r) => text(r).includes('Waiting'))).toBe(true);
 
-    tab('Cancelled').click();
-    fixture.detectChanges();
+    await filterBy(fixture, 'Status', /^Cancelled\b/);
     expect(appRows()).toHaveLength(2);
     expect(appRows().every((r) => r.nativeElement.classList.contains('is-cancelled'))).toBe(true);
 
     // Search by reason
-    tab('All').click();
-    const search = el.querySelector<HTMLInputElement>('input[type="search"]')!;
-    search.value = 'Ngapali';
-    search.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    await filterBy(fixture, 'Status', /^All$/);
+    await searchFor(fixture, 'Ngapali');
     expect(appRows()).toHaveLength(1);
-  });
+  }, 20_000); // the Filter drawer three times, then the search debounce
 
   it('shows the waiting queue beside a review panel with balance and team cover', async () => {
     const { fixture, el } = await render(LeaveApprovalsPageComponent);
@@ -224,10 +268,12 @@ describe('leave screens', () => {
     expect(el.querySelector('.p-head__name')?.textContent).not.toContain('Pyae Phyo Kyaw');
   });
 
-  it('shows decision history with status chips, who decided and remarks', async () => {
+  it('shows decision history with a decision filter, who decided and remarks', async () => {
     const { fixture, el } = await render(LeaveApprovalsPageComponent, { tab: 'history' });
     const histRows = () => fixture.debugElement.queryAll(By.css('tr.h-row'));
-    expect(histRows().length).toBe(21);
+    // 21 decisions, ten to a page
+    expect(pagerText(el)).toContain('of 21 decisions');
+    expect(histRows().length).toBe(10);
     expect(
       histRows()
         .map(text)
@@ -237,12 +283,7 @@ describe('leave screens', () => {
     expect(el.textContent).toContain('No remarks');
     expect(el.textContent).not.toContain('Approved.');
 
-    const chip = (label: string) =>
-      [...el.querySelectorAll<HTMLButtonElement>('.chip')].find((b) =>
-        b.textContent?.trim().startsWith(label),
-      )!;
-    chip('Cancelled').click();
-    await settle(fixture, 1);
+    await filterBy(fixture, 'Decision', /^Cancelled\b/);
     expect(histRows()).toHaveLength(2);
     // Employees cancelled these themselves
     expect(histRows().every((r) => text(r).includes('Employee'))).toBe(true);
@@ -253,12 +294,12 @@ describe('leave screens', () => {
     const balRows = () => fixture.debugElement.queryAll(By.css('tr.bal-row'));
     expect(el.querySelector('h1')?.textContent).toContain('Leave balances');
 
-    // Cards: annual, casual and medical use, then the low-balance count
-    const stats = [...el.querySelectorAll('.stat')].map((s) => s.textContent ?? '');
-    expect(stats).toHaveLength(4);
-    expect(stats[0]).toMatch(/Annual leave\s*\d+%\s*used/);
-    expect(stats[0]).toMatch(/[\d.]+ of [\d.]+ days taken company-wide/);
-    expect(stats[3]).toContain('Low balance');
+    // Beside the title: employees, annual, casual and medical use, then the low-balance count
+    const stats = summaryItems(el);
+    expect(stats).toHaveLength(5);
+    expect(stats[0]).toBe('Employees 58');
+    expect(stats[1]).toMatch(/^Annual leave used \d+%$/);
+    expect(stats[4]).toMatch(/^Low balance \d+$/);
 
     // Columns: types open to everyone, with short names
     const headers = [...el.querySelectorAll('.bal-table thead th')].map((t) =>
@@ -267,23 +308,20 @@ describe('leave screens', () => {
     expect(headers.slice(0, 3)).toEqual(['Employee', 'Annual', 'Casual']);
     expect(headers).not.toContain('Maternity');
 
-    // 50 rows first, then "Show more"
-    expect(balRows()).toHaveLength(50);
-    expect(el.querySelector('.foot__count')?.textContent).toContain('50 of 58 employees');
+    // Ten rows to a page
+    expect(balRows()).toHaveLength(10);
+    expect(pagerText(el)).toContain('of 58 employees');
     const first = text(balRows()[0]);
     expect(first).toContain('Thura Aung');
     expect(first).toContain('/ 25'); // executive annual leave entitlement
 
     // Low balance: every row left has an orange annual or casual cell
-    const chip = (label: string) =>
-      [...el.querySelectorAll<HTMLButtonElement>('.chip')].find(
-        (b) => b.textContent?.trim() === label,
-      )!;
-    chip('Low balance').click();
-    await settle(fixture, 1);
+    await filterBy(fixture, 'Balance', /^Low balance$/);
+    // As many rows as the low-balance count beside the title
+    const low = stats[4].replace('Low balance ', '');
+    expect(pagerText(el)).toContain(`of ${low} employees`);
     expect(balRows().every((r) => r.query(By.css('.cell--low')) !== null)).toBe(true);
-    chip('All employees').click();
-    await settle(fixture, 1);
+    await filterBy(fixture, 'Balance', /^All$/);
 
     // Details: a card per leave type with where its days come from
     (balRows()[0].nativeElement as HTMLElement).click();
@@ -297,7 +335,7 @@ describe('leave screens', () => {
     expect(annual.textContent).toContain('Carry forward up to 5');
     expect(annual.textContent).toContain('Policy: executives (default 15)');
     expect(modal.textContent).toContain('View Thura’s applications');
-  }, 20_000); // renders 50 rows, then the details modal
+  }, 20_000); // renders the rows, the filter drawer, then the details modal
 
   it('draws the calendar for the current month with leave bars, a day panel and a compact list', async () => {
     const { fixture, el } = await render(LeaveCalendarComponent);

@@ -8,18 +8,53 @@ const recordRows = (page: Page) => page.locator('tr.row');
 const dialog = (page: Page) => page.getByRole('dialog');
 const confirmDialog = (page: Page) => page.getByRole('alertdialog');
 const shiftRows = (page: Page) => page.locator('tr.shift-row');
+/** The pager's "Showing 1 – 10 of 42 records". */
+const pagerRange = (page: Page) => page.locator('app-list-pager .pager__range');
+/** The chips of the applied Filter drawer filters, under the title. */
+const activeFilters = (page: Page) => page.getByRole('group', { name: 'Active filters' });
+/** A count beside the title, e.g. "Waiting" in the "Overtime summary". */
+const summaryCount = (page: Page, summary: string, label: string) =>
+  page
+    .getByRole('region', { name: summary })
+    .locator('.summary__item', { hasText: label })
+    .locator('.summary__value');
 /** Opens a shift's details dialog from the list, then runs one of its actions. */
 async function shiftAction(page: Page, name: string, action: 'Edit shift' | 'Delete') {
   await shiftRows(page).filter({ hasText: name }).click();
   await dialog(page).getByRole('button', { name: action, exact: true }).click();
 }
 
+/**
+ * Chooses an option in a page filter: in the Filter drawer when the drawer holds the select,
+ * otherwise in the toolbar (the date filters stay there).
+ */
 async function choose(page: Page, name: string, option: string | RegExp, exact = true) {
+  const drawer = page.getByRole('dialog', { name: 'Filters' });
+  // Let the page render its toolbar first (the Filter button, or the select itself).
+  await expect(
+    page
+      .getByRole('button', { name: 'Toggle filters' })
+      .or(page.getByRole('combobox', { name }))
+      .first(),
+  ).toBeVisible();
+  if (await openFilters(page)) {
+    const select = drawer.getByRole('combobox', { name });
+    // The drawer's selects are named by their labels just after it renders.
+    const inDrawer = await select.waitFor({ timeout: 3000 }).then(
+      () => true,
+      () => false,
+    );
+    if (inDrawer) {
+      await select.click();
+      await page.getByRole('option', { name: option, exact }).click();
+      await closeFilters(page);
+      return;
+    }
+    await closeFilters(page);
+  }
   // Material's label receives the click (and opens the select); Playwright's hit-test would refuse it.
-  const inFilters = await openFilters(page);
   await page.getByRole('combobox', { name }).click({ force: true });
   await page.getByRole('option', { name: option, exact }).click();
-  if (inFilters) await closeFilters(page);
 }
 
 /** Same, but for a dropdown inside the open dialog (page filters can share the label). */
@@ -117,9 +152,7 @@ test.describe('attendance dashboard', () => {
 test.describe('attendance records', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop flows');
 
-  test('filters by department, status chip and period, pages and opens a record', async ({
-    page,
-  }) => {
+  test('filters by department, status and period, pages and opens a record', async ({ page }) => {
     const period = page.getByRole('combobox', { name: 'Period' });
     const choosePeriod = async (name: string) => {
       await period.click();
@@ -130,29 +163,23 @@ test.describe('attendance records', () => {
     await expect(period).toContainText('Today');
     await choosePeriod('Last 30 days');
     await expect(recordRows(page)).toHaveCount(10);
-    await expect(page.getByText(/Showing 1–10 of \d+/)).toBeVisible();
+    await expect(pagerRange(page)).toContainText(/Showing\s+1\s*–\s*10\s+of\s+\d+\s+records/);
+    // Every filter but the period is in the Filter drawer.
+    await openFilters(page);
     await expect(page.getByRole('checkbox', { name: 'Hide days off & holidays' })).toBeChecked();
-
-    await page.getByRole('combobox', { name: 'Department' }).click();
-    await page.getByRole('option', { name: 'Engineering', exact: true }).click();
+    await choose(page, 'Department', 'Engineering');
     await expect(recordRows(page).filter({ hasNotText: 'Engineering' })).toHaveCount(0);
 
-    const statuses = page.getByRole('group', { name: 'Status' });
-    await statuses.getByRole('button', { name: /^Late/ }).click();
-    await expect(statuses.getByRole('button', { name: /^Late/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await choose(page, 'Status', /^Late\b/);
+    await expect(activeFilters(page)).toContainText('Late');
     await expect(recordRows(page).first()).toBeVisible();
     await expect(recordRows(page).filter({ hasNotText: 'Late' })).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Clear', exact: true }).click();
-    await expect(statuses.getByRole('button', { name: /^All/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    // Clear went back to today. A custom range opens the calendar; a typed start date applies
-    // once it is closed (the range ends today).
+    await activeFilters(page).getByRole('button', { name: 'Clear all filters' }).click();
+    await expect(activeFilters(page)).toHaveCount(0);
+    // Back to today. A custom range opens the calendar; a typed start date applies once it is
+    // closed (the range ends today).
+    await choosePeriod('Today');
     await expect(period).toContainText('Today');
     await choosePeriod('Custom range');
     await expect(page.getByRole('dialog').locator('mat-calendar')).toBeVisible();
@@ -169,7 +196,7 @@ test.describe('attendance records', () => {
     await from.fill(`${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`);
     await from.blur();
     await page.getByRole('button', { name: 'Page 2', exact: true }).click();
-    await expect(page.getByText(/Showing 11–20 of/)).toBeVisible();
+    await expect(pagerRange(page)).toContainText(/Showing\s+11\s*–\s*20\s+of/);
 
     await page.getByRole('searchbox', { name: 'Search name or code' }).fill('carter');
     await expect(recordRows(page).first()).toContainText('Daniel Carter');
@@ -188,35 +215,31 @@ test.describe('attendance records', () => {
 
   test('switches between late arrivals and early departures', async ({ page }) => {
     await page.goto('/attendance/exceptions');
-    const lateTab = page.getByRole('tab', { name: /Late arrivals/ });
-    const earlyTab = page.getByRole('tab', { name: /Early departures/ });
-    await expect(lateTab).toHaveAttribute('aria-selected', 'true');
+    const summary = 'Late arrivals & early departures summary';
+    await expect(summaryCount(page, summary, 'Late arrivals')).toHaveText(/^\d+$/);
+    await expect(summaryCount(page, summary, 'Early departures')).toHaveText(/^\d+$/);
     await expect(recordRows(page).first()).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Late by' })).toBeVisible();
+    await expect(pagerRange(page)).toContainText('late arrivals');
 
-    const delays = page.getByRole('group', { name: 'Minimum delay' });
-    await delays.getByRole('button', { name: '30 min+' }).click();
-    await expect(delays.getByRole('button', { name: '30 min+' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    // The delay and the view are in the Filter drawer.
+    await choose(page, 'Minimum delay', '30 min+');
+    await expect(activeFilters(page)).toContainText('30 min+');
     await expect(page.locator('.delay').filter({ hasText: /^([0-9]|[12][0-9]) min$/ })).toHaveCount(
       0,
     );
 
-    await earlyTab.click();
+    await choose(page, 'Exception', /^Early departures/);
     await expect(page).toHaveURL(/view=early/);
-    await expect(earlyTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('columnheader', { name: 'Early by' })).toBeVisible();
+    await expect(pagerRange(page)).toContainText('early departures');
 
-    // Arrow keys move between the cards like tabs.
-    await earlyTab.press('ArrowLeft');
-    await expect(lateTab).toHaveAttribute('aria-selected', 'true');
-    await expect(lateTab).toBeFocused();
+    await choose(page, 'Exception', /^Late arrivals/);
     await expect(page).not.toHaveURL(/view=early/);
+    await expect(page.getByRole('columnheader', { name: 'Late by' })).toBeVisible();
 
     await page.goto('/attendance/exceptions?view=early');
-    await expect(earlyTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('columnheader', { name: 'Early by' })).toBeVisible();
   });
 });
 
@@ -377,10 +400,7 @@ test.describe('shift assignment', () => {
     await expect(rows(page).filter({ hasText: 'Updated' })).toHaveCount(count);
 
     // Employees already on the chosen shift are skipped
-    await page
-      .getByRole('group', { name: 'Filter by shift' })
-      .getByRole('button', { name: /^Warehouse Morning/ })
-      .click();
+    await choose(page, 'Shift', /^Warehouse Morning/);
     await expect(rows(page).filter({ hasNotText: 'Warehouse Morning' })).toHaveCount(0);
     await rows(page).first().getByRole('checkbox').check();
     await expect(page.getByText('1 employee selected')).toBeVisible();
@@ -429,7 +449,7 @@ test.describe('shift assignment', () => {
     await expect(moved).toContainText('Updated');
   });
 
-  test('the "No shift yet" card lists employees who still need a shift', async ({ page }) => {
+  test('the "No shift yet" filter lists employees who still need a shift', async ({ page }) => {
     // The sample data gives everyone a shift: clear one on the employee form first.
     await page.goto('/employees/5/edit');
     await page.getByRole('combobox', { name: 'Work shift' }).click({ force: true });
@@ -441,12 +461,10 @@ test.describe('shift assignment', () => {
     await openModulePage(page, 'Attendance', 'Shift Assignment');
     await expect(page).toHaveURL(/\/attendance\/shift-assignment/);
 
-    const cards = page.getByRole('group', { name: 'Filter by shift' });
-    const none = cards.getByRole('button', { name: /^No shift yet/ });
-    await expect(none).toContainText('1');
-    await expect(none).toHaveAttribute('aria-pressed', 'false');
-    await none.click();
-    await expect(none).toHaveAttribute('aria-pressed', 'true');
+    // The count beside the title, and a choice of the Shift filter.
+    await expect(summaryCount(page, 'Shift assignment summary', 'No shift yet')).toHaveText('1');
+    await choose(page, 'Shift', 'No shift yet (1)');
+    await expect(activeFilters(page)).toContainText('No shift yet');
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first()).toContainText('EMP005');
     await expect(rows(page).first()).toContainText('No shift assigned');
@@ -456,11 +474,10 @@ test.describe('shift assignment', () => {
         .getByRole('button', { name: /^Assign shift to/ }),
     ).toBeVisible();
 
-    // A shift card replaces the "No shift yet" filter.
-    const morning = cards.getByRole('button', { name: /^Warehouse Morning/ });
-    await morning.click();
-    await expect(morning).toHaveAttribute('aria-pressed', 'true');
-    await expect(none).toHaveAttribute('aria-pressed', 'false');
+    // A shift replaces the "No shift yet" filter.
+    await choose(page, 'Shift', /^Warehouse Morning/);
+    await expect(activeFilters(page)).toContainText('Warehouse Morning');
+    await expect(activeFilters(page)).not.toContainText('No shift yet');
     await expect(rows(page).filter({ hasNotText: 'Warehouse Morning' })).toHaveCount(0);
   });
 
@@ -525,15 +542,11 @@ test.describe('overtime', () => {
   }) => {
     await page.goto('/attendance/overtime');
     const otRows = page.locator('tr.ot-row');
-    const tabs = page.getByRole('group', { name: 'Status' });
     const pendingCount = async () =>
-      Number(await page.locator('.tab__count[data-tab="Pending"]').innerText());
+      Number(await summaryCount(page, 'Overtime summary', 'Waiting').innerText());
 
-    // Pending first
-    await expect(tabs.getByRole('button', { name: /^Pending/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    // Pending first (the Status filter of the drawer)
+    await expect(activeFilters(page)).toContainText('Pending');
     await expect(otRows.first()).toBeVisible();
     const pending = await pendingCount();
     expect(pending).toBeGreaterThan(2);
@@ -566,7 +579,7 @@ test.describe('overtime', () => {
     await expect.poll(pendingCount).toBe(pending - 2);
 
     // Decided entries say who decided and can only be viewed
-    await tabs.getByRole('button', { name: /^Rejected/ }).click();
+    await choose(page, 'Status', /^Rejected/);
     await expect(otRows.first()).toContainText(/by \S/);
     await otRows.first().click();
     await expect(dialog(page)).toContainText(/Rejected by/);
@@ -617,14 +630,11 @@ test.describe('attendance adjustments', () => {
     test.setTimeout(90_000); // two decisions wait out their Undo windows
     await page.goto('/attendance/adjustments');
     const adjRows = page.locator('tr.adj-row');
-    const tabs = page.getByRole('group', { name: 'Status' });
     const pendingCount = async () =>
-      Number(await page.locator('.tab__count[data-tab="Pending"]').innerText());
+      Number(await summaryCount(page, 'Adjustments summary', 'Waiting').innerText());
 
-    await expect(tabs.getByRole('button', { name: /^Pending/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    // Pending first (the Status filter of the drawer)
+    await expect(activeFilters(page)).toContainText('Pending');
     await expect(adjRows.first()).toBeVisible();
     const pending = await pendingCount();
     expect(pending).toBeGreaterThanOrEqual(3);
@@ -745,11 +755,14 @@ test.describe('attendance adjustments', () => {
 
     // Navigate inside the app (a full reload would reset the sample data)
     await openModulePage(page, 'Attendance', 'Attendance Records');
-    // The list opens on today; the corrected day (4 days ago) is within "Last 7 days". Show days off
-    // too in case it was one.
-    await choose(page, 'Period', 'Last 7 days');
+    // The list opens on today; the corrected day (4 days ago) is within "Last 7 days" (the period
+    // stays in the toolbar). Show days off too (in the Filter drawer) in case it was one.
+    await page.getByRole('combobox', { name: 'Period' }).click();
+    await page.getByRole('option', { name: 'Last 7 days', exact: true }).click();
     await page.getByRole('searchbox', { name: 'Search name or code' }).fill('daniel carter');
+    await openFilters(page);
     await page.getByRole('checkbox', { name: 'Hide days off & holidays' }).uncheck();
+    await closeFilters(page);
     const corrected = recordRows(page).filter({ hasText: '07:11' });
     await expect(corrected).toHaveCount(1);
     await expect(corrected).toContainText('19:44');

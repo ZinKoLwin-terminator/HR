@@ -440,7 +440,7 @@ const FIELD_ORDER: FieldKey[] = ['label', 'minScore', 'description'];
       color: light-dark(#b45309, #fcd34d);
     }
     .note--info mat-icon {
-      color: light-dark(#0f766e, #2dd4bf);
+      color: var(--apex-active);
     }
     .foot {
       gap: 8px;

@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
 import { LeaveApplication, LeaveType } from '../../../core/models/leave.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
@@ -18,7 +21,26 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
   LeaveTypeDetailsData,
@@ -33,15 +55,29 @@ import { compareLeaveTypes, eligibilityLabel, longestRequestText, tint } from '.
 
 type RuleFilter = 'all' | 'paid' | 'unpaid' | 'document';
 
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
+
 /** Leave types: list with rules and usage, details and add / edit dialogs. */
 @Component({
   selector: 'app-leave-types-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './leave-types-page.component.html',
   styleUrl: './leave-types-page.component.scss',
@@ -66,8 +102,10 @@ export class LeaveTypesPageComponent {
   protected readonly year = new Date().getFullYear();
   protected readonly search = signal('');
   protected readonly rule = signal<RuleFilter>('all');
-  protected readonly ruleTabs: { value: RuleFilter; label: string }[] = [
-    { value: 'all', label: 'All' },
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
+  /** The Rule filter's choices ("All" is the empty choice). */
+  protected readonly ruleOptions: { value: Exclude<RuleFilter, 'all'>; label: string }[] = [
     { value: 'paid', label: 'Paid' },
     { value: 'unpaid', label: 'Unpaid' },
     { value: 'document', label: 'Document needed' },
@@ -104,7 +142,7 @@ export class LeaveTypesPageComponent {
     [...(safeValue(this.types) ?? [])].sort(compareLeaveTypes),
   );
 
-  protected readonly rows = computed(() => {
+  protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
     const rule = this.rule();
     return this.all().filter(
@@ -117,11 +155,56 @@ export class LeaveTypesPageComponent {
     );
   });
 
+  /** The page shown; every matching row while Print prints the list. */
+  protected readonly rows = computed(() =>
+    this.printer.printingAll()
+      ? this.filtered()
+      : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const all = this.all();
+    const active = all.filter((t) => t.status === 'Active').length;
+    return [
+      { label: 'Total leave types', value: all.length, tone: 'primary' },
+      { label: 'Active', value: active, tone: 'success' },
+      { label: 'Inactive', value: all.length - active, tone: 'neutral' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.rule() === 'all' ? 0 : 1));
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const rule = this.ruleOptions.find((r) => r.value === this.rule());
+    return rule ? [{ key: 'rule', name: 'Rule', label: rule.label }] : [];
+  });
+
   protected readonly errorText = computed(() =>
     this.types.error() ? errorMessage(this.types.error()) : '',
   );
 
   // ---- Template helpers ---------------------------------------------------------
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected setRule(rule: RuleFilter): void {
+    this.rule.set(rule);
+    this.pageIndex.set(0);
+  }
+
+  protected clearFilters(): void {
+    this.setRule('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
 
   protected usedBy(type: LeaveType): number | null {
     const usage = this.usage();
@@ -150,8 +233,9 @@ export class LeaveTypesPageComponent {
 
   // ---- Actions ------------------------------------------------------------------
 
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(type: LeaveType): void {

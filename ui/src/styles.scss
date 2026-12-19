@@ -398,6 +398,57 @@ a {
 // ---------------------------------------------------------------------------
 // Reusable layout helpers
 // ---------------------------------------------------------------------------
+
+// List page (the Organization list look; see shared/components/list-workspace): put the class on
+// the page component's host. Compact header buttons, a slim header whose description is kept for
+// screen readers only, and the summary counts beside the title.
+.list-page {
+  display: block;
+  --mat-button-outlined-container-height: 32px;
+  --mat-button-filled-container-height: 32px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-filled-horizontal-padding: 14px;
+  --mat-button-outlined-label-text-size: 12.5px;
+  --mat-button-filled-label-text-size: 12.5px;
+  --mat-button-outlined-icon-spacing: 6px;
+  --mat-button-filled-icon-spacing: 6px;
+
+  .page-header .mat-mdc-button-base .mat-icon,
+  app-list-toolbar .mat-mdc-button-base:not(.mat-mdc-icon-button) .mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  .page-header {
+    margin-bottom: 8px;
+  }
+
+  .page-header__description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page-header__tools,
+  .page-header__actions {
+    gap: 8px;
+  }
+
+  .table-toolbar {
+    padding: 8px 12px;
+  }
+
+  @media (max-width: 719.98px) {
+    .page-header__tools:has(app-list-summary) {
+      flex: 1 1 100%;
+    }
+  }
+}
+
 .card {
   border-radius: var(--app-radius-lg);
   background: var(--app-card-bg);
@@ -1206,11 +1257,16 @@ a {
   -webkit-backdrop-filter: blur(8px) saturate(140%);
 }
 
-// Popups are frosted glass: a translucent surface that blurs what is behind it.
+// Filter drawer backdrop: a light veil with only a faint blur, so the list stays readable behind it.
+.app-filter-backdrop {
+  background: light-dark(rgb(15 23 42 / 14%), rgb(0 0 0 / 32%)) !important;
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+}
+
+// Popups are solid: white in light mode, an opaque dark surface in dark mode.
 .mat-mdc-dialog-surface {
-  --mat-dialog-container-color: light-dark(rgb(255 255 255 / 40%), rgb(28 32 40 / 40%));
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  backdrop-filter: saturate(180%) blur(24px);
+  --mat-dialog-container-color: light-dark(#fff, rgb(28 32 40));
   border: 1px solid light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 10%));
   box-shadow:
     0 24px 48px -12px light-dark(rgb(15 23 42 / 28%), rgb(0 0 0 / 65%)),
@@ -1242,6 +1298,25 @@ a {
   display: none;
   width: 0;
   height: 0;
+}
+
+/* ...except list tables: a wide table scrolls sideways inside its card, so show a thin bar as the cue. */
+.list-scroll,
+.table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--mat-sys-on-surface) 35%, transparent) transparent;
+}
+
+.list-scroll::-webkit-scrollbar,
+.table-scroll::-webkit-scrollbar {
+  display: block;
+  height: 8px;
+}
+
+.list-scroll::-webkit-scrollbar-thumb,
+.table-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--mat-sys-on-surface) 35%, transparent);
 }
 
 // ---- Module navigation overlays (All modules panel, Ctrl K search) ----------------------------

@@ -210,7 +210,7 @@ export interface SalaryDetailsResult {
   styles: `
     :host {
       display: block;
-      --plus: light-dark(#0f766e, #5eead4);
+      --plus: var(--apex-active);
       --minus: light-dark(#c62828, #fca5a5);
       --sched: light-dark(#1d4ed8, #93c5fd);
       --navy: var(--app-sidebar-bg-solid, var(--app-color-primary));

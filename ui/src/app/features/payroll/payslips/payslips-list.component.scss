@@ -2,90 +2,27 @@
   display: block;
 }
 
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
-}
+// ---- Payroll period picker (a date filter: it stays in the toolbar) --------------------
 
-.head__title {
-  margin: 0;
-  font: var(--mat-sys-headline-small);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.head__text {
-  margin: 2px 0 0;
-  font: var(--mat-sys-body-small);
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.head__actions {
-  display: flex;
-  gap: 8px;
+.period-field {
   flex: none;
+  width: 190px;
+  font-size: 13px;
+
+  --mat-form-field-container-height: 32px;
+  --mat-form-field-container-vertical-padding: 4px;
+  --mat-form-field-outlined-container-shape: 10px;
+  --mat-select-trigger-text-size: 13px;
 }
 
-// ---- Period pills ----------------------------------------------------------------------
-
-.periods {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-
-.period {
-  position: relative;
+.period-option {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  flex: none;
-  height: 34px;
-  padding: 0 14px 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background: var(--app-card-bg);
-  color: var(--mat-sys-on-surface);
-  font: inherit;
   white-space: nowrap;
-  cursor: pointer;
-  transition:
-    border-color var(--app-transition),
-    background var(--app-transition);
-
-  &:hover {
-    border-color: var(--mat-sys-outline);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-
-  &--active {
-    border-color: var(--app-color-primary);
-    background: var(--app-color-primary);
-    color: #fff;
-
-    .period__status {
-      color: rgb(255 255 255 / 80%);
-    }
-  }
 }
 
-.period__name {
-  font: var(--mat-sys-label-large);
-  font-weight: 700;
-}
-
-.period__status {
-  font: var(--mat-sys-body-small);
+.period-option__status {
   color: var(--mat-sys-on-surface-variant);
 }
 
@@ -103,10 +40,6 @@
   &--info {
     background: var(--app-color-primary-lighter);
   }
-}
-
-.period--active .dot {
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
 }
 
 // ---- Banner ----------------------------------------------------------------------------
@@ -139,103 +72,6 @@
 
 .minus {
   color: var(--mat-sys-error);
-}
-
-.plus {
-  color: var(--app-on-success-container);
-}
-
-// ---- Period totals, in the list header -------------------------------------------------
-
-.summary {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 6px 10px;
-}
-
-.totals {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
-    padding: 4px 9px;
-    border-radius: 8px;
-    background: var(--mat-sys-surface-container);
-    white-space: nowrap;
-  }
-
-  strong {
-    font: var(--mat-sys-label-large);
-    font-size: 13px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.totals__label {
-  font: var(--mat-sys-body-small);
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.totals__net {
-  background: color-mix(in srgb, var(--app-color-success) 12%, transparent) !important;
-}
-
-// ---- List ------------------------------------------------------------------------------
-
-.list {
-  padding: 0 0 8px;
-  overflow: hidden;
-}
-
-/* One row: count and totals on the left, view and filters on the right */
-.list__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: nowrap;
-  gap: 8px 12px;
-  padding: 8px 12px;
-
-  h2 {
-    margin: 0;
-    font: var(--mat-sys-title-small);
-    font-weight: 700;
-    white-space: nowrap;
-  }
-}
-
-.list__filters {
-  display: flex;
-  align-items: center;
-  flex: 1 1 auto;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 0;
-
-  app-search-field {
-    flex: 0 1 220px;
-    min-width: 120px;
-  }
-}
-
-.dept {
-  flex: none;
-  width: 160px;
-  font-size: 13px;
-
-  --mat-form-field-container-height: 36px;
-  --mat-form-field-container-vertical-padding: 6px;
-  --mat-form-field-outlined-container-shape: 10px;
-  --mat-select-trigger-text-size: 13px;
 }
 
 .person {
@@ -288,25 +124,8 @@
   }
 }
 
-/* Too narrow for one row: the filters go below the totals */
-@media (max-width: 959.98px) {
-  .list__head {
-    flex-wrap: wrap;
-  }
-}
-
 @media (max-width: 599.98px) {
-  .head {
-    flex-direction: column;
-  }
   .banner {
-    flex-wrap: wrap;
-  }
-  .dept {
-    width: 100%;
-  }
-  .list__filters {
-    width: 100%;
     flex-wrap: wrap;
   }
 }
@@ -315,8 +134,8 @@
 .segmented {
   display: inline-flex;
   gap: 2px;
-  height: 36px;
-  padding: 3px;
+  height: 32px;
+  padding: 2px;
   border-radius: 10px;
   background: var(--mat-sys-surface-container-high);
   box-sizing: border-box;
@@ -325,7 +144,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
+    width: 34px;
     padding: 0;
     border: 0;
     border-radius: 8px;
@@ -360,21 +179,8 @@
   }
 }
 
-/* The sheet fills the rest of the screen, flush with the card */
+/* The sheet fills the rest of the card */
 app-payslip-grid {
   display: block;
-  padding: 0 10px 2px;
-}
-
-/* Narrower screens: the period pills keep to one row; the status word is left to the dot,
-   the tooltip and screen readers */
-@media (max-width: 1439.98px) {
-  .period__status {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+  padding: 8px 10px 2px;
 }

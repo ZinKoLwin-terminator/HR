@@ -1191,7 +1191,7 @@ test(
   ),
   async ({ page }) => {
     const total = async () => {
-      const text = await page.locator('mat-paginator .mat-mdc-paginator-range-label').innerText();
+      const text = await page.locator('app-list-pager .pager__range').innerText();
       return Number(/of (\d+)/.exec(text)?.[1] ?? 0);
     };
     const secrets = ['RS own grievance', 'RS projector', EMPLOYEE_NAME, EMPLOYEE_CODE, 'Fictional'];

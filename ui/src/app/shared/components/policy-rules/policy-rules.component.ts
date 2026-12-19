@@ -1,62 +1,53 @@
 import { Component, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { PolicyRuleRow } from '../../../core/utilities/policy-scope';
 import { StatusBadgeComponent } from '../status-badge/status-badge.component';
 
 /**
- * Every saved rule of a per-company rule page in one table, so HR sees at a glance which company
+ * Every saved rule of a per-company rule page as cards, so HR sees at a glance which company
  * follows which rule. Choosing a row opens that rule in the form below (the same as "Applies to").
  */
 @Component({
   selector: 'app-policy-rules',
-  imports: [MatButtonModule, StatusBadgeComponent],
+  imports: [MatButtonModule, MatIconModule, StatusBadgeComponent],
   template: `
     <section class="panel" aria-labelledby="rules-heading">
       <h2 id="rules-heading">Rules</h2>
       @if (rows().length) {
-        <div class="table-wrap">
-          <table aria-labelledby="rules-heading">
-            <thead>
-              <tr>
-                <th scope="col">Applies to</th>
-                <th scope="col">Status</th>
-                <th scope="col">From</th>
-                <th scope="col">Rule</th>
-                <th scope="col"><span class="visually-hidden">Open</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (r of rows(); track r.scope) {
-                <tr [class.is-open]="r.scope === selected()">
-                  <th scope="row">{{ r.appliesTo }}</th>
-                  <td><app-status-badge [status]="r.status" [tone]="r.tone" /></td>
-                  <td>
-                    {{ r.from }}
-                    @if (!r.started) {
-                      <span class="later">not started yet</span>
-                    }
-                  </td>
-                  <td>{{ r.detail }}</td>
-                  <td class="open">
-                    @if (r.scope === selected()) {
-                      <span class="showing">Shown below</span>
-                    } @else {
-                      <button
-                        mat-stroked-button
-                        type="button"
-                        [disabled]="locked()"
-                        [attr.aria-label]="'Open the rule for ' + r.appliesTo"
-                        (click)="pick.emit(r.scope)"
-                      >
-                        Open
-                      </button>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <ul class="cards">
+          @for (r of rows(); track r.scope) {
+            <li class="card" [class.is-open]="r.scope === selected()">
+              <div class="top">
+                <h3>{{ r.appliesTo }}</h3>
+                <app-status-badge [status]="r.status" [tone]="r.tone" />
+              </div>
+              <p class="detail">{{ r.detail }}</p>
+              <p class="from">
+                From {{ r.from }}
+                @if (!r.started) {
+                  <span class="later">not started yet</span>
+                }
+              </p>
+              <div class="open">
+                @if (r.scope === selected()) {
+                  <span class="showing">Shown beside</span>
+                } @else {
+                  <button
+                    mat-button
+                    class="open-btn"
+                    type="button"
+                    [disabled]="locked()"
+                    [attr.aria-label]="'Open the rule for ' + r.appliesTo"
+                    (click)="pick.emit(r.scope)"
+                  >
+                    Open<mat-icon iconPositionEnd>chevron_right</mat-icon>
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
         <p class="note">
           {{
             locked()
@@ -84,38 +75,88 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
       margin: 0 0 8px;
       font: var(--mat-sys-title-medium);
     }
-    .table-wrap {
-      overflow-x: auto;
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
+    .card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 12px;
+      align-items: center;
+      padding: 12px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--app-radius-md);
     }
-    th,
-    td {
-      padding: 8px;
-      text-align: left;
-      border-bottom: 1px solid var(--mat-sys-outline-variant);
-      vertical-align: middle;
+    .card {
+      position: relative;
     }
-    thead th {
-      font: var(--mat-sys-label-medium);
+    .card.is-open {
+      background: var(--apex-tint);
+      border-color: var(--apex-gold);
+      color: var(--apex-active-ink);
+    }
+    .card.is-open::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 3px;
+      height: 60%;
+      border-radius: 0 4px 4px 0;
+      transform: translateY(-50%);
+      background: var(--apex-gold);
+    }
+    .card.is-open .from,
+    .card.is-open .showing {
+      color: var(--apex-active-ink);
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      grid-column: 1;
+    }
+    h3 {
+      margin: 0;
+      font: var(--mat-sys-title-small);
+    }
+    .detail,
+    .from {
+      grid-column: 1;
+      margin: 0;
+      font: var(--mat-sys-body-medium);
+    }
+    .from {
       color: var(--mat-sys-on-surface-variant);
-    }
-    tbody th {
-      font-weight: 600;
-    }
-    tr.is-open {
-      background: var(--mat-sys-surface-container);
+      font: var(--mat-sys-body-small);
     }
     .later {
-      display: block;
+      margin-left: 6px;
       font: var(--mat-sys-label-small);
       color: var(--mat-sys-error);
     }
     .open {
-      text-align: right;
+      grid-column: 2;
+      grid-row: 1 / span 3;
       white-space: nowrap;
+    }
+    .open-btn {
+      --mat-button-text-container-height: 28px;
+      --mat-button-text-label-text-size: 12px;
+      padding-inline: 8px 2px;
+      min-width: 0;
+      color: var(--apex-active-ink);
+    }
+    .open-btn .mat-icon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
     }
     .showing {
       font: var(--mat-sys-label-medium);
