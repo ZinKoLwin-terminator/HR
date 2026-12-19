@@ -71,10 +71,10 @@ Only do: all modules
 | 13 | Dashboard           | dashboard.flow.spec.ts      | dashboard                               | 12                                     |
 | 14 | Printing            | printing.flow.spec.ts       | print                                   | 15                                     |
 | 15 | Cross-module        | cross-module.flow.spec.ts   | (feature code only)                     | 5                                      |
-| 16 | Overtime policies   | overtime-policy.flow.spec.ts | overtime-policy                         | 14                                     |
+| 16 | Overtime policies   | overtime-policy.flow.spec.ts | overtime-policy                         | 14 (PAY-44..58)                        |
 | 17 | Fines               | fines.flow.spec.ts          | fines                                   | 19                                     |
 | 18 | Announcements       | announcements.flow.spec.ts  | (feature code only)                     | 20                                     |
-| 19 | Payroll (last)      | payroll.flow.spec.ts        | payroll                                 | 14                                     |
+| 19 | Payroll (last)      | payroll.flow.spec.ts, payroll-items.flow.spec.ts | payroll                 | 14 (except PAY-44..58)                 |
 
 Before the first write run, remind me to back up the local HR database and wait for my OK.
 Start the API (5045) and UI in API mode (4201) if they are not running, as in Prompt 1.

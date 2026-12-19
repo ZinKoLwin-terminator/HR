@@ -1127,6 +1127,243 @@ export const FLOW_DB = {
     ],
     stays: 'nothing (the own-salary request is refused; the other steps only read)',
   },
+  'PAY-RS-09': {
+    // Mark as paid before approval (409), the officer's own approval (409) and the attendance
+    // bonus without payroll:Approve (403) are refused and write nothing. Mark as paid is never
+    // pressed after approval.
+    writes: [
+      'sec.Role (insert, grants changed, then delete)',
+      'sec.RolePermission (insert, replace, then delete)',
+      'sec.AppUser (three: insert, sign-in time, delete)',
+      'auth.User (three: insert, then delete)',
+      'pay.PayrollRun (insert, process, approve, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'sec.Role',
+      'sec.RolePermission',
+      'sec.AppUser',
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+      'pay.ProrationPolicy',
+      'pay.AbsenceDeductionPolicy',
+      'pay.Fine',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.AttendanceRecord',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'pay.OvertimePolicyRate',
+      'cfg.GeneralSettings',
+    ],
+    views: [ORG_LINK],
+    stays:
+      'pay.PayrollRunHistory rows of the deleted 2025 period (its approval included) and ' +
+      'app.ActivityLog entries; the accounts, the test role and the period are deleted',
+  },
+  'PAY-RS-10': {
+    // His other-payslip read (404), the payroll list without payroll:View (403) and his own pay
+    // item changes (409) are refused and write nothing.
+    writes: [
+      'sec.Role (insert, grants changed twice, then delete)',
+      'sec.RolePermission (insert, replace, then delete)',
+      'sec.AppUser (insert, sign-in time, delete)',
+      'auth.User (insert, then delete)',
+      'pay.PayslipView (insert, the first time he opens his payslip)',
+      'pay.PayItem (insert by HR, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'sec.Role',
+      'sec.RolePermission',
+      'sec.AppUser',
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'pay.PayrollRun',
+      'pay.Payslip',
+      'pay.PayslipLine',
+      'pay.PayslipView',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+    ],
+    stays:
+      'one pay.PayslipView row (EMP056 opened his latest released payslip; kept on later runs) and ' +
+      'app.ActivityLog entries',
+  },
+  // payroll-items.flow.spec.ts
+  'PAY-RS-11': {
+    // The duplicate, the month before joining and the inactive component are refused (400/409).
+    writes: ['pay.PayItem (insert two, then delete)', ACTIVITY],
+    reads: [
+      'pay.PayItem',
+      'pay.PayrollRun',
+      'pay.SalaryComponent',
+      'hr.Employee',
+      'org.Department',
+      'org.Company',
+    ],
+    stays: 'app.ActivityLog entries (employee code, month and component code; never the amount)',
+  },
+  'PAY-RS-12': {
+    // The second rule, the deduction component and deleting the shared rule are refused.
+    writes: [
+      'pay.AttendanceBonusPolicy (insert on the first run, then update; turned off at the end)',
+      'pay.AttendanceBonusPolicyTier (replaced on each save)',
+      'pay.AttendanceBonusPolicyExcludedGrade (replaced on each save)',
+      'pay.PayItem (generated insert, HR update and delete, generator delete; all deleted)',
+      'att.AttendanceAdjustment (pending insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.AttendanceBonusPolicy',
+      'pay.SalaryComponent',
+      'pay.PayrollRun',
+      'hr.Employee',
+      'org.JobGrade',
+      'org.Company',
+      'att.AttendanceRecord',
+      'att.AttendanceAdjustment',
+      'att.EmployeeShiftAssignment',
+      'att.RotationPattern',
+      'att.RotationPatternStep',
+      'att.Shift',
+      'att.Holiday',
+      'lve.LeaveApplication',
+      'cfg.GeneralSettings',
+    ],
+    stays:
+      'the attendance bonus rule for all companies, turned off (it cannot be deleted; later runs ' +
+      'reuse it), and app.ActivityLog entries',
+  },
+  'PAY-RS-13': {
+    // The lock refusals (409), the future month (400) and the bonus save while locked write nothing.
+    writes: [
+      'hr.Employee (fictional employee insert, then delete; EMP053 payment method Bank, then Cash)',
+      'pay.PayItem (insert five, then delete)',
+      'pay.PayrollRun (the current month: process, return to draft)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+      'pay.ProrationPolicy',
+      'pay.AbsenceDeductionPolicy',
+      'pay.AttendanceBonusPolicy',
+      'pay.Fine',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.AttendanceRecord',
+      'att.EmployeeShiftAssignment',
+      'att.Shift',
+      'att.Holiday',
+      'pay.OvertimePolicy',
+      'pay.OvertimePolicyRate',
+      'cfg.GeneralSettings',
+    ],
+    views: [ORG_LINK],
+    stays:
+      'hr.EmployeeHistory rows (the fictional employee, EMP053 Bank then Cash), ' +
+      'pay.PayrollRunHistory rows of the current month (processed, back to Draft) and ' +
+      'app.ActivityLog entries',
+  },
+  'PAY-RS-14': {
+    // The unknown method, the second shared rule and deleting it are refused.
+    writes: [
+      'pay.ProrationPolicy (shared: insert on the first run, update, turned off; company rule: insert, update, delete)',
+      'pay.PayrollRun (October 2025: insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.ProrationPolicy',
+      'org.Company',
+      'hr.Employee',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+      'att.OvertimeRecord',
+      'att.AttendanceRecord',
+      'att.Holiday',
+      'lve.LeaveApplication',
+      'cfg.GeneralSettings',
+    ],
+    stays:
+      'the proration rule for all companies, turned off (it cannot be deleted; later runs reuse ' +
+      'it), pay.PayrollRunHistory rows of the deleted October 2025 period and app.ActivityLog',
+  },
+  'PAY-RS-15': {
+    // The sheet and the Excel file are built in the browser.
+    writes: [],
+    reads: [
+      'pay.PayrollRun',
+      'pay.Payslip',
+      'pay.PayslipLine',
+      'pay.PayslipView',
+      'org.Department',
+    ],
+    stays: 'nothing (read-only)',
+  },
+  'PAY-RS-16': {
+    writes: [
+      'pay.SalaryComponent (insert, deactivate, delete)',
+      'pay.SalaryStructure (insert, update, delete)',
+      'pay.SalaryStructureComponent (insert, replace, delete)',
+      'pay.PayItem (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.SalaryComponent',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.PayItem',
+    ],
+    stays: 'app.ActivityLog entries only',
+  },
+  'PAY-RS-17': {
+    // The row for the paid month is refused at validation and never written.
+    writes: [
+      'app.ImportBatch (two batches: written by Validate, updated by Import)',
+      'app.ImportIssue (the locked-month row)',
+      'pay.PayItem (insert by the first import, update by the second, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['pay.PayItem', 'pay.PayrollRun', 'pay.SalaryComponent', 'hr.Employee'],
+    stays:
+      'the two import batches with their row problems (the import history keeps every batch) and ' +
+      'app.ActivityLog entries; the item is deleted',
+  },
 
   'OTP-RS-01': {
     writes: [
@@ -1196,6 +1433,114 @@ export const FLOW_DB = {
       'pay.PayslipOvertime',
     ],
     stays: 'app.ActivityLog and history rows only; the entry and both policies are deleted',
+  },
+  'OTP-RS-05': {
+    writes: [
+      'pay.OvertimePolicy (insert, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.Holiday (insert, delete)',
+      'att.OvertimeRecord (insert, approve)',
+      'pay.PayrollRun (insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.RotationPattern',
+      'att.RotationPatternStep',
+      'att.Holiday',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryComponent',
+    ],
+    stays:
+      'seven approved att.OvertimeRecord rows (six of EMP005, one of an APEX Logistics ' +
+      'employee) in a month of 2018 to Feb 2025; history and activity rows',
+  },
+  'OTP-RS-06': {
+    writes: [
+      'pay.OvertimePolicy (insert, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.OvertimeRecord (insert, approve)',
+      'pay.PayrollRun (two: insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'pay.SalaryAssignment',
+    ],
+    stays: 'seven approved att.OvertimeRecord rows of EMP005 in two months; history, activity',
+  },
+  'OTP-RS-07': {
+    writes: [
+      'pay.OvertimePolicy (insert, revise, delete both versions)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.AttendanceAdjustment (insert, approve)',
+      'att.AttendanceRecord (insert by the approved adjustment)',
+      'att.OvertimeRecord (insert, approve)',
+      'pay.PayrollRun (insert, process, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.AttendanceRecord',
+      'att.Holiday',
+      'pay.SalaryAssignment',
+    ],
+    stays:
+      'one approved att.AttendanceAdjustment with its att.AttendanceRecord (09:00-19:00) and ' +
+      'two approved att.OvertimeRecord rows of EMP005; history and activity rows',
+  },
+  'OTP-RS-08': {
+    // The refused reopen and approvals write nothing.
+    writes: [
+      'sec.Role (insert, then delete)',
+      'sec.RolePermission (cascade-deleted)',
+      'sec.AppUser (two: insert, sign-in time, delete)',
+      'auth.User (two: insert, then delete)',
+      'pay.OvertimePolicy (insert, update, delete)',
+      'pay.OvertimePolicyRate (insert, delete)',
+      'att.OvertimeRecord (insert, approve)',
+      'pay.PayrollRun (two: insert, process, approve, reopen, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'org.Company',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'att.Holiday',
+      'pay.SalaryAssignment',
+      'sec.RolePermission',
+    ],
+    stays:
+      'two approved att.OvertimeRecord rows of EMP005 in two months; history and activity ' +
+      'rows; the accounts and the role are deleted',
   },
 
   // Fines (no fine table is system-versioned)
