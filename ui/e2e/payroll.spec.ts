@@ -235,7 +235,9 @@ test.describe('payroll processing workflow', () => {
     await openMenuLink(page, 'Payroll', 'Payslips');
     await expect(page.getByRole('heading', { name: 'Payslips' })).toBeVisible();
     // The newest period is selected; it was just paid, so its payslips are released to employees.
-    await expect(page.getByRole('radio', { checked: true })).toContainText('Paid');
+    await expect(page.getByRole('radio', { name: /Paid/, checked: true })).toBeVisible();
+    // The sheet is the default view; the access column and the person links are in the table.
+    await page.getByRole('radio', { name: 'Table' }).click();
     await expect(page.getByText('Released').first()).toBeVisible();
     await page.locator('.person__name').first().click();
     await expect(page).toHaveURL(/\/payroll\/payslips\/\d+$/);

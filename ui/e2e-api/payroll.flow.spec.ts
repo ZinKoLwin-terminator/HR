@@ -16,6 +16,19 @@ import {
   RUN_ID,
   step,
 } from './helpers';
+import {
+  Account,
+  call,
+  createAccount,
+  createRole,
+  deleteAccountsOfRole,
+  deleteRolesAndAccounts,
+  employeeIdOf,
+  employeesWithoutAccount,
+  setGrants,
+  todayIso,
+  Versioned,
+} from './payroll-support';
 import { SESSION_FILE } from './session';
 
 /**
@@ -24,12 +37,16 @@ import { SESSION_FILE } from './session';
  *
  * Every test creates its own records (codes and remarks carry the run id) and deletes them at the
  * end. Irreversible steps are never taken:
- *  - No payroll period is approved or marked as paid. The existing periods (May to November 2026)
- *    are Paid and final, so the processing flow runs on two periods of 2025 that the test creates
- *    itself, processes, returns to draft and deletes. Approval is attempted only to show that the
- *    person who processed a run cannot approve it (separation of duties); a second account would
- *    be needed to approve, and an approved period could only be returned to draft again.
- *    PAY-RS-07 does the same with April 2025 (March 2025 belongs to the overtime-policy flows).
+ *  - No payroll period is marked as paid. The existing periods (June to November 2026) are Paid
+ *    and final, so the processing flow runs on two periods of 2025 that the test creates itself,
+ *    processes, returns to draft and deletes. HR's own approval is attempted only to show that the
+ *    person who processed a run cannot approve it (separation of duties). PAY-RS-07 does the same
+ *    with April 2025 (March 2025 belongs to the overtime-policy flows). PAY-RS-09 approves a free
+ *    month of 2025 with a second, throwaway account, and HR then reopens and deletes it.
+ *  - Accounts of other people (PAY-RS-09, PAY-RS-10) are created by the test with a generated
+ *    password, for employees without an account, and deleted at the end with their test roles.
+ *    The starter roles (Payroll Officer, HR Officer) are only given to such accounts, never
+ *    changed.
  *  - No salary of a seed employee is changed or deleted: refusals are tried only where the system
  *    refuses before it changes anything (her own salary, outside her band).
  * A safety net (afterAll) removes this run's periods, salary assignment, structure and component
@@ -58,6 +75,13 @@ const LATER = { year: 2025, month: 'February', name: 'February 2025' };
 const APRIL = { year: 2025, month: 'April', name: 'April 2025' };
 /** Periods this run created; only these are touched by the safety net. */
 const createdPeriods = new Set<string>();
+/** The test roles of PAY-RS-09 and PAY-RS-10 (the accounts that hold them go with them). */
+const BUTTONS_ROLE = `RS Payroll buttons ${RUN_ID}`;
+const VIEWER_ROLE = `RS Test Payroll Viewer ${RUN_ID}`;
+const TEST_ROLES = [BUTTONS_ROLE, VIEWER_ROLE];
+/** Starter roles given to throwaway accounts; only the accounts of this run are deleted. */
+const STARTER_ROLES = ['Payroll Officer', 'HR Officer'];
+const starterAccounts = new Set<number>();
 
 requireWrites();
 test.describe.configure({ mode: 'serial' });
@@ -289,6 +313,23 @@ async function countPrints(page: Page) {
   });
 }
 
+/** The selected period card on the Payslips screen. */
+const periodCard = (page: Page) =>
+  page.getByRole('radiogroup', { name: 'Payroll period' }).getByRole('radio', { checked: true });
+
+/**
+ * Shows the payslips as the paged table (the sheet is the default view). Only the table has the
+ * selection boxes, the "Employee access" column and the server-side search.
+ */
+async function showAsTable(page: Page) {
+  const table = page
+    .getByRole('radiogroup', { name: 'Show payslips as' })
+    .getByRole('radio', { name: 'Table' });
+  await table.click();
+  await expect(table).toHaveAttribute('aria-checked', 'true');
+  await loaded(page);
+}
+
 const printCalls = (page: Page) =>
   page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls);
 
@@ -356,6 +397,24 @@ async function cleanUp(browser: Browser, baseURL: string) {
         if (item.code === STRUCTURE.code || item.code === COMPONENT.code) {
           await api(page, 'DELETE', `/api/${kind}/${item.id}`, { rowVersion: item.rowVersion });
         }
+      }
+    }
+    // PAY-RS-10: the pay items of this run, then the accounts and roles of PAY-RS-09 and 10.
+    const items = await call<{ items: (Versioned & { note: string | null })[] }>(
+      page,
+      'GET',
+      `/api/pay-items/query?pageSize=200`,
+    );
+    for (const item of items.json?.items ?? []) {
+      if (item.note?.includes(RUN_ID)) {
+        await call(page, 'DELETE', `/api/pay-items/${item.id}`, { rowVersion: item.rowVersion });
+      }
+    }
+    await deleteRolesAndAccounts(page, TEST_ROLES);
+    const starters = await call<(Versioned & { name: string })[]>(page, 'GET', '/api/roles');
+    for (const role of starters.json ?? []) {
+      if (STARTER_ROLES.includes(role.name)) {
+        await deleteAccountsOfRole(page, role.id, [...starterAccounts]);
       }
     }
   } finally {
@@ -745,14 +804,36 @@ test(
     await step(`Payroll creates the periods ${EARLIER.name} and ${LATER.name}`, async () => {
       await page.goto('/payroll/processing');
       await listLoaded(page);
+      // An interrupted earlier run cannot clean up, so its periods may still be here. They are
+      // test periods (the seed has none in 2025): remove them unless they are Paid.
+      const runs = (await api<Run[]>(page, 'GET', '/api/payroll-runs')).json;
+      for (const p of [EARLIER, LATER].reverse()) {
+        const leftover = runs.find((r) => r.periodName === p.name);
+        if (!leftover) continue;
+        expect(leftover.status, `${p.name} is a Paid leftover; reseed the database`).not.toBe(
+          'Paid',
+        );
+        let version = leftover.rowVersion;
+        if (leftover.status !== 'Draft') {
+          const back = await api<Run>(
+            page,
+            'POST',
+            `/api/payroll-runs/${leftover.id}/return-to-draft`,
+            { rowVersion: version, reason: `${RUN_ID} clean-up of an interrupted run` },
+          );
+          expect(back.status, `return ${p.name} to draft`).toBe(200);
+          version = back.json.rowVersion;
+        }
+        const removed = await api(page, 'DELETE', `/api/payroll-runs/${leftover.id}`, {
+          rowVersion: version,
+        });
+        expect(removed.status, `delete the leftover ${p.name}`).toBe(204);
+      }
       const existing = (await api<Run[]>(page, 'GET', '/api/payroll-runs')).json.map(
         (r) => r.periodName,
       );
       for (const p of [EARLIER, LATER]) {
-        expect(
-          existing,
-          `${p.name} must not exist yet (a leftover of an earlier run? delete it first)`,
-        ).not.toContain(p.name);
+        expect(existing, `${p.name} must not exist yet`).not.toContain(p.name);
       }
       await createPeriod(page, EARLIER);
       await createPeriod(page, LATER);
@@ -839,7 +920,7 @@ test(
     const openPayslip = async (code: string) => {
       await page.goto(`/payroll/payslips?run=${runId}`);
       await loaded(page);
-      await expect(page.getByRole('radio', { checked: true })).toContainText('Feb 2025');
+      await expect(periodCard(page)).toContainText('Feb 2025');
       await page.getByRole('searchbox', { name: 'Employee name or code' }).fill(code);
       await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
       await expect(rows(page).first()).toContainText(code);
@@ -1126,9 +1207,12 @@ test(
       async () => {
         await page.goto(`/payroll/payslips?run=${runId}`);
         await loaded(page);
-        const card = page.getByRole('radio', { checked: true });
+        const card = periodCard(page);
         await expect(card).toContainText('Apr 2025', { timeout: 15_000 });
-        await expect(card).toContainText('Pending approval');
+        // Since the compact period cards (2627edd) the card shows the status and keeps the
+        // state text of PAY-41 ("Pending approval") as its tooltip.
+        await expect(card).toContainText('Pending Approval');
+        await expect(card).toHaveAttribute('title', 'Pending approval');
         const banner = page.getByRole('status').filter({ hasText: 'pending approval' });
         await expect(banner).toContainText(
           `${APRIL.name} is pending approval. These payslips can change and employees can’t see them yet.`,
@@ -1137,10 +1221,21 @@ test(
           'href',
           `/payroll/processing/${runId}`,
         );
-        const totals = page.getByRole('region', { name: 'Period totals (sample)' });
-        await expect(
-          totals.locator('.total').filter({ hasText: 'Payslips' }).locator('.total__value'),
-        ).toHaveText(String(count));
+        // The compact header (2627edd): the heading counts the payslips, the totals list holds
+        // Gross, Deductions and Net, the same as the run's review page.
+        await expect(page.locator('#payslips-heading')).toContainText(`${count} payslips`);
+        const totals = page.getByRole('list', { name: 'Period totals (sample)' });
+        const net = amount(
+          await totals
+            .getByRole('listitem')
+            .filter({ hasText: 'Net' })
+            .locator('strong')
+            .innerText(),
+        );
+        expect(Math.abs(net - (await current()).totalNet), 'net = the run’s net').toBeLessThan(1);
+        // The access column and the selection boxes are in the table view (the sheet is the
+        // default since the payslips spreadsheet view).
+        await showAsTable(page);
         await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
         const shown = await rows(page).count();
         await expect(rows(page).filter({ hasText: 'Not released' })).toHaveCount(shown);
@@ -1378,6 +1473,580 @@ test(
       );
       expect(Math.abs(gross - deductions - net), 'net = gross − deductions').toBeLessThan(0.02);
       await expect(page.getByText(/through the G6 band/)).toBeVisible();
+    });
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// PAY-RS-09 and PAY-RS-10: several people, each with a throwaway account
+// ---------------------------------------------------------------------------------------------
+
+/** Months of 2025 this spec may use for PAY-RS-09 (not Jan, Feb, Apr: above; not Mar, Oct). */
+const SPARE_MONTHS = ['July', 'August', 'September', 'June'];
+
+/** The first spare month of 2025 that has no payroll period. */
+async function spareMonth(page: Page): Promise<{ year: number; month: string; name: string }> {
+  const taken = (await api<Run[]>(page, 'GET', '/api/payroll-runs')).json.map((r) => r.periodName);
+  const month = SPARE_MONTHS.find((m) => !taken.includes(`${m} 2025`));
+  expect(month, 'a month of 2025 without a payroll period (leftovers? delete them)').toBeTruthy();
+  return { year: 2025, month: month!, name: `${month} 2025` };
+}
+
+async function roleIdByName(page: Page, name: string): Promise<number> {
+  const all = await call<{ id: number; name: string }[]>(page, 'GET', '/api/roles');
+  const role = all.json.find((r) => r.name === name);
+  expect(role, `the role ${name}`).toBeTruthy();
+  return role!.id;
+}
+
+/** The run of a period, as the API has it now. */
+async function runNamed(page: Page, name: string) {
+  const all = await call<
+    (Run & { approvedBy: string | null; approvedOn: string | null; employeeCount: number })[]
+  >(page, 'GET', '/api/payroll-runs');
+  const run = all.json.find((r) => r.periodName === name);
+  expect(run, name).toBeTruthy();
+  return run!;
+}
+
+/** Opens a run's review page by id and waits for its heading. */
+async function openRunById(page: Page, id: number, name: string) {
+  await page.goto(`/payroll/processing/${id}`);
+  await expect(runStatus(page)).toContainText(`${name} payroll`, { timeout: 15_000 });
+  await loaded(page);
+}
+
+/** Buttons a person is offered on a run's review page (only those that are shown). */
+async function offered(page: Page, names: readonly string[]): Promise<string[]> {
+  const shown: string[] = [];
+  for (const name of names) {
+    if ((await page.getByRole('button', { name, exact: true }).count()) > 0) shown.push(name);
+  }
+  return shown;
+}
+
+const RUN_ACTIONS = [
+  'Process payroll',
+  'Approve payroll',
+  'Return to draft',
+  'Reopen',
+  'Mark as paid',
+] as const;
+
+// PAY-19 (approve; Mark as paid offered, never pressed), PAY-20, PAY-24, PAY-30, PAY-33, PAY-73
+test(
+  'PAY-RS-09: who may do what in payroll; a second person approves; paying is offered only after approval',
+  flow(
+    'PAY-RS-09',
+    'Payroll needs several people. Each action has its own key: payroll:Create adds periods, ' +
+      'components, structures, salaries and pay items; payroll:Edit processes and deletes drafts; ' +
+      'payroll:Approve approves, returns to draft, marks as paid and generates the attendance ' +
+      'bonus (PAY-30, PAY-73). A Payroll Officer processes a month; it cannot be marked as paid ' +
+      'before approval (PAY-20), and whoever processed it may not approve it (PAY-24). An HR ' +
+      'Officer, who sees every payslip and salary, approves it; the run then shows who approved ' +
+      'it and when, and offers Mark as paid (PAY-19, PAY-33). Paying is final, so the test never ' +
+      'presses it: HR reopens the month and deletes it. Three throwaway accounts (a test role, ' +
+      'the starter Payroll Officer and HR Officer roles) are made for employees without an ' +
+      'account and deleted at the end.',
+  ),
+  async ({ page, browser }, testInfo) => {
+    test.setTimeout(600_000);
+    const baseURL = String(testInfo.project.use.baseURL);
+    const people: Account[] = [];
+    let month!: { year: number; month: string; name: string };
+    let runId = 0;
+    let buttonsRoleId = 0;
+    let decemberId = 0;
+    let tester!: Account;
+    let officer!: Account;
+    let approver!: Account;
+
+    await step(
+      'Preconditions: a free month of 2025 and three people without an account',
+      async () => {
+        await page.goto('/payroll/processing');
+        await listLoaded(page);
+        month = await spareMonth(page);
+        const draft = (await api<Run[]>(page, 'GET', '/api/payroll-runs')).json.find(
+          (r) => r.status === 'Draft' && !createdPeriods.has(r.periodName),
+        );
+        expect(draft, 'the current month is a Draft (December 2026 in the seed)').toBeTruthy();
+        decemberId = draft!.id;
+        const free = await employeesWithoutAccount(page, ['EMP056', 'EMP002']);
+        expect(free.length, 'employees without an account').toBeGreaterThanOrEqual(3);
+        buttonsRoleId = await createRole(page, BUTTONS_ROLE, {
+          dashboard: ['View'],
+          payroll: ['View', 'Create'],
+        });
+        tester = await createAccount(page, browser, baseURL, free[0].id, buttonsRoleId);
+        officer = await createAccount(
+          page,
+          browser,
+          baseURL,
+          free[1].id,
+          await roleIdByName(page, 'Payroll Officer'),
+        );
+        approver = await createAccount(
+          page,
+          browser,
+          baseURL,
+          free[2].id,
+          await roleIdByName(page, 'HR Officer'),
+        );
+        people.push(tester, officer, approver);
+        starterAccounts.add(officer.id);
+        starterAccounts.add(approver.id);
+      },
+    );
+
+    try {
+      await step(`HR creates the period ${month.name}`, async () => {
+        await createPeriod(page, month);
+        runId = (await runNamed(page, month.name)).id;
+      });
+
+      await step(
+        'PAY-30 (a): with payroll:View and Create, a person adds things but processes nothing',
+        async () => {
+          const p = tester.page;
+          await p.goto('/payroll/processing');
+          await listLoaded(p);
+          await expect(p.getByRole('button', { name: 'New payroll period' }).first()).toBeVisible();
+          const row = await searchRow(p, SEARCH_PERIOD, month.name, periodRows);
+          await expect(row.getByRole('button', { name: `Process ${month.name}` })).toBeVisible();
+          await expect(row.getByRole('button', { name: `Delete ${month.name}` })).toHaveCount(0);
+          await openRunById(p, runId, month.name);
+          await expect(p.getByRole('heading', { name: 'Before you process' })).toBeVisible();
+          expect(await offered(p, RUN_ACTIONS)).toEqual([]);
+
+          await p.goto('/payroll/salary-components');
+          await expect(p.getByRole('button', { name: 'Add component' })).toBeVisible({
+            timeout: 15_000,
+          });
+          await openDetails(p, await searchRow(p, SEARCH_CODE, 'DIFF-PLUS'));
+          await expect(dialog(p).getByRole('button', { name: 'Delete', exact: true })).toHaveCount(
+            0,
+          );
+          await p.keyboard.press('Escape');
+          await p.goto('/payroll/salary-structures');
+          await expect(p.getByRole('button', { name: 'Add structure' })).toBeVisible({
+            timeout: 15_000,
+          });
+          await p.goto('/payroll/employee-salaries');
+          await expect(p.getByRole('button', { name: 'Assign salary', exact: true })).toBeVisible({
+            timeout: 15_000,
+          });
+        },
+      );
+
+      await step(
+        'PAY-73: without payroll:Approve the attendance bonus is not offered, and the API refuses (403)',
+        async () => {
+          const p = tester.page;
+          await p.goto('/payroll/pay-items');
+          await expect(p.getByRole('heading', { name: 'Pay items', level: 1 })).toBeVisible({
+            timeout: 15_000,
+          });
+          await loaded(p);
+          await expect(p.getByRole('button', { name: 'Add item' })).toBeVisible();
+          await expect(p.getByRole('button', { name: 'Generate attendance bonus' })).toHaveCount(0);
+          const [y, m] = todayIso().split('-').map(Number);
+          const refused = await call(p, 'POST', '/api/pay-items/generate-attendance-bonus', {
+            year: y,
+            month: m,
+            save: false,
+          });
+          expect(refused.status, refused.text).toBe(403);
+        },
+      );
+
+      await step(`The Payroll Officer processes ${month.name}`, async () => {
+        const p = officer.page;
+        await openRunById(p, runId, month.name);
+        await processPeriod(p, month.name);
+        // PAY-30 (c): the Payroll Officer may approve and return to draft, but not pay yet.
+        expect(await offered(p, RUN_ACTIONS)).toEqual(['Approve payroll', 'Return to draft']);
+      });
+
+      await step('PAY-20: the period cannot be marked as paid before approval', async () => {
+        const run = await runNamed(page, month.name);
+        const refused = await refusal(
+          officer.page,
+          'POST',
+          `/api/payroll-runs/${runId}/mark-paid`,
+          {
+            rowVersion: run.rowVersion,
+          },
+        );
+        expect(refused.status, refused.text).toBe(409);
+        expect(refused.text).toContain(
+          'Only an approved period can be marked as paid (this one is Pending Approval).',
+        );
+        expect((await runNamed(page, month.name)).status).toBe('Pending Approval');
+      });
+
+      await step(
+        'PAY-30 (a): without Approve nothing is offered on the pending period',
+        async () => {
+          await openRunById(tester.page, runId, month.name);
+          await expect(runStatus(tester.page)).toContainText(/Pending approval/i);
+          expect(await offered(tester.page, RUN_ACTIONS)).toEqual([]);
+        },
+      );
+
+      await step(
+        'PAY-30 (b): with payroll:View and Edit a person processes and deletes drafts only',
+        async () => {
+          await setGrants(page, buttonsRoleId, { dashboard: ['View'], payroll: ['View', 'Edit'] });
+          const p = tester.page;
+          await p.goto('/payroll/processing');
+          await listLoaded(p);
+          await expect(p.getByRole('button', { name: 'New payroll period' })).toHaveCount(0);
+          const draft = (await api<Run[]>(page, 'GET', '/api/payroll-runs')).json.find(
+            (r) => r.id === decemberId,
+          )!;
+          const row = await searchRow(p, SEARCH_PERIOD, draft.periodName, periodRows);
+          // Offered, never pressed: the seed's current month stays a Draft.
+          await expect(
+            row.getByRole('button', { name: `Delete ${draft.periodName}` }),
+          ).toBeVisible();
+          await openRunById(p, decemberId, draft.periodName);
+          expect(await offered(p, RUN_ACTIONS)).toEqual(['Process payroll']);
+          await openRunById(p, runId, month.name);
+          expect(await offered(p, RUN_ACTIONS)).toEqual([]);
+          await p.goto('/payroll/salary-components');
+          await expect(p.getByRole('heading', { name: 'Salary components', level: 1 })).toBeVisible(
+            { timeout: 15_000 },
+          );
+          await loaded(p);
+          await expect(p.getByRole('button', { name: 'Add component' })).toHaveCount(0);
+        },
+      );
+
+      await step('PAY-24: the Payroll Officer, who processed it, may not approve it', async () => {
+        const run = await runNamed(page, month.name);
+        const refused = await refusal(officer.page, 'POST', `/api/payroll-runs/${runId}/approve`, {
+          rowVersion: run.rowVersion,
+        });
+        expect(refused.status, refused.text).toBe(409);
+        expect(refused.text).toContain(
+          'You processed this payroll period, so you cannot approve it. Another approver must do it.',
+        );
+        expect((await runNamed(page, month.name)).status).toBe('Pending Approval');
+      });
+
+      await step('PAY-33: the HR Officer sees every payslip and every salary', async () => {
+        const p = approver.page;
+        const run = await runNamed(page, month.name);
+        await p.goto(`/payroll/payslips?run=${runId}`);
+        await loaded(p);
+        await expect(periodCard(p)).toContainText(month.month.slice(0, 3), { timeout: 15_000 });
+        await expect(rows(p)).toHaveCount(run.employeeCount, { timeout: 15_000 });
+        await p.goto('/payroll/employee-salaries');
+        await listLoaded(p);
+        const codes = new Set(
+          (await rows(p).allInnerTexts()).map((t) => /EMP\d{3}/.exec(t)?.[0]).filter(Boolean),
+        );
+        expect(codes.size, 'salaries of several employees').toBeGreaterThan(1);
+      });
+
+      await step(`PAY-19, PAY-33: the HR Officer approves ${month.name}`, async () => {
+        const p = approver.page;
+        await openRunById(p, runId, month.name);
+        await p.getByRole('button', { name: 'Approve payroll' }).click();
+        await expect(dialog(p)).toContainText(`Approve ${month.name} payroll?`);
+        const sent = p.waitForResponse(
+          (r) => r.request().method() === 'POST' && r.url().endsWith(`/${runId}/approve`),
+        );
+        await dialog(p).getByRole('button', { name: 'Approve payroll' }).click();
+        expect((await sent).status(), 'the approval is accepted').toBe(200);
+        await expect(runStatus(p)).toContainText(/Approved/, { timeout: 15_000 });
+        const run = await runNamed(page, month.name);
+        expect(run.status).toBe('Approved');
+        expect(run.approvedBy).toBe(approver.person);
+        expect(run.approvedOn?.slice(0, 10)).toBe(todayIso());
+        await expect(p.getByRole('status').filter({ hasText: 'Approved by' })).toContainText(
+          `Approved by ${approver.person} on`,
+        );
+      });
+
+      await step(
+        'PAY-19, PAY-30 (c): the approved month offers Mark as paid and Reopen (not pressed)',
+        async () => {
+          const p = officer.page;
+          await openRunById(p, runId, month.name);
+          await expect(runStatus(p)).toContainText(/Approved/);
+          expect(await offered(p, RUN_ACTIONS)).toEqual(['Reopen', 'Mark as paid']);
+          const row = await periodRow(p, month.name);
+          await expect(
+            row.getByRole('button', { name: `Mark ${month.name} as paid` }),
+          ).toBeVisible();
+          // PAY-30 (b) after approval: Edit alone offers nothing.
+          await openRunById(tester.page, runId, month.name);
+          expect(await offered(tester.page, RUN_ACTIONS)).toEqual([]);
+        },
+      );
+
+      await step(`Clean-up: HR reopens ${month.name} and deletes it`, async () => {
+        await openRunById(page, runId, month.name);
+        await page.getByRole('button', { name: 'Reopen' }).click();
+        await dialogFocused(page);
+        await alertDialog(page).getByRole('button', { name: 'Reopen' }).click();
+        await expect(page.getByText(`${month.name} returned to draft.`)).toBeVisible({
+          timeout: 15_000,
+        });
+        await deletePeriod(page, month.name);
+      });
+    } finally {
+      for (const person of people) await person.context.close();
+    }
+
+    await step('Clean-up: HR deletes the three accounts and the test role', async () => {
+      await deleteRolesAndAccounts(page, [BUTTONS_ROLE]);
+      for (const name of STARTER_ROLES) {
+        await deleteAccountsOfRole(page, await roleIdByName(page, name), [officer.id, approver.id]);
+      }
+      starterAccounts.delete(officer.id);
+      starterAccounts.delete(approver.id);
+      const left = await call<{ items: { id: number }[] }>(
+        page,
+        'GET',
+        '/api/users/query?pageIndex=0&pageSize=500',
+      );
+      const ids = left.json.items.map((u) => u.id);
+      for (const person of people) expect(ids).not.toContain(person.id);
+    });
+  },
+);
+
+// PAY-32, PAY-37, PAY-42 (Viewed by employee), PAY-65
+test(
+  'PAY-RS-10: Sai Htoo Aung sees only his own payslips and salary, without payroll rights his released ones, and never changes his own pay items',
+  flow(
+    'PAY-RS-10',
+    'Pay is private. Sai Htoo Aung (EMP056) gets a throwaway account. With payroll:View only, ' +
+      'Payslips and Employee salaries list his own records only, another payslip by id answers ' +
+      '404, and the payroll periods (totals) are listed for him like for every payroll viewer ' +
+      '(PAY-32). With the starter Employee grants (no payroll key) My Payslips lists his ' +
+      'released payslips while the payroll list answers 403 (PAY-37); once he opens one, ' +
+      'Payroll sees "Viewed by employee" on it (PAY-42). With payroll:View, Create and Edit he ' +
+      'still cannot add, change or delete his own pay items (PAY-65). The account, its role and ' +
+      "HR's pay item are deleted at the end.",
+  ),
+  async ({ page, browser }, testInfo) => {
+    test.setTimeout(400_000);
+    const baseURL = String(testInfo.project.use.baseURL);
+    const OWN = 'EMP056';
+    const NAME = 'Sai Htoo Aung';
+    let own!: Account;
+    let roleId = 0;
+    let ownId = 0;
+    let latestPaid!: Run;
+    let otherPayslipId = 0;
+    const released: { id: number; periodName: string }[] = [];
+
+    await step('Preconditions: his released payslips and a payslip of somebody else', async () => {
+      await page.goto('/payroll/processing');
+      await listLoaded(page);
+      ownId = await employeeIdOf(page, OWN);
+      const free = await employeesWithoutAccount(page, []);
+      expect(
+        free.map((e) => e.employeeCode),
+        `${OWN} has no account yet (a leftover of an earlier run? delete it)`,
+      ).toContain(OWN);
+      const runs = (await api<(Run & { startDate: string })[]>(page, 'GET', '/api/payroll-runs'))
+        .json;
+      const done = runs
+        .filter((r) => ['Approved', 'Paid'].includes(r.status))
+        .sort((a, b) => b.startDate.localeCompare(a.startDate));
+      expect(done.length, 'approved or paid periods').toBeGreaterThan(0);
+      latestPaid = done[0];
+      for (const run of done) {
+        const mine = await call<{ items: { id: number }[] }>(
+          page,
+          'GET',
+          `/api/payslips/query?runId=${run.id}&employeeId=${ownId}&pageSize=5`,
+        );
+        for (const p of mine.json.items) released.push({ id: p.id, periodName: run.periodName });
+      }
+      expect(released.length, `released payslips of ${OWN}`).toBeGreaterThan(0);
+      const others = await call<{ items: { id: number; employeeId: number }[] }>(
+        page,
+        'GET',
+        `/api/payslips/query?runId=${latestPaid.id}&pageSize=5`,
+      );
+      otherPayslipId = others.json.items.find((p) => p.employeeId !== ownId)!.id;
+      roleId = await createRole(page, VIEWER_ROLE, { dashboard: ['View'], payroll: ['View'] });
+      own = await createAccount(page, browser, baseURL, ownId, roleId);
+    });
+
+    try {
+      await step(
+        `PAY-32: Payslips of ${latestPaid.periodName} list his own payslip only`,
+        async () => {
+          const p = own.page;
+          await p.goto(`/payroll/payslips?run=${latestPaid.id}`);
+          await loaded(p);
+          await expect(periodCard(p)).toBeVisible({ timeout: 15_000 });
+          await expect(rows(p)).toHaveCount(1, { timeout: 15_000 });
+          await expect(rows(p).first()).toContainText(OWN);
+        },
+      );
+
+      await step('PAY-32: Employee salaries list his own salary rows only', async () => {
+        const p = own.page;
+        await p.goto('/payroll/employee-salaries');
+        await listLoaded(p);
+        const texts = await rows(p).allInnerTexts();
+        expect(texts.length).toBeGreaterThan(0);
+        // Without employees:View the rows show his name (the employee code comes from that list).
+        for (const text of texts) expect(text).toContain(NAME);
+      });
+
+      await step('PAY-32: a payslip of somebody else answers 404, his own 200', async () => {
+        const other = await call(own.page, 'GET', `/api/payslips/${otherPayslipId}`);
+        expect(other.status, other.text).toBe(404);
+        const mine = await call(own.page, 'GET', `/api/payslips/${released[0].id}`);
+        expect(mine.status, mine.text).toBe(200);
+      });
+
+      await step('PAY-32: the payroll periods (totals only) are listed for him', async () => {
+        const p = own.page;
+        await p.goto('/payroll/processing');
+        await listLoaded(p);
+        await expect(periodRows(p).filter({ hasText: latestPaid.periodName })).toHaveCount(1);
+      });
+
+      await step(
+        'PAY-37: with the Employee grants (no payroll key) My Payslips lists his released payslips',
+        async () => {
+          await setGrants(page, roleId, {
+            dashboard: ['View'],
+            attendance: ['View', 'Create'],
+            leave: ['View', 'Create'],
+          });
+          const p = own.page;
+          await p.goto('/my/payslips');
+          await expect(p.getByRole('heading', { level: 1, name: 'My payslips' })).toBeVisible({
+            timeout: 15_000,
+          });
+          await listLoaded(p);
+          await expect(rows(p)).toHaveCount(released.length);
+          await expect(rows(p).first()).toContainText(released[0].periodName);
+          const list = await call(p, 'GET', '/api/payslips/query?pageSize=5');
+          expect(list.status, 'the payroll list needs payroll:View').toBe(403);
+        },
+      );
+
+      await step(
+        'PAY-42: he opens his latest payslip; Payroll sees "Viewed by employee"',
+        async () => {
+          const p = own.page;
+          await rows(p).first().click();
+          await expect(p).toHaveURL(/\/my\/payslips\/\d+$/);
+          await expect(
+            p.getByRole('article', { name: `Payslip, ${NAME}, ${latestPaid.periodName}` }),
+          ).toBeVisible({ timeout: 15_000 });
+          await page.goto(`/payroll/payslips?run=${latestPaid.id}`);
+          await loaded(page);
+          await showAsTable(page);
+          await page.getByRole('searchbox', { name: 'Employee name or code' }).fill(OWN);
+          await expect(rows(page)).toHaveCount(1, { timeout: 15_000 });
+          await expect(rows(page).first()).toContainText('Viewed by employee');
+        },
+      );
+
+      let hrItem!: Versioned;
+      await step('PAY-65: HR adds a pay item for him in the current month', async () => {
+        const [year, month] = todayIso().split('-').map(Number);
+        const component = (
+          await call<{ id: number; code: string }[]>(page, 'GET', '/api/salary-components')
+        ).json.find((c) => c.code === 'DIFF-PLUS');
+        expect(component, 'the DIFF-PLUS pay item component of the seed').toBeTruthy();
+        const created = await call<Versioned>(page, 'POST', '/api/pay-items', {
+          employeeId: ownId,
+          year,
+          month,
+          componentId: component!.id,
+          amount: 15000,
+          note: `${RUN_ID} own item check`,
+        });
+        expect(created.status, created.text).toBe(201);
+        hrItem = created.json;
+      });
+
+      await step(
+        'PAY-65: with payroll:View, Create and Edit his own row has no actions and he is refused',
+        async () => {
+          // employees:View lets the pay item form find employees (the picker needs it).
+          await setGrants(page, roleId, {
+            dashboard: ['View'],
+            employees: ['View'],
+            payroll: ['View', 'Create', 'Edit'],
+          });
+          const p = own.page;
+          await p.goto('/payroll/pay-items');
+          await expect(p.getByRole('heading', { name: 'Pay items', level: 1 })).toBeVisible({
+            timeout: 15_000,
+          });
+          await listLoaded(p);
+          const row = rows(p).filter({ hasText: OWN });
+          await expect(row).toHaveCount(1);
+          await expect(row.getByRole('button', { name: /^Actions for pay item/ })).toHaveCount(0);
+
+          await p.getByRole('button', { name: 'Add item' }).click();
+          await expect(dialog(p)).toBeVisible();
+          await dialogFocused(p);
+          await dialog(p).getByRole('combobox', { name: 'Employee' }).fill(OWN);
+          await p.getByRole('option', { name: new RegExp(`^${OWN} · ${NAME}`) }).click();
+          await openSelect(dialog(p).getByRole('combobox', { name: 'Component' }));
+          await p.getByRole('option', { name: /DIFF-MINUS/ }).click();
+          await expect(p.getByRole('listbox')).toHaveCount(0);
+          await dialog(p)
+            .getByLabel(/^Amount/)
+            .fill('100');
+          await dialog(p).getByRole('button', { name: 'Add item' }).click();
+          await expect(dialog(p).getByRole('alert')).toHaveText(
+            'You cannot change your own pay items.',
+            { timeout: 15_000 },
+          );
+          await dialog(p).getByRole('button', { name: 'Cancel' }).click();
+
+          const current = await call<Versioned & Record<string, unknown>>(
+            p,
+            'GET',
+            `/api/pay-items/${hrItem.id}`,
+          );
+          expect(current.status, current.text).toBe(200);
+          const change = await call(p, 'PUT', `/api/pay-items/${hrItem.id}`, {
+            ...current.json,
+            amount: 1,
+          });
+          expect(change.status, change.text).toBe(409);
+          expect(change.text).toContain('You cannot change your own pay items.');
+          const removal = await call(p, 'DELETE', `/api/pay-items/${hrItem.id}`, {
+            rowVersion: current.json.rowVersion,
+          });
+          expect(removal.status, removal.text).toBe(409);
+          expect(removal.text).toContain('You cannot change your own pay items.');
+        },
+      );
+
+      await step('Clean-up: HR deletes the pay item', async () => {
+        const current = await call<Versioned>(page, 'GET', `/api/pay-items/${hrItem.id}`);
+        const gone = await call(page, 'DELETE', `/api/pay-items/${hrItem.id}`, {
+          rowVersion: current.json.rowVersion,
+        });
+        expect(gone.status, gone.text).toBe(204);
+      });
+    } finally {
+      await own?.context.close();
+    }
+
+    await step('Clean-up: HR deletes the account and its role', async () => {
+      await deleteRolesAndAccounts(page, [VIEWER_ROLE]);
+      const left = await employeesWithoutAccount(page, []);
+      expect(left.map((e) => e.employeeCode)).toContain(OWN);
     });
   },
 );
