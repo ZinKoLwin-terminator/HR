@@ -226,6 +226,15 @@ server {
     location / { return 301 https://$HOST\$request_uri; }
 }
 NGINX
+# Compress the UI bundle. "gzip on" is in Ubuntu's nginx.conf (a second one would be a duplicate directive).
+# JSON, plain text and XML are left out on purpose: the APIs return those, and API responses stay
+# uncompressed (no BREACH-style size leaks of tokens or personal data over HTTPS).
+cat > /etc/nginx/conf.d/hrms-gzip.conf <<'NGINX'
+gzip_vary on;
+gzip_comp_level 6;
+gzip_min_length 1024;
+gzip_types text/css text/javascript application/javascript application/manifest+json image/svg+xml;
+NGINX
 ln -sfn /etc/nginx/sites-available/hrms-http /etc/nginx/sites-enabled/hrms-http
 nginx -t -q
 systemctl reload nginx
