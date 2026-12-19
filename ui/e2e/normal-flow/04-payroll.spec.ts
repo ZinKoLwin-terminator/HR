@@ -13,7 +13,21 @@
  */
 import { Locator, Page } from '@playwright/test';
 import { dialogFocused, pickEmployeeOption } from '../fixtures';
-import { dialog, expect, openMenu, PEOPLE, startAs, switchTo, test } from './helpers';
+import {
+  chooseFilter,
+  closeTryIt,
+  dialog,
+  expect,
+  openMenu,
+  openTryIt,
+  PEOPLE,
+  startAs,
+  switchTo,
+  test,
+} from './helpers';
+
+// A step that cannot act fails within 15 s instead of waiting for the 10-minute test timeout.
+test.use({ actionTimeout: 15_000 });
 
 type ExcelJSModule = typeof import('exceljs');
 async function excelLib(): Promise<ExcelJSModule> {
@@ -126,9 +140,10 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
 
   await test.step('A2. Try it on a salary: amounts follow the basic, pay items are not counted', async () => {
     const housing = page.getByRole('row', { name: 'Housing allowance, open details' });
-    await page.getByRole('radio', { name: '1,000,000' }).click();
+    // The sample basic salary became a select in the Filter drawer.
+    await chooseFilter(page, 'Sample basic salary', '1,000,000');
     await expect(housing).toContainText('100,000');
-    await page.getByRole('radio', { name: '500,000' }).click();
+    await chooseFilter(page, 'Sample basic salary', '500,000');
     await expect(housing).toContainText('50,000');
     await expect(page.getByRole('row', { name: 'Pay difference (+), open details' })).toContainText(
       'Pay items only',
@@ -170,18 +185,22 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
 
   await test.step('A5. Try the salary proration: 330,000 for 4 days of 30 is 44,000', async () => {
     await openMenu(page, 'Payroll', 'Salary Proration');
-    const tryIt = page.getByRole('region', { name: 'Try it' });
+    // The sample moved into the "Try it" drawer, for the open rule.
+    const tryIt = await openTryIt(page);
     await tryIt.getByLabel(/Basic salary/).fill('330000');
     await tryIt.getByLabel('Days in the month').fill('30');
     await tryIt.getByLabel('Days employed').fill('4');
     await expect(tryIt.locator('.result')).toContainText('44,000');
+    await closeTryIt(page);
   });
 
   await test.step('A6. Try the attendance bonus: 1 day counted pays 30,000', async () => {
     await openMenu(page, 'Payroll', 'Attendance Bonus');
-    const tryIt = page.getByRole('region', { name: 'Try it' });
+    // The sample moved into the "Try it" drawer, for the open rule.
+    const tryIt = await openTryIt(page);
     await tryIt.getByLabel('Days counted').fill('1');
     await expect(tryIt.locator('.result')).toContainText('30,000');
+    await closeTryIt(page);
   });
 
   // ----------------------------------------------------- B. The month's changes (pay items)
@@ -237,12 +256,10 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
     await expect(page.getByRole('textbox', { name: 'Month', exact: true })).toHaveValue(
       `${MONTH.year}-${MONTH.month}`,
     );
-    // The components the form offers are loaded with the page (its Component filter lists them).
-    await expect(
-      page
-        .getByRole('combobox', { name: 'Component', exact: true })
-        .locator('option', { hasText: 'Pay difference (+)' }),
-    ).toHaveCount(1);
+    // The components the form offers are loaded with the page (the Component select of the Filter
+    // drawer lists them).
+    await chooseFilter(page, 'Component', 'Pay difference (+)');
+    await chooseFilter(page, 'Component', 'All');
     await page.getByRole('button', { name: 'Add item' }).click();
     await dialogFocused(page);
     await pickEmployeeOption(
@@ -258,7 +275,7 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
     await expect(page.getByText('Pay item added.')).toBeVisible();
     await expect(
       page
-        .getByRole('region', { name: 'Pay items' })
+        .getByRole('table', { name: 'Pay items' })
         .getByRole('row')
         .filter({ hasText: 'Sai Htoo Aung' })
         .filter({ hasText: 'Pay difference (+)' }),
@@ -272,7 +289,7 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
     await dialog(page).getByRole('button', { name: 'Save bonus' }).click();
     await expect(page.getByText(/Attendance bonus saved: \d+ changes?\./)).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'Pay items' }).getByText('Generated').first(),
+      page.getByRole('table', { name: 'Pay items' }).getByText('Generated').first(),
     ).toBeVisible();
   });
 
@@ -329,12 +346,10 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
 
     // Back on Pay Items, only EMP056's items: the imported amount replaced the old one.
     await openMenu(page, 'Payroll', 'Pay Items');
-    const employee = page.getByRole('combobox', { name: 'Employee', exact: true });
-    const option = employee.locator('option', { hasText: 'EMP056' });
-    await expect(option).toHaveCount(1);
-    await employee.selectOption((await option.getAttribute('value'))!);
+    // The Employee filter is a select in the Filter drawer ("EMP056 · Sai Htoo Aung").
+    await chooseFilter(page, 'Employee', /^EMP056 ·/);
     const diff = page
-      .getByRole('region', { name: 'Pay items' })
+      .getByRole('table', { name: 'Pay items' })
       .getByRole('row')
       .filter({ hasText: 'Pay difference (+)' });
     await expect(diff).toHaveCount(1);

@@ -38,6 +38,8 @@ import { alertDialog, dialogFocused, loaded, rows } from '../helpers';
 import { call, employeeIdOf, todayIso, Versioned } from '../payroll-support';
 import { SESSION_FILE } from '../session';
 import {
+  activeFilters,
+  chooseFilter,
   dialog,
   expect as baseExpect,
   openMenu,
@@ -511,14 +513,15 @@ test('Flow 3: shifts, check-in, adjustment and overtime', async ({ page }) => {
     });
   });
 
-  await test.step('The "No shift yet" card lists only employees who have no shift', async () => {
+  await test.step('The "No shift yet" filter lists only employees who have no shift', async () => {
     await openMenu(page, 'Attendance', 'Shift Assignment');
     await loaded(page);
-    const none = page.getByRole('group', { name: 'Filter by shift' }).getByRole('button', {
-      name: /^No shift yet/,
-    });
-    await none.click();
-    await expect(none).toHaveAttribute('aria-pressed', 'true');
+    // The shift cards became the Shift select of the Filter drawer, with the counts beside the title.
+    await expect(
+      page.getByRole('region', { name: 'Shift assignment summary' }).getByText('No shift yet'),
+    ).toBeVisible();
+    await chooseFilter(page, 'Shift', /^No shift yet/);
+    await expect(activeFilters(page)).toContainText('No shift yet');
     await loaded(page);
     await expect(rows(page).filter({ hasNotText: 'No shift assigned' })).toHaveCount(0);
   });
@@ -549,21 +552,19 @@ test('Flow 3: shifts, check-in, adjustment and overtime', async ({ page }) => {
     await openMenu(page, 'Attendance', 'Attendance Records');
     await loaded(page);
     await choose(page, page, 'Period', 'Last 30 days');
-    const statuses = page.getByRole('group', { name: 'Status' });
-    await statuses.getByRole('button', { name: /^Late/ }).click();
+    // The status chips became the Status select of the Filter drawer (the period stays in the toolbar).
+    await chooseFilter(page, 'Status', /^Late\b/);
+    await expect(activeFilters(page)).toContainText('Late');
     await loaded(page);
     const recordRows = page.locator('tr.row');
     await expect(recordRows.first()).toBeVisible();
     await expect(recordRows.filter({ hasNotText: 'Late' })).toHaveCount(0);
 
+    // Late & Early: the two tabs became the Exception select of the Filter drawer.
     await openMenu(page, 'Attendance', 'Late & Early');
     await loaded(page);
-    await expect(page.getByRole('tab', { name: /Late arrivals/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
     await expect(page.getByRole('columnheader', { name: 'Late by' })).toBeVisible();
-    await page.getByRole('tab', { name: /Early departures/ }).click();
+    await chooseFilter(page, 'Exception', /^Early departures/);
     await expect(page.getByRole('columnheader', { name: 'Early by' })).toBeVisible();
   });
 
@@ -587,9 +588,8 @@ test('Flow 3: shifts, check-in, adjustment and overtime', async ({ page }) => {
     const request = page.locator('tr.adj-row').filter({ hasText: ADJUST_REASON });
     await expect(request).toHaveCount(1);
     await expect(request).toContainText('09:05');
-    await expect(
-      page.getByRole('group', { name: 'Status' }).getByRole('button', { name: /^Pending/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    // The list shows Pending (the Status filter of the Filter drawer, shown as a chip).
+    await expect(activeFilters(page)).toContainText('Pending');
   });
 
   await test.step('She approves it, then takes it back with Undo (a decided adjustment is final): still Pending, the record unchanged', async () => {
@@ -666,8 +666,8 @@ test('Flow 3: shifts, check-in, adjustment and overtime', async ({ page }) => {
     await page
       .getByRole('searchbox', { name: /Search employee or reason/ })
       .fill(`(${MARK} ${RUN_ID})`);
-    const tabs = page.getByRole('group', { name: 'Status' });
-    await tabs.getByRole('button', { name: /^Pending/ }).click();
+    // The status tabs became the Status select of the Filter drawer.
+    await chooseFilter(page, 'Status', /^Pending/);
     await expect(
       page.getByRole('row', { name: `${SAI.name}, ${yesterday}, open details` }),
     ).toBeVisible();

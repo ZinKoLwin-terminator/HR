@@ -35,7 +35,17 @@ import { Locator, Page } from '@playwright/test';
 import { dialogFocused, loaded, rows } from '../helpers';
 import { call, todayIso, Versioned } from '../payroll-support';
 import { SESSION_FILE } from '../session';
-import { dialog, expect, openMenu, requireWritesForNormalFlow, RUN_ID, test } from './helpers';
+import {
+  chooseFilter,
+  closeTryIt,
+  dialog,
+  expect,
+  openMenu,
+  openTryIt,
+  requireWritesForNormalFlow,
+  RUN_ID,
+  test,
+} from './helpers';
 
 requireWritesForNormalFlow();
 test.describe.configure({ mode: 'serial' });
@@ -214,11 +224,8 @@ async function openDialogBy(page: Page, button: Locator) {
 async function showUniformFines(page: Page) {
   await openMenu(page, 'Fines', 'Staff Fines');
   await loaded(page);
-  const types = page.locator('select[aria-label="Fine type"]');
-  await expect(types.locator('option', { hasText: UNIFORM.name })).toHaveCount(1, {
-    timeout: 15_000,
-  });
-  await types.selectOption({ label: UNIFORM.name });
+  // The Fine type filter is a select in the Filter drawer.
+  await chooseFilter(page, 'Fine type', UNIFORM.name);
   await loaded(page);
 }
 
@@ -289,8 +296,11 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
     await openMenu(page, 'Fines', 'Attendance Policy');
     await expect(page.getByRole('heading', { name: 'Attendance policy' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save rule' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
-    await expect(page.getByText(/5,000 \(31–60 min: 5,000\)/)).toBeVisible();
+    // The sample calculator moved into the "Try it" drawer, for the open rule.
+    const tryIt = await openTryIt(page);
+    await tryIt.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
+    await expect(tryIt.getByText(/5,000 \(31–60 min: 5,000\)/)).toBeVisible();
+    await closeTryIt(page);
   });
 
   await test.step('Mode On without a staff fine limit is refused (nothing is saved)', async () => {
@@ -390,7 +400,8 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
   });
 
   await test.step(`Waive ${MIN.name}’s approved fine (reason: Flooded road)`, async () => {
-    await page.getByRole('button', { name: /^Approved \d/ }).click();
+    // The state buttons became the State select of the Filter drawer; its choices carry the counts.
+    await chooseFilter(page, 'State', /^Approved \(\d/);
     await fineRow(page, MIN.reason)
       .getByRole('button', { name: /^Actions for fine of/ })
       .click();
@@ -399,10 +410,7 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
     await dialog(page).getByLabel('Reason').fill(`Flooded road (${TAG})`);
     await dialog(page).getByRole('button', { name: 'Waive' }).click();
     await expect(page.getByText('Fine waived.')).toBeVisible();
-    await page
-      .getByRole('group', { name: 'State' })
-      .getByRole('button', { name: 'All', exact: true })
-      .click();
+    await chooseFilter(page, 'State', 'All');
     await expect(fineRow(page, MIN.reason)).toContainText('Waived', { timeout: 15_000 });
   });
 
@@ -423,7 +431,7 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
     await loaded(page);
     await expect(
       page
-        .getByRole('region', { name: 'My fines' })
+        .getByRole('region', { name: 'My fines', exact: true })
         .or(page.getByText('No fines', { exact: true })),
     ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(HNIN.reason)).toHaveCount(0);
@@ -455,7 +463,10 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
 
   await test.step('Back on Staff Fines, the deducted fine is In payroll', async () => {
     await showUniformFines(page);
-    await expect(page.getByRole('button', { name: /^In payroll [1-9]/ })).toBeVisible();
+    // The counts moved from the state buttons to the summary beside the title.
+    await expect(page.getByRole('region', { name: 'Staff fines summary' })).toContainText(
+      /In payroll\s*[1-9]/,
+    );
     const row = fineRow(page, HNIN.reason);
     await expect(row).toContainText('In payroll');
     await expect(row.getByRole('button', { name: /^Actions for fine of/ })).toHaveCount(0);

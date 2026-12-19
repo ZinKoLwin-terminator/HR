@@ -173,7 +173,8 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('EMP006');
     await expect(balRows(page)).toHaveCount(1);
     expect(await annualTaken(page)).toBe(taken2026);
-    await page.getByRole('combobox', { name: 'Year' }).selectOption('2027');
+    // The balance year is a Material select in the list toolbar.
+    await choose(page, page, 'Year', '2027');
     await expect.poll(() => annualTaken(page), { timeout: 10_000 }).toBe('4');
   });
 

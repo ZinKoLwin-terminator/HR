@@ -2038,7 +2038,7 @@ export const SCREEN_DB: Readonly<Record<string, DbUse>> = {
   '/employees/documents': read('hr.EmployeeDocument', 'hr.Employee'),
   '/employees/do-not-rehire': read('hr.EmployeeBlacklist', 'hr.Employee'),
 
-  '/attendance/overview': read('att.AttendanceRecord', 'att.Shift', 'lve.LeaveApplication'),
+  '/attendance/dashboard': read('att.AttendanceRecord', 'att.Shift', 'lve.LeaveApplication'),
   '/attendance/check-in': read('att.AttendanceRecord', 'att.Shift', 'att.Holiday', 'hr.Employee'),
   '/attendance/records': read('att.AttendanceRecord', 'hr.Employee', 'att.Shift'),
   '/attendance/exceptions': read('att.AttendanceRecord', 'hr.Employee'),

@@ -10,7 +10,10 @@
  * Guide: Flow 10
  */
 import { Page } from '@playwright/test';
-import { expect, openMenu, PEOPLE, startAs, switchTo, test } from './helpers';
+import { chooseFilter, expect, openMenu, PEOPLE, startAs, switchTo, test } from './helpers';
+
+// A step that cannot act fails within 15 s instead of waiting for the 10-minute test timeout.
+test.use({ actionTimeout: 15_000 });
 
 const TITLE = 'Lift maintenance on Saturday';
 const SCHEDULED_TITLE = 'Lift maintenance, second visit';
@@ -63,14 +66,15 @@ test('Flow 10: announcements, from a draft to read, confirmed and withdrawn', as
 
   await test.step('Open Announcements: the three sample announcements', async () => {
     await openMenu(page, 'Announcements', 'Announcements');
-    const list = page.getByRole('region', { name: 'Announcements' });
+    // The list is a table in the list card now (it was a region).
+    const list = page.getByRole('table', { name: 'Announcements' });
     await expect(list.getByRole('link', { name: /Updated leave policy/ })).toBeVisible();
     await expect(list.getByRole('link', { name: /Fire drill on Friday/ })).toBeVisible();
     await expect(list.getByRole('link', { name: /Year-end gathering/ })).toBeVisible();
     // The leave policy one is pinned on top; the year-end gathering is still a draft.
-    await expect(list.getByRole('link', { name: /Updated leave policy/ })).toContainText(
-      'push_pin',
-    );
+    await expect(
+      list.getByRole('link', { name: /Updated leave policy/ }).getByRole('img', { name: 'Pinned' }),
+    ).toBeVisible();
     await expect(list.getByRole('row').filter({ hasText: 'Year-end gathering' })).toContainText(
       'Draft',
     );
@@ -120,10 +124,11 @@ test('Flow 10: announcements, from a draft to read, confirmed and withdrawn', as
 
   await test.step('Daniel opens My Announcements: it is unread and asks to be confirmed', async () => {
     await openMenu(page, 'My Announcements', 'My Announcements');
-    await page.getByRole('button', { name: 'Unread', exact: true }).click();
+    // The All / Unread buttons became the Show select of the Filter drawer, and the list a table.
+    await chooseFilter(page, 'Show', 'Unread');
     const item = page
-      .getByRole('list', { name: 'Announcements' })
-      .getByRole('listitem')
+      .getByRole('table', { name: 'Announcements' })
+      .getByRole('row')
       .filter({ hasText: TITLE });
     await expect(item).toContainText('New');
     await expect(item).toContainText('Please confirm');

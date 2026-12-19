@@ -788,6 +788,9 @@ test.describe('attendance on mobile', () => {
     expect(overflow).toBe(false);
 
     await page.goto('/attendance/records');
+    // The list opens on today, which has no records on a weekend: look at the last 30 days.
+    await page.getByRole('combobox', { name: 'Period' }).click();
+    await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
     await expect(recordRows(page).first()).toBeVisible();
     // Secondary columns are hidden, but employee and status remain, without a page scroll.
     await expect(page.getByRole('columnheader', { name: 'Employee' })).toBeVisible();
