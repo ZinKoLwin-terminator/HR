@@ -120,6 +120,11 @@ export class DashboardComponent {
     return s ? attentionItems(s, (p) => this.permissions.can(p), this.today) : [];
   });
 
+  /** A key figure links to its page only when the role may open it; otherwise it is plain text. */
+  protected linkIf(path: string, permission: string): string | null {
+    return this.permissions.can(permission) ? path : null;
+  }
+
   protected downloadReport(): void {
     const s = this.value();
     if (s) {

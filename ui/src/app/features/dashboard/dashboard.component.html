@@ -40,14 +40,14 @@
     [attr.aria-busy]="summary.isLoading()"
   >
     <section class="card kpis" aria-label="Key figures">
-      <a class="kpi" routerLink="/employees/list">
+      <a class="kpi" [routerLink]="linkIf('/employees/list', 'employees:View')">
         <span class="kpi__label"><span class="dot dot--primary"></span>Employees</span>
         <span class="kpi__value">{{ s.headcount.total }}</span>
         <span class="kpi__hint"
           >{{ s.headcount.active }} active · {{ s.headcount.probation }} probation</span
         >
       </a>
-      <a class="kpi" routerLink="/attendance/overview">
+      <a class="kpi" [routerLink]="linkIf('/attendance/overview', 'attendance:View')">
         <span class="kpi__label"
           ><span class="dot dot--success"></span>Present, {{ dayLabel }}</span
         >
@@ -58,14 +58,14 @@
           >{{ a.late }} of them late{{ isWorkingDay() ? '' : ' · last working day' }}</span
         >
       </a>
-      <a class="kpi" routerLink="/leave/calendar">
+      <a class="kpi" [routerLink]="linkIf('/leave/calendar', 'leave:View')">
         <span class="kpi__label"
           ><span class="dot dot--violet"></span>On leave, {{ dayLabel }}</span
         >
         <span class="kpi__value">{{ a.onLeave }}</span>
         <span class="kpi__hint">Approved leave</span>
       </a>
-      <a class="kpi" routerLink="/attendance/records">
+      <a class="kpi" [routerLink]="linkIf('/attendance/records', 'attendance:View')">
         <span class="kpi__label"><span class="dot dot--danger"></span>Absent, {{ dayLabel }}</span>
         <span class="kpi__value">{{ a.absent }}</span>
         <span class="kpi__hint" [class.kpi__hint--danger]="a.absent > 0"

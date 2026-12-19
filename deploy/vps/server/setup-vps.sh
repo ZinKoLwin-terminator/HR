@@ -226,6 +226,18 @@ server {
     location / { return 301 https://$HOST\$request_uri; }
 }
 NGINX
+# Compress the UI bundle and the API responses. "gzip on" is in Ubuntu's nginx.conf (a second one would be a
+# duplicate directive). API compression is safe from BREACH-style attacks here: the web API logs in with a
+# SameSite=Strict cookie (another site cannot send authenticated requests) and the mobile API with a bearer
+# header. Excel, PDF and images are already compressed and are left out.
+cat > /etc/nginx/conf.d/hrms-gzip.conf <<'NGINX'
+gzip_vary on;
+gzip_proxied any;
+gzip_comp_level 6;
+gzip_min_length 1024;
+gzip_types text/css text/javascript application/javascript application/manifest+json image/svg+xml
+           application/json application/problem+json text/plain text/csv application/xml;
+NGINX
 ln -sfn /etc/nginx/sites-available/hrms-http /etc/nginx/sites-enabled/hrms-http
 nginx -t -q
 systemctl reload nginx
