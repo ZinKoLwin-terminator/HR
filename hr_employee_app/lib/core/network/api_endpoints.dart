@@ -10,6 +10,9 @@
 /// [forgotPassword], [resetPassword] (use the web app) and [registerDevice]
 /// (no push provider yet).
 abstract final class ApiEndpoints {
+  /// Answers 204 to anyone. Called once at launch to open the connection.
+  static const String ping = '/ping';
+
   // --- Authentication -------------------------------------------------
   static const String login = '/auth/login';
   static const String refreshToken = '/auth/refresh';

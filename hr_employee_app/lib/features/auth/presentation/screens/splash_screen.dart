@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/theme/app_colors.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
+import 'package:hr_employee_app/core/network/connection_warmup.dart';
+import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/app_branding.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/splash_gate.dart';
 import 'package:lottie/lottie.dart';
@@ -36,6 +40,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   /// Spec: 300dp on a 390dp-wide phone.
   static const double _maxLogoWidth = 300;
   static const double _logoWidthFraction = 0.77;
+
+  @override
+  void initState() {
+    super.initState();
+    // The logo plays for a couple of seconds: enough to open the connection
+    // (and wake an idle server) before the first screen needs data.
+    if (!ref.read(appConfigProvider).useMockData) {
+      unawaited(ConnectionWarmup.run(ref.read(dioProvider)));
+    }
+  }
 
   @override
   void dispose() {
