@@ -53,6 +53,7 @@ internal sealed class DashboardHandler(
     IRepository<OvertimeRecord> overtime,
     IRepository<AttendanceAdjustment> adjustments,
     IRepository<SalaryAssignment> salaryAssignments,
+    IRepository<Fine> fines,
     IAccessScope<Employee> employeeScope,
     IAccessScope<LeaveApplication> leaveScope,
     IAccessScope<OvertimeRecord> overtimeScope,
@@ -91,8 +92,8 @@ internal sealed class DashboardHandler(
 
         var employees = await source.EmployeesAsync(employeeScope.PredicateFor(user), cancellationToken);
         var employeeNames = employees.ToDictionary(e => e.Id, e => e.FullName);
-        var departmentNames = (await departments.ListAsync(Predicates.Always<Department>(), cancellationToken))
-            .ToDictionary(d => d.Id, d => d.Name);
+        var departmentRows = await departments.ListAsync(Predicates.Always<Department>(), cancellationToken);
+        var departmentNames = departmentRows.ToDictionary(d => d.Id, d => d.Name);
         var leaveTypeNames = (await leaveTypes.ListAsync(Predicates.Always<LeaveType>(), cancellationToken))
             .ToDictionary(t => t.Id, t => t.Name);
 
@@ -119,6 +120,7 @@ internal sealed class DashboardHandler(
             : [];
         var showBirthdays = permissions.Has("employees", "ViewSensitive");
         var attention = await AttentionAsync(employees, today, cancellationToken);
+        var fineSummary = permissions.Has("fines", "View") ? await FinesAsync(today, cancellationToken) : null;
 
         return Result.Success(new DashboardSummaryDto(
             clock.UtcNow,
@@ -134,7 +136,19 @@ internal sealed class DashboardHandler(
             DashboardCalculations.HeadcountGrowth(employees, today),
             recentActivities,
             DashboardCalculations.UpcomingEvents(today, employees, holidayRows, approved, employeeNames, leaveTypeNames, showBirthdays),
-            attention));
+            attention,
+            departmentRows.Count(d => d.IsActive),
+            fineSummary));
+    }
+
+    private async Task<FineSummaryDto> FinesAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var nextMonth = monthStart.AddMonths(1);
+        var rows = await fines.ListAsync(
+            fine => fine.Status == FineStatus.Pending || (fine.Date >= monthStart && fine.Date < nextMonth),
+            cancellationToken);
+        return DashboardCalculations.Fines(rows, monthStart, nextMonth);
     }
 
     /// <summary>Approved and submitted leave in the caller's scope that shares a day with any submitted application.</summary>

@@ -1,126 +1,353 @@
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
+// Top bar (reference: .topbar, .brand, .breadcrumbs, .search-button, .icon-btn, .profile).
+:host {
+  display: block;
+}
+
+.topbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: var(--app-header-height);
-  padding: 0 12px 0 6px;
-  background: color-mix(in srgb, var(--mat-sys-surface) 92%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  justify-content: space-between;
+  gap: 22px;
+  height: 65px;
+  padding: 0 26px;
+  background: var(--apex-surface);
+  border-bottom: 1px solid var(--apex-line);
+  box-sizing: border-box;
 }
 
-.spacer {
-  flex: 1;
+.topbar__left,
+.topbar__actions,
+.icon-group {
+  display: flex;
+  align-items: center;
 }
 
-.user-button {
-  height: 48px;
-  padding: 0 8px;
-  border-radius: 999px;
+.topbar__left {
+  gap: 19px;
+  min-width: 0;
+}
 
-  ::ng-deep .mdc-button__label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+.topbar__actions {
+  gap: 16px;
+  flex: none;
+  min-width: 0;
+}
+
+.icon-group {
+  gap: 2px;
+}
+
+.topbar__crumbs {
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 7px;
+}
+
+.brand {
+  gap: 10px;
+  text-decoration: none;
+}
+
+.brand__logo {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+// One logo per theme: the light-theme mark has dark strokes, the dark-theme mark light ones.
+.brand__logo--dark {
+  display: none;
+}
+
+:host-context(html.dark) {
+  .brand__logo--light {
+    display: none;
+  }
+
+  .brand__logo--dark {
+    display: block;
   }
 }
 
-.user-avatar {
+.brand__name {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: var(--mat-sys-on-surface, currentColor);
+
+  b {
+    font-weight: 800;
+    color: #edb436;
+  }
+}
+
+.vline {
+  width: 1px;
+  height: 32px;
+  flex: none;
+  background: var(--apex-line);
+}
+
+.search-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 244px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--apex-line);
+  border-radius: 9px;
+  background: var(--apex-bg);
+  color: var(--apex-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--apex-gold) 55%, var(--apex-line));
+  }
+}
+
+.search-button__label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+kbd {
+  padding: 3px 6px;
+  border: 1px solid var(--apex-line);
+  border-radius: 4px;
+  background: var(--apex-surface);
+  color: var(--apex-muted);
+  font:
+    11px/1.2 'Segoe UI',
+    sans-serif;
+  white-space: nowrap;
+}
+
+.icon-btn {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--mat-sys-primary);
-  color: var(--mat-sys-on-primary);
-  font-weight: 600;
-  font-size: 13px;
+  overflow: hidden; // an icon never spills over its neighbours (e.g. before the icon font loads)
+  width: 37px;
+  height: 37px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--apex-muted);
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 21px;
+    width: 21px;
+    height: 21px;
+  }
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: var(--apex-line);
+    background: var(--apex-hover);
+    color: var(--apex-active);
+  }
 }
 
-.user-text {
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--apex-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--apex-gold);
+  color: #382508;
+  font-weight: 750;
+  font-size: 14px;
+}
+
+.profile__text {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.2;
-  text-align: left;
+  gap: 3px;
+  white-space: nowrap;
+
+  strong {
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  small {
+    font-size: 11px;
+    color: var(--apex-muted);
+  }
 }
 
-.user-name {
-  font: var(--mat-sys-label-large);
-  color: var(--mat-sys-on-surface);
+.profile__chev {
+  margin-left: -3px;
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--apex-quiet);
 }
 
-.user-role {
-  font: var(--mat-sys-body-small);
-  color: var(--mat-sys-on-surface-variant);
-}
+@media (max-width: 1180px) {
+  .topbar {
+    padding: 0 20px;
+    gap: 10px;
+  }
 
-@media (max-width: 959.98px) {
-  .user-text {
+  .topbar__left {
+    gap: 12px;
+  }
+
+  .topbar__actions {
+    gap: 10px;
+  }
+
+  .search-button {
+    width: 190px;
+  }
+
+  .search-button kbd {
+    display: none;
+  }
+
+  .profile__text {
     display: none;
   }
 }
 
-.breadcrumbs {
-  ol {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    list-style: none;
-    margin: 0;
-    padding: 0 2px;
-    font: var(--mat-sys-label-small);
-    color: var(--mat-sys-on-surface-variant);
-    min-width: 0;
-    flex: 1;
+@media (max-width: 920px) {
+  .topbar {
+    padding: 0 15px;
   }
 
-  li {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
+  .topbar__actions {
+    gap: 7px;
   }
 
-  a {
-    display: inline-flex;
-    align-items: center;
-    color: inherit;
-    text-decoration: none;
-    border-radius: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-
-    &:hover {
-      color: var(--mat-sys-primary);
-      text-decoration: underline;
-    }
+  .search-button {
+    width: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    justify-content: center;
   }
 
-  [aria-current='page'] {
-    color: var(--mat-sys-on-surface);
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .search-button__label,
+  .search-button kbd {
+    display: none;
   }
 
-  .home {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
+  .brand__logo {
+    width: 38px;
+    height: 38px;
   }
 
-  .sep {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-    margin: 0 2px;
-    opacity: 0.6;
-    flex-shrink: 0;
+  .brand__name {
+    font-size: 16px;
   }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    height: 60px;
+    padding: 0 11px;
+    gap: 5px;
+  }
+
+  .topbar__left {
+    gap: 4px;
+  }
+
+  .topbar__crumb-line,
+  .topbar__left .topbar__crumbs,
+  .topbar__profile-line,
+  .profile__chev {
+    display: none;
+  }
+
+  .topbar__actions {
+    gap: 3px;
+  }
+
+  .icon-group {
+    gap: 0;
+  }
+
+  .icon-btn,
+  .search-button {
+    width: 33px;
+    height: 34px;
+  }
+
+  .avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .profile {
+    padding: 0 0 0 3px;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand__logo {
+    width: 34px;
+    height: 34px;
+  }
+
+  .brand__name {
+    display: none;
+  }
+}
+
+@media (max-width: 365px) {
+  .brand__logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  // The guide is still reachable from the user menu's settings and the search.
+  .icon-group > .icon-btn:first-child {
+    display: none;
+  }
+}
+
+// Reference sizing: padding is part of the declared sizes.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }

@@ -8,7 +8,8 @@ import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/mock_data_banner.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The five-tab chrome that wraps the main screens.
+/// The tab bar chrome that wraps the main screens: four tabs and a raised
+/// centre button that opens the Services hub.
 ///
 /// Holds no feature state: the shell is given to it by `GoRouter`, and each
 /// branch keeps its own navigation stack.
@@ -51,83 +52,181 @@ class MainShell extends ConsumerWidget {
   }
 }
 
+/// Branch indexes, in the order `app_router.dart` declares them.
+abstract final class _Branch {
+  static const int home = 0;
+  static const int attendance = 1;
+  static const int leave = 2;
+  // 3 is Payslip: reached from the dashboard and the Services hub, with no
+  // tab of its own.
+  static const int profile = 4;
+  static const int services = 5;
+}
+
 class _BottomNavigation extends StatelessWidget {
   const _BottomNavigation({required this.currentIndex, required this.onSelect});
 
   final int currentIndex;
   final ValueChanged<int> onSelect;
 
-  static const List<_NavItem> _items = <_NavItem>[
+  static const List<_NavItem> _left = <_NavItem>[
     _NavItem(
+      branch: _Branch.home,
       label: 'Home',
       icon: Icons.home_outlined,
       selectedIcon: Icons.home_rounded,
     ),
     _NavItem(
+      branch: _Branch.attendance,
       label: 'Attendance',
       icon: Icons.schedule_outlined,
       selectedIcon: Icons.schedule_rounded,
     ),
+  ];
+
+  static const List<_NavItem> _right = <_NavItem>[
     _NavItem(
+      branch: _Branch.leave,
       label: 'Leave',
       icon: Icons.event_available_outlined,
       selectedIcon: Icons.event_available_rounded,
     ),
     _NavItem(
-      label: 'Payslip',
-      icon: Icons.receipt_long_outlined,
-      selectedIcon: Icons.receipt_long_rounded,
-    ),
-    _NavItem(
+      branch: _Branch.profile,
       label: 'Profile',
       icon: Icons.person_outline_rounded,
       selectedIcon: Icons.person_rounded,
     ),
   ];
 
+  /// How far the centre button rises above the bar.
+  static const double _rise = 20;
+  static const double _barHeight = 64;
+  static const double _centreSize = 60;
+
+  Widget _tab(_NavItem item) => Expanded(
+    child: _NavButton(
+      item: item,
+      isSelected: item.branch == currentIndex,
+      onTap: () => onSelect(item.branch),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    // A floating Apex Navy pill rather than a full-width bar. It sits on
-    // the scaffold's own colour, so the margin around it reads as page.
-    return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: SafeArea(
-        top: false,
-        minimum: EdgeInsets.only(bottom: AppSpacing.sm),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.xs,
-            AppSpacing.lg,
-            AppSpacing.xs,
+    final AppPalette palette = context.palette;
+
+    // Full width and flush with the bottom edge; the bar's colour runs on
+    // under the home indicator. The centre button rises above it.
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: <Widget>[
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // Room for the part of the centre button above the bar.
+            const SizedBox(height: _rise),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                border: Border(top: BorderSide(color: palette.border)),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: AppColors.shadow,
+                    blurRadius: 16,
+                    offset: Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: _barHeight,
+                  child: Row(
+                    children: <Widget>[
+                      ..._left.map(_tab),
+                      // Room for the centre button.
+                      const SizedBox(width: _centreSize + 16),
+                      ..._right.map(_tab),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          top: 0,
+          child: _CentreButton(
+            size: _centreSize,
+            ringColor: palette.surface,
+            isSelected: currentIndex == _Branch.services,
+            onTap: () => onSelect(_Branch.services),
           ),
-          child: DecoratedBox(
+        ),
+      ],
+    );
+  }
+}
+
+/// The raised navy circle in the middle of the bar. It opens Services.
+class _CentreButton extends StatelessWidget {
+  const _CentreButton({
+    required this.size,
+    required this.ringColor,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final double size;
+
+  /// The bar's colour, drawn as a ring so the button looks set into it.
+  final Color ringColor;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label = context.tr('Services');
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: ExcludeSemantics(
+        child: Tooltip(
+          message: label,
+          child: Container(
+            height: size,
+            width: size,
             decoration: BoxDecoration(
-              color: AppColors.apexNavy,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
+              shape: BoxShape.circle,
+              border: Border.all(color: ringColor, width: 4),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[Color(0xFF1C5A93), AppColors.apexNavy],
+              ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: AppColors.apexNavy.withValues(alpha: 0.28),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+                  color: AppColors.apexNavy.withValues(alpha: 0.35),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Row(
-                children: <Widget>[
-                  for (int i = 0; i < _items.length; i++)
-                    Expanded(
-                      // The selected tab takes more room for its label.
-                      flex: i == currentIndex ? 2 : 1,
-                      child: _NavButton(
-                        item: _items[i],
-                        isSelected: i == currentIndex,
-                        onTap: () => onSelect(i),
-                      ),
-                    ),
-                ],
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: Icon(
+                  isSelected ? Icons.grid_view_rounded : Icons.grid_view,
+                  size: AppSizes.iconMd + 4,
+                  color: AppColors.textOnPrimary,
+                ),
               ),
             ),
           ),
@@ -137,7 +236,7 @@ class _BottomNavigation extends StatelessWidget {
   }
 }
 
-/// One tab: icon only, or icon and label in a lighter pill when selected.
+/// One tab: icon over its label, in the brand colour when selected.
 class _NavButton extends StatelessWidget {
   const _NavButton({
     required this.item,
@@ -151,55 +250,37 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color onBrand = AppColors.textOnPrimary;
+    final AppPalette palette = context.palette;
+    final Color ink = isSelected ? palette.brandInk : palette.textTertiary;
+    final String label = context.tr(item.label);
 
     return Semantics(
       button: true,
       selected: isSelected,
-      label: context.tr(item.label),
+      label: label,
       child: ExcludeSemantics(
-        child: Tooltip(
-          message: context.tr(item.label),
-          child: Material(
-            color: isSelected
-                ? onBrand.withValues(alpha: 0.14)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: SizedBox(
-                height: AppSizes.minTouchTarget,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      isSelected ? item.selectedIcon : item.icon,
-                      size: AppSizes.iconMd + 2,
-                      color: isSelected
-                          ? onBrand
-                          : onBrand.withValues(alpha: 0.66),
-                    ),
-                    if (isSelected) ...<Widget>[
-                      Gap.wXs,
-                      Flexible(
-                        child: Text(
-                          context.tr(item.label),
-                          maxLines: 1,
-                          overflow: TextOverflow.fade,
-                          softWrap: false,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: onBrand,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ],
+        child: InkResponse(
+          onTap: onTap,
+          radius: 32,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                isSelected ? item.selectedIcon : item.icon,
+                size: AppSizes.iconMd + 2,
+                color: ink,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: ink,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -209,11 +290,13 @@ class _NavButton extends StatelessWidget {
 
 class _NavItem {
   const _NavItem({
+    required this.branch,
     required this.label,
     required this.icon,
     required this.selectedIcon,
   });
 
+  final int branch;
   final String label;
   final IconData icon;
   final IconData selectedIcon;

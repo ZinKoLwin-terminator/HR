@@ -1,0 +1,124 @@
+<section class="card run" aria-labelledby="run-heading">
+  @if (payroll(); as p) {
+    <header class="card__head">
+      <span class="card__icon card__icon--run"
+        ><mat-icon aria-hidden="true">payments</mat-icon></span
+      >
+      <div class="card__heading">
+        <p class="eyebrow">Latest pay run</p>
+        <h2 id="run-heading" class="card__title">{{ p.periodName }}</h2>
+      </div>
+      <span class="status" [attr.data-status]="p.status">{{ p.status }}</span>
+    </header>
+
+    <div class="run__hero">
+      <div>
+        <p class="run__label">Net pay</p>
+        <p class="run__net">{{ p.totalNet | money }}</p>
+        <span
+          class="delta"
+          [class.delta--down]="p.netChangePercent < 0"
+          [class.delta--flat]="p.netChangePercent === 0"
+        >
+          <mat-icon aria-hidden="true">{{
+            p.netChangePercent > 0
+              ? 'trending_up'
+              : p.netChangePercent < 0
+                ? 'trending_down'
+                : 'trending_flat'
+          }}</mat-icon>
+          {{ p.netChangePercent > 0 ? '+' : '' }}{{ p.netChangePercent | number: '1.1-1' }}%
+          <span class="delta__hint">vs previous period</span>
+        </span>
+      </div>
+      <div class="split">
+        <div
+          class="split__bar"
+          role="img"
+          [attr.aria-label]="'Net pay is ' + (netShare() | number: '1.0-0') + '% of gross pay'"
+        >
+          <span class="split__net" [style.width.%]="netShare()"></span>
+        </div>
+        <div class="split__legend">
+          <span><i class="dot dot--net"></i>Net {{ netShare() | number: '1.0-1' }}%</span>
+          <span
+            ><i class="dot dot--ded"></i>Deductions {{ 100 - netShare() | number: '1.0-1' }}%</span
+          >
+        </div>
+      </div>
+    </div>
+
+    <dl class="stats">
+      <div>
+        <dt>Payslips</dt>
+        <dd>{{ p.employeeCount }}</dd>
+      </div>
+      <div>
+        <dt>Gross</dt>
+        <dd>{{ p.totalGross | money }}</dd>
+      </div>
+      <div>
+        <dt>Deductions</dt>
+        <dd>{{ p.totalDeductions | money }}</dd>
+      </div>
+    </dl>
+
+    <footer class="run__foot">
+      <span class="muted small"
+        >Pay date {{ p.payDate | appDate }}
+        @if (p.processedOn) {
+          · Processed {{ p.processedOn | appDate }}
+        }
+      </span>
+      <a class="link" routerLink="/payroll/processing"
+        >Open run <mat-icon aria-hidden="true">arrow_forward</mat-icon></a
+      >
+    </footer>
+  } @else {
+    <header class="card__head">
+      <span class="card__icon card__icon--run"
+        ><mat-icon aria-hidden="true">payments</mat-icon></span
+      >
+      <div class="card__heading">
+        <p class="eyebrow">Latest pay run</p>
+        <h2 id="run-heading" class="card__title">No processed period yet</h2>
+      </div>
+    </header>
+    <p class="muted">Process the first month from Payroll Processing.</p>
+  }
+</section>
+
+<section class="card attention" aria-labelledby="attention-heading">
+  <header class="card__head">
+    <span
+      class="card__icon"
+      [class.card__icon--warn]="missingSalaries()"
+      [class.card__icon--ok]="!missingSalaries()"
+      ><mat-icon aria-hidden="true">{{
+        missingSalaries() ? 'priority_high' : 'task_alt'
+      }}</mat-icon></span
+    >
+    <div class="card__heading">
+      <p class="eyebrow">Before the next run</p>
+      <h2 id="attention-heading" class="card__title">Needs your attention</h2>
+    </div>
+  </header>
+  @if (missingSalaries(); as missing) {
+    <div class="alert">
+      <span class="alert__count">{{ missing }}</span>
+      <span>
+        <strong>Employee{{ missing === 1 ? '' : 's' }} without a salary</strong>
+        <span class="alert__hint">Left out of payroll until assigned</span>
+      </span>
+    </div>
+    <a mat-flat-button class="attention__action" routerLink="/payroll/employee-salaries"
+      >Assign salaries</a
+    >
+  } @else {
+    <div class="all-clear">
+      <span class="all-clear__icon"><mat-icon aria-hidden="true">verified</mat-icon></span>
+      <p class="all-clear__title">You're all set</p>
+      <p class="all-clear__text">Nothing waiting. Every current employee has a salary.</p>
+    </div>
+  }
+</section>

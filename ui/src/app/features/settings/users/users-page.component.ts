@@ -81,6 +81,7 @@ export class UsersPageComponent {
         ? 'Application users and their roles. Only HR Administrators can manage users.'
         : 'Application users and their roles. Demo only: there is no sign-in, and roles are not enforced.',
       entityLabel: 'User',
+      workspace: { plural: 'users', hints: { total: 'Application users' } },
       service: this.users,
       hasStatus: false,
       searchLabel: 'Search by name or email',

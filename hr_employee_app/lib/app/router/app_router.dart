@@ -30,6 +30,7 @@ import 'package:hr_employee_app/features/performance/presentation/screens/my_sco
 import 'package:hr_employee_app/features/performance/presentation/screens/scorecard_screen.dart';
 import 'package:hr_employee_app/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:hr_employee_app/features/profile/presentation/screens/profile_screen.dart';
+import 'package:hr_employee_app/features/profile/presentation/screens/services_screen.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/features/team/presentation/team_screens.dart';
 import 'package:hr_employee_app/features/workday/presentation/schedule_screen.dart';
@@ -271,53 +272,6 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
               },
             ),
             GoRoute(
-              path: RoutePaths.workRequests,
-              name: RouteNames.workRequests,
-              parentNavigatorKey: _rootNavigatorKey,
-              builder: (_, _) => const WorkRequestsScreen(),
-            ),
-            GoRoute(
-              path: RoutePaths.schedule,
-              name: RouteNames.schedule,
-              parentNavigatorKey: _rootNavigatorKey,
-              builder: (_, _) => const ScheduleScreen(),
-            ),
-            GoRoute(
-              path: RoutePaths.documents,
-              name: RouteNames.documents,
-              parentNavigatorKey: _rootNavigatorKey,
-              builder: (_, _) => const DocumentsScreen(),
-            ),
-            GoRoute(
-              path: RoutePaths.fines,
-              name: RouteNames.fines,
-              parentNavigatorKey: _rootNavigatorKey,
-              builder: (_, _) => const MyFinesScreen(),
-            ),
-            GoRoute(
-              path: RoutePaths.announcements,
-              name: RouteNames.announcements,
-              parentNavigatorKey: _rootNavigatorKey,
-              builder: (_, _) => const AnnouncementsScreen(),
-              routes: <RouteBase>[
-                GoRoute(
-                  path: RoutePaths.announcementDetail,
-                  name: RouteNames.announcementDetail,
-                  parentNavigatorKey: _rootNavigatorKey,
-                  builder: (BuildContext context, GoRouterState state) =>
-                      AnnouncementDetailScreen(
-                        announcementId:
-                            int.tryParse(
-                              state.pathParameters[RouteParams
-                                      .announcementId] ??
-                                  '',
-                            ) ??
-                            0,
-                      ),
-                ),
-              ],
-            ),
-            GoRoute(
               path: RoutePaths.team,
               name: RouteNames.team,
               parentNavigatorKey: _rootNavigatorKey,
@@ -367,6 +321,65 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
                       ),
                     ),
                   ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    // The centre button of the tab bar: the self-service pages.
+    StatefulShellBranch(
+      routes: <RouteBase>[
+        GoRoute(
+          path: RoutePaths.services,
+          name: RouteNames.services,
+          builder: (_, _) => const ServicesScreen(),
+          routes: <RouteBase>[
+            GoRoute(
+              path: RoutePaths.workRequests,
+              name: RouteNames.workRequests,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const WorkRequestsScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.schedule,
+              name: RouteNames.schedule,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const ScheduleScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.documents,
+              name: RouteNames.documents,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const DocumentsScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.fines,
+              name: RouteNames.fines,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const MyFinesScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.announcements,
+              name: RouteNames.announcements,
+              parentNavigatorKey: _rootNavigatorKey,
+              builder: (_, _) => const AnnouncementsScreen(),
+              routes: <RouteBase>[
+                GoRoute(
+                  path: RoutePaths.announcementDetail,
+                  name: RouteNames.announcementDetail,
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (BuildContext context, GoRouterState state) =>
+                      AnnouncementDetailScreen(
+                        announcementId:
+                            int.tryParse(
+                              state.pathParameters[RouteParams
+                                      .announcementId] ??
+                                  '',
+                            ) ??
+                            0,
+                      ),
                 ),
               ],
             ),

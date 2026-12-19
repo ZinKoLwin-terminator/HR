@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/errors/failure.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/core/widgets/app_error_view.dart';
 import 'package:hr_employee_app/core/widgets/app_loading_indicator.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
@@ -25,6 +28,8 @@ class CheckInOutPanel extends StatefulWidget {
     required this.onCheckIn,
     required this.onCheckOut,
     super.key,
+    this.failure,
+    this.onRetry,
   });
 
   /// Null before the first punch of the day.
@@ -34,6 +39,10 @@ class CheckInOutPanel extends StatefulWidget {
   final bool isPunching;
   final VoidCallback onCheckIn;
   final VoidCallback onCheckOut;
+
+  /// Set when today's record could not be loaded and none is on screen yet.
+  final Failure? failure;
+  final VoidCallback? onRetry;
 
   @override
   State<CheckInOutPanel> createState() => _CheckInOutPanelState();
@@ -81,13 +90,35 @@ class _CheckInOutPanelState extends State<CheckInOutPanel> {
     final AttendanceRecord? record = widget.record;
 
     if (widget.isLoading) {
-      return const _CardShell(
-        child: SizedBox(height: 180, child: AppLoadingIndicator()),
+      return const _CardShell(child: _TodaySkeleton());
+    }
+
+    // Without today's record the button cannot know which punch is due, so
+    // say what went wrong instead of offering a check-in that may be wrong.
+    if (record == null && widget.failure != null) {
+      return _CardShell(
+        child: AppErrorView(
+          failure: widget.failure!,
+          onRetry: widget.onRetry,
+          isCompact: true,
+        ),
       );
     }
 
     final CheckInAvailability availability =
         record?.availability ?? CheckInAvailability.canCheckIn;
+
+    // Nothing recorded yet today: an invitation to check in rather than two
+    // empty columns of dashes.
+    if (record == null && availability == CheckInAvailability.canCheckIn) {
+      return _CardShell(
+        child: _NotCheckedIn(
+          isPunching: widget.isPunching,
+          onCheckIn: widget.onCheckIn,
+          onCheckOut: widget.onCheckOut,
+        ),
+      );
+    }
 
     final String workedLine = switch (record) {
       final AttendanceRecord r when r.workedMinutes != null =>
@@ -196,6 +227,128 @@ class _CheckInOutPanelState extends State<CheckInOutPanel> {
           },
         ],
       ),
+    );
+  }
+}
+
+/// "TODAY" over the long date: the card's heading in every state.
+class _TodayHeading extends StatelessWidget {
+  const _TodayHeading();
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textStyles = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          context.tr('TODAY'),
+          style: textStyles.labelSmall?.copyWith(
+            color: context.palette.textTertiary,
+            letterSpacing: 1,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        Text(
+          DateFormatter.weekdayDayMonthLong(DateTime.now()),
+          style: textStyles.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
+      ],
+    );
+  }
+}
+
+/// The card before the first punch of the day.
+class _NotCheckedIn extends StatelessWidget {
+  const _NotCheckedIn({
+    required this.isPunching,
+    required this.onCheckIn,
+    required this.onCheckOut,
+  });
+
+  final bool isPunching;
+  final VoidCallback onCheckIn;
+  final VoidCallback onCheckOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final TextTheme textStyles = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const _TodayHeading(),
+        Gap.lg,
+        Center(
+          child: Container(
+            height: 72,
+            width: 72,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.summitTeal.withValues(alpha: 0.12),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.fingerprint_rounded,
+              size: 40,
+              color: AppColors.summitTeal,
+            ),
+          ),
+        ),
+        Gap.md,
+        Text(
+          context.tr('No attendance yet today'),
+          textAlign: TextAlign.center,
+          style: textStyles.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        Gap.xxs,
+        Text(
+          context.tr(
+            'Check in when you reach your work site to start the day.',
+          ),
+          textAlign: TextAlign.center,
+          style: textStyles.bodySmall?.copyWith(color: palette.textSecondary),
+        ),
+        Gap.lg,
+        PunchActionButton(
+          availability: CheckInAvailability.canCheckIn,
+          isPunching: isPunching,
+          onCheckIn: onCheckIn,
+          onCheckOut: onCheckOut,
+        ),
+      ],
+    );
+  }
+}
+
+/// The card's shape while today's record loads, so nothing jumps.
+class _TodaySkeleton extends StatelessWidget {
+  const _TodaySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const AppSkeleton.text(width: 48, height: 10),
+        Gap.xs,
+        const AppSkeleton.text(width: 160, height: 18),
+        Gap.md,
+        Row(
+          children: <Widget>[
+            const Expanded(child: AppSkeleton(height: 72)),
+            Gap.wMd,
+            const Expanded(child: AppSkeleton(height: 72)),
+          ],
+        ),
+        Gap.md,
+        AppSkeleton(
+          height: AppSizes.minTouchTarget + 4,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+      ],
     );
   }
 }

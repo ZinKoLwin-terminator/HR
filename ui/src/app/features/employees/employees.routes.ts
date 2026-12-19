@@ -5,6 +5,13 @@ import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 export const EMPLOYEE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'list' },
   {
+    path: 'overview',
+    title: 'People',
+    data: { module: 'people' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'list',
     title: 'Employee List',
     data: { breadcrumb: 'Employee List' },

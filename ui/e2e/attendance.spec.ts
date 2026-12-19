@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { dialogFocused, expect, test } from './fixtures';
+import { dialogFocused, expect, openModulePage, test } from './fixtures';
 import { closeFilters, openFilters } from './filters';
 
 const rows = (page: Page) => page.locator('tr.mat-mdc-row');
@@ -47,7 +47,7 @@ test.describe('attendance dashboard', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop flows');
 
   test('shows the day, its rate, charts and lists, and moves between days', async ({ page }) => {
-    await page.goto('/attendance/overview');
+    await page.goto('/attendance/dashboard');
     await expect(
       page.getByRole('heading', { level: 1, name: 'Attendance dashboard' }),
     ).toBeVisible();
@@ -438,12 +438,7 @@ test.describe('shift assignment', () => {
     await expect(page.getByText(/updated successfully/)).toBeVisible();
 
     // Navigate inside the app: a reload would drop the in-memory change.
-    const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    const group = nav.getByRole('button', { name: 'Attendance' });
-    if ((await group.getAttribute('aria-expanded')) !== 'true') {
-      await group.click();
-    }
-    await nav.getByRole('link', { name: 'Shift Assignment', exact: true }).click();
+    await openModulePage(page, 'Attendance', 'Shift Assignment');
     await expect(page).toHaveURL(/\/attendance\/shift-assignment/);
 
     const cards = page.getByRole('group', { name: 'Filter by shift' });
@@ -749,10 +744,7 @@ test.describe('attendance adjustments', () => {
     await expect(page.locator('mat-snack-bar-container')).toHaveCount(0, { timeout: 15_000 });
 
     // Navigate inside the app (a full reload would reset the sample data)
-    await page
-      .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Attendance Records' })
-      .click();
+    await openModulePage(page, 'Attendance', 'Attendance Records');
     // The list opens on today; the corrected day (4 days ago) is within "Last 7 days". Show days off
     // too in case it was one.
     await choose(page, 'Period', 'Last 7 days');
@@ -770,7 +762,7 @@ test.describe('attendance on mobile', () => {
   test.skip(({ isMobile }) => !isMobile, 'Mobile only');
 
   test('dashboard and records stay usable on a phone', async ({ page }) => {
-    await page.goto('/attendance/overview');
+    await page.goto('/attendance/dashboard');
     await expect(
       page.getByRole('heading', { level: 1, name: 'Attendance dashboard' }),
     ).toBeVisible();

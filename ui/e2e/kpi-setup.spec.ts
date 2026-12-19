@@ -6,6 +6,8 @@ import {
   pickEmployeeOption,
   signedOutTest,
   test,
+  moduleTabs,
+  openModulePage,
 } from './fixtures';
 
 /**
@@ -41,13 +43,9 @@ async function chooseIn(scope: Locator, page: Page, name: string, option: string
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
-/** Opens a Performance screen through the sidebar (keeps the in-memory data). */
+/** Opens a Performance screen in-app (keeps the in-memory data). */
 async function openPerformance(page: Page, link: string) {
-  const group = nav(page).getByRole('button', { name: 'Performance' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') {
-    await group.click();
-  }
-  await nav(page).getByRole('link', { name: link, exact: true }).click();
+  await openModulePage(page, 'Performance', link);
 }
 
 async function search(page: Page, label: RegExp, term: string) {
@@ -587,11 +585,10 @@ signedOutTest.describe('KPI setup permissions', () => {
       await page.goto('/dashboard');
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       // The group holds the employee's own screen only (kpi:View), never the setup screens.
-      if (isMobile) await page.getByRole('button', { name: 'Open navigation menu' }).click();
-      await nav(page).getByRole('button', { name: 'Performance' }).click();
-      await expect(nav(page).getByRole('link', { name: 'My KPIs', exact: true })).toBeVisible();
+      await openModulePage(page, 'Performance', 'My KPIs');
+      const tabs = moduleTabs(page, 'Performance');
       for (const hidden of ['Assignments', 'Templates', 'Evaluation Periods', 'Reviews']) {
-        await expect(nav(page).getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
+        await expect(tabs.getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
       }
       await page.goto('/performance/templates');
       await expect(page).toHaveURL(/\/forbidden$/);

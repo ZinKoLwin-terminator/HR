@@ -15,6 +15,7 @@ import { ThemeService } from '../../../core/services/theme.service';
           role="radio"
           class="swatch"
           [style.--swatch]="a.swatch"
+          [style.--ring]="a.ring ?? a.swatch"
           [attr.aria-checked]="theme.accent() === a.id"
           [attr.aria-label]="a.label"
           [title]="a.label"
@@ -55,7 +56,7 @@ import { ThemeService } from '../../../core/services/theme.service';
     .swatch[aria-checked='true'] {
       box-shadow:
         0 0 0 2px var(--mat-sys-surface),
-        0 0 0 4px var(--swatch);
+        0 0 0 4px var(--ring);
     }
     .swatch mat-icon {
       font-size: 16px;

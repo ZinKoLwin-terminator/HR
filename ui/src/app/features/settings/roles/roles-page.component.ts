@@ -52,6 +52,7 @@ export class RolesPageComponent {
         ? 'Roles group users. Built-in roles cannot be renamed or deleted. Only HR Administrators can manage roles.'
         : 'Roles group users. Built-in roles cannot be renamed or deleted. Demo only: roles are not enforced.',
       entityLabel: 'Role',
+      workspace: { plural: 'roles', hints: { total: 'Built-in and custom roles' } },
       service: this.roles,
       hasStatus: false,
       searchLabel: 'Search roles',

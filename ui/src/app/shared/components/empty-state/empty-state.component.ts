@@ -22,7 +22,7 @@ import { MatIconModule } from '@angular/material/icon';
       flex-direction: column;
       align-items: center;
       text-align: center;
-      padding: 40px 16px;
+      padding: 48px 16px;
       gap: 4px;
     }
     .empty__icon {
@@ -32,19 +32,22 @@ import { MatIconModule } from '@angular/material/icon';
       height: 56px;
       border-radius: 50%;
       margin-bottom: 8px;
-      background: var(--mat-sys-surface-container-high);
-      color: var(--mat-sys-on-surface-variant);
+      border-radius: 16px;
+      background: var(--apex-tint);
+      color: var(--apex-active-ink);
     }
     .empty__title {
       margin: 0;
-      font: var(--mat-sys-title-medium);
-      color: var(--mat-sys-on-surface);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.35px;
+      color: var(--apex-ink);
     }
     .empty__message {
       margin: 0 0 8px;
       max-width: 420px;
       font: var(--mat-sys-body-medium);
-      color: var(--mat-sys-on-surface-variant);
+      color: var(--apex-muted);
     }
   `,
 })

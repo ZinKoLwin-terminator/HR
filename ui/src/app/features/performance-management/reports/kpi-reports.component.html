@@ -3,6 +3,12 @@
   description="Scorecard results by period, employee, department and KPI."
   [class.no-print]="printing()"
 >
+  <app-filter-chips
+    pageFilters
+    [chips]="filterChips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
   <button
     pageActions
     mat-stroked-button
@@ -157,6 +163,7 @@
         buttonLabel="More"
         [activeCount]="activeFilterCount()"
         [panelWidth]="filters().length > 4 ? 520 : 320"
+        [staging]="query"
         (cleared)="clearFilters()"
       >
         <div class="filter-grid" [class.filter-grid--two]="filters().length > 4">

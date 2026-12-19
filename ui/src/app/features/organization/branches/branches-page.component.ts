@@ -43,7 +43,7 @@ export class BranchesPageComponent extends OrganizationPageBase<Branch> {
       service: this.service,
       searchLabel: 'Search by code, name or city',
       defaultSort: { active: 'name', direction: 'asc' },
-      // Status is filtered by the workspace's All / Active / Inactive tabs.
+      // The workspace adds a Status filter under "More filters".
       filters: [
         { key: 'companyId', label: 'Company', options: companyOptions },
         { key: 'type', label: 'Type', options: TYPE_OPTIONS },

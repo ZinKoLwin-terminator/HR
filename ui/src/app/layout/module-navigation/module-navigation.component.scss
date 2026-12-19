@@ -1,0 +1,274 @@
+// Gold module ribbon (reference: .primary-shell / .module-tab, "APEX CORE brand palette").
+:host {
+  display: block;
+  --ribbon-bg: var(--apex-gold);
+  --ribbon-ink: #322407;
+  --ribbon-hover: #ffffff50;
+  --ribbon-active: #fffaf0;
+  --ribbon-active-ink: #342401;
+}
+
+.ribbon {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  min-height: 46px;
+  padding: 3px 18px;
+  background: var(--ribbon-bg);
+  color: var(--ribbon-ink);
+  box-sizing: border-box;
+}
+
+.ribbon__viewport {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.ribbon__list {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+}
+
+.ribbon__tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 44px;
+  min-width: 44px;
+  min-height: 39px;
+  padding: 6px 5px;
+  border-radius: 7px;
+  overflow: hidden;
+  color: var(--ribbon-ink);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.1px;
+  transition:
+    background 0.14s,
+    color 0.14s;
+
+  &:hover {
+    background: var(--ribbon-hover);
+    color: #302101;
+  }
+
+  &.active {
+    background: var(--ribbon-active);
+    color: var(--ribbon-active-ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ribbon-active-ink);
+    outline-offset: -2px;
+  }
+}
+
+.ribbon__icon {
+  font-size: 21px;
+  width: 21px;
+  height: 21px;
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 450;
+}
+
+.ribbon__tab.active .ribbon__icon {
+  font-variation-settings:
+    'FILL' 1,
+    'wght' 450;
+}
+
+.ribbon__label {
+  display: none;
+  white-space: nowrap;
+  text-align: center;
+}
+
+// Names shown under the icons.
+.ribbon.show-labels {
+  min-height: 75px;
+  padding: 6px 18px;
+
+  .ribbon__list {
+    gap: 4px;
+  }
+
+  .ribbon__list li {
+    flex: 1 0 auto;
+  }
+
+  .ribbon__tab {
+    width: 100%;
+    min-width: 61px;
+    min-height: 62px;
+    padding: 6px 7px 7px;
+    gap: 6px;
+  }
+
+  .ribbon__label {
+    display: block;
+  }
+}
+
+.ribbon__scroll,
+.ribbon__toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  color: var(--ribbon-ink);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--ribbon-hover);
+    color: #302101;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ribbon-active-ink);
+    outline-offset: -2px;
+  }
+}
+
+.ribbon__scroll {
+  align-self: center;
+  width: 30px;
+  min-height: 35px;
+  border-radius: 8px;
+  background: transparent;
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+}
+
+.ribbon__expand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-left: 5px;
+  padding-left: 8px;
+  border-left: 1px solid #00000014;
+}
+
+.ribbon__sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 8px 0 6px;
+  background: #00000018;
+}
+
+.ribbon__toggle {
+  width: 35px;
+  height: 35px;
+  border-radius: 7px;
+  background: #ffffff1f;
+
+  mat-icon {
+    transition: transform 0.14s ease;
+  }
+
+  &[aria-expanded='true'] {
+    background: var(--ribbon-active);
+    color: var(--ribbon-active-ink);
+
+    mat-icon {
+      transform: rotate(180deg);
+    }
+  }
+}
+
+@media (max-width: 920px) {
+  .ribbon,
+  .ribbon.show-labels {
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ribbon {
+    min-height: 47px;
+    padding: 3px 5px;
+  }
+
+  .ribbon__list {
+    gap: 4px;
+  }
+
+  .ribbon__tab {
+    width: 42px;
+    min-width: 42px;
+    min-height: 40px;
+  }
+
+  .ribbon.show-labels {
+    min-height: 68px;
+    padding: 5px;
+
+    .ribbon__tab {
+      min-height: 57px;
+      padding: 5px 8px;
+      gap: 4px;
+      font-size: 11.8px;
+    }
+  }
+
+  .ribbon__toggle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ribbon__expand {
+    margin-left: 2px;
+    padding-left: 3px;
+  }
+
+  .ribbon__scroll {
+    width: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon__viewport {
+    scroll-behavior: auto;
+  }
+
+  .ribbon__tab,
+  .ribbon__toggle mat-icon {
+    transition: none;
+  }
+}
+
+// Reference sizing: padding is part of the declared sizes.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

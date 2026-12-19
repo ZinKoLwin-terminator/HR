@@ -4,6 +4,13 @@ import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 export const PAYROLL_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'processing' },
   {
+    path: 'overview',
+    title: 'Payroll',
+    data: { module: 'payroll' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'salary-structures',
     title: 'Salary Structures',
     data: { breadcrumb: 'Salary Structures' },

@@ -48,6 +48,12 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  chipText,
+  FilterChip,
+  FilterChipsComponent,
+  hasFilterValue,
+} from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { StatCardComponent } from '../../../shared/components/stat-card/stat-card.component';
@@ -145,6 +151,7 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
     ExcelActionsComponent,
     FilterFieldComponent,
     FilterPopupComponent,
+    FilterChipsComponent,
     GrievancePriorityComponent,
     MatButtonModule,
     MatDatepickerModule,
@@ -167,8 +174,14 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
       description="Cases by the filters you choose, with the summary, Excel export and print. Case numbers only: subjects, descriptions and submitters are never listed."
       [class.no-print]="printing()"
     >
+      <app-filter-chips
+        pageFilters
+        [chips]="filterChips()"
+        (removed)="removeChip($event)"
+        (cleared)="clear()"
+      />
       <ng-container pageSearch>
-        <app-filter-popup [activeCount]="activeFilterCount()" (cleared)="clear()">
+        <app-filter-popup [activeCount]="activeFilterCount()" [staging]="query" (cleared)="clear()">
           <app-filter-field label="Submitted from">
             <mat-form-field subscriptSizing="dynamic">
               <input
@@ -501,7 +514,7 @@ export class GrievanceReportsComponent {
   /** The summary of the same dates, category and priority (the summary has no other filters). */
   protected readonly summary = rxResource({
     params: () => {
-      const f = this.filters();
+      const f = this.query.request().filters ?? {};
       return {
         submittedFrom: f.submittedFrom,
         submittedTo: f.submittedTo,
@@ -515,19 +528,33 @@ export class GrievanceReportsComponent {
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
 
-  /** "Status: Under Review" lines: what the rows follow (the export dialog and the print header). */
-  protected readonly filterSummary = computed(() => {
-    const f = this.filters();
-    const lines: string[] = [];
+  /** Chips for the applied search and filters (not the edits open in the filter drawer). */
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const request = this.query.request();
+    const f = (request.filters ?? {}) as Partial<GrievanceReportFilter>;
+    const chips: FilterChip[] = [];
+    if (request.search) chips.push({ key: 'search', name: 'Search', label: request.search });
     for (const key of GRIEVANCE_REPORT_FILTER_KEYS) {
       const value = f[key];
-      if (value === null || value === undefined || value === '') continue;
+      if (!hasFilterValue(value)) continue;
       const select = this.selects().find((s) => s.key === key);
-      const label = select?.options.find((o) => o.value === value)?.label ?? String(value);
-      lines.push(`${FILTER_LABELS[key]}: ${label}`);
+      const label = select?.options.find((o) => o.value === value)?.label ?? chipText(value);
+      chips.push({ key, name: FILTER_LABELS[key], label });
     }
-    return lines;
+    return chips;
   });
+
+  /** "Status: Under Review" lines: what the rows follow (the export dialog and the print header). */
+  protected readonly filterSummary = computed(() =>
+    this.filterChips()
+      .filter((c) => c.key !== 'search')
+      .map((c) => `${c.name}: ${c.label}`),
+  );
+
+  protected removeChip(key: string): void {
+    if (key === 'search') this.query.setSearch('');
+    else this.query.setFilter(key as keyof GrievanceReportFilter, null);
+  }
 
   // ---- Printing -------------------------------------------------------------------------------
 

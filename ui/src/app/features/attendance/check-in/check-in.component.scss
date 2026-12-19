@@ -68,7 +68,11 @@
   color: #fff;
   background:
     radial-gradient(circle at 85% 10%, rgb(255 255 255 / 7%) 0 120px, transparent 121px),
-    linear-gradient(135deg, #0f4c75 0%, #0b3a5c 55%, #0a2f4b 100%);
+    linear-gradient(
+      135deg,
+      var(--app-sidebar-bg-solid, #0f4c75) 0%,
+      color-mix(in srgb, var(--app-sidebar-bg-solid, #0f4c75) 80%, #000) 100%
+    );
   box-shadow: 0 10px 30px -14px rgb(15 76 117 / 60%);
 }
 

@@ -263,6 +263,11 @@ class _Header extends ConsumerWidget {
               CheckInOutPanel(
                 record: today.value,
                 isLoading: today.isLoading && !today.hasValue,
+                failure: today.hasError && !today.hasValue
+                    ? asFailure(today.error)
+                    : null,
+                onRetry: () =>
+                    ref.invalidate(todayAttendanceControllerProvider),
                 isPunching: isPunching,
                 onCheckIn: onCheckIn,
                 onCheckOut: onCheckOut,

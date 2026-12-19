@@ -1,5 +1,7 @@
 import {
   Component,
+  DestroyRef,
+  ElementRef,
   Injector,
   OnInit,
   afterNextRender,
@@ -10,6 +12,7 @@ import {
   linkedSignal,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -20,6 +23,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router } from '@angular/router';
 import { Observable, catchError, concatMap, filter, forkJoin, from, map, of, toArray } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
@@ -41,7 +45,6 @@ import { MoneyPipe } from '../../pipes/money.pipe';
 import { ListQuery } from '../../utilities/list-query';
 import { downloadCsv, toCsv } from '../../utilities/csv';
 import { readAllPages } from '../../utilities/paged-query';
-import { StatCardComponent } from '../stat-card/stat-card.component';
 import { safeValue } from '../../utilities/resource-value';
 import { ExcelActionsComponent } from '../excel/excel-actions.component';
 import { DataTableComponent } from '../data-table/data-table.component';
@@ -49,6 +52,7 @@ import { TableAction, TableActionEvent, TableColumn } from '../data-table/data-t
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../error-banner/error-banner.component';
 import { FilterFieldComponent, FilterPopupComponent } from '../filter-popup/filter-popup.component';
+import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../page-header/page-header.component';
 import { PrintHeaderComponent } from '../print/print-header.component';
 import { SearchFieldComponent } from '../search-field/search-field.component';
@@ -56,6 +60,7 @@ import {
   CrudPageConfig,
   EntityDetailsDialogData,
   EntityFormDialogData,
+  FilterConfig,
   FormValues,
 } from './crud.models';
 import { EntityDetailsDialogComponent } from './entity-details-dialog.component';
@@ -64,23 +69,13 @@ import { AppDatePipe } from '../../pipes/app-date.pipe';
 
 type Row = Entity & { status?: string };
 
-/** Row counts by status, for the workspace summary cards and status tabs. */
+/** Row counts by status, for the workspace summary beside the title. */
 interface StatusCounts {
   all: number;
-  active: number;
-  inactive: number;
+  /** Null on a page without Active / Inactive statuses (`hasStatus: false`). */
+  active: number | null;
+  inactive: number | null;
 }
-
-/** The status tabs of the workspace layout (`null` = All). */
-const STATUS_TABS: {
-  value: 'Active' | 'Inactive' | null;
-  label: string;
-  key: keyof StatusCounts;
-}[] = [
-  { value: null, label: 'All', key: 'all' },
-  { value: 'Active', label: 'Active', key: 'active' },
-  { value: 'Inactive', label: 'Inactive', key: 'inactive' },
-];
 
 /** Most rows one "print all" will lay out. */
 export const PRINT_ROW_CAP = 1000;
@@ -113,6 +108,7 @@ function permissionModuleOf(snapshot: ActivatedRouteSnapshot | null): string | n
     PrintHeaderComponent,
     FilterFieldComponent,
     FilterPopupComponent,
+    FilterChipsComponent,
     PageHeaderComponent,
     MatButtonModule,
     MatIconModule,
@@ -123,7 +119,7 @@ function permissionModuleOf(snapshot: ActivatedRouteSnapshot | null): string | n
     DataTableComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
-    StatCardComponent,
+    MatTooltipModule,
   ],
   templateUrl: './crud-page.component.html',
   styleUrl: './crud-page.component.scss',
@@ -253,7 +249,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
     const search = this.query.search();
     if (search) parts.push(`Search: "${search}"`);
     const active = this.query.filters();
-    for (const f of cfg.filters ?? []) {
+    for (const f of this.filters()) {
       const value = active[f.key];
       if (value === null || value === undefined || value === '') continue;
       parts.push(`${f.label}: ${f.options.find((o) => o.value === value)?.label ?? value}`);
@@ -278,12 +274,37 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   // Workspace layout (see CrudPageConfig.workspace)
   // ---------------------------------------------------------------------------
 
-  /** The workspace settings when the layout applies (a page with statuses, not embedded). */
+  /** The workspace settings when the layout applies (any page that is not embedded). */
   protected readonly workspace = computed(() => {
     const cfg = this.config();
-    return cfg.workspace && !cfg.embedded && cfg.hasStatus !== false ? cfg.workspace : null;
+    return cfg.workspace && !cfg.embedded ? cfg.workspace : null;
   });
-  protected readonly statusTabs = STATUS_TABS;
+  /**
+   * Whether the list's rows are Active / Inactive. Without that (`hasStatus: false`) the workspace
+   * shows only the total, no status tabs, and no bulk Activate / Deactivate.
+   */
+  protected readonly hasStatus = computed(() => this.config().hasStatus !== false);
+
+  /**
+   * The filters shown under "More filters": the page's own, plus Status on a workspace list whose
+   * rows are Active / Inactive (the table card has no status tabs).
+   */
+  protected readonly filters = computed<FilterConfig[]>(() => {
+    const cfg = this.config();
+    const own = cfg.filters ?? [];
+    if (!this.workspace() || !this.hasStatus() || own.some((f) => f.key === 'status')) return own;
+    return [
+      ...own,
+      {
+        key: 'status',
+        label: 'Status',
+        options: [
+          { value: 'Active', label: 'Active' },
+          { value: 'Inactive', label: 'Inactive' },
+        ],
+      },
+    ];
+  });
 
   /** Bumped after every change so the counts are read again. */
   private readonly countsVersion = signal(0);
@@ -291,66 +312,25 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   /** Counts over the whole list, for the summary cards. */
   private readonly overallCounts = rxResource({
     params: () => (this.workspace() ? this.countsVersion() : undefined),
-    stream: () => this.countByStatus('', {}),
-  });
-
-  /**
-   * Counts under the current search and the filters other than status, for the tabs. Not
-   * requested while there is neither (the overall counts then answer).
-   */
-  private readonly scopedCounts = rxResource({
-    params: () => {
-      if (!this.workspace()) return undefined;
-      const search = this.query.search();
-      const filters = this.filtersWithoutStatus();
-      if (!search && Object.keys(filters).length === 0) return undefined;
-      // A string, so an unchanged scope does not ask again.
-      return JSON.stringify({ v: this.countsVersion(), search, filters });
-    },
-    stream: ({ params }) => {
-      const { search, filters } = JSON.parse(params) as {
-        search: string;
-        filters: Record<string, unknown>;
-      };
-      return this.countByStatus(search, filters);
-    },
+    stream: () => this.countByStatus(),
   });
 
   protected readonly summary = computed(() => safeValue(this.overallCounts) ?? null);
-  protected readonly tabCounts = computed(() =>
-    this.query.search() || Object.keys(this.filtersWithoutStatus()).length
-      ? (safeValue(this.scopedCounts) ?? null)
-      : this.summary(),
-  );
-  protected readonly statusFilter = computed(
-    () => (this.query.filters()['status'] as string | null | undefined) ?? null,
-  );
 
-  /** Applied filters other than status, without empty values. */
-  private filtersWithoutStatus(): Record<string, unknown> {
-    return Object.fromEntries(
-      Object.entries(this.query.filters()).filter(
-        ([key, value]) => key !== 'status' && value !== null && value !== undefined && value !== '',
-      ),
-    );
-  }
-
-  private countByStatus(search: string, filters: Record<string, unknown>) {
+  private countByStatus() {
     const cfg = this.config();
     const total = (status: string | null) =>
       cfg.service
         .query({
           pageIndex: 0,
           pageSize: 1,
-          search: search || undefined,
-          filters: { ...filters, ...(status ? { status } : {}), ...cfg.lockedFilters },
+          filters: { ...(status ? { status } : {}), ...cfg.lockedFilters },
         })
         .pipe(map((page) => page.total));
+    if (cfg.hasStatus === false) {
+      return total(null).pipe(map((all): StatusCounts => ({ all, active: null, inactive: null })));
+    }
     return forkJoin({ all: total(null), active: total('Active'), inactive: total('Inactive') });
-  }
-
-  protected setStatusTab(value: string | null): void {
-    this.query.setFilter('status', value);
   }
 
   /** Selected rows by id (kept across pages; cleared after any change to the data). */
@@ -359,7 +339,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
     () => new Set(this.selected().keys()),
   );
   protected readonly selectedHas = computed(() => {
-    const rows = [...this.selected().values()];
+    const rows = this.hasStatus() ? [...this.selected().values()] : [];
     return {
       active: rows.some((r) => this.statusOf(r) === 'Active'),
       inactive: rows.some((r) => this.statusOf(r) === 'Inactive'),
@@ -446,7 +426,54 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
       });
   }
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tableRef = viewChild('table', { read: ElementRef<HTMLElement> });
+
+  /**
+   * In the workspace layout the table card is at least as tall as the room left on screen below
+   * the page header (measured from the top of the page), so short lists do not leave a gap.
+   */
+  private fitTable(): void {
+    const table = this.tableRef()?.nativeElement as HTMLElement | undefined;
+    if (!table) return;
+    if (!table.classList.contains('ws-fill')) {
+      table.style.minHeight = '';
+      return;
+    }
+    const win = table.ownerDocument.defaultView;
+    if (!win) return;
+    const main = table.closest('main');
+    const bottom = main ? parseFloat(win.getComputedStyle(main).paddingBottom) || 0 : 0;
+    const top = table.getBoundingClientRect().top + win.scrollY;
+    table.style.minHeight = `${Math.max(320, Math.floor(win.innerHeight - top - bottom))}px`;
+  }
+
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const win = this.host.nativeElement.ownerDocument.defaultView;
+      if (!win || typeof ResizeObserver === 'undefined') return;
+      let frame = 0;
+      const schedule = () =>
+        (frame ||= win.requestAnimationFrame(() => ((frame = 0), this.fitTable())));
+      // The page header changes height when it wraps; the window when it is resized.
+      const observer = new ResizeObserver(schedule);
+      const header = this.host.nativeElement.querySelector('app-page-header');
+      if (header) observer.observe(header);
+      win.addEventListener('resize', schedule, { passive: true });
+      schedule();
+      destroyRef.onDestroy(() => {
+        observer.disconnect();
+        win.removeEventListener('resize', schedule);
+        if (frame) win.cancelAnimationFrame(frame);
+      });
+    });
+    // The table appears again after an error, and the workspace setting can change.
+    effect(() => {
+      this.tableRef();
+      this.workspace();
+      queueMicrotask(() => this.fitTable());
+    });
     this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printRows.set(null));
     // Deleting the last item of the last page makes the server clamp the index; follow it.
     effect(() => {
@@ -513,6 +540,36 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
 
   protected setFilter(key: string, value: string | number | null): void {
     this.query.setFilter(key, value);
+  }
+
+  /** Chips for the applied search and filters (not the edits still open in the filter drawer). */
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const request = this.query.request();
+    const applied = (request.filters ?? {}) as Record<string, unknown>;
+    const chips: FilterChip[] = [];
+    if (request.search) chips.push({ key: 'search', name: 'Search', label: request.search });
+    for (const f of this.filters()) {
+      const value = applied[f.key];
+      if (value === null || value === undefined || value === '') continue;
+      const label = f.options.find((o) => o.value === value)?.label ?? String(value);
+      chips.push({ key: f.key, name: f.label, label });
+    }
+    const df = this.config().dateFilter;
+    for (const [key, name] of df
+      ? [
+          [df.fromKey, df.fromLabel],
+          [df.toKey, df.toLabel],
+        ]
+      : []) {
+      const value = applied[key];
+      if (value) chips.push({ key, name, label: String(value) });
+    }
+    return chips;
+  });
+
+  protected removeChip(key: string): void {
+    if (key === 'search') this.query.setSearch('');
+    else this.query.setFilter(key, null);
   }
 
   protected onAction(event: TableActionEvent<T>): void {
@@ -605,7 +662,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   protected readonly excelSummary = computed(() => {
     const cfg = this.config();
     const active = this.query.filters();
-    const summary = (cfg.filters ?? []).flatMap((f) => {
+    const summary = this.filters().flatMap((f) => {
       const value = active[f.key];
       if (value === null || value === undefined || value === '') return [];
       const label = f.options.find((o) => o.value === value)?.label ?? String(value);

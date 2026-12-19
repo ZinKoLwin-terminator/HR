@@ -31,6 +31,7 @@
     "chart.js": "^4.6.1",
     "exceljs": "^4.4.0",
     "maplibre-gl": "^6.22.0",
+    "material-symbols": "^0.27.0",
     "ng2-charts": "^11.0.0",
     "qrcode": "^1.5.4",
     "rxjs": "~7.8.0",

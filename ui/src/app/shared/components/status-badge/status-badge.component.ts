@@ -81,14 +81,14 @@ export function badgeTone(status: string): BadgeTone {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 3px 10px 3px 8px;
-      border-radius: 999px;
-      font: var(--mat-sys-label-medium);
+      padding: 4px 10px 4px 9px;
+      border-radius: 18px;
+      font-size: 12px;
+      line-height: 16px;
       white-space: nowrap;
       background: var(--badge-bg);
       color: var(--badge-fg);
       font-weight: 600;
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-fg) 18%, transparent);
     }
     .dot {
       width: 6px;
@@ -96,55 +96,26 @@ export function badgeTone(status: string): BadgeTone {
       border-radius: 50%;
       background: currentColor;
     }
+    /* Reference: .estatus (soft pill with a dot), on the APEX palette. */
     [data-tone='success'] {
-      --badge-bg: light-dark(
-        color-mix(in srgb, var(--app-color-success) 15%, #f0fdf4),
-        color-mix(in srgb, var(--app-color-success) 20%, #064e3b)
-      );
-      --badge-fg: light-dark(
-        color-mix(in srgb, var(--app-color-success) 60%, #000),
-        color-mix(in srgb, var(--app-color-success) 40%, #ffffff)
-      );
+      --badge-bg: var(--apex-mint);
+      --badge-fg: var(--apex-good);
     }
     [data-tone='warning'] {
-      --badge-bg: light-dark(
-        color-mix(in srgb, var(--app-color-warning) 15%, #fffbeb),
-        color-mix(in srgb, var(--app-color-warning) 20%, #78350f)
-      );
-      --badge-fg: light-dark(
-        color-mix(in srgb, var(--app-color-warning) 60%, #000),
-        color-mix(in srgb, var(--app-color-warning) 40%, #ffffff)
-      );
+      --badge-bg: var(--apex-warn-bg);
+      --badge-fg: var(--apex-warn);
     }
     [data-tone='danger'] {
-      --badge-bg: light-dark(
-        color-mix(in srgb, var(--app-color-error) 15%, #fef2f2),
-        color-mix(in srgb, var(--app-color-error) 20%, #7f1d1d)
-      );
-      --badge-fg: light-dark(
-        color-mix(in srgb, var(--app-color-error) 60%, #000),
-        color-mix(in srgb, var(--app-color-error) 40%, #ffffff)
-      );
+      --badge-bg: var(--apex-bad-bg);
+      --badge-fg: var(--apex-bad);
     }
     [data-tone='info'] {
-      --badge-bg: light-dark(
-        color-mix(in srgb, var(--app-color-primary) 12%, #f0f9ff),
-        color-mix(in srgb, var(--app-color-accent) 20%, #082f49)
-      );
-      --badge-fg: light-dark(
-        var(--app-color-primary),
-        color-mix(in srgb, var(--app-color-accent) 40%, #ffffff)
-      );
+      --badge-bg: var(--apex-info-bg);
+      --badge-fg: var(--apex-info);
     }
     [data-tone='neutral'] {
-      --badge-bg: light-dark(
-        color-mix(in srgb, var(--app-color-primary) 8%, #f3f4f6),
-        color-mix(in srgb, var(--app-color-primary) 12%, #1f2937)
-      );
-      --badge-fg: light-dark(
-        var(--mat-sys-on-surface-variant),
-        color-mix(in srgb, var(--mat-sys-on-surface) 80%, #ffffff)
-      );
+      --badge-bg: var(--apex-soft);
+      --badge-fg: var(--apex-muted);
     }
   `,
 })

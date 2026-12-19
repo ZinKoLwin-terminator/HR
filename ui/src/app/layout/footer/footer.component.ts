@@ -19,11 +19,18 @@ import { AppSettingsService } from '../../core/services/app-settings.service';
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 8px;
-      padding: 14px 28px;
-      font: var(--mat-sys-body-small);
-      color: var(--mat-sys-on-surface-variant);
-      border-top: 1px solid var(--mat-sys-outline-variant);
+      gap: 10px;
+      padding: 13px 26px;
+      font-size: 11px;
+      color: var(--apex-quiet);
+      border-top: 1px solid var(--apex-line);
+      background: var(--apex-surface);
+    }
+    @media (max-width: 920px) {
+      .footer {
+        flex-direction: column;
+        padding: 11px 17px;
+      }
     }
   `,
 })

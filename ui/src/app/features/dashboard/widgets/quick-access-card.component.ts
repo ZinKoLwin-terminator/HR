@@ -1,61 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
+import { QUICK_ACTIONS } from '../../../core/constants/modules';
 import { PermissionService } from '../../../core/services/permission.service';
-
-interface QuickLink {
-  label: string;
-  icon: string;
-  route: string;
-  tone: 'success' | 'info' | 'warning' | 'neutral' | 'violet';
-  /** Server permission key needed to show the chip (UX only). */
-  permission: string;
-}
-
-const LINKS: readonly QuickLink[] = [
-  {
-    label: 'Add employee',
-    icon: 'add',
-    route: '/employees/new',
-    tone: 'success',
-    permission: 'employees:Create',
-  },
-  {
-    label: 'Check in / out',
-    icon: 'schedule',
-    route: '/attendance/check-in',
-    tone: 'info',
-    permission: 'attendance:Create',
-  },
-  {
-    label: 'Apply leave',
-    icon: 'beach_access',
-    route: '/leave/applications',
-    tone: 'warning',
-    permission: 'leave:Create',
-  },
-  {
-    label: 'Run payroll',
-    icon: 'payments',
-    route: '/payroll/processing',
-    tone: 'neutral',
-    permission: 'payroll:View',
-  },
-  {
-    label: 'Job openings',
-    icon: 'work_outline',
-    route: '/recruitment/job-openings',
-    tone: 'violet',
-    permission: 'recruitment:View',
-  },
-  {
-    label: 'Import data',
-    icon: 'upload',
-    route: '/data-exchange/import',
-    tone: 'neutral',
-    permission: 'excel:Import',
-  },
-];
 
 /** One row of shortcuts to the most common HR tasks. */
 @Component({
@@ -145,6 +92,6 @@ const LINKS: readonly QuickLink[] = [
 export class QuickAccessCardComponent {
   private readonly permissions = inject(PermissionService);
   protected readonly links = computed(() =>
-    LINKS.filter((l) => this.permissions.can(l.permission)),
+    QUICK_ACTIONS.filter((l) => this.permissions.can(l.permission)),
   );
 }

@@ -3,6 +3,13 @@ import { Routes } from '@angular/router';
 export const RECRUITMENT_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'job-openings' },
   {
+    path: 'overview',
+    title: 'Recruitment',
+    data: { module: 'recruitment' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'job-openings',
     title: 'Job Openings',
     data: { breadcrumb: 'Job Openings' },

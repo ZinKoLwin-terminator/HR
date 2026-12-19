@@ -95,6 +95,15 @@ public sealed record AttentionSummaryDto(
     int? EmployeesWithoutSalary,
     IReadOnlyList<PersonOnDateDto> ProbationReviews);
 
+/// <summary>Fines for the Fines overview (fines:View). "This month" is the calendar month of today, by the fine's date.</summary>
+/// <param name="Pending">Fines waiting for a decision, of any date.</param>
+/// <param name="ThisMonth">Fines dated this month, rejected ones left out.</param>
+/// <param name="ApprovedThisMonth">Fines dated this month that are approved.</param>
+/// <param name="ApprovedAmountThisMonth">The total of those approved fines.</param>
+public sealed record FineSummaryDto(int Pending, int ThisMonth, int ApprovedThisMonth, decimal ApprovedAmountThisMonth);
+
+/// <param name="Departments">Active departments of every company (not only those with employees).</param>
+/// <param name="Fines">Null when the caller lacks fines:View.</param>
 public sealed record DashboardSummaryDto(
     DateTimeOffset GeneratedAt,
     HeadcountSummaryDto Headcount,
@@ -108,7 +117,9 @@ public sealed record DashboardSummaryDto(
     IReadOnlyList<HeadcountGrowthPointDto> HeadcountGrowth,
     IReadOnlyList<ActivityEntryDto> RecentActivities,
     IReadOnlyList<UpcomingEventDto> UpcomingEvents,
-    AttentionSummaryDto? Attention = null);
+    AttentionSummaryDto? Attention = null,
+    int Departments = 0,
+    FineSummaryDto? Fines = null);
 
 // ---- What the source hands to the calculations: slim rows, never whole entities. ----
 

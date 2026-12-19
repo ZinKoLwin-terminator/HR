@@ -11,6 +11,7 @@ import { Component, input } from '@angular/core';
           @if (description()) {
             <p class="page-header__description">{{ description() }}</p>
           }
+          <ng-content select="[pageFilters]" />
         </div>
         <div class="page-header__actions">
           <ng-content select="[pageActions]" />
@@ -33,7 +34,7 @@ import { Component, input } from '@angular/core';
       flex-wrap: wrap;
       align-items: center;
       gap: var(--app-spacing-md);
-      margin-bottom: var(--app-spacing-lg);
+      margin-bottom: 14px;
     }
     .page-header__top,
     .page-header__bar {
@@ -44,18 +45,32 @@ import { Component, input } from '@angular/core';
       flex: 1 1 0;
       min-width: 180px;
     }
+    /* Reference: .ed h1 / .ed p. */
     .page-header__title {
-      margin: 0;
-      font-size: 22px;
+      margin: 0 0 2px;
+      font-size: clamp(20px, 1.6vw, 24px);
       line-height: 1.2;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--app-color-primary);
+      font-weight: 750;
+      letter-spacing: -0.5px;
+      color: var(--apex-ink);
     }
     .page-header__description {
-      margin: 2px 0 0;
-      font: var(--mat-sys-body-small);
-      color: var(--mat-sys-on-surface-variant);
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--apex-muted);
+    }
+    @media (max-width: 640px) {
+      .page-header__actions {
+        flex-wrap: wrap;
+      }
+      .page-header__search ::ng-deep app-search-field {
+        width: 100%;
+        min-width: 0;
+      }
+      .page-header__search {
+        flex: 1 1 100%;
+      }
     }
     .page-header__actions,
     .page-header__search,

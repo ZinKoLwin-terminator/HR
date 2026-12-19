@@ -106,6 +106,7 @@ export class DoNotRehirePageComponent {
       description:
         'Former employees who must not be hired again. Recruitment only sees a warning that a candidate matches, never who or why. Sample data only.',
       entityLabel: 'do-not-rehire entry',
+      workspace: { plural: 'entries', hints: { total: 'On the do-not-rehire list' } },
       service: this.service,
       hasStatus: false,
       editable: false,

@@ -101,6 +101,7 @@ export class InterviewsPageComponent {
       description:
         'Schedule interviews and record feedback. Scheduling moves a screened candidate to the Interview stage.',
       entityLabel: 'Interview',
+      workspace: { plural: 'interviews', hints: { total: 'Scheduled and held' } },
       service: this.interviews,
       hasStatus: false,
       searchLabel: 'Search location or feedback',

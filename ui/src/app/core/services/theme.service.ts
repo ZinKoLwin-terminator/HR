@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 
 export type ColorScheme = 'light' | 'dark';
 
@@ -8,9 +8,24 @@ export interface AccentTheme {
   label: string;
   /** Swatch preview only; the real colors come from the Material palette in styles.scss. */
   swatch: string;
+  /** Solid color for the selected ring, when `swatch` is a gradient. */
+  ring?: string;
 }
 
 export const ACCENT_THEMES: readonly AccentTheme[] = [
+  /** APEX CORE brand: gold #edb436 on warm neutrals (the default). */
+  {
+    id: 'gold',
+    label: 'APEX Gold',
+    swatch: 'linear-gradient(135deg, #edb436 50%, #cc2424)',
+    ring: '#c18812',
+  },
+  {
+    id: 'brand',
+    label: 'Theme color',
+    swatch: 'linear-gradient(135deg, #0f4c75 45%, #00d4ff)',
+    ring: '#0f4c75',
+  },
   { id: 'azure', label: 'Azure', swatch: '#1a73e8' },
   { id: 'violet', label: 'Violet', swatch: '#7c4dff' },
   { id: 'emerald', label: 'Emerald', swatch: '#1b9a5a' },
@@ -19,7 +34,8 @@ export const ACCENT_THEMES: readonly AccentTheme[] = [
   { id: 'cyan', label: 'Cyan', swatch: '#0e9bb5' },
 ];
 
-const ACCENT_KEY = 'hrms.accent';
+// v2: the APEX Gold theme became the default, so an older saved accent does not override it.
+const ACCENT_KEY = 'hrms.accent.v2';
 const SCHEME_KEY = 'hrms.scheme';
 
 /**
@@ -39,6 +55,8 @@ export class ThemeService {
       const root = this.document.documentElement;
       root.style.colorScheme = this.scheme();
       root.classList.toggle('dark-theme', this.scheme() === 'dark');
+      // `dark` mirrors the reference design's class, used by the shell and design-system styles.
+      root.classList.toggle('dark', this.scheme() === 'dark');
       this.store(SCHEME_KEY, this.scheme());
     });
     effect(() => {
@@ -47,6 +65,12 @@ export class ThemeService {
       root.classList.add(`theme-${this.accent()}`);
       this.store(ACCENT_KEY, this.accent());
     });
+  }
+
+  readonly isDark = computed(() => this.scheme() === 'dark');
+
+  setScheme(scheme: ColorScheme): void {
+    this.scheme.set(scheme);
   }
 
   toggle(): void {
@@ -67,7 +91,7 @@ export class ThemeService {
 
   private initialAccent(): string {
     const saved = this.read(ACCENT_KEY);
-    return ACCENT_THEMES.some((a) => a.id === saved) ? saved! : 'azure';
+    return ACCENT_THEMES.some((a) => a.id === saved) ? saved! : 'gold';
   }
 
   private read(key: string): string | null {

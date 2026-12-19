@@ -1,5 +1,5 @@
 import { Locator, Page } from '@playwright/test';
-import { dialogFocused, expect, test } from './fixtures';
+import { dialogFocused, expect, openModulePage, test } from './fixtures';
 
 /**
  * Shift rotation (mock mode): build a pattern, give it to two employees with different cycle
@@ -29,12 +29,7 @@ const plusDays = (date: Date, days: number) => {
 const typed = (date: Date) => iso(date).split('-').reverse().join('/');
 
 async function openFromSidebar(page: Page, link: string, url: RegExp) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const group = nav.getByRole('button', { name: 'Attendance' });
-  if ((await group.getAttribute('aria-expanded')) !== 'true') {
-    await group.click();
-  }
-  await nav.getByRole('link', { name: link, exact: true }).click();
+  await openModulePage(page, 'Attendance', link);
   await expect(page).toHaveURL(url);
 }
 

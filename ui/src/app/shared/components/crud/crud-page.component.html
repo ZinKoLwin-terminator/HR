@@ -6,31 +6,14 @@
     [value]="query.search()"
     (searchChange)="query.setSearch($event)"
   />
-  @if (workspace() && !workspace()?.compact && !cfg.embedded) {
-    <div class="status-tabs" role="group" aria-label="Status">
-      @for (tab of statusTabs; track tab.label) {
-        <button
-          type="button"
-          class="status-tab"
-          [class.status-tab--on]="statusFilter() === tab.value"
-          [attr.aria-pressed]="statusFilter() === tab.value"
-          (click)="setStatusTab(tab.value)"
-        >
-          {{ tab.label }}
-          @if (tabCounts(); as counts) {
-            <span class="status-tab__count">{{ counts[tab.key] }}</span>
-          }
-        </button>
-      }
-    </div>
-  }
-  @if ((cfg.filters?.length ?? 0) > 0 || cfg.dateFilter) {
+  @if (filters().length > 0 || cfg.dateFilter) {
     <app-filter-popup
       [activeCount]="query.activeFilterCount()"
       [buttonLabel]="workspace() ? 'More filters' : 'Filter'"
+      [staging]="query"
       (cleared)="query.reset()"
     >
-      @for (filterConfig of cfg.filters ?? []; track filterConfig.key) {
+      @for (filterConfig of filters(); track filterConfig.key) {
         <app-filter-field [label]="filterConfig.label">
           <mat-form-field subscriptSizing="dynamic">
             <mat-select
@@ -77,9 +60,10 @@
   }
 </ng-template>
 
-<ng-template #excelTools>
+<ng-template #excelTools let-iconOnly>
   @if (cfg.excel; as excel) {
     <app-excel-actions
+      [iconOnly]="!!iconOnly"
       [moduleCode]="excel.moduleCode"
       [allowImport]="excel.import !== false"
       [search]="query.search()"
@@ -89,17 +73,31 @@
   }
 </ng-template>
 
-<ng-template #printMenu>
+<ng-template #printMenu let-iconOnly>
   @if (canPrint()) {
-    <button
-      mat-stroked-button
-      type="button"
-      [matMenuTriggerFor]="printOptions"
-      [disabled]="!result()?.items?.length"
-      [attr.aria-label]="'Print ' + cfg.title"
-    >
-      <mat-icon>print</mat-icon>Print
-    </button>
+    @if (iconOnly) {
+      <button
+        mat-icon-button
+        type="button"
+        class="ws-tools__btn"
+        matTooltip="Print"
+        [matMenuTriggerFor]="printOptions"
+        [disabled]="!result()?.items?.length"
+        [attr.aria-label]="'Print ' + cfg.title"
+      >
+        <mat-icon>print</mat-icon>
+      </button>
+    } @else {
+      <button
+        mat-stroked-button
+        type="button"
+        [matMenuTriggerFor]="printOptions"
+        [disabled]="!result()?.items?.length"
+        [attr.aria-label]="'Print ' + cfg.title"
+      >
+        <mat-icon>print</mat-icon>Print
+      </button>
+    }
     <mat-menu #printOptions="matMenu">
       <button mat-menu-item type="button" (click)="printCurrent()">
         <mat-icon>print</mat-icon>
@@ -121,15 +119,51 @@
     [description]="cfg.description"
     [class.no-print]="printRows() !== null"
   >
+    <app-filter-chips
+      pageFilters
+      [chips]="filterChips()"
+      (removed)="removeChip($event)"
+      (cleared)="query.reset()"
+    />
     @if (!workspace()) {
       <ng-container pageSearch>
         <ng-container *ngTemplateOutlet="searchAndFilters" />
       </ng-container>
     }
     <ng-container pageTools>
-      @if (workspace() && !workspace()?.compact) {
-        <ng-container *ngTemplateOutlet="excelTools" />
-        <ng-container *ngTemplateOutlet="printMenu" />
+      @if (workspace(); as ws) {
+        @if (!ws.compact) {
+          <!-- Status counts sit beside the title; Export / Import / Print move into the table card. -->
+          <section class="summary" [attr.aria-label]="cfg.title + ' summary'">
+            <div class="summary__item" data-tone="primary" [matTooltip]="ws.hints?.total ?? ''">
+              <span class="summary__text">
+                <span class="summary__label">Total {{ ws.plural }}</span>
+                <strong class="summary__value">{{ summary()?.all ?? '–' }}</strong>
+              </span>
+            </div>
+            @if (hasStatus()) {
+              <div class="summary__item" data-tone="success" [matTooltip]="ws.hints?.active ?? ''">
+                <span class="summary__text">
+                  <span class="summary__label">Active</span>
+                  <strong class="summary__value">{{ summary()?.active ?? '–' }}</strong>
+                </span>
+              </div>
+              <div
+                class="summary__item"
+                data-tone="neutral"
+                [matTooltip]="ws.hints?.inactive ?? ''"
+              >
+                <span class="summary__text">
+                  <span class="summary__label">Inactive</span>
+                  <strong class="summary__value">{{ summary()?.inactive ?? '–' }}</strong>
+                </span>
+              </div>
+            }
+          </section>
+        } @else {
+          <ng-container *ngTemplateOutlet="printMenu" />
+          <ng-container *ngTemplateOutlet="excelTools" />
+        }
       } @else {
         <ng-container *ngTemplateOutlet="printMenu" />
         <ng-container *ngTemplateOutlet="excelTools" />
@@ -141,40 +175,6 @@
       </button>
     }
   </app-page-header>
-  @if (workspace(); as ws) {
-    @if (!ws.compact) {
-      <section
-        class="summary"
-        [attr.aria-label]="cfg.title + ' summary'"
-        [class.no-print]="printRows() !== null"
-      >
-        <app-stat-card
-          iconPosition="leading"
-          [label]="'Total ' + ws.plural"
-          [value]="summary()?.all ?? '–'"
-          icon="list_alt"
-          tone="primary"
-          [hint]="ws.hints?.total ?? ''"
-        />
-        <app-stat-card
-          iconPosition="leading"
-          label="Active"
-          [value]="summary()?.active ?? '–'"
-          icon="visibility"
-          tone="success"
-          [hint]="ws.hints?.active ?? ''"
-        />
-        <app-stat-card
-          iconPosition="leading"
-          label="Inactive"
-          [value]="summary()?.inactive ?? '–'"
-          icon="schedule"
-          tone="neutral"
-          [hint]="ws.hints?.inactive ?? ''"
-        />
-      </section>
-    }
-  }
 } @else {
   <div
     class="toolbar toolbar--plain"
@@ -214,6 +214,8 @@
     <app-error-banner [message]="errorText()" (retry)="page.reload()" />
   }
   <app-data-table
+    #table
+    [class.ws-fill]="!!workspace() && !workspace()?.compact"
     [caption]="cfg.title"
     [columns]="cfg.columns"
     [rows]="result()?.items ?? []"
@@ -270,6 +272,12 @@
             >
               <mat-icon>close</mat-icon>
             </button>
+          </div>
+        }
+        @if (!workspace()?.compact) {
+          <div class="ws-tools" [class.no-print]="printRows() !== null">
+            <ng-container *ngTemplateOutlet="excelTools; context: { $implicit: true }" />
+            <ng-container *ngTemplateOutlet="printMenu; context: { $implicit: true }" />
           </div>
         }
       </div>

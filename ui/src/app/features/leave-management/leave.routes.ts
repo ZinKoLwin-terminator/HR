@@ -4,6 +4,13 @@ import { permissionGuard } from '../../core/guards/permission.guard';
 export const LEAVE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'applications' },
   {
+    path: 'overview',
+    title: 'Leave',
+    data: { module: 'leave' },
+    loadComponent: () =>
+      import('../module-overview/module-overview.component').then((m) => m.ModuleOverviewComponent),
+  },
+  {
     path: 'types',
     title: 'Leave Types',
     data: { breadcrumb: 'Leave Types' },

@@ -29,7 +29,7 @@ import { categoryInitials, categoryTone } from './kpi-category-view';
       );
     }
     [data-tone='navy'] {
-      --fg: #0f4c75;
+      --fg: var(--app-color-primary);
     }
     [data-tone='teal'] {
       --fg: #0f766e;

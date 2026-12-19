@@ -34,7 +34,6 @@ export class CompaniesPageComponent extends OrganizationPageBase<Company> {
       service: this.service,
       searchLabel: 'Search by code, name or city',
       defaultSort: { active: 'name', direction: 'asc' },
-      // No filter popup: the All / Active / Inactive tabs of the workspace filter by status.
       nameOf: (c) => c.name,
       columns: [
         { key: 'code', header: 'Code', type: 'code', sortable: true, width: '110px', nowrap: true },

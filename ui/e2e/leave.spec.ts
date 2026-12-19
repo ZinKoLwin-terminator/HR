@@ -1,5 +1,5 @@
 import { Locator, Page } from '@playwright/test';
-import { dialogFocused, expect, test } from './fixtures';
+import { dialogFocused, expect, openModulePage, test } from './fixtures';
 import { closeFilters, openFilters } from './filters';
 
 /** Rows of the leave applications list (its own table, not the shared data table). */
@@ -438,10 +438,7 @@ test.describe('leave approvals', () => {
     await expect(page.getByText(/submitted for approval/)).toBeVisible();
 
     // Navigate inside the app (a reload would reset the sample data)
-    await page
-      .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Leave Approvals' })
-      .click();
+    await openModulePage(page, 'Leave', 'Leave Approvals');
     // The screen does not offer a decision on your own request (the service refuses it too).
     await cards(page).filter({ hasText: 'Su Myat Noe' }).click();
     await expect(panel(page).locator('.p-head__name')).toHaveText('Su Myat Noe');
@@ -547,8 +544,7 @@ test.describe('leave balances', () => {
     await expect(page.getByText(/submitted for approval\./)).toBeVisible();
 
     // Navigate inside the app (a reload would reset the sample data)
-    const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await nav.getByRole('link', { name: 'Leave Approvals' }).click();
+    await openModulePage(page, 'Leave', 'Leave Approvals');
     await page.locator('button.q', { hasText: 'Hnin Ei Phyu' }).click();
     await page.locator('section.panel').getByPlaceholder('Shown to the employee').fill('OK');
     await page.locator('section.panel').getByRole('button', { name: 'Approve' }).click();
@@ -558,7 +554,7 @@ test.describe('leave balances', () => {
     // Undo button is not found by role inside it, so waiting for that passes at once, too early.
     await expect(approved).toBeHidden({ timeout: 15_000 });
 
-    await nav.getByRole('link', { name: 'Leave Balances' }).click();
+    await openModulePage(page, 'Leave', 'Leave Balances');
     await page.getByRole('searchbox', { name: /Search by employee name/ }).fill('hnin ei');
     await expect(balRows(page)).toHaveCount(1);
 

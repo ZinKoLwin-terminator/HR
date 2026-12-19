@@ -1,5 +1,5 @@
 import { Locator, Page } from '@playwright/test';
-import { dialogFocused, expect, test } from './fixtures';
+import { dialogFocused, expect, test, openModulePage } from './fixtures';
 
 const rows = (page: Page) => page.locator('tr.mat-mdc-row');
 const dialog = (page: Page) => page.getByRole('dialog');
@@ -28,10 +28,7 @@ async function rowMenu(page: Page, rowText: string | RegExp, action: string) {
 }
 /** Moves around inside the app: `page.goto` would reload it and reset the in-memory data. */
 async function openMenuLink(page: Page, group: string, link: string) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const target = nav.getByRole('link', { name: link, exact: true });
-  if (!(await target.isVisible())) await nav.getByRole('button', { name: group }).click();
-  await target.click();
+  await openModulePage(page, group, link);
 }
 const column = (page: Page, stage: string) =>
   page.getByRole('region', { name: new RegExp(`^${stage}`) });

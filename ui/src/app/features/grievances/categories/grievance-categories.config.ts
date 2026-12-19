@@ -16,10 +16,18 @@ export function buildGrievanceCategoriesConfig(
     description:
       'What employees choose when they report a grievance. Deactivate a category instead of deleting it once cases use it.',
     entityLabel: 'Category',
+    workspace: {
+      plural: 'categories',
+      hints: {
+        total: 'All categories',
+        active: 'Offered to employees',
+        inactive: 'Hidden from new reports',
+      },
+    },
     service,
     searchLabel: 'Search by code or name',
     defaultSort: { active: 'sortOrder', direction: 'asc' },
-    filters: [{ key: 'status', label: 'Status', options: STATUS_OPTIONS }],
+    // The workspace adds a Status filter under "More filters".
     nameOf: (c) => c.name,
     columns: [
       { key: 'sortOrder', header: 'Order', sortable: true, type: 'number', width: '80px' },

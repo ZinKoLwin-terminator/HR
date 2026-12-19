@@ -53,12 +53,18 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import { FilterStaging } from '../../../shared/utilities/list-query';
 
 @Component({
   selector: 'app-recruitment-pipeline',
   imports: [
     FilterFieldComponent,
     FilterPopupComponent,
+    FilterChipsComponent,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -75,15 +81,25 @@ import {
       title="Recruitment pipeline"
       description="Applications by hiring stage. Move candidates forward from each card's menu."
     >
+      <app-filter-chips
+        pageFilters
+        [chips]="filterChips()"
+        (removed)="clearJob()"
+        (cleared)="clearJob()"
+      />
       <ng-container pageSearch>
-        <app-filter-popup [activeCount]="jobId() === null ? 0 : 1" (cleared)="jobId.set(null)">
+        <app-filter-popup
+          [activeCount]="draftJobId() === null ? 0 : 1"
+          [staging]="jobStaging"
+          (cleared)="draftJobId.set(null)"
+        >
           <app-filter-field label="Job opening">
             <mat-form-field subscriptSizing="dynamic">
               <mat-select
                 placeholder="All openings"
                 aria-label="Job opening"
-                [value]="jobId()"
-                (selectionChange)="jobId.set($event.value)"
+                [value]="draftJobId()"
+                (selectionChange)="draftJobId.set($event.value)"
               >
                 <mat-option [value]="null">All openings</mat-option>
                 @for (j of jobOptions(); track j.id) {
@@ -283,7 +299,15 @@ export class RecruitmentPipelineComponent {
   protected readonly isAdministrator = computed(() =>
     this.currentUser.current().roles.includes(ADMIN_ROLE_NAME),
   );
+  /** The job opening the board shows. */
   protected readonly jobId = signal<number | null>(null);
+  /** The job opening picked in the filter drawer, applied on Done. */
+  protected readonly draftJobId = signal<number | null>(null);
+  protected readonly jobStaging: FilterStaging = {
+    begin: () => this.draftJobId.set(this.jobId()),
+    commit: () => this.jobId.set(this.draftJobId()),
+    rollback: () => this.draftJobId.set(this.jobId()),
+  };
 
   protected readonly data = rxResource({
     stream: () =>
@@ -294,6 +318,19 @@ export class RecruitmentPipelineComponent {
         interviews: this.interviewsApi.getAll(),
       }),
   });
+
+  /** Chip for the applied job opening. */
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const id = this.jobId();
+    if (id === null) return [];
+    const job = this.jobOptions().find((j) => j.id === id);
+    return [{ key: 'jobId', name: 'Job opening', label: job ? job.title : `#${id}` }];
+  });
+
+  protected clearJob(): void {
+    this.jobId.set(null);
+    this.draftJobId.set(null);
+  }
 
   protected readonly jobOptions = computed(() =>
     [...(safeValue(this.data)?.jobs ?? [])]

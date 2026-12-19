@@ -1,127 +1,44 @@
-<div class="brand">
-  <span class="brand__logo" aria-hidden="true"><img src="logo.png" alt="" /></span>
-  @if (!collapsed()) {
-    <span class="brand__text">
-      <span class="brand__name">{{ settings.organizationName() }}</span>
-      <span class="brand__product">HR Management System</span>
-    </span>
-  }
-</div>
+<a class="brand" routerLink="/dashboard" aria-label="Home" (click)="navigated.emit()">
+  <img src="logo.png" alt="" />
+</a>
 
-<nav class="nav" aria-label="Main navigation">
-  @for (section of groupedItems | keyvalue; track section.key) {
-    @if (!collapsed()) {
-      <div class="nav__section-header">{{ section.key }}</div>
+<nav class="rail" aria-label="Main navigation">
+  <ul class="rail__list">
+    @for (m of main(); track m.id) {
+      <li>
+        <a
+          class="rail__link"
+          [matTooltip]="m.label"
+          matTooltipPosition="right"
+          [matTooltipShowDelay]="400"
+          [routerLink]="m.entry"
+          [class.active]="nav.active()?.id === m.id"
+          [attr.aria-current]="nav.active()?.id === m.id ? 'page' : null"
+          (click)="navigated.emit()"
+        >
+          <mat-icon aria-hidden="true">{{ m.icon }}</mat-icon>
+          <span class="rail__label">{{ m.label }}</span>
+        </a>
+      </li>
     }
-    <ul class="nav__list">
-      @for (item of section.value; track item.label) {
+  </ul>
+  @if (pinned().length) {
+    <ul class="rail__list rail__list--pinned">
+      @for (m of pinned(); track m.id) {
         <li>
-          @if (item.children) {
-            <!-- Hovering a group opens a flyout panel (icon rail and full sidebar). -->
-            <button
-              type="button"
-              class="nav__link"
-              [class.nav__group]="!collapsed()"
-              cdkOverlayOrigin
-              #origin="cdkOverlayOrigin"
-              [class.active]="isGroupActive(item)"
-              [attr.aria-label]="collapsed() ? item.label : null"
-              aria-haspopup="true"
-              [attr.aria-expanded]="collapsed() ? flyout() === item.label : isExpanded(item)"
-              [attr.aria-controls]="collapsed() ? null : groupId(item)"
-              (mouseenter)="hoverGroup(item)"
-              (mouseleave)="scheduleClose()"
-              (focus)="focusGroup(item)"
-              (click)="clickGroup(item)"
-              (keydown.escape)="closeFlyout()"
-            >
-              <mat-icon>{{ item.icon }}</mat-icon>
-              @if (!collapsed()) {
-                <span class="nav__label">{{ item.label }}</span>
-                <mat-icon class="nav__chevron" [class.open]="isExpanded(item)" aria-hidden="true"
-                  >expand_more</mat-icon
-                >
-              }
-            </button>
-            <ng-template
-              cdkConnectedOverlay
-              [cdkConnectedOverlayOrigin]="origin"
-              [cdkConnectedOverlayOpen]="flyout() === item.label"
-              [cdkConnectedOverlayPositions]="flyoutPositions"
-              (overlayOutsideClick)="closeFlyout()"
-              (detach)="onFlyoutDetach(item.label)"
-            >
-              <div
-                class="nav-flyout-panel"
-                tabindex="-1"
-                role="menu"
-                [attr.aria-label]="item.label"
-                (mouseenter)="cancelClose()"
-                (mouseleave)="scheduleClose()"
-                (keydown.escape)="closeFlyout()"
-              >
-                <div class="nav-flyout-panel__title">
-                  <mat-icon aria-hidden="true">{{ item.icon }}</mat-icon>
-                  <span>{{ item.label }}</span>
-                </div>
-                @for (child of item.children; track child.route; let i = $index) {
-                  @if (child.group && child.group !== item.children![i - 1]?.group) {
-                    <div class="nav-flyout-panel__group" role="presentation">
-                      {{ child.group }}
-                    </div>
-                  }
-                  <a
-                    class="nav-flyout-panel__item"
-                    role="menuitem"
-                    [routerLink]="child.route"
-                    routerLinkActive="active"
-                    (click)="closeFlyout(); navigated.emit()"
-                  >
-                    <span class="nav-flyout-panel__icon" aria-hidden="true"
-                      ><mat-icon>{{ child.icon }}</mat-icon></span
-                    >
-                    <span class="nav-flyout-panel__label">{{ child.label }}</span>
-                  </a>
-                }
-              </div>
-            </ng-template>
-            @if (!collapsed() && isExpanded(item)) {
-              <ul class="nav__children" [id]="groupId(item)">
-                @for (child of item.children; track child.route; let i = $index) {
-                  @if (child.group && child.group !== item.children![i - 1]?.group) {
-                    <li class="nav__group-title" role="presentation">{{ child.group }}</li>
-                  }
-                  <li>
-                    <a
-                      class="nav__link nav__child"
-                      [routerLink]="child.route"
-                      routerLinkActive="active"
-                      ariaCurrentWhenActive="page"
-                      (click)="navigated.emit()"
-                    >
-                      <span class="nav__label">{{ child.label }}</span>
-                    </a>
-                  </li>
-                }
-              </ul>
-            }
-          } @else {
-            <a
-              class="nav__link"
-              [routerLink]="item.route"
-              routerLinkActive="active"
-              ariaCurrentWhenActive="page"
-              [matTooltip]="collapsed() ? item.label : ''"
-              matTooltipPosition="right"
-              [attr.aria-label]="collapsed() ? item.label : null"
-              (click)="navigated.emit()"
-            >
-              <mat-icon>{{ item.icon }}</mat-icon>
-              @if (!collapsed()) {
-                <span class="nav__label">{{ item.label }}</span>
-              }
-            </a>
-          }
+          <a
+            class="rail__link"
+            [matTooltip]="m.label"
+            matTooltipPosition="right"
+            [matTooltipShowDelay]="400"
+            [routerLink]="m.entry"
+            [class.active]="nav.active()?.id === m.id"
+            [attr.aria-current]="nav.active()?.id === m.id ? 'page' : null"
+            (click)="navigated.emit()"
+          >
+            <mat-icon aria-hidden="true">{{ m.icon }}</mat-icon>
+            <span class="rail__label">{{ m.label }}</span>
+          </a>
         </li>
       }
     </ul>
