@@ -190,7 +190,7 @@ export type OvertimeDetailsResult =
     .total__value {
       font-size: 22px;
       font-weight: 800;
-      color: light-dark(#0f766e, #5eead4);
+      color: var(--apex-active);
     }
     .bar {
       position: relative;
@@ -210,7 +210,7 @@ export type OvertimeDetailsResult =
     }
     .bar__ot {
       border-radius: 999px;
-      background: light-dark(#14b8a6, #2dd4bf);
+      background: light-dark(var(--app-color-primary-lighter), var(--app-color-accent));
     }
     .legend {
       display: flex;

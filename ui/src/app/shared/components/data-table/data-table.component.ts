@@ -16,6 +16,7 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
 import { CellTemplateDirective } from './cell-template.directive';
 import { TableAction, TableActionEvent, TableColumn } from './data-table.models';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
+import { ListPagerComponent } from '../list-workspace/list-pager.component';
 
 /**
  * Presentational table for paged data. Paging/sorting are "remote" — the
@@ -40,6 +41,7 @@ import { AppDatePipe } from '../../pipes/app-date.pipe';
     MoneyPipe,
     StatusBadgeComponent,
     EmptyStateComponent,
+    ListPagerComponent,
   ],
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.scss',
@@ -67,7 +69,7 @@ export class DataTableComponent<T extends Entity> {
    * `compact`: the Material paginator. `numbered`: "Showing 1 – 10 of 42 {itemsLabel}", a rows per
    * page choice and numbered page buttons.
    */
-  readonly pager = input<'compact' | 'numbered'>('compact');
+  readonly pager = input<'compact' | 'numbered'>('numbered');
   /** Plural noun of the rows for the numbered pager, e.g. "companies". */
   readonly itemsLabel = input('rows');
   /** Adds a checkbox column. Selection is kept across pages by row id. */
@@ -127,40 +129,6 @@ export class DataTableComponent<T extends Entity> {
     this.selectedIds.set(next);
   }
 
-  protected readonly pageCount = computed(() =>
-    Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))),
-  );
-  protected readonly rangeStart = computed(() =>
-    this.total() === 0 ? 0 : this.pageIndex() * this.pageSize() + 1,
-  );
-  protected readonly rangeEnd = computed(() =>
-    Math.min(this.total(), (this.pageIndex() + 1) * this.pageSize()),
-  );
-
-  /** Zero-based page indexes to offer as buttons; `null` marks a gap ("…"). */
-  protected readonly pageNumbers = computed<(number | null)[]>(() =>
-    pageWindow(this.pageIndex(), this.pageCount()),
-  );
-
-  protected goTo(pageIndex: number, pageSize = this.pageSize()): void {
-    const last = Math.max(0, Math.ceil(this.total() / Math.max(1, pageSize)) - 1);
-    const next = Math.min(Math.max(0, pageIndex), last);
-    if (next === this.pageIndex() && pageSize === this.pageSize()) return;
-    this.pageChange.emit({
-      pageIndex: next,
-      pageSize,
-      length: this.total(),
-      previousPageIndex: this.pageIndex(),
-    });
-  }
-
-  /** Changes the page size and keeps the first row of the current page in view. */
-  protected setPageSize(value: string): void {
-    const size = Number(value);
-    if (!size) return;
-    this.goTo(Math.floor((this.pageIndex() * this.pageSize()) / size), size);
-  }
-
   /** Stable tint (0–5) for a badge, so a record keeps its colour across pages. */
   protected hueOf(text: string): number {
     let hash = 0;
@@ -206,18 +174,4 @@ export class DataTableComponent<T extends Entity> {
   protected trackById = (_: number, row: T) => row.id;
 }
 
-/**
- * Page buttons around the current page: always the first and last page, up to two pages either
- * side of the current one, and `null` where pages are skipped. Seven or fewer pages are all shown.
- */
-export function pageWindow(current: number, count: number): (number | null)[] {
-  if (count <= 7) return Array.from({ length: count }, (_, i) => i);
-  const from = Math.max(1, Math.min(current - 2, count - 6));
-  const to = Math.min(count - 2, Math.max(current + 2, 5));
-  const pages: (number | null)[] = [0];
-  if (from > 1) pages.push(null);
-  for (let i = from; i <= to; i++) pages.push(i);
-  if (to < count - 2) pages.push(null);
-  pages.push(count - 1);
-  return pages;
-}
+export { pageWindow } from '../list-workspace/list-pager.component';

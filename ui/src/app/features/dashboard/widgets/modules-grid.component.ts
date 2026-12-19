@@ -137,7 +137,7 @@ interface ModuleCard {
       font-weight: 600;
     }
     .card__headline--money {
-      color: light-dark(#0f766e, #5eead4);
+      color: var(--apex-active);
     }
     .card__detail {
       font: var(--mat-sys-body-medium);

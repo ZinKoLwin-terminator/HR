@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   Injector,
@@ -16,6 +17,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, finalize, map, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
@@ -38,6 +40,21 @@ import { DataTableComponent } from '../../../shared/components/data-table/data-t
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
+import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -54,24 +71,34 @@ import {
   shortPeriod,
 } from './payslip-support';
 
-/** Payslips of one period at a time: period cards, the period's totals and its payslips. */
 /** Remembers whether the payslips page shows the table or the sheet. */
 const VIEW_KEY = 'hrms.payslips.view';
 
+/** Payslips of one period at a time: the period picker, the period's totals and its payslips. */
 @Component({
   selector: 'app-payslips-list',
+  host: { class: 'list-page' },
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
+    MatTooltipModule,
     AvatarComponent,
     CellTemplateDirective,
     DataTableComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
+    PageHeaderComponent,
     SearchFieldComponent,
     PayslipSheetComponent,
     PayslipGridComponent,
@@ -215,6 +242,51 @@ export class PayslipsListComponent {
     };
   });
 
+  /** The period's totals beside the title. */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => {
+    const r = this.period();
+    const totals = this.summary();
+    const count =
+      this.view() === 'sheet'
+        ? this.sheetRows().length
+        : (this.result()?.total ?? r?.employeeCount);
+    return [
+      {
+        label: this.filtered() ? 'Payslips found' : 'Payslips',
+        value: count,
+        tone: 'primary',
+        hint: r?.periodName,
+      },
+      { label: 'Gross', value: this.amount(totals.gross), tone: 'neutral' },
+      { label: 'Deductions', value: `− ${this.amount(totals.deductions)}`, tone: 'danger' },
+      { label: 'Net', value: this.amount(totals.net), tone: 'success' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (the period stays in the toolbar). */
+  protected readonly filterCount = computed(() => (this.query.filters().departmentId ? 1 : 0));
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const id = this.query.filters().departmentId;
+    if (!id) return [];
+    const label = this.departmentOptions().find((o) => o.value === id)?.label ?? `#${id}`;
+    return [{ key: 'department', name: 'Department', label }];
+  });
+
+  protected readonly downloadLabel = computed(() => {
+    const count = this.selectedIds().size;
+    return count === 0
+      ? 'Download all (ZIP)'
+      : count === 1
+        ? 'Download PDF'
+        : `Download ${count} PDFs`;
+  });
+
+  protected readonly printLabel = computed(() => {
+    const count = this.selectedIds().size;
+    return count ? `Print ${count} payslip${count === 1 ? '' : 's'}` : 'Print all payslips';
+  });
+
   protected readonly exporting = signal(false);
 
   /** The sheet as it is shown (filters and search applied) as an .xlsx file. */
@@ -276,8 +348,17 @@ export class PayslipsListComponent {
     this.router.navigate([], { queryParams: { run: run.id }, replaceUrl: true });
   }
 
+  protected selectPeriodId(id: number): void {
+    const run = this.periods().find((r) => r.id === id);
+    if (run) this.selectPeriod(run);
+  }
+
   protected setDepartment(value: number | null): void {
     this.query.setFilter('departmentId', value);
+  }
+
+  protected clearFilters(): void {
+    this.setDepartment(null);
   }
 
   protected open(row: Payslip): void {

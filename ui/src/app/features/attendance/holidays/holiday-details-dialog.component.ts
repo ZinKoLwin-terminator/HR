@@ -253,7 +253,7 @@ export type HolidayDetailsResult =
     }
     .type[data-type='Company'] {
       background: light-dark(#ccfbf1, #0f3b36);
-      color: light-dark(#0f766e, #99f6e4);
+      color: var(--apex-active);
     }
     .body {
       display: flex;

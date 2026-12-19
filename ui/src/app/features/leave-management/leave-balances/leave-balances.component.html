@@ -2,121 +2,90 @@
   title="Leave balances"
   description="Days left for each employee this year. Entitlements come from leave policies."
 >
-  <select
-    pageActions
-    class="pick pick--year no-print"
-    aria-label="Year"
-    [value]="year()"
-    (change)="setYear($any($event.target).value)"
-  >
-    @for (y of yearOptions; track y) {
-      <option [value]="y" [selected]="y === year()">{{ y }}</option>
-    }
-  </select>
-  <span pageActions class="no-print excel">
-    <app-excel-actions
-      moduleCode="leave-balances"
-      [allowImport]="false"
-      [search]="search()"
-      [filters]="excelFilters()"
-      [filterSummary]="excelSummary()"
-    />
-  </span>
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="Leave balances summary" [items]="summary()" />
 </app-page-header>
 
 @if (balances.error() && !all().length) {
-  <section class="panel">
-    <app-empty-state icon="error" title="Balances could not be loaded" [message]="errorText()">
-      <button mat-flat-button type="button" (click)="balances.reload()">Try again</button>
-    </app-empty-state>
-  </section>
-} @else if (balances.isLoading() && !all().length) {
-  <mat-progress-bar mode="indeterminate" aria-label="Loading leave balances" />
+  <app-empty-state icon="error" title="Balances could not be loaded" [message]="errorText()">
+    <button mat-flat-button type="button" (click)="balances.reload()">Try again</button>
+  </app-empty-state>
 } @else {
   @if (balances.error()) {
     <app-error-banner [message]="errorText()" (retry)="balances.reload()" />
   }
 
-  <!-- Company-wide use -->
-  <section class="stats" [attr.aria-label]="'Leave used in ' + year()">
-    @for (u of usage(); track u.code) {
-      <div class="stat">
-        <span class="stat__label">
-          <span class="stat__dot" [style.background]="u.color" aria-hidden="true"></span>
-          {{ u.name }}
-        </span>
-        <span class="stat__value">{{ u.percent }}%<small>used</small></span>
-        <span class="stat__bar" aria-hidden="true">
-          <span [style.width.%]="u.percent" [style.background]="u.color"></span>
-        </span>
-        <span class="stat__hint"
-          >{{ days(u.taken) }} of {{ days(u.entitled) }} days taken company-wide</span
-        >
-      </div>
-    }
-    <div class="stat">
-      <span class="stat__label">
-        <span class="stat__dot stat__dot--low" aria-hidden="true"></span>
-        Low balance
-      </span>
-      <span class="stat__value"
-        >{{ lowCount() }}<small>employee{{ lowCount() === 1 ? '' : 's' }}</small></span
-      >
-      <span class="stat__bar" aria-hidden="true">
-        <span class="stat__fill--low" [style.width.%]="lowPercent()"></span>
-      </span>
-      <span class="stat__hint">{{ lowDays }} or fewer annual or casual days left</span>
-    </div>
-  </section>
-
-  <!-- Search, department and views -->
-  <div class="bar no-print">
-    <label class="search">
-      <mat-icon aria-hidden="true">search</mat-icon>
-      <input
-        type="search"
+  <app-list-card [loading]="balances.isLoading()">
+    <app-list-toolbar class="no-print" label="Filter leave balances">
+      <app-search-field
+        label="Search by employee name or code"
         placeholder="Search name or code"
-        aria-label="Search by employee name or code"
         [value]="search()"
-        (input)="setSearch($any($event.target).value)"
+        (searchChange)="setSearch($event)"
       />
-    </label>
-    <select
-      class="pick"
-      aria-label="Department"
-      (change)="setDepartment($any($event.target).value)"
-    >
-      <option value="" [selected]="departmentId() === null">All departments</option>
-      @for (d of departmentOptions(); track d.value) {
-        <option [value]="d.value" [selected]="d.value === departmentId()">{{ d.label }}</option>
-      }
-    </select>
-    <div class="chips" role="group" aria-label="Show">
-      @for (v of views; track v.value) {
-        <button
-          type="button"
-          class="chip"
-          [class.is-on]="view() === v.value"
-          [attr.aria-pressed]="view() === v.value"
-          (click)="setView(v.value)"
+      <!-- Date filter: the balance year stays in the toolbar. -->
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="year">
+        <mat-select
+          aria-label="Year"
+          panelWidth=""
+          [value]="year()"
+          (selectionChange)="setYear($event.value)"
         >
-          {{ v.label }}
-        </button>
-      }
-    </div>
-    <span class="hint">Cell = days left · bar = used this year</span>
-  </div>
+          @for (y of yearOptions; track y) {
+            <mat-option [value]="y">{{ y }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Department">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="departmentId()"
+              (selectionChange)="setDepartment($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (d of departmentOptions(); track d.value) {
+                <mat-option [value]="d.value">{{ d.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Balance">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="view() === 'all' ? null : view()"
+              (selectionChange)="setView($event.value ?? 'all')"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (v of viewOptions; track v.value) {
+                <mat-option [value]="v.value">{{ v.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <app-excel-actions
+          moduleCode="leave-balances"
+          [iconOnly]="true"
+          [allowImport]="false"
+          [search]="search()"
+          [filters]="excelFilters()"
+          [filterSummary]="excelSummary()"
+        />
+      </ng-container>
+    </app-list-toolbar>
 
-  <section class="panel">
-    @if (balances.isLoading()) {
-      <mat-progress-bar
-        class="reloading"
-        mode="indeterminate"
-        aria-label="Loading leave balances"
-      />
-    }
-    <div class="table-wrap">
-      <table class="bal-table" aria-label="Leave balances">
+    <div class="list-scroll">
+      <table class="list-table bal-table" aria-label="Leave balances">
         <thead>
           <tr>
             <th scope="col" class="col-who">Employee</th>
@@ -187,6 +156,8 @@
               <td [attr.colspan]="columns().length + 2" class="none">
                 @if (all().length) {
                   No employees match.
+                } @else if (balances.isLoading()) {
+                  Loading leave balances…
                 } @else {
                   No employees found.
                 }
@@ -196,26 +167,24 @@
         </tbody>
       </table>
     </div>
-    <div class="foot">
-      <span class="foot__count"
-        >{{ rows().length }} of {{ filtered().length }} employee{{
-          filtered().length === 1 ? '' : 's'
-        }}</span
+
+    <div listFooter class="legend">
+      <span class="legend__item">Cell = days left · bar = used this year</span>
+      <span class="legend__item"
+        ><span class="pend" aria-hidden="true">−2</span> held for leave waiting for approval</span
       >
-      @if (rows().length < filtered().length) {
-        <button mat-stroked-button type="button" class="no-print" (click)="showMore()">
-          Show more
-        </button>
-      }
-      <span class="legend">
-        <span class="legend__item"
-          ><span class="pend" aria-hidden="true">−2</span> held for leave waiting for approval</span
-        >
-        <span class="legend__item"
-          ><span class="legend__low" aria-hidden="true">{{ lowDays }}</span> {{ lowDays }} days or
-          fewer left</span
-        >
-      </span>
+      <span class="legend__item"
+        ><span class="legend__low" aria-hidden="true">{{ lowDays }}</span> {{ lowDays }} days or
+        fewer left</span
+      >
     </div>
-  </section>
+    <app-list-pager
+      caption="Leave balances"
+      itemsLabel="employees"
+      [total]="filtered().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }

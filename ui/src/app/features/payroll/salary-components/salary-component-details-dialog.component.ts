@@ -117,7 +117,7 @@ export type SalaryComponentDetailsResult = 'edit' | 'delete' | undefined;
   styles: `
     :host {
       display: block;
-      --plus: light-dark(#0f766e, #5eead4);
+      --plus: var(--apex-active);
       --minus: light-dark(#c62828, #fca5a5);
     }
     .head {

@@ -403,7 +403,7 @@ const IDLE: PreviewState = { loading: false, preview: null, error: '' };
   styles: `
     :host {
       display: block;
-      --plus: light-dark(#0f766e, #5eead4);
+      --plus: var(--apex-active);
       --minus: light-dark(#c62828, #fca5a5);
       --navy: var(--app-sidebar-bg-solid, var(--app-color-primary));
     }

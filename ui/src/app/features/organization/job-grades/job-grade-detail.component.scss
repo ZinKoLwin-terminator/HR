@@ -186,7 +186,11 @@
   background: color-mix(in srgb, var(--mat-sys-on-surface-variant) 30%, transparent);
 
   .is-current & {
-    background: linear-gradient(90deg, light-dark(#14b8a6, #2dd4bf), var(--app-color-primary));
+    background: linear-gradient(
+      90deg,
+      light-dark(var(--app-color-primary-lighter), var(--app-color-accent)),
+      var(--app-color-primary)
+    );
   }
 }
 
@@ -390,7 +394,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: light-dark(#14b8a6, #2dd4bf);
+  background: light-dark(var(--app-color-primary-lighter), var(--app-color-accent));
 }
 
 .share__pct {

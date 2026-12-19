@@ -45,7 +45,12 @@ describe('PayItemsPageComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     expect(el.querySelectorAll('tbody tr:not(:has(.none))')).toHaveLength(MOCK_PAY_ITEMS.length);
-    expect(el.querySelector('.tiles')?.textContent).toContain(String(MOCK_PAY_ITEMS.length));
+    expect(el.querySelector('app-list-summary')?.textContent).toContain(
+      String(MOCK_PAY_ITEMS.length),
+    );
+    expect(el.querySelector('app-list-pager')?.textContent).toContain(
+      `of ${MOCK_PAY_ITEMS.length} pay items`,
+    );
     expect(el.textContent).toContain('Pay difference (+)');
     expect(el.querySelector('.note--lock')).toBeNull();
   });

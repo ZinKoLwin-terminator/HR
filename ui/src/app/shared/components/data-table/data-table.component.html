@@ -202,76 +202,15 @@
   </div>
 
   @if (showPaginator() && pager() === 'numbered') {
-    <nav class="pager" [attr.aria-label]="'Pagination for ' + caption()">
-      <p class="pager__range" aria-live="polite">
-        Showing <strong>{{ rangeStart() }}</strong> – <strong>{{ rangeEnd() }}</strong> of
-        <strong>{{ total() }}</strong> {{ itemsLabel() }}
-      </p>
-      <div class="pager__controls">
-        <label class="pager__size">
-          <span>Rows per page</span>
-          <select [value]="'' + pageSize()" (change)="setPageSize($any($event.target).value)">
-            @for (size of pageSizeOptions(); track size) {
-              <option [value]="'' + size" [selected]="size === pageSize()">{{ size }}</option>
-            }
-          </select>
-        </label>
-        <span class="pager__pages">
-          <button
-            mat-icon-button
-            type="button"
-            aria-label="First page"
-            [disabled]="pageIndex() === 0"
-            (click)="goTo(0)"
-          >
-            <mat-icon>first_page</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            type="button"
-            aria-label="Previous page"
-            [disabled]="pageIndex() === 0"
-            (click)="goTo(pageIndex() - 1)"
-          >
-            <mat-icon>chevron_left</mat-icon>
-          </button>
-          @for (page of pageNumbers(); track $index) {
-            @if (page === null) {
-              <span class="pager__gap" aria-hidden="true">…</span>
-            } @else {
-              <button
-                type="button"
-                class="pager__page"
-                [class.pager__page--current]="page === pageIndex()"
-                [attr.aria-current]="page === pageIndex() ? 'page' : null"
-                [attr.aria-label]="'Page ' + (page + 1)"
-                (click)="goTo(page)"
-              >
-                {{ page + 1 }}
-              </button>
-            }
-          }
-          <button
-            mat-icon-button
-            type="button"
-            aria-label="Next page"
-            [disabled]="pageIndex() >= pageCount() - 1"
-            (click)="goTo(pageIndex() + 1)"
-          >
-            <mat-icon>chevron_right</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            type="button"
-            aria-label="Last page"
-            [disabled]="pageIndex() >= pageCount() - 1"
-            (click)="goTo(pageCount() - 1)"
-          >
-            <mat-icon>last_page</mat-icon>
-          </button>
-        </span>
-      </div>
-    </nav>
+    <app-list-pager
+      [caption]="caption()"
+      [total]="total()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="pageSizeOptions()"
+      [itemsLabel]="itemsLabel()"
+      (pageChange)="pageChange.emit($event)"
+    />
   } @else if (showPaginator()) {
     <mat-paginator
       [length]="total()"

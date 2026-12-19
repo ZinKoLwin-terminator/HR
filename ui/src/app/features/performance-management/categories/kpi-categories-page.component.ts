@@ -2,8 +2,10 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
 import { catchError, filter, forkJoin, of } from 'rxjs';
@@ -20,6 +22,24 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
@@ -38,11 +58,10 @@ import {
 import { KpiCategoryIconComponent } from './kpi-category-icon.component';
 import { CategoryRow, categoryRows, matchesSearch } from './kpi-category-view';
 
-const STATUS_TABS: { value: RecordStatus | null; label: string }[] = [
-  { value: null, label: 'All' },
-  { value: 'Active', label: 'Active' },
-  { value: 'Inactive', label: 'Inactive' },
-];
+/** The Status filter's choices ("All" is the empty choice). */
+const STATUS_OPTIONS: RecordStatus[] = ['Active', 'Inactive'];
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 /**
  * KPI categories (`kpi-setup`): the groups KPI templates belong to. Categories are few, so the
@@ -51,12 +70,21 @@ const STATUS_TABS: { value: RecordStatus | null; label: string }[] = [
  */
 @Component({
   selector: 'app-kpi-categories-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
     MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
     PrintHeaderComponent,
     SearchFieldComponent,
@@ -98,11 +126,13 @@ export class KpiCategoriesPageComponent {
     this.data.error() ? errorMessage(this.data.error()) : '',
   );
 
-  protected readonly tabs = STATUS_TABS;
+  protected readonly statusOptions = STATUS_OPTIONS;
   protected readonly status = signal<RecordStatus | null>(null);
   protected readonly search = signal('');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
-  /** Rows matching the search, before the status tab (for the tab counts). */
+  /** Rows matching the search, before the status (for the Status choices' counts). */
   private readonly searched = computed(() =>
     this.rows().filter((r) => matchesSearch(r.category, this.search())),
   );
@@ -115,26 +145,70 @@ export class KpiCategoriesPageComponent {
     const status = this.status();
     return status ? this.searched().filter((r) => r.category.status === status) : this.searched();
   });
+  protected readonly paged = computed(() =>
+    this.printer.printingAll()
+      ? this.visible()
+      : pageSlice(this.visible(), this.pageIndex(), this.pageSize()),
+  );
 
-  /** "27 active KPIs in 10 active categories": over every category, not the filtered list. */
-  protected readonly summary = computed(() => {
+  /**
+   * Counts beside the title, over every category (not the filtered list): the categories, how
+   * many are active, and the active KPIs in the active categories.
+   */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const l = this.loaded();
     const rows = this.rows();
-    if (!this.kpisKnown() || rows.length === 0) return '';
     const active = rows.filter((r) => r.category.status === 'Active');
-    const kpis = active.reduce((sum, r) => sum + r.activeKpis, 0);
-    return `${kpis} active KPI${kpis === 1 ? '' : 's'} in ${active.length} active categor${
-      active.length === 1 ? 'y' : 'ies'
-    }`;
+    const items: ListSummaryItem[] = [
+      { label: 'Total categories', value: l ? rows.length : null, tone: 'primary' },
+      { label: 'Active', value: l ? active.length : null, tone: 'success' },
+      { label: 'Inactive', value: l ? rows.length - active.length : null, tone: 'neutral' },
+    ];
+    if (l && this.kpisKnown()) {
+      const kpis = active.reduce((sum, r) => sum + r.activeKpis, 0);
+      items.push({
+        label: 'Active KPIs',
+        value: kpis,
+        tone: 'info',
+        hint: 'Active KPI templates in the active categories',
+      });
+    }
+    return items;
   });
 
-  protected countFor(value: RecordStatus | null): number {
-    const c = this.counts();
-    return value ? c[value] : c.all;
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.status() ? 1 : 0));
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const status = this.status();
+    return status ? [{ key: 'status', name: 'Status', label: status }] : [];
+  });
+
+  protected setStatus(status: RecordStatus | null): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
   }
 
-  /** Prints the list as filtered on screen (the print styles drop buttons and the toolbar). */
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'status') this.setStatus(null);
+  }
+
+  protected clearFilters(): void {
+    this.setStatus(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
+
+  /** Prints the page of the list shown (the print styles drop buttons and the toolbar). */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected printSubtitle(): string {

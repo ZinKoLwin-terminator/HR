@@ -15,6 +15,25 @@ async function settle(fixture: ComponentFixture<unknown>, rounds = 8) {
   }
 }
 
+/** The "Try it" drawer is opened from the page header; its fields render in the overlay. */
+async function openTry(fixture: ComponentFixture<unknown>) {
+  const toggles = [
+    ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+      'button[aria-label="Toggle filters"]',
+    ),
+  ];
+  toggles.find((b) => b.textContent?.includes('Try it'))!.click();
+  await settle(fixture, 3);
+}
+
+/** Nothing is open at first: choose the saved rule from the Rules list. */
+async function openRule(fixture: ComponentFixture<unknown>) {
+  (fixture.nativeElement as HTMLElement)
+    .querySelector<HTMLButtonElement>('button[aria-label^="Open the rule for"]')!
+    .click();
+  await settle(fixture, 3);
+}
+
 function configure() {
   TestBed.configureTestingModule({
     providers: [
@@ -38,21 +57,23 @@ describe('AbsenceDeductionPolicyPageComponent', () => {
     const fixture = TestBed.createComponent(AbsenceDeductionPolicyPageComponent);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
+    await openRule(fixture);
+    await openTry(fixture);
 
     // The sample: 450,000 basic, 1 absent day, ÷ 30.
-    expect(el.querySelector('.result')?.textContent).toContain(
+    expect(document.querySelector('.result')?.textContent).toContain(
       '450,000 ÷ 30 × 1 day = MMK 15,000 deducted',
     );
     expect(el.querySelector('.formula')?.textContent).toContain(
       'Absence deduction = basic salary ÷ 30 × absent days',
     );
     // The rules table lists the saved rule and marks it as the one in the form.
-    const rule = el.querySelector('app-policy-rules tbody tr');
+    const rule = el.querySelector('app-policy-rules li.card');
     expect(rule?.textContent).toContain('basic ÷ 30 a day');
-    expect(rule?.textContent).toContain('Shown below');
-    type(el, 'input[formcontrolname="days"]', '3');
+    expect(rule?.textContent).toContain('Shown beside');
+    type(document.body, 'input[formcontrolname="days"]', '3');
     await settle(fixture, 2);
-    expect(el.querySelector('.result')?.textContent).toContain('45,000 deducted');
+    expect(document.querySelector('.result')?.textContent).toContain('45,000 deducted');
 
     type(el, 'input[formcontrolname="divisorDays"]', '26');
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
@@ -69,6 +90,7 @@ describe('AbsenceDeductionPolicyPageComponent', () => {
     const fixture = TestBed.createComponent(AbsenceDeductionPolicyPageComponent);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
+    await openRule(fixture);
 
     type(el, 'input[formcontrolname="divisorDays"]', '40');
     el.querySelector('form')!.dispatchEvent(new Event('submit'));

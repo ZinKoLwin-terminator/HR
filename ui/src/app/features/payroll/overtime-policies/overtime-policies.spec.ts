@@ -261,11 +261,11 @@ describe('OvertimePoliciesPageComponent', () => {
     expect(rows()[0].textContent).toContain('×1.5');
     expect(rows()[0].textContent).toContain('Current');
     expect(rows()[0].textContent).toContain('Yes');
-    const ended = Array.from(el.querySelectorAll<HTMLButtonElement>('.tab')).find((t) =>
-      t.textContent?.includes('Ended'),
-    )!;
-    ended.click();
+    // The counts sit in the summary beside the title; the status is chosen in the Filter drawer.
+    expect(el.querySelector('app-list-summary')?.textContent).toContain('Ended');
+    (fixture.componentInstance as unknown as { setTab(tab: string): void }).setTab('Ended');
     fixture.detectChanges();
+    expect(el.querySelector('app-list-pager')?.textContent).toContain('of 1 policies');
     expect(rows()).toHaveLength(1);
     expect(rows()[0].textContent).toContain('1,500 per hour');
   });

@@ -1,56 +1,19 @@
 <div [class.no-print]="printing().length">
-  <header class="head">
-    <div>
-      <h1 class="head__title">Payslips</h1>
-      <p class="head__text">Created by payroll processing. Open one to preview or print it.</p>
-    </div>
+  <app-page-header
+    title="Payslips"
+    description="Created by payroll processing. Open one to preview or print it."
+  >
+    <app-filter-chips
+      pageFilters
+      class="no-print"
+      [chips]="chips()"
+      (removed)="clearFilters()"
+      (cleared)="clearFilters()"
+    />
     @if (period()) {
-      <div class="head__actions">
-        @if (view() === 'sheet') {
-          <button
-            mat-stroked-button
-            type="button"
-            title="The sheet as shown, filters included"
-            [disabled]="exporting() || !sheetRows().length"
-            (click)="exportExcel()"
-          >
-            <mat-icon>table_view</mat-icon>
-            Export Excel
-          </button>
-        }
-        @if (canDownload) {
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="downloading() || !period()!.employeeCount"
-            (click)="download()"
-          >
-            <mat-icon>download</mat-icon>
-            @switch (selectedIds().size) {
-              @case (0) {
-                Download all (ZIP)
-              }
-              @case (1) {
-                Download PDF
-              }
-              @default {
-                Download {{ selectedIds().size }} PDFs
-              }
-            }
-          </button>
-        }
-        <button
-          mat-flat-button
-          type="button"
-          [disabled]="preparing() || !period()!.employeeCount"
-          (click)="print()"
-        >
-          <mat-icon>print</mat-icon>
-          {{ selectedIds().size ? 'Print ' + selectedIds().size : 'Print all' }}
-        </button>
-      </div>
+      <app-list-summary pageTools label="Period totals (sample)" [items]="summaryItems()" />
     }
-  </header>
+  </app-page-header>
 
   @if (runsResource.error()) {
     <app-empty-state icon="error" title="Payroll periods could not be loaded">
@@ -68,29 +31,6 @@
     </app-empty-state>
   } @else {
     @let r = period()!;
-    <div class="periods" role="radiogroup" aria-label="Payroll period">
-      @for (p of periods(); track p.id) {
-        <button
-          type="button"
-          role="radio"
-          class="period"
-          [class.period--active]="p.id === r.id"
-          [attr.aria-checked]="p.id === r.id"
-          [title]="statusText(p)"
-          (click)="selectPeriod(p)"
-        >
-          <span
-            class="dot"
-            [class.dot--warn]="p.status === 'Pending Approval'"
-            [class.dot--info]="p.status === 'Approved'"
-            aria-hidden="true"
-          ></span>
-          <span class="period__name">{{ short(p) }}</span>
-          <span class="period__status">{{ p.status }}</span>
-        </button>
-      }
-    </div>
-
     @if (r.status === 'Pending Approval') {
       <p class="banner" role="status">
         <mat-icon aria-hidden="true">lock_open</mat-icon>
@@ -102,77 +42,130 @@
       </p>
     }
 
-    <section class="card list" aria-labelledby="payslips-heading">
-      <header class="list__head">
-        <div class="summary">
-          <h2 id="payslips-heading">
-            {{ view() === 'sheet' ? sheetRows().length : (result()?.total ?? r.employeeCount) }}
-            payslips{{ filtered() ? ' found' : '' }}
-            <span class="cdk-visually-hidden">, {{ r.periodName }}</span>
-          </h2>
-          <ul class="totals" aria-label="Period totals (sample)">
-            <li>
-              <span class="totals__label">Gross</span>
-              <strong>{{ amount(summary().gross) }}</strong>
-            </li>
-            <li>
-              <span class="totals__label">Deductions</span>
-              <strong class="minus">− {{ amount(summary().deductions) }}</strong>
-            </li>
-            <li class="totals__net">
-              <span class="totals__label">Net</span>
-              <strong class="plus">{{ amount(summary().net) }}</strong>
-            </li>
-          </ul>
+    <!-- One toolbar for both views: the table's own slot, or the top of the sheet's card. -->
+    <ng-template #toolbar>
+      <app-list-toolbar class="no-print" label="Filter payslips">
+        <app-search-field
+          label="Employee name or code"
+          placeholder="Employee name or code"
+          [value]="query.search()"
+          (searchChange)="query.setSearch($event)"
+        />
+        <!-- Date filter: the payroll period stays in the toolbar. -->
+        <mat-form-field subscriptSizing="dynamic" class="period-field">
+          <mat-select
+            aria-label="Payroll period"
+            [value]="r.id"
+            (selectionChange)="selectPeriodId($event.value)"
+          >
+            <mat-select-trigger>
+              <span class="period-option">
+                <span
+                  class="dot"
+                  [class.dot--warn]="r.status === 'Pending Approval'"
+                  [class.dot--info]="r.status === 'Approved'"
+                  aria-hidden="true"
+                ></span>
+                {{ short(r) }} <span class="period-option__status">· {{ r.status }}</span>
+              </span>
+            </mat-select-trigger>
+            @for (p of periods(); track p.id) {
+              <mat-option [value]="p.id" [attr.title]="statusText(p)">
+                <span class="period-option">
+                  <span
+                    class="dot"
+                    [class.dot--warn]="p.status === 'Pending Approval'"
+                    [class.dot--info]="p.status === 'Approved'"
+                    aria-hidden="true"
+                  ></span>
+                  {{ short(p) }} <span class="period-option__status">· {{ p.status }}</span>
+                </span>
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <div class="segmented" role="radiogroup" aria-label="Show payslips as">
+          <button
+            type="button"
+            role="radio"
+            title="Table"
+            aria-label="Table"
+            [attr.aria-checked]="view() === 'table'"
+            [class.active]="view() === 'table'"
+            (click)="setView('table')"
+          >
+            <mat-icon aria-hidden="true">view_list</mat-icon>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            title="Sheet"
+            aria-label="Sheet"
+            [attr.aria-checked]="view() === 'sheet'"
+            [class.active]="view() === 'sheet'"
+            (click)="setView('sheet')"
+          >
+            <mat-icon aria-hidden="true">grid_on</mat-icon>
+          </button>
         </div>
-        <div class="list__filters">
-          <div class="segmented" role="radiogroup" aria-label="Show payslips as">
+        <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+          <app-filter-field label="Department">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-select
+                placeholder="All"
+                [value]="query.filters().departmentId ?? null"
+                (selectionChange)="setDepartment($event.value)"
+              >
+                <mat-option [value]="null">All</mat-option>
+                @for (option of departmentOptions(); track option.value) {
+                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </app-filter-field>
+        </app-filter-popup>
+        <ng-container listTools>
+          @if (view() === 'sheet') {
             <button
+              mat-icon-button
               type="button"
-              role="radio"
-              title="Table"
-              aria-label="Table"
-              [attr.aria-checked]="view() === 'table'"
-              [class.active]="view() === 'table'"
-              (click)="setView('table')"
+              matTooltip="Export Excel (the sheet as shown, filters included)"
+              aria-label="Export Excel"
+              [disabled]="exporting() || !sheetRows().length"
+              (click)="exportExcel()"
             >
-              <mat-icon aria-hidden="true">view_list</mat-icon>
+              <mat-icon>table_view</mat-icon>
             </button>
+          }
+          @if (canDownload) {
             <button
+              mat-icon-button
               type="button"
-              role="radio"
-              title="Sheet"
-              aria-label="Sheet"
-              [attr.aria-checked]="view() === 'sheet'"
-              [class.active]="view() === 'sheet'"
-              (click)="setView('sheet')"
+              [matTooltip]="downloadLabel()"
+              [attr.aria-label]="downloadLabel()"
+              [disabled]="downloading() || !r.employeeCount"
+              (click)="download()"
             >
-              <mat-icon aria-hidden="true">grid_on</mat-icon>
+              <mat-icon>download</mat-icon>
             </button>
-          </div>
-          <mat-form-field subscriptSizing="dynamic" class="dept">
-            <mat-select
-              aria-label="Department"
-              placeholder="All departments"
-              [value]="query.filters().departmentId ?? null"
-              (selectionChange)="setDepartment($event.value)"
-            >
-              <mat-option [value]="null">All departments</mat-option>
-              @for (option of departmentOptions(); track option.value) {
-                <mat-option [value]="option.value">{{ option.label }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <app-search-field
-            label="Employee name or code"
-            placeholder="Employee name or code"
-            [value]="query.search()"
-            (searchChange)="query.setSearch($event)"
-          />
-        </div>
-      </header>
+          }
+          <button
+            mat-icon-button
+            type="button"
+            [matTooltip]="printLabel()"
+            [attr.aria-label]="printLabel()"
+            [disabled]="preparing() || !r.employeeCount"
+            (click)="print()"
+          >
+            <mat-icon>print</mat-icon>
+          </button>
+        </ng-container>
+      </app-list-toolbar>
+    </ng-template>
 
-      @if (view() === 'sheet') {
+    @if (view() === 'sheet') {
+      <app-list-card [loading]="sheetLoading()">
+        <ng-container ngProjectAs="app-list-toolbar" [ngTemplateOutlet]="toolbar" />
         @if (sheetError()) {
           <app-empty-state
             icon="error"
@@ -181,16 +174,18 @@
           >
             <button mat-flat-button type="button" (click)="reloadSheet()">Try again</button>
           </app-empty-state>
-        } @else if (sheetLoading() && !sheetRows().length) {
-          <mat-progress-bar mode="indeterminate" aria-label="Loading payslips" />
         } @else if (!sheetRows().length) {
-          <app-empty-state
-            icon="receipt_long"
-            title="No payslips found"
-            [message]="
-              filtered() ? 'Try another name, code or department.' : 'This period has no payslips.'
-            "
-          />
+          @if (!sheetLoading()) {
+            <app-empty-state
+              icon="receipt_long"
+              title="No payslips found"
+              [message]="
+                filtered()
+                  ? 'Try another name, code or department.'
+                  : 'This period has no payslips.'
+              "
+            />
+          }
         } @else {
           <app-payslip-grid
             [payslips]="sheetRows()"
@@ -198,70 +193,73 @@
             (open)="open($event)"
           />
         }
-      } @else if (page.error() && !result()) {
-        <app-empty-state icon="error" title="Payslips could not be loaded" [message]="errorText()">
-          <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
-        </app-empty-state>
-      } @else {
-        @if (page.error()) {
-          <app-error-banner [message]="errorText()" (retry)="page.reload()" />
-        }
-        <app-data-table
-          caption="Payslips"
-          [columns]="columns"
-          [rows]="result()?.items ?? []"
-          [total]="result()?.total ?? 0"
-          [pageIndex]="query.pageIndex()"
-          [pageSize]="query.pageSize()"
-          [pageSizeOptions]="pageSizeOptions"
-          [sort]="query.sort()"
-          [loading]="page.isLoading()"
-          [rowLabel]="rowLabel"
-          [clickableRows]="true"
-          [selectable]="true"
-          [(selectedIds)]="selectedIds"
-          emptyTitle="No payslips found"
-          [emptyMessage]="
-            filtered() ? 'Try another name, code or department.' : 'This period has no payslips.'
-          "
-          (pageChange)="query.onPage($event)"
-          (sortChange)="query.setSort($event)"
-          (rowClick)="open($event)"
-        >
-          <ng-template appCellTemplate="employeeName" let-row>
-            <span class="person">
-              <app-avatar [name]="row.employeeName" [size]="32" />
-              <span class="person__text">
-                <span class="person__name">{{ row.employeeName }}</span>
-                <span class="person__meta"
-                  >{{ row.employeeCode }} · {{ row.positionTitle
-                  }}{{ isCash(row) ? ' · Cash' : '' }}</span
-                >
-              </span>
-            </span>
-          </ng-template>
-          <ng-template appCellTemplate="grossSalary" let-row>
-            <span class="num">{{ amount(row.grossSalary) }}</span>
-          </ng-template>
-          <ng-template appCellTemplate="totalDeductions" let-row>
-            <span class="num minus">− {{ amount(row.totalDeductions) }}</span>
-          </ng-template>
-          <ng-template appCellTemplate="netSalary" let-row>
-            <strong class="num">{{ amount(row.netSalary) }}</strong>
-          </ng-template>
-          <ng-template appCellTemplate="access" let-row>
-            @let a = accessOf(row);
-            <span
-              class="access"
-              [class.access--on]="a === 'Viewed by employee' || a === 'Released'"
-              [class.access--waiting]="a === 'Released, not opened'"
-            >
-              <span class="dot" aria-hidden="true"></span>{{ a }}
-            </span>
-          </ng-template>
-        </app-data-table>
+      </app-list-card>
+    } @else if (page.error() && !result()) {
+      <app-empty-state icon="error" title="Payslips could not be loaded" [message]="errorText()">
+        <button mat-flat-button type="button" (click)="page.reload()">Try again</button>
+      </app-empty-state>
+    } @else {
+      @if (page.error()) {
+        <app-error-banner [message]="errorText()" (retry)="page.reload()" />
       }
-    </section>
+      <app-data-table
+        caption="Payslips"
+        pager="numbered"
+        itemsLabel="payslips"
+        [columns]="columns"
+        [rows]="result()?.items ?? []"
+        [total]="result()?.total ?? 0"
+        [pageIndex]="query.pageIndex()"
+        [pageSize]="query.pageSize()"
+        [pageSizeOptions]="pageSizeOptions"
+        [sort]="query.sort()"
+        [loading]="page.isLoading()"
+        [rowLabel]="rowLabel"
+        [clickableRows]="true"
+        [selectable]="true"
+        [(selectedIds)]="selectedIds"
+        emptyTitle="No payslips found"
+        [emptyMessage]="
+          filtered() ? 'Try another name, code or department.' : 'This period has no payslips.'
+        "
+        (pageChange)="query.onPage($event)"
+        (sortChange)="query.setSort($event)"
+        (rowClick)="open($event)"
+      >
+        <ng-container ngProjectAs="[tableToolbar]" [ngTemplateOutlet]="toolbar" />
+        <ng-template appCellTemplate="employeeName" let-row>
+          <span class="person">
+            <app-avatar [name]="row.employeeName" [size]="32" />
+            <span class="person__text">
+              <span class="person__name">{{ row.employeeName }}</span>
+              <span class="person__meta"
+                >{{ row.employeeCode }} · {{ row.positionTitle
+                }}{{ isCash(row) ? ' · Cash' : '' }}</span
+              >
+            </span>
+          </span>
+        </ng-template>
+        <ng-template appCellTemplate="grossSalary" let-row>
+          <span class="num">{{ amount(row.grossSalary) }}</span>
+        </ng-template>
+        <ng-template appCellTemplate="totalDeductions" let-row>
+          <span class="num minus">− {{ amount(row.totalDeductions) }}</span>
+        </ng-template>
+        <ng-template appCellTemplate="netSalary" let-row>
+          <strong class="num">{{ amount(row.netSalary) }}</strong>
+        </ng-template>
+        <ng-template appCellTemplate="access" let-row>
+          @let a = accessOf(row);
+          <span
+            class="access"
+            [class.access--on]="a === 'Viewed by employee' || a === 'Released'"
+            [class.access--waiting]="a === 'Released, not opened'"
+          >
+            <span class="dot" aria-hidden="true"></span>{{ a }}
+          </span>
+        </ng-template>
+      </app-data-table>
+    }
   }
 </div>
 

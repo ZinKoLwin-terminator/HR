@@ -32,7 +32,11 @@ test('a list prints its rows through a print-only table', async ({ page }) => {
 
 test('a payslip has a Print payslip button', async ({ page }) => {
   await page.goto('/payroll/payslips');
-  await page.locator('tr.mat-mdc-row').first().click();
+  // The list opens as a sheet; each row is named "Open the payslip of <name>".
+  await page
+    .getByRole('row', { name: /^Open the payslip of / })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/payroll\/payslips\/\d+/);
   await page.getByRole('button', { name: /^Print payslip for / }).click();
   await expect.poll(() => printCalls(page)).toBe(1);

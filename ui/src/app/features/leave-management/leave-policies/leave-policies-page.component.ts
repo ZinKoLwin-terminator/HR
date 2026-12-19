@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, forkJoin, map, of } from 'rxjs';
 import { EMPLOYMENT_TYPES, EmploymentType } from '../../../core/models/employee.models';
 import { LeavePolicy, LeavePolicyUsage, LeaveType } from '../../../core/models/leave.models';
@@ -21,7 +24,26 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { PolicyMatch, matchLeavePolicy } from '../../../core/utilities/leave-balance';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
 import { compareLeaveTypes, tint } from '../leave-types/leave-type-utils';
@@ -67,6 +89,15 @@ interface PolicyGroupView {
   defaultLine: number;
 }
 
+/** The policies of one leave type on the page shown (a type can continue on the next page). */
+interface PolicyPageGroup {
+  group: PolicyGroupView;
+  rows: PolicyRow[];
+}
+
+/** Policy rows per page at first. */
+const PAGE_SIZE = 10;
+
 /** A leave type that is no longer readable still groups its policies. */
 function unknownType(id: number): LeaveType {
   return {
@@ -93,12 +124,23 @@ function unknownType(id: number): LeaveType {
  */
 @Component({
   selector: 'app-leave-policies-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './leave-policies-page.component.html',
   styleUrl: './leave-policies-page.component.scss',
@@ -149,8 +191,10 @@ export class LeavePoliciesPageComponent {
 
   protected readonly employmentTypes = EMPLOYMENT_TYPES;
   protected readonly search = signal('');
-  /** 'all' or a leave type id. */
-  protected readonly tab = signal<'all' | number>('all');
+  /** The Leave type filter: 'all' or a leave type id. */
+  protected readonly typeFilter = signal<'all' | number>('all');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   protected readonly all = computed(() => safeValue(this.policies) ?? []);
   private readonly types = computed(() =>
@@ -190,11 +234,11 @@ export class LeavePoliciesPageComponent {
 
   protected readonly groups = computed<PolicyGroupView[]>(() => {
     const term = this.search().trim().toLowerCase();
-    const tab = this.tab();
+    const typeFilter = this.typeFilter();
     const counts = this.employeeCounts();
     const all = this.all();
     return this.tabs()
-      .filter(({ type }) => tab === 'all' || tab === type.id)
+      .filter(({ type }) => typeFilter === 'all' || typeFilter === type.id)
       .map(({ type, count }) => {
         const mine = all.filter((p) => p.leaveTypeId === type.id).sort(comparePolicies);
         const rows = mine
@@ -233,6 +277,43 @@ export class LeavePoliciesPageComponent {
   protected readonly shownCount = computed(() =>
     this.groups().reduce((n, g) => n + g.rows.length, 0),
   );
+
+  /** The page of policy rows, still grouped by leave type. */
+  protected readonly pageGroups = computed<PolicyPageGroup[]>(() => {
+    const flat = this.groups().flatMap((group) => group.rows.map((row) => ({ group, row })));
+    const page: PolicyPageGroup[] = [];
+    // Every matching policy while Print prints the list.
+    const shown = this.printer.printingAll()
+      ? flat
+      : pageSlice(flat, this.pageIndex(), this.pageSize());
+    for (const { group, row } of shown) {
+      const last = page.at(-1);
+      if (last?.group === group) last.rows.push(row);
+      else page.push({ group, rows: [row] });
+    }
+    return page;
+  });
+
+  /** Counts beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const all = this.all();
+    const active = all.filter((p) => p.status === 'Active').length;
+    return [
+      { label: 'Total policies', value: all.length, tone: 'primary' },
+      { label: 'Active', value: active, tone: 'success' },
+      { label: 'Inactive', value: all.length - active, tone: 'neutral' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => (this.typeFilter() === 'all' ? 0 : 1));
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const id = this.typeFilter();
+    return id === 'all'
+      ? []
+      : [{ key: 'leaveType', name: 'Leave type', label: this.typeOf(id).name }];
+  });
 
   protected readonly errorText = computed(() =>
     this.policies.error() ? errorMessage(this.policies.error()) : '',
@@ -286,26 +367,41 @@ export class LeavePoliciesPageComponent {
     );
   });
 
-  protected pickType(value: string): void {
-    this.pickedType.set(Number(value));
+  protected pickType(value: number): void {
+    this.pickedType.set(value);
   }
 
-  protected pickGrade(value: string): void {
-    this.pickedGrade.set(Number(value));
+  protected pickGrade(value: number): void {
+    this.pickedGrade.set(value);
   }
 
-  protected pickEmployment(value: string): void {
-    this.pickedEmployment.set(value as EmploymentType);
+  protected pickEmployment(value: EmploymentType): void {
+    this.pickedEmployment.set(value);
   }
 
-  protected pickService(value: string): void {
-    this.pickedService.set(Number(value));
+  protected pickService(value: number): void {
+    this.pickedService.set(value);
   }
 
   // ---- Template helpers ---------------------------------------------------------
 
-  protected tileBg(color: string): string {
-    return tint(color, 12);
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected setTypeFilter(value: 'all' | number): void {
+    this.typeFilter.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected clearFilters(): void {
+    this.setTypeFilter('all');
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   protected tileBorder(color: string): string {
@@ -318,8 +414,9 @@ export class LeavePoliciesPageComponent {
 
   // ---- Actions ------------------------------------------------------------------
 
+  /** Prints every matching row, not only the page shown. */
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openDetails(policy: LeavePolicy): void {
@@ -347,13 +444,13 @@ export class LeavePoliciesPageComponent {
   }
 
   protected openForm(policy: LeavePolicy | null = null): void {
-    const tab = this.tab();
+    const typeFilter = this.typeFilter();
     const data: LeavePolicyFormData = {
       policy,
       types: this.types(),
       grades: this.grades(),
       policies: this.all(),
-      leaveTypeId: policy?.leaveTypeId ?? (tab === 'all' ? null : tab),
+      leaveTypeId: policy?.leaveTypeId ?? (typeFilter === 'all' ? null : typeFilter),
     };
     this.dialog
       .open<LeavePolicyFormDialogComponent, LeavePolicyFormData, LeavePolicy>(

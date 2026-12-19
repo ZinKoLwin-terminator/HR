@@ -13,216 +13,22 @@
   white-space: nowrap;
 }
 
-.excel {
-  display: contents;
-}
-
-// ---- Status tabs, then a filter card: leave dates (left) and search (right) -----------
-
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.leave-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: var(--app-radius-lg, 14px);
-  background: var(--app-card-bg, var(--mat-sys-surface));
-  box-shadow: var(--app-shadow-sm, none);
-}
-
-// "Leave dates" then the period filter (its custom range joins the dropdown).
-.leave-filters__dates {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.leave-filters__label {
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--mat-sys-surface-container-high);
-}
-
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--mat-sys-on-surface-variant);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover:not(.is-on) {
-    color: var(--mat-sys-on-surface);
-  }
-
-  &.is-on {
-    background: var(--app-card-bg, var(--mat-sys-surface));
-    color: var(--mat-sys-on-surface);
-    box-shadow: var(--app-shadow-sm);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  @include status-dot-colors;
-}
-
-.count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  box-sizing: border-box;
-  background: var(--mat-sys-surface-container-highest);
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 11px;
-  font-weight: 700;
-
-  &--on {
-    background: var(--app-color-primary);
-    color: #fff;
-  }
-
-  &--alert {
-    background: #d97706;
-    color: #fff;
-  }
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 340px;
-  min-width: 220px;
-  margin-left: auto;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: 10px;
-  background: var(--app-card-bg, var(--mat-sys-surface));
-  color: var(--mat-sys-on-surface-variant);
-
-  &:focus-within {
-    border-color: var(--app-color-primary);
-  }
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--mat-sys-on-surface);
-    font: inherit;
-    font-size: 13px;
-  }
-}
-
 // ---- Table ------------------------------------------------------------------------------
 
-.panel {
-  overflow: hidden;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: var(--app-radius-lg);
-  background: var(--app-card-bg);
-  box-shadow: var(--app-shadow-sm);
-}
+.app-table .go {
+  width: 36px;
+  padding-left: 0;
+  color: var(--mat-sys-on-surface-variant);
+  text-align: right;
 
-.table-wrap {
-  overflow-x: auto;
-}
-
-.app-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-
-  th {
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-align: left;
-    text-transform: uppercase;
-    white-space: nowrap;
-    color: var(--mat-sys-on-surface-variant);
-  }
-
-  td {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  mat-icon {
     vertical-align: middle;
-    white-space: nowrap;
-    color: var(--mat-sys-on-surface);
-  }
-
-  .go {
-    width: 36px;
-    padding-left: 0;
-    color: var(--mat-sys-on-surface-variant);
-    text-align: right;
-
-    mat-icon {
-      vertical-align: middle;
-    }
   }
 }
 
 .app-row {
   cursor: pointer;
   transition: background-color 0.12s;
-
-  &:hover td,
-  &:focus-visible td {
-    background: var(--mat-sys-surface-container-lowest);
-  }
 
   &:focus-visible {
     outline: 2px solid var(--mat-sys-primary);
@@ -336,20 +142,6 @@
   }
 }
 
-.foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--mat-sys-outline-variant);
-}
-
-.foot__count {
-  font-size: 12.5px;
-  color: var(--mat-sys-on-surface-variant);
-}
-
 // ---- Responsive -----------------------------------------------------------------------
 
 @media (max-width: 1099.98px) {
@@ -361,20 +153,6 @@
 @media (max-width: 599.98px) {
   .hide-sm {
     display: none;
-  }
-  // Small screens: the label and the period filter each take a full line.
-  .leave-filters__dates {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .leave-filters__label {
-    flex: 1 1 100%;
-  }
-  .search {
-    flex: 1 1 100%;
-    min-width: 0;
-    margin-left: 0;
   }
   .when {
     flex-direction: column;

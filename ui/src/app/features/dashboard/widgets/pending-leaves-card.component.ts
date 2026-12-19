@@ -178,7 +178,7 @@ const REMARKS_MAX = 250;
     }
     .decide--approve {
       border: 0;
-      background: light-dark(#0f766e, #14b8a6);
+      background: light-dark(var(--app-color-primary), var(--app-color-primary-lighter));
       color: #fff;
     }
     .decide:focus-visible {

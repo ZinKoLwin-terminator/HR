@@ -1,7 +1,7 @@
 :host {
   display: block;
-  --punch-teal: #2dd4bf;
-  --punch-teal-strong: #14b8a6;
+  --punch-teal: var(--app-color-accent);
+  --punch-teal-strong: var(--app-color-primary-lighter);
   --punch-amber: light-dark(#b45309, #fbbf24);
   --punch-green: light-dark(#15803d, #4ade80);
 }

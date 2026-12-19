@@ -56,8 +56,10 @@ import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.c
 import { PageHeaderComponent } from '../page-header/page-header.component';
 import { PrintHeaderComponent } from '../print/print-header.component';
 import { SearchFieldComponent } from '../search-field/search-field.component';
+import { DateRange, DateRangeFieldComponent } from '../date-range-field/date-range-field.component';
 import {
   CrudPageConfig,
+  DateRangeFilterConfig,
   EntityDetailsDialogData,
   EntityFormDialogData,
   FilterConfig,
@@ -116,6 +118,7 @@ function permissionModuleOf(snapshot: ActivatedRouteSnapshot | null): string | n
     MatFormFieldModule,
     MatSelectModule,
     SearchFieldComponent,
+    DateRangeFieldComponent,
     DataTableComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
@@ -286,7 +289,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   protected readonly hasStatus = computed(() => this.config().hasStatus !== false);
 
   /**
-   * The filters shown under "More filters": the page's own, plus Status on a workspace list whose
+   * The filters shown under "Filters": the page's own, plus Status on a workspace list whose
    * rows are Active / Inactive (the table card has no status tabs).
    */
   protected readonly filters = computed<FilterConfig[]>(() => {
@@ -650,6 +653,16 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
 
   protected setDateFilter(key: string, value: string): void {
     this.query.setFilter(key, value || null);
+  }
+
+  /** Applies the toolbar's From – To field (both ends at once, one search). */
+  protected setDateRange(df: DateRangeFilterConfig, range: DateRange): void {
+    this.query.filters.update((current) => ({
+      ...current,
+      [df.fromKey]: range.from || null,
+      [df.toKey]: range.to || null,
+    }));
+    this.query.pageIndex.set(0);
   }
 
   /** Filters handed to the Excel export (the list's applied filters plus the locked ones). */

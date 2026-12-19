@@ -31,12 +31,11 @@ test.describe('companies', () => {
     await page.getByRole('searchbox', { name: /Search by code/ }).fill('');
     await expect(rows(page)).toHaveCount(3);
 
-    // Status is filtered by the tabs; there is no filter popup on this list.
-    await expect(page.getByRole('button', { name: /More filters/ })).toHaveCount(0);
-    await page
-      .getByRole('group', { name: 'Status' })
-      .getByRole('button', { name: /^Inactive/ })
-      .click();
+    // Status is a filter in the Filters drawer.
+    await openFilters(page);
+    await page.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Inactive', exact: true }).click();
+    await closeFilters(page);
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first()).toContainText('APEX Ventures');
   });

@@ -49,6 +49,19 @@ import { TableColumn } from '../../../shared/components/data-table/data-table.mo
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
@@ -61,7 +74,7 @@ import { OrganizationLookupService, options } from '../../organization/organizat
 /** Fallback colours for shifts that have none (the API's lookup carries no colour). */
 const SHIFT_PALETTE = ['#1e3a8a', '#0d9488', '#2563eb', '#d97706', '#7c3aed', '#db2777'];
 
-/** A shift card: count of employees on it. */
+/** A choice of the Shift filter: count of employees on it. */
 interface ShiftCard {
   shift: Shift;
   color: string;
@@ -77,6 +90,7 @@ type AssignKind = 'shift' | 'rotation';
  */
 @Component({
   selector: 'app-shift-assignment',
+  host: { class: 'list-page' },
   imports: [
     AppDatePipe,
     CellTemplateDirective,
@@ -84,6 +98,11 @@ type AssignKind = 'shift' | 'rotation';
     EmptyStateComponent,
     ErrorBannerComponent,
     ExcelActionsComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
     MatDatepickerModule,
     MatFormFieldModule,
@@ -161,7 +180,7 @@ export class ShiftAssignmentComponent {
     () => new Map(this.allShifts().map((s, i) => [s.id, { shift: s, color: colorOf(s, i) }])),
   );
 
-  /** Employees per active shift, for the cards (unfiltered; reloaded after every assignment). */
+  /** Employees per active shift, for the Shift filter (unfiltered; reloaded after every assignment). */
   private readonly counts = rxResource({
     params: () => this.shifts().map((s) => s.id),
     stream: ({ params: ids }) => {
@@ -200,6 +219,60 @@ export class ShiftAssignmentComponent {
   protected readonly showingWithoutShift = computed(
     () => this.query.filters().withoutShift === true,
   );
+  /** The Shift filter's value: a shift id, `none` (no shift yet) or null (all employees). */
+  protected readonly shiftChoice = computed<number | 'none' | null>(() =>
+    this.showingWithoutShift() ? 'none' : this.activeShiftId(),
+  );
+
+  /** Counts beside the title (unfiltered). */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const without = this.withoutShift();
+    return [
+      { label: 'Total employees', value: this.totalEmployees(), tone: 'primary' },
+      { label: 'Active shifts', value: this.shifts().length, tone: 'info' },
+      {
+        label: 'No shift yet',
+        value: without,
+        tone: (without ?? 0) > 0 ? 'warning' : 'neutral',
+        hint: 'Employees who still need a shift',
+      },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(() => {
+    const f = this.query.filters();
+    return [f.departmentId, f.branchId, f.shiftId, f.withoutShift || null].filter(
+      (v) => v !== null && v !== undefined,
+    ).length;
+  });
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const f = this.query.filters();
+    const label = (options: { value: unknown; label: string }[], value: unknown) =>
+      options.find((o) => o.value === value)?.label ?? String(value);
+    const chips: FilterChip[] = [];
+    if (f.withoutShift) chips.push({ key: 'shift', name: 'Shift', label: 'No shift yet' });
+    if (f.shiftId != null) {
+      const shift = this.shiftById().get(f.shiftId)?.shift;
+      chips.push({ key: 'shift', name: 'Shift', label: shift?.name ?? `Shift #${f.shiftId}` });
+    }
+    if (f.departmentId != null) {
+      chips.push({
+        key: 'departmentId',
+        name: 'Department',
+        label: label(this.departmentOptions(), f.departmentId),
+      });
+    }
+    if (f.branchId != null) {
+      chips.push({
+        key: 'branchId',
+        name: 'Branch',
+        label: label(this.branchOptions(), f.branchId),
+      });
+    }
+    return chips;
+  });
 
   protected readonly page = rxResource({
     params: () => this.query.request(),
@@ -498,16 +571,34 @@ export class ShiftAssignmentComponent {
     return (this.query.filters()[key] ?? null) as EmployeeFilter[K] | null;
   }
 
-  /** A shift card (or "All employees", with null) lists that shift's employees. */
+  /** A shift (or every employee, with null) lists that shift's employees. */
   protected showShift(shiftId: number | null): void {
     this.query.setFilter('withoutShift', null);
     this.query.setFilter('shiftId', shiftId);
   }
 
-  /** The "No shift yet" card lists the employees who still need a shift. */
+  /** "No shift yet" lists the employees who still need a shift. */
   protected showWithoutShift(): void {
     this.query.setFilter('shiftId', null);
     this.query.setFilter('withoutShift', true);
+  }
+
+  /** From the Shift filter. */
+  protected setShiftChoice(choice: number | 'none' | null): void {
+    if (choice === 'none') this.showWithoutShift();
+    else this.showShift(choice);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'shift') this.showShift(null);
+    if (key === 'departmentId' || key === 'branchId') this.query.setFilter(key, null);
+  }
+
+  /** Clears the Filter drawer's filters (the search stays). */
+  protected clearFilters(): void {
+    this.showShift(null);
+    this.query.setFilter('departmentId', null);
+    this.query.setFilter('branchId', null);
   }
 
   protected setEffectiveFrom(value: string | null): void {

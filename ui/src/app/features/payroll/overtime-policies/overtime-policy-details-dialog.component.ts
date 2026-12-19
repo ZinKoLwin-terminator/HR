@@ -132,7 +132,7 @@ export type OvertimePolicyDetailsResult = 'edit' | 'revise' | 'end' | 'delete' |
       padding: 12px 16px;
       border-radius: var(--app-radius-md);
       background: light-dark(#f0fdfa, #042f2e);
-      color: light-dark(#115e59, #99f6e4);
+      color: light-dark(#115e59, var(--app-color-accent-light));
       font-size: 15px;
       font-weight: 700;
     }

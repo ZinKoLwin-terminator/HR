@@ -8,9 +8,12 @@
   --att-pink: light-dark(#be185d, #f472b6);
   --att-pink-bg: light-dark(#fde4ec, color-mix(in srgb, #ec4899 22%, transparent));
   --att-pink-fill: #e0457b;
-  --att-teal: light-dark(#0f766e, #5eead4);
-  --att-teal-bg: light-dark(#e3f6f3, color-mix(in srgb, #14b8a6 20%, transparent));
-  --att-teal-fill: #14b8a6;
+  --att-teal: var(--apex-active);
+  --att-teal-bg: light-dark(
+    #fff0cb,
+    color-mix(in srgb, var(--app-color-primary-lighter) 20%, transparent)
+  );
+  --att-teal-fill: var(--app-color-primary-lighter);
   --att-track: light-dark(#e9edf2, rgb(255 255 255 / 10%));
   --att-muted: var(--mat-sys-on-surface-variant);
   --att-strong: light-dark(#101828, var(--mat-sys-on-surface));

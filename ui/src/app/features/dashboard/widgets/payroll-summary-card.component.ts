@@ -153,12 +153,12 @@ import { PAYROLL_STAGES, compactNumber, payrollStage, relativeDay } from '../das
       line-height: 1.15;
       font-weight: 700;
       letter-spacing: -0.02em;
-      color: light-dark(#0f766e, #2dd4bf);
+      color: var(--apex-active);
     }
     .delta {
       margin: 2px 0 0;
       font: var(--mat-sys-label-large);
-      color: light-dark(#0f766e, #2dd4bf);
+      color: var(--apex-active);
     }
     .delta--down {
       color: var(--mat-sys-error);
@@ -205,7 +205,7 @@ import { PAYROLL_STAGES, compactNumber, payrollStage, relativeDay } from '../das
       background: var(--mat-sys-surface-container-highest);
     }
     .stages__item--done .stages__bar {
-      background: light-dark(#14b8a6, #2dd4bf);
+      background: light-dark(var(--app-color-primary-lighter), var(--app-color-accent));
     }
     .stages__item--done {
       color: var(--mat-sys-on-surface);

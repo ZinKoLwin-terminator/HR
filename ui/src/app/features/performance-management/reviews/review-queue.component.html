@@ -8,13 +8,43 @@
     (removed)="removeChip($event)"
     (cleared)="query.reset()"
   />
-  <ng-container pageSearch>
+  <app-list-summary pageTools label="KPI reviews summary" [items]="summaryItems()" />
+</app-page-header>
+
+<app-list-card [loading]="loading()">
+  <app-list-toolbar label="Filter scorecards">
     <app-search-field
       label="Search by employee code or name"
       placeholder="Employee name or code"
       [value]="query.search()"
       (searchChange)="query.setSearch($event)"
     />
+    <!-- View switch: two queues (each its own list), so it stays in the toolbar. -->
+    <div class="tabs" role="group" aria-label="Which scorecards">
+      <button
+        type="button"
+        class="tab"
+        [class.tab--on]="tab() === 'waiting'"
+        [attr.aria-pressed]="tab() === 'waiting'"
+        data-testid="tab-waiting"
+        (click)="chooseTab('waiting')"
+      >
+        Waiting for me
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.tab--on]="tab() === 'reviewed'"
+        [attr.aria-pressed]="tab() === 'reviewed'"
+        data-testid="tab-reviewed"
+        (click)="chooseTab('reviewed')"
+      >
+        Reviewed
+      </button>
+    </div>
+    @if (summary()) {
+      <p class="queue-summary" data-testid="queue-summary">{{ summary() }}</p>
+    }
     <app-filter-popup
       [activeCount]="query.activeFilterCount()"
       [staging]="query"
@@ -38,67 +68,26 @@
         </app-filter-field>
       }
     </app-filter-popup>
-  </ng-container>
-</app-page-header>
+  </app-list-toolbar>
 
-<div class="bar">
-  <div class="tabs" role="group" aria-label="Which scorecards">
-    <button
-      type="button"
-      class="tab"
-      [class.tab--on]="tab() === 'waiting'"
-      [attr.aria-pressed]="tab() === 'waiting'"
-      data-testid="tab-waiting"
-      (click)="chooseTab('waiting')"
+  @if (page().error() && !result()) {
+    <app-empty-state
+      icon="error"
+      [title]="
+        tab() === 'waiting'
+          ? 'The review queue could not be loaded'
+          : 'Your reviewed scorecards could not be loaded'
+      "
+      [message]="errorText()"
     >
-      Waiting for me
-      @if (waitingCount() !== null) {
-        <span class="tab__count" [class.tab__count--strong]="(waitingCount() ?? 0) > 0">{{
-          waitingCount()
-        }}</span>
-      }
-    </button>
-    <button
-      type="button"
-      class="tab"
-      [class.tab--on]="tab() === 'reviewed'"
-      [attr.aria-pressed]="tab() === 'reviewed'"
-      data-testid="tab-reviewed"
-      (click)="chooseTab('reviewed')"
-    >
-      Reviewed
-      @if (reviewedCount() !== null) {
-        <span class="tab__count">{{ reviewedCount() }}</span>
-      }
-    </button>
-  </div>
-  @if (summary()) {
-    <p class="bar__summary" data-testid="queue-summary">{{ summary() }}</p>
-  }
-</div>
-
-@if (page().error() && !result()) {
-  <app-empty-state
-    icon="error"
-    [title]="
-      tab() === 'waiting'
-        ? 'The review queue could not be loaded'
-        : 'Your reviewed scorecards could not be loaded'
-    "
-    [message]="errorText()"
-  >
-    <button mat-flat-button type="button" (click)="reload()">Try again</button>
-  </app-empty-state>
-} @else {
-  @if (page().error()) {
-    <app-error-banner [message]="errorText()" (retry)="reload()" />
-  }
-  <section class="card" [attr.aria-label]="tab() === 'waiting' ? 'Waiting for me' : 'Reviewed'">
-    @if (loading()) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading scorecards" />
+      <button mat-flat-button type="button" (click)="reload()">Try again</button>
+    </app-empty-state>
+  } @else {
+    @if (page().error()) {
+      <app-error-banner [message]="errorText()" (retry)="reload()" />
     }
-    <div class="table-wrap">
-      <table class="table">
+    <div class="list-scroll">
+      <table class="list-table">
         <caption class="cdk-visually-hidden">
           {{
             tab() === 'waiting' ? 'Scorecards waiting for your review' : 'Scorecards you reviewed'
@@ -207,20 +196,17 @@
         </tbody>
       </table>
     </div>
-    @if (result(); as r) {
-      <div class="foot">
-        <span>{{ r.total }} scorecard{{ r.total === 1 ? '' : 's' }}</span>
-        @if (r.total > query.pageSize()) {
-          <mat-paginator
-            [length]="r.total"
-            [pageIndex]="query.pageIndex()"
-            [pageSize]="query.pageSize()"
-            [pageSizeOptions]="pageSizeOptions"
-            aria-label="Pages of scorecards"
-            (page)="query.onPage($event)"
-          />
-        }
-      </div>
-    }
-  </section>
-}
+  }
+
+  @if (result(); as r) {
+    <app-list-pager
+      [caption]="tab() === 'waiting' ? 'Scorecards waiting for me' : 'Scorecards I reviewed'"
+      itemsLabel="scorecards"
+      [total]="r.total"
+      [pageIndex]="query.pageIndex()"
+      [pageSize]="query.pageSize()"
+      [pageSizeOptions]="pageSizeOptions"
+      (pageChange)="query.onPage($event)"
+    />
+  }
+</app-list-card>

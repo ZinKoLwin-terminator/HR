@@ -137,7 +137,7 @@ a.kpi[href]:focus-visible {
     background: var(--app-color-error);
   }
   &--teal {
-    background: #0f766e;
+    background: var(--app-color-primary);
   }
 }
 

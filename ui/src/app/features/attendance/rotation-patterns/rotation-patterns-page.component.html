@@ -2,6 +2,13 @@
   title="Rotation patterns"
   description="Repeating cycles of shifts and days off, such as one week of days then one week of evenings. Give them to employees on Shift Assignment."
 >
+  <app-filter-chips
+    pageFilters
+    [chips]="filterChips()"
+    (removed)="clearFilters()"
+    (cleared)="clearFilters()"
+  />
+  <app-list-summary pageTools label="Rotation patterns summary" [items]="summary()" />
   @if (canEdit()) {
     <button pageActions mat-flat-button type="button" (click)="openForm()">
       <mat-icon>add</mat-icon>Add pattern
@@ -9,49 +16,43 @@
   }
 </app-page-header>
 
-<div class="bar">
-  <label class="search">
-    <mat-icon aria-hidden="true">search</mat-icon>
-    <input
-      type="search"
-      placeholder="Search code or name"
-      aria-label="Search by code or name"
-      [value]="search()"
-      (input)="search.set($any($event.target).value)"
-    />
-  </label>
-  <div class="chips" role="group" aria-label="Status">
-    @for (tab of statusTabs; track tab.value) {
-      <button
-        type="button"
-        class="chip-btn"
-        [class.is-on]="status() === tab.value"
-        [attr.aria-pressed]="status() === tab.value"
-        (click)="status.set(tab.value)"
-      >
-        {{ tab.label }}
-      </button>
-    }
-  </div>
-  <span class="bar__count">{{ rows().length }} of {{ all().length }} patterns</span>
-</div>
-
-@if (data.isLoading() && !all().length) {
-  <mat-progress-bar mode="indeterminate" aria-label="Loading rotation patterns" />
-} @else if (data.error()) {
-  <section class="panel">
-    <app-empty-state
-      icon="error"
-      title="Rotation patterns could not be loaded"
-      [message]="errorText()"
-    >
-      <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
-    </app-empty-state>
-  </section>
+@if (data.error() && !all().length) {
+  <app-empty-state
+    icon="error"
+    title="Rotation patterns could not be loaded"
+    [message]="errorText()"
+  >
+    <button mat-flat-button type="button" (click)="data.reload()">Try again</button>
+  </app-empty-state>
 } @else {
-  <section class="panel">
-    <div class="table-wrap">
-      <table class="pattern-table" aria-label="Rotation patterns">
+  <app-list-card [loading]="data.isLoading()">
+    <app-list-toolbar label="Filter rotation patterns">
+      <app-search-field
+        label="Search by code or name"
+        placeholder="Search code or name"
+        [value]="search()"
+        (searchChange)="setSearch($event)"
+      />
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status() === 'all' ? null : status()"
+              (selectionChange)="setStatusFilter($event.value ?? 'all')"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (option of statusOptions; track option) {
+                <mat-option [value]="option">{{ option }} ({{ counts()[option] }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+    </app-list-toolbar>
+
+    <div class="list-scroll">
+      <table class="list-table pattern-table" aria-label="Rotation patterns">
         <thead>
           <tr>
             <th scope="col">Pattern</th>
@@ -119,7 +120,9 @@
           } @empty {
             <tr>
               <td colspan="6" class="none">
-                @if (all().length) {
+                @if (data.isLoading()) {
+                  Loading rotation patterns…
+                } @else if (all().length) {
                   No rotation patterns match the search.
                 } @else {
                   No rotation patterns yet.
@@ -130,12 +133,21 @@
         </tbody>
       </table>
     </div>
-  </section>
-  <p class="note">
-    A rotation decides the working days by its cycle: a working step counts on any weekday, an Off
-    step is a day off (shown as Weekend). Holidays still apply. The steps of a pattern in use cannot
-    change: copy it instead.
-  </p>
+    <p class="note">
+      A rotation decides the working days by its cycle: a working step counts on any weekday, an Off
+      step is a day off (shown as Weekend). Holidays still apply. The steps of a pattern in use
+      cannot change: copy it instead.
+    </p>
+
+    <app-list-pager
+      caption="Rotation patterns"
+      itemsLabel="patterns"
+      [total]="filtered().length"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      (pageChange)="onPage($event)"
+    />
+  </app-list-card>
 }
 
 <mat-menu #menu="matMenu" xPosition="before">

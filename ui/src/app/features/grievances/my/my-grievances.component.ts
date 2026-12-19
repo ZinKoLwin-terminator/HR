@@ -23,6 +23,19 @@ import { DataTableComponent } from '../../../shared/components/data-table/data-t
 import { TableColumn } from '../../../shared/components/data-table/data-table.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
@@ -52,12 +65,18 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
  */
 @Component({
   selector: 'app-my-grievances',
+  host: { class: 'list-page' },
   imports: [
     AppDatePipe,
     CellTemplateDirective,
     DataTableComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -71,30 +90,18 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
       title="My grievances"
       description="Everything you have raised with HR, newest update first. A dot marks an update you have not opened."
     >
+      <app-filter-chips
+        pageFilters
+        [chips]="chips()"
+        (removed)="setStatus(null)"
+        (cleared)="setStatus(null)"
+      />
+      <app-list-summary pageTools label="My grievances summary" [items]="summary()" />
       @if (canCreate()) {
         <a pageActions mat-flat-button routerLink="/grievances/my/new">
           <mat-icon>add</mat-icon>New grievance
         </a>
       }
-      <ng-container pageSearch>
-        <app-search-field
-          label="Search by subject or case number"
-          [value]="query.search()"
-          (searchChange)="query.setSearch($event)"
-        />
-        <mat-form-field class="status-filter" subscriptSizing="dynamic">
-          <mat-label>Status</mat-label>
-          <mat-select
-            [value]="query.filters().status ?? null"
-            (selectionChange)="query.setFilter('status', $event.value)"
-          >
-            <mat-option [value]="null">All statuses</mat-option>
-            @for (s of statuses; track s) {
-              <mat-option [value]="s">{{ statusLabels[s] }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </ng-container>
     </app-page-header>
 
     @if (!linked()) {
@@ -126,6 +133,8 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
         [loading]="page.isLoading()"
         [rowLabel]="rowLabel"
         [clickableRows]="true"
+        pager="numbered"
+        itemsLabel="grievances"
         emptyIcon="forum"
         [emptyTitle]="filtered() ? 'No grievance matches' : 'You have not raised a grievance'"
         [emptyMessage]="
@@ -136,6 +145,34 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
         (pageChange)="query.onPage($event)"
         (rowClick)="open($event)"
       >
+        <app-list-toolbar tableToolbar label="Filter my grievances">
+          <app-search-field
+            label="Search by subject or case number"
+            [value]="query.search()"
+            (searchChange)="query.setSearch($event)"
+          />
+          <app-filter-popup
+            [activeCount]="statusFilter() ? 1 : 0"
+            [staging]="query"
+            (cleared)="setStatus(null)"
+          >
+            <app-filter-field label="Status">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select
+                  placeholder="All"
+                  aria-label="Status"
+                  [value]="statusFilter()"
+                  (selectionChange)="setStatus($event.value)"
+                >
+                  <mat-option [value]="null">All</mat-option>
+                  @for (s of statuses; track s) {
+                    <mat-option [value]="s">{{ statusLabels[s] }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </app-filter-field>
+          </app-filter-popup>
+        </app-list-toolbar>
         <ng-template appCellTemplate="subject" let-row>
           <span class="subject">
             @if (row.hasUnreadUpdate) {
@@ -163,9 +200,6 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
     }
   `,
   styles: `
-    .status-filter {
-      width: 200px;
-    }
     .subject {
       display: inline-flex;
       flex-wrap: wrap;
@@ -220,6 +254,8 @@ export class MyGrievancesComponent {
     pageSize: this.appConfig.defaultPageSize,
   });
   protected readonly filtered = computed(() => this.query.activeFilterCount() > 0);
+  /** The Status chosen in the Filter drawer (null = all). */
+  protected readonly statusFilter = computed(() => this.query.filters().status ?? null);
 
   protected readonly page = rxResource({
     params: () => (this.linked() ? this.query.request() : undefined),
@@ -236,6 +272,26 @@ export class MyGrievancesComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** The count beside the title: the grievances matching the search and status. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => [
+    {
+      label: 'Total grievances',
+      value: this.result()?.total,
+      tone: 'primary',
+      hint: 'Matching the search and status',
+    },
+  ]);
+
+  /** The applied status (not an edit still open in the filter drawer). */
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const status = this.query.request().filters?.status;
+    return status ? [{ key: 'status', name: 'Status', label: this.statusLabels[status] }] : [];
+  });
+
+  protected setStatus(status: GrievanceStatus | null): void {
+    this.query.setFilter('status', status);
+  }
 
   protected open(row: MyGrievance): void {
     void this.router.navigate(['/grievances/my', row.id]);

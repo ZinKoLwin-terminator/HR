@@ -436,7 +436,7 @@ export type EvaluationPeriodDetailsResult = 'edit' | PeriodCommand;
       background: light-dark(#3b6fb6, #7aa7e6);
     }
     .funnel__fill--teal {
-      background: light-dark(#0f766e, #2dd4bf);
+      background: var(--apex-active);
     }
     .funnel__fill--green {
       background: light-dark(#0f9d76, #34d399);

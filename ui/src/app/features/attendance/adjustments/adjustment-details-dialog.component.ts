@@ -241,7 +241,7 @@ export type AdjustmentDetailsResult =
       margin-left: 4px;
       font-size: 11px;
       font-weight: 700;
-      color: light-dark(#0f766e, #5eead4);
+      color: var(--apex-active);
     }
     .delta--same {
       font-weight: 500;

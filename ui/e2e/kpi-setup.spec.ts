@@ -1,4 +1,5 @@
 import { Locator, Page } from '@playwright/test';
+import { closeFilters, openFilters } from './filters';
 import {
   ADMIN_SESSION,
   dialogFocused,
@@ -46,6 +47,13 @@ async function chooseIn(scope: Locator, page: Page, name: string, option: string
 /** Opens a Performance screen in-app (keeps the in-memory data). */
 async function openPerformance(page: Page, link: string) {
   await openModulePage(page, 'Performance', link);
+}
+
+/** Chooses an option of a select in the list's Filter drawer, then closes the drawer. */
+async function filterBy(page: Page, name: string, option: string | RegExp) {
+  await openFilters(page);
+  await chooseIn(page.getByRole('dialog', { name: 'Filters' }), page, name, option);
+  await closeFilters(page);
 }
 
 async function search(page: Page, label: RegExp, term: string) {
@@ -172,6 +180,9 @@ test.describe('KPI setup', () => {
   test('KPI-04/05: the template form adapts to the scoring method and refuses bad rules', async ({
     page,
   }) => {
+    // Many steps, and each filter goes through the Filter drawer (open, choose, close): give it
+    // the slow-test timeout.
+    test.slow();
     const templateRows = page.locator('tr.row');
     const form = dialog(page);
     const create = () => form.getByRole('button', { name: 'Create template' }).click();
@@ -246,7 +257,8 @@ test.describe('KPI setup', () => {
       page.getByText('Template "TST-RATE Test rating" created successfully.'),
     ).toBeVisible();
 
-    // Listed with category and how it is scored; the chips and category filter narrow the list.
+    // Listed with category and how it is scored; the Filter drawer's scoring method and category
+    // narrow the list.
     await search(page, /Search by code or name/, 'TST-');
     await expect(templateRows).toHaveCount(3);
     const sales = templateRows.filter({ hasText: 'TST-SALES' });
@@ -254,12 +266,12 @@ test.describe('KPI setup', () => {
     await expect(sales).toContainText('Higher is better');
     await expect(sales).toContainText('Capped at 120%');
     await expect(templateRows.filter({ hasText: 'TST-RATE' })).toContainText('Rating 0–5');
-    await page.getByRole('button', { name: /^Capped/ }).click();
+    await filterBy(page, 'Scoring method', /^Percent, capped/);
     await expect(templateRows).toHaveCount(2);
-    await page.getByRole('button', { name: /^All/ }).click();
-    await chooseIn(page.getByRole('search'), page, 'Category', 'Quality');
+    await filterBy(page, 'Scoring method', 'All');
+    await filterBy(page, 'Category', 'Quality');
     await expect(templateRows).toHaveCount(2);
-    await chooseIn(page.getByRole('search'), page, 'Category', 'All categories');
+    await filterBy(page, 'Category', 'All');
 
     // The details explain the rule and turn results into points.
     await sales.click();
@@ -381,8 +393,14 @@ test.describe('KPI assignments', () => {
     await expect(page.getByText('Evaluation period "2027 Q1" created successfully.')).toBeVisible();
     await openPerformance(page, 'Assignments');
     await expect(page.getByRole('heading', { name: 'KPI assignments', level: 1 })).toBeVisible();
-    // The Active period is shown first, with its scorecards per status.
-    await expect(page.getByRole('button', { name: /^2026 Q4/, pressed: true })).toBeVisible();
+    // The Active period is shown first (the period picker stays in the toolbar), with its
+    // scorecards per status beside the title.
+    await expect(page.getByRole('combobox', { name: 'Evaluation period' })).toContainText(
+      '2026 Q4',
+    );
+    await expect(page.getByRole('region', { name: 'Scorecards summary' })).toContainText(
+      'Total scorecards',
+    );
 
     await page.getByRole('button', { name: 'Assign KPIs' }).click();
     await dialogFocused(page);
@@ -429,7 +447,9 @@ test.describe('KPI assignments', () => {
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
 
     // The list moved to 2027 Q1 and shows the plan at 75% (highlighted); open it.
-    await expect(page.getByRole('button', { name: /^2027 Q1/, pressed: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Evaluation period' })).toContainText(
+      '2027 Q1',
+    );
     await search(page, /Search by employee code or name/, 'EMP046');
     const row = rows(page).filter({ hasText: 'EMP046' });
     await expect(row).toContainText('Planning');

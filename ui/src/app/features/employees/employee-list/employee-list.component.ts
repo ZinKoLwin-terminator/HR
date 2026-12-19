@@ -1,23 +1,11 @@
-import { NgTemplateOutlet } from '@angular/common';
-import {
-  Component,
-  DestroyRef,
-  computed,
-  effect,
-  inject,
-  input,
-  linkedSignal,
-  signal,
-} from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
-import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { APP_CONFIG } from '../../../core/configuration/app-config';
@@ -40,10 +28,22 @@ import {
   FilterFieldComponent,
   FilterPopupComponent,
 } from '../../../shared/components/filter-popup/filter-popup.component';
-import { FilterChipsComponent } from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
+import { PeriodFilterComponent } from '../../../shared/components/period-filter/period-filter.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
+import { DateRange } from '../../../shared/utilities/date-presets';
 import { downloadCsv, toCsv } from '../../../shared/utilities/csv';
 import { addMonths, formatTenure, todayIso } from '../../../shared/utilities/date.util';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -52,14 +52,47 @@ import { OrganizationLookupService, options } from '../../organization/organizat
 
 type View = 'table' | 'cards';
 
-/** Summary cards above the list; each one is also a status filter. */
-const STAT_CARDS: { status: EmploymentStatus | null; label: string; icon: string; tone: string }[] =
+/** Head counts beside the title (whole organization, not the current filters). */
+const SUMMARY: { status: EmploymentStatus | null; label: string; tone: ListSummaryItem['tone'] }[] =
   [
-    { status: null, label: 'All employees', icon: 'group', tone: 'neutral' },
-    { status: 'Active', label: 'Active', icon: 'check_circle', tone: 'success' },
-    { status: 'Probation', label: 'On probation', icon: 'schedule', tone: 'warning' },
-    { status: 'Resigned', label: 'Resigned', icon: 'logout', tone: 'muted' },
+    { status: null, label: 'Total employees', tone: 'primary' },
+    { status: 'Active', label: 'Active', tone: 'success' },
+    { status: 'Probation', label: 'On probation', tone: 'warning' },
+    { status: 'Resigned', label: 'Resigned', tone: 'neutral' },
   ];
+
+/** The Joined date choices of the toolbar (a date filter: never in the Filter drawer). */
+type JoinPeriod = 'all' | 'year' | '12m' | 'pre2020' | 'custom';
+const JOIN_PERIODS: readonly { key: JoinPeriod; label: string }[] = [
+  { key: 'all', label: 'Joined any time' },
+  { key: 'year', label: 'Joined this year' },
+  { key: '12m', label: 'Joined last 12 months' },
+  { key: 'pre2020', label: 'Joined before 2020' },
+  { key: 'custom', label: 'Custom range' },
+];
+
+/** The joining dates of a preset, counted from today. */
+function joinRange(period: Exclude<JoinPeriod, 'custom'>, today = todayIso()): DateRange {
+  switch (period) {
+    case 'year':
+      return { from: `${today.slice(0, 4)}-01-01`, to: null };
+    case '12m':
+      return { from: addMonths(today, -12), to: today };
+    case 'pre2020':
+      return { from: null, to: '2019-12-31' };
+    default:
+      return { from: null, to: null };
+  }
+}
+
+/** Filters set in the Filter drawer (the joining dates stay in the toolbar). */
+const DRAWER_FILTERS: (keyof EmployeeFilter)[] = [
+  'employmentStatus',
+  'companyId',
+  'departmentId',
+  'branchId',
+  'employmentType',
+];
 
 const STATUS_LABELS: Partial<Record<EmploymentStatus, string>> = { Probation: 'On probation' };
 
@@ -78,28 +111,28 @@ const AVATAR_COLORS = [
 
 @Component({
   selector: 'app-employee-list',
-  host: { class: 'apex-workspace' },
+  host: { class: 'list-page' },
   imports: [
     AppDatePipe,
     FilterChipsComponent,
-    NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
     MatCheckboxModule,
-    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatSelectModule,
+    MatTooltipModule,
     PageHeaderComponent,
     FilterFieldComponent,
     FilterPopupComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
+    PeriodFilterComponent,
+    SearchFieldComponent,
   ],
   templateUrl: './employee-list.component.html',
   styleUrl: './employee-list.component.scss',
@@ -119,7 +152,6 @@ export class EmployeeListComponent {
   protected readonly view = signal<View>(
     globalThis.matchMedia?.('(max-width: 849.98px)').matches ? 'cards' : 'table',
   );
-  protected readonly pageSizeOptions = this.appConfig.pageSizeOptions;
   protected readonly query = new ListQuery<EmployeeFilter>({
     pageSize: this.appConfig.defaultPageSize,
     sort: { active: 'employeeCode', direction: 'asc' },
@@ -149,9 +181,9 @@ export class EmployeeListComponent {
   protected readonly statusOptions = EMPLOYMENT_STATUSES;
   protected readonly typeOptions = EMPLOYMENT_TYPES;
 
-  // ---- Summary cards ------------------------------------------------------------
+  // ---- Summary ------------------------------------------------------------------
 
-  /** Head counts for the summary cards (whole organization, not the current filters). */
+  /** Head counts beside the title (whole organization, not the current filters). */
   protected readonly counts = rxResource({
     stream: () => {
       const total = (status: EmploymentStatus | null) =>
@@ -162,19 +194,16 @@ export class EmployeeListComponent {
             filters: status ? { employmentStatus: status } : {},
           })
           .pipe(map((page) => page.total));
-      return forkJoin(STAT_CARDS.map((card) => total(card.status))).pipe(
-        catchError(() => of(null)),
-      );
+      return forkJoin(SUMMARY.map((item) => total(item.status))).pipe(catchError(() => of(null)));
     },
   });
 
-  protected readonly statCards = computed(() => {
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
     const totals = safeValue(this.counts);
-    const current = this.query.filters().employmentStatus ?? null;
-    return STAT_CARDS.map((card, i) => ({
-      ...card,
-      count: totals ? totals[i] : null,
-      selected: card.status === current,
+    return SUMMARY.map((item, i) => ({
+      label: item.label,
+      value: totals ? totals[i] : null,
+      tone: item.tone,
     }));
   });
 
@@ -185,13 +214,17 @@ export class EmployeeListComponent {
     const request = this.query.request();
     return this.chipsFor(request.filters ?? {}, request.search ?? '');
   });
-  /** Number of filters set in the drawer (excluding the search term). */
-  protected readonly filterCount = computed(() => this.chipsFor(this.query.filters(), '').length);
+  /** Number of filters set in the drawer (not the search term or the joining dates). */
+  protected readonly filterCount = computed(() => {
+    const f = this.query.filters();
+    return DRAWER_FILTERS.filter((key) => f[key] !== null && f[key] !== undefined && f[key] !== '')
+      .length;
+  });
 
-  private chipsFor(f: Partial<EmployeeFilter>, term: string) {
+  private chipsFor(f: Partial<EmployeeFilter>, term: string): FilterChip[] {
     const labelOf = (opts: { value: unknown; label: string }[], v: unknown) =>
       opts.find((o) => o.value === v)?.label ?? String(v);
-    const chips: { key: keyof EmployeeFilter | 'search'; name: string; label: string }[] = [];
+    const chips: FilterChip[] = [];
     if (term) chips.push({ key: 'search', name: 'Search', label: term });
     if (f.employmentStatus)
       chips.push({
@@ -225,11 +258,33 @@ export class EmployeeListComponent {
     return chips;
   }
 
-  protected readonly joinPresets = [
-    { id: 'year', label: 'This year' },
-    { id: '12m', label: 'Last 12 months' },
-    { id: 'pre2020', label: 'Before 2020' },
-  ] as const;
+  // ---- Joined date (toolbar) ----------------------------------------------------
+
+  protected readonly joinPeriods = JOIN_PERIODS;
+  /** The applied joining dates (a new value only when a date changes). */
+  private readonly joinDates = computed<DateRange>(
+    () => ({
+      from: this.query.filters().joiningFrom ?? null,
+      to: this.query.filters().joiningTo ?? null,
+    }),
+    { equal: (a, b) => a.from === b.from && a.to === b.to },
+  );
+  /**
+   * The Joined choice shown: the preset the dates match, else a custom range. "Custom range"
+   * stays chosen while its dates change, so the calendar field does not vanish.
+   */
+  protected readonly joinPeriod = linkedSignal<DateRange, JoinPeriod>({
+    source: this.joinDates,
+    computation: ({ from, to }, previous) => {
+      if (!from && !to) return 'all';
+      if (previous?.value === 'custom') return 'custom';
+      const preset = (['year', '12m', 'pre2020'] as const).find((p) => {
+        const range = joinRange(p);
+        return range.from === from && range.to === to;
+      });
+      return preset ?? 'custom';
+    },
+  });
 
   // ---- Page data ----------------------------------------------------------------
 
@@ -251,32 +306,6 @@ export class EmployeeListComponent {
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
 
-  /** "1–8" of the current page. */
-  protected readonly range = computed(() => {
-    const total = this.total();
-    if (!total) return '0';
-    const from = this.query.pageIndex() * this.query.pageSize() + 1;
-    const to = Math.min(total, from + this.items().length - 1);
-    return `${from}–${to}`;
-  });
-
-  protected readonly pageCount = computed(() =>
-    Math.max(1, Math.ceil(this.total() / this.query.pageSize())),
-  );
-
-  /** Page buttons: first, last and the pages around the current one, with gaps as null. */
-  protected readonly pages = computed(() => {
-    const count = this.pageCount();
-    const current = this.query.pageIndex();
-    const wanted = new Set([0, count - 1, current - 1, current, current + 1]);
-    const list: (number | null)[] = [];
-    for (let i = 0; i < count; i++) {
-      if (wanted.has(i)) list.push(i);
-      else if (list[list.length - 1] !== null) list.push(null);
-    }
-    return list;
-  });
-
   // ---- Selection ----------------------------------------------------------------
 
   /** Selected employees by id (kept across pages). */
@@ -289,10 +318,7 @@ export class EmployeeListComponent {
     () => !this.allOnPageSelected() && this.items().some((e) => this.selected().has(e.id)),
   );
 
-  private searchTimer: ReturnType<typeof setTimeout> | undefined;
-
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
     effect(() => {
       const term = this.search();
       if (term !== undefined && term !== this.query.search()) {
@@ -309,12 +335,6 @@ export class EmployeeListComponent {
   }
 
   // ---- Template helpers ---------------------------------------------------------
-
-  /** Search as the user types, once they pause. */
-  protected onSearchInput(term: string): void {
-    clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.query.setSearch(term.trim()), 250);
-  }
 
   protected statusLabel(status: EmploymentStatus): string {
     return STATUS_LABELS[status] ?? status;
@@ -416,18 +436,25 @@ export class EmployeeListComponent {
     this.setFilter('employmentStatus', status);
   }
 
-  protected applyJoinPreset(id: 'year' | '12m' | 'pre2020'): void {
-    const today = todayIso();
-    if (id === 'year') {
-      this.setFilter('joiningFrom', `${today.slice(0, 4)}-01-01`);
-      this.setFilter('joiningTo', null);
-    } else if (id === '12m') {
-      this.setFilter('joiningFrom', addMonths(today, -12));
-      this.setFilter('joiningTo', today);
-    } else {
-      this.setFilter('joiningFrom', null);
-      this.setFilter('joiningTo', '2019-12-31');
+  /** A Joined preset sets the joining dates; "Custom range" opens the calendar on the dates set. */
+  protected setJoinPeriod(period: JoinPeriod): void {
+    if (period !== 'custom') {
+      const { from, to } = joinRange(period);
+      this.setFilter('joiningFrom', from);
+      this.setFilter('joiningTo', to);
     }
+    this.joinPeriod.set(period);
+  }
+
+  /** From the Joined calendar (custom range). */
+  protected setJoinRange({ from, to }: DateRange): void {
+    this.setFilter('joiningFrom', from);
+    this.setFilter('joiningTo', to);
+  }
+
+  /** The drawer's "Clear all": its own filters only (the search and the dates stay). */
+  protected clearDrawerFilters(): void {
+    for (const key of DRAWER_FILTERS) this.setFilter(key, null);
   }
 
   protected removeChip(key: string): void {
@@ -437,21 +464,6 @@ export class EmployeeListComponent {
 
   protected value<K extends keyof EmployeeFilter>(key: K): EmployeeFilter[K] | null {
     return (this.query.filters()[key] ?? null) as EmployeeFilter[K] | null;
-  }
-
-  // ---- Paging -------------------------------------------------------------------
-
-  protected goToPage(index: number): void {
-    const last = this.pageCount() - 1;
-    this.query.onPage({
-      pageIndex: Math.min(Math.max(index, 0), last),
-      pageSize: this.query.pageSize(),
-      length: this.total(),
-    });
-  }
-
-  protected setPageSize(size: number): void {
-    this.query.onPage({ pageIndex: 0, pageSize: size, length: this.total() });
   }
 
   // ---- Selection actions --------------------------------------------------------

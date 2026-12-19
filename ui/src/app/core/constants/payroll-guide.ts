@@ -185,8 +185,8 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
         my: 'Attendance Bonus၊ Absence Deduction၊ Salary Proration နဲ့ Fines ရဲ့ Attendance Policy တို့မှာ ကုမ္ပဏီအားလုံးအတွက် စည်းမျဉ်းတစ်ခုနဲ့ ကွဲပြားတဲ့ ကုမ္ပဏီတစ်ခုချင်းအတွက် စည်းမျဉ်း ရှိပါတယ်။ ကိုယ်ပိုင်စည်းမျဉ်း မရှိတဲ့ ကုမ္ပဏီက All companies အတိုင်း လိုက်ပါတယ်။',
       },
       {
-        en: 'Every saved rule shows in a Rules table above the form (Applies to, Status, From, Rule); a rule whose first month is still to come says “not started yet”. Open shows that rule in the form (“Shown below” marks the one open). While the form has unsaved changes, Open is disabled: save or reset the form first.',
-        my: 'သိမ်းထားတဲ့ စည်းမျဉ်းတိုင်းကို Form အပေါ်က Rules ဇယား (Applies to၊ Status၊ From၊ Rule) မှာ ပြပါတယ်။ စတင်ရက် မရောက်သေးတဲ့ စည်းမျဉ်းမှာ “not started yet” လို့ ပြပါတယ်။ Open က အဲဒီစည်းမျဉ်းကို Form မှာ ဖွင့်ပြပါတယ် (ဖွင့်ထားတဲ့ဟာကို “Shown below” လို့ ပြ)။ Form မှာ မသိမ်းရသေးတဲ့ ပြောင်းလဲမှုရှိရင် Open ကို နှိပ်လို့မရပါ — အရင် Save သို့ Reset လုပ်ပါ။',
+        en: 'Every saved rule shows as a card in the Rules list beside the form (company, status, rule, From month); a rule whose first month is still to come says “not started yet”. Open shows that rule in the form (“Shown beside” marks the one open). While the form has unsaved changes, Open is disabled: save or reset the form first.',
+        my: 'သိမ်းထားတဲ့ စည်းမျဉ်းတိုင်းကို Form ဘေးက Rules စာရင်းမှာ card အလိုက် (company၊ status၊ rule၊ From) ပြပါတယ်။ စတင်ရက် မရောက်သေးတဲ့ စည်းမျဉ်းမှာ “not started yet” လို့ ပြပါတယ်။ Open က အဲဒီစည်းမျဉ်းကို Form မှာ ဖွင့်ပြပါတယ် (ဖွင့်ထားတဲ့ဟာကို “Shown beside” လို့ ပြ)။ Form မှာ မသိမ်းရသေးတဲ့ ပြောင်းလဲမှုရှိရင် Open ကို နှိပ်လို့မရပါ — အရင် Save သို့ Reset လုပ်ပါ။',
       },
     ],
   },

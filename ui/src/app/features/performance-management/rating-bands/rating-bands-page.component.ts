@@ -3,7 +3,6 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Observable, catchError, filter, forkJoin, map, of, switchMap } from 'rxjs';
 import { EvaluationPeriod, RatingBand, Scorecard } from '../../../core/models/kpi.models';
@@ -19,6 +18,16 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
@@ -62,12 +71,17 @@ const SCORECARD_PAGE = 200;
  */
 @Component({
   selector: 'app-rating-bands-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
     MatIconModule,
-    MatProgressBarModule,
     MatTooltipModule,
     EmptyStateComponent,
+    ListCardComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
     PageHeaderComponent,
     PrintHeaderComponent,
     StatusBadgeComponent,
@@ -112,6 +126,18 @@ export class RatingBandsPageComponent {
   protected readonly scale = computed(() => scaleBands(this.bands()));
   private readonly tones = computed(() => bandTones(this.bands()));
   protected readonly coverage = computed(() => coverageText(this.bands()));
+
+  /** Counts beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const known = this.loaded() !== null;
+    const bands = this.bands();
+    const active = bands.filter((b) => b.status === 'Active').length;
+    return [
+      { label: 'Total bands', value: known ? bands.length : null, tone: 'primary' },
+      { label: 'Active', value: known ? active : null, tone: 'success' },
+      { label: 'Inactive', value: known ? bands.length - active : null, tone: 'neutral' },
+    ];
+  });
 
   // ---- The last period -----------------------------------------------------------------------
 

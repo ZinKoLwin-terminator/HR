@@ -2,10 +2,11 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { catchError, filter, of } from 'rxjs';
 import { PayItem, PayItemFilter, SalaryComponent } from '../../../core/models/payroll.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
@@ -24,6 +25,21 @@ import { round2 } from '../../../core/utilities/payroll-calc';
 import { monthName } from '../../../core/utilities/payroll-period';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExcelActionsComponent } from '../../../shared/components/excel/excel-actions.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { addMonths, todayIso } from '../../../shared/utilities/date.util';
@@ -35,7 +51,8 @@ import {
 } from './generate-attendance-bonus-dialog.component';
 import { PayItemFormData, PayItemFormDialogComponent } from './pay-item-form-dialog.component';
 
-const PAGE_SIZE = 20;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
 
 interface Person {
   name: string;
@@ -50,14 +67,22 @@ interface Person {
  */
 @Component({
   selector: 'app-pay-items-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
     MatMenuModule,
-    MatPaginatorModule,
-    MatProgressBarModule,
+    MatSelectModule,
     EmptyStateComponent,
     ExcelActionsComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
     StatusBadgeComponent,
   ],
@@ -109,12 +134,16 @@ export class PayItemsPageComponent {
     source: () => this.filters(),
     computation: () => 0,
   });
-  protected readonly pageSize = PAGE_SIZE;
+  protected readonly pageSize = signal(PAGE_SIZE);
 
   // ---- Data ------------------------------------------------------------------------------
 
   protected readonly page = rxResource({
-    params: () => ({ pageIndex: this.pageIndex(), pageSize: PAGE_SIZE, filters: this.filters() }),
+    params: () => ({
+      pageIndex: this.pageIndex(),
+      pageSize: this.pageSize(),
+      filters: this.filters(),
+    }),
     stream: ({ params }) => this.api.query(params),
   });
   protected readonly summary = rxResource({
@@ -188,6 +217,68 @@ export class PayItemsPageComponent {
     };
   });
 
+  /** The month's totals beside the title (all items, whatever the other filters). */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => {
+    const t = this.totals();
+    const currency = this.currency();
+    return [
+      { label: 'Items', value: t.count, tone: 'primary' },
+      {
+        label: 'Earnings',
+        value: `+${this.money(t.earnings)}`,
+        tone: 'success',
+        hint: `Earnings (${currency})`,
+      },
+      {
+        label: 'Deductions',
+        value: `−${this.money(t.deductions)}`,
+        tone: 'danger',
+        hint: `Deductions (${currency})`,
+      },
+      {
+        label: 'Net effect',
+        value: this.money(t.net),
+        tone: 'info',
+        hint: `Net effect (${currency})`,
+      },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (the month stays in the toolbar). */
+  protected readonly filterCount = computed(
+    () =>
+      [this.departmentId(), this.componentId(), this.employeeId()].filter((v) => v !== null).length,
+  );
+
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const department = this.departmentId();
+    if (department !== null) {
+      chips.push({
+        key: 'department',
+        name: 'Department',
+        label: this.departmentNames().get(department) ?? `#${department}`,
+      });
+    }
+    const component = this.componentId();
+    if (component !== null) {
+      chips.push({
+        key: 'component',
+        name: 'Component',
+        label: this.componentById().get(component)?.name ?? `#${component}`,
+      });
+    }
+    const employee = this.employeeId();
+    if (employee !== null) {
+      chips.push({
+        key: 'employee',
+        name: 'Employee',
+        label: this.employeeOptions().find((e) => e.id === employee)?.label ?? `#${employee}`,
+      });
+    }
+    return chips;
+  });
+
   protected readonly busy = signal(false);
 
   // ---- Row helpers -----------------------------------------------------------------------
@@ -231,8 +322,21 @@ export class PayItemsPageComponent {
     if (/^\d{4}-\d{2}$/.test(value)) this.month.set(value);
   }
 
-  protected numberOrNull(value: string): number | null {
-    return value ? Number(value) : null;
+  protected removeChip(key: string): void {
+    if (key === 'department') this.departmentId.set(null);
+    if (key === 'component') this.componentId.set(null);
+    if (key === 'employee') this.employeeId.set(null);
+  }
+
+  protected clearFilters(): void {
+    this.departmentId.set(null);
+    this.componentId.set(null);
+    this.employeeId.set(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   // ---- Actions ---------------------------------------------------------------------------

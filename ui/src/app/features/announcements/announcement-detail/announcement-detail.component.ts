@@ -3,7 +3,7 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatPaginatorModule } from '@angular/material/paginator';
+import { ListPagerComponent } from '../../../shared/components/list-workspace/list-pager.component';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, filter, switchMap } from 'rxjs';
@@ -43,7 +43,7 @@ const READER_LABELS: Record<ReaderState, string> = {
     RouterLink,
     MatButtonModule,
     MatIconModule,
-    MatPaginatorModule,
+    ListPagerComponent,
     MatProgressBarModule,
     AnnouncementContentComponent,
     EmptyStateComponent,
@@ -216,13 +216,14 @@ const READER_LABELS: Record<ReaderState, string> = {
               </table>
             </div>
             @if (readerTotal() > readersPage) {
-              <mat-paginator
-                [length]="readerTotal()"
+              <app-list-pager
+                caption="readers"
+                itemsLabel="readers"
+                [total]="readerTotal()"
                 [pageIndex]="readerPage()"
                 [pageSize]="readersPage"
-                [hidePageSize]="true"
-                aria-label="Pages of readers"
-                (page)="readerPage.set($event.pageIndex)"
+                [pageSizeOptions]="[readersPage]"
+                (pageChange)="readerPage.set($event.pageIndex)"
               />
             }
           </section>

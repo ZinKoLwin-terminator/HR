@@ -2,8 +2,10 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
 import { Holiday } from '../../../core/models/attendance.models';
 import { Company } from '../../../core/models/organization.models';
@@ -18,7 +20,22 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { diffInDays, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -67,12 +84,22 @@ interface DayCell {
  */
 @Component({
   selector: 'app-holidays-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
+    MatSelectModule,
+    MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
+    SearchFieldComponent,
     HolidayDateTileComponent,
   ],
   templateUrl: './holidays-page.component.html',
@@ -102,11 +129,8 @@ export class HolidaysPageComponent {
   protected readonly company = signal<CompanyFilter>('all');
   protected readonly view = signal<View>('list');
 
-  protected readonly typeTabs: { value: TypeFilter; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'Public', label: 'Public' },
-    { value: 'Company', label: 'Company' },
-  ];
+  /** The Type filter's choices ("All" is the empty choice). */
+  protected readonly typeOptions: Holiday['type'][] = ['Public', 'Company'];
   protected readonly weekLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   protected readonly holidays = rxResource({ stream: () => this.holidaysApi.getAll() });
@@ -189,6 +213,44 @@ export class HolidaysPageComponent {
     };
   });
 
+  /** Counts beside the title (the year's holidays, whatever the filters), then the next holiday. */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => {
+    const sum = this.summary();
+    const next = sum.next;
+    return [
+      { label: `Holidays in ${this.year()}`, value: sum.holidays, tone: 'primary' },
+      { label: 'Days off', value: sum.daysOff, tone: 'info' },
+      { label: 'On working days', value: sum.workingDays, tone: 'neutral' },
+      {
+        label: 'Next holiday',
+        value: next ? `${next.name} · ${sum.nextIn}` : 'None planned',
+        tone: 'success',
+        hint: next
+          ? `${rangeLabel(next.start, next.end)}${next.type === 'Company' ? ` · ${this.companyOf(next)}` : ''}`
+          : '',
+      },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (the year stays in the toolbar). */
+  protected readonly filterCount = computed(
+    () => (this.type() === 'all' ? 0 : 1) + (this.company() === 'all' ? 0 : 1),
+  );
+  protected readonly filterChips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const type = this.type();
+    if (type !== 'all') chips.push({ key: 'type', name: 'Type', label: type });
+    const company = this.company();
+    if (company !== 'all') {
+      chips.push({
+        key: 'company',
+        name: 'Company',
+        label: companyLabel(company, this.companyNames()),
+      });
+    }
+    return chips;
+  });
+
   /** Calendar view: twelve months, Monday first, holidays from the filtered list. */
   protected readonly calendar = computed(() => {
     const year = this.year();
@@ -243,8 +305,14 @@ export class HolidaysPageComponent {
       .join('; ');
   }
 
-  protected setCompany(value: string): void {
-    this.company.set(value === 'all' ? 'all' : Number(value));
+  protected removeChip(key: string): void {
+    if (key === 'type') this.type.set('all');
+    if (key === 'company') this.company.set('all');
+  }
+
+  protected clearFilters(): void {
+    this.type.set('all');
+    this.company.set('all');
   }
 
   // ---- Actions ------------------------------------------------------------------

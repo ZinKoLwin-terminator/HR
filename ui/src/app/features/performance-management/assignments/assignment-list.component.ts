@@ -5,8 +5,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import {
@@ -28,6 +30,24 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
@@ -52,27 +72,44 @@ import {
 
 /** The API's largest page: a period's scorecards are read page by page. */
 const SCORECARD_PAGE = 200;
-/** Rows shown at first, and added by "Show more". */
-const ROWS_STEP = 50;
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
+/** The statuses counted as "With reviewers" in the summary: submitted and not yet decided. */
+const IN_REVIEW: readonly ScorecardStatus[] = [
+  'Submitted',
+  'Resubmitted',
+  'Under Review',
+  'Approved',
+];
 
 /**
  * HR planning screen. One period at a time (the Active one first): its scorecards counted per
- * status (a card filters the table), then one row per scorecard with the KPI weight, the score in
+ * status (the summary beside the title; the Filter drawer narrows by status and department), then
+ * one row per scorecard with the KPI weight, the score in
  * its rating band's colour and the next step. Assign KPIs opens the one assign dialog (a person or
  * a whole department). The rows are scoped by the server; the buttons follow the `kpi-setup`
  * permissions (UX only: the server enforces them).
  */
 @Component({
   selector: 'app-assignment-list',
+  host: { class: 'list-page' },
   imports: [
     AvatarComponent,
     DecimalPipe,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
+    MatTooltipModule,
     PageHeaderComponent,
     PrintHeaderComponent,
     RouterLink,
@@ -119,9 +156,11 @@ export class AssignmentListComponent {
   protected readonly status = signal<ScorecardStatus | null>(null);
   protected readonly departmentId = signal<number | null>(null);
   protected readonly search = signal('');
-  protected readonly shown = linkedSignal<unknown, number>({
+  protected readonly pageSize = signal(PAGE_SIZE);
+  /** Back to the first page whenever the period or a filter changes. */
+  protected readonly pageIndex = linkedSignal<unknown, number>({
     source: () => [this.periodId(), this.status(), this.departmentId(), this.search()],
-    computation: () => ROWS_STEP,
+    computation: () => 0,
   });
 
   /** Every scorecard of the chosen period that the user may see. */
@@ -158,7 +197,42 @@ export class AssignmentListComponent {
       )
       .sort(byWorkflow),
   );
-  protected readonly visible = computed(() => this.filtered().slice(0, this.shown()));
+  protected readonly paged = computed(() =>
+    this.printer.printingAll()
+      ? this.filtered()
+      : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title, over the period's scorecards. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const rows = this.rows();
+    const count = (statuses: readonly ScorecardStatus[]) =>
+      rows ? rows.filter((r) => statuses.includes(r.status)).length : null;
+    return [
+      { label: 'Total scorecards', value: rows?.length ?? null, tone: 'primary' },
+      { label: 'Planning', value: count(['Planning']), tone: 'info', hint: 'HR sets KPIs' },
+      {
+        label: 'With reviewers',
+        value: count(IN_REVIEW),
+        tone: 'warning',
+        hint: 'Submitted, under review or waiting for the HR final review',
+      },
+      { label: 'Finalized', value: count(['Finalized']), tone: 'success' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied (the period stays in the toolbar). */
+  protected readonly filterCount = computed(
+    () => (this.status() !== null ? 1 : 0) + (this.departmentId() !== null ? 1 : 0),
+  );
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const status = this.status();
+    if (status) chips.push({ key: 'status', name: 'Status', label: statusMeta(status).label });
+    const department = this.departments().find((d) => d.id === this.departmentId());
+    if (department) chips.push({ key: 'department', name: 'Department', label: department.name });
+    return chips;
+  });
 
   protected readonly tableTitle = computed(() => {
     const status = this.status();
@@ -205,15 +279,34 @@ export class AssignmentListComponent {
   }
 
   protected chooseStatus(status: ScorecardStatus | null): void {
-    this.status.set(this.status() === status ? null : status);
+    this.status.set(status);
   }
 
-  protected showMore(): void {
-    this.shown.update((n) => n + ROWS_STEP);
+  protected setDepartment(id: number | null): void {
+    this.departmentId.set(id);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'status') this.chooseStatus(null);
+    if (key === 'department') this.setDepartment(null);
+  }
+
+  protected clearFilters(): void {
+    this.chooseStatus(null);
+    this.setDepartment(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
   }
 
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected openAssign(): void {

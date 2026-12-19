@@ -38,8 +38,14 @@ async function renderPage(setup?: () => void) {
   const fixture = TestBed.createComponent(AdjustmentsPageComponent);
   await settle(fixture);
   const el = fixture.nativeElement as HTMLElement;
+  // "Waiting" beside the title: the pending entries.
   const pendingCount = () =>
-    Number(el.querySelector('.tab__count[data-tab="Pending"]')?.textContent?.trim());
+    Number(
+      [...el.querySelectorAll('.summary__item')]
+        .find((i) => i.querySelector('.summary__label')?.textContent?.trim() === 'Waiting')
+        ?.querySelector('.summary__value')
+        ?.textContent?.trim(),
+    );
   return { fixture, el, pendingCount };
 }
 
@@ -51,8 +57,8 @@ describe('AdjustmentsPageComponent', () => {
 
   it('opens on Pending with inline approve / reject', async () => {
     const { el, pendingCount } = await renderPage();
-    expect(el.querySelector('.tab.is-on')?.textContent).toContain('Pending');
-    const shown = Math.min(pendingCount(), 25);
+    expect(el.querySelector('app-filter-chips')?.textContent).toContain('Pending');
+    const shown = Math.min(pendingCount(), 10); // first page
     expect(el.querySelectorAll('tr.adj-row')).toHaveLength(shown);
     expect(el.querySelectorAll('tr.adj-row .decide__approve')).toHaveLength(shown);
   });
@@ -212,8 +218,14 @@ describe('AdjustmentsPageComponent', () => {
       expect(el.querySelector('.selection__count')?.textContent).toContain(
         `${before - 1} selected`,
       );
-      // On All it is still listed, as approved, without a checkbox or decide buttons.
-      button(el, 'All').click();
+      // On All (the Status filter) it is still listed, as approved, without a checkbox or decide
+      // buttons.
+      const page = fixture.componentInstance as unknown as {
+        setTab(tab: string): void;
+        pageSize: { set(size: number): void };
+      };
+      page.setTab('All');
+      page.pageSize.set(100); // every request on one page
       await settle(fixture, 2);
       const held = Array.from(el.querySelectorAll('tr.adj-row')).find(
         (r) => r.getAttribute('aria-label') === label,

@@ -43,7 +43,11 @@ describe('employee list', () => {
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     expect(fixture.debugElement.queryAll(By.css('tr.emp-row'))).toHaveLength(10);
-    expect(el.querySelector('.pager')?.textContent).toContain('Showing 1–10 of 60 employees');
+    const range = el.querySelector('app-list-pager .pager__range')?.textContent ?? '';
+    expect(range.replace(/\s+/g, ' ').trim()).toBe('Showing 1 – 10 of 60 employees');
+    // Head counts beside the title, the Joined date filter in the toolbar (not in the drawer).
+    expect(el.querySelector('app-list-summary')?.textContent).toContain('Total employees');
+    expect(el.querySelector('app-list-toolbar app-period-filter')).not.toBeNull();
     expect(el.textContent).toContain('Thura Aung');
     expect(el.querySelector('a[href="/employees/new"]')?.textContent).toContain('Add employee');
   });

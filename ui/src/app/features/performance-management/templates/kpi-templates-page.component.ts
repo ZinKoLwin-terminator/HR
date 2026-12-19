@@ -4,7 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, forkJoin, map, of } from 'rxjs';
@@ -21,6 +21,24 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
+import {
+  FilterFieldComponent,
+  FilterPopupComponent,
+} from '../../../shared/components/filter-popup/filter-popup.component';
+import { ListCardComponent } from '../../../shared/components/list-workspace/list-card.component';
+import {
+  ListPagerComponent,
+  pageSlice,
+} from '../../../shared/components/list-workspace/list-pager.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
+import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
@@ -46,6 +64,9 @@ import {
   targetText,
 } from './kpi-template-view';
 
+/** Rows per page at first. */
+const PAGE_SIZE = 10;
+
 /** A template with what the list shows of it. */
 interface TemplateRow {
   template: KpiTemplate;
@@ -63,14 +84,21 @@ interface TemplateRow {
  */
 @Component({
   selector: 'app-kpi-templates-page',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
-    MatProgressBarModule,
     MatSelectModule,
     MatTooltipModule,
     EmptyStateComponent,
+    FilterChipsComponent,
+    FilterFieldComponent,
+    FilterPopupComponent,
+    ListCardComponent,
+    ListPagerComponent,
+    ListSummaryComponent,
+    ListToolbarComponent,
     PageHeaderComponent,
     PrintHeaderComponent,
     SearchFieldComponent,
@@ -141,6 +169,8 @@ export class KpiTemplatesPageComponent {
   protected readonly method = signal<KpiScoringMethod | null>(null);
   protected readonly categoryId = signal<number | null>(null);
   protected readonly search = signal('');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(PAGE_SIZE);
   protected readonly num = num;
 
   /** Categories that have templates, by name, for the filter. */
@@ -151,7 +181,7 @@ export class KpiTemplatesPageComponent {
       .sort((a, b) => a.name.localeCompare(b.name));
   });
 
-  /** Rows matching the search and category, before the method chip (for the chip counts). */
+  /** Rows matching the search and category, before the method (for the method choices' counts). */
   private readonly narrowed = computed(() => {
     const category = this.categoryId();
     return this.rows().filter(
@@ -167,13 +197,74 @@ export class KpiTemplatesPageComponent {
       : this.narrowed();
   });
 
+  protected readonly paged = computed(() =>
+    this.printer.printingAll()
+      ? this.visible()
+      : pageSlice(this.visible(), this.pageIndex(), this.pageSize()),
+  );
+
+  /** Counts beside the title, over every template (not the filtered list). */
+  protected readonly summary = computed<ListSummaryItem[]>(() => {
+    const l = this.loaded();
+    const rows = this.rows();
+    const active = rows.filter((r) => r.template.status === 'Active').length;
+    return [
+      { label: 'Total templates', value: l ? rows.length : null, tone: 'primary' },
+      { label: 'Active', value: l ? active : null, tone: 'success' },
+      { label: 'Inactive', value: l ? rows.length - active : null, tone: 'neutral' },
+    ];
+  });
+
+  /** Filters in the Filter drawer that are applied. */
+  protected readonly filterCount = computed(
+    () => (this.method() ? 1 : 0) + (this.categoryId() !== null ? 1 : 0),
+  );
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const method = this.methods.find((m) => m.value === this.method());
+    if (method) chips.push({ key: 'method', name: 'Scoring method', label: method.label });
+    const category = this.categoryOptions().find((c) => c.id === this.categoryId());
+    if (category) chips.push({ key: 'category', name: 'Category', label: category.name });
+    return chips;
+  });
+
+  protected setMethod(method: KpiScoringMethod | null): void {
+    this.method.set(method);
+    this.pageIndex.set(0);
+  }
+
+  protected setCategory(id: number | null): void {
+    this.categoryId.set(id);
+    this.pageIndex.set(0);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'method') this.setMethod(null);
+    if (key === 'category') this.setCategory(null);
+  }
+
+  protected clearFilters(): void {
+    this.setMethod(null);
+    this.setCategory(null);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageSize.set(event.pageSize);
+    this.pageIndex.set(event.pageIndex);
+  }
+
   protected countFor(method: KpiScoringMethod | null): number {
     const rows = this.narrowed();
     return method ? rows.filter((r) => r.template.scoringMethod === method).length : rows.length;
   }
 
   protected print(): void {
-    this.printer.print();
+    this.printer.printAllRows();
   }
 
   protected printSubtitle(): string {

@@ -256,7 +256,7 @@ h2[mat-dialog-title] {
   border-radius: 8px;
   background: color-mix(in srgb, #0f9d76 8%, var(--mat-sys-surface));
   font-size: 13px;
-  color: light-dark(#0f766e, #5eead4);
+  color: var(--apex-active);
 
   strong {
     font-size: 20px;

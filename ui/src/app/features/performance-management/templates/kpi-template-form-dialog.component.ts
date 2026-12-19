@@ -713,8 +713,8 @@ type TextKey = Exclude<
       width: 44px;
       height: 44px;
       border-radius: 10px;
-      color: light-dark(#0f766e, #5eead4);
-      background: light-dark(#e6f4f1, color-mix(in srgb, #0f766e 30%, transparent));
+      color: var(--apex-active);
+      background: var(--apex-tint);
     }
     .head__text {
       flex: 1;

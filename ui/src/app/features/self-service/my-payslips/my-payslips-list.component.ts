@@ -14,6 +14,10 @@ import {
 } from '../../../shared/components/data-table/data-table.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
+import {
+  ListSummaryComponent,
+  ListSummaryItem,
+} from '../../../shared/components/list-workspace/list-summary.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -28,8 +32,10 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
  */
 @Component({
   selector: 'app-my-payslips-list',
+  host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    ListSummaryComponent,
     PageHeaderComponent,
     DataTableComponent,
     EmptyStateComponent,
@@ -39,7 +45,9 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
     <app-page-header
       title="My payslips"
       description="Your own payslips for approved and paid periods, newest first. Select one to view or print it. Sample data only."
-    />
+    >
+      <app-list-summary pageTools label="My payslips summary" [items]="summary()" />
+    </app-page-header>
 
     @if (page.error() && !result()) {
       <app-empty-state
@@ -65,6 +73,8 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
         [actions]="actions"
         [rowLabel]="rowLabel"
         [clickableRows]="true"
+        pager="numbered"
+        itemsLabel="payslips"
         emptyTitle="No payslips yet"
         emptyMessage="Payslips appear here once your payroll period is approved."
         emptyIcon="receipt_long"
@@ -99,6 +109,16 @@ export class MyPayslipsListComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+
+  /** The count beside the title. */
+  protected readonly summary = computed<ListSummaryItem[]>(() => [
+    {
+      label: 'Total payslips',
+      value: this.result()?.total,
+      tone: 'primary',
+      hint: 'Approved and paid periods',
+    },
+  ]);
 
   protected readonly columns: TableColumn<Payslip>[] = [
     { key: 'periodName', header: 'Period', nowrap: true },

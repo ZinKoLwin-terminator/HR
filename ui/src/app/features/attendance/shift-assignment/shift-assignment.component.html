@@ -2,99 +2,14 @@
   title="Shift assignment"
   description="Select employees and give them a shift or a rotation from today or a later date. Schedules and attendance rules follow it from its start date."
 >
-  <app-excel-actions
-    pageTools
-    moduleCode="shift-assignments"
-    [search]="query.search()"
-    [filters]="query.filters()"
+  <app-filter-chips
+    pageFilters
+    [chips]="chips()"
+    (removed)="removeChip($event)"
+    (cleared)="clearFilters()"
   />
+  <app-list-summary pageTools label="Shift assignment summary" [items]="summary()" />
 </app-page-header>
-
-<!-- Shift cards: pick one to show only its employees -->
-<div class="cards" role="group" aria-label="Filter by shift">
-  <button
-    type="button"
-    class="card"
-    [class.is-on]="activeShiftId() === null && !showingWithoutShift()"
-    [attr.aria-pressed]="activeShiftId() === null && !showingWithoutShift()"
-    (click)="showShift(null)"
-  >
-    <span class="card__top">
-      <span class="card__name">All employees</span>
-      <span class="card__count">{{ totalEmployees() ?? '–' }}</span>
-    </span>
-    <span class="card__hint">Every shift</span>
-  </button>
-  @for (card of shiftCards(); track card.shift.id) {
-    <button
-      type="button"
-      class="card"
-      [style.--shift-color]="card.color"
-      [class.is-on]="activeShiftId() === card.shift.id"
-      [attr.aria-pressed]="activeShiftId() === card.shift.id"
-      (click)="showShift(card.shift.id)"
-    >
-      <span class="card__top">
-        <span class="card__name" [title]="card.shift.name">{{ card.shift.name }}</span>
-        <span class="card__count">{{ card.count ?? '–' }}</span>
-      </span>
-      <span class="card__hint">{{ card.shift.startTime }} – {{ card.shift.endTime }}</span>
-    </button>
-  }
-  <button
-    type="button"
-    class="card card--none"
-    [class.card--warn]="(withoutShift() ?? 0) > 0"
-    [class.is-on]="showingWithoutShift()"
-    [attr.aria-pressed]="showingWithoutShift()"
-    (click)="showWithoutShift()"
-  >
-    <span class="card__top">
-      <span class="card__name">No shift yet</span>
-      <span class="card__count">{{ withoutShift() ?? '–' }}</span>
-    </span>
-    <span class="card__hint">Needs a shift</span>
-  </button>
-</div>
-
-<!-- Search and filters -->
-<div class="bar">
-  <app-search-field
-    class="bar__search"
-    label="Search name or code"
-    [value]="query.search()"
-    (searchChange)="query.setSearch($event)"
-  />
-  <mat-form-field subscriptSizing="dynamic" class="bar__select">
-    <mat-select
-      aria-label="Department"
-      placeholder="All departments"
-      [value]="value('departmentId')"
-      (selectionChange)="setFilter('departmentId', $event.value)"
-    >
-      <mat-option [value]="null">All departments</mat-option>
-      @for (option of departmentOptions(); track option.value) {
-        <mat-option [value]="option.value">{{ option.label }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field subscriptSizing="dynamic" class="bar__select">
-    <mat-select
-      aria-label="Branch"
-      placeholder="All branches"
-      [value]="value('branchId')"
-      (selectionChange)="setFilter('branchId', $event.value)"
-    >
-      <mat-option [value]="null">All branches</mat-option>
-      @for (option of branchOptions(); track option.value) {
-        <mat-option [value]="option.value">{{ option.label }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  <span class="bar__count" aria-live="polite">
-    {{ result()?.total ?? 0 }} of {{ totalEmployees() ?? 0 }} employees
-  </span>
-</div>
 
 @if (page.error() && !result()) {
   <app-empty-state icon="error" title="Employees could not be loaded" [message]="errorText()">
@@ -117,11 +32,76 @@
     [rowLabel]="rowLabel"
     [selectable]="canEdit()"
     [(selectedIds)]="selected"
+    pager="numbered"
     itemsLabel="employees"
     emptyTitle="No employees found"
     (pageChange)="query.onPage($event)"
     (sortChange)="query.setSort($event)"
   >
+    <app-list-toolbar tableToolbar label="Filter employees">
+      <app-search-field
+        label="Search name or code"
+        [value]="query.search()"
+        (searchChange)="query.setSearch($event)"
+      />
+      <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Shift">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="shiftChoice()"
+              (selectionChange)="setShiftChoice($event.value)"
+            >
+              <mat-option [value]="null">All ({{ totalEmployees() ?? '–' }})</mat-option>
+              @for (card of shiftCards(); track card.shift.id) {
+                <mat-option [value]="card.shift.id"
+                  >{{ card.shift.name }} · {{ card.shift.startTime }} – {{ card.shift.endTime }} ({{
+                    card.count ?? '–'
+                  }})</mat-option
+                >
+              }
+              <mat-option value="none">No shift yet ({{ withoutShift() ?? '–' }})</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Department">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="value('departmentId')"
+              (selectionChange)="setFilter('departmentId', $event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (option of departmentOptions(); track option.value) {
+                <mat-option [value]="option.value">{{ option.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+        <app-filter-field label="Branch">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="value('branchId')"
+              (selectionChange)="setFilter('branchId', $event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (option of branchOptions(); track option.value) {
+                <mat-option [value]="option.value">{{ option.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
+      <ng-container listTools>
+        <app-excel-actions
+          moduleCode="shift-assignments"
+          [iconOnly]="true"
+          [search]="query.search()"
+          [filters]="query.filters()"
+        />
+      </ng-container>
+    </app-list-toolbar>
     <ng-template appCellTemplate="shiftName" let-row>
       @if (rotationOf(row); as r) {
         <span class="shift-pill shift-pill--rotation">

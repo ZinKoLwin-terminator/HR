@@ -3,7 +3,7 @@
 :host {
   display: block;
 
-  --approve: light-dark(#0f766e, #2dd4bf);
+  --approve: var(--apex-active);
   --reject: light-dark(#dc2626, #f87171);
   --warn-bg: light-dark(#fffbeb, #2d2208);
   --warn-border: light-dark(#fde68a, #5c4510);
@@ -11,10 +11,6 @@
   --bad-bg: light-dark(#fef2f2, #3a1010);
   --bad-border: light-dark(#fecaca, #7f1d1d);
   --bad-text: light-dark(#b91c1c, #fca5a5);
-}
-
-.excel {
-  display: contents;
 }
 
 .mono {
@@ -39,22 +35,20 @@
   box-shadow: var(--app-shadow-sm);
 }
 
-// ---- Tabs and search ---------------------------------------------------------------------
+// ---- Toolbar and tabs --------------------------------------------------------------------
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+// In the waiting tab the toolbar has a card of its own, above the queue and the review panel.
+.toolbar-card {
   margin-bottom: 16px;
 }
 
+// The tab switch, first in the toolbar.
 .tabs {
   display: flex;
+  flex: none;
   gap: 2px;
-  padding: 4px;
-  border-radius: 12px;
+  padding: 3px;
+  border-radius: 11px;
   background: var(--mat-sys-surface-container-high);
 }
 
@@ -62,10 +56,10 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--mat-sys-on-surface-variant);
   font: inherit;
@@ -104,40 +98,6 @@
 
   &--alert {
     background: #d97706;
-  }
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 320px;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
-  border-radius: 10px;
-  background: var(--app-card-bg, var(--mat-sys-surface));
-  color: var(--mat-sys-on-surface-variant);
-
-  &:focus-within {
-    border-color: var(--app-color-primary);
-  }
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--mat-sys-on-surface);
-    font: inherit;
-    font-size: 13px;
   }
 }
 
@@ -646,100 +606,8 @@
 
 // ---- Decision history --------------------------------------------------------------------
 
-.toolbar__left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mat-sys-on-surface-variant);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-
-  &.is-on {
-    border-color: var(--app-color-primary);
-    background: color-mix(in srgb, var(--app-color-primary) 10%, transparent);
-    color: var(--mat-sys-on-surface);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-}
-
-.chip__n {
-  font-size: 11px;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  @include status-dot-colors;
-}
-
-.table-wrap {
-  overflow-x: auto;
-}
-
-.h-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-
-  th {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-align: left;
-    text-transform: uppercase;
-    white-space: nowrap;
-    color: var(--mat-sys-on-surface-variant);
-  }
-
-  td {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    vertical-align: middle;
-    white-space: nowrap;
-    color: var(--mat-sys-on-surface);
-  }
-}
-
-.h-row {
-  cursor: pointer;
-
-  &:hover td,
-  &:focus-visible td {
-    background: var(--mat-sys-surface-container-lowest);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: -2px;
-  }
+.h-table td {
+  white-space: nowrap;
 }
 
 .who {
@@ -809,19 +677,6 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
-.foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 20px;
-}
-
-.foot__count {
-  font-size: 12.5px;
-  color: var(--mat-sys-on-surface-variant);
-}
-
 // ---- Responsive --------------------------------------------------------------------------
 
 @media (max-width: 1023.98px) {
@@ -839,10 +694,6 @@
 }
 
 @media (max-width: 599.98px) {
-  .search {
-    flex: 1 1 100%;
-  }
-
   .tab {
     padding: 0 10px;
   }
