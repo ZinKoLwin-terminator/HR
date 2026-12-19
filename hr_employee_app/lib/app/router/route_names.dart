@@ -25,6 +25,7 @@ abstract final class RouteNames {
   static const String profile = 'profile';
   static const String editProfile = 'editProfile';
   static const String changePassword = 'changePassword';
+  static const String services = 'services';
 
   static const String grievances = 'grievances';
   static const String newGrievance = 'newGrievance';
@@ -96,7 +97,11 @@ abstract final class RoutePaths {
   /// Relative to [profile].
   static const String changePassword = 'change-password';
 
-  /// Relative to [profile].
+  /// Branch root behind the tab bar's centre button. The self-service pages
+  /// below are relative to it.
+  static const String services = '/services';
+
+  /// Relative to [services].
   static const String workRequests = 'requests';
   static const String schedule = 'schedule';
   static const String documents = 'documents';
@@ -116,13 +121,13 @@ abstract final class RoutePaths {
   /// Relative to [teamReviews].
   static const String teamReview = ':scorecardId';
 
-  /// Relative to [profile]. The employee's own KPI scorecards.
+  /// Relative to [services]. The employee's own KPI scorecards.
   static const String scorecards = 'kpis';
 
   /// Relative to [scorecards].
   static const String scorecard = ':scorecardId';
 
-  /// Relative to [profile]. The employee's own grievances.
+  /// Relative to [services]. The employee's own grievances.
   static const String grievances = 'grievances';
 
   /// Relative to [grievances].

@@ -184,47 +184,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 onTap: () => context.pushNamed(RouteNames.team),
                               ),
                             _ActionRow(
-                              icon: Icons.edit_calendar_outlined,
-                              label: context.tr('Requests'),
-                              onTap: () =>
-                                  context.pushNamed(RouteNames.workRequests),
-                            ),
-                            _ActionRow(
-                              icon: Icons.calendar_view_week_outlined,
-                              label: context.tr('Schedule and holidays'),
-                              onTap: () =>
-                                  context.pushNamed(RouteNames.schedule),
-                            ),
-                            _ActionRow(
-                              icon: Icons.folder_outlined,
-                              label: context.tr('My documents'),
-                              onTap: () =>
-                                  context.pushNamed(RouteNames.documents),
-                            ),
-                            _ActionRow(
-                              icon: Icons.campaign_outlined,
-                              label: context.tr('Announcements'),
-                              onTap: () =>
-                                  context.pushNamed(RouteNames.announcements),
-                            ),
-                            _ActionRow(
-                              icon: Icons.gavel_outlined,
-                              label: context.tr('My fines'),
-                              onTap: () => context.pushNamed(RouteNames.fines),
-                            ),
-                            _ActionRow(
-                              icon: Icons.flag_outlined,
-                              label: context.tr('My KPIs'),
-                              onTap: () =>
-                                  context.pushNamed(RouteNames.scorecards),
-                            ),
-                            _ActionRow(
-                              icon: Icons.forum_outlined,
-                              label: context.tr('My grievances'),
-                              onTap: () =>
-                                  context.pushNamed(RouteNames.grievances),
-                            ),
-                            _ActionRow(
                               icon: Icons.translate_rounded,
                               label:
                                   '${context.tr('Language')}: '

@@ -267,6 +267,34 @@ void main() {
 
     await _goto(tester, router, '${RoutePaths.notifications}/mock-n-1');
     await _capture(tester, outputDirectory, '21-notification-detail');
+
+    // --- Profile sub-screens added after the first set ---------------
+    const String p = RoutePaths.profile;
+    final List<(String, String)> more = <(String, String)>[
+      ('$p/announcements', '22-announcements'),
+      ('$p/announcements/2', '23-announcement-detail'),
+      ('$p/fines', '24-my-fines'),
+      ('$p/requests', '25-work-requests'),
+      ('$p/schedule', '26-schedule'),
+      ('$p/documents', '27-documents'),
+      ('$p/grievances', '28-my-grievances'),
+      ('$p/grievances/new', '29-new-grievance'),
+      ('$p/grievances/102', '30-grievance-detail'),
+      ('$p/grievances/101/edit', '31-edit-grievance'),
+      ('$p/kpis', '32-my-scorecards'),
+      ('$p/kpis/2', '33-scorecard-detail'),
+      ('$p/team', '34-team'),
+      ('$p/team/requests/leave', '35-team-leave-requests'),
+      ('$p/team/requests/adjustment', '36-team-adjustment-requests'),
+      ('$p/team/requests/overtime', '37-team-overtime-requests'),
+      ('$p/team/attendance', '38-team-attendance'),
+      ('$p/team/leave', '39-team-leave'),
+      ('$p/team/reviews', '40-team-reviews'),
+    ];
+    for (final (String location, String name) in more) {
+      await _goto(tester, router, location);
+      await _capture(tester, outputDirectory, name);
+    }
   });
 }
 
@@ -305,7 +333,7 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Writes the current frame to `<outputDirectory>/<name>.png`.
+/// Writes the current frame to `<outputDirectory>/<feature>/<name>.png`.
 Future<void> _capture(
   WidgetTester tester,
   String outputDirectory,
@@ -313,8 +341,29 @@ Future<void> _capture(
 ) async {
   await expectLater(
     find.byType(MaterialApp),
-    matchesGoldenFile('../../$outputDirectory/$name.png'),
+    matchesGoldenFile('../../$outputDirectory/${_featureOf(name)}/$name.png'),
   );
+}
+
+/// The feature folder a screenshot belongs in, from its number.
+String _featureOf(String name) {
+  final int n = int.parse(RegExp(r'^\d+').firstMatch(name)!.group(0)!);
+  return switch (n) {
+    <= 4 => '01-auth',
+    <= 6 => '02-dashboard',
+    <= 8 => '03-attendance',
+    <= 13 => '04-leave',
+    <= 16 => '05-payslip',
+    <= 19 => '06-profile',
+    <= 21 => '07-notifications',
+    <= 23 => '08-announcements',
+    <= 24 => '09-fines',
+    <= 26 => '10-workday',
+    <= 27 => '11-documents',
+    <= 31 => '12-grievance',
+    <= 33 => '13-performance',
+    _ => '14-team',
+  };
 }
 
 /// Registers the real Roboto and MaterialIcons faces.

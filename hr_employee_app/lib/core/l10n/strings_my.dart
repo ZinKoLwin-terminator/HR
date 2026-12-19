@@ -17,6 +17,16 @@ const Map<String, String> stringsMy = <String, String>{
   'My team': 'ကျွန်ုပ်၏အဖွဲ့',
   'Requests': 'တောင်းဆိုချက်များ',
   'Schedule and holidays': 'အလုပ်ချိန်နှင့် အားလပ်ရက်',
+  'Services': 'ဝန်ဆောင်မှုများ',
+  'Pay and requests': 'လစာနှင့် တောင်းဆိုချက်များ',
+  'My work': 'ကျွန်ုပ်၏အလုပ်',
+  'Company': 'ကုမ္ပဏီ',
+  'Documents': 'စာရွက်စာတမ်း',
+  'Fines': 'ဒဏ်ငွေ',
+  'KPIs': 'KPI',
+  'Grievances': 'တိုင်ကြားချက်',
+  'Requests, schedule, documents and more':
+      'တောင်းဆိုချက်၊ အလုပ်ချိန်၊ စာရွက်စာတမ်း နှင့် အခြား',
   'Change password': 'စကားဝှက်ပြောင်းရန်',
   'Sign out': 'ထွက်ရန်',
   'Language': 'ဘာသာစကား',
@@ -46,6 +56,9 @@ const Map<String, String> stringsMy = <String, String>{
   'Open settings': 'Settings ဖွင့်ရန်',
   'Turn on location': 'Location ဖွင့်ရန်',
   'Check in at your work site': 'သင့်အလုပ်နေရာတွင် Check-in လုပ်ပါ',
+  'No attendance yet today': 'ယနေ့ တက်ရောက်မှု မှတ်တမ်း မရှိသေးပါ',
+  'Check in when you reach your work site to start the day.':
+      'အလုပ်နေရာ ရောက်လျှင် Check-in လုပ်၍ ယနေ့ကို စတင်ပါ။',
   'Your location is recorded when you check in or out':
       'Check-in / Check-out လုပ်သည့်အခါ သင့်တည်နေရာကို မှတ်တမ်းတင်ပါသည်',
   'Within {0} m of {1}': '{1} မှ {0} မီတာအတွင်း',
