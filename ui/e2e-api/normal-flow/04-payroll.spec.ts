@@ -44,10 +44,13 @@ import { dialogFocused, loaded, rows } from '../helpers';
 import { call, todayIso, Versioned } from '../payroll-support';
 import { SESSION_FILE } from '../session';
 import {
+  chooseFilter,
+  closeTryIt,
   dialog,
   endPeople,
   expect,
   openMenu,
+  openTryIt,
   personWithRole,
   requireWritesForNormalFlow,
   RUN_ID,
@@ -357,9 +360,10 @@ async function openPayslipOf(page: Page, period: string, code: string, name: str
   await openMenu(page, 'Payroll', 'Payslips');
   await expect(page.getByRole('heading', { name: 'Payslips', level: 1 })).toBeVisible();
   await loaded(page);
-  await expect(
-    page.getByRole('radiogroup', { name: 'Payroll period' }).getByRole('radio', { checked: true }),
-  ).toContainText(period.slice(0, 3));
+  // The period buttons became the Payroll period select of the toolbar (it shows the chosen one).
+  await expect(page.getByRole('combobox', { name: 'Payroll period' })).toContainText(
+    period.slice(0, 3),
+  );
   // The sheet is the default view; the person links are in the table.
   await page.getByRole('radio', { name: 'Table' }).click();
   await page.getByRole('searchbox', { name: /Employee name or code/ }).fill(code);
@@ -543,9 +547,10 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
 
     await test.step('A2. Try it on a salary: amounts follow the basic, pay items are not counted', async () => {
       const housing = page.getByRole('row', { name: 'Housing allowance, open details' });
-      await page.getByRole('radio', { name: '1,000,000' }).click();
+      // The sample basic salary became a select in the Filter drawer.
+      await chooseFilter(page, 'Sample basic salary', '1,000,000');
       await expect(housing).toContainText('100,000');
-      await page.getByRole('radio', { name: '500,000' }).click();
+      await chooseFilter(page, 'Sample basic salary', '500,000');
       await expect(housing).toContainText('50,000');
       await expect(
         page.getByRole('row', { name: 'Pay difference (+), open details' }),
@@ -591,18 +596,22 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
 
     await test.step('A5. Try the salary proration: 330,000 for 4 days of 30 is 44,000', async () => {
       await openMenu(page, 'Payroll', 'Salary Proration');
-      const tryIt = page.getByRole('region', { name: 'Try it' });
+      // The sample moved into the "Try it" drawer, for the open rule.
+      const tryIt = await openTryIt(page);
       await tryIt.getByLabel(/Basic salary/).fill('330000');
       await tryIt.getByLabel('Days in the month').fill('30');
       await tryIt.getByLabel('Days employed').fill('4');
       await expect(tryIt.locator('.result')).toContainText('44,000');
+      await closeTryIt(page);
     });
 
     await test.step('A6. Try the attendance bonus: 1 day counted pays 30,000', async () => {
       await openMenu(page, 'Payroll', 'Attendance Bonus');
-      const tryIt = page.getByRole('region', { name: 'Try it' });
+      // The sample moved into the "Try it" drawer, for the open rule.
+      const tryIt = await openTryIt(page);
       await tryIt.getByLabel('Days counted').fill('1');
       await expect(tryIt.locator('.result')).toContainText('30,000');
+      await closeTryIt(page);
     });
 
     await test.step('A6. The rule for all companies is off here: Su Myat Noe turns it on', async () => {
@@ -716,12 +725,10 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
         `${run.year}-${two(run.month)}`,
       );
       await loaded(page);
-      // The components the form offers are loaded with the page (its Component filter lists them).
-      await expect(
-        page
-          .getByRole('combobox', { name: 'Component', exact: true })
-          .locator('option', { hasText: 'Pay difference (+)' }),
-      ).toHaveCount(1, { timeout: 15_000 });
+      // The components the form offers are loaded with the page (the Component select of the
+      // Filter drawer lists them).
+      await chooseFilter(page, 'Component', 'Pay difference (+)');
+      await chooseFilter(page, 'Component', 'All');
       await openDialogBy(page, page.getByRole('button', { name: 'Add item' }));
       await pickEmployeeOption(
         page,
@@ -737,7 +744,7 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       await expect(page.getByText('Pay item added.')).toBeVisible();
       await expect(
         page
-          .getByRole('region', { name: 'Pay items' })
+          .getByRole('table', { name: 'Pay items' })
           .getByRole('row')
           .filter({ hasText: SAI.name })
           .filter({ hasText: 'Pay difference (+)' }),
@@ -759,7 +766,7 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
         timeout: 30_000,
       });
       await expect(
-        page.getByRole('region', { name: 'Pay items' }).getByText('Generated').first(),
+        page.getByRole('table', { name: 'Pay items' }).getByText('Generated').first(),
       ).toBeVisible({ timeout: 15_000 });
     });
 
@@ -818,12 +825,10 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       // Back on Pay Items, only EMP056's items: the imported amount replaced the old one.
       await openMenu(page, 'Payroll', 'Pay Items');
       await loaded(page);
-      const employee = page.getByRole('combobox', { name: 'Employee', exact: true });
-      const option = employee.locator('option', { hasText: SAI.code });
-      await expect(option).toHaveCount(1, { timeout: 15_000 });
-      await employee.selectOption((await option.getAttribute('value'))!);
+      // The Employee filter is a select in the Filter drawer ("EMP056 · Sai Htoo Aung").
+      await chooseFilter(page, 'Employee', new RegExp(`^${SAI.code} ·`));
       const diff = page
-        .getByRole('region', { name: 'Pay items' })
+        .getByRole('table', { name: 'Pay items' })
         .getByRole('row')
         .filter({ hasText: 'Pay difference (+)' });
       await expect(diff).toHaveCount(1, { timeout: 15_000 });

@@ -109,7 +109,8 @@ async function openBalances(page: Page, year: number) {
     const answer = page.waitForResponse(
       (r) => r.url().includes('/api/leave/balances') && r.url().includes(`year=${year}`),
     );
-    await page.getByRole('combobox', { name: 'Year' }).selectOption(String(year));
+    // The balance year is a Material select in the list toolbar.
+    await choose(page, page, 'Year', String(year));
     await answer;
     await loaded(page);
   }

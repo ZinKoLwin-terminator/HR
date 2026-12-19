@@ -1,7 +1,6 @@
 import { Browser, Download, Locator, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { moduleTabs } from '../../e2e/fixtures';
 import { closeFilters, openFilters } from '../../e2e/filters';
 import { dialogFocused, loaded } from '../helpers';
 import { call, employeesWithoutAccount, Versioned } from '../payroll-support';
@@ -488,11 +487,17 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await choose(page, page, 'Date format', DATE_FORMAT);
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expect(toast(page, 'General settings saved.')).toBeVisible();
-    // The module sidebar's footer shows the new name at once, and lists show dates as "19 Dec 2026".
-    await expect(moduleTabs(page, 'Settings')).toContainText(ORG_NAME);
+    // Lists show dates as "19 Dec 2026" at once.
     await openMenu(page, 'Settings', 'Users');
     const own = await findOne(page, 'Search by name or email', 'Su Myat Noe');
     await expect(own).toContainText(/\b\d{2} [A-Z][a-z]{2} \d{4}\b/);
+    // The shell no longer shows the organization name (the sidebar and page footers lost it in the
+    // list workspace redesign): printed pages carry it. Print the users list and read its header.
+    const printsBefore = await printCalls(page);
+    await page.getByRole('button', { name: /^Print / }).click();
+    await page.getByRole('menuitem', { name: /Print current view/ }).click();
+    await expect.poll(() => printCalls(page)).toBe(printsBefore + 1);
+    await expect(page.locator('.print-only .print-header__org')).toHaveText(ORG_NAME);
   });
 
   await test.step('She puts the organization name and the date format back (they apply to everybody)', async () => {
@@ -510,8 +515,7 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await expect(toast(page, 'General settings saved.').first()).toBeVisible();
     const after = await call<GeneralSettings>(page, 'GET', '/api/general-settings');
     expect({ ...after.json, rowVersion: '' }).toEqual({ ...original, rowVersion: '' });
-    await expect(moduleTabs(page, 'Settings')).toBeVisible();
-    await expect(moduleTabs(page, 'Settings')).not.toContainText(ORG_NAME);
+    await expect(page.getByLabel('Organization name')).toHaveValue(original.organizationName);
   });
 
   // ---- Excel ------------------------------------------------------------------------------
@@ -727,13 +731,14 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await expect(page).toHaveURL(/\/organization\/departments$/);
     await expect(page.getByRole('heading', { name: 'Departments', level: 1 })).toBeVisible();
     await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
+    const printsBefore = await printCalls(page);
     await page.getByRole('button', { name: /^Print / }).click();
     const current = page.getByRole('menuitem', { name: /Print current view \(\d+ rows\)/ });
     const count = Number(/\((\d+) rows\)/.exec(await current.innerText())![1]);
     // The menu counts the rows on the screen.
     await expect(rows(page)).toHaveCount(count);
     await current.click();
-    await expect.poll(() => printCalls(page)).toBe(1);
+    await expect.poll(() => printCalls(page)).toBe(printsBefore + 1);
     const printTable = page.locator('.print-only table.print-table');
     await expect(printTable.locator('tbody tr')).toHaveCount(count);
     await expect(printTable).not.toContainText('Actions');
