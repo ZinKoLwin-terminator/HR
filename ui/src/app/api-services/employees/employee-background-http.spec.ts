@@ -168,7 +168,13 @@ describe('EmployeeBackgroundHttpService', () => {
     const { http, api } = setup();
     const result = failure(
       firstValueFrom(
-        api.save(12, { family: [], workExperience: [], qualifications: [], checkInPermissions: [], version: null }),
+        api.save(12, {
+          family: [],
+          workExperience: [],
+          qualifications: [],
+          checkInPermissions: [],
+          version: null,
+        }),
       ),
     );
     http.expectOne('/api/employees/12/background').flush(
@@ -193,7 +199,13 @@ describe('EmployeeBackgroundHttpService', () => {
     const { http, api } = setup();
     const stale = failure(
       firstValueFrom(
-        api.save(12, { family: [], workExperience: [], qualifications: [], checkInPermissions: [], version: 'old' }),
+        api.save(12, {
+          family: [],
+          workExperience: [],
+          qualifications: [],
+          checkInPermissions: [],
+          version: 'old',
+        }),
       ),
     );
     http
@@ -223,7 +235,13 @@ describe('EmployeeBackgroundHttpService', () => {
     const { http, api } = setup();
     const save = failure(
       firstValueFrom(
-        api.save(12, { family: [], workExperience: [], qualifications: [], checkInPermissions: [], version: null }),
+        api.save(12, {
+          family: [],
+          workExperience: [],
+          qualifications: [],
+          checkInPermissions: [],
+          version: null,
+        }),
       ),
     );
     http
