@@ -50,6 +50,10 @@ CREATE TABLE [hr].[Employee]
     -- no defaults, so publish with GenerateSmartDefaults, docs/DEPLOYMENT.md). The post-deployment script sets employees
     -- without a bank account to 'Cash' in the publish that adds the column.
     [PaymentMethod]                varchar(10)    NOT NULL CONSTRAINT [DF_Employee_PaymentMethod] DEFAULT ('Bank'),
+    -- 1 = this employee may check in from any place, whatever the geofence of the branch says (the position is still logged, a
+    -- check-in is never refused for it). 0 = the check of the branch applies (att.PunchLocation). Appended after the PaymentMethod
+    -- column for the same reason: publishing uses ALTER TABLE, not a rebuild (publish with GenerateSmartDefaults, docs/DEPLOYMENT.md).
+    [AllowAnyLocation]             bit            NOT NULL CONSTRAINT [DF_Employee_AllowAnyLocation] DEFAULT (0),
     PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc]),
     CONSTRAINT [PK_Employee] PRIMARY KEY CLUSTERED ([Id]),
     CONSTRAINT [UQ_Employee_EmployeeCode] UNIQUE ([EmployeeCode]),

@@ -1,4 +1,6 @@
+import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Asks for a decision's remarks. Returns them (maybe empty), or null when
@@ -72,14 +74,36 @@ class _DecisionDialogState extends State<DecisionDialog> {
         errorText: _isMissing ? context.tr('A reason is required.') : null,
       ),
     ),
+    actionsPadding: EdgeInsets.fromLTRB(
+      AppSpacing.lg,
+      0,
+      AppSpacing.lg,
+      AppSpacing.lg,
+    ),
+    // Side by side, both filling their half: a lone full-width button
+    // would push Cancel onto a line of its own.
     actions: <Widget>[
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(context.tr('Cancel')),
-      ),
-      FilledButton(
-        onPressed: _confirm,
-        child: Text(context.tr(widget.confirmLabel)),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: AppButton.secondary(
+              label: context.tr('Cancel'),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          Gap.wMd,
+          Expanded(
+            child: widget.isReasonRequired
+                ? AppButton.danger(
+                    label: context.tr(widget.confirmLabel),
+                    onPressed: _confirm,
+                  )
+                : AppButton(
+                    label: context.tr(widget.confirmLabel),
+                    onPressed: _confirm,
+                  ),
+          ),
+        ],
       ),
     ],
   );

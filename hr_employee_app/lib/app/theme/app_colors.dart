@@ -6,118 +6,128 @@ import 'package:material_ui/material_ui.dart';
 /// [AppPalette] theme extension. Widgets must not hold literal colour values,
 /// so that a brand change is a single-file edit.
 abstract final class AppColors {
-  // --- Apex HRMS brand sheet -----------------------------------------
-  // The theme colours from the brand sheet. Everything below derives from
-  // these, so the UI and the logo are one palette rather than two blues
-  // that nearly match.
-  static const Color apexNavy = Color(0xFF0B3B66);
-  static const Color summitTeal = Color(0xFF14B8A6);
-  static const Color summitTealBright = Color(0xFF2DD4BF);
+  // --- APEX Gold brand sheet -------------------------------------------
+  // The same palette as the web app (`html.theme-gold` in
+  // `ui/src/styles/_apex-design-system.scss`): gold fills with dark ink on
+  // top, a warm off-white page, and a deeper brown for text and links that
+  // has to read on white (gold itself is under 2:1 there).
+  static const Color gold = Color(0xFFEDB436);
+  static const Color goldBright = Color(0xFFF8C85B);
+  static const Color goldDeep = Color(0xFFC18812);
+
+  /// Ink on gold. Dark brown rather than black, as on the web ribbon.
+  static const Color onGold = Color(0xFF302101);
+
+  /// The web's coal, for the signed-out ground and other dark panels.
+  static const Color coal = Color(0xFF29282B);
+  static const Color coalDeep = Color(0xFF1F1E21);
+  static const Color ink = Color(0xFF29272A);
+  static const Color cloud = Color(0xFFF7F5F1);
+
+  /// Gold as ink: icons and text on a white card (web `--apex-active`).
+  static const Color goldInk = Color(0xFF855200);
+
+  // Supporting hues, kept for tiles that need to be told apart from gold.
   static const Color steelBlue = Color(0xFF4F86B8);
   static const Color mistBlue = Color(0xFFA5C4DD);
-  static const Color ink = Color(0xFF0F172A);
-  static const Color cloud = Color(0xFFF8FAFC);
 
   // --- Brand roles ----------------------------------------------------
-  /// Primary actions and active states: Apex Navy.
+  /// Primary actions and active states: APEX Gold.
   ///
-  /// The two stops of the brand gradient: [primary] is its top and
-  /// [primaryDark] its bottom, so a filled button and the header it sits
-  /// under are the same colour.
-  static const Color primary = apexNavy;
-  static const Color primaryDark = Color(0xFF072845);
-  static const Color primaryLight = steelBlue;
+  /// The two stops of the brand gradient: [primary] is its bottom and
+  /// [primaryLight] its top, so a filled button and the header it sits
+  /// under are the same colour family.
+  static const Color primary = gold;
+  static const Color primaryDark = goldDeep;
+  static const Color primaryLight = goldBright;
 
-  /// Mist Blue at a whisper, for selected rows and icon backplates.
-  static const Color primarySurface = Color(0xFFEAF1F7);
+  /// The solid colour behind a header band, under the gradient.
+  static const Color brand = gold;
 
-  /// Summit Teal, used sparingly for highlights.
-  static const Color accent = summitTeal;
+  /// Gold at a whisper, for selected rows and icon backplates.
+  static const Color primarySurface = Color(0xFFFFF0CB);
 
-  /// The pale end of the accent, for text and strokes that have to stay
-  /// legible on the dark auth ground where [accent] itself goes muddy.
-  static const Color accentLight = Color(0xFF5EEAD4);
+  /// Gold used for highlights on a light card.
+  static const Color accent = goldDeep;
 
-  /// Inline text links on white ("Forgot password?"). A deeper Steel Blue:
-  /// the brand value itself is under 4.5:1 on white at body size.
-  static const Color link = Color(0xFF2563C9);
+  /// The pale end of the accent, for strokes that have to stay legible on
+  /// the dark auth ground.
+  static const Color accentLight = goldBright;
+
+  /// Inline text links on white ("Forgot password?"): web `--apex-link`.
+  static const Color link = Color(0xFF975D04);
 
   /// Section accent for personal details on the profile, where the other
-  /// sections already use navy, teal and the danger red.
-  static const Color violet = Color(0xFF7C3AED);
+  /// sections already use gold and the danger red.
+  static const Color violet = Color(0xFF7449AD);
 
   /// The brand gradient, painted top to bottom behind a screen header.
   ///
-  /// Two stops, both from the brand family and both dark enough to carry
-  /// white text at either end: the band runs under the status bar, so a
-  /// stop that went pale would leave the clock unreadable.
-  static const List<Color> brandGradient = <Color>[primary, primaryDark];
+  /// Two stops of gold, both light enough to carry [textOnPrimary] (dark
+  /// ink) at either end: the band runs under the status bar, so a stop that
+  /// went brown would leave the clock unreadable.
+  static const List<Color> brandGradient = <Color>[goldBright, gold];
 
   /// The ground the signed-out screens are painted on.
   ///
-  /// Its own gradient rather than [brandGradient], and the same one in both
-  /// app themes: the auth screens are a dark, glass-panelled world, and a
-  /// translucent form panel needs a deeper ground to read against than a
-  /// two-stop header band gives it. The brand colour is kept as the middle
-  /// stop, so it is the same identity at a lower key rather than a second
-  /// palette.
+  /// The web's dark banner (login, payroll) in coal with a warm brown
+  /// shoulder, the same in both app themes: a translucent form panel needs a
+  /// deep ground to read against, and gold is kept for the accents on it.
   static const List<Color> authGradient = <Color>[
-    Color(0xFF06223D),
-    primary,
-    Color(0xFF031426),
+    Color(0xFF3B2C10),
+    coal,
+    coalDeep,
   ];
+
+  /// White ink for the dark auth ground and the splash, where
+  /// [textOnPrimary] (dark, for gold) would vanish.
+  static const Color onDark = Color(0xFFFFFFFF);
 
   // --- Neutrals -------------------------------------------------------
   static const Color scaffoldBackground = cloud;
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF2F4F7);
-  static const Color border = Color(0xFFE4E7EC);
-  static const Color divider = Color(0xFFEDEFF2);
+  static const Color surfaceMuted = Color(0xFFF6F5F3);
+  static const Color border = Color(0xFFEAE5DC);
+  static const Color divider = Color(0xFFF0ECE4);
 
   static const Color textPrimary = ink;
-  static const Color textSecondary = Color(0xFF475467);
-  static const Color textTertiary = Color(0xFF98A2B3);
-  static const Color textOnPrimary = Color(0xFFFFFFFF);
+  static const Color textSecondary = Color(0xFF696361);
+  static const Color textTertiary = Color(0xFF80776B);
+  static const Color textOnPrimary = onGold;
 
   // --- Semantic -------------------------------------------------------
-  static const Color success = Color(0xFF12B76A);
-  static const Color successSurface = Color(0xFFE7F8F0);
+  static const Color success = Color(0xFF087557);
+  static const Color successSurface = Color(0xFFDDF6EA);
 
-  static const Color warning = Color(0xFFF79009);
-  static const Color warningSurface = Color(0xFFFEF4E6);
+  static const Color warning = Color(0xFFC77700);
+  static const Color warningSurface = Color(0xFFFFF0CB);
 
-  static const Color error = Color(0xFFD92D20);
-  static const Color errorSurface = Color(0xFFFEECEB);
+  static const Color error = Color(0xFFB42318);
+  static const Color errorSurface = Color(0xFFFDE7E4);
 
-  static const Color info = Color(0xFF2E90FA);
-  static const Color infoSurface = Color(0xFFEAF4FF);
+  static const Color info = Color(0xFF285F91);
+  static const Color infoSurface = Color(0xFFDFEEFD);
 
-  // --- Dark theme -----------------------------------------------------
-  static const Color darkScaffoldBackground = Color(0xFF0B1220);
-  static const Color darkSurface = Color(0xFF141C2C);
-  static const Color darkSurfaceMuted = Color(0xFF1C2638);
-  static const Color darkBorder = Color(0xFF2A3447);
-  static const Color darkTextPrimary = Color(0xFFF2F4F7);
-  static const Color darkTextSecondary = Color(0xFFB2BCCC);
-  static const Color darkTextTertiary = Color(0xFF7A869A);
+  // --- Dark theme (web `html.dark`) -----------------------------------
+  static const Color darkScaffoldBackground = Color(0xFF181719);
+  static const Color darkSurface = Color(0xFF262528);
+  static const Color darkSurfaceMuted = Color(0xFF343336);
+  static const Color darkBorder = Color(0xFF413E3C);
+  static const Color darkTextPrimary = Color(0xFFF5F1EB);
+  static const Color darkTextSecondary = Color(0xFFC0B9B1);
+  static const Color darkTextTertiary = Color(0xFFB7AFA7);
 
-  /// Dark counterpart of [brandGradient].
-  ///
-  /// Same shape, far dimmer: on a dark theme the cards that overlap the
-  /// header have to stay the brightest things on the screen, which a
-  /// full-strength brand gradient would not allow.
-  static const List<Color> darkBrandGradient = <Color>[
-    Color(0xFF06223D),
-    Color(0xFF031426),
-  ];
+  /// Dark counterpart of [brandGradient]: the same gold, one step deeper so
+  /// the band does not glare on a dark page. Still carries dark ink.
+  static const List<Color> darkBrandGradient = <Color>[gold, goldDeep];
 
   /// Shadow used by raised cards. Kept very soft: the design brief calls for
   /// subtle elevation rather than heavy drop shadows.
-  static const Color shadow = Color(0x140F172A);
+  static const Color shadow = Color(0x14392500);
 
   /// Shadow for a surface that floats on the brand gradient rather than on
   /// the neutral scaffold, where [shadow] is too faint to separate the two.
-  static const Color shadowRaised = Color(0x330F172A);
+  static const Color shadowRaised = Color(0x33392500);
 
   /// Shadow for a card that overlaps a coloured header.
   ///
@@ -125,7 +135,7 @@ abstract final class AppColors {
   /// the band, while [shadowRaised] - tuned for a panel on a full-screen
   /// gradient - reads as a hard shelf under a card that is mostly sitting
   /// on the neutral page.
-  static const Color shadowLift = Color(0x1C0F172A);
+  static const Color shadowLift = Color(0x1C392500);
 }
 
 /// Semantic colours that have no slot in [ColorScheme].
@@ -174,19 +184,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
     cloud: AppColors.cloud,
     divider: AppColors.divider,
     primarySurface: AppColors.primarySurface,
-    brandInk: AppColors.apexNavy,
+    brandInk: AppColors.goldInk,
     brandGradient: AppColors.brandGradient,
   );
 
   static const AppPalette dark = AppPalette(
-    success: Color(0xFF32D583),
-    successSurface: Color(0xFF10291F),
-    warning: Color(0xFFFDB022),
-    warningSurface: Color(0xFF2B2113),
-    info: Color(0xFF53B1FD),
-    infoSurface: Color(0xFF132436),
-    danger: Color(0xFFF97066),
-    dangerSurface: Color(0xFF2E1715),
+    success: Color(0xFF86EBC3),
+    successSurface: Color(0xFF183E34),
+    warning: Color(0xFFFFD27A),
+    warningSurface: Color(0xFF4A3A1C),
+    info: Color(0xFFA9D1FB),
+    infoSurface: Color(0xFF1F3549),
+    danger: Color(0xFFFFB4A8),
+    dangerSurface: Color(0xFF4D2420),
     textPrimary: AppColors.darkTextPrimary,
     textSecondary: AppColors.darkTextSecondary,
     textTertiary: AppColors.darkTextTertiary,
@@ -195,8 +205,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: AppColors.darkSurface,
     cloud: AppColors.darkSurfaceMuted,
     divider: AppColors.darkBorder,
-    primarySurface: Color(0xFF16304D),
-    brandInk: Color(0xFFBFD4EC),
+    primarySurface: Color(0xFF493A20),
+    brandInk: Color(0xFFFFC85E),
     brandGradient: AppColors.darkBrandGradient,
   );
 
@@ -222,7 +232,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color divider;
   final Color primarySurface;
 
-  /// The brand navy as ink: text and icons on a card.
+  /// The brand gold as ink: text and icons on a card.
   final Color brandInk;
 
   /// Stops of the brand gradient, from the top of the band to its bottom.

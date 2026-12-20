@@ -52,7 +52,8 @@ internal sealed class EmployeeMapping(ICallerPermissions permissions) :
         entity.ExitDate,
         permissions.Has(EmployeePermissions.ModuleKey, EmployeePermissions.ViewBank) ? entity.BankAccount?.MaskedAccountNumber : null,
         entity.RowVersion,
-        PaymentMethodText.ToText(entity.PaymentMethod));
+        PaymentMethodText.ToText(entity.PaymentMethod),
+        entity.AllowAnyLocation);
 
     EmployeeListItemDto IDtoMapper<Employee, EmployeeListItemDto>.ToDto(Employee entity) => new(
         entity.Id,

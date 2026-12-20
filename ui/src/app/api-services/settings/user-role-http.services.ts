@@ -43,7 +43,7 @@ abstract class SettingsHttpBase<T extends { id: number }> extends RecruitmentHtt
  * HTTP implementation of the user contract (admin-only on the server).
  *
  *  - There is no unpaged read: `getAll` pages `/users/query` until every row is read.
- *  - Create sends `initialPassword` (at least 12 characters, refused locally before any request).
+ *  - Create sends `initialPassword` (at least 6 characters, refused locally before any request).
  *    The password only lives in that request body: it is not kept, logged or put into an error.
  *  - PUT carries only the role. Status moves use the commands: Active from Inactive is
  *    `activate`, Active from Locked is `unlock`, Inactive is `deactivate`. `Locked` cannot be

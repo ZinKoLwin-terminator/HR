@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
@@ -8,6 +7,8 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/paginated_list_view.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_status.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
@@ -16,6 +17,7 @@ import 'package:hr_employee_app/features/attendance/presentation/widgets/attenda
 import 'package:hr_employee_app/features/attendance/presentation/widgets/check_in_out_panel.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/location_rules_notice.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/monthly_summary_card.dart';
+import 'package:hr_employee_app/features/attendance/presentation/widgets/place_choice_sheet.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/punch_problem_dialog.dart';
 import 'package:hr_employee_app/shared/models/paginated_state.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
@@ -33,15 +35,25 @@ class AttendanceScreen extends ConsumerStatefulWidget {
 }
 
 class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
-  /// Which month the summary shows. Local because it is pure view state.
-  AttendancePeriod _period = AttendancePeriod.current();
-
   _HistoryFilter _filter = _HistoryFilter.all;
 
-  Future<void> _punch(PunchDirection direction) async {
+  Future<void> _punch(
+    PunchDirection direction, {
+    AttendancePlace? place,
+  }) async {
+    var chosen = place;
+    if (direction == PunchDirection.checkIn && chosen == null) {
+      // Where the check-in is made, when the server allows more than one place today.
+      final PlaceChoice choice = await PlaceChoiceSheet.ask(context, ref);
+      if (!choice.proceed || !mounted) {
+        return;
+      }
+      chosen = choice.place;
+    }
+
     final bool succeeded = await ref
         .read(punchControllerProvider.notifier)
-        .punch(direction);
+        .punch(direction, place: chosen);
 
     if (!mounted) {
       return;
@@ -67,7 +79,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       context,
       ref,
       failure,
-      retry: () => _punch(direction),
+      retry: () => _punch(direction, place: chosen),
     );
   }
 
@@ -85,9 +97,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final AsyncValue<PaginatedState<AttendanceRecord>> history = ref.watch(
       attendanceHistoryControllerProvider,
     );
+    final AttendancePeriod period = ref.watch(attendancePeriodProvider);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: AsyncValueView<PaginatedState<AttendanceRecord>>(
           value: history,
@@ -116,25 +129,27 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   .loadMore(),
               padding: EdgeInsets.only(bottom: AppSpacing.xxxl),
               separator: SizedBox(height: AppSpacing.sm + 2),
-              emptyTitle: isFiltered ? 'No matching days' : 'No attendance yet',
+              emptyTitle: isFiltered
+                  ? 'No matching days'
+                  : 'No attendance this month',
               emptyMessage: isFiltered
                   ? 'Nothing loaded so far matches this filter.'
-                  : 'Your check-ins will appear here once you start '
-                        'recording them.',
+                  : 'Your check-ins for this month will appear here.',
               emptyIcon: Icons.schedule_outlined,
               emptyActionLabel: isFiltered ? 'Show all days' : null,
               onEmptyAction: isFiltered
                   ? () => setState(() => _filter = _HistoryFilter.all)
                   : null,
               header: _Header(
-                period: _period,
+                period: period,
                 filter: _filter,
                 visibleCount: visible.length,
                 onFilterChanged: (_HistoryFilter filter) =>
                     setState(() => _filter = filter),
                 onPreviousMonth: () =>
-                    setState(() => _period = _period.previous()),
-                onNextMonth: () => setState(() => _period = _period.next()),
+                    ref.read(attendancePeriodProvider.notifier).previous(),
+                onNextMonth: () =>
+                    ref.read(attendancePeriodProvider.notifier).next(),
                 onCheckIn: () => _punch(PunchDirection.checkIn),
                 onCheckOut: () => _punch(PunchDirection.checkOut),
               ),
@@ -146,9 +161,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                         ),
                         child: AttendanceHistoryTile(
                           record: record,
-                          onTap: () => context.pushNamed(
-                            RouteNames.attendanceDetail,
-                            pathParameters: <String, String>{
+                          onTap: () => openListDetail(
+                            context,
+                            branch: 1,
+                            routeName: RouteNames.attendanceDetail,
+                            params: <String, String>{
                               RouteParams.attendanceId: record.id,
                             },
                           ),
@@ -239,7 +256,7 @@ class _Header extends ConsumerWidget {
               left: 0,
               right: 0,
               height: AttendanceMonthHeader.overlap,
-              child: ColoredBox(color: AppColors.apexNavy),
+              child: ColoredBox(color: AppColors.brand),
             ),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -337,10 +354,10 @@ class _FilterPill extends StatelessWidget {
       button: true,
       selected: isSelected,
       child: Material(
-        color: isSelected ? AppColors.apexNavy : context.palette.surface,
+        color: isSelected ? AppColors.brand : context.palette.surface,
         shape: StadiumBorder(
           side: BorderSide(
-            color: isSelected ? AppColors.apexNavy : palette.border,
+            color: isSelected ? AppColors.brand : palette.border,
           ),
         ),
         clipBehavior: Clip.antiAlias,

@@ -28,6 +28,30 @@ The **employee's own branch** (`hr.Employee.BranchId`) decides:
   **same company** whose check is not Off. Sites without coordinates are ignored. A branch of another company is never a
   site.
 
+**Check-in place per employee (`hr.Employee.AllowAnyLocation`).** HR can let one employee check in from any place (employee
+form > Organization assignment > "Check-in place": "Branch rule" or "Any place"). Where the own branch is **Enforce**, such an
+employee is judged as under **Monitor**: the position is still asked for and logged (verdict `Outside` etc., accepted), the web
+check-in is allowed, and a check-in is never refused for the place. Where the branch is Monitor or Off nothing changes. The
+setting is saved with the employment details (`employees:Edit`), is written to the activity feed, and nobody can change it on
+their own record (403 `You cannot change your own check-in place.`). Every other employee of the branch keeps the branch rule.
+
+**Check-in permissions per period (`hr.EmployeeCheckInAllowance`).** For a limited time, HR can say where one employee may
+check in (employee form > "Check-in permissions" section, saved with the employee background; profile > Background tab). A row
+is: branch (empty = any place), from date, to date (both days included), reason (optional, 200 characters), at most 20 rows.
+On the days of a row (business date, `Asia/Yangon` unless configured):
+
+- **Any place** (no branch): the employee is judged as under Monitor where the own branch is Enforce, exactly like
+  `AllowAnyLocation` but only for those days.
+- **A branch**: that branch becomes a site for the day, even when it belongs to another company or has its check off. It
+  must be active and have a location (otherwise 400 on `checkInPermissions.N.branchId`). Other branches of the company that
+  check locations stay sites as before.
+- After the last day the rule of the branch applies again; nothing has to be switched off. The Location Log shows the
+  position and the verdict as usual.
+
+It needs `employees:ViewSensitive` to read and `employees:EditSensitive` to change (the same sub-resource as family, work
+experience and qualifications: `GET/PUT /api/employees/{id}/background`, one `version` for all four lists), and nobody changes
+their own (403). A branch that has permissions cannot be deleted. `PunchGeofence` reads the rows; nothing else does.
+
 Not checked at all: a punch by an account without a linked employee for somebody else, and a check-in the day's record
 cannot take anyway (already checked in), which is left to the attendance rules. A day of approved whole-day leave is
 refused before the location is looked at.
@@ -88,12 +112,24 @@ without a position), verdict, accepted.
 stays on the server. An account without a linked employee always gets `Off`. The mobile API's
 `GET /api/v1/attendance/location-policy` returns the same as `required` (Enforce), `optional` (Monitor) or `disabled`.
 
+Both policies also return `places` (`{ branchId, name, anyPlace }`), the places the employee may choose for a check-in
+today: the own branch, the branches today's check-in permissions name, and "Any place" (a permission without a branch or
+`AllowAnyLocation`). It is empty when there is only the own branch or the check is off. The mobile app shows a box with
+these places before a check-in and sends the choice as `place: { branchId } | { anyPlace: true }`.
+
+How a check-in with a `place` is judged: a **branch** (the own one, or one named by today's permissions) is the only site
+the position is judged against, and the own branch's mode holds there, even for an employee who may check in from anywhere;
+**any place** needs a permission for any place today or `AllowAnyLocation`, is accepted wherever the position is and is
+logged (Outside, NoLocation ...). A place the employee may not use today refuses the check-in (`You are not allowed to
+check in at that place today. Choose another place.`) and logs the attempt. A check-out ignores `place`. Without a `place`
+(older apps, the web) the rules above apply unchanged.
+
 ## 7. Punch API
 
 | Route | Permission | Body |
 | --- | --- | --- |
 | `POST /api/attendance/punches` (web) | `attendance:Create` | `{ employeeId, kind, location?: { latitude, longitude, accuracyMeters, isMocked } }` |
-| `POST /api/v1/attendance/check-in`, `/check-out` (mobile) | `attendance:Create` | `{ location? }` (the server stamps the time) |
+| `POST /api/v1/attendance/check-in`, `/check-out` (mobile) | `attendance:Create` | `{ location?, place?: { branchId } or { anyPlace: true } }` (the server stamps the time) |
 
 ## 8. Screens
 

@@ -184,7 +184,7 @@ internal sealed class PunchAttendanceHandler(MobileSelf self, IPunchHandler punc
         }
 
         var kind = PunchKindText.ToText(request.IsCheckIn ? PunchKind.CheckIn : PunchKind.CheckOut);
-        var punched = await punch.HandleAsync(new PunchRequest(own.Value, kind, request.Location), PunchChannel.Mobile, cancellationToken);
+        var punched = await punch.HandleAsync(new PunchRequest(own.Value, kind, request.Location, request.Place), PunchChannel.Mobile, cancellationToken);
         if (punched.IsFailure)
         {
             return Result.Failure<MobileAttendanceRecordDto>(punched.Error);
@@ -219,7 +219,7 @@ internal sealed class GetPunchLocationPolicyHandler(MobileSelf self, IPunchLocat
             GeofenceMode.Monitor => "optional",
             _ => "disabled",
         };
-        return Result.Success(new MobileLocationPolicyDto(policyText, found.Value.MaxAccuracyMeters, found.Value.Sites));
+        return Result.Success(new MobileLocationPolicyDto(policyText, found.Value.MaxAccuracyMeters, found.Value.Sites, found.Value.Places ?? []));
     }
 }
 

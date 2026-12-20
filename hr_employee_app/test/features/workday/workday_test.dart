@@ -15,8 +15,14 @@ void main() {
     String? from,
     String? to,
     String reason = 'Because',
-  }) =>
-      workRequestProblem(kind, date: date, from: from, to: to, reason: reason);
+  }) => workRequestProblem(
+    kind,
+    date: date,
+    from: from,
+    to: to,
+    reason: reason,
+    now: day,
+  );
 
   test('a correction needs a date, one time and a reason', () {
     const WorkRequestKind kind = WorkRequestKind.correction;
@@ -24,6 +30,35 @@ void main() {
     expect(problem(kind, date: day), 'Choose at least one time.');
     expect(problem(kind, date: day, to: '18:00', reason: ' '), isNotNull);
     expect(problem(kind, date: day, to: '18:00'), isNull);
+  });
+
+  test('a correction is only for the current month', () {
+    const WorkRequestKind kind = WorkRequestKind.correction;
+    final DateTime now = DateTime(2026, 12, 20);
+    String? onDay(DateTime date) => workRequestProblem(
+      kind,
+      date: date,
+      from: '09:00',
+      to: null,
+      reason: 'Because',
+      now: now,
+    );
+    expect(onDay(DateTime(2026, 12, 1)), isNull);
+    expect(onDay(DateTime(2026, 12, 20)), isNull);
+    expect(onDay(DateTime(2026, 11, 28)), isNotNull);
+    expect(onDay(DateTime(2025, 12, 20)), isNotNull);
+    // Overtime keeps its own window.
+    expect(
+      workRequestProblem(
+        WorkRequestKind.overtime,
+        date: DateTime(2026, 11, 28),
+        from: '18:00',
+        to: '19:00',
+        reason: 'Because',
+        now: now,
+      ),
+      isNull,
+    );
   });
 
   test('overtime needs both times', () {

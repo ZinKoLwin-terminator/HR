@@ -141,7 +141,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final _PasswordCheck check = _check;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: Column(
           children: <Widget>[
@@ -359,7 +359,7 @@ class _StrengthMeter extends StatelessWidget {
       0 => ('', palette.border),
       1 => ('Too short', palette.danger),
       2 => ('Fair', palette.warning),
-      3 => ('Good', AppColors.summitTeal),
+      3 => ('Good', AppColors.accent),
       _ => ('Strong', palette.success),
     };
 
@@ -474,8 +474,10 @@ class _ConfirmField extends StatelessWidget {
       textInputAction: TextInputAction.done,
       onFieldSubmitted: (_) => onSubmitted(),
     );
+    // Always wrapped in the same Theme: swapping `field` for `Theme(field)` on
+    // the first keystroke rebuilt the text field and dropped its focus.
     if (!isMismatched) {
-      return field;
+      return Theme(data: theme, child: field);
     }
 
     final OutlineInputBorder red = OutlineInputBorder(
@@ -540,7 +542,7 @@ class _Header extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(

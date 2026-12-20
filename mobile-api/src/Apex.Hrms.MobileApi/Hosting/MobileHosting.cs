@@ -15,6 +15,7 @@ internal static class MobileHealthEndpoints
 {
     public const string LivePath = "/health/live";
     public const string ReadyPath = "/health/ready";
+    public const string PingPath = "/api/v1/ping";
     private const string ReadyTag = "ready";
 
     private static readonly string[] ProbeMethods = [HttpMethods.Get, HttpMethods.Head];
@@ -34,6 +35,10 @@ internal static class MobileHealthEndpoints
         app.MapHealthChecks(ReadyPath, new HealthCheckOptions { Predicate = check => check.Tags.Contains(ReadyTag) })
             .WithMetadata(new HttpMethodMetadata(ProbeMethods))
             .AllowAnonymous();
+
+        // Under /api/v1 so the proxy sends it to this host (the health paths go to the web API). The app calls it once at launch,
+        // while its logo plays, so the TLS connection and this process are ready when the first screen asks for data.
+        app.MapGet(PingPath, () => Results.NoContent()).AllowAnonymous().ExcludeFromDescription();
         return app;
     }
 

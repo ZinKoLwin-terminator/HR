@@ -36,7 +36,7 @@ function submit(root: HTMLElement): void {
 describe('reset-password screen', () => {
   const link = { email: 'a@apexhorizon.example', token: 'tok' };
 
-  it('blocks a password under 12 characters and a mismatch, without calling the API', async () => {
+  it('blocks a password under 6 characters and a mismatch, without calling the API', async () => {
     const resetPassword = vi.fn(() => of(undefined));
     const { navigate } = setup(link, { resetPassword });
     const fixture = TestBed.createComponent(ResetPasswordComponent);
@@ -47,7 +47,7 @@ describe('reset-password screen', () => {
     type(el, 'confirmPassword', 'short');
     submit(el);
     fixture.detectChanges();
-    expect(el.textContent).toContain('at least 12 characters');
+    expect(el.textContent).toContain('at least 6 characters');
 
     type(el, 'newPassword', 'twelve-chars-ok');
     type(el, 'confirmPassword', 'twelve-chars-no');

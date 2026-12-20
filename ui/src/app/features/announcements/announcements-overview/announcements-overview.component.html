@@ -1,0 +1,114 @@
+<section class="overview">
+  <!-- Left: what the module is, its key figures and the tasks people do most. -->
+  <aside class="info" aria-label="Module information">
+    <h1 class="info__title">Announcements Overview</h1>
+    <p class="info__description">
+      Company news for every employee: what is out, what is coming up and what is still being
+      written.
+    </p>
+
+    <dl class="facts" aria-label="Key figures">
+      @for (st of stats(); track st.label; let i = $index) {
+        <div class="facts__row" [attr.data-tone]="st.tone" [style.--i]="i">
+          <dt>{{ st.label }}</dt>
+          <dd>{{ st.value === null ? '–' : (st.value | number) }}</dd>
+        </div>
+      }
+    </dl>
+
+    <nav class="quick" aria-labelledby="quick-heading">
+      <h2 class="info__heading" id="quick-heading">Frequent tasks</h2>
+      @for (q of quickActions(); track q.route; let i = $index) {
+        <a
+          class="quick__tile"
+          [class.quick__tile--main]="q.main"
+          [routerLink]="q.route"
+          [style.--i]="i"
+          [title]="q.hint"
+        >
+          <span class="quick__icon" aria-hidden="true"
+            ><mat-icon>{{ q.icon }}</mat-icon></span
+          >
+          <span class="quick__text">
+            <span class="quick__label">{{ q.label }}</span>
+            <span class="quick__hint">{{ q.hint }}</span>
+          </span>
+          <mat-icon class="quick__go" aria-hidden="true">arrow_forward</mat-icon>
+        </a>
+      }
+    </nav>
+  </aside>
+
+  <!-- Right: the newest announcements of each stage. -->
+  <section class="panels" aria-label="Latest announcements">
+    @if (failed()) {
+      <div class="notice" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>Announcements could not be loaded.</span>
+        <button type="button" (click)="reload()">Try again</button>
+      </div>
+    }
+
+    @for (p of panels(); track p.panel.key; let pi = $index) {
+      <section class="panel" [style.--p]="pi" [attr.aria-label]="p.panel.title">
+        <header class="panel__head">
+          <span class="panel__icon" aria-hidden="true"
+            ><mat-icon>{{ p.panel.icon }}</mat-icon></span
+          >
+          <h2 class="panel__title">{{ p.panel.title }}</h2>
+          <span class="panel__count">{{ p.total | number }}</span>
+          @if (p.total > p.rows.length) {
+            <a class="panel__all" routerLink="/announcements">See all</a>
+          }
+        </header>
+
+        @if (p.rows.length) {
+          <ul class="rows">
+            @for (a of p.rows; track a.id) {
+              <li>
+                <a class="row" [routerLink]="['/announcements', a.id]">
+                  <span class="row__main">
+                    <span class="row__title">
+                      @if (a.isPinned) {
+                        <mat-icon class="row__pin" role="img" aria-label="Pinned"
+                          >push_pin</mat-icon
+                        >
+                      }
+                      {{ a.title }}
+                    </span>
+                    <span class="row__sub">
+                      {{ a.category }}
+                      @if (a.priority !== 'Normal') {
+                        ·
+                        <app-status-badge
+                          [status]="a.priority"
+                          [tone]="priorityTones[a.priority]"
+                        />
+                      }
+                      · {{ a.appliesToAll ? 'Everybody' : a.targetCount + ' group(s)' }}
+                    </span>
+                  </span>
+                  <span class="row__meta">
+                    @if (p.panel.state === 'Published') {
+                      <span class="row__read">
+                        {{ a.readCount }} read
+                        @if (a.requiresAck) {
+                          · {{ a.acknowledgedCount }} confirmed
+                        }
+                      </span>
+                    }
+                    @if (a.publishAt) {
+                      <span class="row__date">{{ a.publishAt | date: 'd MMM y, HH:mm' }}</span>
+                    }
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="panel__empty">{{ ready() ? p.panel.empty : 'Loading…' }}</p>
+        }
+      </section>
+    }
+  </section>
+</section>

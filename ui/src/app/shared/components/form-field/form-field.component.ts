@@ -138,7 +138,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
               [placeholder]="selectPlaceholder()"
             >
               @if (field().nullable || !required()) {
-                <mat-option [value]="null">— None —</mat-option>
+                <mat-option [value]="null">{{ field().nullLabel ?? '— None —' }}</mat-option>
               }
               @for (option of options(); track option.value) {
                 <mat-option [value]="option.value">{{ option.label }}</mat-option>

@@ -123,6 +123,8 @@ export const APP_MODULES: readonly AppModule[] = [
     summary: 'Company news for every employee.',
     bases: ['/announcements'],
     sources: ['Announcements'],
+    overview: '/announcements/overview',
+    overviewPermission: 'announcements:View',
   },
   {
     id: 'fines',

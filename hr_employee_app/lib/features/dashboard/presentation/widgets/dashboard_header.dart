@@ -54,7 +54,7 @@ class DashboardHeader extends StatelessWidget {
         attendance?.availability ?? CheckInAvailability.canCheckIn;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -408,8 +408,9 @@ class _HaloPainter extends CustomPainter {
     final Offset centre = size.center(Offset.zero);
     final double t = breath.value;
 
-    // Teal band: at rest it sits just inside the dashed ring; on a breath it
-    // thickens out to meet it and brightens.
+    // Coal band: at rest it sits just inside the dashed ring; on a breath it
+    // thickens out to meet it and darkens (gold ground, so dark is the
+    // brighter state).
     final double bandWidth = 6 + 4 * t;
     canvas.drawCircle(
       centre,
@@ -417,7 +418,7 @@ class _HaloPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = bandWidth
-        ..color = AppColors.summitTeal.withValues(alpha: 0.55 + 0.35 * t),
+        ..color = AppColors.coal.withValues(alpha: 0.30 + 0.30 * t),
     );
 
     // Dashed ring: short arcs round the circle.
@@ -531,25 +532,27 @@ class _PunchButton extends StatelessWidget {
         const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[AppColors.summitTealBright, AppColors.summitTeal],
+          colors: <Color>[AppColors.coal, AppColors.coalDeep],
         ),
         Colors.transparent,
-        onBrand,
+        AppColors.goldBright,
         onCheckIn,
       ),
       CheckInAvailability.canCheckOut => (
         'Check out',
         Icons.fingerprint_rounded,
-        const LinearGradient(colors: <Color>[onBrand, AppColors.cloud]),
+        const LinearGradient(
+          colors: <Color>[AppColors.surface, AppColors.primarySurface],
+        ),
         Colors.transparent,
-        AppColors.apexNavy,
+        AppColors.onGold,
         onCheckOut,
       ),
       CheckInAvailability.completed => (
         'Done',
         Icons.fingerprint_rounded,
         null,
-        // Lighter glass than "Day off", so it reads against the teal band.
+        // Lighter glass than "Day off", so it reads against the gold band.
         onBrand.withValues(alpha: 0.22),
         onBrand,
         null,
@@ -578,7 +581,7 @@ class _PunchButton extends StatelessWidget {
             shape: BoxShape.circle,
             gradient: fill,
             color: fill == null ? glass : null,
-            // Punch states are framed by the halo's teal band, so the
+            // Punch states are framed by the halo's coal band, so the
             // button itself has no edge or glow of its own.
             border: isFramed
                 ? null
@@ -593,7 +596,7 @@ class _PunchButton extends StatelessWidget {
                     BoxShadow(
                       color:
                           (availability == CheckInAvailability.canCheckIn
-                                  ? AppColors.summitTeal
+                                  ? AppColors.coal
                                   : onBrand)
                               .withValues(alpha: 0.35),
                       blurRadius: 36,
@@ -843,7 +846,7 @@ class _NotificationBell extends StatelessWidget {
                           color: AppColors.error,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppColors.apexNavy,
+                            color: AppColors.brand,
                             width: 1.5,
                           ),
                         ),

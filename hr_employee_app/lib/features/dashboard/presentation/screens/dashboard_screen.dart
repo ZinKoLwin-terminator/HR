@@ -9,9 +9,12 @@ import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/widgets/app_loading_indicator.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
+import 'package:hr_employee_app/core/widgets/responsive_layout.dart';
 import 'package:hr_employee_app/features/announcements/presentation/latest_announcements_card.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/usecases/punch_attendance_usecase.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_controllers.dart';
+import 'package:hr_employee_app/features/attendance/presentation/widgets/place_choice_sheet.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/punch_problem_dialog.dart';
 import 'package:hr_employee_app/features/dashboard/domain/entities/dashboard_summary.dart';
 import 'package:hr_employee_app/features/dashboard/domain/usecases/get_dashboard_summary_usecase.dart';
@@ -65,10 +68,23 @@ class _DashboardBody extends ConsumerStatefulWidget {
 }
 
 class _DashboardBodyState extends ConsumerState<_DashboardBody> {
-  Future<void> _punch(PunchDirection direction) async {
+  Future<void> _punch(
+    PunchDirection direction, {
+    AttendancePlace? place,
+  }) async {
+    var chosen = place;
+    if (direction == PunchDirection.checkIn && chosen == null) {
+      // Where the check-in is made, when the server allows more than one place today.
+      final PlaceChoice choice = await PlaceChoiceSheet.ask(context, ref);
+      if (!choice.proceed || !mounted) {
+        return;
+      }
+      chosen = choice.place;
+    }
+
     final bool succeeded = await ref
         .read(punchControllerProvider.notifier)
-        .punch(direction);
+        .punch(direction, place: chosen);
 
     if (!mounted) {
       return;
@@ -87,7 +103,7 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
         context,
         ref,
         failure,
-        retry: () => _punch(direction),
+        retry: () => _punch(direction, place: chosen),
       );
     }
   }
@@ -108,8 +124,99 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final bool isPunching = ref.watch(punchControllerProvider).isSubmitting;
 
+    final Widget header = DashboardHeader(
+      profile: summary.profile,
+      unreadCount: summary.unreadNotificationCount,
+      attendance: summary.todayAttendance,
+      isPunching: isPunching,
+      onCheckIn: () => _punch(PunchDirection.checkIn),
+      onCheckOut: () => _punch(PunchDirection.checkOut),
+      onViewAttendance: () => context.goNamed(RouteNames.attendance),
+      onNotificationsTap: () => context.pushNamed(RouteNames.notifications),
+      onProfileTap: () => context.goNamed(RouteNames.profile),
+    );
+
+    final Widget cards = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DashboardBento(
+          balances: summary.leaveBalances,
+          totalRemainingDays: summary.totalRemainingLeaveDays,
+          maxVisibleBalances: GetDashboardSummaryUseCase.visibleLeaveBalances,
+          onLeaveTap: () => context.goNamed(RouteNames.leave),
+          onPayslipsTap: () => context.goNamed(RouteNames.payslip),
+        ),
+        SizedBox(height: AppSpacing.md),
+        QuickActionsGrid(
+          actions: <QuickAction>[
+            QuickAction(
+              label: context.tr('Apply leave'),
+              icon: Icons.post_add_rounded,
+              onTap: () => context.pushNamed(RouteNames.applyLeave),
+            ),
+            QuickAction(
+              label: context.tr('My leave'),
+              icon: Icons.event_available_rounded,
+              tint: colors.secondary,
+              onTap: () => context.goNamed(RouteNames.leave),
+            ),
+            QuickAction(
+              label: context.tr('Attendance'),
+              icon: Icons.history_rounded,
+              tint: palette.warning,
+              onTap: () => context.goNamed(RouteNames.attendance),
+            ),
+          ],
+        ),
+        SizedBox(height: AppSpacing.cardGap),
+        const LatestAnnouncementsCard(),
+        RecentNotificationsList(
+          notifications: summary.recentNotifications,
+          onSeeAll: () => context.pushNamed(RouteNames.notifications),
+          onNotificationTap: _openNotification,
+        ),
+      ],
+    );
+
+    // Wide landscape: the header (with the punch controls) takes the left
+    // pane and the cards the right, each scrolling on its own.
+    if (ResponsiveLayout.isWide(context)) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: RefreshIndicator(
+          onRefresh: () =>
+              ref.read(dashboardControllerProvider.notifier).refresh(),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                flex: 5,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: header,
+                ),
+              ),
+              Expanded(
+                flex: 6,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.xl,
+                    AppSpacing.lg,
+                    AppSpacing.xxxl,
+                  ),
+                  child: cards,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: RefreshIndicator(
         onRefresh: () =>
             ref.read(dashboardControllerProvider.notifier).refresh(),
@@ -123,73 +230,13 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
             SliverToBoxAdapter(
               child: Column(
                 children: <Widget>[
-                  DashboardHeader(
-                    profile: summary.profile,
-                    unreadCount: summary.unreadNotificationCount,
-                    attendance: summary.todayAttendance,
-                    isPunching: isPunching,
-                    onCheckIn: () => _punch(PunchDirection.checkIn),
-                    onCheckOut: () => _punch(PunchDirection.checkOut),
-                    onViewAttendance: () =>
-                        context.goNamed(RouteNames.attendance),
-                    onNotificationsTap: () =>
-                        context.pushNamed(RouteNames.notifications),
-                    onProfileTap: () => context.goNamed(RouteNames.profile),
-                  ),
-
+                  header,
                   // A transform rather than a negative margin: it moves the
                   // painted sheet without taking the gap out of the scroll
                   // extent, so the last card still clears the bottom bar.
                   Transform.translate(
                     offset: const Offset(0, -DashboardHeader.overlap),
-                    child: _Sheet(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          DashboardBento(
-                            balances: summary.leaveBalances,
-                            totalRemainingDays: summary.totalRemainingLeaveDays,
-                            maxVisibleBalances:
-                                GetDashboardSummaryUseCase.visibleLeaveBalances,
-                            onLeaveTap: () => context.goNamed(RouteNames.leave),
-                            onPayslipsTap: () =>
-                                context.goNamed(RouteNames.payslip),
-                          ),
-                          SizedBox(height: AppSpacing.md),
-                          QuickActionsGrid(
-                            actions: <QuickAction>[
-                              QuickAction(
-                                label: context.tr('Apply leave'),
-                                icon: Icons.post_add_rounded,
-                                onTap: () =>
-                                    context.pushNamed(RouteNames.applyLeave),
-                              ),
-                              QuickAction(
-                                label: context.tr('My leave'),
-                                icon: Icons.event_available_rounded,
-                                tint: colors.secondary,
-                                onTap: () => context.goNamed(RouteNames.leave),
-                              ),
-                              QuickAction(
-                                label: context.tr('Attendance'),
-                                icon: Icons.history_rounded,
-                                tint: palette.warning,
-                                onTap: () =>
-                                    context.goNamed(RouteNames.attendance),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: AppSpacing.cardGap),
-                          const LatestAnnouncementsCard(),
-                          RecentNotificationsList(
-                            notifications: summary.recentNotifications,
-                            onSeeAll: () =>
-                                context.pushNamed(RouteNames.notifications),
-                            onNotificationTap: _openNotification,
-                          ),
-                        ],
-                      ),
-                    ),
+                    child: _Sheet(child: cards),
                   ),
                 ],
               ),
@@ -244,7 +291,7 @@ class _DashboardSkeleton extends StatelessWidget {
         // Roughly the real header's height, so the page does not jump far
         // when the data arrives.
         const ColoredBox(
-          color: AppColors.apexNavy,
+          color: AppColors.brand,
           child: SafeArea(
             bottom: false,
             child: SizedBox(width: double.infinity, height: 440),

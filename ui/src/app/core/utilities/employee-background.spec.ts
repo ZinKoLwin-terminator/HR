@@ -1,4 +1,5 @@
 import {
+  CheckInPermission,
   EmployeeBackgroundUpdate,
   FamilyMember,
   Qualification,
@@ -50,6 +51,7 @@ const background = (changes: Partial<EmployeeBackgroundUpdate> = {}): EmployeeBa
   family: [],
   workExperience: [],
   qualifications: [],
+  checkInPermissions: [],
   version: null,
   ...changes,
 });
@@ -212,6 +214,7 @@ describe('normalizeBackground', () => {
         family: [member({ name: '  Sample  ', dateOfBirth: '', phone: ' 0912345678 ' })],
         workExperience: [job({ companyName: ' Example ', endDate: '  ' })],
         qualifications: [qualification({ institution: ' Sample Institute ', grade: ' A ' })],
+        checkInPermissions: [],
         version: 'v1',
       }),
     );
@@ -223,6 +226,55 @@ describe('normalizeBackground', () => {
     expect(result.workExperience[0]).toMatchObject({ companyName: 'Example', endDate: null });
     expect(result.qualifications[0]).toMatchObject({ institution: 'Sample Institute', grade: 'A' });
     expect(result.version).toBe('v1');
+  });
+});
+
+describe('validateBackground: check-in permissions', () => {
+  const permission = (changes: Partial<CheckInPermission> = {}): CheckInPermission => ({
+    id: null,
+    branchId: 3,
+    dateFrom: '2026-11-10',
+    dateTo: '2026-11-14',
+    reason: '',
+    ...changes,
+  });
+  const check = (rows: CheckInPermission[]) =>
+    validateBackground(background({ checkInPermissions: rows }), TODAY);
+
+  it('accepts a future period, at a branch or anywhere (no branch)', () => {
+    expect(
+      check([permission(), permission({ branchId: null }), permission({ dateTo: '2026-11-10' })]),
+    ).toEqual({});
+  });
+
+  it('needs both dates, in order, and a sane branch and reason', () => {
+    expect(
+      check([
+        permission({ dateFrom: '', dateTo: '' }),
+        permission({ dateFrom: '2026-11-14', dateTo: '2026-11-10' }),
+        permission({ branchId: 0, reason: 'x'.repeat(201) }),
+        permission({ dateFrom: '2026-13-40' }),
+      ]),
+    ).toEqual({
+      'checkInPermissions.0.dateFrom': 'From date is required.',
+      'checkInPermissions.0.dateTo': 'To date is required.',
+      'checkInPermissions.1.dateTo': 'To date cannot be before the from date.',
+      'checkInPermissions.2.branchId': 'Choose a branch, or leave it empty for any place.',
+      'checkInPermissions.2.reason': 'Reason cannot exceed 200 characters.',
+      'checkInPermissions.3.dateFrom': 'From date is not a valid date.',
+    });
+  });
+
+  it('allows at most 20 permissions and trims their texts', () => {
+    expect(check(Array.from({ length: 21 }, () => permission()))['checkInPermissions']).toBe(
+      'Add at most 20 check-in permissions.',
+    );
+    const [row] = normalizeBackground(
+      background({
+        checkInPermissions: [permission({ reason: '  Cover  ', dateFrom: ' 2026-11-10 ' })],
+      }),
+    ).checkInPermissions;
+    expect(row).toMatchObject({ reason: 'Cover', dateFrom: '2026-11-10' });
   });
 });
 

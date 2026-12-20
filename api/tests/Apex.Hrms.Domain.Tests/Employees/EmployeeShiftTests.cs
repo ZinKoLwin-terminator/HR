@@ -180,21 +180,45 @@ public sealed class EmployeeShiftTests
         Assert.Null(change.Add);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(30)]
-    public void Already_on_the_shift_with_a_move_elsewhere_scheduled_cancels_the_move(int daysAhead)
+    [Fact]
+    public void Already_on_the_shift_today_with_a_move_scheduled_later_changes_nothing_and_keeps_the_move()
     {
         var employee = NewEmployee(Morning);
         var pending = Scheduled(employee, Evening, Today.AddDays(10));
 
-        var change = Changed(employee.ChangeShift(Morning, Today.AddDays(daysAhead), [pending], Today));
+        var change = Changed(employee.ChangeShift(Morning, Today, [pending], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Skipped, change.Outcome);
+        Assert.Empty(change.Remove);
+        Assert.Null(change.Add);
+        Assert.True(pending.IsPending);
+    }
+
+    [Fact]
+    public void Going_back_to_the_first_shift_after_a_scheduled_move_is_a_new_scheduled_row()
+    {
+        var employee = NewEmployee(Morning);
+        var pending = Scheduled(employee, Evening, Today.AddDays(10));
+
+        var change = Changed(employee.ChangeShift(Morning, Today.AddDays(30), [pending], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Scheduled, change.Outcome);
+        Assert.Empty(change.Remove);
+        Assert.Equal(((int?)Morning, Today.AddDays(30)), (change.Add!.ShiftId, change.Add.EffectiveFrom));
+        Assert.Equal(((int?)Evening, Today.AddDays(10)), (pending.ShiftId, pending.EffectiveFrom));
+    }
+
+    [Fact]
+    public void The_shift_already_in_force_on_a_scheduled_date_drops_the_move_starting_that_day()
+    {
+        var employee = NewEmployee(Morning);
+        var pending = Scheduled(employee, Evening, Today.AddDays(10));
+
+        var change = Changed(employee.ChangeShift(Morning, Today.AddDays(10), [pending], Today));
 
         Assert.Equal(ShiftAssignmentOutcome.Assigned, change.Outcome);
         Assert.Same(pending, Assert.Single(change.Remove));
         Assert.Null(change.Add);
-        Assert.Equal(Morning, employee.ShiftId);
-        Assert.True(pending.IsPending);
     }
 
     // ---- Today ----
@@ -217,7 +241,7 @@ public sealed class EmployeeShiftTests
     }
 
     [Fact]
-    public void Today_with_a_later_move_scheduled_applies_at_once_and_cancels_the_scheduled_row()
+    public void Today_with_a_later_move_scheduled_applies_at_once_and_keeps_the_scheduled_row()
     {
         var employee = NewEmployee(Morning);
         var pending = Scheduled(employee, Night, Today.AddDays(10));
@@ -226,7 +250,8 @@ public sealed class EmployeeShiftTests
 
         Assert.Equal(ShiftAssignmentOutcome.Assigned, change.Outcome);
         Assert.Equal(Evening, employee.ShiftId);
-        Assert.Same(pending, Assert.Single(change.Remove));
+        Assert.Empty(change.Remove);
+        Assert.True(pending.IsPending);
         var row = Assert.IsType<EmployeeShiftAssignment>(change.Add);
         Assert.Equal(((int?)Evening, Today, (DateOnly?)Today), (row.ShiftId, row.EffectiveFrom, row.AppliedOn));
     }
@@ -266,7 +291,7 @@ public sealed class EmployeeShiftTests
     }
 
     [Fact]
-    public void A_second_change_on_the_same_day_with_a_move_scheduled_changes_todays_row_and_cancels_the_move()
+    public void A_second_change_on_the_same_day_with_a_move_scheduled_changes_todays_row_and_keeps_the_move()
     {
         var employee = NewEmployee(Morning);
         var todays = Assert.IsType<EmployeeShiftAssignment>(Changed(employee.ChangeShift(Evening, Today, [], Today)).Add);
@@ -275,7 +300,8 @@ public sealed class EmployeeShiftTests
         var change = Changed(employee.ChangeShift(Night, Today, [todays, pending], Today));
 
         Assert.Equal(ShiftAssignmentOutcome.Assigned, change.Outcome);
-        Assert.Same(pending, Assert.Single(change.Remove));
+        Assert.Empty(change.Remove);
+        Assert.True(pending.IsPending);
         Assert.Null(change.Add);
         Assert.Equal(Night, todays.ShiftId);
         Assert.Equal(Night, employee.ShiftId);
@@ -299,7 +325,7 @@ public sealed class EmployeeShiftTests
     }
 
     [Fact]
-    public void Going_back_on_the_same_day_with_a_move_scheduled_removes_both_todays_row_and_the_move()
+    public void Going_back_on_the_same_day_with_a_move_scheduled_removes_todays_row_and_keeps_the_move()
     {
         var employee = NewEmployee(Morning);
         var joinedRow = Assert.Single(employee.ShiftAssignments);
@@ -308,7 +334,8 @@ public sealed class EmployeeShiftTests
 
         var change = Changed(employee.ChangeShift(Morning, Today, [joinedRow, todays, pending], Today));
 
-        Assert.Equal([pending, todays], change.Remove);
+        Assert.Equal([todays], change.Remove);
+        Assert.True(pending.IsPending);
         Assert.Null(change.Add);
         Assert.Equal(Morning, employee.ShiftId);
     }
@@ -404,11 +431,27 @@ public sealed class EmployeeShiftTests
         Assert.Equal(((int?)Evening, from), (pending.ShiftId, pending.EffectiveFrom));
     }
 
+    [Fact]
+    public void Another_shift_for_the_same_date_replaces_the_scheduled_row_in_place()
+    {
+        var employee = NewEmployee(Morning);
+        var from = Today.AddDays(22);
+        var pending = Scheduled(employee, Evening, from);
+
+        var change = Changed(employee.ChangeShift(Night, from, [pending], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Scheduled, change.Outcome);
+        Assert.Empty(change.Remove);
+        Assert.Null(change.Add);
+        Assert.Equal(((int?)Night, from), (pending.ShiftId, pending.EffectiveFrom));
+        Assert.Equal(Morning, employee.ShiftId);
+    }
+
     [Theory]
-    [InlineData(Night, 22)] // another shift, same date
-    [InlineData(Evening, 40)] // same shift, another date
-    [InlineData(Night, 1)] // both, and the date moves earlier
-    public void A_different_move_replaces_the_scheduled_row_in_place(int shiftId, int daysAhead)
+    [InlineData(Night, 40)] // a later date, another shift
+    [InlineData(Evening, 40)] // a later date, the shift already in force then
+    [InlineData(Night, 1)] // an earlier date
+    public void A_move_for_another_date_keeps_the_scheduled_row_and_adds_one(int shiftId, int daysAhead)
     {
         var employee = NewEmployee(Morning);
         var pending = Scheduled(employee, Evening, Today.AddDays(22));
@@ -416,13 +459,32 @@ public sealed class EmployeeShiftTests
 
         var change = Changed(employee.ChangeShift(shiftId, from, [pending], Today));
 
+        if (shiftId == Evening && daysAhead > 22)
+        {
+            Assert.Equal(ShiftAssignmentOutcome.Skipped, change.Outcome); // already Evening by then
+            return;
+        }
+
         Assert.Equal(ShiftAssignmentOutcome.Scheduled, change.Outcome);
         Assert.Empty(change.Remove);
-        Assert.Null(change.Add);
-        Assert.Equal(shiftId, pending.ShiftId);
-        Assert.Equal(from, pending.EffectiveFrom);
-        Assert.True(pending.IsPending);
-        Assert.Equal(Morning, employee.ShiftId);
+        Assert.Equal((shiftId, from), (change.Add!.ShiftId!.Value, change.Add.EffectiveFrom));
+        Assert.Equal(((int?)Evening, Today.AddDays(22)), (pending.ShiftId, pending.EffectiveFrom));
+    }
+
+    [Fact]
+    public void Day_then_night_then_day_on_consecutive_dates_keeps_all_three()
+    {
+        var employee = NewEmployee(Morning);
+        var first = Changed(employee.ChangeShift(Evening, Today.AddDays(1), [], Today)).Add!;
+        var second = Changed(employee.ChangeShift(Night, Today.AddDays(2), [first], Today)).Add!;
+
+        var third = Changed(employee.ChangeShift(Evening, Today.AddDays(3), [first, second], Today));
+
+        Assert.Equal(ShiftAssignmentOutcome.Scheduled, third.Outcome);
+        Assert.Empty(third.Remove);
+        Assert.Equal(((int?)Evening, Today.AddDays(3)), (third.Add!.ShiftId, third.Add.EffectiveFrom));
+        Assert.Equal(((int?)Evening, Today.AddDays(1)), (first.ShiftId, first.EffectiveFrom));
+        Assert.Equal(((int?)Night, Today.AddDays(2)), (second.ShiftId, second.EffectiveFrom));
     }
 
     [Fact]
@@ -555,7 +617,7 @@ public sealed class EmployeeShiftTests
         var pending = Scheduled(employee, Evening, Today.AddDays(10));
 
         var same = Changed(employee.ChangeShift(Evening, Today.AddDays(10), [pending], Today));
-        var cancel = Changed(employee.ChangeShift(Morning, Today, [pending], Today));
+        var cancel = Changed(employee.ChangeShift(Morning, Today.AddDays(10), [pending], Today));
 
         Assert.Equal(ShiftAssignmentOutcome.Skipped, same.Outcome);
         Assert.Null(same.Baseline);

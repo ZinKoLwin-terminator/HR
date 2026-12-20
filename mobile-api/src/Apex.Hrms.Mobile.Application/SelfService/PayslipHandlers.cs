@@ -92,13 +92,20 @@ internal static class PayslipShapes
     public const string BasicCode = "BASIC";
 
     public static IReadOnlyList<MobilePayslipLineDto> Lines(IReadOnlyList<PayLineDto> lines) =>
-        [.. lines.Select(line => new MobilePayslipLineDto(line.Code, line.Name, line.Amount))];
+        [.. lines.Select(line => new MobilePayslipLineDto(line.Code, line.Name, line.Amount, line.Basis ?? string.Empty))];
 
     /// <summary>The earnings with the basic salary as their first line (the HRMS keeps it apart), so the lines add up to the gross.</summary>
     public static IReadOnlyList<MobilePayslipLineDto> Earnings(PayslipDto payslip) =>
         payslip.Earnings.Any(line => string.Equals(line.Code, BasicCode, StringComparison.OrdinalIgnoreCase)) || payslip.BasicSalary == 0
             ? Lines(payslip.Earnings)
-            : [new MobilePayslipLineDto(BasicCode, "Basic salary", payslip.BasicSalary), .. Lines(payslip.Earnings)];
+            : [
+                new MobilePayslipLineDto(
+                    BasicCode,
+                    "Basic salary",
+                    payslip.BasicSalary,
+                    payslip.DaysEmployed < payslip.PeriodDays ? $"Prorated, {payslip.DaysEmployed} of {payslip.PeriodDays} days" : "Monthly"),
+                .. Lines(payslip.Earnings),
+            ];
 
     public static MobilePayslipDetailDto Detail(PayslipDto payslip, PayslipRow run, string currency) => new(
         MobileIds.Text(payslip.Id),
@@ -115,7 +122,23 @@ internal static class PayslipShapes
         payslip.NetSalary,
         Earnings(payslip),
         Lines(payslip.Deductions),
-        true);
+        true,
+        payslip.PeriodDays,
+        payslip.OvertimeMinutes,
+        IsCash(payslip) ? "Cash" : "Bank",
+        IsCash(payslip) ? null : payslip.BankName,
+        IsCash(payslip) ? null : payslip.AccountMasked,
+        payslip.PositionTitle,
+        payslip.DepartmentName,
+        payslip.PayslipNumber,
+        payslip.CompanyName,
+        payslip.SalaryStructureName);
+
+    /// <summary>Cash, or no usable bank account: the same rule as the web payslip and the PDF.</summary>
+    private static bool IsCash(PayslipDto payslip) =>
+        string.Equals(payslip.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase)
+        || string.IsNullOrWhiteSpace(payslip.BankName)
+        || string.IsNullOrWhiteSpace(payslip.AccountMasked);
 }
 
 internal sealed class GetPayslipsHandler(MobileSelf self, MobilePayslipReader reader) : IUseCase<GetPayslipsQuery, MobilePage<MobilePayslipSummaryDto>>

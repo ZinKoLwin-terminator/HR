@@ -39,6 +39,9 @@
         </p>
       </div>
       <div class="hero__actions">
+        <a mat-stroked-button routerLink="/employees/list" aria-label="Back to employee list">
+          <mat-icon>arrow_back</mat-icon>Back
+        </a>
         <button
           mat-stroked-button
           type="button"
@@ -146,7 +149,7 @@
       <ng-template matTabContent>
         <div class="tab-content">
           @if (permissions.can('employees:ViewSensitive')) {
-            <app-profile-background-tab [employeeId]="v.employee.id" />
+            <app-profile-background-tab [employeeId]="v.employee.id" [org]="v.org" />
           } @else {
             <app-empty-state
               icon="lock"

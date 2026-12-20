@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_status.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/geo_location.dart';
 
@@ -119,5 +120,9 @@ abstract class AttendancePunch with _$AttendancePunch {
     /// tenant permits that. The server decides whether to accept it.
     GeoLocation? location,
     String? remark,
+
+    /// Where a check-in is made, when the employee chose between places. A
+    /// check-out never carries one.
+    AttendancePlace? place,
   }) = _AttendancePunch;
 }

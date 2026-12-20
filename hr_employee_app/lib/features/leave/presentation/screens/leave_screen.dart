@@ -11,6 +11,7 @@ import 'package:hr_employee_app/core/widgets/app_page_loader.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/confirm_dialog.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_overview.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
@@ -94,7 +95,7 @@ class _LeaveSkeleton extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const ColoredBox(
-          color: AppColors.apexNavy,
+          color: AppColors.brand,
           child: SafeArea(bottom: false, child: SizedBox(height: 300)),
         ),
         Expanded(
@@ -140,7 +141,7 @@ class _LeaveHero extends ConsumerWidget {
           top: 0,
           bottom: _stripHeight / 2,
           child: ColoredBox(
-            color: AppColors.apexNavy,
+            color: AppColors.brand,
             child: CustomPaint(painter: _HexagonBackdrop()),
           ),
         ),
@@ -292,13 +293,13 @@ class _TitleRow extends StatelessWidget {
                   Icon(
                     Icons.add_rounded,
                     size: AppSizes.iconMd,
-                    color: AppColors.apexNavy,
+                    color: AppColors.brand,
                   ),
                   Gap.wXs,
                   Text(
                     'Apply',
                     style: textStyles.labelLarge?.copyWith(
-                      color: AppColors.apexNavy,
+                      color: AppColors.brand,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -318,9 +319,11 @@ class _SummaryPanel extends StatelessWidget {
 
   final LeaveSummary summary;
 
-  static const Color _leftColour = AppColors.summitTealBright;
-  static const Color _pendingColour = Color(0xFFFBBF24);
-  static const Color _usedColour = Color(0xFF6B8AAB);
+  // On the gold band: coal for what is left, brown for pending, and a
+  // translucent white for what is used.
+  static const Color _leftColour = AppColors.coal;
+  static const Color _pendingColour = AppColors.goldInk;
+  static const Color _usedColour = Color(0x99FFFFFF);
 
   @override
   Widget build(BuildContext context) {
@@ -800,9 +803,11 @@ class _RequestsSections extends ConsumerWidget {
 }
 
 void _openDetail(BuildContext context, LeaveRequest request) {
-  context.pushNamed(
-    RouteNames.leaveDetail,
-    pathParameters: <String, String>{RouteParams.leaveRequestId: request.id},
+  openListDetail(
+    context,
+    branch: 2,
+    routeName: RouteNames.leaveDetail,
+    params: <String, String>{RouteParams.leaveRequestId: request.id},
   );
 }
 

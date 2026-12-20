@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
@@ -9,6 +10,7 @@ import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_card.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
+import 'package:hr_employee_app/core/widgets/pull_to_refresh.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/announcements/data/announcement_file_opener.dart';
 import 'package:hr_employee_app/features/announcements/domain/announcement.dart';
@@ -87,103 +89,261 @@ class _AnnouncementDetailScreenState
       data: (Announcement a) {
         final TextTheme text = Theme.of(context).textTheme;
         final TextStyle? muted = text.bodySmall?.copyWith(
-          color: context.palette.textSecondary,
+          color: context.palette.textTertiary,
         );
         final DateTime? acknowledged = a.acknowledgedAt ?? _acknowledgedNow;
         final AnnouncementFile? cover = a.cover;
-        return ListView(
-          padding: EdgeInsets.all(AppSpacing.lg),
-          children: <Widget>[
-            if (cover != null) _Cover(fileId: cover.id),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: <Widget>[
-                      StatusChip(
-                        label: context.tr(a.category),
-                        tone: StatusTone.info,
-                        isCompact: true,
-                      ),
-                      if (a.priority != 'Normal')
-                        StatusChip(
-                          label: context.tr(a.priority),
-                          tone: priorityTone(a.priority),
-                          isCompact: true,
-                        ),
-                    ],
-                  ),
-                  Gap.sm,
-                  Text(a.title, style: text.titleLarge),
-                  Gap.xs,
-                  Text(
-                    <String>[
-                      DateFormatter.dateTime(a.publishedAt),
-                      if (a.publishedBy != null) a.publishedBy!,
-                    ].join(' · '),
-                    style: muted,
-                  ),
-                  Gap.md,
-                  Text(a.summary, style: text.titleSmall),
-                  Gap.sm,
-                  SelectableText(a.body, style: text.bodyMedium),
-                  for (final AnnouncementFile file in a.files)
-                    if (!file.isCover)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          file.isPicture
-                              ? Icons.image_outlined
-                              : Icons.picture_as_pdf_outlined,
-                        ),
-                        title: Text(file.fileName),
-                        trailing: const Icon(Icons.open_in_new_rounded),
-                        onTap: () => _open(file),
-                      ),
-                ],
-              ),
+        final AppPalette palette = context.palette;
+        final (Color ink, Color surface) = priorityColors(palette, a.priority);
+        return PullToRefresh(
+          onRefresh: () =>
+              ref.refresh(announcementProvider(widget.announcementId).future),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.xxxl,
             ),
-            if (a.requiresAck) ...<Widget>[
-              Gap.md,
+            children: <Widget>[
+              if (cover != null) _Cover(fileId: cover.id),
               AppCard(
-                child: acknowledged == null
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Text(
-                            context.tr(
-                              'HR asks you to confirm that you have read this.',
-                            ),
+                padding: EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Container(
+                          height: 40.r,
+                          width: 40.r,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: surface,
+                            borderRadius: AppRadius.field,
                           ),
-                          Gap.sm,
-                          FilledButton(
-                            onPressed: _busy ? null : _acknowledge,
-                            child: Text(context.tr('I have read it')),
+                          child: Icon(
+                            categoryIcon(a.category),
+                            color: ink,
+                            size: 22.r,
                           ),
-                        ],
-                      )
-                    : Row(
-                        children: <Widget>[
-                          Icon(
-                            Icons.task_alt_rounded,
-                            color: context.palette.success,
+                        ),
+                        Gap.wMd,
+                        Expanded(
+                          child: Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              StatusChip(
+                                label: context.tr(a.category),
+                                tone: StatusTone.info,
+                                isCompact: true,
+                              ),
+                              if (a.priority != 'Normal')
+                                StatusChip(
+                                  label: context.tr(a.priority),
+                                  tone: priorityTone(a.priority),
+                                  isCompact: true,
+                                ),
+                              if (a.isPinned)
+                                Icon(
+                                  Icons.push_pin_rounded,
+                                  size: 16.r,
+                                  color: palette.brandInk,
+                                  semanticLabel: context.tr('Pinned'),
+                                ),
+                            ],
                           ),
-                          Gap.wSm,
-                          Expanded(
-                            child: Text(
-                              context.tr('You confirmed it on {0}.', <Object>[
-                                DateFormatter.dateTime(acknowledged),
-                              ]),
-                            ),
-                          ),
-                        ],
+                        ),
+                      ],
+                    ),
+                    Gap.lg,
+                    Text(
+                      a.title,
+                      style: text.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.25,
                       ),
+                    ),
+                    Gap.md,
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: AppSizes.iconSm,
+                          color: palette.textTertiary,
+                        ),
+                        Gap.wXs,
+                        Expanded(
+                          child: Text(
+                            <String>[
+                              DateFormatter.dateTime(a.publishedAt),
+                              if (a.publishedBy != null) a.publishedBy!,
+                            ].join(' · '),
+                            style: muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (a.summary.isNotEmpty) ...<Widget>[
+                      Gap.lg,
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: palette.primarySurface,
+                          borderRadius: AppRadius.field,
+                          border: const Border(
+                            left: BorderSide(
+                              color: AppColors.goldDeep,
+                              width: 4,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          a.summary,
+                          style: text.titleSmall?.copyWith(height: 1.4),
+                        ),
+                      ),
+                    ],
+                    if (a.body.isNotEmpty) ...<Widget>[
+                      Gap.lg,
+                      SelectableText(
+                        a.body,
+                        style: text.bodyLarge?.copyWith(
+                          color: palette.textSecondary,
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
+              if (a.files.any((AnnouncementFile f) => !f.isCover)) ...<Widget>[
+                Gap.lg,
+                Padding(
+                  padding: EdgeInsets.only(left: AppSpacing.xs),
+                  child: Text(
+                    context.tr('Attachments'),
+                    style: text.titleSmall,
+                  ),
+                ),
+                Gap.sm,
+                for (final AnnouncementFile file in a.files)
+                  if (!file.isCover)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: AppCard(
+                        onTap: () => _open(file),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              height: 40.r,
+                              width: 40.r,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: file.isPicture
+                                    ? palette.infoSurface
+                                    : palette.dangerSurface,
+                                borderRadius: AppRadius.field,
+                              ),
+                              child: Icon(
+                                file.isPicture
+                                    ? Icons.image_outlined
+                                    : Icons.picture_as_pdf_outlined,
+                                color: file.isPicture
+                                    ? palette.info
+                                    : palette.danger,
+                              ),
+                            ),
+                            Gap.wMd,
+                            Expanded(
+                              child: Text(
+                                file.fileName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleSmall,
+                              ),
+                            ),
+                            Gap.wSm,
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              size: AppSizes.iconMd,
+                              color: palette.textTertiary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ],
+              if (a.requiresAck) ...<Widget>[
+                Gap.md,
+                AppCard(
+                  backgroundColor: acknowledged == null
+                      ? palette.primarySurface
+                      : palette.successSurface,
+                  borderColor: Colors.transparent,
+                  showShadow: false,
+                  child: acknowledged == null
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.mark_email_read_outlined,
+                                  color: palette.brandInk,
+                                ),
+                                Gap.wMd,
+                                Expanded(
+                                  child: Text(
+                                    context.tr(
+                                      'HR asks you to confirm that you have read this.',
+                                    ),
+                                    style: text.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Gap.md,
+                            FilledButton(
+                              onPressed: _busy ? null : _acknowledge,
+                              child: Text(context.tr('I have read it')),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.task_alt_rounded,
+                              color: palette.success,
+                            ),
+                            Gap.wMd,
+                            Expanded(
+                              child: Text(
+                                context.tr('You confirmed it on {0}.', <Object>[
+                                  DateFormatter.dateTime(acknowledged),
+                                ]),
+                                style: text.bodyMedium?.copyWith(
+                                  color: palette.success,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ],
             ],
-          ],
+          ),
         );
       },
     ),

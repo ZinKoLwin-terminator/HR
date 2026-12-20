@@ -37,6 +37,7 @@ import {
   UserDataService,
 } from '../../../core/services/data/settings-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
+import { OWN_ATTENDANCE_LOCATION_MESSAGE } from '../../../core/utilities/attendance-location';
 import { isOwnBackground } from '../../../core/utilities/employee-background';
 import {
   bankAccountLockReason,
@@ -179,7 +180,11 @@ const BANK_FIELDS: ReadonlySet<string> = new Set([
  * Fields that show why they are read-only (see `lockReasons`): the method, and the first bank
  * field for the whole account (the others keep their usual hints).
  */
-const LOCK_HINT_FIELDS: ReadonlySet<string> = new Set(['paymentMethod', 'bankName']);
+const LOCK_HINT_FIELDS: ReadonlySet<string> = new Set([
+  'paymentMethod',
+  'bankName',
+  'attendanceLocation',
+]);
 
 @Component({
   selector: 'app-employee-form',
@@ -489,6 +494,9 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     if (method) {
       reasons.set('paymentMethod', method);
     }
+    if (own) {
+      reasons.set('attendanceLocation', OWN_ATTENDANCE_LOCATION_MESSAGE);
+    }
     const bank = bankAccountLockReason(true, own);
     if (bank) {
       BANK_FIELDS.forEach((key) => reasons.set(key, bank));
@@ -550,7 +558,7 @@ export class EmployeeFormComponent implements OnInit, AfterViewInit {
     if (!show) {
       return;
     }
-    this.backgroundSections = buildBackgroundSections();
+    this.backgroundSections = buildBackgroundSections(this.data().lookups.org);
     const own =
       employee !== null && isOwnBackground(employee.id, this.currentUser.current().employeeId);
     this.backgroundReadonly = employee !== null && (!canEdit || own);

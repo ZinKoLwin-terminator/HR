@@ -537,7 +537,7 @@ class _ManagedByHr extends StatelessWidget {
                 width: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.apexNavy,
+                  color: AppColors.brand,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Text(
@@ -728,11 +728,11 @@ class _RelationshipPicker extends StatelessWidget {
                 onSelected: isEnabled
                     ? (bool isOn) => onSelected(isOn ? relationship : null)
                     : null,
-                selectedColor: AppColors.apexNavy,
+                selectedColor: AppColors.brand,
                 backgroundColor: context.palette.surface,
                 side: BorderSide(
                   color: selected == relationship
-                      ? AppColors.apexNavy
+                      ? AppColors.brand
                       : palette.border,
                 ),
                 shape: const StadiumBorder(),

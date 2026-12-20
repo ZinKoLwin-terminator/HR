@@ -77,6 +77,8 @@ void main() {
     WidgetTester tester,
     FinesRepository repository, {
     AppLanguage language = AppLanguage.english,
+    // The screen opens on this month; the fixed dates below are not in it.
+    bool showAll = true,
   }) async {
     // Tall, so every tile is built.
     tester.view.physicalSize = const Size(1200, 4000);
@@ -118,6 +120,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (showAll) {
+      await tester.tap(
+        find.text(language == AppLanguage.english ? 'All' : 'အားလုံး'),
+      );
+      await tester.pumpAndSettle();
+    }
   }
 
   test('reads the answers of the API', () {
@@ -166,6 +174,56 @@ void main() {
     await tester.tap(find.text('Ask for a correction'));
     await tester.pumpAndSettle();
     expect(find.text('requests screen'), findsOneWidget);
+  });
+
+  testWidgets('opens on this month and switches to last month or all', (
+    WidgetTester tester,
+  ) async {
+    final DateTime now = DateTime.now();
+    MyFine inMonth(int id, DateTime date, String type) => MyFine(
+      id: id,
+      typeName: type,
+      date: date,
+      amount: 1000,
+      state: 'In payroll',
+      deducted: 1000,
+    );
+    await pump(
+      tester,
+      _Repository(<MyFine>[
+        inMonth(2, DateTime(now.year, now.month), 'This month fine'),
+        inMonth(1, DateTime(now.year, now.month - 1, 15), 'Last month fine'),
+      ], totals: totals),
+      showAll: false,
+    );
+
+    // This month is the default.
+    expect(find.text('This month fine'), findsOneWidget);
+    expect(find.text('Last month fine'), findsNothing);
+
+    await tester.ensureVisible(find.text('Last month'));
+    await tester.tap(find.text('Last month'));
+    await tester.pumpAndSettle();
+    expect(find.text('Last month fine'), findsOneWidget);
+    expect(find.text('This month fine'), findsNothing);
+    expect(find.text('1 fine'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('All'));
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('This month fine'), findsOneWidget);
+    expect(find.text('Last month fine'), findsOneWidget);
+  });
+
+  testWidgets('opens a date range picker from Custom', (
+    WidgetTester tester,
+  ) async {
+    await pump(tester, _Repository(<MyFine>[carried], totals: totals));
+
+    await tester.ensureVisible(find.text('Custom'));
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
   });
 
   testWidgets('the list stays when the totals fail', (

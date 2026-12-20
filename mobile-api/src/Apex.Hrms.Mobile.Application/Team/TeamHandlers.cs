@@ -100,7 +100,23 @@ public sealed record TeamAttendanceDto(int EmployeeId, string EmployeeName, stri
 
 public sealed record GetTeamLeaveQuery(DateOnly From, DateOnly To);
 
-public sealed record TeamLeaveDto(string EmployeeName, string LeaveType, string Color, string Status, DateOnly StartDate, DateOnly EndDate, bool HalfDay);
+/// <summary>The decision fields (<c>ActionedByName</c>, <c>ActionedOn</c>, <c>ApproverRemarks</c>) are null until someone decides.</summary>
+public sealed record TeamLeaveDto(
+    string EmployeeName,
+    string LeaveType,
+    string Color,
+    string Status,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    bool HalfDay,
+    string ApplicationNo,
+    string EmployeeCode,
+    decimal Days,
+    string? Reason,
+    DateOnly AppliedOn,
+    string? ActionedByName,
+    DateOnly? ActionedOn,
+    string? ApproverRemarks);
 
 public sealed record GetTeamReviewsQuery(MobilePageRequest Page);
 
@@ -393,7 +409,7 @@ internal sealed class GetTeamAttendanceHandler(MobileTeam team, IReadModel read,
     }
 }
 
-/// <summary>Submitted and approved leave of the direct reports in a range of at most 62 days.</summary>
+/// <summary>Submitted, approved, rejected and cancelled leave of the direct reports in a range of at most 62 days.</summary>
 internal sealed class GetTeamLeaveHandler(MobileTeam team, IReadModel read) : IUseCase<GetTeamLeaveQuery, IReadOnlyList<TeamLeaveDto>>
 {
     private const int MaxDays = 62;
@@ -415,14 +431,15 @@ internal sealed class GetTeamLeaveHandler(MobileTeam team, IReadModel read) : IU
         var reports = opened.Value;
         var rows = await read.ToListAsync(
             from a in read.Query<LeaveApplication>()
-            where (a.Status == LeaveStatus.Approved || a.Status == LeaveStatus.Submitted) && a.StartDate <= last && a.EndDate >= first && reports.Contains(a.EmployeeId)
+            where (a.Status == LeaveStatus.Approved || a.Status == LeaveStatus.Submitted || a.Status == LeaveStatus.Rejected || a.Status == LeaveStatus.Cancelled) && a.StartDate <= last && a.EndDate >= first && reports.Contains(a.EmployeeId)
             join e in read.Query<Employee>() on a.EmployeeId equals e.Id
             join t in read.Query<LeaveType>() on a.LeaveTypeId equals t.Id
             orderby a.StartDate, a.Id
-            select new { e.FirstName, e.LastName, TypeName = t.Name, t.Color, a.Status, a.StartDate, a.EndDate, a.HalfDay },
+            select new { e.FirstName, e.LastName, e.EmployeeCode, TypeName = t.Name, t.Color, a.Status, a.StartDate, a.EndDate, a.HalfDay, a.ApplicationNo, a.Days, a.Reason, a.AppliedOn, a.ActionedByName, a.ActionedOn, a.ApproverRemarks },
             cancellationToken);
         return Result.Success<IReadOnlyList<TeamLeaveDto>>([.. rows.Select(r => new TeamLeaveDto(
-            TeamRequestReader.Name(r.FirstName, r.LastName), r.TypeName, r.Color, r.Status.ToString(), r.StartDate!.Value, r.EndDate!.Value, r.HalfDay))]);
+            TeamRequestReader.Name(r.FirstName, r.LastName), r.TypeName, r.Color, r.Status.ToString(), r.StartDate!.Value, r.EndDate!.Value, r.HalfDay,
+            r.ApplicationNo, r.EmployeeCode, r.Days, r.Reason, r.AppliedOn, r.ActionedByName, r.ActionedOn, r.ApproverRemarks))]);
     }
 }
 

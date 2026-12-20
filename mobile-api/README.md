@@ -110,7 +110,7 @@ direct reports, and nothing else of the role: HR's wider reach stays on the web,
 | `GET /api/v1/team/summary` | | what the caller may do and how much waits |
 | `GET /api/v1/team/requests/{kind}`, `POST .../{id}/approve\|reject` | leave:Approve or attendance:Approve | requests waiting; 204 |
 | `GET /api/v1/team/attendance?date` | attendance:Approve | who came in |
-| `GET /api/v1/team/leave?from&to` | leave:Approve | submitted and approved leave, at most 62 days |
+| `GET /api/v1/team/leave?from&to` | leave:Approve | submitted, approved, rejected and cancelled leave, at most 62 days |
 | `GET /api/v1/team/reviews[/{id}]`, `POST .../{id}/{step}`, `GET .../attachments/{id}` | kpi:Approve | the manager stage of a KPI review |
 
 ### Grievances (§10)

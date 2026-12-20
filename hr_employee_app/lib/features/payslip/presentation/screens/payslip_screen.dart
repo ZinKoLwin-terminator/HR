@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
@@ -12,6 +11,7 @@ import 'package:hr_employee_app/core/widgets/app_empty_view.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/paginated_list_view.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/payslip/domain/entities/payslip.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_controllers.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
@@ -55,9 +55,11 @@ class _PayslipScreenState extends ConsumerState<PayslipScreen> {
   }
 
   void _openDetail(PayslipSummary payslip) {
-    context.pushNamed(
-      RouteNames.payslipDetail,
-      pathParameters: <String, String>{RouteParams.payslipId: payslip.id},
+    openListDetail(
+      context,
+      branch: 3,
+      routeName: RouteNames.payslipDetail,
+      params: <String, String>{RouteParams.payslipId: payslip.id},
     );
   }
 
@@ -69,7 +71,7 @@ class _PayslipScreenState extends ConsumerState<PayslipScreen> {
     final bool isMasked = ref.watch(salaryMaskedProvider);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: AsyncValueView<PaginatedState<PayslipSummary>>(
           value: payslips,
@@ -220,7 +222,7 @@ class _Header extends StatelessWidget {
     const Color onBrand = AppColors.textOnPrimary;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: ClipRect(
         child: CustomPaint(
           painter: const _HeaderHexagons(),
@@ -390,13 +392,13 @@ class _LatestCard extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.summitTeal.withValues(alpha: 0.24),
+                    color: AppColors.coal.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
                     'Paid',
                     style: textStyles.labelSmall?.copyWith(
-                      color: AppColors.accentLight,
+                      color: AppColors.onGold,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -431,7 +433,7 @@ class _LatestCard extends StatelessWidget {
                   onPressed: onView,
                   style: FilledButton.styleFrom(
                     backgroundColor: onBrand,
-                    foregroundColor: AppColors.apexNavy,
+                    foregroundColor: AppColors.brand,
                     minimumSize: const Size(0, AppSizes.minTouchTarget),
                     shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.button,

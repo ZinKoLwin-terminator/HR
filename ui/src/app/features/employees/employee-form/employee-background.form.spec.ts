@@ -66,6 +66,7 @@ function sortedLikeTheApi(
     workExperience: request.workExperience
       .map((job) => ({ ...job, id: job.id ?? ids.get(job.companyName) ?? null }))
       .sort((a, b) => b.startDate.localeCompare(a.startDate)),
+    checkInPermissions: [],
     version: 'v2',
   };
 }
@@ -100,6 +101,7 @@ const BACKGROUND: EmployeeBackground = {
       grade: '',
     },
   ],
+  checkInPermissions: [],
   version: 'v1',
 };
 

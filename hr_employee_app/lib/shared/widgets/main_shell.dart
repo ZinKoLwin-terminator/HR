@@ -1,11 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/config/app_config.dart';
+import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/mock_data_banner.dart';
+import 'package:hr_employee_app/core/widgets/responsive_layout.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
+import 'package:hr_employee_app/features/attendance/presentation/screens/attendance_detail_screen.dart';
+import 'package:hr_employee_app/features/leave/presentation/screens/leave_detail_screen.dart';
+import 'package:hr_employee_app/features/payslip/presentation/screens/payslip_detail_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The tab bar chrome that wraps the main screens: four tabs and a raised
@@ -22,25 +28,45 @@ class MainShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppConfig config = ref.watch(appConfigProvider);
 
-    return Scaffold(
-      body: Column(
-        children: <Widget>[
-          if (config.useMockData)
-            const SafeArea(bottom: false, child: MockDataBanner(compact: true)),
-          // The banner has taken the status-bar inset; without this every tab
-          // whose header pads for the status bar would pad for it twice.
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: config.useMockData,
-              child: shell,
-            ),
+    final bool wide = ResponsiveLayout.isWide(context);
+
+    final Widget content = Column(
+      children: <Widget>[
+        if (config.useMockData)
+          const SafeArea(bottom: false, child: MockDataBanner(compact: true)),
+        // The banner has taken the status-bar inset; without this every tab
+        // whose header pads for the status bar would pad for it twice.
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: config.useMockData,
+            child: shell,
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    // Wide landscape: a side rail replaces the bottom bar.
+    if (wide) {
+      return Scaffold(
+        body: Row(
+          children: <Widget>[
+            _SideRail(currentIndex: shell.currentIndex, onSelect: _onSelect),
+            VerticalDivider(width: 1, color: context.palette.border),
+            Expanded(
+              child: _WideBody(shell: shell, content: content),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: content,
       bottomNavigationBar: _BottomNavigation(
         currentIndex: shell.currentIndex,
         onSelect: _onSelect,
+        onCentre: () => _onSelect(_Branch.services),
       ),
     );
   }
@@ -63,11 +89,173 @@ abstract final class _Branch {
   static const int services = 5;
 }
 
-class _BottomNavigation extends StatelessWidget {
-  const _BottomNavigation({required this.currentIndex, required this.onSelect});
+/// What sits right of the rail in the wide layout.
+///
+/// Home lays itself out in two panes. Attendance, Leave and Payslip are a
+/// list with the chosen item's detail beside it. Other tabs are a single
+/// column, held to a readable width.
+class _WideBody extends ConsumerWidget {
+  const _WideBody({required this.shell, required this.content});
+
+  final StatefulNavigationShell shell;
+  final Widget content;
+
+  static const double _listWidth = 420;
+
+  /// Tabs that are a list with a detail pane.
+  static const Set<int> _masterDetail = <int>{1, 2, 3};
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final int index = shell.currentIndex;
+    if (index == _Branch.home) {
+      return content;
+    }
+    if (!_masterDetail.contains(index)) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: content,
+        ),
+      );
+    }
+
+    final WideDetail? picked = ref.watch(wideDetailProvider);
+    final WideDetail? detail = picked != null && picked.branch == index
+        ? picked
+        : null;
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final MediaQueryData media = MediaQuery.of(context);
+        final double detailWidth = box.maxWidth - _listWidth - 1;
+
+        MediaQueryData sized(double width) =>
+            media.copyWith(size: Size(width, media.size.height));
+
+        return Row(
+          children: <Widget>[
+            SizedBox(
+              width: _listWidth,
+              child: MediaQuery(data: sized(_listWidth), child: content),
+            ),
+            VerticalDivider(width: 1, color: context.palette.border),
+            Expanded(
+              child: MediaQuery(
+                data: sized(detailWidth),
+                child: detail == null
+                    ? _DetailPlaceholder()
+                    : KeyedSubtree(
+                        key: ValueKey<String>(detail.key),
+                        child: EmbeddedDetail(child: _detailScreen(detail)),
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _detailScreen(WideDetail d) {
+    switch (d.routeName) {
+      case RouteNames.leaveDetail:
+        return LeaveDetailScreen(
+          leaveRequestId: d.params[RouteParams.leaveRequestId]!,
+        );
+      case RouteNames.attendanceDetail:
+        return AttendanceDetailScreen(
+          attendanceId: d.params[RouteParams.attendanceId]!,
+        );
+      default:
+        return PayslipDetailScreen(payslipId: d.params[RouteParams.payslipId]!);
+    }
+  }
+}
+
+class _DetailPlaceholder extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.touch_app_outlined,
+              size: 40,
+              color: palette.textTertiary,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              context.tr('Select an item to see its details'),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: palette.textTertiary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The wide layout's navigation: the same destinations as the bottom bar,
+/// Services included, down the left edge.
+class _SideRail extends StatelessWidget {
+  const _SideRail({required this.currentIndex, required this.onSelect});
 
   final int currentIndex;
   final ValueChanged<int> onSelect;
+
+  static const List<_NavItem> _items = <_NavItem>[
+    ..._BottomNavigation._left,
+    ..._BottomNavigation._right,
+    _NavItem(
+      branch: _Branch.services,
+      label: 'Services',
+      icon: Icons.apps_outlined,
+      selectedIcon: Icons.apps_rounded,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final int selected = _items.indexWhere(
+      (_NavItem item) => item.branch == currentIndex,
+    );
+
+    return NavigationRail(
+      backgroundColor: palette.surface,
+      labelType: NavigationRailLabelType.all,
+      selectedIndex: selected < 0 ? null : selected,
+      onDestinationSelected: (int i) => onSelect(_items[i].branch),
+      destinations: <NavigationRailDestination>[
+        for (final _NavItem item in _items)
+          NavigationRailDestination(
+            icon: Icon(item.icon),
+            selectedIcon: Icon(item.selectedIcon),
+            label: Text(context.tr(item.label)),
+          ),
+      ],
+    );
+  }
+}
+
+class _BottomNavigation extends StatelessWidget {
+  const _BottomNavigation({
+    required this.currentIndex,
+    required this.onSelect,
+    required this.onCentre,
+  });
+
+  final int currentIndex;
+  final ValueChanged<int> onSelect;
+
+  /// The centre button opens the Services page, a branch with no tab of its own.
+  final VoidCallback onCentre;
 
   static const List<_NavItem> _left = <_NavItem>[
     _NavItem(
@@ -130,6 +318,10 @@ class _BottomNavigation extends StatelessWidget {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: palette.surface,
+                // Rounded shoulders either side of the raised button.
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
                 border: Border(top: BorderSide(color: palette.border)),
                 boxShadow: const <BoxShadow>[
                   BoxShadow(
@@ -162,7 +354,7 @@ class _BottomNavigation extends StatelessWidget {
             size: _centreSize,
             ringColor: palette.surface,
             isSelected: currentIndex == _Branch.services,
-            onTap: () => onSelect(_Branch.services),
+            onTap: onCentre,
           ),
         ),
       ],
@@ -206,11 +398,11 @@ class _CentreButton extends StatelessWidget {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: <Color>[Color(0xFF1C5A93), AppColors.apexNavy],
+                colors: <Color>[AppColors.goldBright, AppColors.brand],
               ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: AppColors.apexNavy.withValues(alpha: 0.35),
+                  color: AppColors.brand.withValues(alpha: 0.35),
                   blurRadius: 14,
                   offset: const Offset(0, 6),
                 ),
@@ -223,7 +415,8 @@ class _CentreButton extends StatelessWidget {
               child: InkWell(
                 onTap: onTap,
                 child: Icon(
-                  isSelected ? Icons.grid_view_rounded : Icons.grid_view,
+                  // Four rounded squares, as on the reference bar.
+                  isSelected ? Icons.apps_rounded : Icons.apps_outlined,
                   size: AppSizes.iconMd + 4,
                   color: AppColors.textOnPrimary,
                 ),

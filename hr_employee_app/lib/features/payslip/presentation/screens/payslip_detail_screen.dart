@@ -7,6 +7,8 @@ import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
+import 'package:hr_employee_app/core/widgets/pull_to_refresh.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/auth/domain/entities/authenticated_user.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_controller.dart';
 import 'package:hr_employee_app/features/payslip/domain/entities/payslip.dart';
@@ -75,7 +77,7 @@ class PayslipDetailScreen extends ConsumerWidget {
     void toggleMask() => ref.read(salaryMaskedProvider.notifier).toggle();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: AsyncValueView<PayslipDetail>(
           value: payslip,
@@ -88,39 +90,46 @@ class PayslipDetailScreen extends ConsumerWidget {
           data: (PayslipDetail detail) => Column(
             children: <Widget>[
               Expanded(
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: <Widget>[
-                    _Header(
-                      detail: detail,
-                      isMasked: isMasked,
-                      onToggleMask: toggleMask,
-                    ),
-                    Transform.translate(
-                      offset: const Offset(0, -_overlap),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            PayslipSplitCard(
-                              detail: detail,
-                              isMasked: isMasked,
-                            ),
-                            if (detail.earnings.isNotEmpty) ...<Widget>[
-                              SizedBox(height: AppSpacing.md),
-                              SalaryBreakdownSection(
-                                title: 'Earnings',
-                                components: detail.earnings,
-                                total: detail.grossEarnings,
-                                currencyCode: detail.currencyCode,
+                child: PullToRefresh(
+                  onRefresh: () =>
+                      ref.refresh(payslipDetailProvider(payslipId).future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    children: <Widget>[
+                      _Header(
+                        detail: detail,
+                        isMasked: isMasked,
+                        onToggleMask: toggleMask,
+                      ),
+                      Transform.translate(
+                        offset: const Offset(0, -_overlap),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              if (detail.isPartMonth) ...<Widget>[
+                                _PartMonthNote(detail: detail),
+                                SizedBox(height: AppSpacing.md),
+                              ],
+                              PayslipSplitCard(
+                                detail: detail,
                                 isMasked: isMasked,
-                                isDeduction: false,
                               ),
-                            ],
-                            if (detail.deductions.isNotEmpty) ...<Widget>[
+                              if (detail.earnings.isNotEmpty) ...<Widget>[
+                                SizedBox(height: AppSpacing.md),
+                                SalaryBreakdownSection(
+                                  title: 'Earnings',
+                                  components: detail.earnings,
+                                  total: detail.grossEarnings,
+                                  currencyCode: detail.currencyCode,
+                                  isMasked: isMasked,
+                                  isDeduction: false,
+                                ),
+                              ],
                               SizedBox(height: AppSpacing.md),
                               SalaryBreakdownSection(
                                 title: 'Deductions',
@@ -130,17 +139,17 @@ class PayslipDetailScreen extends ConsumerWidget {
                                 isMasked: isMasked,
                                 isDeduction: true,
                               ),
+                              SizedBox(height: AppSpacing.md),
+                              _PeriodCard(
+                                detail: detail,
+                                employeeId: user?.employeeId,
+                              ),
                             ],
-                            SizedBox(height: AppSpacing.md),
-                            _PeriodCard(
-                              detail: detail,
-                              employeeId: user?.employeeId,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               if (detail.isPdfAvailable)
@@ -183,7 +192,7 @@ class _Header extends StatelessWidget {
     ];
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -197,7 +206,8 @@ class _Header extends StatelessWidget {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  if (Navigator.of(context).canPop()) ...<Widget>[
+                  if (!EmbeddedDetail.of(context) &&
+                      Navigator.of(context).canPop()) ...<Widget>[
                     Material(
                       color: onBrand.withValues(alpha: 0.12),
                       shape: CircleBorder(
@@ -302,6 +312,26 @@ class _PeriodCard extends StatelessWidget {
       if (employeeId != null) ('Employee ID', employeeId!),
       if (detail.lopDays != null && detail.lopDays! > 0)
         ('Unpaid days', DayCountFormatter.formatNumber(detail.lopDays!)),
+      if (detail.overtimeMinutes > 0)
+        ('Overtime', _duration(detail.overtimeMinutes)),
+      if (detail.positionTitle != null && detail.positionTitle!.isNotEmpty)
+        ('Position', detail.positionTitle!),
+      if (detail.departmentName != null && detail.departmentName!.isNotEmpty)
+        ('Department', detail.departmentName!),
+      if (detail.payslipNumber != null && detail.payslipNumber!.isNotEmpty)
+        ('Payslip no.', detail.payslipNumber!),
+      if (detail.salaryStructureName != null &&
+          detail.salaryStructureName!.isNotEmpty)
+        ('Salary structure', detail.salaryStructureName!),
+      (
+        'Payment',
+        detail.isCash
+            ? 'Cash'
+            : <String>[
+                if (detail.bankName != null) detail.bankName!,
+                if (detail.accountMasked != null) detail.accountMasked!,
+              ].join(' ').trim().ifEmpty('Bank'),
+      ),
     ];
 
     return PayslipCard(
@@ -320,6 +350,54 @@ class _PeriodCard extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+String _duration(int minutes) {
+  final int hours = minutes ~/ 60;
+  final int rest = minutes % 60;
+  if (hours == 0) {
+    return '$rest min';
+  }
+  return rest == 0 ? '$hours h' : '$hours h $rest min';
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+/// Why the basic is lower than the monthly rate: paid for part of the month.
+class _PartMonthNote extends StatelessWidget {
+  const _PartMonthNote({required this.detail});
+
+  final PayslipDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+
+    return Container(
+      padding: EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: palette.warningSurface,
+        borderRadius: AppRadius.field,
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.info_outline_rounded, size: 18, color: palette.warning),
+          Gap.wSm,
+          Expanded(
+            child: Text(
+              'Part month: paid for '
+              '${DayCountFormatter.formatNumber(detail.paidDays!)} of '
+              '${detail.periodDays} days.',
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: palette.textPrimary),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -422,9 +500,7 @@ class _DownloadProgress extends StatelessWidget {
               value: isKnown ? progress : null,
               minHeight: 4,
               backgroundColor: context.palette.surfaceMuted,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.summitTeal,
-              ),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accent),
             ),
           ),
         ),

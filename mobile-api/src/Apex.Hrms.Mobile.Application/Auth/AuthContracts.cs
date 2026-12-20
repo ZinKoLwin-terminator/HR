@@ -28,6 +28,8 @@ public sealed record LogoutCommand(MobileCaller Caller);
 
 public sealed record GetMeQuery(MobileCaller Caller);
 
+public sealed record ForgotPasswordCommand(string? Email);
+
 public sealed record ChangePasswordCommand(MobileCaller Caller, string? CurrentPassword, string? NewPassword);
 
 /// <summary>
@@ -71,5 +73,7 @@ public static class MobileAuthMessages
     public const string WrongCurrentPassword = "Your current password is incorrect.";
     public const string ChangeLockedOut = "Too many incorrect attempts. Wait 15 minutes and try again.";
     public const string PasswordNotChanged = "The password could not be changed.";
+    public const string EnterEmail = "Enter your work email address.";
+    public const string ResetUnavailable = "Password reset by email is not available right now. Please contact HR.";
     public const string TokenType = "Bearer";
 }

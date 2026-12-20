@@ -86,6 +86,7 @@ class _ConfirmDialogBody extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(true),
           style: FilledButton.styleFrom(
             backgroundColor: accent,
+            foregroundColor: Colors.white,
             // The dialog button sizes to its label; the global theme stretches
             // buttons to full width, which is wrong here.
             minimumSize: const Size(0, AppSizes.minTouchTarget),
