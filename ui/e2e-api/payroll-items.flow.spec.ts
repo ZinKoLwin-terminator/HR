@@ -14,6 +14,17 @@ import {
   RUN_ID,
   step,
 } from './helpers';
+import {
+  chooseFilter,
+  closeFilterDrawer,
+  closeTryIt,
+  filterDrawer,
+  openFilterDrawer,
+  openRuleForAllCompanies,
+  openTryItDrawer,
+  showRowsPerPage,
+  summaryValue,
+} from './list-layout-b';
 import { call, employeeIdOf, todayIso, Versioned } from './payroll-support';
 import { SESSION_FILE } from './session';
 
@@ -45,6 +56,8 @@ const ITEM_EMPLOYEE = { code: 'EMP056', name: 'Sai Htoo Aung' };
 const PLUS = { code: 'DIFF-PLUS', name: 'Pay difference (+)' };
 const MINUS = { code: 'DIFF-MINUS', name: 'Pay difference (-)' };
 const BONUS = { code: 'ATT-BONUS', name: 'Attendance bonus' };
+/** The counts beside the Payslips title. */
+const PAYSLIP_TOTALS = 'Period totals (sample)';
 /** The fictional employee without a salary of PAY-RS-13 (PAY-40, PAY-64). */
 const NEWCOMER = { code: `PY-${SHORT}`, first: 'Fictional', last: `Newcomer ${SHORT}` };
 /** EMP053 Ingyin Thwe is paid in cash and has no bank account (PAY-75, PAY-76). */
@@ -222,15 +235,21 @@ async function openPayItems(page: Page, month = todayIso().slice(0, 7)) {
     await field.dispatchEvent('change');
   }
   await loaded(page);
+  // The list pages by 10 rows: show up to 100, so this run's items are on the page.
+  await showRowsPerPage(page);
+  await loaded(page);
 }
 
-/** The tile value of the month's totals ("Items", "Earnings (MMK)", ...). */
+/**
+ * A count of the month's totals beside the page title ("Items", "Earnings", "Deductions"), shown
+ * as "label value" pairs since the list workspace layout ("+25,000" for earnings).
+ */
 const tile = (page: Page, label: RegExp) =>
   page
     .getByRole('region', { name: 'Totals of the month' })
-    .locator('.tile')
-    .filter({ has: page.locator('.tile__label', { hasText: label }) })
-    .locator('.tile__value');
+    .locator('.summary__item')
+    .filter({ has: page.locator('.summary__label', { hasText: label }) })
+    .locator('.summary__value');
 
 /**
  * openDialog of helpers.ts, without waiting for a row: a month may have no pay items yet. Clicks
@@ -694,6 +713,8 @@ test(
     await step('Preconditions: no attendance bonus item of the current month yet', async () => {
       await page.goto('/payroll/attendance-bonus');
       await loaded(page);
+      // No rule is open when the page opens: open the rule for all companies.
+      await openRuleForAllCompanies(page);
       bonusComponentId = (await componentOf(page, BONUS.code)).id;
       const leftovers = (await itemsOf(page, THIS_YEAR, THIS_MONTH)).filter(
         (i) => i.componentId === bonusComponentId,
@@ -746,10 +767,13 @@ test(
       async () => {
         const hints = page.locator('.tier mat-hint');
         await expect(hints).toHaveText(['0 days', '0.5–1 day', '1.5+ days']);
-        await page.getByRole('spinbutton', { name: 'Days counted' }).fill('1');
-        await expect(page.locator('.result')).toHaveText(
+        // The sample is in the "Try it" drawer, for the rule open on the page.
+        const tryIt = await openTryItDrawer(page);
+        await tryIt.getByRole('spinbutton', { name: 'Days counted' }).fill('1');
+        await expect(tryIt.locator('.result')).toHaveText(
           `1 day counted is in the tier 0.5–1 day → ${currency} 30,000`,
         );
+        await closeTryIt(page);
       },
     );
 
@@ -779,11 +803,10 @@ test(
     await step('PAY-67: HR saves the rule; the rules table lists it', async () => {
       await page.getByRole('button', { name: 'Save rule' }).click();
       await expect(page.getByText('Attendance bonus rule saved.')).toBeVisible({ timeout: 15_000 });
-      const table = page.getByRole('table', { name: 'Rules' });
-      const shared = table.getByRole('row').filter({ hasText: 'All companies' });
+      const shared = ruleCards(page).filter({ hasText: 'All companies' });
       await expect(shared).toContainText('Active');
       await expect(shared).toContainText(`3 tiers, up to ${currency} 60,000`);
-      await expect(shared).toContainText('Shown below');
+      await expect(shared).toContainText(SHOWN);
     });
 
     await step(
@@ -915,7 +938,7 @@ test(
           expect(item.source).toBe('AttendanceBonus');
           expect(item.note).toMatch(/^Attendance bonus: [\d.]+ day\(s\)/);
         }
-        await page.getByRole('combobox', { name: 'Component' }).selectOption({ label: BONUS.name });
+        await chooseFilter(page, 'Component', BONUS.name);
         await loaded(page);
         await expect(rows(page).filter({ hasText: 'Generated' }).first()).toBeVisible({
           timeout: 15_000,
@@ -1095,6 +1118,8 @@ test(
         const grade = grades.json.find((g) => g.id === employee.json.jobGradeId)!;
         await page.goto('/payroll/attendance-bonus');
         await loaded(page);
+        // No rule is open when the page opens: open the rule for all companies.
+        await openRuleForAllCompanies(page);
         await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(
           'All companies',
           {
@@ -1135,6 +1160,8 @@ test(
       }
       await page.goto('/payroll/attendance-bonus');
       await loaded(page);
+      // No rule is open when the page opens: open the rule for all companies.
+      await openRuleForAllCompanies(page);
       await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true', {
         timeout: 15_000,
       });
@@ -1508,10 +1535,29 @@ async function openProration(page: Page) {
     timeout: 15_000,
   });
   await loaded(page);
+  // No rule is open when the page opens: open the rule for all companies.
+  await openRuleForAllCompanies(page);
   await expect(page.getByRole('combobox', { name: 'Applies to' })).toBeVisible({ timeout: 15_000 });
 }
 
 const fixedDays = (page: Page) => page.getByLabel('Days in the fixed month');
+
+/**
+ * The saved rules of a policy page, one card each since the list workspace layout (a table
+ * before). The open rule's card says "Shown beside" (the form sits beside the cards now).
+ */
+const rulesPanel = (page: Page) => page.getByRole('region', { name: 'Rules', exact: true });
+const ruleCards = (page: Page) => rulesPanel(page).getByRole('listitem');
+const SHOWN = 'Shown beside';
+
+/** The API's answer to saving a proration rule (POST adds one, PUT changes one). Start before the click. */
+const ruleSaved = (page: Page, method: 'POST' | 'PUT') =>
+  page.waitForResponse(
+    (r) =>
+      r.request().method() === method &&
+      new URL(r.url()).pathname.startsWith('/api/proration-policies'),
+    { timeout: 30_000 },
+  );
 
 // PAY-77, PAY-78, PAY-79, PAY-82
 test(
@@ -1581,19 +1627,22 @@ test(
     );
 
     await step('PAY-77: Try it: a joiner is paid 4 of 30 days, a leaver 5 of 30', async () => {
-      await page.getByLabel(`Basic salary (${currency})`).fill('330000');
-      await page.getByLabel('Days in the month').fill('31');
-      await page.getByLabel('Days employed').fill('5');
-      await expect(page.getByRole('combobox', { name: 'Part month', exact: true })).toContainText(
+      // The sample is in the "Try it" drawer, for the rule open on the page.
+      const tryIt = await openTryItDrawer(page);
+      await tryIt.getByLabel(`Basic salary (${currency})`).fill('330000');
+      await tryIt.getByLabel('Days in the month').fill('31');
+      await tryIt.getByLabel('Days employed').fill('5');
+      await expect(tryIt.getByRole('combobox', { name: 'Part month', exact: true })).toContainText(
         'Joined in the month',
       );
-      await expect(page.locator('.result')).toHaveText(
+      await expect(tryIt.locator('.result')).toHaveText(
         `330,000 × 4 ÷ 30 = ${currency} 44,000 basic`,
       );
       await choose(page, 'Part month', 'Left in the month');
-      await expect(page.locator('.result')).toHaveText(
+      await expect(tryIt.locator('.result')).toHaveText(
         `330,000 × 5 ÷ 30 = ${currency} 55,000 basic`,
       );
+      await closeTryIt(page);
     });
 
     await step('PAY-79: 27, 32 and no days, and no month, are refused', async () => {
@@ -1615,10 +1664,7 @@ test(
       async () => {
         await page.getByRole('button', { name: 'Save rule' }).click();
         await expect(page.getByText('Proration rule saved.')).toBeVisible({ timeout: 15_000 });
-        const shared = page
-          .getByRole('table', { name: 'Rules' })
-          .getByRole('row')
-          .filter({ hasText: 'All companies' });
+        const shared = ruleCards(page).filter({ hasText: 'All companies' });
         await expect(shared).toContainText('Part months: days employed ÷ 30');
         await expect(shared).toContainText('Active');
       },
@@ -1666,44 +1712,64 @@ test(
         await expect(page.getByText('Follows All companies until saved here')).toBeVisible();
         await page.getByLabel('From month').fill(nextMonth);
         await setActive(page, true);
+        // The toast of the shared rule's save can still be showing: wait for this save itself.
+        const saved = ruleSaved(page, 'POST');
         await page.getByRole('button', { name: 'Save rule' }).click();
-        await expect(page.getByText('Proration rule saved.')).toBeVisible({ timeout: 15_000 });
+        expect((await saved).ok(), 'the rule is saved').toBe(true);
+        await expect(page.getByText('Proration rule saved.').first()).toBeVisible({
+          timeout: 15_000,
+        });
         const own = (await rulesOf(page, 'proration-policies')).find(
           (r) => r.companyId === companyId,
         )!;
         state.companyRules.push({ kind: 'proration-policies', id: own.id });
-        const table = page.getByRole('table', { name: 'Rules' });
-        const lines = table.locator('tbody tr');
+        const lines = ruleCards(page);
         await expect(lines.first()).toContainText('All companies');
         const mine = lines.filter({ hasText: companyName });
         await expect(mine).toContainText('not started yet');
-        await expect(mine).toContainText('Shown below');
+        await expect(mine).toContainText(SHOWN);
       },
     );
 
-    await step('PAY-82: Open shows another rule; unsaved changes lock the table', async () => {
-      const table = page.getByRole('table', { name: 'Rules' });
-      await table.getByRole('button', { name: 'Open the rule for All companies' }).click();
-      await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(
-        'All companies',
-      );
-      await expect(table.locator('tbody tr').first()).toContainText('Shown below');
-      await fixedDays(page).fill('29');
-      const open = table.getByRole('button', { name: `Open the rule for ${companyName}` });
-      await expect(open).toBeDisabled();
-      await expect(page.getByText('Save or reset the form to open another rule.')).toBeVisible();
-      await page.getByRole('button', { name: 'Reset' }).click();
-      await expect(open).toBeEnabled();
-      await open.click();
-      await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(companyName);
-    });
+    await step(
+      'PAY-82: Open shows another rule; unsaved changes ask before they are discarded',
+      async () => {
+        const table = rulesPanel(page);
+        await table.getByRole('button', { name: 'Open the rule for All companies' }).click();
+        await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(
+          'All companies',
+        );
+        await expect(ruleCards(page).first()).toContainText(SHOWN);
+        // Since the list workspace layout (b4f9468) unsaved changes no longer disable the other
+        // rules' Open buttons: Open asks first, and Cancel keeps the change.
+        await fixedDays(page).fill('29');
+        const open = table.getByRole('button', { name: `Open the rule for ${companyName}` });
+        await open.click();
+        await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+        await alertDialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(alertDialog(page)).toHaveCount(0);
+        await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(
+          'All companies',
+        );
+        await expect(fixedDays(page)).toHaveValue('29');
+        await page.getByRole('button', { name: 'Reset' }).click();
+        await expect(fixedDays(page)).toHaveValue('30');
+        await open.click();
+        await expect(alertDialog(page)).toHaveCount(0);
+        await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(companyName);
+      },
+    );
 
     await step(
       `PAY-78: ${companyName}'s rule starts in October 2025; HR processes October 2025`,
       async () => {
         await page.getByLabel('From month').fill('2025-10');
+        const saved = ruleSaved(page, 'PUT');
         await page.getByRole('button', { name: 'Save rule' }).click();
-        await expect(page.getByText('Proration rule saved.')).toBeVisible({ timeout: 15_000 });
+        expect((await saved).ok(), 'the rule is saved').toBe(true);
+        await expect(page.getByText('Proration rule saved.').first()).toBeVisible({
+          timeout: 15_000,
+        });
         await page.goto('/payroll/processing');
         await openDialog(page, 'New payroll period');
         const shown = dialog(page).locator('.year strong');
@@ -1841,8 +1907,8 @@ test(
         headers.findIndex((x) => x.startsWith('Unpaid leave days')),
       );
       await expect(grid.locator('tfoot')).toContainText(`Total (${paid.employeeCount})`);
-      await expect(page.locator('#payslips-heading')).toContainText(
-        `${paid.employeeCount} payslips`,
+      await expect(summaryValue(page, PAYSLIP_TOTALS, 'Payslips')).toHaveText(
+        String(paid.employeeCount),
       );
     });
 
@@ -1862,24 +1928,17 @@ test(
         department = (
           await grid.locator('tbody tr').first().locator('td').nth(3).innerText()
         ).trim();
-        await openSelect(page.getByRole('combobox', { name: 'Department' }));
-        await page.getByRole('option', { name: department, exact: true }).click();
-        await expect(page.getByRole('listbox')).toHaveCount(0);
+        await chooseFilter(page, 'Department', department);
         await loaded(page);
         await expect
           .poll(async () => (await rows(page).allInnerTexts()).every((t) => t.includes(department)))
           .toBe(true);
         shown = await rows(page).count();
         expect(shown).toBeLessThan(paid.employeeCount);
-        await expect(page.locator('#payslips-heading')).toContainText(`${shown} payslips found`);
-        const net = amount(
-          await page
-            .getByRole('list', { name: 'Period totals (sample)' })
-            .getByRole('listitem')
-            .filter({ hasText: 'Net' })
-            .locator('strong')
-            .innerText(),
+        await expect(summaryValue(page, PAYSLIP_TOTALS, 'Payslips found')).toHaveText(
+          String(shown),
         );
+        const net = amount(await summaryValue(page, PAYSLIP_TOTALS, 'Net').innerText());
         const sumNet = await call<{ items: { netSalary: number; departmentName: string }[] }>(
           page,
           'GET',
@@ -1999,19 +2058,33 @@ test(
     await step('PAY-83: the totals follow each sample basic', async () => {
       await page.goto('/payroll/salary-components');
       await loaded(page);
-      const basics = page
-        .getByRole('radiogroup', { name: 'Try it on a salary' })
-        .getByRole('radio');
-      await expect(basics.first()).toBeVisible({ timeout: 15_000 });
-      const seen = new Set<string>();
-      for (let i = 0; i < (await basics.count()); i++) {
-        await basics.nth(i).click();
-        await expect(basics.nth(i)).toHaveAttribute('aria-checked', 'true');
-        seen.add(await page.locator('.try__totals').innerText());
-      }
-      expect(seen.size, 'gross, deductions and net change with the basic').toBe(
-        await basics.count(),
+      // The sample basic is a select in the Filter drawer. The summary beside the title shows
+      // "Net on <basic>", with the gross and the deductions in its tooltip.
+      await openFilterDrawer(page);
+      await openSelect(
+        filterDrawer(page).getByRole('combobox', { name: 'Sample basic salary', exact: true }),
       );
+      await expect(page.getByRole('listbox').getByRole('option').first()).toBeVisible();
+      const basics = (await page.getByRole('listbox').getByRole('option').allInnerTexts()).map(
+        (t) => t.trim(),
+      );
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await closeFilterDrawer(page);
+      expect(basics.length, 'sample basics').toBeGreaterThan(1);
+      const seen = new Set<string>();
+      for (const basic of basics) {
+        await chooseFilter(page, 'Sample basic salary', basic);
+        const net = summaryValue(page, 'Salary components summary', `Net on ${basic}`);
+        await expect(net).toBeVisible();
+        await net.hover();
+        const tooltip = page.locator('.mat-mdc-tooltip');
+        await expect(tooltip).toContainText(/Gross .* deductions /);
+        seen.add(`${await tooltip.innerText()} → net ${await net.innerText()}`);
+        await page.mouse.move(0, 0);
+        await expect(tooltip).toHaveCount(0);
+      }
+      expect(seen.size, 'gross, deductions and net change with the basic').toBe(basics.length);
     });
 
     await step(

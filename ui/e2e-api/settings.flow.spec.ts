@@ -18,6 +18,13 @@ import {
   RUN_ID,
   step,
 } from './helpers';
+import {
+  moduleLink,
+  openPage,
+  printCurrentView,
+  printedOrganization,
+  stubPrint,
+} from './list-layout-b';
 import { SESSION_FILE } from './session';
 
 /**
@@ -317,12 +324,9 @@ const DATE_PATTERN: Record<string, RegExp> = {
   'dd MMM yyyy': /\d{2} [A-Z][a-z]{2} \d{4}/,
 };
 
-/** Opens a sidebar link, opening its group first when it is folded. */
-async function openMenuLink(page: Page, group: string, link: string) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const target = nav.getByRole('link', { name: link, exact: true });
-  if (!(await target.isVisible())) await nav.getByRole('button', { name: group }).click();
-  await target.click();
+/** Opens a page of a module: the module in the ribbon, then the page in its sidebar. */
+async function openMenuLink(page: Page, module: string, link: string) {
+  await openPage(page, module, link);
 }
 
 // ---- Tests ---------------------------------------------------------------------------------
@@ -346,6 +350,7 @@ test(
 
     // SET-22
     await step('HR opens General settings; nothing to save or reset yet', async () => {
+      await stubPrint(page);
       await page.goto('/settings/general');
       await loaded(page);
       await expect(name).not.toHaveValue('');
@@ -390,11 +395,24 @@ test(
       await save.click();
       await expect(page.getByText('General settings saved.')).toBeVisible();
       await expect(save).toBeDisabled();
-      // The app shows the new name at once (sidebar or footer), outside the form field.
-      await expect(page.getByText(changed).first()).toBeVisible();
     });
 
+    await step(
+      'Printed pages carry the new name at once (the shell no longer shows it)',
+      async () => {
+        // The list workspace redesign removed the organization name from the shell: the header of a
+        // printed page is where the app shows it outside the form. Print the Users list, in the app.
+        await openMenuLink(page, 'Settings', 'Users');
+        await expect(page).toHaveURL(/\/settings\/users$/);
+        await listLoaded(page);
+        await printCurrentView(page);
+        await expect(printedOrganization(page)).toHaveText(changed);
+      },
+    );
+
     await step('The name is kept on the server: a reload shows it again', async () => {
+      await openMenuLink(page, 'Settings', 'General Settings');
+      await expect(page).toHaveURL(/\/settings\/general$/);
       await page.reload();
       await loaded(page);
       await expect(name).toHaveValue(changed);
@@ -705,11 +723,10 @@ test(
 
       // SET-23, SET-42
       await step(
-        'Settings is not offered: no sidebar group, and its address says no access',
+        'Settings is not offered: no ribbon entry, and its address says no access',
         async () => {
-          const nav = user.getByRole('navigation', { name: 'Main navigation' });
-          await expect(nav.getByText('Dashboard', { exact: true }).first()).toBeVisible();
-          await expect(nav.getByText('Settings', { exact: true })).toHaveCount(0);
+          await expect(moduleLink(user, 'Dashboard')).toBeVisible();
+          await expect(moduleLink(user, 'Settings')).toHaveCount(0);
           await user.goto('/settings/general');
           await expect(user).toHaveURL(/\/forbidden$/);
           await expect(user.getByText('You do not have access to this page')).toBeVisible();

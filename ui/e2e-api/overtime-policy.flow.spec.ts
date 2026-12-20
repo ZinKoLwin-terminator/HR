@@ -18,6 +18,7 @@ import {
   rows,
   step,
 } from './helpers';
+import { chooseFilter, closeFilterDrawer, filterDrawer, openFilterDrawer } from './list-layout-b';
 import { SESSION_FILE } from './session';
 
 /**
@@ -562,7 +563,10 @@ test(
   async ({ page }) => {
     test.slow();
     const internRow = page.getByRole('row', { name: `${INTERNS}, open details` });
-    const tab = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+    // The status tabs became the Status select of the Filter drawer ("Upcoming (1)").
+    const status = (name: string) => new RegExp(`^${name} \\(\\d+\\)$`);
+    const tab = (name: string) =>
+      chooseFilter(page, 'Status', name === 'All' ? 'All' : status(name));
 
     await step('The policy for everyone is in force with no end, and cannot be ended', async () => {
       await page.goto('/payroll/overtime-policies');
@@ -572,9 +576,19 @@ test(
       await expect(everyone).toContainText('×1.5');
       await expect(everyone).toContainText('No end date');
       await expect(everyone).toContainText('Current');
-      for (const name of ['All', 'Current', 'Upcoming', 'Ended']) {
-        await expect(tab(name)).toBeVisible();
-      }
+      await openFilterDrawer(page);
+      await openSelect(filterDrawer(page).getByRole('combobox', { name: 'Status', exact: true }));
+      const choices = page.getByRole('listbox').getByRole('option');
+      await expect(choices.first()).toBeVisible();
+      await expect(choices).toHaveText([
+        'All',
+        status('Current'),
+        status('Upcoming'),
+        status('Ended'),
+      ]);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await closeFilterDrawer(page);
       await everyone.click();
       await dialogFocused(page);
       // Every rule in plain words.
@@ -642,12 +656,12 @@ test(
     );
 
     await step('It is under Upcoming and found by its name, not under Current', async () => {
-      await tab('Upcoming').click();
+      await tab('Upcoming');
       await expect(internRow).toBeVisible();
       await expect(page.getByRole('row', { name: 'Default, open details' })).toHaveCount(0);
-      await tab('Current').click();
+      await tab('Current');
       await expect(internRow).toHaveCount(0);
-      await tab('All').click();
+      await tab('All');
       await page.getByRole('searchbox', { name: 'Search by policy or group' }).fill(RUN_ID);
       await expect(rows(page)).toHaveCount(1);
       await expect(internRow).toBeVisible();

@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { APIRequestContext, expect, Locator, Page, test } from '@playwright/test';
 import { closeFilters, openFilters } from '../e2e/filters';
 import {
+  activeFilters,
   alertDialog,
   blockWebFonts,
+  chooseFilter,
   flow,
   listLoaded,
   loaded,
@@ -13,6 +15,7 @@ import {
   rows,
   RUN_ID,
   step,
+  summaryCount,
 } from './helpers';
 import { SESSION_FILE } from './session';
 
@@ -681,20 +684,35 @@ test(
 
 // ---- Lists, details and seeded records in use ---------------------------------------------
 
-/** The number shown on a summary card or a status tab ("Total companies 3", "Active 2"). */
-async function countIn(locator: Locator): Promise<number> {
-  await expect(locator).toHaveText(/\d/, { timeout: 15_000 });
-  return Number(/\d+/.exec(await locator.innerText())?.[0]);
+/**
+ * Shows one status of the list with the Status select of the Filter drawer (it replaced the All /
+ * Active / Inactive tabs, whose counts moved to the summary beside the title). Its chip shows
+ * under the title; "All" removes it.
+ */
+async function showStatus(page: Page, status: 'All' | 'Active' | 'Inactive') {
+  await chooseFilter(page, 'Status', status);
+  if (status === 'All') {
+    await expect(page.getByRole('button', { name: 'Remove Status filter' })).toHaveCount(0);
+  } else {
+    await expect(activeFilters(page)).toContainText(new RegExp(`Status:\\s*${status}`));
+  }
 }
 
-const statusTab = (page: Page, name: 'All' | 'Active' | 'Inactive') =>
-  page.getByRole('group', { name: 'Status' }).getByRole('button', { name: new RegExp(`^${name}`) });
-const summaryCard = (page: Page, label: string) =>
+/** The pager's total ("Showing 1–10 of 12 companies"): the records the search and filters leave. */
+const pagerTotal = (page: Page, plural: string) =>
   page
-    .getByRole('region', { name: /summary$/ })
-    .locator('app-stat-card')
-    // The card's text starts with its label ("Active3Operating now"), so "Active" skips "Inactive".
-    .filter({ hasText: new RegExp(`^\\s*${label}`) });
+    .getByRole('navigation', { name: /^Pagination for/ })
+    .getByText(new RegExp(`of\\s*\\d+\\s*${plural}`));
+async function totalIn(page: Page, plural: string): Promise<number> {
+  await expect(pagerTotal(page, plural)).toBeVisible({ timeout: 15_000 });
+  const text = await pagerTotal(page, plural).innerText();
+  return Number(new RegExp(`of\\s*(\\d+)\\s*${plural}`).exec(text)![1]);
+}
+/** Waits until the pager counts `count` records. */
+const expectTotal = (page: Page, plural: string, count: number) =>
+  expect(pagerTotal(page, plural)).toHaveText(new RegExp(`of\\s*${count}\\s*${plural}`), {
+    timeout: 15_000,
+  });
 /** The codes in the Code column of the rows on screen. */
 const codesOnScreen = async (page: Page) =>
   (await rows(page).locator('.code-tag').allInnerTexts()).map((c) => c.trim());
@@ -712,10 +730,11 @@ test(
   'ORG-RS-06: the company list counts by status, searches on the server and opens a company',
   flow(
     'ORG-RS-06',
-    'HR looks over the legal entities of the group. The summary cards and the All / Active / ' +
-      'Inactive tabs count the companies in the database, and the numbers agree with each other. ' +
-      'The Inactive tab lists only dormant companies such as APEX Ventures. A search narrows the ' +
-      'list and the tab counts, while the cards keep counting the whole group. Opening APEX ' +
+    'HR looks over the legal entities of the group. The summary beside the title counts the ' +
+      'companies in the database (total, active, inactive), and the Status filter and the pager ' +
+      'agree with it. The Inactive status lists only dormant companies such as APEX Ventures. A ' +
+      'search narrows the list and the pager count, while the summary keeps counting the whole ' +
+      'group. Opening APEX ' +
       'Logistics shows its registration details; HR starts an edit, changes their mind and ' +
       'discards it, so nothing is saved (ORG-E01, ORG-E22, ORG-E23, ORG-E08).',
   ),
@@ -726,27 +745,27 @@ test(
     let total = 0;
     let inactive = 0;
 
-    await step('HR opens the companies; cards, tabs and pager agree', async () => {
+    await step('HR opens the companies; summary, Status filter and pager agree', async () => {
       await openList(page, SCREENS.companies);
-      total = await countIn(summaryCard(page, 'Total companies'));
-      const active = await countIn(summaryCard(page, 'Active'));
-      inactive = await countIn(summaryCard(page, 'Inactive'));
+      total = await summaryCount(page, 'Total companies', 'Companies summary');
+      const active = await summaryCount(page, 'Active', 'Companies summary');
+      inactive = await summaryCount(page, 'Inactive', 'Companies summary');
       expect(total, 'every company is either active or inactive').toBe(active + inactive);
-      expect(await countIn(statusTab(page, 'All'))).toBe(total);
-      expect(await countIn(statusTab(page, 'Active'))).toBe(active);
-      expect(await countIn(statusTab(page, 'Inactive'))).toBe(inactive);
-      await expect(page.getByText(new RegExp(`of\\s*${total}\\s*companies`))).toBeVisible();
+      expect(await totalIn(page, 'companies'), 'the pager counts all').toBe(total);
       await expect(page.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
         'aria-current',
         'page',
       );
+      // The Status filter leaves as many companies as the summary counts.
+      await showStatus(page, 'Active');
+      await expectTotal(page, 'companies', active);
+      await showStatus(page, 'Inactive');
+      await expectTotal(page, 'companies', inactive);
     });
 
     await step(
-      'The Inactive tab lists only dormant companies, APEX Ventures among them',
+      'The Inactive status lists only dormant companies, APEX Ventures among them',
       async () => {
-        await statusTab(page, 'Inactive').click();
-        await expect(statusTab(page, 'Inactive')).toHaveAttribute('aria-pressed', 'true');
         await expect(rows(page).filter({ hasText: 'APEX Ventures' })).toHaveCount(1, {
           timeout: 15_000,
         });
@@ -755,19 +774,25 @@ test(
       },
     );
 
-    await step('A search for "logistics" narrows the list and the tab counts', async () => {
-      await statusTab(page, 'All').click();
+    await step('A search for "logistics" narrows the list and the pager count', async () => {
+      await showStatus(page, 'All');
       await page.getByRole('searchbox', { name: SEARCH }).fill('logistics');
       await expect(rows(page).filter({ hasText: 'APEX Logistics' })).toHaveCount(1, {
         timeout: 15_000,
       });
       await expect(rows(page).filter({ hasNotText: /logistics/i })).toHaveCount(0);
       const shown = await rows(page).count();
-      await expect(statusTab(page, 'All')).toHaveText(new RegExp(`All\\s*${shown}\\b`));
-      await expect(statusTab(page, 'Inactive')).toHaveText(/Inactive\s*0\b/);
-      expect(await countIn(summaryCard(page, 'Total companies')), 'the cards count all').toBe(
-        total,
-      );
+      await expectTotal(page, 'companies', shown);
+      expect(
+        await summaryCount(page, 'Total companies', 'Companies summary'),
+        'the summary counts all',
+      ).toBe(total);
+      // No inactive company matches the search.
+      await showStatus(page, 'Inactive');
+      await expect(rows(page)).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.getByText('No company records found')).toBeVisible();
+      await showStatus(page, 'All');
+      await expect(rows(page)).toHaveCount(shown, { timeout: 15_000 });
     });
 
     await step('HR opens APEX Logistics and sees its registration details', async () => {
@@ -873,7 +898,7 @@ test(
           'every department left sits in an APEX Logistics warehouse',
         ).toHaveCount(0);
         const shown = await rows(page).count();
-        await expect(statusTab(page, 'All')).toHaveText(new RegExp(`All\\s*${shown}\\b`));
+        await expectTotal(page, 'departments', shown);
         expect(writes, 'nothing is sent to the API').toEqual([]);
       },
     );
@@ -984,8 +1009,13 @@ test(
       await expect(toast(page, '2 companies deactivated.')).toBeVisible({ timeout: 15_000 });
       await expect(bar).toBeHidden();
       await expect(rows(page).filter({ hasText: 'Inactive' })).toHaveCount(2, { timeout: 15_000 });
-      await expect(statusTab(page, 'Inactive')).toHaveText(/Inactive\s*2\b/);
-      await expect(statusTab(page, 'Active')).toHaveText(/Active\s*0\b/);
+      // Under the search, the Status filter finds both inactive and none active.
+      await showStatus(page, 'Inactive');
+      await expectTotal(page, 'companies', 2);
+      await showStatus(page, 'Active');
+      await expect(rows(page)).toHaveCount(0, { timeout: 15_000 });
+      await showStatus(page, 'All');
+      await expect(rows(page)).toHaveCount(2, { timeout: 15_000 });
     });
 
     await step('With both inactive only Activate is offered; HR reactivates them', async () => {
@@ -998,7 +1028,9 @@ test(
       await confirm.getByRole('button', { name: 'Activate' }).click();
       await expect(toast(page, '2 companies activated.')).toBeVisible({ timeout: 15_000 });
       await expect(rows(page).filter({ hasText: 'Inactive' })).toHaveCount(0, { timeout: 15_000 });
-      await expect(statusTab(page, 'Active')).toHaveText(/Active\s*2\b/);
+      await showStatus(page, 'Active');
+      await expectTotal(page, 'companies', 2);
+      await showStatus(page, 'All');
     });
 
     await step('HR deletes both companies after confirming', async () => {

@@ -29,6 +29,7 @@ import {
   todayIso,
   Versioned,
 } from './payroll-support';
+import { chooseFilter, groupHeadingOf, summaryValue } from './list-layout-b';
 import { SESSION_FILE } from './session';
 
 /**
@@ -160,6 +161,8 @@ const amount = (text: string) => Number(text.replace(/[^\d.-]/g, ''));
 
 const SEARCH_CODE = 'Search by code or name';
 const SEARCH_PERIOD = 'Search by period';
+/** The counts beside the Payslips title. */
+const TOTALS = 'Period totals (sample)';
 const SEARCH_SALARY = 'Search by name, employee ID or remarks';
 
 /** Opens a record's details from its row (or card button) and waits for the dialog. */
@@ -313,9 +316,11 @@ async function countPrints(page: Page) {
   });
 }
 
-/** The selected period card on the Payslips screen. */
-const periodCard = (page: Page) =>
-  page.getByRole('radiogroup', { name: 'Payroll period' }).getByRole('radio', { checked: true });
+/**
+ * The chosen period on the Payslips screen: the "Payroll period" select of the list toolbar (it
+ * replaced the period cards in the list workspace layout), showing "Apr 2025 · Pending Approval".
+ */
+const periodCard = (page: Page) => page.getByRole('combobox', { name: 'Payroll period' });
 
 /**
  * Shows the payslips as the paged table (the sheet is the default view). Only the table has the
@@ -493,7 +498,8 @@ test(
         page.getByText(`Salary component "${COMPONENT.name}" created successfully.`),
       ).toBeVisible();
       const row = await searchRow(page, SEARCH_CODE, COMPONENT.code);
-      await expect(page.getByRole('table', { name: /Earnings/ })).toContainText(COMPONENT.name);
+      // One table groups the components under "Earnings" and "Deductions" heading rows.
+      await expect(groupHeadingOf(row)).toContainText('Earnings');
       await expect(row).toContainText('Fixed');
       await expect(row).toContainText('25,000');
       await expect(row).toContainText('Active');
@@ -567,7 +573,11 @@ test(
 
     await step('The allowance used by the structure can no longer be deleted', async () => {
       await page.goto('/payroll/salary-components');
-      await openDetails(page, await searchRow(page, SEARCH_CODE, COMPONENT.code));
+      const row = await searchRow(page, SEARCH_CODE, COMPONENT.code);
+      // The structures load after the components: the row's "Used in" shows when they are known
+      // (details opened earlier would not know which structures use the component yet).
+      await expect(row).toContainText('1 structure', { timeout: 15_000 });
+      await openDetails(page, row);
       await expect(dialog(page)).toContainText(STRUCTURE.name);
       await expect(dialog(page).getByRole('button', { name: 'Delete', exact: true })).toHaveCount(
         0,
@@ -655,10 +665,8 @@ test(
     await step(`HR saves 3,000,000 from ${effective}; it is listed as Scheduled`, async () => {
       await fill('3000000', effective);
       await expect(page.getByText(`Salary of ${PERSON} scheduled from`)).toBeVisible();
-      await page
-        .getByRole('group', { name: 'Rows' })
-        .getByRole('button', { name: /^All history/ })
-        .click();
+      // The Rows choice ("All history (N)") is a select in the Filter drawer.
+      await chooseFilter(page, 'Rows', /^All history/);
       const row = await searchRow(page, SEARCH_SALARY, RUN_ID);
       await expect(row).toContainText(PERSON);
       await expect(row).toContainText(EMPLOYEE_CODE);
@@ -689,10 +697,8 @@ test(
       'Clean-up: HR removes the planned salary, the structure and the allowance',
       async () => {
         await page.goto('/payroll/employee-salaries');
-        await page
-          .getByRole('group', { name: 'Rows' })
-          .getByRole('button', { name: /^All history/ })
-          .click();
+        // The Rows choice ("All history (N)") is a select in the Filter drawer.
+        await chooseFilter(page, 'Rows', /^All history/);
         await openDetails(page, await searchRow(page, SEARCH_SALARY, RUN_ID));
         await deleteFromDetails(page, 'Delete this row', /Salary row ".*" deleted\./);
         await openStructure(page);
@@ -1209,10 +1215,16 @@ test(
         await loaded(page);
         const card = periodCard(page);
         await expect(card).toContainText('Apr 2025', { timeout: 15_000 });
-        // Since the compact period cards (2627edd) the card shows the status and keeps the
-        // state text of PAY-41 ("Pending approval") as its tooltip.
+        // The period select shows the status, and its option keeps the state text of PAY-41
+        // ("Pending approval") as its tooltip.
         await expect(card).toContainText('Pending Approval');
-        await expect(card).toHaveAttribute('title', 'Pending approval');
+        await openSelect(card);
+        await expect(page.getByRole('option', { selected: true })).toHaveAttribute(
+          'title',
+          'Pending approval',
+        );
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('listbox')).toHaveCount(0);
         const banner = page.getByRole('status').filter({ hasText: 'pending approval' });
         await expect(banner).toContainText(
           `${APRIL.name} is pending approval. These payslips can change and employees can’t see them yet.`,
@@ -1221,17 +1233,10 @@ test(
           'href',
           `/payroll/processing/${runId}`,
         );
-        // The compact header (2627edd): the heading counts the payslips, the totals list holds
-        // Gross, Deductions and Net, the same as the run's review page.
-        await expect(page.locator('#payslips-heading')).toContainText(`${count} payslips`);
-        const totals = page.getByRole('list', { name: 'Period totals (sample)' });
-        const net = amount(
-          await totals
-            .getByRole('listitem')
-            .filter({ hasText: 'Net' })
-            .locator('strong')
-            .innerText(),
-        );
+        // The summary beside the title counts the payslips and holds Gross, Deductions and Net,
+        // the same as the run's review page.
+        await expect(summaryValue(page, TOTALS, 'Payslips')).toHaveText(String(count));
+        const net = amount(await summaryValue(page, TOTALS, 'Net').innerText());
         expect(Math.abs(net - (await current()).totalNet), 'net = the run’s net').toBeLessThan(1);
         // The access column and the selection boxes are in the table view (the sheet is the
         // default since the payslips spreadsheet view).

@@ -1,20 +1,27 @@
 import { Browser, expect, Locator, Page, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
+  activeFilters,
   alertDialog,
   blockWebFonts,
+  chooseFilter,
+  closeFilterDrawer,
   commandSent,
   dialog,
   dialogFocused,
+  filterDrawer,
   flow,
   listLoaded,
   loaded,
   openDialog,
+  openFilterDrawer,
   openSelect,
   requireWrites,
   rows,
   RUN_ID,
   step,
+  summaryCount,
+  summaryItem,
 } from './helpers';
 import { SESSION_FILE } from './session';
 
@@ -277,13 +284,18 @@ async function searchRow(page: Page, searchLabel: string | RegExp, text: string)
   return rows(page).filter({ hasText: text });
 }
 
-/** Picks a status tab (Pending, Approved, Rejected, All) of the adjustments or overtime list. */
+/**
+ * Picks a status (Pending, Approved, Rejected, All) of the adjustments or overtime list: the
+ * Status select of the Filter drawer, which replaced the status tabs ("Pending (3)"). The chosen
+ * status shows as a chip under the title; All shows none.
+ */
 async function statusTab(page: Page, tab: string) {
-  const button = page.getByRole('group', { name: 'Status' }).getByRole('button', {
-    name: new RegExp(`^${tab}`),
-  });
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await chooseFilter(page, 'Status', new RegExp(`^${tab} \\(`));
+  if (tab === 'All') {
+    await expect(page.getByRole('button', { name: 'Remove Status filter' })).toHaveCount(0);
+  } else {
+    await expect(activeFilters(page)).toContainText(new RegExp(`Status:\\s*${tab}`));
+  }
 }
 
 /**
@@ -292,7 +304,8 @@ async function statusTab(page: Page, tab: string) {
  */
 async function recordOf(page: Page, code: string, date: string): Promise<Locator> {
   await page.goto('/attendance/records');
-  await listLoaded(page);
+  // The list opens on today, which has no records on a rest day.
+  await loaded(page);
   await openSelect(page.getByRole('combobox', { name: 'Period' }));
   await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Search name or code' }).fill(code);
@@ -727,9 +740,8 @@ async function locationLog(page: Page, result: string): Promise<Locator> {
   await expect(
     page.getByText('Kept for 90 days unless the server is set otherwise.').first(),
   ).toBeVisible();
-  await openSelect(page.getByRole('combobox', { name: 'Result' }));
-  await page.getByRole('option', { name: result, exact: true }).click();
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  // The Result filter is a select in the Filter drawer.
+  await chooseFilter(page, 'Result', result);
   await loaded(page);
   await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
   await expect(rows(page).filter({ hasNotText: result })).toHaveCount(0, { timeout: 15_000 });
@@ -1722,7 +1734,7 @@ test(
 
     await step('HR finds a recent late day of Hnin Ei Phyu in the attendance records', async () => {
       await page.goto('/attendance/records');
-      await listLoaded(page);
+      await loaded(page); // today may have no records (a rest day)
       let [day] = await daysOf(page, 'Late');
       if (!day) {
         await step('No late day is left: HR makes one from an ordinary present day', async () => {
@@ -2254,7 +2266,7 @@ test(
       );
 
     await step('HR opens the attendance dashboard for 19 November 2026', async () => {
-      await page.goto('/attendance/overview');
+      await page.goto('/attendance/dashboard');
       await loaded(page);
       const date = page.getByRole('textbox', { name: 'Date', exact: true });
       await date.fill('2026-11-19');
@@ -2285,25 +2297,30 @@ test(
 
     await step('The records list filtered to Late shows only late arrivals', async () => {
       await page.goto('/attendance/records');
-      await listLoaded(page);
+      // The list opens on today, which has no records on a rest day.
+      await loaded(page);
       await openSelect(page.getByRole('combobox', { name: 'Period' }));
       await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
-      const late = page
-        .getByRole('group', { name: 'Status' })
-        .getByRole('button', { name: /^Late/ });
-      await late.click();
-      await expect(late).toHaveAttribute('aria-pressed', 'true');
+      // The status chips became the Status select of the Filter drawer.
+      await chooseFilter(page, 'Status', /^Late\b/);
+      await expect(activeFilters(page)).toContainText(/Status:\s*Late/);
       await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
       await expect(rows(page).filter({ hasNotText: 'Late' })).toHaveCount(0, { timeout: 15_000 });
     });
 
     await step('The exception lists show late arrivals and early departures', async () => {
       await page.goto('/attendance/exceptions');
-      await expect(page.getByRole('tab', { name: /Late arrivals/, selected: true })).toBeVisible();
+      await loaded(page);
+      // The two tabs became the Exception select of the Filter drawer; it opens on Late arrivals.
+      await openFilterDrawer(page);
+      await expect(page.getByRole('combobox', { name: 'Exception', exact: true })).toContainText(
+        'Late arrivals',
+      );
+      await closeFilterDrawer(page);
       await listLoaded(page);
       await expect(page.getByRole('columnheader', { name: 'Late by' })).toBeVisible();
       await expect(rows(page).filter({ hasNot: page.locator('.delay--late') })).toHaveCount(0);
-      await page.getByRole('tab', { name: /Early departures/ }).click();
+      await chooseFilter(page, 'Exception', /^Early departures/);
       await expect(page.getByRole('columnheader', { name: 'Early by' })).toBeVisible();
     });
   },
@@ -3616,19 +3633,19 @@ test(
       async () => {
         await page.goto('/attendance/shift-assignment');
         await listLoaded(page);
-        const card = page.getByRole('button', { name: /^No shift yet/ });
-        await expect(card.locator('.card__count')).not.toHaveText('–');
-        expect(Number(await card.locator('.card__count').innerText())).toBeGreaterThanOrEqual(1);
-        await card.click();
-        await expect(card).toHaveAttribute('aria-pressed', 'true');
+        // The shift cards became the Shift select of the Filter drawer; the counts are in the
+        // summary beside the title.
+        expect(
+          await summaryCount(page, 'No shift yet', 'Shift assignment summary'),
+        ).toBeGreaterThanOrEqual(1);
+        await chooseFilter(page, 'Shift', /^No shift yet/);
+        await expect(activeFilters(page)).toContainText(/Shift:\s*No shift yet/);
         await loaded(page);
         await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
         await expect(rows(page).filter({ hasNotText: 'No shift assigned' })).toHaveCount(0);
         await expect(await me()).toContainText('No shift assigned');
-        const all = page.getByRole('button', { name: /^All employees/ });
-        await all.click();
-        await expect(all).toHaveAttribute('aria-pressed', 'true');
-        await expect(card).toHaveAttribute('aria-pressed', 'false');
+        await chooseFilter(page, 'Shift', /^All \(/);
+        await expect(page.getByRole('button', { name: 'Remove Shift filter' })).toHaveCount(0);
       },
     );
 
@@ -4121,7 +4138,7 @@ test(
 
     await step('Attendance Records for a custom 2024 range show the three days', async () => {
       await page.goto('/attendance/records');
-      await listLoaded(page);
+      await loaded(page); // today may have no records (a rest day)
       await openSelect(page.getByRole('combobox', { name: 'Period' }));
       await page.getByRole('option', { name: 'Custom range', exact: true }).click();
       await expect(page.locator('mat-calendar')).toBeVisible();
@@ -4142,6 +4159,13 @@ test(
       await expect(rows(page).filter({ hasNotText: MISSING_DAY.code })).toHaveCount(0);
       const rowOf = async (date: string) => {
         const row = rows(page).filter({ hasText: listDate(date) });
+        // Earlier runs left 2024 days of this employee too, so the range can fill more than one
+        // page: start from the first page, since the days are looked up in any order.
+        const firstPage = page.getByRole('button', { name: 'First page' });
+        if (await firstPage.isEnabled()) {
+          await firstPage.click();
+          await expect(page.locator('app-list-pager .pager__range')).toHaveText(/Showing\s*1\s*–/);
+        }
         await expect(async () => {
           if ((await row.count()) === 0)
             await page.getByRole('button', { name: 'Next page' }).click();
@@ -4646,40 +4670,41 @@ test(
         All: await count(),
       };
     };
+    // The status tabs became the Status select of the Filter drawer; its options carry the
+    // counts ("Pending (3)") and the chosen one shows as a chip under the title.
     const tabsShow = async (expected: Record<string, number>) => {
-      const tabs = page.getByRole('group', { name: 'Status' });
-      await expect(tabs.getByRole('button', { name: /^Pending/ })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(activeFilters(page)).toContainText(/Status:\s*Pending/);
+      await openFilterDrawer(page);
+      await openSelect(filterDrawer(page).getByRole('combobox', { name: 'Status', exact: true }));
+      const list = page.getByRole('listbox');
       for (const [tab, n] of Object.entries(expected)) {
-        await expect(tabs.locator(`.tab__count[data-tab="${tab}"]`), `${tab} count`).toHaveText(
-          String(n),
-        );
+        await expect(
+          list.getByRole('option', { name: `${tab} (${n})` }),
+          `${tab} count`,
+        ).toBeVisible();
       }
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await closeFilterDrawer(page);
     };
+    // The stat cards became the summary beside the title.
     const stat = (region: string, label: string) =>
-      page
-        .getByRole('region', { name: region })
-        .locator('.stat')
-        .filter({ has: page.getByText(label, { exact: true }) })
-        .locator('.stat__value');
+      summaryItem(page, label, region).locator('.summary__value');
 
     await step('Overtime opens on Pending, counts every tab and offers the decisions', async () => {
       await page.goto('/attendance/overtime');
       await listLoaded(page);
       const expected = await totals('overtime-records');
       await tabsShow(expected);
-      await expect(stat('Overtime summary', 'Waiting for approval')).toHaveText(
-        String(expected.Pending),
-      );
-      for (const label of [
-        'Pending hours',
-        'Approved this month',
-        'People with overtime this month',
-      ]) {
+      await expect(stat('Overtime summary', 'Total entries')).toHaveText(String(expected.All));
+      await expect(stat('Overtime summary', 'Waiting')).toHaveText(String(expected.Pending));
+      for (const label of ['Pending hours', 'Approved this month']) {
         await expect(stat('Overtime summary', label)).toBeVisible();
       }
+      // The people with overtime this month are the hint of "Approved this month".
+      await expect(
+        summaryItem(page, 'Approved this month', 'Overtime summary'),
+      ).toHaveAccessibleDescription(/^\d+ (person|people) with overtime this month$/);
       const other = rows(page).filter({ hasNotText: ME.name }).first();
       await expect(other.getByRole('button', { name: /^Reject overtime for/ })).toBeVisible();
       await expect(other.getByRole('button', { name: /^Approve overtime for/ })).toBeVisible();
@@ -4717,10 +4742,14 @@ test(
       await listLoaded(page);
       await tabsShow(await totals('attendance-adjustments'));
       const pending = (await totals('attendance-adjustments')).Pending;
-      await expect(stat('Adjustments summary', 'Waiting for approval')).toHaveText(String(pending));
-      for (const label of ['Missing punches', 'Would remove a late mark', 'Decided this month']) {
+      await expect(stat('Adjustments summary', 'Waiting')).toHaveText(String(pending));
+      for (const label of ['Total requests', 'Missing punches', 'Decided this month']) {
         await expect(stat('Adjustments summary', label)).toBeVisible();
       }
+      // How many would remove a late mark is the hint of "Waiting".
+      await expect(summaryItem(page, 'Waiting', 'Adjustments summary')).toHaveAccessibleDescription(
+        /^Waiting for approval; \d+ would remove a late mark$/,
+      );
       const table = page.getByRole('table', { name: 'Adjustment requests' });
       for (const header of ['Employee', 'Times', 'Effect', 'Reason', 'Status']) {
         await expect(table.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
@@ -4730,16 +4759,23 @@ test(
     });
 
     const period = page.getByRole('combobox', { name: 'Period' });
+    /** The list's pager: "Showing 1 – 10 of 42 records". */
+    const pager = page.locator('app-list-pager .pager__range');
+    const showing = (total: number | string) =>
+      new RegExp(`Showing\\s*1\\s*–\\s*10\\s*of\\s*${total}\\b`);
     await step(
       'Attendance Records open on Today; Clear goes back to it; a custom start applies',
       async () => {
         await page.goto('/attendance/records');
-        await listLoaded(page);
+        // Today may have no records (a rest day).
+        await loaded(page);
         await expect(period).toContainText('Today');
         await openSelect(period);
         await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
-        await expect(page.getByText(/Showing 1–10 of \d+/)).toBeVisible({ timeout: 15_000 });
-        await page.getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(pager).toHaveText(showing('\\d+'), { timeout: 15_000 });
+        // The toolbar lost its Clear button: the period goes back to Today by choosing it.
+        await openSelect(period);
+        await page.getByRole('option', { name: 'Today', exact: true }).click();
         await expect(period).toContainText('Today');
         await openSelect(period);
         await page.getByRole('option', { name: 'Custom range', exact: true }).click();
@@ -4759,9 +4795,7 @@ test(
           `/api/attendance-records/query?dateFrom=${isoDate(start)}&dateTo=${today}` +
             '&workingDaysOnly=true&pageSize=1',
         );
-        await expect(page.getByText(`Showing 1–10 of ${expected.json.total}`)).toBeVisible({
-          timeout: 15_000,
-        });
+        await expect(pager).toHaveText(showing(expected.json.total), { timeout: 15_000 });
       },
     );
 
@@ -4794,22 +4828,22 @@ test(
       'Source "Mobile" keeps only records with a Mobile time; the export carries it',
       async () => {
         await page.goto('/attendance/records');
-        await listLoaded(page);
+        // Today may have no records (a rest day).
+        await loaded(page);
         await openSelect(period);
         await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
-        const source = page.getByRole('combobox', { name: 'Check-in or check-out source' });
-        await expect(source).toContainText('All sources');
-        await openSelect(source);
-        await page.getByRole('option', { name: 'Mobile', exact: true }).click();
+        // The Source filter is a select in the Filter drawer; it starts on All.
+        const removeSource = page.getByRole('button', { name: 'Remove Source filter' });
+        await expect(removeSource).toHaveCount(0);
+        await chooseFilter(page, 'Source', 'Mobile');
+        await expect(activeFilters(page)).toContainText(/Source:\s*Mobile/);
         const expected = await api<Paged<unknown>>(
           page,
           'GET',
           `/api/attendance-records/query?dateFrom=${recordsFrom()}&dateTo=${today}&source=Mobile` +
             '&workingDaysOnly=true&pageSize=1',
         );
-        await expect(page.getByText(`Showing 1–10 of ${expected.json.total}`)).toBeVisible({
-          timeout: 15_000,
-        });
+        await expect(pager).toHaveText(showing(expected.json.total), { timeout: 15_000 });
         await expect(rows(page).filter({ hasNotText: 'Mobile' })).toHaveCount(0);
         await page.getByRole('button', { name: 'Export', exact: true }).click();
         await expect(
@@ -4841,8 +4875,9 @@ test(
         }
         expect(text).toContain('Check In Source');
         expect(text).toContain('Check Out Source');
-        await page.getByRole('button', { name: 'Clear', exact: true }).click();
-        await expect(source).toContainText('All sources');
+        // "Clear all" under the title takes the Source filter off.
+        await page.getByRole('button', { name: 'Clear all filters' }).click();
+        await expect(removeSource).toHaveCount(0);
       },
     );
 
@@ -4882,13 +4917,19 @@ test(
         };
         await listLoaded(page);
         await expect(period).toContainText('Last 14 days');
-        const card = (view: string) => page.locator(`.card[data-view="${view}"]`);
-        await expect(card('late').locator('.card__count')).toHaveText(String(counted.late));
-        await expect(card('late').locator('.card__people')).toHaveText(
-          `${counted.latePeople} people`,
+        // The cards became the summary beside the title; the people are each count's hint.
+        const card = (label: string) =>
+          summaryItem(page, label, 'Late arrivals & early departures summary');
+        await expect(card('Late arrivals').locator('.summary__value')).toHaveText(
+          String(counted.late),
         );
-        await expect(card('early').locator('.card__count')).toHaveText(String(counted.early));
-        await expect(page.locator('.filters__count')).toHaveText(`${counted.late} late arrivals`);
+        await expect(card('Late arrivals')).toHaveAccessibleDescription(
+          `${counted.latePeople} ${counted.latePeople === 1 ? 'person' : 'people'}`,
+        );
+        await expect(card('Early departures').locator('.summary__value')).toHaveText(
+          String(counted.early),
+        );
+        await expect(pager).toHaveText(new RegExp(`of\\s*${counted.late}\\s*late arrivals`));
         const wider = page.waitForResponse((r) =>
           r.url().includes('/api/attendance-records/summary'),
         );
@@ -4896,10 +4937,16 @@ test(
         await page.getByRole('option', { name: 'Last 30 days', exact: true }).click();
         const more = (await (await wider).json()) as { late: number };
         expect(more.late).toBeGreaterThanOrEqual(counted.late);
-        await expect(card('late').locator('.card__count')).toHaveText(String(more.late));
-        await page.getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(card('Late arrivals').locator('.summary__value')).toHaveText(
+          String(more.late),
+        );
+        // The toolbar lost its Clear button: back to Last 14 days by choosing it.
+        await openSelect(period);
+        await page.getByRole('option', { name: 'Last 14 days', exact: true }).click();
         await expect(period).toContainText('Last 14 days');
-        await expect(card('late').locator('.card__count')).toHaveText(String(counted.late));
+        await expect(card('Late arrivals').locator('.summary__value')).toHaveText(
+          String(counted.late),
+        );
       },
     );
 
@@ -4935,7 +4982,7 @@ test(
         'the 8 longest, longest first',
       ).toEqual(delays.slice(0, 8));
       expect(absent, 'eight absentees').toHaveLength(8);
-      await page.goto('/attendance/overview');
+      await page.goto('/attendance/dashboard');
       await loaded(page);
       const list = (heading: string) =>
         page.getByRole('region', { name: heading }).locator('li.person .person__name');

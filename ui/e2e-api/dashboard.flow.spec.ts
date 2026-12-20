@@ -3,6 +3,7 @@ import {
   alertDialog,
   blockWebFonts,
   chooseInDialog,
+  chooseOption,
   dialog,
   dialogFocused,
   findRow,
@@ -238,8 +239,17 @@ async function draftLeave(page: Page, reason: string): Promise<string> {
   throw new Error(`No free weekday found for ${EMPLOYEE} next year.`);
 }
 
-/** Finds the application in the list and opens its details. */
+/**
+ * Finds the application in the list and opens its details. The list opens on today's leave (its
+ * Leave dates filter); the application lies next year, so the list is switched to All dates.
+ */
 async function openApplication(page: Page, applicationNo: string) {
+  const leaveDates = page.getByRole('combobox', { name: 'Leave dates', exact: true });
+  await loaded(page);
+  if ((await leaveDates.innerText()).trim() !== 'All dates') {
+    await chooseOption(leaveDates, 'All dates');
+  }
+  await expect(leaveDates).toHaveText('All dates');
   const row = await findRow(page, SEARCH, applicationNo);
   await row.click();
   await expect(dialog(page)).toContainText(applicationNo);

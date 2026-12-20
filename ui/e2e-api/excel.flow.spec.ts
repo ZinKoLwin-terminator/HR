@@ -41,8 +41,16 @@ test.beforeEach(async ({ page }) => blockWebFonts(page));
 
 /** A grade code has at most 6 characters: a letter and the last 5 characters of the run id. */
 const TAG = RUN_ID.slice(-5);
-const GOOD = { code: `X${TAG}`, name: `RS Grade ${RUN_ID}` };
-const BAD_BAND = `Y${TAG}`;
+/** The character before TAG in the run id (RS-MXVDTEG6 → V). */
+const BEFORE_TAG = RUN_ID.slice(-6, -5);
+/**
+ * A grade code: the letter and TAG. A code starting with BEFORE_TAG would be part of the run id,
+ * so a search for it would also find this run's grades by name ("RS Renamed RS-MXVDTEG6" for
+ * VDTEG6); that letter becomes K, which no other code uses.
+ */
+const gradeCode = (letter: string) => `${letter === BEFORE_TAG ? 'K' : letter}${TAG}`;
+const GOOD = { code: gradeCode('X'), name: `RS Grade ${RUN_ID}` };
+const BAD_BAND = gradeCode('Y');
 const FILE = `rs-job-grades-${TAG}.xlsx`;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const GRADES = '/organization/job-grades';
@@ -392,7 +400,7 @@ test(
       const book = new (await lib()).Workbook();
       const sheet = book.addWorksheet('Grades');
       sheet.addRow(['Code', 'Title', 'Rank']);
-      sheet.addRow([`Z${TAG}`, `RS Unmapped ${RUN_ID}`, 3]);
+      sheet.addRow([gradeCode('Z'), `RS Unmapped ${RUN_ID}`, 3]);
       await upload(page, 'grades-own-layout.xlsx', Buffer.from(await book.xlsx.writeBuffer()));
       await page.getByRole('button', { name: 'Check file' }).click();
       await expect(page.getByText('Some columns need your attention')).toBeVisible({
@@ -503,7 +511,7 @@ test(
   async ({ page }) => {
     test.slow();
     const plain = await gradeBook([
-      [`Q${TAG}`, `RS Refused ${RUN_ID}`, 9, 100000, 200000, null, null],
+      [gradeCode('Q'), `RS Refused ${RUN_ID}`, 9, 100000, 200000, null, null],
     ]);
 
     await openUpload(page);
@@ -541,7 +549,7 @@ test(
     await step('A sheet whose first row holds no column headers is refused', async () => {
       const book = new (await lib()).Workbook();
       const sheet = book.addWorksheet('Job grades');
-      sheet.getCell('A2').value = `Q${TAG}`;
+      sheet.getCell('A2').value = gradeCode('Q');
       sheet.getCell('B2').value = `RS No header ${RUN_ID}`;
       await upload(page, 'rs-no-header.xlsx', Buffer.from(await book.xlsx.writeBuffer()));
       await page.getByRole('button', { name: 'Check file' }).click();
@@ -590,8 +598,8 @@ test(
   ),
   async ({ page }) => {
     test.slow();
-    const code = `W${TAG}`;
-    const unknown = `V${TAG}`;
+    const code = gradeCode('W');
+    const unknown = gradeCode('V');
     const name = `RS Strategy ${RUN_ID}`;
     const renamed = `RS Renamed ${RUN_ID}`;
     const description = `Fictional grade of ${RUN_ID}`;

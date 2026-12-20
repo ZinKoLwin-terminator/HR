@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test';
+import { openModulePage } from '../e2e/fixtures';
 import { dbAnnotations, dbUse, FLOW_DB, ScenarioId } from './db-tables';
 
 /** Shared helpers for the real-system tests (the mock-mode ones live in `e2e/`). */
@@ -155,4 +156,171 @@ export function futureWeekdays(count = 12): string[] {
     [days[i], days[j]] = [days[j], days[i]];
   }
   return days.slice(0, count);
+}
+
+// ---- The list workspace layout (shared/components/list-workspace) --------------------------
+
+/**
+ * Opens a page inside the app through the module ribbon and the module's sidebar or Overview page
+ * (`openModulePage` of e2e/fixtures.ts), the way a person does: `module` is the ribbon's label
+ * ("Employees", "Leave Management", "Fines"...), `link` the page's. Navigating inside the app,
+ * not with page.goto, is what the unsaved-changes guard sees.
+ */
+export async function openMenu(page: Page, module: string, link: string) {
+  await openModulePage(page, module, link);
+}
+
+/**
+ * Opens a list row's details (a dialog or a page) by clicking its first data cell. Lists with row
+ * selection start with a checkbox cell, which would select the row instead.
+ */
+export async function openRow(row: Locator) {
+  await row
+    .getByRole('cell')
+    .filter({ hasNot: row.page().getByRole('checkbox') })
+    .first()
+    .click();
+}
+
+/** The list toolbar's Filter button, which opens the Filter drawer. */
+const filterToggle = (page: Page) => page.getByRole('button', { name: 'Toggle filters' }).first();
+/** The open Filter drawer of a list page. */
+export const filterDrawer = (page: Page) => page.getByRole('dialog', { name: 'Filters' });
+/** The chips of the applied Filter drawer filters (and the search), under the page title. */
+export const activeFilters = (page: Page) => page.getByRole('group', { name: 'Active filters' });
+
+/** Opens a list page's Filter drawer (the filters other than search and dates live there). */
+export async function openFilterDrawer(page: Page) {
+  await expect(filterToggle(page)).toBeVisible({ timeout: 15_000 });
+  if ((await filterToggle(page).getAttribute('aria-expanded')) !== 'true') {
+    await filterToggle(page).click();
+  }
+  await expect(filterDrawer(page)).toBeVisible();
+}
+
+/** Applies and closes the Filter drawer with its Done ("Show 14 employees") button. */
+export async function closeFilterDrawer(page: Page) {
+  if ((await filterDrawer(page).count()) === 0) return;
+  await filterDrawer(page)
+    .getByRole('button', { name: /^(Done|Show \d+ \w+)$/ })
+    .click();
+  await expect(filterDrawer(page)).toHaveCount(0);
+}
+
+/**
+ * Opens a Material select by its arrow end, again until its list opens (a select does not open
+ * while its options load from the API), and chooses an option. A string option matches exactly,
+ * a RegExp as written.
+ */
+export async function chooseOption(select: Locator, option: string | RegExp) {
+  const page = select.page();
+  await select.waitFor({ timeout: 15_000 });
+  const list = page.getByRole('listbox');
+  await expect(async () => {
+    if ((await list.count()) === 0) await openSelect(select);
+    await expect(list).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await list.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
+  await expect(list).toHaveCount(0);
+}
+
+/**
+ * Chooses an option of a select in a list page's Filter drawer, then applies the drawer (the list
+ * is searched again only then).
+ */
+export async function chooseFilter(page: Page, name: string, option: string | RegExp) {
+  await openFilterDrawer(page);
+  await chooseOption(filterDrawer(page).getByRole('combobox', { name, exact: true }), option);
+  await closeFilterDrawer(page);
+}
+
+/**
+ * The options of a select in a list page's Filter drawer, as shown. The drawer is left open with
+ * the select closed; close it with closeFilterDrawer.
+ */
+export async function filterOptions(page: Page, name: string): Promise<string[]> {
+  await openFilterDrawer(page);
+  const select = filterDrawer(page).getByRole('combobox', { name, exact: true });
+  await select.waitFor({ timeout: 15_000 });
+  const list = page.getByRole('listbox');
+  await expect(async () => {
+    if ((await list.count()) === 0) await openSelect(select);
+    await expect(list).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  const options = (await list.getByRole('option').allInnerTexts()).map((o) => o.trim());
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  return options;
+}
+
+/**
+ * One count of the summary beside a list page's title ("Total companies 12 | Active 10 | ..."),
+ * found by its exact label so "Active" does not match "Inactive". `region` is the summary's name
+ * ("Companies summary"); any summary when left out.
+ */
+export const summaryItem = (page: Page, label: string, region: string | RegExp = /summary$/) =>
+  page
+    .getByRole('region', { name: region })
+    .locator('.summary__item')
+    .filter({ has: page.getByText(label, { exact: true }) });
+
+/** The number of a summary count, once it has loaded (a dash shows while it loads). */
+export async function summaryCount(
+  page: Page,
+  label: string,
+  region: string | RegExp = /summary$/,
+): Promise<number> {
+  const item = summaryItem(page, label, region);
+  await expect(item).toHaveText(/\d/, { timeout: 15_000 });
+  return Number(/\d[\d,]*/.exec(await item.innerText())![0].replace(/,/g, ''));
+}
+
+/** A date as typed into the app's date fields (dd/MM/yyyy). `iso` is yyyy-MM-dd. */
+export const typedDate = (iso: string) => iso.split('-').reverse().join('/');
+
+/**
+ * Sets a list's period filter (the "Period" / "Joined" select of the toolbar, which lists open on
+ * today) to "Custom range" and types the dates (yyyy-MM-dd) into its From – To field. `period` is
+ * the select's name, `dates` the field's ("Date" gives "Date from" and "Date to").
+ */
+export async function customRange(
+  page: Page,
+  period: string,
+  dates: string,
+  from: string,
+  to: string,
+) {
+  await chooseOption(page.getByRole('combobox', { name: period, exact: true }), 'Custom range');
+  // The calendar opens at once; Material ignores Escape while it is still animating open.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('mat-calendar')).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  const start = page.getByRole('textbox', { name: `${dates} from` });
+  const end = page.getByRole('textbox', { name: `${dates} to` });
+  await start.fill(typedDate(from));
+  await start.blur();
+  // A lone start date covers that day; wait for it before typing the end.
+  await expect(end).not.toHaveValue('');
+  await end.fill(typedDate(to));
+  await end.blur();
+}
+
+/** The "Try it" drawer of a policy page (Salary Proration, Attendance Bonus, Attendance Policy). */
+export const tryItDrawer = (page: Page) => page.getByRole('dialog', { name: 'Try it' });
+
+/**
+ * Opens the "Try it" drawer of a policy page, where its sample calculator moved, and returns it.
+ * The sample follows the rule open on the page.
+ */
+export async function openTryIt(page: Page) {
+  await page.getByRole('button', { name: 'Toggle filters' }).filter({ hasText: 'Try it' }).click();
+  await expect(tryItDrawer(page)).toBeVisible();
+  return tryItDrawer(page);
+}
+
+/** Closes the "Try it" drawer with its Close button. */
+export async function closeTryIt(page: Page) {
+  await tryItDrawer(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(tryItDrawer(page)).toHaveCount(0);
 }

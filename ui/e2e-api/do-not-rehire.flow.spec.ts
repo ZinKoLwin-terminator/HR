@@ -8,6 +8,7 @@ import {
   flow,
   loaded,
   openDialog,
+  openRow,
   openSelect,
   requireWrites,
   rowMenu,
@@ -348,7 +349,7 @@ test(
       await expect(page.getByText(REASON)).toHaveCount(0);
     });
     await step('HR opens the entry and reads the reason in its details', async () => {
-      await entry.getByRole('cell').first().click();
+      await openRow(entry);
       await expect(dialog(page)).toContainText('do-not-rehire entry details');
       await expect(dialog(page)).toContainText(REASON);
       await dialog(page)
@@ -473,7 +474,7 @@ test(
       await entry.getByRole('button', { name: /^Actions for/ }).click();
       await expect(page.getByRole('menuitem', { name: 'Lift entry' })).toHaveCount(0);
       await page.keyboard.press('Escape');
-      await entry.getByRole('cell').first().click();
+      await openRow(entry);
       await expect(dialog(page)).toContainText(liftReason);
       await expect(dialog(page)).toContainText('Su Myat Noe');
       await dialog(page)
@@ -772,7 +773,7 @@ test(
       await expect(entries.filter({ hasText: 'In force' })).toHaveCount(0);
       const details: string[] = [];
       for (let i = 0; i < 3; i++) {
-        await entries.nth(i).getByRole('cell').first().click();
+        await openRow(entries.nth(i));
         await expect(dialog(page)).toContainText('do-not-rehire entry details');
         details.push(await dialog(page).innerText());
         await dialog(page)
