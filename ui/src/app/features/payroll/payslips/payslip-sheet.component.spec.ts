@@ -91,6 +91,25 @@ describe('PayslipSheetComponent (printed payslip)', () => {
     expect(text).toMatch(/1,100\.00/);
   });
 
+  it('says "Monthly" and the days paid of the month on a full month', () => {
+    const el = render(payslip);
+    expect(el.querySelector('.lines .basis')?.textContent?.trim()).toBe('Monthly');
+    expect(el.querySelector('.attendance dd')?.textContent?.trim()).toBe('31 / 31');
+  });
+
+  it('says the days of the fixed month the basic was paid for, not the calendar days employed', () => {
+    // Joined on 27 October: employed 5 of 31 days; a 30-day fixed month pays 4 of 30.
+    const el = render({ ...payslip, daysEmployed: 5, paidDays: 4, paidDaysOf: 30 });
+    expect(el.querySelector('.lines .basis')?.textContent?.trim()).toBe('Prorated, 4 of 30 days');
+    expect(el.querySelector('.attendance dd')?.textContent?.trim()).toBe('4 / 30');
+  });
+
+  it('falls back to the days employed on a payslip stored without the days paid', () => {
+    const el = render({ ...payslip, daysEmployed: 5 });
+    expect(el.querySelector('.lines .basis')?.textContent?.trim()).toBe('Prorated, 5 of 31 days');
+    expect(el.querySelector('.attendance dd')?.textContent?.trim()).toBe('5 / 31');
+  });
+
   it('is labelled for assistive technology and carries a print date', () => {
     const el = render(payslip);
     expect(el.querySelector('article')?.getAttribute('aria-label')).toContain('Fictional Person');

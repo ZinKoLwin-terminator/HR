@@ -6,6 +6,7 @@ import {
   describeProrationBasis,
   prorateAmount,
   prorationDaysPastFixed,
+  prorationPaidDays,
 } from './proration';
 
 // SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
@@ -207,6 +208,9 @@ export interface PayResult {
   net: number;
   periodDays: number;
   daysEmployed: number;
+  /** The days the basic and the Fixed components were paid for, of `paidDaysOf` (see `Payslip`). */
+  paidDays: number;
+  paidDaysOf: number;
 }
 
 /**
@@ -297,6 +301,8 @@ export function calculatePay(input: PayInput): PayResult | null {
     net: round2(gross - totalDeductions),
     periodDays,
     daysEmployed,
+    paidDays: basis ? prorationPaidDays(basis, periodDays, daysEmployed, pastFixed) : daysEmployed,
+    paidDaysOf: basis ? basis.fixedDays : periodDays,
   };
 }
 

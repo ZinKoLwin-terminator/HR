@@ -29,7 +29,7 @@ public sealed record PayslipDocumentModel(
     string? BankName,
     string? AccountMasked,
     int PaidDays,
-    int PeriodDays,
+    int PaidDaysOf,
     decimal UnpaidLeaveDays,
     IReadOnlyList<PayslipDocumentLine> Earnings,
     IReadOnlyList<PayslipDocumentLine> Deductions,
@@ -63,7 +63,11 @@ public static class PayslipDocuments
     /// <summary>Most payslips one ZIP may hold (a run larger than this is downloaded in parts by selecting payslips).</summary>
     public const int MaxPerArchive = 1000;
 
-    /// <summary>The document of a payslip. The basic salary is the first earning (the HRMS keeps it apart), so the lines add up to the gross.</summary>
+    /// <summary>
+    /// The document of a payslip. The basic salary is the first earning (the HRMS keeps it apart), so the lines add up to the gross.
+    /// A part month says the days paid as the basic was prorated: "Prorated, 4 of 30 days" on a 30-day fixed month, not the calendar
+    /// days employed.
+    /// </summary>
     public static PayslipDocumentModel Model(PayslipDto payslip, string periodLabel, DateOnly payDate, string currency, string footer)
     {
         IReadOnlyList<PayslipDocumentLine> Lines(IReadOnlyList<PayLineDto> lines) =>
@@ -74,7 +78,7 @@ public static class PayslipDocuments
             : [
                 new PayslipDocumentLine(
                     "Basic salary",
-                    payslip.DaysEmployed < payslip.PeriodDays ? $"Prorated, {payslip.DaysEmployed} of {payslip.PeriodDays} days" : "Monthly",
+                    payslip.PaidDays < payslip.PaidDaysOf ? $"Prorated, {payslip.PaidDays} of {payslip.PaidDaysOf} days" : "Monthly",
                     payslip.BasicSalary),
                 .. Lines(payslip.Earnings),
             ];
@@ -92,8 +96,8 @@ public static class PayslipDocuments
             currency,
             payslip.BankName,
             payslip.AccountMasked,
-            payslip.DaysEmployed,
-            payslip.PeriodDays,
+            payslip.PaidDays,
+            payslip.PaidDaysOf,
             payslip.UnpaidLeaveDays,
             earnings,
             Lines(payslip.Deductions),

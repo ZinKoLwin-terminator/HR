@@ -67,6 +67,11 @@ public sealed record AbsenceDeduction(decimal Days, int Divisor);
 /// <summary>One line of a payslip as calculated; <see cref="Basis"/> says how the amount was worked out.</summary>
 public sealed record PayLineResult(string Code, string Name, decimal Amount, string Basis);
 
+/// <summary>
+/// The calculated pay. <see cref="PaidDays"/> of <see cref="PaidDaysOf"/> is what the basic and the Fixed components were paid
+/// for: the calendar days employed of the period's days, or on the proration rule's fixed month its paid days of the fixed days
+/// (joined on 27 December, 26 of 30 days not employed: 4 of 30).
+/// </summary>
 public sealed record PayResult(
     decimal Basic,
     IReadOnlyList<PayLineResult> Earnings,
@@ -75,7 +80,9 @@ public sealed record PayResult(
     decimal TotalDeductions,
     decimal Net,
     int PeriodDays,
-    int DaysEmployed)
+    int DaysEmployed,
+    int PaidDays,
+    int PaidDaysOf)
 {
     /// <summary>The same pay with more deductions (the fines, which are worked out from the pay without them).</summary>
     public PayResult WithDeductions(IReadOnlyList<PayLineResult> lines)
@@ -193,7 +200,9 @@ public static class PayCalculator
             totalDeductions,
             PayrollRules.Round2(gross - totalDeductions),
             periodDays,
-            daysEmployed);
+            daysEmployed,
+            proration is null ? daysEmployed : proration.PaidDays(periodDays, daysEmployed, pastFixed),
+            proration is null ? periodDays : proration.FixedDays);
     }
 
     /// <summary>

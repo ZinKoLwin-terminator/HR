@@ -162,6 +162,8 @@ function buildRun(
         netSalary: pay.net,
         periodDays: pay.periodDays,
         daysEmployed: pay.daysEmployed,
+        paidDays: pay.paidDays,
+        paidDaysOf: pay.paidDaysOf,
         workingDays,
         unpaidLeaveDays,
         overtimeMinutes: overtime.overtimeMinutes,

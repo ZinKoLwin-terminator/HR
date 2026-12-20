@@ -497,6 +497,8 @@ export class PayrollRunMockService
           netSalary: round2(pay.gross - totalDeductions),
           periodDays: pay.periodDays,
           daysEmployed: pay.daysEmployed,
+          paidDays: pay.paidDays,
+          paidDaysOf: pay.paidDaysOf,
           workingDays,
           unpaidLeaveDays,
           overtimeMinutes: overtime.overtimeMinutes,

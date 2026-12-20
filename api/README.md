@@ -778,7 +778,11 @@ the month (on 30 days the 31st never counts), clamped to 0..`fixedDays`, and `am
 always the full amount (joined on the 3rd of a 31-day month, on 30 days: `28 / 30`; in February, 27 days employed: `27 / 30`). Only the
 basic and the **Fixed** components follow it (percentages follow the prorated basic / gross); their lines get the basis `"Fixed
 50, 26 of 30 days not employed"` in a part month. Unpaid leave, the absence deduction, overtime, pay items and fines keep their own
-rates. `periodDays` and `daysEmployed` of the payslip stay calendar days. The rules are read once per run (`PayrollProcessor`).
+rates. `periodDays` and `daysEmployed` of the payslip stay calendar days; `paidDays` of `paidDaysOf` (`pay.Payslip.PaidDays`,
+`PaidDaysOf`) are the days the basic was paid for: the days employed of the month by calendar days, or the rule's paid days of
+`fixedDays` (joined on 27 December, on 30 days: `4 of 30`). The basic salary line of the payslip document ("Prorated, 4 of 30 days")
+and its days paid, the payroll screens and the mobile `paidDays` show them. Payslips made before the columns existed (NULL) give
+`daysEmployed` of `periodDays`. The rules are read once per run (`PayrollProcessor`).
 
 **Overtime in a run** (`PayrollOvertimeLoader`, `OvertimeCalculator`): everything is loaded once (policies, entries, what other
 payslips already hold, shift timelines, holidays, and the punches only when a policy counts them). Entries of the period and, when

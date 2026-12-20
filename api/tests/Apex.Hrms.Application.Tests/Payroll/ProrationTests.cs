@@ -70,6 +70,22 @@ public sealed class ProrationTests : IDisposable
     }
 
     [Fact]
+    public async Task The_basic_line_and_the_days_paid_say_the_days_of_the_fixed_month_not_the_calendar_days_employed()
+    {
+        await SeedAsync(Rule());
+
+        var (joiner, full) = await ProcessOctoberAsync();
+
+        // Regression: the payslip said "Prorated, 5 of 31 days" while the basic was 3000 × 4 / 30.
+        Assert.Equal((4, 30), (joiner.PaidDays, joiner.PaidDaysOf));
+        Assert.Equal((30, 30), (full.PaidDays, full.PaidDaysOf));
+        var document = PayslipDocuments.Model(joiner, "October 2026", new DateOnly(2026, 10, 31), "MMK", "Sample");
+        Assert.Equal(new PayslipDocumentLine("Basic salary", "Prorated, 4 of 30 days", 400m), document.Earnings[0]);
+        Assert.Equal((4, 30), (document.PaidDays, document.PaidDaysOf));
+        Assert.Equal("Monthly", PayslipDocuments.Model(full, "October 2026", new DateOnly(2026, 10, 31), "MMK", "Sample").Earnings[0].Basis);
+    }
+
+    [Fact]
     public async Task Without_a_rule_a_part_month_is_prorated_by_calendar_days()
     {
         await SeedAsync();
@@ -78,6 +94,10 @@ public sealed class ProrationTests : IDisposable
 
         Assert.Equal(483.87m, joiner.BasicSalary);
         Assert.Equal((8.06m, "Fixed 50"), (Transport(joiner).Amount, Transport(joiner).Basis));
+        Assert.Equal((5, 31), (joiner.PaidDays, joiner.PaidDaysOf));
+        Assert.Equal(
+            "Prorated, 5 of 31 days",
+            PayslipDocuments.Model(joiner, "October 2026", new DateOnly(2026, 10, 31), "MMK", "Sample").Earnings[0].Basis);
     }
 
     [Fact]
