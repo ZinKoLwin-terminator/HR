@@ -1,6 +1,5 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Domain.Attendance;
-using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Mobile.Application.Abstractions;
 
 namespace Apex.Hrms.MobileApi.Hosting;
@@ -54,10 +53,9 @@ internal sealed partial class MobileWarmup(IServiceScopeFactory scopes, ILogger<
             var services = scope.ServiceProvider;
             var read = services.GetRequiredService<IReadModel>();
 
-            // The attendance screen: today, history and summary read these two tables the same way.
+            // The attendance screen: today, history and summary read this table the same way.
             var records = read.Query<AttendanceRecord>().Where(record => record.EmployeeId == 0);
             await read.CountAsync(records, cancellationToken);
-            await read.CountAsync(read.Query<Employee>().Where(employee => employee.Id == 0), cancellationToken);
             if (!full)
             {
                 return;
