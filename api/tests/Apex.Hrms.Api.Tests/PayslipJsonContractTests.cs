@@ -15,7 +15,7 @@ public sealed class PayslipJsonContractTests(WebApplicationFactory<Program> fact
 {
     private static PayslipDto Payslip(string method, string? bankName, string? accountMasked) => new(
         1, 2, "November 2026", 3, "EMP-0003", "Test Person", 4, "Finance", "Clerk", "Test Company", bankName, accountMasked,
-        1000m, [], [], 1000m, 0m, 1000m, 30, 30, 21, 0m, 0, new DateOnly(2026, 11, 30), "PS-000001", null, null, method);
+        1000m, [], [], 1000m, 0m, 1000m, 30, 30, 21, 0m, 0, new DateOnly(2026, 11, 30), "PS-000001", null, null, method, 30, 30);
 
     private JsonElement Write(PayslipDto payslip)
     {
