@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
+import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/core/widgets/app_avatar.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_card.dart';
 import 'package:hr_employee_app/core/widgets/app_empty_view.dart';
@@ -20,6 +22,8 @@ import 'package:hr_employee_app/features/performance/presentation/widgets/scorec
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/features/team/presentation/decision_dialog.dart';
 import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
+import 'package:hr_employee_app/features/team/presentation/team_request_screen.dart';
+import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
 import 'package:hr_employee_app/shared/models/paginated_state.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -131,68 +135,21 @@ class _Entry extends StatelessWidget {
   );
 }
 
-/// The requests of one kind waiting for the manager.
-class TeamRequestsScreen extends ConsumerStatefulWidget {
+/// The requests of one kind waiting for the manager, one short row each. A row
+/// opens the request, where it is read in full and decided.
+class TeamRequestsScreen extends ConsumerWidget {
   const TeamRequestsScreen({required this.kind, super.key});
 
   final TeamRequestKind kind;
 
   @override
-  ConsumerState<TeamRequestsScreen> createState() => _TeamRequestsScreenState();
-}
-
-class _TeamRequestsScreenState extends ConsumerState<TeamRequestsScreen> {
-  int? _busyId;
-
-  Future<void> _decide(TeamRequest request, {required bool approve}) async {
-    final String? remarks = await DecisionDialog.show(
-      context,
-      title: approve ? 'Approve this request?' : 'Reject this request?',
-      confirmLabel: approve ? 'Approve' : 'Reject',
-      isReasonRequired: !approve,
-    );
-    if (remarks == null || !mounted) {
-      return;
-    }
-    setState(() => _busyId = request.id);
-    final Result<void> result = await ref
-        .read(teamRepositoryProvider)
-        .decide(
-          widget.kind,
-          request,
-          approve: approve,
-          remarks: remarks.isEmpty ? null : remarks,
-        );
-    if (!mounted) {
-      return;
-    }
-    setState(() => _busyId = null);
-    // Also after a refusal: the request may have been decided elsewhere.
-    ref.invalidate(teamRequestsProvider(widget.kind));
-    ref.invalidate(teamSummaryProvider);
-    final Failure? failure = result.failureOrNull;
-    if (failure == null) {
-      AppSnackBar.success(
-        context,
-        context.tr(approve ? 'Approved.' : 'Rejected.'),
-      );
-    } else {
-      AppSnackBar.failure(context, failure);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => GrievanceScaffold(
-    title: context.tr(switch (widget.kind) {
-      TeamRequestKind.leave => 'Leave requests',
-      TeamRequestKind.adjustment => 'Attendance corrections',
-      TeamRequestKind.overtime => 'Overtime requests',
-    }),
+  Widget build(BuildContext context, WidgetRef ref) => GrievanceScaffold(
+    title: context.tr(_kindTitle(kind)),
     body: AsyncValueView<List<TeamRequest>>(
-      value: ref.watch(teamRequestsProvider(widget.kind)),
-      onRetry: () => ref.invalidate(teamRequestsProvider(widget.kind)),
+      value: ref.watch(teamRequestsProvider(kind)),
+      onRetry: () => ref.invalidate(teamRequestsProvider(kind)),
       data: (List<TeamRequest> requests) => RefreshIndicator(
-        onRefresh: () => ref.refresh(teamRequestsProvider(widget.kind).future),
+        onRefresh: () => ref.refresh(teamRequestsProvider(kind).future),
         child: requests.isEmpty
             ? ListView(
                 children: <Widget>[
@@ -205,12 +162,17 @@ class _TeamRequestsScreenState extends ConsumerState<TeamRequestsScreen> {
             : ListView.separated(
                 padding: EdgeInsets.all(AppSpacing.lg),
                 itemCount: requests.length,
-                separatorBuilder: (_, _) => Gap.md,
-                itemBuilder: (_, int index) => _RequestCard(
+                separatorBuilder: (_, _) => Gap.sm,
+                itemBuilder: (_, int index) => _RequestTile(
+                  kind: kind,
                   request: requests[index],
-                  isBusy: _busyId != null,
-                  onDecide: (bool approve) =>
-                      _decide(requests[index], approve: approve),
+                  onTap: () => context.pushNamed(
+                    RouteNames.teamRequestDetail,
+                    pathParameters: <String, String>{
+                      RouteParams.teamKind: kind.wire,
+                    },
+                    extra: requests[index],
+                  ),
                 ),
               ),
       ),
@@ -218,57 +180,80 @@ class _TeamRequestsScreenState extends ConsumerState<TeamRequestsScreen> {
   );
 }
 
-class _RequestCard extends StatelessWidget {
-  const _RequestCard({
+String _kindTitle(TeamRequestKind kind) => switch (kind) {
+  TeamRequestKind.leave => 'Leave requests',
+  TeamRequestKind.adjustment => 'Attendance corrections',
+  TeamRequestKind.overtime => 'Overtime requests',
+};
+
+/// A request in the list: who, what and when in three short lines.
+class _RequestTile extends StatelessWidget {
+  const _RequestTile({
+    required this.kind,
     required this.request,
-    required this.isBusy,
-    required this.onDecide,
+    required this.onTap,
   });
 
+  final TeamRequestKind kind;
   final TeamRequest request;
-  final bool isBusy;
-  final ValueChanged<bool> onDecide;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
     final TextTheme textStyles = Theme.of(context).textTheme;
+    final (IconData icon, Color accent) = teamKindIcon(kind);
+    final String? dayPill = teamDayPill(kind, request);
+    final String when = DateFormatter.isSameDay(request.start, request.end)
+        ? DateFormatter.weekdayDayMonth(request.start)
+        : DateFormatter.dateRange(request.start, request.end);
+
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      onTap: onTap,
+      child: Row(
         children: <Widget>[
-          Text(
-            '${request.employeeName} · ${request.employeeCode}',
-            style: textStyles.titleSmall,
-          ),
-          Text('${request.title} · ${request.detail}'),
-          Text(
-            DateFormatter.dateRange(request.start, request.end),
-            style: textStyles.bodySmall,
-          ),
-          if (request.reason.isNotEmpty) ...<Widget>[
-            Gap.xs,
-            Text(request.reason, style: textStyles.bodySmall),
-          ],
-          Gap.md,
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: AppButton.secondary(
-                  label: context.tr('Reject'),
-                  isEnabled: !isBusy,
-                  onPressed: () => onDecide(false),
+          AppAvatar(name: request.employeeName, size: 44),
+          Gap.wMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  request.employeeName,
+                  style: textStyles.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              Gap.wMd,
-              Expanded(
-                child: AppButton(
-                  label: context.tr('Approve'),
-                  isEnabled: !isBusy,
-                  onPressed: () => onDecide(true),
+                Gap.xxs,
+                Row(
+                  children: <Widget>[
+                    Icon(icon, size: AppSizes.iconSm, color: accent),
+                    Gap.wXs,
+                    Expanded(
+                      child: Text(
+                        request.title,
+                        style: textStyles.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                Gap.xxs,
+                Text(
+                  dayPill == null ? when : '$when · $dayPill',
+                  style: textStyles.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
+          Icon(Icons.chevron_right_rounded, color: palette.textTertiary),
         ],
       ),
     );
@@ -294,6 +279,19 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
     }
   }
 
+  Future<void> _pickDate() async {
+    final DateTime now = DateTime.now();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(now.year - 1, now.month, now.day),
+      lastDate: now,
+    );
+    if (picked != null && mounted) {
+      setState(() => _date = DateFormatter.dateOnly(picked));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => GrievanceScaffold(
     title: context.tr('Team attendance'),
@@ -301,6 +299,7 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
       children: <Widget>[
         _Stepper(
           label: DateFormatter.weekdayDayMonth(_date),
+          onTap: _pickDate,
           onBack: () => _move(-1),
           onForward: DateFormatter.isToday(_date) ? null : () => _move(1),
         ),
@@ -313,52 +312,7 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
                     title: context.tr('No direct reports'),
                     icon: Icons.groups_outlined,
                   )
-                : ListView(
-                    padding: EdgeInsets.all(AppSpacing.lg),
-                    children: <Widget>[
-                      for (final TeamAttendance p in people)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: AppCard(
-                            child: Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Text(p.employeeName),
-                                      Text(
-                                        '${p.employeeCode} · '
-                                        '${p.checkIn ?? '—'} – '
-                                        '${p.checkOut ?? '—'}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                StatusChip(
-                                  label: p.lateMinutes > 0
-                                      ? '${context.tr(p.status)} '
-                                            '${p.lateMinutes}m'
-                                      : context.tr(p.status),
-                                  tone: switch (p.status) {
-                                    'Present' => StatusTone.positive,
-                                    'Late' => StatusTone.warning,
-                                    'Absent' => StatusTone.negative,
-                                    'No record' => StatusTone.neutral,
-                                    _ => StatusTone.info,
-                                  },
-                                  isCompact: true,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                : _AttendanceList(people: people),
           ),
         ),
       ],
@@ -366,7 +320,284 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
   );
 }
 
-/// The team's submitted and approved leave of a month.
+StatusTone _attendanceTone(String status) => switch (status) {
+  'Present' => StatusTone.positive,
+  'Late' => StatusTone.warning,
+  'Absent' => StatusTone.negative,
+  'No record' => StatusTone.neutral,
+  _ => StatusTone.info,
+};
+
+Color _toneColour(AppPalette palette, StatusTone tone) => switch (tone) {
+  StatusTone.positive => palette.success,
+  StatusTone.warning => palette.warning,
+  StatusTone.negative => palette.danger,
+  StatusTone.info => palette.info,
+  StatusTone.neutral => palette.textTertiary,
+};
+
+/// The day's attendance: a row of counts that also filter, then one card each.
+class _AttendanceList extends StatefulWidget {
+  const _AttendanceList({required this.people});
+
+  final List<TeamAttendance> people;
+
+  @override
+  State<_AttendanceList> createState() => _AttendanceListState();
+}
+
+class _AttendanceListState extends State<_AttendanceList> {
+  static const List<String> _statuses = <String>[
+    'Present',
+    'Late',
+    'Absent',
+    'No record',
+  ];
+
+  String? _selected;
+
+  int _count(String status) =>
+      widget.people.where((TeamAttendance p) => p.status == status).length;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<TeamAttendance> shown = widget.people
+        .where((TeamAttendance p) => _selected == null || p.status == _selected)
+        .toList();
+
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
+          child: Row(
+            children: <Widget>[
+              for (int i = 0; i < _statuses.length; i++) ...<Widget>[
+                if (i > 0) Gap.wSm,
+                Expanded(
+                  child: _SummaryTile(
+                    label: _statuses[i],
+                    count: _count(_statuses[i]),
+                    tone: _attendanceTone(_statuses[i]),
+                    isSelected: _selected == _statuses[i],
+                    onTap: () => setState(
+                      () => _selected = _selected == _statuses[i]
+                          ? null
+                          : _statuses[i],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? AppEmptyView(
+                  title: context.tr('No direct reports'),
+                  icon: Icons.groups_outlined,
+                  isCompact: true,
+                )
+              : ListView.separated(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    AppSpacing.xxxl,
+                  ),
+                  itemCount: shown.length,
+                  separatorBuilder: (_, _) => Gap.sm,
+                  itemBuilder: (_, int index) =>
+                      _AttendanceTile(person: shown[index]),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A status and how many people have it; tapping it filters the list.
+class _SummaryTile extends StatelessWidget {
+  const _SummaryTile({
+    required this.label,
+    required this.count,
+    required this.tone,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final StatusTone tone;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final TextTheme textStyles = Theme.of(context).textTheme;
+    final Color colour = _toneColour(palette, tone);
+
+    return Material(
+      color: isSelected ? colour : colour.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: AppSpacing.md,
+            horizontal: AppSpacing.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '$count',
+                style: textStyles.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: isSelected ? palette.surface : palette.textPrimary,
+                ),
+              ),
+              Gap.xxs,
+              Text(
+                context.tr(label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textStyles.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? palette.surface : palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One person's day: who, their status, and when they checked in and out.
+class _AttendanceTile extends StatelessWidget {
+  const _AttendanceTile({required this.person});
+
+  final TeamAttendance person;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final TextTheme textStyles = Theme.of(context).textTheme;
+    final StatusTone tone = _attendanceTone(person.status);
+    final Color colour = _toneColour(palette, tone);
+    final bool hasTimes = person.checkIn != null || person.checkOut != null;
+
+    return AppCard(
+      child: Row(
+        children: <Widget>[
+          Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              AppAvatar(name: person.employeeName, size: 46),
+              Positioned(
+                right: -1,
+                bottom: -1,
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: colour,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: palette.surface, width: 2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Gap.wMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  person.employeeName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textStyles.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Gap.xxs,
+                Text(
+                  person.employeeCode,
+                  style: textStyles.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+                if (hasTimes) ...<Widget>[
+                  Gap.xs,
+                  Row(
+                    children: <Widget>[
+                      _TimeLabel(
+                        icon: Icons.login_rounded,
+                        time: person.checkIn,
+                      ),
+                      Gap.wMd,
+                      _TimeLabel(
+                        icon: Icons.logout_rounded,
+                        time: person.checkOut,
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Gap.wSm,
+          StatusChip(
+            label: person.lateMinutes > 0
+                ? '${context.tr(person.status)} ${person.lateMinutes}m'
+                : context.tr(person.status),
+            tone: tone,
+            isCompact: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimeLabel extends StatelessWidget {
+  const _TimeLabel({required this.icon, required this.time});
+
+  final IconData icon;
+  final String? time;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(icon, size: AppSizes.iconSm, color: palette.textTertiary),
+        Gap.wXs,
+        Text(
+          time ?? '—',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: palette.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The team's submitted, approved, rejected and cancelled leave of a month.
 class TeamLeaveScreen extends ConsumerStatefulWidget {
   const TeamLeaveScreen({super.key});
 
@@ -399,35 +630,7 @@ class _TeamLeaveScreenState extends ConsumerState<TeamLeaveScreen> {
                     title: context.tr('No leave in this month'),
                     icon: Icons.event_available_outlined,
                   )
-                : ListView(
-                    padding: EdgeInsets.all(AppSpacing.lg),
-                    children: <Widget>[
-                      for (final TeamLeave l in leave)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: AppCard(
-                            child: Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Text(
-                                    '${l.employeeName}\n${l.leaveType}'
-                                    '${l.isHalfDay ? ' (½)' : ''} · '
-                                    '${DateFormatter.dateRange(l.start, l.end)}',
-                                  ),
-                                ),
-                                StatusChip(
-                                  label: context.tr(l.status),
-                                  tone: l.status == 'Approved'
-                                      ? StatusTone.positive
-                                      : StatusTone.warning,
-                                  isCompact: true,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                : _TeamLeaveList(leave: leave),
           ),
         ),
       ],
@@ -435,32 +638,321 @@ class _TeamLeaveScreenState extends ConsumerState<TeamLeaveScreen> {
   );
 }
 
+/// The month's leave as one card per request, earliest first, under a row of
+/// status chips that count each kind and filter the list when tapped.
+class _TeamLeaveList extends StatefulWidget {
+  const _TeamLeaveList({required this.leave});
+
+  final List<TeamLeave> leave;
+
+  @override
+  State<_TeamLeaveList> createState() => _TeamLeaveListState();
+}
+
+class _TeamLeaveListState extends State<_TeamLeaveList> {
+  /// The statuses to filter by, in the order of the chips. `null` is all.
+  static const List<(String?, String, StatusTone)> _filters =
+      <(String?, String, StatusTone)>[
+        (null, 'All', StatusTone.info),
+        ('Submitted', 'Pending', StatusTone.warning),
+        ('Approved', 'Approved', StatusTone.positive),
+        ('Rejected', 'Rejected', StatusTone.negative),
+        ('Cancelled', 'Cancelled', StatusTone.neutral),
+      ];
+
+  String? _selected;
+
+  int _count(String? status) => status == null
+      ? widget.leave.length
+      : widget.leave.where((TeamLeave l) => l.status == status).length;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<TeamLeave> shown =
+        widget.leave
+            .where((TeamLeave l) => _selected == null || l.status == _selected)
+            .toList()
+          ..sort((TeamLeave a, TeamLeave b) => a.start.compareTo(b.start));
+
+    return Column(
+      children: <Widget>[
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            itemCount: _filters.length,
+            separatorBuilder: (_, _) => Gap.wSm,
+            itemBuilder: (BuildContext context, int index) {
+              final (String? status, String label, StatusTone tone) =
+                  _filters[index];
+              return _StatusFilterChip(
+                label: label,
+                count: _count(status),
+                tone: tone,
+                isSelected: status == _selected,
+                onTap: () => setState(() => _selected = status),
+              );
+            },
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? AppEmptyView(
+                  title: context.tr('No leave with this status'),
+                  icon: Icons.event_available_outlined,
+                  isCompact: true,
+                )
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    AppSpacing.xxxl,
+                  ),
+                  children: <Widget>[
+                    for (final TeamLeave l in shown) ...<Widget>[
+                      _LeaveTile(leave: l),
+                      Gap.sm,
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A status and its count as a small pill, tinted by its tone and filled when
+/// it is the one chosen.
+class _StatusFilterChip extends StatelessWidget {
+  const _StatusFilterChip({
+    required this.label,
+    required this.count,
+    required this.tone,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final StatusTone tone;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final Color colour = switch (tone) {
+      StatusTone.positive => palette.success,
+      StatusTone.negative => palette.danger,
+      StatusTone.neutral => palette.textSecondary,
+      StatusTone.info => palette.textPrimary,
+      _ => palette.warning,
+    };
+    final TextTheme textStyles = Theme.of(context).textTheme;
+
+    return Material(
+      color: isSelected ? colour : colour.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Center(
+            child: Text(
+              '${context.tr(label)} $count',
+              style: textStyles.labelLarge?.copyWith(
+                color: isSelected ? palette.surface : palette.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One person's leave: who, which type, when and how long, and its status.
+class _LeaveTile extends StatelessWidget {
+  const _LeaveTile({required this.leave});
+
+  final TeamLeave leave;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final TextTheme textStyles = Theme.of(context).textTheme;
+    final bool isApproved = leave.status == 'Approved';
+    final bool isRejected = leave.status == 'Rejected';
+    final bool isCancelled = leave.status == 'Cancelled';
+    final int days = leave.end.difference(leave.start).inDays + 1;
+    final String length = leave.isHalfDay
+        ? context.tr('Half day')
+        : DayCountFormatter.format(days);
+
+    return AppCard(
+      onTap: () => context.pushNamed(RouteNames.teamLeaveDetail, extra: leave),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          AppAvatar(name: leave.employeeName, size: 44),
+          Gap.wMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        leave.employeeName,
+                        style: textStyles.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Gap.wSm,
+                    StatusChip(
+                      // Submitted is "Pending" everywhere else in the app.
+                      label: context.tr(
+                        isApproved || isRejected || isCancelled
+                            ? leave.status
+                            : 'Pending',
+                      ),
+                      tone: isApproved
+                          ? StatusTone.positive
+                          : isRejected
+                          ? StatusTone.negative
+                          : isCancelled
+                          ? StatusTone.neutral
+                          : StatusTone.warning,
+                      isCompact: true,
+                    ),
+                  ],
+                ),
+                Gap.xxs,
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.event_note_outlined,
+                      size: AppSizes.iconSm,
+                      color: palette.success,
+                    ),
+                    Gap.wXs,
+                    Expanded(
+                      child: Text(
+                        leave.leaveType,
+                        style: textStyles.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                Gap.xxs,
+                Text(
+                  '${DateFormatter.dateRange(leave.start, leave.end)} · $length',
+                  style: textStyles.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Back, the period, forward: on a raised pill, above the list it moves.
 class _Stepper extends StatelessWidget {
   const _Stepper({
     required this.label,
     required this.onBack,
     required this.onForward,
+    this.onTap,
   });
 
   final String label;
+
+  /// Opens a picker to jump to any period; the label is plain text without it.
+  final VoidCallback? onTap;
   final VoidCallback? onBack;
   final VoidCallback? onForward;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: <Widget>[
-      IconButton(
-        onPressed: onBack,
-        icon: const Icon(Icons.chevron_left_rounded),
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.sm,
       ),
-      Text(label, style: Theme.of(context).textTheme.titleSmall),
-      IconButton(
-        onPressed: onForward,
-        icon: const Icon(Icons.chevron_right_rounded),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: palette.border),
+        ),
+        child: Row(
+          children: <Widget>[
+            IconButton(
+              onPressed: onBack,
+              icon: const Icon(Icons.chevron_left_rounded),
+              tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+            ),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                onTap: onTap,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      if (onTap != null) ...<Widget>[
+                        Icon(
+                          Icons.calendar_month_outlined,
+                          size: AppSizes.iconMd,
+                          color: palette.textSecondary,
+                        ),
+                        Gap.wSm,
+                      ],
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onForward,
+              icon: const Icon(Icons.chevron_right_rounded),
+              tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+            ),
+          ],
+        ),
       ),
-    ],
-  );
+    );
+  }
 }
 
 /// The scorecards waiting for the manager's review.

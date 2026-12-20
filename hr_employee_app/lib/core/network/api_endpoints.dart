@@ -7,8 +7,8 @@
 /// The contract these paths implement is documented in
 /// `docs/api_contracts.md`. The mobile API (`mobile-api/` in this repository)
 /// serves all of them under `/api/v1`, grievances included, except
-/// [forgotPassword], [resetPassword] (use the web app) and [registerDevice]
-/// (no push provider yet).
+/// [resetPassword] (the reset mail links to the web app) and [registerDevice]
+/// (no push provider yet). [forgotPassword] mails that web reset link.
 abstract final class ApiEndpoints {
   /// Answers 204 to anyone. Called once at launch to open the connection.
   static const String ping = '/ping';

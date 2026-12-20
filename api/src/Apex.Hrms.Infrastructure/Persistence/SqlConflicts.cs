@@ -176,7 +176,6 @@ internal static partial class SqlConflicts
         ["UQ_Escalation_CaseId_Open"] = AppError.Conflict("This case is already escalated."),
 
         // The shift timeline: a clash means another request or the activator changed the same employee's shift meanwhile.
-        ["UQ_EmployeeShiftAssignment_OnePending"] = ShiftJustChanged,
         ["UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom"] = ShiftJustChanged,
         ["CK_EmployeeShiftAssignment_AppliedOn"] = ShiftJustChanged,
     };

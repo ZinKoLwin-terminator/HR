@@ -164,3 +164,84 @@ export async function openMenu(page: Page, group: string, link: string) {
 
 /** The open dialog (the newest one). */
 export const dialog = (page: Page) => page.getByRole('dialog').last();
+
+/** The list toolbar's Filter button, which opens the Filter drawer. */
+const filterToggle = (page: Page) => page.getByRole('button', { name: 'Toggle filters' }).first();
+/** The open Filter drawer of a list page. */
+export const filterDrawer = (page: Page) => page.getByRole('dialog', { name: 'Filters' });
+/** The chips of the applied Filter drawer filters, under the page title. */
+export const activeFilters = (page: Page) => page.getByRole('group', { name: 'Active filters' });
+
+/** Opens a list page's Filter drawer (the filters other than search and dates live there). */
+export async function openFilterDrawer(page: Page) {
+  await expect(filterToggle(page)).toBeVisible({ timeout: 15_000 });
+  if ((await filterToggle(page).getAttribute('aria-expanded')) !== 'true') {
+    await filterToggle(page).click();
+  }
+  await expect(filterDrawer(page)).toBeVisible();
+}
+
+/** Applies and closes the Filter drawer with its Done ("Show 14 employees") button. */
+export async function closeFilterDrawer(page: Page) {
+  if ((await filterDrawer(page).count()) === 0) return;
+  await filterDrawer(page)
+    .getByRole('button', { name: /^(Done|Show \d+ \w+)$/ })
+    .click();
+  await expect(filterDrawer(page)).toHaveCount(0);
+}
+
+/**
+ * Chooses an option of a select in a list page's Filter drawer, then applies the drawer. The
+ * select is opened by its arrow end (a centred click can land on the floating label), again until
+ * its list opens (a select does not open while its options load from the API). A string option
+ * matches exactly, a RegExp as written.
+ */
+export async function chooseFilter(page: Page, name: string, option: string | RegExp) {
+  await openFilterDrawer(page);
+  const select = filterDrawer(page).getByRole('combobox', { name, exact: true });
+  await select.waitFor({ timeout: 15_000 });
+  const list = page.getByRole('listbox');
+  await expect(async () => {
+    if ((await list.count()) === 0) {
+      const box = await select.boundingBox();
+      if (!box) throw new Error(`${name} is not visible`);
+      await select.click({ position: { x: box.width - 22, y: box.height / 2 } });
+    }
+    await expect(list).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
+  await expect(list).toHaveCount(0);
+  await closeFilterDrawer(page);
+}
+
+/**
+ * Opens the "Try it" drawer of a policy page (Salary Proration, Attendance Bonus, Attendance
+ * Policy) and returns it. No rule is open when the page opens: the rule that applies to every
+ * company is chosen first, as the sample follows the open rule.
+ */
+export async function openTryIt(page: Page) {
+  const company = page.getByRole('combobox', { name: 'Select company' });
+  await company.waitFor({ timeout: 15_000 });
+  const list = page.getByRole('listbox');
+  await expect(async () => {
+    if ((await list.count()) === 0) {
+      const box = await company.boundingBox();
+      if (!box) throw new Error('Select company is not visible');
+      await company.click({ position: { x: box.width - 22, y: box.height / 2 } });
+    }
+    await expect(list).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.getByRole('option', { name: 'All companies', exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await page.getByRole('button', { name: 'Toggle filters' }).filter({ hasText: 'Try it' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Try it' });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+/** Closes the "Try it" drawer with its Close button. */
+export async function closeTryIt(page: Page) {
+  const drawer = page.getByRole('dialog', { name: 'Try it' });
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+}

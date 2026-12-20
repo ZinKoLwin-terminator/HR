@@ -2,24 +2,34 @@ import 'package:hr_employee_app/app/theme/app_colors.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The Apex HRMS mark: a hexagon framing a figure over two rising chevrons.
+/// The APEX mark: a gold hexagon framing a gold figure over two rising
+/// chevrons, the same logo the web app shows in its header
+/// (`ui/public/brand/apex-core-logo-light.svg` and `-dark.svg`).
 ///
-/// Painted from the brand SVGs in `assets/brand/` rather than loaded as an
-/// image, so it is sharp at every size and needs no SVG dependency. The same
-/// painter renders the launcher icons (see
-/// `test/tool/generate_brand_icons_test.dart`), so the icon on the home
-/// screen and the logo inside the app cannot drift apart.
+/// Painted from that SVG's 512-unit grid rather than loaded as an image, so
+/// it is sharp at every size and needs no SVG dependency. The same painter
+/// renders the launcher icons (see `test/tool/generate_brand_icons_test.dart`),
+/// so the icon on the home screen and the logo inside the app cannot drift
+/// apart.
 ///
-/// Below [_compactBelow] logical pixels the hexagon's hairlines stop
-/// reading, so the mark drops to the favicon form — figure and one chevron —
-/// the way the brand sheet does at small sizes.
+/// Below [_compactBelow] logical pixels the inner hairline hexagon stops
+/// reading, so the mark drops it and thickens the frame.
 class AppLogo extends StatelessWidget {
-  const AppLogo({super.key, this.size = 64, this.isOnDark = false});
+  const AppLogo({
+    super.key,
+    this.size = 64,
+    this.isOnDark = false,
+    this.isOnGold = false,
+  });
 
   final double size;
 
-  /// White strokes for the dark auth ground; navy ones elsewhere.
+  /// The web's dark-page variant (cream inner strokes) for the dark auth
+  /// ground; the light-page variant (ink inner strokes) elsewhere.
   final bool isOnDark;
+
+  /// The mark drawn in dark ink, for the gold auth header of the light theme.
+  final bool isOnGold;
 
   static const double _compactBelow = 28;
 
@@ -29,7 +39,11 @@ class AppLogo extends StatelessWidget {
     if (size < _compactBelow) {
       style = ApexMarkStyle.favicon;
     } else {
-      style = isOnDark ? ApexMarkStyle.onDark : ApexMarkStyle.onLight;
+      style = isOnGold
+          ? ApexMarkStyle.onGold
+          : isOnDark
+          ? ApexMarkStyle.onDark
+          : ApexMarkStyle.onLight;
     }
 
     return Semantics(
@@ -43,30 +57,39 @@ class AppLogo extends StatelessWidget {
   }
 }
 
-/// The renderings of the mark the brand sheet defines.
+/// The renderings of the mark.
 enum ApexMarkStyle {
-  /// Navy hexagon with a mist inner hairline, on a light surface.
+  /// The web's light-page logo: gold frame, ink inner hexagon and chevron.
   onLight,
 
-  /// White hexagon, steel-blue base chevron, on a dark surface.
+  /// The web's dark-page logo: gold frame, cream inner hexagon and chevron.
   onDark,
 
-  /// Full-bleed navy square carrying the [onDark] mark — the launcher icon.
+  /// The mark in dark ink with cream inner strokes, for a gold ground.
+  onGold,
+
+  /// White square carrying the [onLight] mark: the launcher icon.
   appIcon,
 
-  /// [appIcon] with the mark shrunk into the 80% safe zone a maskable
+  /// [appIcon] with the mark shrunk into the safe zone a maskable
   /// (adaptive) icon may be cropped to.
   appIconMaskable,
 
-  /// Rounded navy tile with only the figure and one chevron, for 16–32px.
+  /// Rounded white tile with the compact mark, for 16-32px.
   favicon,
 }
 
-/// Paints the mark in a square, from the 64-unit grid of the brand SVGs.
+/// Paints the mark in a square, from the 512-unit grid of the web logo.
 class ApexMarkPainter extends CustomPainter {
   const ApexMarkPainter(this.style);
 
   final ApexMarkStyle style;
+
+  /// The drawn extent of the mark inside its 512 grid is 402 x 466; the
+  /// icons scale by that height so the mark fills its tile.
+  static const double _markHeight = 466;
+
+  static const Color _creamInk = Color(0xFFFFF0CB);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -75,120 +98,118 @@ class ApexMarkPainter extends CustomPainter {
 
     switch (style) {
       case ApexMarkStyle.onLight:
-        _paintMark(canvas, side / 64, isOnDark: false);
+        _paintMark(canvas, side / 512, ink: AppColors.ink);
       case ApexMarkStyle.onDark:
-        _paintMark(canvas, side / 64, isOnDark: true);
+        _paintMark(canvas, side / 512, ink: _creamInk);
+      case ApexMarkStyle.onGold:
+        _paintMark(canvas, side / 512, ink: _creamInk, gold: AppColors.onGold);
       case ApexMarkStyle.appIcon:
-        _paintIcon(canvas, side, markScale: 880 / 1024);
+        _paintIcon(canvas, side, markFraction: 0.80);
       case ApexMarkStyle.appIconMaskable:
-        _paintIcon(canvas, side, markScale: 0.66);
+        _paintIcon(canvas, side, markFraction: 0.58);
       case ApexMarkStyle.favicon:
-        _paintFavicon(canvas, side / 64);
+        _paintFavicon(canvas, side);
     }
   }
 
-  /// `apex-hrms-app-icon.svg`: navy ground, mark centred at [markScale].
-  void _paintIcon(Canvas canvas, double side, {required double markScale}) {
+  /// White ground, mark centred so that its height is [markFraction] of the
+  /// side.
+  void _paintIcon(Canvas canvas, double side, {required double markFraction}) {
     canvas.drawRect(
       Rect.fromLTWH(0, 0, side, side),
-      Paint()..color = AppColors.apexNavy,
+      Paint()..color = AppColors.surface,
     );
-    final double markSide = side * markScale;
+    final double unit = side * markFraction / _markHeight;
     canvas
       ..save()
-      ..translate((side - markSide) / 2, (side - markSide) / 2);
-    _paintMark(canvas, markSide / 64, isOnDark: true);
+      ..translate((side - 512 * unit) / 2, (side - 512 * unit) / 2);
+    _paintMark(canvas, unit, ink: AppColors.ink);
     canvas.restore();
   }
 
-  /// `apex-hrms-mark.svg` / `apex-hrms-mark-white.svg`.
-  void _paintMark(Canvas canvas, double unit, {required bool isOnDark}) {
-    final Color frame = isOnDark ? Colors.white : AppColors.apexNavy;
-    final Color base = isOnDark ? AppColors.steelBlue : AppColors.mistBlue;
-
-    canvas.drawPath(
-      _hexagon(unit, top: 6, upper: 19, lower: 45, bottom: 58, left: 9.5),
-      _stroke(frame, 1.3 * unit),
+  /// The mark on a rounded white tile, without the hairline hexagon.
+  void _paintFavicon(Canvas canvas, double side) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, side, side),
+        Radius.circular(side * 0.22),
+      ),
+      Paint()
+        ..isAntiAlias = true
+        ..color = AppColors.surface,
     );
-    if (!isOnDark) {
+    final double unit = side * 0.84 / _markHeight;
+    canvas
+      ..save()
+      ..translate((side - 512 * unit) / 2, (side - 512 * unit) / 2);
+    _paintMark(canvas, unit, ink: AppColors.ink, isCompact: true);
+    canvas.restore();
+  }
+
+  /// `apex-core-logo-light.svg` / `apex-core-logo-dark.svg`, point for point.
+  void _paintMark(
+    Canvas canvas,
+    double unit, {
+    required Color ink,
+    Color gold = AppColors.gold,
+    bool isCompact = false,
+  }) {
+    canvas.drawPath(
+      _hexagon(unit, 256, 23, 457, 139.5, 372.5, 489, 55),
+      _stroke(gold, (isCompact ? 26 : 13) * unit),
+    );
+    if (!isCompact) {
       canvas.drawPath(
-        _hexagon(
-          unit,
-          top: 9.4,
-          upper: 20.7,
-          lower: 43.3,
-          bottom: 54.6,
-          left: 12.4,
-        ),
-        _stroke(AppColors.mistBlue, 0.4 * unit),
+        _hexagon(unit, 256, 56, 428, 156, 356, 456, 84),
+        _stroke(ink, 5 * unit),
       );
     }
     canvas
-      ..drawPath(_chevron(unit, 17.7, 46.2, 35.4), _stroke(base, 2.6 * unit))
-      ..drawPath(
-        _chevron(unit, 21.4, 38.9, 30.6),
-        _stroke(AppColors.summitTeal, 2.6 * unit),
-      )
       ..drawCircle(
-        Offset(32 * unit, 23.4 * unit),
-        3.6 * unit,
+        Offset(256 * unit, 179 * unit),
+        33 * unit,
         Paint()
           ..isAntiAlias = true
-          ..color = frame,
-      );
+          ..color = gold,
+      )
+      ..drawPath(_chevron(unit, 162, 320, 256, 248), _stroke(gold, 31 * unit))
+      ..drawPath(_chevron(unit, 126, 383, 256, 284), _stroke(ink, 30 * unit));
   }
 
-  /// `apex-hrms-favicon.svg`.
-  void _paintFavicon(Canvas canvas, double unit) {
-    canvas
-      ..drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(0, 0, 64 * unit, 64 * unit),
-          Radius.circular(14 * unit),
-        ),
-        Paint()
-          ..isAntiAlias = true
-          ..color = AppColors.apexNavy,
-      )
-      ..drawPath(
-        _chevron(unit, 17, 45, 33),
-        _stroke(AppColors.summitTealBright, 6 * unit),
-      )
-      ..drawCircle(
-        Offset(32 * unit, 20 * unit),
-        6.5 * unit,
-        Paint()
-          ..isAntiAlias = true
-          ..color = Colors.white,
-      );
-  }
-
-  /// A pointy-top hexagon, symmetric about x = 32.
+  /// A pointy-top hexagon: apex at ([cx], [top]), right edge at [right]
+  /// from [upper] to [lower], base at ([cx], [bottom]), left edge at [left].
   static Path _hexagon(
-    double unit, {
-    required double top,
-    required double upper,
-    required double lower,
-    required double bottom,
-    required double left,
-  }) {
-    final double right = 64 - left;
+    double unit,
+    double cx,
+    double top,
+    double right,
+    double upper,
+    double lower,
+    double bottom,
+    double left,
+  ) {
     return Path()
-      ..moveTo(32 * unit, top * unit)
+      ..moveTo(cx * unit, top * unit)
       ..lineTo(right * unit, upper * unit)
       ..lineTo(right * unit, lower * unit)
-      ..lineTo(32 * unit, bottom * unit)
+      ..lineTo(cx * unit, bottom * unit)
       ..lineTo(left * unit, lower * unit)
       ..lineTo(left * unit, upper * unit)
       ..close();
   }
 
-  /// A chevron from (left, foot) up to (32, apex) and down to the mirror.
-  static Path _chevron(double unit, double left, double foot, double apex) {
+  /// A chevron from (x, foot) up to (cx, apex) and down to the mirror.
+  static Path _chevron(
+    double unit,
+    double x,
+    double foot,
+    double cx,
+    double apex,
+  ) {
     return Path()
-      ..moveTo(left * unit, foot * unit)
-      ..lineTo(32 * unit, apex * unit)
-      ..lineTo((64 - left) * unit, foot * unit);
+      ..moveTo(x * unit, foot * unit)
+      ..lineTo(cx * unit, apex * unit)
+      ..lineTo((2 * cx - x) * unit, foot * unit);
   }
 
   static Paint _stroke(Color color, double width) {

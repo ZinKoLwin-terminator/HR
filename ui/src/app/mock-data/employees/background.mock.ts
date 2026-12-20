@@ -1,4 +1,5 @@
 import {
+  CheckInPermission,
   FamilyMember,
   FamilyRelationship,
   Qualification,
@@ -14,6 +15,7 @@ export interface MockEmployeeBackground {
   family: Saved<FamilyMember>[];
   workExperience: Saved<WorkExperience>[];
   qualifications: Saved<Qualification>[];
+  checkInPermissions: Saved<CheckInPermission>[];
   /** Raised on every save; part of the version token. */
   revision: number;
 }
@@ -83,7 +85,14 @@ const bg = (
   family: Saved<FamilyMember>[],
   workExperience: Saved<WorkExperience>[],
   qualifications: Saved<Qualification>[],
-): MockEmployeeBackground => ({ employeeId, family, workExperience, qualifications, revision: 1 });
+): MockEmployeeBackground => ({
+  employeeId,
+  family,
+  workExperience,
+  qualifications,
+  checkInPermissions: [],
+  revision: 1,
+});
 
 export const MOCK_EMPLOYEE_BACKGROUND: readonly MockEmployeeBackground[] = [
   bg(

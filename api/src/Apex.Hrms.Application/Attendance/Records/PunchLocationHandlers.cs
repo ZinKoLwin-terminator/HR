@@ -13,9 +13,20 @@ namespace Apex.Hrms.Application.Attendance.Records;
 /// "Enforce" (a check-in needs it). <c>Sites</c> are the places a check-in is accepted at, by name only: where they are stays on
 /// the server, which decides.
 /// </summary>
-public sealed record PunchLocationPolicyDto(string Mode, bool WebCheckInAllowed, int MaxAccuracyMeters, IReadOnlyList<PunchSiteDto> Sites);
+public sealed record PunchLocationPolicyDto(
+    string Mode,
+    bool WebCheckInAllowed,
+    int MaxAccuracyMeters,
+    IReadOnlyList<PunchSiteDto> Sites,
+    IReadOnlyList<PunchPlaceDto>? Places = null);
 
 public sealed record PunchSiteDto(string Name, int RadiusMeters);
+
+/// <summary>
+/// A place the employee may choose for a check-in today: the own branch first, then the branches a check-in permission names,
+/// then "Any place" (<c>AnyPlace</c> true, no branch). Empty when there is nothing to choose between (only the own branch).
+/// </summary>
+public sealed record PunchPlaceDto(int? BranchId, string Name, bool AnyPlace);
 
 /// <summary><c>GET /api/attendance/punch-location-policy</c>: so a client asks for the position only where it is used.</summary>
 public interface IPunchLocationPolicyHandler
@@ -31,14 +42,17 @@ internal sealed class PunchLocationPolicyHandler(
     public async Task<Result<PunchLocationPolicyDto>> HandleAsync(CancellationToken cancellationToken)
     {
         // An account with no linked employee punches for others, where the position of the caller says nothing.
-        var (mode, sites) = user.EmployeeId is { } id && await employees.FindAsync(id, cancellationToken) is { } employee
+        var employee = user.EmployeeId is { } id ? await employees.FindAsync(id, cancellationToken) : null;
+        var (mode, sites) = employee is not null
             ? await geofence.RulesForAsync(employee, cancellationToken)
             : (GeofenceMode.Off, []);
+        var places = employee is not null ? await geofence.PlacesAsync(employee, cancellationToken) : [];
         return Result.Success(new PunchLocationPolicyDto(
             GeofenceModeText.ToText(mode),
             mode != GeofenceMode.Enforce,
             PunchGeofence.MaxAccuracyMeters,
-            [.. sites.OrderBy(site => site.Name, StringComparer.Ordinal).Select(site => new PunchSiteDto(site.Name, site.GeofenceRadiusMeters))]));
+            [.. sites.OrderBy(site => site.Name, StringComparer.Ordinal).Select(site => new PunchSiteDto(site.Name, site.GeofenceRadiusMeters))],
+            places));
     }
 }
 

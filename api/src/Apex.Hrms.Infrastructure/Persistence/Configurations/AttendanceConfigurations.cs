@@ -132,10 +132,6 @@ internal sealed class EmployeeShiftAssignmentConfiguration : IEntityTypeConfigur
         builder.HasIndex(assignment => new { assignment.EmployeeId, assignment.EffectiveFrom })
             .IsUnique()
             .HasDatabaseName("UQ_EmployeeShiftAssignment_EmployeeId_EffectiveFrom");
-        builder.HasIndex(assignment => assignment.EmployeeId)
-            .IsUnique()
-            .HasFilter(PendingFilter)
-            .HasDatabaseName("UQ_EmployeeShiftAssignment_OnePending");
         builder.HasIndex(assignment => assignment.EffectiveFrom)
             .IncludeProperties(assignment => new { assignment.EmployeeId, assignment.ShiftId, assignment.RotationPatternId })
             .HasFilter(PendingFilter)

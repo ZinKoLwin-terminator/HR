@@ -35,6 +35,7 @@ class PunchAttendanceUseCase {
   Future<Result<AttendanceRecord>> call({
     required PunchDirection direction,
     String? remark,
+    AttendancePlace? place,
   }) async {
     // Without an answer the position is collected when available, and the
     // server still decides.
@@ -57,6 +58,9 @@ class PunchAttendanceUseCase {
       capturedAt: DateTime.now().toUtc(),
       location: location.valueOrNull,
       remark: remark,
+      // The place is the answer to "where are you checking in?", which only a
+      // check-in asks.
+      place: direction == PunchDirection.checkIn ? place : null,
     );
 
     return switch (direction) {

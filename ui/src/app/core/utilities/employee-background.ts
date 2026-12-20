@@ -3,6 +3,7 @@ import {
   BACKGROUND_MAX_LENGTH,
   BACKGROUND_MAX_ROWS,
   BackgroundListKey,
+  CheckInPermission,
   EmployeeBackgroundUpdate,
   FAMILY_RELATIONSHIPS,
   FamilyMember,
@@ -28,6 +29,7 @@ const LIST_NOUNS: Record<BackgroundListKey, string> = {
   family: 'family members',
   workExperience: 'work experience entries',
   qualifications: 'qualifications',
+  checkInPermissions: 'check-in permissions',
 };
 
 /**
@@ -87,6 +89,13 @@ export function normalizeBackground(
       yearCompleted: q.yearCompleted ?? null,
       grade: trim(q.grade),
     })),
+    checkInPermissions: (background.checkInPermissions ?? []).map((c): CheckInPermission => ({
+      id: c.id ?? null,
+      branchId: c.branchId ?? null,
+      dateFrom: trim(c.dateFrom),
+      dateTo: trim(c.dateTo),
+      reason: trim(c.reason),
+    })),
     version: background.version ?? null,
   };
 }
@@ -123,7 +132,7 @@ export function validateBackground(
   };
 
   for (const list of BACKGROUND_LIST_KEYS) {
-    if (background[list].length > BACKGROUND_MAX_ROWS) {
+    if ((background[list] ?? []).length > BACKGROUND_MAX_ROWS) {
       fail(list, `Add at most ${BACKGROUND_MAX_ROWS} ${LIST_NOUNS[list]}.`);
     }
   }
@@ -177,6 +186,31 @@ export function validateBackground(
       );
     }
     text(at('grade'), q.grade, 'Grade', qm.grade);
+  });
+
+  // A check-in permission is for a period, so (unlike the other dates) the future is allowed.
+  const cm = BACKGROUND_MAX_LENGTH.checkInPermissions;
+  (background.checkInPermissions ?? []).forEach((c, i) => {
+    const at = (field: string) => `checkInPermissions.${i}.${field}`;
+    if (c.branchId !== null && (!Number.isInteger(c.branchId) || c.branchId <= 0)) {
+      fail(at('branchId'), 'Choose a branch, or leave it empty for any place.');
+    }
+    const day = (key: string, value: string, label: string): boolean => {
+      if (value === '') {
+        fail(key, `${label} is required.`);
+        return false;
+      }
+      if (!isIsoDate(value)) {
+        fail(key, `${label} is not a valid date.`);
+        return false;
+      }
+      return true;
+    };
+    const fromValid = day(at('dateFrom'), c.dateFrom, 'From date');
+    if (day(at('dateTo'), c.dateTo, 'To date') && fromValid && c.dateTo < c.dateFrom) {
+      fail(at('dateTo'), 'To date cannot be before the from date.');
+    }
+    text(at('reason'), c.reason, 'Reason', cm.reason);
   });
 
   return errors;

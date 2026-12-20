@@ -1,5 +1,5 @@
 import { Download, Locator, Page } from '@playwright/test';
-import { dialogFocused, moduleTabs } from '../fixtures';
+import { dialogFocused } from '../fixtures';
 import { closeFilters, openFilters } from '../filters';
 import { PEOPLE, dialog, expect, openMenu, startAs, test } from './helpers';
 
@@ -162,10 +162,13 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await choose(page, page, 'Date format', 'dd MMM yyyy');
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expect(toast(page, 'General settings saved (simulation).')).toBeVisible();
-    // The module sidebar's footer shows the new name at once, and lists show dates as "19 Dec 2026".
-    await expect(moduleTabs(page, 'Settings')).toContainText('APEX Group Test');
+    // Lists show dates as "19 Dec 2026" at once. The shell no longer shows the organization name
+    // (the sidebar and page footers lost it in the list workspace redesign): printed pages carry
+    // it, checked in the last step.
     await openMenu(page, 'Settings', 'Users');
     await expect(rows(page).first()).toContainText(/\b\d{2} [A-Z][a-z]{2} \d{4}\b/);
+    await openMenu(page, 'Settings', 'General Settings');
+    await expect(page.getByLabel('Organization name')).toHaveValue('APEX Group Test');
   });
 
   // ---- Excel ------------------------------------------------------------------------------
@@ -337,5 +340,7 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     const printTable = page.locator('.print-only table.print-table');
     await expect(printTable.locator('tbody tr')).toHaveCount(count);
     await expect(printTable).not.toContainText('Actions');
+    // The printed page is headed with the organization name saved in General Settings.
+    await expect(page.locator('.print-only .print-header__org')).toHaveText('APEX Group Test');
   });
 });

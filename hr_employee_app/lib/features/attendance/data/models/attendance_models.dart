@@ -1,11 +1,33 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/attendance/data/models/attendance_status_mapper.dart';
+import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_rules.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/geo_location.dart';
 
 part 'attendance_models.freezed.dart';
 part 'attendance_models.g.dart';
+
+/// Wire shape of the place chosen for a check-in: a branch, or "any place".
+/// See `docs/api_contracts.md` §4.
+@freezed
+abstract class PunchPlaceModel with _$PunchPlaceModel {
+  @JsonSerializable(includeIfNull: false)
+  const factory PunchPlaceModel({
+    int? branchId,
+    @Default(false) bool anyPlace,
+  }) = _PunchPlaceModel;
+
+  const PunchPlaceModel._();
+
+  factory PunchPlaceModel.fromJson(Map<String, dynamic> json) =>
+      _$PunchPlaceModelFromJson(json);
+
+  factory PunchPlaceModel.fromEntity(AttendancePlace place) => PunchPlaceModel(
+    branchId: place.isAnyPlace ? null : place.branchId,
+    anyPlace: place.isAnyPlace,
+  );
+}
 
 /// Wire shape of a captured position. See `docs/api_contracts.md` §4.
 @freezed
@@ -146,6 +168,9 @@ abstract class AttendancePunchRequestModel with _$AttendancePunchRequestModel {
     /// acceptable for this tenant.
     GeoLocationModel? location,
     String? remark,
+
+    /// Where a check-in is made, when the employee chose between places.
+    PunchPlaceModel? place,
   }) = _AttendancePunchRequestModel;
 
   const AttendancePunchRequestModel._();
@@ -163,5 +188,8 @@ abstract class AttendancePunchRequestModel with _$AttendancePunchRequestModel {
         ? null
         : GeoLocationModel.fromEntity(punch.location!),
     remark: punch.remark,
+    place: punch.place == null
+        ? null
+        : PunchPlaceModel.fromEntity(punch.place!),
   );
 }

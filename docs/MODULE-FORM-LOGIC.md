@@ -106,7 +106,7 @@ Cookie ထုတ်ပေး → /dashboard (ဒါမှမဟုတ် returnU
 
 ### Reset password ဖောင်
 
-- Rule က **အနည်းဆုံး ၁၂ လုံး** တစ်ခုပဲ ရှိပါတယ်။ စာလုံးကြီး/ဂဏန်း/သင်္ကေတ မလိုပါ။ မပြည့်ရင် "Use at least 12 characters." ပေါ်ပါတယ်။
+- Rule က **အနည်းဆုံး ၆ လုံး** တစ်ခုပဲ ရှိပါတယ်။ စာလုံးကြီး/ဂဏန်း/သင်္ကေတ မလိုပါ။ မပြည့်ရင် "Use at least 6 characters." ပေါ်ပါတယ်။
 - Link မမှန်ရင် ဒါမှမဟုတ် သက်တမ်းကုန်ရင် "The reset link is invalid or has expired. Request a new one." ပေါ်ပါတယ်။
 - အောင်မြင်ရင်:
   - Lockout ပြုတ်ပါတယ်။
@@ -1333,7 +1333,7 @@ Create: ဝန်ထမ်း ရွေး → email/name ကို ဝန်ထ
   - ဝန်ထမ်း **တစ်ယောက် account တစ်ခုပဲ** ရပါတယ်: "This employee already has a user account."
   - Email = work email (lowercase) နဲ့ name = first + last ကို ဝန်ထမ်း record ကနေ ယူပါတယ်။ **ကိုယ်တိုင် ရိုက်လို့ မရပါ**။
   - Role က active ဖြစ်ရပါမယ်။
-  - **Initial password** (≥ 12 လုံး) ကို API mode မှာ create လုပ်တဲ့အချိန်ပဲ ထည့်ရပါတယ်။
+  - **Initial password** (≥ 6 လုံး) ကို API mode မှာ create လုပ်တဲ့အချိန်ပဲ ထည့်ရပါတယ်။
 - **Edit:** Role တစ်ခုပဲ ပြောင်းလို့ရပါတယ်။ Status ပြောင်းတာကို UI က Activate / Deactivate / Unlock command အဖြစ် ပို့ပါတယ်။
 - **Self-protection (ကိုယ့်ကိုယ်ကို ပြန်မထိခိုက်အောင်):**
   - ကိုယ့် role ကို ကိုယ် မပြောင်းရ၊ ကိုယ့်ကိုယ်ကို မပိတ်ရ၊ မဖျက်ရပါ: "You cannot change your own role or deactivate your own account."

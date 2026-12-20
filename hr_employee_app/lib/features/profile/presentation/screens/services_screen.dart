@@ -1,14 +1,18 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/widgets/pull_to_refresh.dart';
 import 'package:hr_employee_app/features/grievance/presentation/widgets/grievance_header.dart';
+import 'package:hr_employee_app/features/team/domain/team.dart';
+import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The self-service pages behind the tab bar's centre button, as a grid of
 /// icon tiles in a few groups.
-class ServicesScreen extends StatelessWidget {
+class ServicesScreen extends ConsumerWidget {
   const ServicesScreen({super.key});
 
   static const List<_Group> _groups = <_Group>[
@@ -27,7 +31,7 @@ class ServicesScreen extends StatelessWidget {
           icon: Icons.edit_calendar_rounded,
           label: 'Requests',
           route: RouteNames.workRequests,
-          tint: AppColors.summitTeal,
+          tint: AppColors.accent,
         ),
         _Service(
           icon: Icons.gavel_rounded,
@@ -80,24 +84,105 @@ class ServicesScreen extends StatelessWidget {
     ),
   ];
 
+  /// The approvals a manager can act on, one tile each, for what their role
+  /// allows (see `TeamSummary`). Empty for somebody who manages nobody.
+  static _Group? _approvalGroup(TeamSummary team) {
+    if (!team.isManager) {
+      return null;
+    }
+    return _Group(
+      title: 'Approval',
+      services: <_Service>[
+        if (team.canApproveLeave) ...<_Service>[
+          _Service(
+            icon: Icons.event_available_rounded,
+            label: 'Leave requests',
+            route: RouteNames.teamRequests,
+            pathParameters: <String, String>{
+              RouteParams.teamKind: TeamRequestKind.leave.wire,
+            },
+            tint: AppColors.success,
+            count: team.pendingLeave,
+          ),
+          const _Service(
+            icon: Icons.calendar_month_rounded,
+            label: 'Team leave',
+            route: RouteNames.teamLeave,
+            tint: AppColors.steelBlue,
+          ),
+        ],
+        if (team.canApproveAttendance) ...<_Service>[
+          _Service(
+            icon: Icons.edit_calendar_rounded,
+            label: 'Attendance corrections',
+            route: RouteNames.teamRequests,
+            pathParameters: <String, String>{
+              RouteParams.teamKind: TeamRequestKind.adjustment.wire,
+            },
+            tint: AppColors.accent,
+            count: team.pendingAdjustments,
+          ),
+          _Service(
+            icon: Icons.more_time_rounded,
+            label: 'Overtime requests',
+            route: RouteNames.teamRequests,
+            pathParameters: <String, String>{
+              RouteParams.teamKind: TeamRequestKind.overtime.wire,
+            },
+            tint: AppColors.warning,
+            count: team.pendingOvertime,
+          ),
+          const _Service(
+            icon: Icons.fact_check_rounded,
+            label: 'Team attendance',
+            route: RouteNames.teamAttendance,
+            tint: AppColors.info,
+          ),
+        ],
+        if (team.canReviewKpi)
+          _Service(
+            icon: Icons.flag_rounded,
+            label: 'KPI reviews',
+            route: RouteNames.teamReviews,
+            tint: AppColors.violet,
+            count: team.pendingReviews,
+          ),
+      ],
+    );
+  }
+
+  /// The groups to show: the approval one comes last, and only for a manager.
+  static List<_Group> _groupsFor(WidgetRef ref) {
+    final TeamSummary? team = ref.watch(teamSummaryProvider).value;
+    final _Group? approval = team == null ? null : _approvalGroup(team);
+    return <_Group>[..._groups, ?approval];
+  }
+
+  static void _push(BuildContext context, _Service service) =>
+      context.pushNamed(service.route, pathParameters: service.pathParameters);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return GrievanceScaffold(
       title: context.tr('Services'),
       subtitle: context.tr('Requests, schedule, documents and more'),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.xxxl,
-        ),
-        children: <Widget>[
-          for (final _Group group in _groups) ...<Widget>[
-            _GroupCard(group: group),
-            Gap.md,
+      body: PullToRefresh(
+        onRefresh: () => ref.refresh(teamSummaryProvider.future),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.xxxl,
+          ),
+          children: <Widget>[
+            for (final _Group group in _groupsFor(ref)) ...<Widget>[
+              _GroupCard(group: group),
+              Gap.md,
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -179,9 +264,13 @@ class _ServiceTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: () => service.isBranch
-              ? context.goNamed(service.route)
-              : context.pushNamed(service.route),
+          onTap: () {
+            if (service.isBranch) {
+              context.goNamed(service.route);
+            } else {
+              ServicesScreen._push(context, service);
+            }
+          },
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -193,7 +282,11 @@ class _ServiceTile extends StatelessWidget {
                   color: service.tint.withValues(alpha: 0.12),
                 ),
                 alignment: Alignment.center,
-                child: Icon(service.icon, size: 26, color: service.tint),
+                child: Badge(
+                  isLabelVisible: service.count > 0,
+                  label: Text('${service.count}'),
+                  child: Icon(service.icon, size: 26, color: service.tint),
+                ),
               ),
               Gap.sm,
               Text(
@@ -225,6 +318,8 @@ class _Service {
     required this.label,
     required this.route,
     required this.tint,
+    this.pathParameters = const <String, String>{},
+    this.count = 0,
     this.isBranch = false,
   });
 
@@ -232,5 +327,9 @@ class _Service {
   final String label;
   final String route;
   final Color tint;
+  final Map<String, String> pathParameters;
+
+  /// Waiting items, shown as a badge on the icon.
+  final int count;
   final bool isBranch;
 }

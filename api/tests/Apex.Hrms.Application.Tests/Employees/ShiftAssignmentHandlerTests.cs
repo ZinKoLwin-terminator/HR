@@ -330,7 +330,7 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_new_assignment_replaces_a_scheduled_move_so_there_is_never_more_than_one()
+    public async Task Assignments_for_different_dates_all_stay_on_the_timeline()
     {
         var (org, morning, evening) = await SeedAsync();
         var mia = await HireAsync(org, "EMP012");
@@ -339,27 +339,42 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         var moved = await AssignAsync([mia.Id], evening.Id, Today.AddDays(20));
 
         Assert.Equal(1, moved.Scheduled);
-        var pending = Assert.Single(Timeline.Items);
-        Assert.Equal(evening.Id, pending.ShiftId);
-        Assert.Equal(Today.AddDays(20), pending.EffectiveFrom);
+        Assert.Equal(
+            [(morning.Id, Today.AddDays(10)), (evening.Id, Today.AddDays(20))],
+            Timeline.Items.OrderBy(row => row.EffectiveFrom).Select(row => (row.ShiftId!.Value, row.EffectiveFrom)));
+        Assert.All(Timeline.Items, row => Assert.True(row.IsPending));
 
         var now = await AssignAsync([mia.Id], morning.Id, Today);
 
         Assert.Equal(1, now.Assigned);
-        var row = Assert.Single(Timeline.Items);
-        Assert.False(row.IsPending);
-        Assert.Equal((morning.Id, Today), (row.ShiftId!.Value, row.EffectiveFrom));
+        Assert.Equal(3, Timeline.Items.Count);
+        var applied = Assert.Single(Timeline.Items, row => !row.IsPending);
+        Assert.Equal((morning.Id, Today), (applied.ShiftId!.Value, applied.EffectiveFrom));
+        Assert.Equal(2, Timeline.Items.Count(row => row.IsPending));
         Assert.Equal(morning.Id, Stored(mia.Id).ShiftId);
     }
 
     [Fact]
-    public async Task Assigning_the_current_shift_cancels_a_move_elsewhere_and_counts_as_assigned()
+    public async Task Assigning_another_shift_for_the_same_date_replaces_that_scheduled_move()
+    {
+        var (org, morning, evening) = await SeedAsync();
+        var mia = await HireAsync(org, "EMP012");
+        await AssignAsync([mia.Id], morning.Id, Today.AddDays(10));
+
+        await AssignAsync([mia.Id], evening.Id, Today.AddDays(10));
+
+        var pending = Assert.Single(Timeline.Items);
+        Assert.Equal((evening.Id, Today.AddDays(10)), (pending.ShiftId!.Value, pending.EffectiveFrom));
+    }
+
+    [Fact]
+    public async Task Assigning_the_shift_already_in_force_on_a_scheduled_date_cancels_that_move_and_counts_as_assigned()
     {
         var (org, morning, evening) = await SeedAsync();
         var mia = await HireAsync(org, "EMP012", morning.Id);
         await AssignAsync([mia.Id], evening.Id, Today.AddDays(10));
 
-        var result = await AssignAsync([mia.Id], morning.Id, Today.AddDays(3));
+        var result = await AssignAsync([mia.Id], morning.Id, Today.AddDays(10));
 
         Assert.Equal((1, 0, 0), (result.Assigned, result.Scheduled, result.Skipped));
         Assert.Empty(Moves);
@@ -492,7 +507,7 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
     // ---- The employee PUT goes through the same timeline ----
 
     [Fact]
-    public async Task Changing_the_shift_in_the_employee_form_applies_today_and_cancels_a_scheduled_move()
+    public async Task Changing_the_shift_in_the_employee_form_applies_today_and_keeps_a_scheduled_move()
     {
         var (org, morning, evening) = await SeedAsync();
         var night = await host.CreateShiftAsync(AttendanceFixtures.NewShift("NGT", "Night", AttendanceFixtures.At(22, 0), AttendanceFixtures.At(6, 0), night: true));
@@ -503,10 +518,12 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         var updated = ResultAssert.Succeeded(await host.UpdateEmployee(mia.Id, EmployeeFixtures.UpdateOf(current) with { ShiftId = night.Id }));
 
         Assert.Equal(night.Id, updated.ShiftId);
-        var row = Assert.Single(Moves);
+        var row = Assert.Single(Moves, move => !move.IsPending);
         Assert.Equal(night.Id, row.ShiftId);
         Assert.Equal(Today, row.EffectiveFrom);
         Assert.Equal(Today, row.AppliedOn);
+        var pending = Assert.Single(Moves, move => move.IsPending);
+        Assert.Equal((evening.Id, Today.AddDays(10)), (pending.ShiftId!.Value, pending.EffectiveFrom));
         Assert.Equal(morning.Id, Assert.Single(Baselines).ShiftId);
     }
 

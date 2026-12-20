@@ -84,7 +84,8 @@ public sealed record EmployeeDto(
     DateOnly? ExitDate,
     string? BankAccountMasked,
     byte[] RowVersion,
-    string PaymentMethod) : IIdentified;
+    string PaymentMethod,
+    bool AllowAnyLocation = false) : IIdentified;
 
 public sealed record AddressDto(string Line1, string Line2, string City, string State, string PostalCode, string Country);
 
@@ -170,6 +171,9 @@ internal interface IEmployeeFields
 
     /// <summary>"Bank" or "Cash"; null (or blank) means "not given": Bank on create, the current method on update.</summary>
     string? PaymentMethod { get; }
+
+    /// <summary>True: the employee may check in from any place. Null (left out): false on create, the current setting on update.</summary>
+    bool? AllowAnyLocation { get; }
 }
 
 /// <summary>The personal fields, shared by the create and the personal update requests.</summary>
@@ -223,7 +227,8 @@ public sealed record EmployeeCreateRequest(
     string? AlternatePhone,
     AddressRequest? Address,
     EmergencyContactRequest? EmergencyContact,
-    string? PaymentMethod = null) : IEmployeeFields, IPersonalFields
+    string? PaymentMethod = null,
+    bool? AllowAnyLocation = null) : IEmployeeFields, IPersonalFields
 {
     public EmployeeDetails ToDetails() => EmployeeRequestFactory.Details(this);
 
@@ -256,7 +261,8 @@ public sealed record EmployeeUpdateRequest(
     DateOnly JoiningDate,
     DateOnly? ProbationEndDate,
     string? RowVersion,
-    string? PaymentMethod = null) : IEmployeeFields, IDetailsRequest<EmployeeDetails>, IVersionedRequest
+    string? PaymentMethod = null,
+    bool? AllowAnyLocation = null) : IEmployeeFields, IDetailsRequest<EmployeeDetails>, IVersionedRequest
 {
     public EmployeeDetails ToDetails() => EmployeeRequestFactory.Details(this);
 

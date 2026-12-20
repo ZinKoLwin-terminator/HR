@@ -26,6 +26,7 @@ import { loaded, openSelect } from '../helpers';
 import { call } from '../payroll-support';
 import { SESSION_FILE } from '../session';
 import {
+  chooseFilter,
   endPeople,
   expect,
   openMenu,
@@ -159,9 +160,9 @@ test.afterAll(async ({ browser }, testInfo) => {
   await cleanUp(browser, String(testInfo.project.use.baseURL));
 });
 
-/** The person's "My Announcements" item of an announcement. */
+/** The person's "My Announcements" row of an announcement (the list became a table). */
 const myItem = (page: Page, title: string): Locator =>
-  page.getByRole('list', { name: 'Announcements' }).getByRole('listitem').filter({
+  page.getByRole('table', { name: 'Announcements' }).getByRole('row').filter({
     hasText: title,
   });
 
@@ -246,7 +247,8 @@ test('Flow 10: announcements, from a draft to read, confirmed and withdrawn', as
       await openMenu(person(), '', 'My Announcements');
       await expect(person()).toHaveURL(/\/my\/announcements$/);
       await loaded(person());
-      await person().getByRole('button', { name: 'Unread', exact: true }).click();
+      // The All / Unread buttons became the Show select of the Filter drawer.
+      await chooseFilter(person(), 'Show', 'Unread');
       await loaded(person());
       await expect(myItem(person(), TITLE)).toContainText('New');
       await expect(myItem(person(), TITLE)).toContainText('Please confirm');

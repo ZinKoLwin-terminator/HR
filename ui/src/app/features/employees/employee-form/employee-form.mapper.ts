@@ -7,6 +7,11 @@ import {
   MaritalStatus,
   PaymentMethod,
 } from '../../../core/models/employee.models';
+import {
+  DEFAULT_ATTENDANCE_LOCATION,
+  allowsAnyLocation,
+  attendanceLocationOf,
+} from '../../../core/utilities/attendance-location';
 import { DEFAULT_PAYMENT_METHOD } from '../../../core/utilities/payment-method';
 import { FormValues } from '../../../shared/components/crud/crud.models';
 import { addMonths, todayIso } from '../../../shared/utilities/date.util';
@@ -24,6 +29,7 @@ export function toFormValues(employee: Employee | null, suggestedCode: string | 
       joiningDate: today,
       probationEndDate: addMonths(today, 3),
       paymentMethod: DEFAULT_PAYMENT_METHOD,
+      attendanceLocation: DEFAULT_ATTENDANCE_LOCATION,
     };
   }
   return {
@@ -62,6 +68,7 @@ export function toFormValues(employee: Employee | null, suggestedCode: string | 
     managerId: employee.managerId,
     shiftId: employee.shiftId,
     paymentMethod: employee.paymentMethod ?? DEFAULT_PAYMENT_METHOD,
+    attendanceLocation: attendanceLocationOf(employee.allowAnyLocation),
     bankName: employee.bank.bankName,
     bankBranchName: employee.bank.branchName,
     bankAccountName: employee.bank.accountName,
@@ -117,6 +124,7 @@ export function toEmployeeModel(v: FormValues, photoUrl: string | null): CreateM
     probationEndDate: optionalText(v['probationEndDate']),
     exitDate: optionalText(v['exitDate']),
     paymentMethod: v['paymentMethod'] as PaymentMethod,
+    allowAnyLocation: allowsAnyLocation(v['attendanceLocation']),
     bank: {
       bankName: text(v['bankName']),
       branchName: text(v['bankBranchName']),

@@ -41,7 +41,7 @@ class AttendanceMonthHeader extends StatelessWidget {
     final AttendanceSummary? data = summary;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: ClipRect(
         child: CustomPaint(
           painter: const _CornerHexagons(),
@@ -196,9 +196,7 @@ class _RateRing extends StatelessWidget {
                 strokeWidth: 6,
                 strokeCap: StrokeCap.round,
                 backgroundColor: onBrand.withValues(alpha: 0.14),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.summitTealBright,
-                ),
+                valueColor: const AlwaysStoppedAnimation<Color>(AppColors.coal),
               ),
               Center(
                 child: Column(

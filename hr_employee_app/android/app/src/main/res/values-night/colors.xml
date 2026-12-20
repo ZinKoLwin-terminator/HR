@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Coal (AppColors.coal), the Flutter splash ground, so the native launch window
+         hands over to the Flutter splash without a white flash. -->
+    <color name="splash_background">#29282B</color>
+    <!-- Adaptive launcher icon ground: white, as the web logo is drawn for a light page. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+</resources>

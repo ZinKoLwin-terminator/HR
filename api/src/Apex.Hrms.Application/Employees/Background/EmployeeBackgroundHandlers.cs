@@ -4,26 +4,30 @@ using Apex.Hrms.Application.Activity;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
 using FluentValidation;
 
 namespace Apex.Hrms.Application.Employees.Background;
 
-/// <summary>Reads the background rows of one employee from the three tables. The caller has already loaded the employee in scope.</summary>
+/// <summary>Reads the background rows of one employee from the four tables. The caller has already loaded the employee in scope.</summary>
 internal sealed class EmployeeBackgroundStore(
     IRepository<EmployeeFamilyMember> family,
     IRepository<EmployeeWorkExperience> workExperience,
-    IRepository<EmployeeQualification> qualifications)
+    IRepository<EmployeeQualification> qualifications,
+    IRepository<EmployeeCheckInAllowance> checkInPermissions)
 {
     public async Task<EmployeeBackgroundRows> ListAsync(int employeeId, CancellationToken cancellationToken) => new(
         await family.ListAsync(member => member.EmployeeId == employeeId, cancellationToken),
         await workExperience.ListAsync(job => job.EmployeeId == employeeId, cancellationToken),
-        await qualifications.ListAsync(qualification => qualification.EmployeeId == employeeId, cancellationToken));
+        await qualifications.ListAsync(qualification => qualification.EmployeeId == employeeId, cancellationToken),
+        await checkInPermissions.ListAsync(permission => permission.EmployeeId == employeeId, cancellationToken));
 
     /// <summary>The same rows, tracked, so a save writes the changes made to them.</summary>
     public async Task<EmployeeBackgroundRows> ListForChangeAsync(int employeeId, CancellationToken cancellationToken) => new(
         await family.ListForChangeAsync(member => member.EmployeeId == employeeId, cancellationToken),
         await workExperience.ListForChangeAsync(job => job.EmployeeId == employeeId, cancellationToken),
-        await qualifications.ListForChangeAsync(qualification => qualification.EmployeeId == employeeId, cancellationToken));
+        await qualifications.ListForChangeAsync(qualification => qualification.EmployeeId == employeeId, cancellationToken),
+        await checkInPermissions.ListForChangeAsync(permission => permission.EmployeeId == employeeId, cancellationToken));
 
     /// <summary>
     /// Stages the planned changes for the next save. The kept rows are tracked and already changed in place, so they need nothing
@@ -34,6 +38,7 @@ internal sealed class EmployeeBackgroundStore(
         Stage(family, changes.Added.Family, changes.Removed.Family);
         Stage(workExperience, changes.Added.WorkExperience, changes.Removed.WorkExperience);
         Stage(qualifications, changes.Added.Qualifications, changes.Removed.Qualifications);
+        Stage(checkInPermissions, changes.Added.CheckInPermissions, changes.Removed.CheckInPermissions);
     }
 
     private static void Stage<TRow>(IRepository<TRow> repository, IReadOnlyList<TRow> added, IReadOnlyList<TRow> removed)
@@ -52,7 +57,7 @@ internal sealed class EmployeeBackgroundStore(
 }
 
 /// <summary>
-/// GET /api/employees/{id}/background. Outside the caller's employee scope the employee does not exist (404). The three tables
+/// GET /api/employees/{id}/background. Outside the caller's employee scope the employee does not exist (404). The four tables
 /// are read under the same per-employee lock as a save, so a read never sees half of a save: its version token always names a
 /// state that really existed (a mixed state could share the count and highest row version of a later one).
 /// </summary>
@@ -92,6 +97,7 @@ internal sealed class EmployeeBackgroundUpdateHandler(
     IValidator<EmployeeBackgroundUpdateRequest> validator,
     EntityLoader<Employee> loader,
     EmployeeBackgroundStore store,
+    IRepository<Branch> branches,
     IClock clock,
     ICurrentUser user,
     EmployeeMapping mapper,
@@ -127,6 +133,12 @@ internal sealed class EmployeeBackgroundUpdateHandler(
             return Result.Failure<EmployeeBackgroundDto>(consistent.Error);
         }
 
+        var branchesKnown = await CheckBranchesAsync(details, cancellationToken);
+        if (branchesKnown.IsFailure)
+        {
+            return Result.Failure<EmployeeBackgroundDto>(branchesKnown.Error);
+        }
+
         var begun = await unitOfWork.BeginTransactionAsync(LockFor(id), cancellationToken);
         if (begun.IsFailure)
         {
@@ -158,6 +170,39 @@ internal sealed class EmployeeBackgroundUpdateHandler(
 
         await transaction.CommitAsync(cancellationToken);
         return Result.Success(EmployeeBackgroundMapping.ToDto(id, planned.Value.After));
+    }
+
+    /// <summary>
+    /// A check-in permission names a branch that exists, is active and has a location (without one nobody could be inside it).
+    /// The branch may be of any company: it is where the employee is sent. Reported per row, like the other row rules.
+    /// </summary>
+    private async Task<Result> CheckBranchesAsync(EmployeeBackgroundDetails details, CancellationToken cancellationToken)
+    {
+        var violations = new Violations();
+        var known = new Dictionary<int, Branch?>();
+        for (var index = 0; index < details.CheckInPermissions.Count; index++)
+        {
+            if (details.CheckInPermissions[index].Details.BranchId is not { } branchId)
+            {
+                continue;
+            }
+
+            if (!known.TryGetValue(branchId, out var branch))
+            {
+                branch = await branches.FindAsync(branchId, cancellationToken);
+                known[branchId] = branch;
+            }
+
+            var key = $"checkInPermissions.{index.ToString(CultureInfo.InvariantCulture)}.branchId";
+            violations
+                .AddIf(branch is null || branch.Status != RecordStatus.Active, key, "Choose an active branch.")
+                .AddIf(
+                    branch is { Status: RecordStatus.Active } && (branch.Latitude is null || branch.Longitude is null),
+                    key,
+                    "This branch has no location set. Set it on the branch first.");
+        }
+
+        return violations.ToResult();
     }
 
     /// <summary>The activity entry reads <c>Employee background "EMP-0007" updated</c>: the code only, never a name or a row.</summary>

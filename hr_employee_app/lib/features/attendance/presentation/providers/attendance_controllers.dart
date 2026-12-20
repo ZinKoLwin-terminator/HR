@@ -60,7 +60,11 @@ class PunchController extends Notifier<SubmissionState> {
   @override
   SubmissionState build() => const SubmissionState.idle();
 
-  Future<bool> punch(PunchDirection direction, {String? remark}) async {
+  Future<bool> punch(
+    PunchDirection direction, {
+    String? remark,
+    AttendancePlace? place,
+  }) async {
     if (state.isSubmitting) {
       return false;
     }
@@ -72,6 +76,7 @@ class PunchController extends Notifier<SubmissionState> {
     final Result<AttendanceRecord> result = await punchAttendance(
       direction: direction,
       remark: remark,
+      place: place,
     );
 
     return result.fold(
@@ -123,14 +128,44 @@ punchControllerProvider = NotifierProvider<PunchController, SubmissionState>(
   PunchController.new,
 );
 
-/// Paginated attendance history, newest first.
+/// The month the attendance screen shows, for both the summary and the
+/// history list. Changing it reloads history for that month only.
+class AttendancePeriodController extends Notifier<AttendancePeriod> {
+  @override
+  AttendancePeriod build() => AttendancePeriod.current();
+
+  void previous() => state = state.previous();
+
+  void next() => state = state.next();
+}
+
+final NotifierProvider<AttendancePeriodController, AttendancePeriod>
+attendancePeriodProvider =
+    NotifierProvider<AttendancePeriodController, AttendancePeriod>(
+      AttendancePeriodController.new,
+    );
+
+/// Paginated attendance history for the selected month, newest first.
 class AttendanceHistoryController
     extends PaginatedListNotifier<AttendanceRecord> {
+  @override
+  Future<PaginatedState<AttendanceRecord>> build() {
+    // Watched so that moving to another month reloads from page 1.
+    ref.watch(attendancePeriodProvider);
+    return super.build();
+  }
+
   @override
   Future<Result<PaginatedResponse<AttendanceRecord>>> fetchPage(
     PageRequest page,
   ) {
-    return ref.read(getAttendanceHistoryUseCaseProvider)(page: page);
+    final AttendancePeriod period = ref.read(attendancePeriodProvider);
+    return ref.read(getAttendanceHistoryUseCaseProvider)(
+      page: page,
+      fromDate: period.asDate,
+      // Day 0 of the next month is the last day of this one.
+      toDate: DateTime(period.year, period.month + 1, 0),
+    );
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_card.dart';
+import 'package:hr_employee_app/core/widgets/app_pill_tabs.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
@@ -25,8 +26,25 @@ class WorkRequestsScreen extends ConsumerStatefulWidget {
   ConsumerState<WorkRequestsScreen> createState() => _WorkRequestsScreenState();
 }
 
-class _WorkRequestsScreenState extends ConsumerState<WorkRequestsScreen> {
+class _WorkRequestsScreenState extends ConsumerState<WorkRequestsScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this)
+    ..addListener(_onTab);
+
   WorkRequestKind _kind = WorkRequestKind.correction;
+
+  void _onTab() {
+    final WorkRequestKind kind = _tabs.index == 0
+        ? WorkRequestKind.correction
+        : WorkRequestKind.overtime;
+    if (kind != _kind) setState(() => _kind = kind);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,65 +57,71 @@ class _WorkRequestsScreenState extends ConsumerState<WorkRequestsScreen> {
         icon: const Icon(Icons.add_rounded),
         label: Text(
           context.tr(
-            isCorrection ? 'Ask for a correction' : 'Request overtime',
+            isCorrection ? 'New attendance request' : 'Request overtime',
           ),
         ),
       ),
       body: Column(
         children: <Widget>[
           Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
-            child: SegmentedButton<WorkRequestKind>(
-              segments: <ButtonSegment<WorkRequestKind>>[
-                ButtonSegment<WorkRequestKind>(
-                  value: WorkRequestKind.correction,
-                  label: Text(context.tr('Corrections')),
-                ),
-                ButtonSegment<WorkRequestKind>(
-                  value: WorkRequestKind.overtime,
-                  label: Text(context.tr('Overtime')),
-                ),
+            padding: EdgeInsets.all(AppSpacing.lg),
+            child: AppPillTabs(
+              controller: _tabs,
+              labels: <String>[
+                context.tr('Attendance'),
+                context.tr('Overtime'),
               ],
-              selected: <WorkRequestKind>{_kind},
-              onSelectionChanged: (Set<WorkRequestKind> selected) =>
-                  setState(() => _kind = selected.first),
             ),
           ),
           Expanded(
-            child: AsyncValueView<PaginatedState<WorkRequest>>(
-              value: ref.watch(workRequestsProvider(_kind)),
-              loading: const PaginatedListSkeleton(lines: 2),
-              onRetry: () => ref.invalidate(workRequestsProvider(_kind)),
-              data: (PaginatedState<WorkRequest> state) =>
-                  PaginatedListView<WorkRequest>(
-                    items: state.items,
-                    hasMore: state.hasMore,
-                    isLoadingMore: state.isLoadingMore,
-                    loadMoreFailure: state.loadMoreFailure,
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.huge + AppSpacing.xxxl,
-                    ),
-                    separator: SizedBox(height: AppSpacing.md),
-                    emptyTitle: context.tr('No requests yet'),
-                    emptyIcon: Icons.edit_calendar_outlined,
-                    onRefresh: () => ref
-                        .read(workRequestsProvider(_kind).notifier)
-                        .refresh(),
-                    onLoadMore: () => ref
-                        .read(workRequestsProvider(_kind).notifier)
-                        .loadMore(),
-                    itemBuilder: (_, WorkRequest request, _) =>
-                        _RequestTile(kind: _kind, request: request),
-                  ),
+            child: TabBarView(
+              controller: _tabs,
+              children: <Widget>[
+                const _RequestList(kind: WorkRequestKind.correction),
+                const _RequestList(kind: WorkRequestKind.overtime),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _RequestList extends ConsumerWidget {
+  const _RequestList({required this.kind});
+
+  final WorkRequestKind kind;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      AsyncValueView<PaginatedState<WorkRequest>>(
+        value: ref.watch(workRequestsProvider(kind)),
+        loading: const PaginatedListSkeleton(lines: 2),
+        onRetry: () => ref.invalidate(workRequestsProvider(kind)),
+        data: (PaginatedState<WorkRequest> state) =>
+            PaginatedListView<WorkRequest>(
+              items: state.items,
+              hasMore: state.hasMore,
+              isLoadingMore: state.isLoadingMore,
+              loadMoreFailure: state.loadMoreFailure,
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.huge + AppSpacing.xxxl,
+              ),
+              separator: SizedBox(height: AppSpacing.md),
+              emptyTitle: context.tr('No requests yet'),
+              emptyIcon: Icons.edit_calendar_outlined,
+              onRefresh: () =>
+                  ref.read(workRequestsProvider(kind).notifier).refresh(),
+              onLoadMore: () =>
+                  ref.read(workRequestsProvider(kind).notifier).loadMore(),
+              itemBuilder: (_, WorkRequest request, _) =>
+                  _RequestTile(kind: kind, request: request),
+            ),
+      );
 }
 
 class _RequestTile extends StatelessWidget {
@@ -216,10 +240,14 @@ class _WorkRequestFormState extends ConsumerState<WorkRequestForm> {
 
   Future<void> _pickDate() async {
     final DateTime now = DateTime.now();
+    // A correction is only for the current month; overtime keeps a year back.
+    final DateTime first = _isCorrection
+        ? DateTime(now.year, now.month)
+        : DateTime(now.year - 1, now.month, now.day);
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _date ?? now,
-      firstDate: DateTime(now.year - 1, now.month, now.day),
+      initialDate: _date == null || _date!.isBefore(first) ? now : _date,
+      firstDate: first,
       lastDate: now,
     );
     if (picked != null && mounted) {
@@ -299,7 +327,7 @@ class _WorkRequestFormState extends ConsumerState<WorkRequestForm> {
         children: <Widget>[
           Text(
             context.tr(
-              _isCorrection ? 'Ask for a correction' : 'Request overtime',
+              _isCorrection ? 'New attendance request' : 'Request overtime',
             ),
             style: Theme.of(context).textTheme.titleMedium,
           ),
@@ -346,6 +374,7 @@ class _WorkRequestFormState extends ConsumerState<WorkRequestForm> {
             maxLines: 4,
             maxLength: _isCorrection ? 250 : 120,
           ),
+          Gap.lg,
           if (_error case final String message)
             Padding(
               padding: EdgeInsets.only(bottom: AppSpacing.sm),

@@ -10,7 +10,20 @@
  * Guide: Flow 9
  */
 import { dialogFocused, pickEmployeeOption } from '../fixtures';
-import { dialog, expect, openMenu, PEOPLE, startAs, test } from './helpers';
+import {
+  chooseFilter,
+  closeTryIt,
+  dialog,
+  expect,
+  openMenu,
+  openTryIt,
+  PEOPLE,
+  startAs,
+  test,
+} from './helpers';
+
+// A step that cannot act fails within 15 s instead of waiting for the 10-minute test timeout.
+test.use({ actionTimeout: 15_000 });
 
 test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }) => {
   // The sample data is dated from the clock. A day late in a month gives the month late days.
@@ -24,8 +37,11 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
   await test.step('Try the attendance policy: 45 minutes late costs 5,000', async () => {
     await openMenu(page, 'Fines', 'Attendance Policy');
     await expect(page.getByRole('heading', { name: 'Attendance policy' })).toBeVisible();
-    await page.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
-    await expect(page.getByText(/5,000 \(31–60 min: 5,000\)/)).toBeVisible();
+    // The sample calculator moved into the "Try it" drawer, for the open rule.
+    const tryIt = await openTryIt(page);
+    await tryIt.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
+    await expect(tryIt.getByText(/5,000 \(31–60 min: 5,000\)/)).toBeVisible();
+    await closeTryIt(page);
   });
 
   await test.step('Turn the policy on from the 1st of this month with a 20% limit', async () => {
@@ -99,7 +115,7 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
 
     const search = page.getByRole('searchbox', { name: /Search by employee/ });
     await search.fill('EMP006');
-    const fines = page.getByRole('region', { name: 'Fines' });
+    const fines = page.getByRole('table', { name: 'Fines' });
     await expect(fines.getByRole('row').filter({ hasText: 'No uniform' })).toContainText('Pending');
     await search.fill('');
   });
@@ -111,16 +127,14 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
     await expect(page.getByText(/\d+ (fine\(s\) )?approved/).first()).toBeVisible();
     await page.getByRole('searchbox', { name: /Search by employee/ }).fill('EMP006');
     await expect(
-      page
-        .getByRole('region', { name: 'Fines' })
-        .getByRole('row')
-        .filter({ hasText: 'No uniform' }),
+      page.getByRole('table', { name: 'Fines' }).getByRole('row').filter({ hasText: 'No uniform' }),
     ).toContainText('Approved');
     await page.getByRole('searchbox', { name: /Search by employee/ }).fill('');
   });
 
   await test.step('Waive one approved fine (reason: Flooded road)', async () => {
-    await page.getByRole('button', { name: /^Approved \d/ }).click();
+    // The state buttons became the State select of the Filter drawer; its choices carry the counts.
+    await chooseFilter(page, 'State', /^Approved \(\d/);
     await page
       .getByRole('button', { name: /^Actions for fine of/ })
       .first()
@@ -140,7 +154,7 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
   await test.step('Open My Fines: only Su Myat Noe’s own fines', async () => {
     await openMenu(page, 'My Fines', 'My Fines');
     await expect(page.getByRole('heading', { name: 'My fines' })).toBeVisible();
-    const mine = page.getByRole('region', { name: 'My fines' });
+    const mine = page.getByRole('region', { name: 'My fines', exact: true });
     await expect(mine).toContainText('Pending');
     await expect(mine).not.toContainText('No uniform');
   });
@@ -163,6 +177,9 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
 
   await test.step('Back on Staff Fines, the deducted fines are In payroll', async () => {
     await openMenu(page, 'Fines', 'Staff Fines');
-    await expect(page.getByRole('button', { name: /^In payroll [1-9]/ })).toBeVisible();
+    // The counts moved from the state buttons to the summary beside the title.
+    await expect(page.getByRole('region', { name: 'Staff fines summary' })).toContainText(
+      /In payroll\s*[1-9]/,
+    );
   });
 });

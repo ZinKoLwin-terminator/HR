@@ -7,6 +7,7 @@ import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/device_info_service.dart';
 import 'package:hr_employee_app/core/storage/preferences_service.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
+import 'package:hr_employee_app/core/widgets/responsive_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Application entry point.
@@ -44,9 +45,12 @@ Future<void> main() async {
     return true;
   };
 
-  await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
-    DeviceOrientation.portraitUp,
-  ]);
+  // Phones stay portrait; tablets may rotate, since the layout adapts.
+  await SystemChrome.setPreferredOrientations(
+    ResponsiveLayout.isTabletDevice()
+        ? DeviceOrientation.values
+        : <DeviceOrientation>[DeviceOrientation.portraitUp],
+  );
 
   final SharedPreferencesService preferences =
       await SharedPreferencesService.create();

@@ -1,4 +1,5 @@
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -53,6 +54,34 @@ internal sealed class EmployeeWorkExperienceConfiguration : IEntityTypeConfigura
             .HasForeignKey(job => job.EmployeeId)
             .HasConstraintName("FK_EmployeeWorkExperience_Employee")
             .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>Maps hr.EmployeeCheckInAllowance.</summary>
+internal sealed class EmployeeCheckInAllowanceConfiguration : IEntityTypeConfiguration<EmployeeCheckInAllowance>
+{
+    public void Configure(EntityTypeBuilder<EmployeeCheckInAllowance> builder)
+    {
+        builder.ToTable("EmployeeCheckInAllowance", "hr");
+        builder.HasKey(permission => permission.Id).HasName("PK_EmployeeCheckInAllowance");
+        builder.Property(permission => permission.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(permission => permission.DateFrom).HasColumnType("date");
+        builder.Property(permission => permission.DateTo).HasColumnType("date");
+        builder.Property(permission => permission.Reason).HasMaxLength(EmployeeCheckInAllowance.ReasonMaxLength);
+        builder.HasIndex(permission => new { permission.EmployeeId, permission.DateFrom, permission.DateTo })
+            .HasDatabaseName("IX_EmployeeCheckInAllowance_EmployeeId_DateFrom");
+        builder.HasIndex(permission => permission.BranchId).HasDatabaseName("IX_EmployeeCheckInAllowance_BranchId");
+
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(permission => permission.EmployeeId)
+            .HasConstraintName("FK_EmployeeCheckInAllowance_Employee")
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Branch>().WithMany()
+            .HasForeignKey(permission => permission.BranchId)
+            .HasConstraintName("FK_EmployeeCheckInAllowance_Branch")
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }
 

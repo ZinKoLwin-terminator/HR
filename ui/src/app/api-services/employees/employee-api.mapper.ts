@@ -63,6 +63,8 @@ export interface EmployeeListItemApi {
    * (`GET /{id}`); read as Bank when it is missing (list rows, an older API).
    */
   paymentMethod?: PaymentMethod | null;
+  /** May check in from any place. On the record (`GET /{id}`); read as false when it is missing (list rows). */
+  allowAnyLocation?: boolean | null;
   rowVersion: string;
 }
 
@@ -141,6 +143,8 @@ export const EMPLOYMENT_KEYS = [
   'probationEndDate',
   // How salary is paid: an employment field (employees:Edit), not part of the bank account.
   'paymentMethod',
+  // Where the employee may check in: an employment field (employees:Edit), a flag on the record.
+  'allowAnyLocation',
 ] as const satisfies readonly (keyof Employee)[];
 
 /**
@@ -296,6 +300,7 @@ export function normalizeEmployee(dto: EmployeeApi): EmployeeApi {
     probationEndDate: dto.probationEndDate || null,
     exitDate: dto.exitDate || null,
     paymentMethod: dto.paymentMethod || DEFAULT_PAYMENT_METHOD,
+    allowAnyLocation: dto.allowAnyLocation ?? false,
   };
 }
 
@@ -335,6 +340,7 @@ export function assembleEmployee(
     probationEndDate: dto.probationEndDate ?? null,
     exitDate: dto.exitDate ?? null,
     paymentMethod: dto.paymentMethod || DEFAULT_PAYMENT_METHOD,
+    allowAnyLocation: dto.allowAnyLocation ?? false,
     bank: { ...bank },
     photoUrl: dto.photoUrl ?? null,
   };

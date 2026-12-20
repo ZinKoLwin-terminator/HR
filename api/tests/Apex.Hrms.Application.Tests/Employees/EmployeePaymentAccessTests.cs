@@ -51,6 +51,51 @@ public sealed class EmployeePaymentAccessTests : IDisposable
         Assert.DoesNotContain(host.ActivityLog.Messages, message => message.StartsWith("Payment method", StringComparison.Ordinal));
     }
 
+    private bool StoredAnyLocation(int employeeId) =>
+        host.Repository<Employee>().Items.Single(employee => employee.Id == employeeId).AllowAnyLocation;
+
+    [Fact]
+    public async Task The_check_in_place_is_changed_by_another_editor_audited_and_left_alone_when_not_sent()
+    {
+        var employee = await EmployeeAsync("mia@example.test");
+        Assert.False(employee.AllowAnyLocation);
+        host.Permissions.Only(OfficerWithoutBank);
+
+        var wide = ResultAssert.Succeeded(await host.UpdateEmployee(employee.Id, EmployeeFixtures.UpdateOf(employee) with { AllowAnyLocation = true }));
+        var kept = ResultAssert.Succeeded(await host.UpdateEmployee(employee.Id, EmployeeFixtures.UpdateOf(wide) with { FirstName = "Maya" }));
+        var back = ResultAssert.Succeeded(await host.UpdateEmployee(employee.Id, EmployeeFixtures.UpdateOf(kept) with { AllowAnyLocation = false }));
+
+        Assert.True(wide.AllowAnyLocation);
+        Assert.True(kept.AllowAnyLocation);
+        Assert.False(back.AllowAnyLocation);
+        Assert.Contains(host.ActivityLog.Messages, message => message.Contains("may now check in from any place", StringComparison.Ordinal));
+        Assert.Contains(host.ActivityLog.Messages, message => message.Contains("must check in at the branch again", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Nobody_changes_their_own_check_in_place_but_may_save_it_unchanged()
+    {
+        var employee = await EmployeeAsync("mia@example.test");
+        host.Permissions.Only(OfficerWithoutBank);
+        host.User.EmployeeId = employee.Id;
+
+        var refused = await host.UpdateEmployee(employee.Id, EmployeeFixtures.UpdateOf(employee) with { AllowAnyLocation = true });
+        var unchanged = ResultAssert.Succeeded(await host.UpdateEmployee(employee.Id, EmployeeFixtures.UpdateOf(employee) with { AllowAnyLocation = false }));
+
+        ResultAssert.Failed(refused, ErrorType.Forbidden, "You cannot change your own check-in place.");
+        Assert.False(StoredAnyLocation(employee.Id));
+        Assert.False(unchanged.AllowAnyLocation);
+    }
+
+    [Fact]
+    public async Task A_new_employee_may_start_with_any_place()
+    {
+        var created = await host.CreateEmployeeAsync(EmployeeFixtures.NewEmployee(org ??= await host.SeedOrgAsync(), "EMP070", "field@example.test") with { AllowAnyLocation = true });
+
+        Assert.True(created.AllowAnyLocation);
+        Assert.True(StoredAnyLocation(created.Id));
+    }
+
     [Fact]
     public async Task A_different_method_without_EditBank_is_forbidden_and_nothing_is_saved()
     {

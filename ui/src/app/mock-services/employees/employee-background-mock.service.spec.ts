@@ -51,6 +51,7 @@ const update = (from: EmployeeBackground): EmployeeBackgroundUpdate => ({
   family: from.family,
   workExperience: from.workExperience,
   qualifications: from.qualifications,
+  checkInPermissions: [],
   version: from.version,
 });
 
@@ -79,6 +80,7 @@ describe('EmployeeBackgroundMockService', () => {
       family: [],
       workExperience: [],
       qualifications: [],
+      checkInPermissions: [],
       version: null,
     });
   });
@@ -90,6 +92,7 @@ describe('EmployeeBackgroundMockService', () => {
       family: [],
       workExperience: [],
       qualifications: [],
+      checkInPermissions: [],
       version: null,
     });
     expect((await failure(firstValueFrom(save))).code).toBe('NotFound');
@@ -123,6 +126,7 @@ describe('EmployeeBackgroundMockService', () => {
         family: [member()],
         workExperience: [],
         qualifications: [],
+        checkInPermissions: [],
         version: null,
       }),
     );
@@ -144,7 +148,13 @@ describe('EmployeeBackgroundMockService', () => {
     const api = setup();
     const opened = await firstValueFrom(api.get(7));
     const emptied = await firstValueFrom(
-      api.save(7, { family: [], workExperience: [], qualifications: [], version: opened.version }),
+      api.save(7, {
+        family: [],
+        workExperience: [],
+        qualifications: [],
+        checkInPermissions: [],
+        version: opened.version,
+      }),
     );
     expect(emptied.version).toBeNull();
     const refilled = await firstValueFrom(
@@ -152,6 +162,7 @@ describe('EmployeeBackgroundMockService', () => {
         ...update(opened),
         family: opened.family.map((f) => ({ ...f, id: null })),
         qualifications: opened.qualifications.map((q) => ({ ...q, id: null })),
+        checkInPermissions: [],
         version: null,
       }),
     );
@@ -210,6 +221,7 @@ describe('EmployeeBackgroundMockService', () => {
           family: Array.from({ length: 21 }, () => member()),
           workExperience: [],
           qualifications: [],
+          checkInPermissions: [],
           version: null,
         }),
       ),
@@ -253,11 +265,57 @@ describe('EmployeeBackgroundMockService', () => {
         family: [member()],
         workExperience: [],
         qualifications: [],
+        checkInPermissions: [],
         version: null,
       }),
     );
     expect(mock.find(created.id)).toBeDefined();
     await firstValueFrom(employees.delete(created.id));
     expect(mock.find(created.id)).toBeUndefined();
+  });
+
+  it('saves check-in permissions like the other lists and counts them in the version', async () => {
+    const api = setup();
+    const opened = await firstValueFrom(api.get(EMPTY_EMPLOYEE));
+    const saved = await firstValueFrom(
+      api.save(EMPTY_EMPLOYEE, {
+        ...update(opened),
+        checkInPermissions: [
+          {
+            id: null,
+            branchId: null,
+            dateFrom: '2026-11-10',
+            dateTo: '2026-11-14',
+            reason: ' Cover ',
+          },
+        ],
+      }),
+    );
+
+    expect(saved.checkInPermissions).toEqual([
+      {
+        id: expect.any(Number),
+        branchId: null,
+        dateFrom: '2026-11-10',
+        dateTo: '2026-11-14',
+        reason: 'Cover',
+      },
+    ]);
+    expect(saved.version).toEqual(expect.any(String));
+
+    const bad = await failure(
+      firstValueFrom(
+        api.save(EMPTY_EMPLOYEE, {
+          ...update(saved),
+          checkInPermissions: [
+            { id: null, branchId: 1, dateFrom: '2026-11-14', dateTo: '2026-11-10', reason: '' },
+          ],
+        }),
+      ),
+    );
+    expect(bad.code).toBe('Validation');
+    expect(bad.fieldErrors?.['checkInPermissions.0.dateTo']).toBe(
+      'To date cannot be before the from date.',
+    );
   });
 });

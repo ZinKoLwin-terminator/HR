@@ -29,6 +29,7 @@ import {
 import { holidayAppliesTo, holidayDatesFor } from '../../core/utilities/holiday-scope';
 import {
   balanceAsOf as balanceAsOfDate,
+  CarryForwardRule,
   computeLeaveBalances,
   matchLeavePolicy,
   monthsBetween,
@@ -62,6 +63,15 @@ const DAY_STATUSES_TO_REPLACE = new Set(['Present', 'Late', 'Absent', 'Half Day'
 /** Entitlements are measured as of today for the current year and as of 31 December otherwise. */
 function balanceAsOf(year: number): string {
   return balanceAsOfDate(year, todayIso());
+}
+
+/** Carry forward from the year the employee joined, each earlier year measured on its last day. */
+function carryRule(employee: Employee, policies: readonly LeavePolicy[]): CarryForwardRule {
+  return {
+    firstYear: Number(employee.joiningDate.slice(0, 4)),
+    entitlementOfYear: (type, year) =>
+      resolveEntitlement(type, policies, employee, `${year}-12-31`),
+  };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -347,8 +357,13 @@ export class LeaveApplicationMockService
    */
   availableDays(employee: Employee, type: LeaveType, excludeId: number, year: number): number {
     const mine = this.store().filter((a) => a.employeeId === employee.id && a.id !== excludeId);
-    const balance = computeLeaveBalances([type], mine, employee.gender, year, (t) =>
-      resolveEntitlement(t, this.policies.records(), employee, balanceAsOf(year)),
+    const balance = computeLeaveBalances(
+      [type],
+      mine,
+      employee.gender,
+      year,
+      (t) => resolveEntitlement(t, this.policies.records(), employee, balanceAsOf(year)),
+      carryRule(employee, this.policies.records()),
     )[0];
     return balance?.available ?? 0;
   }
@@ -525,6 +540,7 @@ export class LeaveBalanceMockService implements LeaveBalanceDataService {
       employee.gender,
       year,
       (type) => resolveEntitlement(type, this.policies.records(), employee, asOf),
+      carryRule(employee, this.policies.records()),
     );
   }
 

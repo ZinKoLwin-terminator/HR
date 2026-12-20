@@ -7,6 +7,7 @@ import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_empty_view.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/paginated_list_view.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_overview.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
@@ -144,7 +145,7 @@ class _Header extends StatelessWidget {
     final bool isThisYear = year == DateTime.now().year;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -321,7 +322,7 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const Color onBrand = AppColors.textOnPrimary;
-    final Color ink = isSelected ? AppColors.apexNavy : onBrand;
+    final Color ink = isSelected ? AppColors.brand : onBrand;
     final TextTheme textStyles = Theme.of(context).textTheme;
 
     return Semantics(
@@ -362,7 +363,7 @@ class _FilterChip extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.apexNavy.withValues(alpha: 0.10)
+                            ? AppColors.brand.withValues(alpha: 0.10)
                             : onBrand.withValues(alpha: 0.18),
                         borderRadius: AppRadius.chip,
                       ),
@@ -467,9 +468,11 @@ class _MonthList extends StatelessWidget {
                 for (final LeaveRequest request in group.requests)
                   LeaveRequestRow(
                     request: request,
-                    onTap: () => context.pushNamed(
-                      RouteNames.leaveDetail,
-                      pathParameters: <String, String>{
+                    onTap: () => openListDetail(
+                      context,
+                      branch: 2,
+                      routeName: RouteNames.leaveDetail,
+                      params: <String, String>{
                         RouteParams.leaveRequestId: request.id,
                       },
                     ),

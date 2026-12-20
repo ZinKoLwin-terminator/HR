@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:hr_employee_app/app/theme/app_colors.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_text_styles.dart';
+import 'package:hr_employee_app/core/widgets/wide_framed_transitions.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Re-exported so a widget that imports this file to reach `context.palette`
@@ -23,19 +24,32 @@ abstract final class AppTheme {
   static ThemeData get dark => _build(isDark: true);
 
   static ThemeData _build({required bool isDark}) {
+    // As on the web (`html.theme-gold`): the scheme's primary is the deep
+    // gold-brown that reads as text and icons on a card, and the gold fill
+    // is applied explicitly to the filled button, switch, progress bar and
+    // header band below. Gold itself is under 2:1 on white, so it cannot be
+    // the scheme colour that every `colorScheme.primary` icon and link takes.
     final ColorScheme colorScheme = isDark
         ? const ColorScheme.dark(
-            primary: AppColors.primaryLight,
-            onPrimary: AppColors.textOnPrimary,
-            secondary: AppColors.accent,
+            primary: Color(0xFFFFC85E),
+            onPrimary: Color(0xFF3A2600),
+            primaryContainer: Color(0xFF493A20),
+            onPrimaryContainer: Color(0xFFFFDF95),
+            secondary: AppColors.goldBright,
+            secondaryContainer: Color(0xFF493A20),
+            onSecondaryContainer: Color(0xFFFFDF95),
             surface: AppColors.darkSurface,
             onSurface: AppColors.darkTextPrimary,
-            error: AppColors.error,
+            error: Color(0xFFFFB4A8),
           )
         : const ColorScheme.light(
-            primary: AppColors.primary,
-            onPrimary: AppColors.textOnPrimary,
-            secondary: AppColors.accent,
+            primary: AppColors.goldInk,
+            onPrimary: Color(0xFFFFFFFF),
+            primaryContainer: AppColors.primarySurface,
+            onPrimaryContainer: Color(0xFF663E00),
+            secondary: AppColors.goldDeep,
+            secondaryContainer: AppColors.primarySurface,
+            onSecondaryContainer: Color(0xFF663E00),
             surface: AppColors.surface,
             onSurface: AppColors.textPrimary,
             error: AppColors.error,
@@ -90,6 +104,7 @@ abstract final class AppTheme {
             : SystemUiOverlayStyle.dark,
       ),
 
+      pageTransitionsTheme: _framedTransitions(),
       cardTheme: CardThemeData(
         color: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
@@ -110,9 +125,9 @@ abstract final class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: Size(double.infinity, AppSizes.buttonHeight),
-          backgroundColor: colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
-          // Grey rather than a faded primary: a pale navy reads as "loading",
+          backgroundColor: AppColors.gold,
+          foregroundColor: AppColors.onGold,
+          // Grey rather than a faded primary: a pale gold reads as "loading",
           // and the two states must not be confused.
           disabledBackgroundColor: palette.border,
           disabledForegroundColor: palette.textTertiary,
@@ -164,7 +179,7 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.field,
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.goldDeep, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: AppRadius.field,
@@ -187,7 +202,7 @@ abstract final class AppTheme {
         backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: isDark
-            ? AppColors.primary.withValues(alpha: 0.25)
+            ? AppColors.gold.withValues(alpha: 0.25)
             : AppColors.primarySurface,
         elevation: 0,
         height: AppSizes.bottomNavHeight,
@@ -231,9 +246,7 @@ abstract final class AppTheme {
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark
-            ? AppColors.darkSurfaceMuted
-            : AppColors.ink,
+        backgroundColor: isDark ? AppColors.darkSurfaceMuted : AppColors.ink,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.field),
         insetPadding: EdgeInsets.all(AppSpacing.lg),
@@ -248,7 +261,7 @@ abstract final class AppTheme {
       ),
 
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: colorScheme.primary,
+        color: AppColors.gold,
         linearTrackColor: palette.surfaceMuted,
         circularTrackColor: palette.surfaceMuted,
       ),
@@ -266,13 +279,11 @@ abstract final class AppTheme {
 
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith<Color>(
-          (Set<WidgetState> states) => states.contains(WidgetState.selected)
-              ? colorScheme.onPrimary
-              : Colors.white,
+          (Set<WidgetState> states) => Colors.white,
         ),
         trackColor: WidgetStateProperty.resolveWith<Color>(
           (Set<WidgetState> states) => states.contains(WidgetState.selected)
-              ? colorScheme.primary
+              ? AppColors.gold
               : palette.border,
         ),
       ),
@@ -284,4 +295,18 @@ abstract final class AppTheme {
 extension AppPaletteX on BuildContext {
   AppPalette get palette =>
       Theme.of(this).extension<AppPalette>() ?? AppPalette.light;
+}
+
+/// The platform's usual page transitions, each held to a readable width on
+/// wide screens.
+PageTransitionsTheme _framedTransitions() {
+  final Map<TargetPlatform, PageTransitionsBuilder> defaults =
+      const PageTransitionsTheme().builders;
+  return PageTransitionsTheme(
+    builders: <TargetPlatform, PageTransitionsBuilder>{
+      for (final MapEntry<TargetPlatform, PageTransitionsBuilder> e
+          in defaults.entries)
+        e.key: WideFramedTransitions(e.value),
+    },
+  );
 }

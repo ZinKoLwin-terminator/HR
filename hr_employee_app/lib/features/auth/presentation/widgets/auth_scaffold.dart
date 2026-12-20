@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/config/app_config.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
+import 'package:hr_employee_app/app/theme/app_text_styles.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
@@ -14,9 +15,6 @@ import 'package:material_ui/material_ui.dart';
 
 /// How far a revealed section travels on entry, in logical pixels.
 const double _revealOffset = 24;
-
-/// Brand display serif, bundled for the auth headings and the wordmark.
-const String _displayFont = 'CormorantGaramond';
 
 /// The shared chrome of every signed-out screen.
 ///
@@ -41,7 +39,7 @@ class AuthScaffold extends ConsumerStatefulWidget {
     this.footer,
   });
 
-  /// The page heading, set in the brand serif on the navy header.
+  /// The page heading, set in bold Inter on the header.
   final String title;
 
   /// One line under [title] saying what the screen is for.
@@ -87,10 +85,12 @@ class _AuthScaffoldState extends ConsumerState<AuthScaffold>
     // Honour "reduce motion" by showing the finished state at once.
     final bool animate = !MediaQuery.disableAnimationsOf(context);
     final bool canGoBack = Navigator.of(context).canPop();
+    // The header follows the app theme: gold in light, coal in dark.
+    final bool isGold = Theme.of(context).brightness == Brightness.light;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      // The navy header runs under the status bar.
-      value: SystemUiOverlayStyle.light,
+      // The header runs under the status bar.
+      value: isGold ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Theme(
         data: _sheetTheme(),
         child: Scaffold(
@@ -119,7 +119,7 @@ class _AuthScaffoldState extends ConsumerState<AuthScaffold>
                         hasScrollBody: false,
                         // White behind everything: the sheet rides up over
                         // the header, and what it leaves uncovered at the
-                        // bottom must read as more sheet, not as navy.
+                        // bottom must read as more sheet, not as dark.
                         child: ColoredBox(
                           color: AppColors.surface,
                           child: Column(
@@ -132,6 +132,7 @@ class _AuthScaffoldState extends ConsumerState<AuthScaffold>
                                   title: widget.title,
                                   subtitle: widget.subtitle,
                                   canGoBack: canGoBack,
+                                  isGold: isGold,
                                 ),
                               ),
                               Expanded(
@@ -183,26 +184,36 @@ class _AuthHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.canGoBack,
+    required this.isGold,
   });
 
   final String title;
   final String? subtitle;
   final bool canGoBack;
 
+  /// Gold ground with dark ink (light theme), else coal with white ink.
+  final bool isGold;
+
   @override
   Widget build(BuildContext context) {
-    const Color onBrand = AppColors.textOnPrimary;
+    final Color onBrand = isGold ? AppColors.onGold : AppColors.onDark;
     final TextTheme textStyles = Theme.of(context).textTheme;
 
-    return ColoredBox(
-      color: AppColors.apexNavy,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isGold ? AppColors.brandGradient : AppColors.authGradient,
+        ),
+      ),
       child: ClipRect(child: _content(textStyles, onBrand)),
     );
   }
 
   Widget _content(TextTheme textStyles, Color onBrand) {
     return CustomPaint(
-      painter: const _HeaderHexagons(),
+      painter: _HeaderHexagons(onBrand),
       child: SafeArea(
         bottom: false,
         child: Center(
@@ -222,16 +233,22 @@ class _AuthHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  if (canGoBack) ...<Widget>[const _BackButton(), Gap.lg],
-                  const AppLockup(),
+                  if (canGoBack) ...<Widget>[
+                    _BackButton(onBrand: onBrand),
+                    Gap.lg,
+                  ],
+                  AppLockup(isOnGold: isGold),
                   SizedBox(height: AppSpacing.xxxl + AppSpacing.sm),
                   Text(
                     title,
+                    // Inter bold, not the thin display serif: hairline strokes
+                    // on a gold ground are hard to read at a glance.
                     style: TextStyle(
-                      fontFamily: _displayFont,
-                      fontSize: 38,
-                      height: 1.1,
-                      fontWeight: FontWeight.w600,
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 32,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
                       color: onBrand,
                     ),
                   ),
@@ -240,7 +257,7 @@ class _AuthHeader extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: textStyles.bodyMedium?.copyWith(
-                        color: onBrand.withValues(alpha: 0.78),
+                        color: onBrand.withValues(alpha: 0.92),
                       ),
                     ),
                   ],
@@ -257,14 +274,16 @@ class _AuthHeader extends StatelessWidget {
 /// Two hairline hexagons off the right edge — the mark's frame, at a scale
 /// where it reads as texture rather than as a second logo.
 class _HeaderHexagons extends CustomPainter {
-  const _HeaderHexagons();
+  const _HeaderHexagons(this.colour);
+
+  final Color colour;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2
-      ..color = AppColors.textOnPrimary.withValues(alpha: 0.07);
+      ..color = colour.withValues(alpha: 0.10);
 
     final Offset centre = Offset(size.width * 0.98, size.height * 0.42);
     final double radius = math.max(size.height * 0.55, 150);
@@ -288,7 +307,8 @@ class _HeaderHexagons extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HeaderHexagons oldDelegate) => false;
+  bool shouldRepaint(_HeaderHexagons oldDelegate) =>
+      oldDelegate.colour != colour;
 }
 
 /// The white sheet: form first, footer pinned to its foot.
@@ -346,14 +366,14 @@ class _AuthSheet extends StatelessWidget {
   }
 }
 
-/// White back arrow on the navy header, for the pushed auth screens.
+/// White back arrow on the dark header, for the pushed auth screens.
 class _BackButton extends StatelessWidget {
-  const _BackButton();
+  const _BackButton({required this.onBrand});
+
+  final Color onBrand;
 
   @override
   Widget build(BuildContext context) {
-    const Color onBrand = AppColors.textOnPrimary;
-
     return Material(
       color: onBrand.withValues(alpha: 0.10),
       shape: CircleBorder(
@@ -362,7 +382,7 @@ class _BackButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: IconButton(
         onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(Icons.arrow_back_rounded, color: onBrand),
+        icon: Icon(Icons.arrow_back_rounded, color: onBrand),
         iconSize: AppSizes.iconLg,
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         constraints: const BoxConstraints.tightFor(
@@ -374,14 +394,17 @@ class _BackButton extends StatelessWidget {
   }
 }
 
-/// The white Apex HRMS lockup for a navy ground: the mark, the APEX
-/// wordmark in the brand serif, and HRMS spaced out beneath it.
+/// The white Apex HRMS lockup for a dark ground: the mark, the APEX
+/// wordmark in bold Inter, and HRMS spaced out beneath it.
 class AppLockup extends StatelessWidget {
-  const AppLockup({super.key});
+  const AppLockup({super.key, this.isOnGold = false});
+
+  /// Dark ink for a gold ground; white for the coal one.
+  final bool isOnGold;
 
   @override
   Widget build(BuildContext context) {
-    const Color onBrand = AppColors.textOnPrimary;
+    final Color onBrand = isOnGold ? AppColors.onGold : AppColors.onDark;
 
     return Semantics(
       label: 'Apex HRMS',
@@ -390,32 +413,33 @@ class AppLockup extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const AppLogo(size: 44, isOnDark: true),
+            AppLogo(size: 44, isOnDark: !isOnGold, isOnGold: isOnGold),
             Gap.wMd,
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const Text(
+                Text(
                   'APEX',
                   style: TextStyle(
-                    fontFamily: _displayFont,
+                    fontFamily: AppTextStyles.fontFamily,
                     fontSize: 24,
                     height: 1,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 4,
                     color: onBrand,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   'HRMS',
                   style: TextStyle(
-                    fontSize: 9,
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 12,
                     height: 1,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 4,
-                    color: onBrand.withValues(alpha: 0.82),
+                    color: onBrand,
                   ),
                 ),
               ],
@@ -455,8 +479,8 @@ class AuthPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    const Color fill = AppColors.apexNavy;
-    const Color ink = AppColors.textOnPrimary;
+    const Color fill = AppColors.gold;
+    const Color ink = AppColors.onGold;
 
     return DecoratedBox(
       decoration: BoxDecoration(

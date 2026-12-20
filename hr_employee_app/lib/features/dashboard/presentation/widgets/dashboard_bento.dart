@@ -70,10 +70,10 @@ class DashboardBento extends StatelessWidget {
                 Expanded(
                   child: _TintTile(
                     icon: Icons.receipt_long_rounded,
-                    tint: AppColors.summitTeal,
+                    tint: AppColors.accent,
                     // Opaque: a translucent wash goes grey over the page.
                     surface: Color.alphaBlend(
-                      AppColors.summitTeal.withValues(alpha: 0.10),
+                      AppColors.accent.withValues(alpha: 0.10),
                       context.palette.surface,
                     ),
                     headline: 'Payslips',
@@ -181,7 +181,7 @@ class _BalanceBar extends StatelessWidget {
     final AppPalette palette = context.palette;
     final Color accent = ColorUtils.fromHex(
       balance.colorHex,
-      fallback: AppColors.summitTeal,
+      fallback: AppColors.accent,
     );
     final bool hasQuota = balance.entitledDays > 0;
 

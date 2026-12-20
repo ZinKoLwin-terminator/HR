@@ -208,21 +208,23 @@ void main() {
 
     void stubFixes(List<GeoLocation> fixes) {
       int next = 0;
-      when(() => locationService.getCurrentLocation()).thenAnswer(
-        (_) async => Result<GeoLocation>.success(fixes[next++]),
-      );
+      when(() => locationService.getCurrentLocation())
+          .thenAnswer((_) async => Result<GeoLocation>.success(fixes[next++]));
     }
 
-    test('a vague position is read once more and the better one sent', () async {
-      grantPermission();
-      stubFixes(<GeoLocation>[fix(400), fix(15)]);
+    test(
+      'a vague position is read once more and the better one sent',
+      () async {
+        grantPermission();
+        stubFixes(<GeoLocation>[fix(400), fix(15)]);
 
-      await build(AttendanceLocationPolicy.required)(
-        direction: PunchDirection.checkIn,
-      );
+        await build(AttendanceLocationPolicy.required)(
+          direction: PunchDirection.checkIn,
+        );
 
-      expect(capturedPunch().location?.accuracyMeters, 15);
-    });
+        expect(capturedPunch().location?.accuracyMeters, 15);
+      },
+    );
 
     test('a position that stays vague is sent as it is', () async {
       grantPermission();

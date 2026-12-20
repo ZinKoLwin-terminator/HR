@@ -32,6 +32,8 @@ import 'package:hr_employee_app/features/profile/presentation/screens/edit_profi
 import 'package:hr_employee_app/features/profile/presentation/screens/profile_screen.dart';
 import 'package:hr_employee_app/features/profile/presentation/screens/services_screen.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
+import 'package:hr_employee_app/features/team/presentation/team_leave_detail_screen.dart';
+import 'package:hr_employee_app/features/team/presentation/team_request_screen.dart';
 import 'package:hr_employee_app/features/team/presentation/team_screens.dart';
 import 'package:hr_employee_app/features/workday/presentation/schedule_screen.dart';
 import 'package:hr_employee_app/features/workday/presentation/work_requests_screen.dart';
@@ -288,6 +290,31 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
                       orElse: () => TeamRequestKind.leave,
                     ),
                   ),
+                  routes: <RouteBase>[
+                    GoRoute(
+                      path: RoutePaths.teamRequestDetail,
+                      name: RouteNames.teamRequestDetail,
+                      parentNavigatorKey: _rootNavigatorKey,
+                      // The request travels with the navigation; a page opened
+                      // without one (a restored stack) has nothing to show.
+                      redirect: (_, GoRouterState state) =>
+                          state.extra is TeamRequest
+                          ? null
+                          : state.namedLocation(
+                              RouteNames.teamRequests,
+                              pathParameters: state.pathParameters,
+                            ),
+                      builder: (_, GoRouterState state) => TeamRequestScreen(
+                        kind: TeamRequestKind.values.firstWhere(
+                          (TeamRequestKind k) =>
+                              k.wire ==
+                              state.pathParameters[RouteParams.teamKind],
+                          orElse: () => TeamRequestKind.leave,
+                        ),
+                        request: state.extra! as TeamRequest,
+                      ),
+                    ),
+                  ],
                 ),
                 GoRoute(
                   path: RoutePaths.teamAttendance,
@@ -300,6 +327,23 @@ final StatefulShellRoute _mainShellRoute = StatefulShellRoute.indexedStack(
                   name: RouteNames.teamLeave,
                   parentNavigatorKey: _rootNavigatorKey,
                   builder: (_, _) => const TeamLeaveScreen(),
+                  routes: <RouteBase>[
+                    GoRoute(
+                      path: RoutePaths.teamLeaveDetail,
+                      name: RouteNames.teamLeaveDetail,
+                      parentNavigatorKey: _rootNavigatorKey,
+                      // The leave travels with the navigation; a page opened
+                      // without one (a restored stack) goes back to the list.
+                      redirect: (_, GoRouterState state) =>
+                          state.extra is TeamLeave
+                          ? null
+                          : state.namedLocation(RouteNames.teamLeave),
+                      builder: (_, GoRouterState state) =>
+                          TeamLeaveDetailScreen(
+                            leave: state.extra! as TeamLeave,
+                          ),
+                    ),
+                  ],
                 ),
                 GoRoute(
                   path: RoutePaths.teamReviews,

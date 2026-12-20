@@ -70,18 +70,19 @@ public sealed record GetTodayAttendanceQuery;
 /// A check-in or check-out. The server stamps the date and the time (never the client's <c>capturedAt</c>). The location is
 /// checked where the employee's branch asks for it and dropped elsewhere; the remark is accepted but not stored.
 /// </summary>
-public sealed record PunchAttendanceCommand(bool IsCheckIn, PunchPosition? Location = null);
+public sealed record PunchAttendanceCommand(bool IsCheckIn, PunchPosition? Location = null, PunchPlace? Place = null);
 
 /// <summary>The part of the check-in and check-out body that is read.</summary>
-public sealed record MobilePunchBody(PunchPosition? Location);
+public sealed record MobilePunchBody(PunchPosition? Location, PunchPlace? Place = null);
 
 public sealed record GetPunchLocationPolicyQuery;
 
 /// <summary>
 /// <c>Policy</c> is the app's location policy: disabled, optional or required. <c>Sites</c> names the places a check-in is
-/// accepted at (never their coordinates).
+/// accepted at (never their coordinates). <c>Places</c> is what the employee chooses between before a check-in (the own branch,
+/// the branches a permission names for today, "Any place"); empty when there is nothing to choose, and then no place is sent.
 /// </summary>
-public sealed record MobileLocationPolicyDto(string Policy, int MaxAccuracyMeters, IReadOnlyList<PunchSiteDto> Sites);
+public sealed record MobileLocationPolicyDto(string Policy, int MaxAccuracyMeters, IReadOnlyList<PunchSiteDto> Sites, IReadOnlyList<PunchPlaceDto>? Places = null);
 
 public sealed record GetAttendanceHistoryQuery(MobilePageRequest Page, DateOnly? FromDate, DateOnly? ToDate);
 
@@ -193,7 +194,8 @@ public sealed record MobilePayslipSummaryDto(
     string CurrencyCode,
     bool IsPdfAvailable);
 
-public sealed record MobilePayslipLineDto(string Code, string Label, decimal Amount);
+/// <summary><c>Basis</c> says how the amount arose ("Monthly", "Prorated, 20 of 31 days", a rate and hours); empty when the payroll gave none.</summary>
+public sealed record MobilePayslipLineDto(string Code, string Label, decimal Amount, string Basis = "");
 
 /// <summary>DEMONSTRATION figures, not statutory calculations. <c>LopDays</c> are the unpaid leave days.</summary>
 public sealed record MobilePayslipDetailDto(
@@ -211,7 +213,17 @@ public sealed record MobilePayslipDetailDto(
     decimal NetPay,
     IReadOnlyList<MobilePayslipLineDto> Earnings,
     IReadOnlyList<MobilePayslipLineDto> Deductions,
-    bool IsPdfAvailable);
+    bool IsPdfAvailable,
+    int PeriodDays = 0,
+    int OvertimeMinutes = 0,
+    string PaymentMethod = "Bank",
+    string? BankName = null,
+    string? AccountMasked = null,
+    string? PositionTitle = null,
+    string? DepartmentName = null,
+    string? PayslipNumber = null,
+    string? CompanyName = null,
+    string? SalaryStructureName = null);
 
 /// <summary>A rendered payslip document.</summary>
 public sealed record PayslipDocument(string FileName, byte[] Content);

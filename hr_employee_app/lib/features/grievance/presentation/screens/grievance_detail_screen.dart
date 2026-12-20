@@ -228,7 +228,7 @@ class _GrievanceDetailScreenState extends ConsumerState<GrievanceDetailScreen> {
                       left: 0,
                       right: 0,
                       height: _overlap,
-                      child: ColoredBox(color: AppColors.apexNavy),
+                      child: ColoredBox(color: AppColors.brand),
                     ),
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -490,7 +490,7 @@ class _Stepper extends StatelessWidget {
         if (isRefused) {
           return palette.danger;
         }
-        return isDone ? palette.success : AppColors.summitTeal;
+        return isDone ? palette.success : AppColors.accent;
       }
       return context.palette.brandInk;
     }

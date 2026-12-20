@@ -14,7 +14,7 @@ namespace Apex.Hrms.MobileApi.Tests;
 public sealed class MobileHostingTests
 {
     [Fact]
-    public void Only_login_refresh_ping_the_health_probes_and_the_development_openapi_document_allow_anonymous_callers()
+    public void Only_login_refresh_forgot_password_ping_the_health_probes_and_the_development_openapi_document_allow_anonymous_callers()
     {
         using var host = new MobileHost();
         using var client = host.CreateClient();
@@ -25,7 +25,7 @@ public sealed class MobileHostingTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/openapi/{documentName}.json", "/api/v1/ping", "/health/live", "/health/ready"], anonymous);
+        Assert.Equal(["/api/v1/auth/forgot-password", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/openapi/{documentName}.json", "/api/v1/ping", "/health/live", "/health/ready"], anonymous);
     }
 
     [Fact]

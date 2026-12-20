@@ -21,7 +21,6 @@ import {
   fromLocalInput,
 } from '../../../core/utilities/announcements';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { AnnouncementContentComponent } from '../shared/announcement-content.component';
@@ -47,7 +46,6 @@ const READER_LABELS: Record<ReaderState, string> = {
     MatProgressBarModule,
     AnnouncementContentComponent,
     EmptyStateComponent,
-    PageHeaderComponent,
     StatusBadgeComponent,
   ],
   template: `
@@ -60,8 +58,22 @@ const READER_LABELS: Record<ReaderState, string> = {
         <a mat-flat-button routerLink="/announcements">Back to the list</a>
       </app-empty-state>
     } @else if (current(); as a) {
-      <app-page-header [title]="a.title" [description]="audience(a)">
-        <ng-container pageActions>
+      <header class="head">
+        <a
+          mat-stroked-button
+          class="head__back"
+          routerLink="/announcements"
+          aria-label="Back to announcements"
+        >
+          <mat-icon>arrow_back</mat-icon>
+        </a>
+        <div class="head__main">
+          <h1>{{ a.title }}</h1>
+          <p class="head__audience">
+            <mat-icon aria-hidden="true">groups</mat-icon>{{ audience(a) }}
+          </p>
+        </div>
+        <div class="head__actions">
           @if (a.state === 'Draft') {
             @if (can('Edit')) {
               <a mat-stroked-button [routerLink]="['edit']"><mat-icon>edit</mat-icon>Edit</a>
@@ -92,47 +104,29 @@ const READER_LABELS: Record<ReaderState, string> = {
               </button>
             }
           }
-        </ng-container>
-      </app-page-header>
+        </div>
+      </header>
 
       <div class="facts">
         <app-status-badge [status]="a.state" [tone]="tones[a.state]" />
         @if (a.publishAt) {
-          <span
+          <span class="fact"
+            ><mat-icon aria-hidden="true">event</mat-icon
             >{{ a.state === 'Scheduled' ? 'Goes out' : 'Published' }}
             {{ a.publishAt | date: 'd MMM y, HH:mm'
             }}{{ a.publishedBy ? ' by ' + a.publishedBy : '' }}</span
           >
         }
         @if (a.expiresAt) {
-          <span>Expires {{ a.expiresAt | date: 'd MMM y, HH:mm' }}</span>
+          <span class="fact"
+            ><mat-icon aria-hidden="true">timer_off</mat-icon>Expires
+            {{ a.expiresAt | date: 'd MMM y, HH:mm' }}</span
+          >
         }
-        <span>{{ a.readCount }} of {{ a.recipientCount }} read</span>
-        @if (a.requiresAck) {
-          <span>{{ a.acknowledgedCount }} confirmed</span>
+        @if (a.isPinned) {
+          <span class="fact"><mat-icon aria-hidden="true">push_pin</mat-icon>Pinned</span>
         }
       </div>
-
-      @if (a.state === 'Draft' && can('Approve')) {
-        <div class="card padded schedule">
-          <label for="publish-at">Or publish later</label>
-          <input
-            id="publish-at"
-            class="field"
-            type="datetime-local"
-            [value]="later()"
-            (input)="later.set($any($event.target).value)"
-          />
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="busy() || !later()"
-            (click)="schedule()"
-          >
-            <mat-icon>schedule</mat-icon>Schedule
-          </button>
-        </div>
-      }
 
       <div class="layout">
         <section class="card padded" aria-label="Preview">
@@ -153,6 +147,26 @@ const READER_LABELS: Record<ReaderState, string> = {
 
         @if (a.state !== 'Draft') {
           <section class="card" aria-label="Who has read it">
+            <div class="readers-head">
+              <div class="readers-head__top">
+                <h2>Who has read it</h2>
+                <span class="readers-head__count"
+                  ><strong>{{ a.readCount }}</strong> of {{ a.recipientCount }} read{{
+                    a.requiresAck ? ' · ' + a.acknowledgedCount + ' confirmed' : ''
+                  }}</span
+                >
+              </div>
+              <div
+                class="meter"
+                role="progressbar"
+                aria-label="Read"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-valuenow]="readPercent(a)"
+              >
+                <span [style.width.%]="readPercent(a)"></span>
+              </div>
+            </div>
             <div class="bar padded-bar">
               <select
                 class="field"
@@ -227,6 +241,65 @@ const READER_LABELS: Record<ReaderState, string> = {
               />
             }
           </section>
+        } @else {
+          <aside class="side" aria-label="Before it goes out">
+            <section class="card padded">
+              <h2 class="side__title">Before it goes out</h2>
+              <dl class="summary-list">
+                <div>
+                  <dt>Will be sent to</dt>
+                  <dd>{{ a.recipientCount }} {{ a.recipientCount === 1 ? 'person' : 'people' }}</dd>
+                </div>
+                <div>
+                  <dt>Audience</dt>
+                  <dd>{{ audienceLabel(a) }}</dd>
+                </div>
+                <div>
+                  <dt>Priority</dt>
+                  <dd>{{ a.priority }}</dd>
+                </div>
+                <div>
+                  <dt>Confirmation</dt>
+                  <dd>{{ a.requiresAck ? 'People must confirm' : 'Not needed' }}</dd>
+                </div>
+                <div>
+                  <dt>Expires</dt>
+                  <dd>{{ a.expiresAt ? (a.expiresAt | date: 'd MMM y, HH:mm') : 'Never' }}</dd>
+                </div>
+                <div>
+                  <dt>Files</dt>
+                  <dd>{{ a.files.length || 'None' }}</dd>
+                </div>
+              </dl>
+              <p class="side__hint">
+                A draft is visible to you only. Once published it cannot be changed, only withdrawn.
+              </p>
+            </section>
+
+            @if (can('Approve')) {
+              <section class="card padded schedule">
+                <h2 class="side__title">Or publish later</h2>
+                <div class="schedule__row">
+                  <input
+                    id="publish-at"
+                    class="field grow"
+                    type="datetime-local"
+                    aria-label="Publish at"
+                    [value]="later()"
+                    (input)="later.set($any($event.target).value)"
+                  />
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="busy() || !later()"
+                    (click)="schedule()"
+                  >
+                    <mat-icon>schedule</mat-icon>Schedule
+                  </button>
+                </div>
+              </section>
+            }
+          </aside>
         }
       </div>
     } @else {
@@ -235,21 +308,154 @@ const READER_LABELS: Record<ReaderState, string> = {
   `,
   styleUrl: '../announcements.scss',
   styles: `
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .head__back {
+      flex: none;
+      min-width: 36px;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+    }
+    .head__back mat-icon {
+      margin: 0;
+    }
+    .head__main {
+      flex: 1 1 240px;
+      min-width: 0;
+    }
+    .head__main h1 {
+      margin: 0 0 2px;
+      font-size: clamp(20px, 1.6vw, 24px);
+      line-height: 1.2;
+      font-weight: 750;
+      letter-spacing: -0.5px;
+      color: var(--apex-ink);
+      overflow-wrap: anywhere;
+    }
+    .head__audience {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 13px;
+      color: var(--apex-muted);
+    }
+    .head__audience mat-icon,
+    .fact mat-icon {
+      width: 16px;
+      height: 16px;
+      font-size: 16px;
+    }
+    .head__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
     .facts {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px 16px;
-      margin-bottom: 14px;
+      margin: 0 0 16px 48px;
       color: var(--mat-sys-on-surface-variant);
       font-size: 13px;
     }
-    .schedule {
+    .fact {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .readers-head {
+      padding: 16px 16px 4px;
+    }
+    .readers-head__top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 12px;
+    }
+    .readers-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .readers-head__count {
+      font-size: 13px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .readers-head__count strong {
+      color: var(--mat-sys-on-surface);
+    }
+    .meter {
+      height: 6px;
+      margin-top: 10px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container-high);
+    }
+    .meter span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--app-color-primary);
+    }
+    .padded-bar {
+      margin-bottom: 0;
+    }
+    @media (max-width: 640px) {
+      .facts {
+        margin-left: 0;
+      }
+    }
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .side__title {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .summary-list {
+      display: grid;
+      gap: 0;
+      margin: 0;
+    }
+    .summary-list div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+      font-size: 13.5px;
+    }
+    .summary-list dt {
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .summary-list dd {
+      margin: 0;
+      font-weight: 600;
+      text-align: right;
+    }
+    .side__hint {
+      margin: 12px 0 0;
+      font-size: 12.5px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .schedule__row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 10px;
-      margin-bottom: 14px;
     }
     .layout {
       display: grid;
@@ -258,7 +464,7 @@ const READER_LABELS: Record<ReaderState, string> = {
       align-items: start;
     }
     .padded-bar {
-      padding: 12px 16px 0;
+      padding: 12px 16px;
     }
     @media (max-width: 959.98px) {
       .layout {
@@ -314,6 +520,14 @@ export class AnnouncementDetailComponent {
 
   protected can(action: 'Edit' | 'Delete' | 'Approve'): boolean {
     return this.permissions.can(`announcements:${action}`);
+  }
+
+  protected readPercent(a: Announcement): number {
+    return a.recipientCount ? Math.round((a.readCount / a.recipientCount) * 100) : 0;
+  }
+
+  protected audienceLabel(a: Announcement): string {
+    return audienceText(a.appliesToAll, a.audience);
   }
 
   protected audience(a: Announcement): string {

@@ -84,6 +84,7 @@ internal sealed class EmployeeCreateHandler(
             return Result.Failure<EmployeeDto>(created.Error);
         }
 
+        created.Value.ChangeAllowAnyLocation(request.AllowAnyLocation ?? false);
         repository.Add(created.Value);
         activity.Record(mapper.ActivityCategory, ActivityMessages.Created(mapper.Label, mapper.ActivitySubject(created.Value)));
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -127,6 +128,13 @@ internal sealed class EmployeeUpdateHandler(
         if (mayPay.IsFailure)
         {
             return Result.Failure<EmployeeDto>(mayPay.Error);
+        }
+
+        // Nobody widens their own check-in place; another employee-editor does it. Left out (older clients): no change.
+        var locationChanged = request.AllowAnyLocation is { } anyLocation && anyLocation != employee.AllowAnyLocation;
+        if (locationChanged && user.EmployeeId == employee.Id)
+        {
+            return Result.Failure<EmployeeDto>(AppError.Forbidden("You cannot change your own check-in place."));
         }
 
         var details = request.ToDetails();
@@ -177,7 +185,19 @@ internal sealed class EmployeeUpdateHandler(
             employee.ChangePaymentMethod(newMethod);
         }
 
+        if (locationChanged)
+        {
+            employee.ChangeAllowAnyLocation(request.AllowAnyLocation!.Value);
+        }
+
         activity.Record(mapper.ActivityCategory, ActivityMessages.Updated(mapper.Label, mapper.ActivitySubject(employee)));
+        if (locationChanged)
+        {
+            activity.Record(
+                mapper.ActivityCategory,
+                ActivityMessages.AttendanceLocationChanged(mapper.ActivitySubject(employee), employee.AllowAnyLocation));
+        }
+
         if (paymentMethodChanged)
         {
             activity.Record(
