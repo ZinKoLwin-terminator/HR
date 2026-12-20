@@ -1,16 +1,20 @@
 import { EmploymentType } from '../../../core/models/employee.models';
 import {
   OVERTIME_DAY_TYPES,
+  OVERTIME_RATE_TYPES,
   OvertimeDayType,
   OvertimeDivisorMethod,
   OvertimePolicy,
   OvertimePolicyGroup,
   OvertimePolicyInput,
   OvertimePolicyRate,
+  OvertimePreview,
+  OvertimePreviewRequest,
   OvertimeRateType,
   OvertimeRules,
 } from '../../../core/models/overtime-policy.models';
 import { CompanyRef, JobGradeRef } from '../../../core/models/organization.models';
+import { SalaryComponent } from '../../../core/models/payroll.models';
 import { sameRateEveryDay, tiersOf } from '../../../core/utilities/overtime-calc';
 import { DAY_TYPE_LABELS } from '../../../core/utilities/overtime-policy-rules';
 
@@ -186,6 +190,120 @@ export function policyFacts(p: OvertimeRules, componentName: (id: number) => str
   );
   add('Punches', `Show overtime after ${minutesText(p.punchThresholdMinutes)} past the shift end`);
   return facts;
+}
+
+/** One step of the worked example: the rule in words and, when it helps, the example's numbers. */
+export interface FormulaStep {
+  label: string;
+  formula: string;
+  /** The formula with the example's numbers; empty when the line itself shows them. */
+  worked: string;
+}
+
+const RATE_FORMULA: Readonly<Record<OvertimeRateType, string>> = {
+  Multiplier: 'hours × hourly rate × multiplier',
+  FixedPerHour: 'hours × amount per hour',
+  FixedPerDay: 'amount per day, once per entry',
+};
+
+/**
+ * How the live example is worked out, step by step: the hourly rate, the paid time, the pay and the total. The numbers
+ * come from the request and the result the server sent, so the steps always match the lines shown below them.
+ */
+export function previewFormula(
+  request: OvertimePreviewRequest,
+  result: OvertimePreview,
+  earnings: readonly Pick<
+    SalaryComponent,
+    'id' | 'name' | 'type' | 'calculation' | 'value' | 'status'
+  >[],
+): FormulaStep[] {
+  const p = request.policy;
+  if (!result.isEligible) return [];
+  const steps: FormulaStep[] = [];
+
+  if (result.hourlyRate !== null && p.divisorMethod !== null) {
+    const counted =
+      p.baseType === 'BasicPlusComponents'
+        ? earnings.filter(
+            (c) => p.componentIds.includes(c.id) && c.type === 'Earning' && c.status === 'Active',
+          )
+        : [];
+    const base = counted.length
+      ? `(Basic salary + ${counted.map((c) => c.name).join(' + ')})`
+      : 'Basic salary';
+    const amounts = counted.map((c) =>
+      c.calculation === 'Fixed' ? c.value : (request.basicSalary * c.value) / 100,
+    );
+    const baseValue = counted.length
+      ? `(${[request.basicSalary, ...amounts].map(numberText).join(' + ')})`
+      : numberText(request.basicSalary);
+    const fromShift =
+      p.hoursMethod === 'FromShift' && request.shiftHours != null && request.shiftHours > 0;
+    const hoursWord = fromShift ? 'shift hours' : 'hours a day';
+    const hours = numberText(fromShift ? request.shiftHours! : p.hoursPerDay);
+    const value = numberText(p.divisorValue ?? 0);
+    const [formula, worked] = {
+      ActualWorkingDays: [
+        `${base} ÷ (working days × ${hoursWord})`,
+        `${baseValue} ÷ (${numberText(request.workingDays)} × ${hours})`,
+      ],
+      FixedDays: [`${base} ÷ (days × ${hoursWord})`, `${baseValue} ÷ (${value} × ${hours})`],
+      FixedMonthlyHours: [`${base} ÷ hours a month`, `${baseValue} ÷ ${value}`],
+      AnnualWeekly: [`${base} × 12 ÷ (52 × hours a week)`, `${baseValue} × 12 ÷ (52 × ${value})`],
+    }[p.divisorMethod];
+    steps.push({
+      label: 'Hourly rate',
+      formula,
+      worked: `${worked} = ${numberText(result.hourlyRate)}`,
+    });
+  }
+
+  const time = ['approved time'];
+  if (p.thresholdMinutes > 0) {
+    time.push(
+      p.thresholdMode === 'ExcessOnly'
+        ? `minus the first ${minutesText(p.thresholdMinutes)}`
+        : `only when longer than ${minutesText(p.thresholdMinutes)}`,
+    );
+  }
+  if (p.roundingMode !== 'None') {
+    const how = { Down: 'rounded down', Nearest: 'rounded', Up: 'rounded up' }[p.roundingMode];
+    time.push(`${how} to ${p.roundingMinutes} min`);
+  }
+  if (p.dailyCapMinutes !== null) time.push(`at most ${minutesText(p.dailyCapMinutes)}`);
+  steps.push({
+    label: 'Paid time',
+    formula: time.join(', '),
+    worked:
+      result.approvedMinutes === result.payableMinutes
+        ? minutesText(result.payableMinutes)
+        : `${minutesText(result.approvedMinutes)} → ${minutesText(result.payableMinutes)}`,
+  });
+
+  if (!result.lines.length) return steps;
+  const used = new Set(
+    tiersOf(p.rates, request.dayType)
+      .filter((t) => t.value > 0)
+      .map((t) => t.rateType),
+  );
+  const pay = OVERTIME_RATE_TYPES.filter((t) => used.has(t)).map((t) => RATE_FORMULA[t]);
+  if (pay.length) steps.push({ label: 'Overtime pay', formula: pay.join('; '), worked: '' });
+  if (p.nightStart && p.nightEnd && p.nightRateType && p.nightRateValue) {
+    steps.push({
+      label: 'Night premium',
+      formula: `night ${RATE_FORMULA[p.nightRateType]}, on top`,
+      worked: '',
+    });
+  }
+  if (result.lines.length > 1) {
+    steps.push({
+      label: 'Total',
+      formula: 'sum of the lines',
+      worked: `${result.lines.map((l) => numberText(l.amount)).join(' + ')} = ${numberText(result.total)}`,
+    });
+  }
+  return steps;
 }
 
 /** False when no day is left for a new version: the policy ended on its last used (or only) day. */

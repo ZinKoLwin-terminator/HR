@@ -178,6 +178,15 @@ and read only `isDefault` (group for everyone), `isUsed`, `lastUsedOn` (last ove
 
 Preview result: `{ isEligible, approvedMinutes, payableMinutes, hourlyRate, lines[{ code, name, amount, basis }], total, note }`.
 
+The policy form's "What it pays" panel shows this result with a "How it is worked out" list (`previewFormula` in
+`ui/src/app/features/payroll/overtime-policies/overtime-policy-utils.ts`). It lists the hourly rate formula (section 6)
+with the example's numbers and the result's `hourlyRate`. Under "BasicPlusComponents" the base names the selected Active
+earnings and adds their amounts (a percentage is of the basic). It then shows the paid time, from the threshold,
+rounding and per-entry cap that are set (`approvedMinutes` → `payableMinutes`). Next come the pay formula of each rate
+type used on the example's kind of day and the night premium, and the total as the sum of the lines when there is more
+than one. The numbers come from the request the result answers, so they never mix with a newer edit. Nothing is listed
+for an ineligible example.
+
 Payslip overtime row: `{ overtimeRecordId, policyName, date, kind, dayType, approvedMinutes, minutes, rateType, rateValue,
 hourlyRate, amount, note }`.
 
