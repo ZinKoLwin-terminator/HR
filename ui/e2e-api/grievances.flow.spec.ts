@@ -4,6 +4,7 @@ import { SESSION_FILE } from './session';
 import {
   alertDialog,
   blockWebFonts,
+  chooseFilter,
   dialog,
   dialogFocused,
   findRow,
@@ -1049,7 +1050,8 @@ async function countMyDrafts(page: Page): Promise<number> {
   const answer = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/grievances/my' && r.url().includes('Draft'),
   );
-  await choose(page, page, 'Status', 'Draft');
+  // The Status filter is a select in the Filter drawer, applied with its Done button.
+  await chooseFilter(page, 'Status', 'Draft');
   await answer;
   await loaded(page);
   return rows(page).count();
@@ -1265,7 +1267,8 @@ test(
         page.getByRole('heading', { name: 'Grievance access log', level: 1 }),
       ).toBeVisible();
       await listLoaded(page);
-      await choose(page, page, 'Action', 'Export');
+      // The Action filter is a select in the Filter drawer.
+      await chooseFilter(page, 'Action', 'Export');
       await expect(rows(page).first()).toContainText('Export', { timeout: 15_000 });
       await expect(rows(page).filter({ hasNotText: 'Export' })).toHaveCount(0);
       await expect(rows(page).first()).toContainText('Su Myat Noe');

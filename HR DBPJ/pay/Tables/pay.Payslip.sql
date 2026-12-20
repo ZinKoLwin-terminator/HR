@@ -37,6 +37,11 @@ CREATE TABLE [pay].[Payslip]
     [CreatedByUserId] int            NULL,
     -- Added after the table had rows (last, with a default): payslips made before it are Bank.
     [PaymentMethod]   varchar(10)    NOT NULL CONSTRAINT [DF_Payslip_PaymentMethod] DEFAULT ('Bank'),
+    -- The days the basic and the Fixed components were paid for, of PaidDaysOf: the days employed of PeriodDays by calendar
+    -- days, or the paid days of the proration rule's fixed month (joined on 27 December, 26 of 30 days not employed: 4 of 30).
+    -- Added after the table had rows (last, NULL): payslips made before it read as DaysEmployed of PeriodDays.
+    [PaidDays]        tinyint        NULL,
+    [PaidDaysOf]      tinyint        NULL,
     CONSTRAINT [PK_Payslip] PRIMARY KEY CLUSTERED ([Id]),
     -- One payslip per employee per run; also the FK index for the run.
     CONSTRAINT [UQ_Payslip_PayrollRunId_EmployeeId] UNIQUE ([PayrollRunId], [EmployeeId]),
@@ -48,7 +53,11 @@ CREATE TABLE [pay].[Payslip]
     -- A Bank payslip has both bank columns; a Cash payslip has neither.
     CONSTRAINT [CK_Payslip_PaymentMethodBank] CHECK (([PaymentMethod] = 'Bank' AND [BankName] IS NOT NULL AND [AccountMasked] IS NOT NULL) OR ([PaymentMethod] = 'Cash' AND [BankName] IS NULL AND [AccountMasked] IS NULL)),
     CONSTRAINT [CK_Payslip_Amounts] CHECK ([BasicSalary] >= 0 AND [GrossSalary] >= [BasicSalary] AND [TotalDeductions] >= 0 AND [NetSalary] = [GrossSalary] - [TotalDeductions]),
-    CONSTRAINT [CK_Payslip_Days] CHECK ([PeriodDays] BETWEEN 28 AND 31 AND [DaysEmployed] BETWEEN 1 AND [PeriodDays] AND [WorkingDays] <= [PeriodDays] AND [UnpaidLeaveDays] >= 0 AND [OvertimeMinutes] >= 0)
+    CONSTRAINT [CK_Payslip_Days] CHECK ([PeriodDays] BETWEEN 28 AND 31 AND [DaysEmployed] BETWEEN 1 AND [PeriodDays] AND [WorkingDays] <= [PeriodDays] AND [UnpaidLeaveDays] >= 0 AND [OvertimeMinutes] >= 0),
+    -- Both or neither; out of a month (or a fixed month) of 28 to 31 days. 0 days paid is possible on a fixed month (employed
+    -- only on the 31st of a 30-day fixed month).
+    CONSTRAINT [CK_Payslip_PaidDays] CHECK (([PaidDays] IS NULL AND [PaidDaysOf] IS NULL)
+        OR ([PaidDaysOf] BETWEEN 28 AND 31 AND [PaidDays] BETWEEN 0 AND [PaidDaysOf]))
 );
 GO
 

@@ -141,6 +141,23 @@ export function isCashPayslip(p: Payslip): boolean {
   return p.paymentMethod === 'Cash' || !hasBankAccount(p);
 }
 
+export interface PaidDays {
+  paid: number;
+  of: number;
+  /** A part month: fewer days paid than the month (or the proration rule's fixed month) has. */
+  prorated: boolean;
+}
+
+/**
+ * The days a payslip's basic was paid for, as it was prorated: "4 of 30" on a 30-day fixed month
+ * for someone employed 5 of 31 calendar days. Older payslips without them give the days employed.
+ */
+export function payslipPaidDays(p: Payslip): PaidDays {
+  const paid = p.paidDays ?? p.daysEmployed;
+  const of = p.paidDaysOf ?? p.periodDays;
+  return { paid, of, prorated: paid < of };
+}
+
 export interface PaymentTotals {
   count: number;
   net: number;

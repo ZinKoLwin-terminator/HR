@@ -548,6 +548,15 @@ Paginated `PayslipSummary`:
 The fields after `isPdfAvailable` and each line's `basis` match the web payslip. All are optional for
 the app (missing = hidden). A Cash payslip has `paymentMethod: "Cash"` and null `bankName`/`accountMasked`.
 
+`paidDays` of `periodDays` are the days the basic salary was paid for, as it was prorated:
+- **Calendar days:** the days employed out of the days in the month.
+- **Fixed month (a company proration rule):** the rule's paid days out of its fixed days. For example, someone who joined on
+  27 March was employed 5 of 31 days and is paid 4 of 30 on a 30-day month.
+
+The BASIC line's `basis` says the same thing: `"Prorated, 4 of 30 days"`, or `"Monthly"` for a full month. `paidDays` below
+`periodDays` means a part month. A whole 31-day month on a 30-day rule is `30` of `30`, which is not a part month. Payslips
+processed before the API stored the days paid give the days employed of the month instead.
+
 ### GET `/payslips/{id}/pdf`
 
 Returns `application/pdf` bytes (**not** the JSON envelope).

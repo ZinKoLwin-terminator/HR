@@ -2,7 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { PayrollRun, Payslip } from '../../../core/models/payroll.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
-import { isCashPayslip } from '../../../core/utilities/payroll-period';
+import { isCashPayslip, payslipPaidDays } from '../../../core/utilities/payroll-period';
 import { formatDuration } from '../../../shared/utilities/date.util';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { YearToDate, amountInWords, hasFractions } from './payslip-support';
@@ -34,9 +34,8 @@ export class PayslipSheetComponent {
 
   protected readonly digits = computed(() => (hasFractions(this.payslip()) ? 2 : 0));
   protected readonly overtime = computed(() => formatDuration(this.payslip().overtimeMinutes));
-  protected readonly prorated = computed(
-    () => this.payslip().daysEmployed < this.payslip().periodDays,
-  );
+  /** The days the basic was paid for, as it was prorated (4 of 30 on a 30-day fixed month). */
+  protected readonly paidDays = computed(() => payslipPaidDays(this.payslip()));
   protected readonly netInWords = computed(() =>
     amountInWords(this.payslip().netSalary, this.currency()),
   );

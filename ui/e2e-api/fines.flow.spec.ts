@@ -1,8 +1,11 @@
 import { Browser, expect, Page, test } from '@playwright/test';
 import {
+  activeFilters,
   alertDialog,
   blockWebFonts,
+  chooseFilter,
   chooseInDialog,
+  closeTryIt,
   dialog,
   dialogFocused,
   findRow,
@@ -10,12 +13,15 @@ import {
   listLoaded,
   loaded,
   openDialog,
+  openMenu,
   openSelect,
+  openTryIt,
   requireWrites,
   RUN_ID,
   rowMenu,
   rows,
   step,
+  summaryItem,
 } from './helpers';
 import { SESSION_FILE } from './session';
 
@@ -204,16 +210,17 @@ async function openStaffFines(page: Page, month: string, typeName = TYPE.name) {
   await page.goto('/fines/staff');
   await loaded(page);
   await page.getByLabel('Month', { exact: true }).fill(month);
-  const types = page.locator('select[aria-label="Fine type"]');
-  await expect(types.locator('option', { hasText: typeName })).toHaveCount(1, {
-    timeout: 15_000,
-  });
-  await types.selectOption({ label: typeName });
+  // The Fine type filter is a select in the Filter drawer.
+  await chooseFilter(page, 'Fine type', typeName);
   await loaded(page);
 }
 
 /** The row of a fine in the Staff fines list, found by its reason (which carries the run id). */
 const fineRow = (page: Page, reason: string) => rows(page).filter({ hasText: reason });
+
+/** A state's count in the Staff fines summary (over the month, type and search shown). */
+const stateCount = (page: Page, state: string) =>
+  summaryItem(page, state, 'Staff fines summary').locator('.summary__value');
 
 /** Opens the action menu of a fine and chooses an action. */
 async function fineAction(page: Page, reason: string, action: string) {
@@ -298,10 +305,8 @@ function trackWrites(page: Page): string[] {
 
 /** Navigates inside the app through the sidebar (the unsaved-changes guard only sees that). */
 async function openMenuLink(page: Page, group: string, link: string) {
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const target = nav.getByRole('link', { name: link, exact: true });
-  if (!(await target.isVisible())) await nav.getByRole('button', { name: group }).click();
-  await target.click();
+  // The module ribbon, then the module's sidebar (or its Overview page).
+  await openMenu(page, group, link);
 }
 
 /** The attendance policy screen, loaded from the API. */
@@ -313,7 +318,8 @@ async function openPolicy(page: Page) {
 }
 
 async function chooseScope(page: Page, option: string) {
-  await openSelect(page.getByRole('combobox', { name: 'Applies to' }));
+  // No rule is open when the page opens: the select is then named "Select company".
+  await openSelect(page.getByRole('combobox', { name: /^(Applies to|Select company)$/ }));
   await page.getByRole('option', { name: option, exact: true }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
@@ -506,7 +512,8 @@ test(
         await expect(row).toContainText('Approved');
         await expect(row).toContainText(EMPLOYEE_CODE);
         await expect(row).toContainText('3,000');
-        await expect(page.getByRole('button', { name: /^Approved 1$/ })).toBeVisible();
+        // The state counts moved from the state buttons to the summary beside the title.
+        await expect(stateCount(page, 'Approved')).toHaveText('1');
       },
     );
 
@@ -524,7 +531,9 @@ test(
         await expect(cells.nth(4)).toHaveText('3,000');
         await expect(cells.nth(6)).toHaveText('3,000');
         await her.getByRole('button', { name: PERSON }).click();
-        await expect(page.getByRole('button', { name: `Remove filter ${PERSON}` })).toBeVisible();
+        // Her name is an Employee filter, shown as a chip under the title.
+        await expect(page.getByRole('button', { name: 'Remove Employee filter' })).toBeVisible();
+        await expect(activeFilters(page)).toContainText(new RegExp(`Employee:\\s*${PERSON}`));
         await expect(fineRow(page, reason)).toHaveCount(1, { timeout: 15_000 });
       },
     );
@@ -535,7 +544,7 @@ test(
       await loaded(page);
       await expect(
         page
-          .getByRole('region', { name: 'My fines' })
+          .getByRole('region', { name: 'My fines', exact: true })
           .or(page.getByText('No fines', { exact: true })),
       ).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText(reason)).toHaveCount(0);
@@ -754,8 +763,11 @@ test(
     );
 
     await step('FIN-08: Try it shows 5,000 for 45 minutes late', async () => {
-      await page.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
-      await expect(page.getByText(/5,000 \(31–60 min: 5,000\), before free days/)).toBeVisible();
+      // The sample calculator is in the "Try it" drawer, for the open rule.
+      const tryIt = await openTryIt(page);
+      await tryIt.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
+      await expect(tryIt.getByText(/5,000 \(31–60 min: 5,000\), before free days/)).toBeVisible();
+      await closeTryIt(page);
     });
 
     await step('FIN-06: mode On without a monthly limit is refused in the form', async () => {
@@ -772,13 +784,19 @@ test(
     });
 
     await step(
-      'FIN-25: the scope is locked, and leaving asks first; Keep editing stays',
+      'FIN-25: another scope asks first, and leaving asks first; Cancel and Keep editing stay',
       async () => {
-        await expect(page.getByText('Save or reset to change this')).toBeVisible();
-        await expect(page.getByRole('combobox', { name: 'Applies to' })).toHaveAttribute(
-          'aria-disabled',
-          'true',
+        // Since the list workspace redesign the scope is no longer locked while the form has
+        // changes: opening another rule asks before it discards them.
+        await chooseScope(page, 'All companies');
+        await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
+        await expect(alertDialog(page)).toContainText('Opening another rule discards them.');
+        await alertDialog(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect(alertDialog(page)).toHaveCount(0);
+        await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(
+          COMPANY.name,
         );
+        await expect(page.getByRole('combobox', { name: 'Mode' })).toContainText('On');
         await openMenuLink(page, 'Fines', 'Staff Fines');
         await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
         await alertDialog(page).getByRole('button', { name: 'Keep editing' }).click();
@@ -807,8 +825,10 @@ test(
         .getByLabel(/^Amount \(/)
         .nth(3)
         .fill('9000');
-      await page.getByRole('spinbutton', { name: 'Minutes late' }).fill('70');
-      await expect(page.getByText(/9,000 \(61\+ min: 9,000\)/)).toBeVisible();
+      const tryIt = await openTryIt(page);
+      await tryIt.getByRole('spinbutton', { name: 'Minutes late' }).fill('70');
+      await expect(tryIt.getByText(/9,000 \(61\+ min: 9,000\)/)).toBeVisible();
+      await closeTryIt(page);
       await page.getByRole('button', { name: 'Save rule' }).click();
       createdRule = true;
       await expect(page.getByText('Attendance policy saved.')).toBeVisible();
@@ -971,7 +991,7 @@ test(
         const row = fineRow(page, reason);
         await expect(row).toContainText('In payroll', { timeout: 15_000 });
         await expect(row.getByRole('button', { name: /^Actions for fine of/ })).toHaveCount(0);
-        await expect(page.getByRole('button', { name: /^In payroll 1$/ })).toBeVisible();
+        await expect(stateCount(page, 'In payroll')).toHaveText('1');
         const fine = (await finesOfType(page, type.id)).find((f) => f.reason === reason)!;
         expect(fine.remaining).toBe(0);
         for (const command of ['waive', 'reopen']) {

@@ -77,6 +77,7 @@ public sealed class PayCalculatorTests
         var joiner = PayCalculator.Calculate(November(joined: new DateOnly(2026, 11, 16)))!;
 
         Assert.Equal(15, joiner.DaysEmployed);
+        Assert.Equal((15, 30), (joiner.PaidDays, joiner.PaidDaysOf)); // by calendar days: the days employed of the month
         Assert.Equal(500m, joiner.Basic);
         Assert.Equal([50m, 25m], joiner.Earnings.Select(line => line.Amount)); // 10% of the prorated basic, half the fixed amount
         Assert.Equal(575m, joiner.Gross);

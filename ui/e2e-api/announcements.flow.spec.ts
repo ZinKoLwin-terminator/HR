@@ -2,6 +2,7 @@ import { Browser, expect, Locator, Page, test } from '@playwright/test';
 import {
   alertDialog,
   blockWebFonts,
+  chooseFilter,
   commandSent,
   dialog,
   findRow,
@@ -420,11 +421,13 @@ test(
     await step('She finds it under My Announcements as new and unconfirmed (ANN-11)', async () => {
       await page.goto('/my/announcements');
       await loaded(page);
-      await page.getByRole('button', { name: 'Unread', exact: true }).click();
+      // The All / Unread buttons became the Show select of the Filter drawer.
+      await chooseFilter(page, 'Show', 'Unread');
       await loaded(page);
+      // The list became a table.
       const item = page
-        .getByRole('list', { name: 'Announcements' })
-        .getByRole('listitem')
+        .getByRole('table', { name: 'Announcements' })
+        .getByRole('row')
         .filter({ hasText: TITLE.notice });
       await expect(item).toHaveCount(1);
       await expect(item).toContainText('New');
@@ -609,8 +612,8 @@ test(
         await page.goto('/my/announcements');
         await loaded(page);
         const item = page
-          .getByRole('list', { name: 'Announcements' })
-          .getByRole('listitem')
+          .getByRole('table', { name: 'Announcements' })
+          .getByRole('row')
           .filter({ hasText: title });
         await expect(item.getByLabel('Pinned')).toBeVisible();
 
@@ -1111,10 +1114,11 @@ test(
     await step('The State filter of the list finds it as Scheduled (ANN-22)', async () => {
       await page.goto('/announcements');
       await loaded(page);
-      await page.getByRole('combobox', { name: 'State' }).selectOption('Scheduled');
+      // The State filter is a select in the Filter drawer.
+      await chooseFilter(page, 'State', 'Scheduled');
       const row = await findRow(page, /Search announcements/, TITLE.later);
       await expect(row).toContainText('Scheduled');
-      await page.getByRole('combobox', { name: 'State' }).selectOption('Draft');
+      await chooseFilter(page, 'State', 'Draft');
       await expect(page.getByText('No announcements match.')).toBeVisible();
     });
 
@@ -1226,7 +1230,7 @@ test(
         .toBe('Expired');
       await page.goto('/announcements');
       await loaded(page);
-      await page.getByRole('combobox', { name: 'State' }).selectOption('Expired');
+      await chooseFilter(page, 'State', 'Expired');
       const row = await findRow(page, /Search announcements/, expiring);
       await expect(row).toContainText('Expired');
     });

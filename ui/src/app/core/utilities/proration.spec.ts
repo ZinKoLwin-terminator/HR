@@ -150,6 +150,8 @@ describe('calculatePay with a fixed month', () => {
   it('prorates the customer example: 330,000, employed 5 of 31 July days → 44,000', () => {
     const pay = july({ joiningDate: '2026-07-27', proration: { fixedDays: 30 } });
     expect([pay.basic, pay.periodDays, pay.daysEmployed]).toEqual([44000, 31, 5]);
+    // The days paid: 4 of 30 (what the payslip shows), not the 5 of 31 calendar days employed.
+    expect([pay.paidDays, pay.paidDaysOf]).toEqual([4, 30]);
     expect(pay.earnings).toEqual([
       {
         code: 'TRANSPORT',
@@ -175,6 +177,7 @@ describe('calculatePay with a fixed month', () => {
   it('prorates by calendar days without a basis, as before', () => {
     const pay = july({ basicSalary: 310000, joiningDate: '2026-07-27' });
     expect(pay.basic).toBe(50000);
+    expect([pay.paidDays, pay.paidDaysOf]).toEqual([5, 31]);
     expect(pay.earnings[0]).toMatchObject({ amount: 483.87, basis: 'Fixed 3000' });
   });
 

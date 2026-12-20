@@ -153,6 +153,15 @@ public sealed class Payslip : Entity
 
     public int DaysEmployed { get; private set; }
 
+    /// <summary>
+    /// The days the basic and the Fixed components were paid for (see <see cref="PayResult.PaidDays"/>): the calendar days employed,
+    /// or the paid days of the proration rule's fixed month. Null on payslips made before it was copied (read as <see cref="DaysEmployed"/>).
+    /// </summary>
+    public int? PaidDays { get; private set; }
+
+    /// <summary>What <see cref="PaidDays"/> is out of: the period's days or the rule's fixed days. Null with <see cref="PaidDays"/> (read as <see cref="PeriodDays"/>).</summary>
+    public int? PaidDaysOf { get; private set; }
+
     public int WorkingDays { get; private set; }
 
     public decimal UnpaidLeaveDays { get; private set; }
@@ -229,6 +238,8 @@ public sealed class Payslip : Entity
             NetSalary = pay.Net,
             PeriodDays = pay.PeriodDays,
             DaysEmployed = pay.DaysEmployed,
+            PaidDays = pay.PaidDays,
+            PaidDaysOf = pay.PaidDaysOf,
             WorkingDays = workingDays,
             UnpaidLeaveDays = adjustments.UnpaidLeaveDays,
             OvertimeMinutes = overtimeResult.PayableMinutes,

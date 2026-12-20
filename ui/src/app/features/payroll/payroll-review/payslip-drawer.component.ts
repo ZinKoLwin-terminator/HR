@@ -3,7 +3,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { Payslip } from '../../../core/models/payroll.models';
-import { changePercent, isCashPayslip } from '../../../core/utilities/payroll-period';
+import {
+  changePercent,
+  isCashPayslip,
+  payslipPaidDays,
+} from '../../../core/utilities/payroll-period';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { formatDuration } from '../../../shared/utilities/date.util';
 import { amount, dayMonth, percentText } from '../employee-salaries/employee-salary-utils';
@@ -74,7 +78,7 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
           } @else {
             <strong>Part month</strong>
           }
-          Pays {{ p.daysEmployed }} of {{ p.periodDays }} days.
+          Pays {{ paidDays().paid }} of {{ paidDays().of }} days.
         </p>
       }
       @if (cash()) {
@@ -87,7 +91,7 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
       <div class="facts">
         <div class="fact">
           <span>Days paid</span>
-          <strong>{{ p.daysEmployed }} / {{ p.periodDays }}</strong>
+          <strong>{{ paidDays().paid }} / {{ paidDays().of }}</strong>
         </div>
         <div class="fact">
           <span>Overtime</span>
@@ -108,8 +112,8 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
         <div class="line">
           <dt>
             Basic salary
-            @if (p.daysEmployed < p.periodDays) {
-              <span class="basis">{{ p.daysEmployed }}/{{ p.periodDays }} days</span>
+            @if (paidDays().prorated) {
+              <span class="basis">{{ paidDays().paid }}/{{ paidDays().of }} days</span>
             }
           </dt>
           <dd>{{ money(p.basicSalary) }}</dd>
@@ -330,6 +334,8 @@ export class PayslipDrawerComponent {
   protected readonly index = signal(this.data.index);
   protected readonly payslip = computed(() => this.data.payslips[this.index()]);
   protected readonly cash = computed(() => isCashPayslip(this.payslip()));
+  /** The days the basic was paid for, as it was prorated (4 of 30 on a 30-day fixed month). */
+  protected readonly paidDays = computed(() => payslipPaidDays(this.payslip()));
 
   protected readonly versus = computed(() => {
     const p = this.payslip();

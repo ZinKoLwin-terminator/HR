@@ -623,10 +623,11 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
         await page.getByRole('button', { name: 'Save rule' }).click();
         await expect(page.getByText('Attendance bonus rule saved.')).toBeVisible();
       }
+      // The rules are a list of cards now, not a table.
       await expect(
         page
-          .getByRole('table', { name: 'Rules' })
-          .getByRole('row')
+          .getByRole('region', { name: 'Rules' })
+          .getByRole('listitem')
           .filter({ hasText: 'All companies' }),
       ).toContainText('Active');
     });

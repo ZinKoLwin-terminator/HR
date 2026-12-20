@@ -25,7 +25,7 @@ public sealed class LateFineTests
     private static readonly FineRate Rate = new(440_000m, 22);
 
     private static PayResult Pay(decimal basic, decimal gross, decimal deductions) =>
-        new(basic, [], [], gross, deductions, gross - deductions, 30, 30);
+        new(basic, [], [], gross, deductions, gross - deductions, 30, 30, 30, 30);
 
     private static IReadOnlyDictionary<string, string[]> Errors(FinePolicyDetails details) =>
         FinePolicy.Create(details).Error.FieldErrors!;

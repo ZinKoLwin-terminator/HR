@@ -78,10 +78,9 @@
           <tr>
             <th scope="row">
               Basic salary
+              @let days = paidDays();
               <span class="basis">{{
-                prorated()
-                  ? 'Prorated, ' + p.daysEmployed + ' of ' + p.periodDays + ' days'
-                  : 'Monthly'
+                days.prorated ? 'Prorated, ' + days.paid + ' of ' + days.of + ' days' : 'Monthly'
               }}</span>
             </th>
             <td class="num">{{ p.basicSalary | money: digits() }}</td>
@@ -131,7 +130,7 @@
       <dl class="attendance" aria-label="Attendance this period">
         <div>
           <dt>Days paid</dt>
-          <dd>{{ p.daysEmployed }} / {{ p.periodDays }}</dd>
+          <dd>{{ paidDays().paid }} / {{ paidDays().of }}</dd>
         </div>
         <div>
           <dt>Working days</dt>
