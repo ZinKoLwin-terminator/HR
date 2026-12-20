@@ -185,6 +185,8 @@ public sealed class ProrationTests
 
         Assert.Equal(44_000m, pay.Basic);
         Assert.Equal((31, 5), (pay.PeriodDays, pay.DaysEmployed));
+        // The basic was paid for 4 of 30 days, not the 5 of 31 calendar days employed (what the payslip shows as days paid).
+        Assert.Equal((4, 30), (pay.PaidDays, pay.PaidDaysOf));
     }
 
     [Fact]

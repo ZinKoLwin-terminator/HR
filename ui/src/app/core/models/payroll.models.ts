@@ -190,6 +190,14 @@ export interface Payslip extends Entity {
   netSalary: number;
   periodDays: number;
   daysEmployed: number;
+  /**
+   * The days the basic and the Fixed components were paid for, of `paidDaysOf`: the days employed of
+   * the period's days, or on a proration rule's fixed month its paid days of the fixed days (joined on
+   * 27 December, 26 of 30 days not employed: 4 of 30). Missing on payslips stored before it existed:
+   * read with `payslipPaidDays`.
+   */
+  paidDays?: number;
+  paidDaysOf?: number;
   workingDays: number;
   unpaidLeaveDays: number;
   overtimeMinutes: number;

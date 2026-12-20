@@ -76,7 +76,7 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
             y,
             9,
             bold: false,
-            $"Days paid {payslip.PaidDays} / {payslip.PeriodDays}    Unpaid leave {payslip.UnpaidLeaveDays.ToString("0.#", CultureInfo.InvariantCulture)} day(s)    Currency {payslip.CurrencyCode}");
+            $"Days paid {payslip.PaidDays} / {payslip.PaidDaysOf}    Unpaid leave {payslip.UnpaidLeaveDays.ToString("0.#", CultureInfo.InvariantCulture)} day(s)    Currency {payslip.CurrencyCode}");
         y -= 22;
 
         y = Section(page, y, "EARNINGS", payslip.Earnings, "Gross pay", payslip.GrossEarnings, minus: false);

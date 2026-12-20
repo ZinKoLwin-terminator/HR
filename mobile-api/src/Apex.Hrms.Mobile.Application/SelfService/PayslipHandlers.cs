@@ -107,7 +107,7 @@ internal static class PayslipShapes
         run.PeriodName,
         run.PayDate,
         currency,
-        payslip.DaysEmployed,
+        payslip.PaidDays,
         payslip.UnpaidLeaveDays,
         payslip.BasicSalary,
         payslip.GrossSalary,

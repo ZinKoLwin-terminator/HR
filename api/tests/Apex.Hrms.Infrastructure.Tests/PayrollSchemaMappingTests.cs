@@ -146,6 +146,8 @@ public sealed class PayrollSchemaMappingTests : IDisposable
         Assert.Equal(9, payslip.FindProperty("AccountMasked")!.GetMaxLength());
         Assert.Equal("tinyint", payslip.FindProperty("PeriodDays")!.GetColumnType());
         Assert.Equal("tinyint", payslip.FindProperty("DaysEmployed")!.GetColumnType());
+        Assert.Equal(("tinyint", true), (payslip.FindProperty("PaidDays")!.GetColumnType(), payslip.FindProperty("PaidDays")!.IsNullable));
+        Assert.Equal(("tinyint", true), (payslip.FindProperty("PaidDaysOf")!.GetColumnType(), payslip.FindProperty("PaidDaysOf")!.IsNullable));
         Assert.Equal("tinyint", payslip.FindProperty("WorkingDays")!.GetColumnType());
         Assert.Equal("decimal(4,1)", payslip.FindProperty("UnpaidLeaveDays")!.GetColumnType());
         Assert.Equal(12, payslip.FindProperty("EmployeeCode")!.GetMaxLength());

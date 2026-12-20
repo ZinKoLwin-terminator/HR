@@ -226,6 +226,8 @@ internal sealed class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(payslip => payslip.NetSalary).HasColumnType("decimal(18,2)");
         builder.Property(payslip => payslip.PeriodDays).HasColumnType("tinyint").HasConversion<byte>();
         builder.Property(payslip => payslip.DaysEmployed).HasColumnType("tinyint").HasConversion<byte>();
+        builder.Property(payslip => payslip.PaidDays).HasColumnType("tinyint").HasConversion<byte?>();
+        builder.Property(payslip => payslip.PaidDaysOf).HasColumnType("tinyint").HasConversion<byte?>();
         builder.Property(payslip => payslip.WorkingDays).HasColumnType("tinyint").HasConversion<byte>();
         builder.Property(payslip => payslip.UnpaidLeaveDays).HasColumnType("decimal(4,1)");
         builder.Property(payslip => payslip.GeneratedOn).HasColumnType("date");
