@@ -7,7 +7,7 @@ import { AuthDataService } from './data/auth-data.service';
 export const SESSION_STORAGE_KEY = 'hrms.session';
 
 /** Minimum length of a new password (the API enforces the same). */
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 6;
 
 /**
  * True in the API build: the session is a server cookie and the user is loaded from

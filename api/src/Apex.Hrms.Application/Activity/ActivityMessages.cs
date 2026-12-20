@@ -109,6 +109,14 @@ public static class ActivityMessages
     public static string PaymentMethodChanged(string employeeCode, string paymentMethod) =>
         $"Payment method of \"{employeeCode}\" changed to {paymentMethod}";
 
+    /// <summary>
+    /// The check-in place rule of an employee changed: <c>"EMP038" may now check in from any place</c> or
+    /// <c>"EMP038" must check in at the branch again</c>.
+    /// </summary>
+    public static string AttendanceLocationChanged(string employeeCode, bool anyLocation) => anyLocation
+        ? $"\"{employeeCode}\" may now check in from any place"
+        : $"\"{employeeCode}\" must check in at the branch again";
+
     /// <summary>An employee's salary bank account was set or replaced: <c>Bank account of "EMP038" updated</c>. Never the bank or the number.</summary>
     public static string BankAccountUpdated(string employeeCode) => $"Bank account of \"{employeeCode}\" updated";
 

@@ -43,6 +43,21 @@ re-run `build_runner`. While iterating, leave it watching:
 dart run build_runner watch
 ```
 
+## Running against the local API (one command)
+
+```powershell
+.\run-with-api.ps1                  # browser preview, http://127.0.0.1:5080
+.\run-with-api.ps1 -Target emulator # Android emulator (reaches the PC as 10.0.2.2)
+.\run-with-api.ps1 -Target phone    # real phone on the same Wi-Fi (API bound to 0.0.0.0)
+```
+
+The script starts `mobile-api` (Development profile, local SQL Server database
+`HR`) when nothing answers on port 5000, then runs `flutter run` with
+`USE_MOCK_DATA=false` and the right `API_BASE_URL`. Sign in with an employee
+code and password from `customer-data/APEX user accounts.csv` (for example
+`APEX-001`). Debug and profile Android builds allow plain `http` to the local
+API; the release manifest does not.
+
 ## Running against an environment
 
 No endpoint is hardcoded. Configuration comes from `--dart-define`, read once

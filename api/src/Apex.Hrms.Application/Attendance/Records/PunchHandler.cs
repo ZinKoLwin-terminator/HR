@@ -167,7 +167,7 @@ internal sealed class PunchHandler(
         // (already checked in, on leave) is left to the record's own rules.
         var check = user.EmployeeId is null || (kind == PunchKind.CheckIn && !record.CanCheckIn)
             ? null
-            : await geofence.CheckAsync(employee, kind, channel, Coordinates(request.Location), cancellationToken);
+            : await geofence.CheckAsync(employee, kind, channel, Coordinates(request.Location), request.Place, cancellationToken);
         if (check is { Refusal: { } refusal })
         {
             locations.Add(check.Entry);

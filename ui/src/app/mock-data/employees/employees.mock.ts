@@ -218,6 +218,7 @@ function buildEmployee(seed: EmployeeSeed, index: number): Employee {
     probationEndDate,
     exitDate: seed.exitDate ?? null,
     paymentMethod: seed.cash ? 'Cash' : 'Bank',
+    allowAnyLocation: false,
     bank:
       seed.cash === 'noAccount'
         ? { bankName: '', branchName: '', accountName: '', accountNumber: '' }

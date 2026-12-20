@@ -26,7 +26,9 @@ internal static class LeaveFixtures
         short maxConsecutive = 10,
         bool requiresDocument = false,
         string? gender = null,
-        string status = "Active") => new(
+        string status = "Active",
+        bool carryForward = false,
+        decimal maxCarryForwardDays = 0m) => new(
         code,
         name,
         Description: null,
@@ -34,8 +36,8 @@ internal static class LeaveFixtures
         IsPaid: true,
         requiresDocument,
         maxConsecutive,
-        CarryForward: false,
-        MaxCarryForwardDays: 0m,
+        carryForward,
+        maxCarryForwardDays,
         "#3f6fd8",
         gender,
         status);

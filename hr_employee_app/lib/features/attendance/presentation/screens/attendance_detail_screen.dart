@@ -9,7 +9,9 @@ import 'package:hr_employee_app/core/extensions/string_extensions.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
+import 'package:hr_employee_app/core/widgets/pull_to_refresh.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/attendance/data/models/attendance_status_mapper.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_status.dart';
@@ -48,55 +50,62 @@ class AttendanceDetailScreen extends ConsumerWidget {
           'Adding up your hours…',
         ],
         onRetry: () => ref.invalidate(attendanceDetailProvider(attendanceId)),
-        data: (AttendanceRecord data) => ListView(
-          padding: EdgeInsets.only(bottom: AppSpacing.xxxl),
-          children: <Widget>[
-            _Header(record: data),
-            Transform.translate(
-              offset: const Offset(0, -_overlap),
-              child: Padding(
-                padding: AppSpacing.screenHorizontal,
-                child: data.hasCheckedIn
-                    ? _ShiftVersusActual(record: data)
-                    : _NoPunchesCard(record: data),
-              ),
-            ),
-            Transform.translate(
-              offset: const Offset(0, -_overlap + 12),
-              child: Padding(
-                padding: AppSpacing.screenHorizontal,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (data.hasCheckedIn) ...<Widget>[
-                      _PunchTiles(record: data),
-                      Gap.md,
-                      _ActivityCard(record: data),
-                      Gap.md,
-                    ],
-                    if (data.remark.isNotNullOrBlank) ...<Widget>[
-                      _WhiteCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            const _CardTitle('Note'),
-                            Gap.xs,
-                            Text(
-                              data.remark!,
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Gap.md,
-                    ],
-                    Gap.xs,
-                    _CorrectionButton(date: data.attendanceDate),
-                  ],
+        data: (AttendanceRecord data) => PullToRefresh(
+          onRefresh: () =>
+              ref.refresh(attendanceDetailProvider(attendanceId).future),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.only(bottom: AppSpacing.xxxl),
+            children: <Widget>[
+              _Header(record: data),
+              Transform.translate(
+                offset: const Offset(0, -_overlap),
+                child: Padding(
+                  padding: AppSpacing.screenHorizontal,
+                  child: data.hasCheckedIn
+                      ? _ShiftVersusActual(record: data)
+                      : _NoPunchesCard(record: data),
                 ),
               ),
-            ),
-          ],
+              Transform.translate(
+                offset: const Offset(0, -_overlap + 12),
+                child: Padding(
+                  padding: AppSpacing.screenHorizontal,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (data.hasCheckedIn) ...<Widget>[
+                        _PunchTiles(record: data),
+                        Gap.md,
+                        _ActivityCard(record: data),
+                        Gap.md,
+                      ],
+                      if (data.remark.isNotNullOrBlank) ...<Widget>[
+                        _WhiteCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const _CardTitle('Note'),
+                              Gap.xs,
+                              Text(
+                                data.remark!,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Gap.md,
+                      ],
+                      Gap.xs,
+                      // Only the current month can be corrected.
+                      if (isInCurrentMonth(data.attendanceDate))
+                        _CorrectionButton(date: data.attendanceDate),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -130,7 +139,7 @@ class _Header extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -144,14 +153,16 @@ class _Header extends StatelessWidget {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  _GlassCircleButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'Back',
-                    onTap: () => context.canPop()
-                        ? context.pop()
-                        : context.goNamed(RouteNames.attendance),
-                  ),
-                  Gap.wMd,
+                  if (!EmbeddedDetail.of(context)) ...<Widget>[
+                    _GlassCircleButton(
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: 'Back',
+                      onTap: () => context.canPop()
+                          ? context.pop()
+                          : context.goNamed(RouteNames.attendance),
+                    ),
+                    Gap.wMd,
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,19 +213,14 @@ class _Header extends StatelessWidget {
                     vertical: AppSpacing.xs,
                   ),
                   decoration: BoxDecoration(
-                    color:
-                        (isOver
-                                ? AppColors.summitTealBright
-                                : AppColors.warning)
-                            .withValues(alpha: 0.18),
+                    color: (isOver ? AppColors.coal : AppColors.goldInk)
+                        .withValues(alpha: 0.14),
                     borderRadius: AppRadius.chip,
                   ),
                   child: Text(
                     lengthNote,
                     style: textStyles.labelMedium?.copyWith(
-                      color: isOver
-                          ? AppColors.accentLight
-                          : const Color(0xFFFDB022),
+                      color: isOver ? AppColors.coal : AppColors.goldInk,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -501,7 +507,7 @@ class _BarRow extends StatelessWidget {
                 start: start,
                 end: end,
                 track: palette.surfaceMuted,
-                fill: hatched ? palette.textTertiary : AppColors.summitTeal,
+                fill: hatched ? palette.textTertiary : AppColors.accent,
                 hatched: hatched,
               ),
             ),
@@ -589,7 +595,7 @@ class _PunchTiles extends StatelessWidget {
           Expanded(
             child: _PunchTile(
               icon: Icons.login_rounded,
-              iconColour: AppColors.summitTeal,
+              iconColour: AppColors.accent,
               label: 'Check in',
               time: record.checkInAt,
               note: AttendanceTiming.versusShiftStart(record),
@@ -694,7 +700,7 @@ class _ActivityCard extends StatelessWidget {
         title: 'Checked in',
         time: record.checkInAt!,
         location: record.checkInLocation,
-        colour: AppColors.summitTeal,
+        colour: AppColors.accent,
       ),
       if (record.checkOutAt != null)
         _ActivityEvent(

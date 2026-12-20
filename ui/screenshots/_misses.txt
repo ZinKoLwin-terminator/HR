@@ -1,0 +1,1 @@
+my-payslip-detail: /my/payslips/:first -> /my/payslips/272

@@ -46,6 +46,10 @@ class AuthInterceptor extends Interceptor {
 
   static const String _retriedFlag = 'hr.auth.retried';
 
+  /// Set in a request's `extra` to send it without a token and keep its
+  /// failure away from the refresh and sign-out path (the launch ping).
+  static const String skipAuthFlag = 'hr.auth.skip';
+
   final TokenStorage _tokenStorage;
   final Dio _refreshClient;
   final SessionEventBus _sessionEvents;
@@ -60,7 +64,7 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (_isPublic(options.path)) {
+    if (_isPublic(options.path) || options.extra[skipAuthFlag] == true) {
       handler.next(options);
       return;
     }
@@ -100,7 +104,10 @@ class AuthInterceptor extends Interceptor {
     final bool isUnauthorized = err.response?.statusCode == 401;
     final bool alreadyRetried = options.extra[_retriedFlag] == true;
 
-    if (!isUnauthorized || _isPublic(options.path) || alreadyRetried) {
+    if (!isUnauthorized ||
+        _isPublic(options.path) ||
+        options.extra[skipAuthFlag] == true ||
+        alreadyRetried) {
       handler.next(err);
       return;
     }

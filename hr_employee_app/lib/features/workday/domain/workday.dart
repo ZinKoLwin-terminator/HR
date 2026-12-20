@@ -103,6 +103,12 @@ abstract interface class WorkdayRepository {
   Future<Result<List<EmployeeDocument>>> getDocuments();
 }
 
+/// Whether [day] falls in the month of [now] (today when omitted).
+bool isInCurrentMonth(DateTime day, [DateTime? now]) {
+  final DateTime today = now ?? DateTime.now();
+  return day.year == today.year && day.month == today.month;
+}
+
 /// What is missing in a request, as the text to show; null when it may go.
 /// The server checks the rest.
 String? workRequestProblem(
@@ -111,9 +117,13 @@ String? workRequestProblem(
   required String? from,
   required String? to,
   required String reason,
+  DateTime? now,
 }) {
   if (date == null) {
     return 'Choose a date.';
+  }
+  if (kind == WorkRequestKind.correction && !isInCurrentMonth(date, now)) {
+    return 'A correction can only be asked for a day of the current month.';
   }
   if (kind == WorkRequestKind.correction && from == null && to == null) {
     return 'Choose at least one time.';

@@ -24,9 +24,50 @@ export function balanceAsOf(year: number, today: string): string {
 export type EntitlementResolver = (type: LeaveType) => number;
 
 /**
+ * How leave carries over from one year to the next: the own entitlement of a type in an earlier
+ * year (worked out as of its last day), and the first year anything can come from (the year the
+ * employee joined).
+ */
+export interface CarryForwardRule {
+  entitlementOfYear: (type: LeaveType, year: number) => number;
+  firstYear: number;
+}
+
+/**
+ * Days that come into `year` for a carry-forward type. What is left at the end of a year
+ * (entitled, including what came in, minus approved and pending) moves on, at most
+ * `maxCarryForwardDays`; carried days are used first, so only the rest moves on again.
+ */
+function carriedInto(
+  type: LeaveType,
+  applications: readonly LeaveApplication[],
+  year: number,
+  rule: CarryForwardRule,
+): number {
+  if (!type.carryForward || type.maxCarryForwardDays <= 0) {
+    return 0;
+  }
+  let carried = 0;
+  for (let earlier = rule.firstYear; earlier < year; earlier++) {
+    const used = applications
+      .filter(
+        (a) =>
+          a.leaveTypeId === type.id &&
+          !!a.startDate?.startsWith(String(earlier)) &&
+          (a.status === 'Approved' || a.status === 'Submitted'),
+      )
+      .reduce((total, a) => total + a.days, 0);
+    const left = Math.max(0, rule.entitlementOfYear(type, earlier) + carried - used);
+    carried = Math.min(type.maxCarryForwardDays, left);
+  }
+  return carried;
+}
+
+/**
  * Sample leave-balance rule: entitlement comes from the resolver (default: the
  * type's yearly days); approved leave counts as taken; submitted leave is
  * reserved as pending. Only active types the employee is eligible for are returned.
+ * With a `carry` rule, carry-forward types add what was left from earlier years.
  */
 export function computeLeaveBalances(
   types: readonly LeaveType[],
@@ -34,6 +75,7 @@ export function computeLeaveBalances(
   gender: Gender,
   year: number,
   entitlementFor: EntitlementResolver = (type) => type.defaultDaysPerYear,
+  carry?: CarryForwardRule,
 ): LeaveBalance[] {
   const prefix = String(year);
   return types
@@ -46,13 +88,15 @@ export function computeLeaveBalances(
         mine.filter((a) => a.status === status).reduce((total, a) => total + a.days, 0);
       const taken = sum('Approved');
       const pending = sum('Submitted');
-      const entitled = entitlementFor(type);
+      const carriedForward = carry ? carriedInto(type, applications, year, carry) : 0;
+      const entitled = entitlementFor(type) + carriedForward;
       return {
         leaveTypeId: type.id,
         code: type.code,
         name: type.name,
         color: type.color,
         entitled,
+        carriedForward,
         taken,
         pending,
         available: Math.max(0, entitled - taken - pending),

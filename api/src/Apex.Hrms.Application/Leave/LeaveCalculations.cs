@@ -40,7 +40,8 @@ internal sealed class WorkingDayCalculator(IBusinessWeek week, IRepository<Holid
 /// <summary>
 /// Works out an employee's leave balances for a year. Nothing is stored: entitlement comes from the policies and the
 /// leave type (see <see cref="LeaveEntitlement"/>), taken and pending days from the leave applications. The entitlement
-/// is measured as of today for the current year and as of 31 December for any other year.
+/// is measured as of today for the current year and as of 31 December for any other year. Types that carry forward add
+/// what was left from the years since the employee joined (see <see cref="LeaveBalances"/>).
 /// </summary>
 internal sealed class LeaveBalanceService(
     IRepository<LeaveType> types,
@@ -57,7 +58,10 @@ internal sealed class LeaveBalanceService(
         CancellationToken cancellationToken)
     {
         var employeeId = employee.Id;
-        var from = new DateOnly(year, 1, 1);
+
+        // Carry forward starts in the year the employee joined, so earlier years' leave is read as well.
+        var firstCarryYear = Math.Clamp(employee.JoiningDate.Year, FirstYear, year);
+        var from = new DateOnly(firstCarryYear, 1, 1);
         var to = new DateOnly(year, 12, 31);
         var allTypes = await types.ListAsync(Predicates.Always<LeaveType>(), cancellationToken);
         var allPolicies = await policies.ListAsync(policy => policy.Status == RecordStatus.Active, cancellationToken);
@@ -73,6 +77,8 @@ internal sealed class LeaveBalanceService(
             mine,
             employee.Gender,
             year,
-            type => LeaveEntitlement.Resolve(type, allPolicies, profile, asOf));
+            type => LeaveEntitlement.Resolve(type, allPolicies, profile, asOf),
+            (type, earlier) => LeaveEntitlement.Resolve(type, allPolicies, profile, new DateOnly(earlier, 12, 31)),
+            firstCarryYear);
     }
 }

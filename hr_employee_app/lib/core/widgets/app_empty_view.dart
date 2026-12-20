@@ -48,7 +48,7 @@ class AppEmptyView extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
     final TextTheme textStyles = Theme.of(context).textTheme;
-    final Color accent = tone ?? AppColors.summitTeal;
+    final Color accent = tone ?? AppColors.accent;
     final double badge = isCompact ? 64 : 96;
 
     final Widget content = ConstrainedBox(

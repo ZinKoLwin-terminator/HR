@@ -87,7 +87,7 @@ class _MyGrievancesScreenState extends ConsumerState<MyGrievancesScreen> {
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'new-grievance',
         onPressed: () => context.pushNamed(RouteNames.newGrievance),
-        backgroundColor: AppColors.summitTeal,
+        backgroundColor: AppColors.accent,
         foregroundColor: AppColors.textOnPrimary,
         icon: const Icon(Icons.add_rounded),
         label: const Text('New grievance'),
@@ -193,7 +193,7 @@ class _FilterRow extends StatelessWidget {
               MyGrievancesScreen.filters[index];
           final bool isSelected = status == selected;
           final int? count = counts?[status];
-          final Color ink = isSelected ? AppColors.apexNavy : onBrand;
+          final Color ink = isSelected ? AppColors.onGold : onBrand;
 
           // The app's chip theme is for light surfaces; on the navy band
           // the unselected chips are glass, so the theme is cleared here.
@@ -208,7 +208,7 @@ class _FilterRow extends StatelessWidget {
               // translucent glass would come out solid white.
               backgroundColor: Color.alphaBlend(
                 onBrand.withValues(alpha: 0.12),
-                AppColors.apexNavy,
+                AppColors.brand,
               ),
               side: BorderSide(
                 color: isSelected
@@ -236,7 +236,7 @@ class _FilterRow extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.apexNavy
+                            ? AppColors.brand
                             : onBrand.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),

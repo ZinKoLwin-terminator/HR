@@ -262,8 +262,15 @@ Returns `204`. The server revokes all other refresh tokens for the user.
 ### GET `/attendance/location-policy`
 
 Response `data`: `{ "policy": "disabled" | "optional" | "required", "maxAccuracyMeters": 100,
-"sites": [{ "name": "Yangon Logistics Hub", "radiusMeters": 150 }] }`, for the branch of the
+"sites": [{ "name": "Yangon Logistics Hub", "radiusMeters": 150 }],
+"places": [{ "branchId": 1, "name": "Yangon HQ", "anyPlace": false }, { "branchId": 7, "name": "Mandalay", "anyPlace": false }, { "branchId": null, "name": "Any place", "anyPlace": true }] }`, for the branch of the
 signed-in employee. `sites` are the places a check-in is accepted at, without coordinates. `required` (Enforce) is about check-ins: a check-out is always accepted.
+
+`places` is what the employee chooses between **before a check-in** today: the own branch first, then the branches a
+check-in permission names for today, then "Any place" (`anyPlace: true`, no branch) where they may check in from anywhere.
+It is empty when there is nothing to choose (only the own branch, or the check is off). The app then asks nothing; with
+two or more places it shows a box ("Where are you checking in?") and sends the choice with the check-in. The list depends
+on today's date, so the app asks the server again at each check-in.
 
 ### GET `/attendance/today`
 
@@ -282,9 +289,15 @@ Response `data`: an `AttendanceRecord` (shape below) or `null`.
     "isMocked": false
   },
   "deviceId": "a1b2c3d4-...",
-  "remark": null
+  "remark": null,
+  "place": { "branchId": 7 }
 }
 ```
+
+`place` is sent only when the employee chose one (see `places` above): `{ "branchId": 7 }` for a branch (their own or
+one permitted for today) or `{ "anyPlace": true }`. Left out, the usual branch rule applies. The server refuses a place
+that is not allowed today (`400`), judges the position against the chosen branch only, and never refuses a check-in
+made at "Any place" for its position (it is logged). A check-out ignores `place`.
 
 `location` is **nullable** — when the tenant has not enabled geofencing, or the user
 declined the permission and the tenant allows that, the client sends `null`.
@@ -516,11 +529,24 @@ Paginated `PayslipSummary`:
   "grossEarnings": 2050000.0,
   "totalDeductions": 207500.0,
   "netPay": 1842500.0,
-  "earnings": [{ "code": "BASIC", "label": "Basic Salary", "amount": 1500000.0 }],
-  "deductions": [{ "code": "SSB", "label": "Social Security", "amount": 6000.0 }],
-  "isPdfAvailable": true
+  "earnings": [{ "code": "BASIC", "label": "Basic Salary", "amount": 1500000.0, "basis": "Monthly" }],
+  "deductions": [{ "code": "SSB", "label": "Social Security", "amount": 6000.0, "basis": "" }],
+  "isPdfAvailable": true,
+  "periodDays": 31,
+  "overtimeMinutes": 90,
+  "paymentMethod": "Bank",
+  "bankName": "KBZ",
+  "accountMasked": "•••• 4821",
+  "positionTitle": "Supervisor",
+  "departmentName": "Operations",
+  "payslipNumber": "PS-000123",
+  "companyName": "Example Co",
+  "salaryStructureName": "Standard"
 }
 ```
+
+The fields after `isPdfAvailable` and each line's `basis` match the web payslip. All are optional for
+the app (missing = hidden). A Cash payslip has `paymentMethod: "Cash"` and null `bankName`/`accountMasked`.
 
 ### GET `/payslips/{id}/pdf`
 
@@ -850,7 +876,7 @@ the limits of §11) and GET `/grievances/my/attachments/{id}`.
 | GET `/team/requests/{leave\|adjustment\|overtime}` | | `[{ kind, id, employeeName, employeeCode, title, detail, startDate, endDate, reason, requestedOn, rowVersion }]` |
 | POST `/team/requests/{kind}/{id}/{approve\|reject}` | `{ rowVersion, remarks }` | 204; `remarks` is required to reject |
 | GET `/team/attendance?date` | | `[{ employeeId, employeeName, employeeCode, status, checkIn, checkOut, lateMinutes }]` |
-| GET `/team/leave?from&to` | | submitted and approved leave, at most 62 days |
+| GET `/team/leave?from&to` | | submitted, approved, rejected and cancelled leave, at most 62 days |
 | GET `/team/reviews?pageNumber&pageSize` | | page of `ScorecardDto` waiting for the caller |
 | GET `/team/reviews/{id}` | | `ScorecardDetailDto` |
 | POST `/team/reviews/{id}/{save\|start\|approve\|return\|reject}` | `{ rowVersion, comment, managerRating, managerComment }` | `ScorecardDetailDto`; `comment` is required to return or reject |

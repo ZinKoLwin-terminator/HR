@@ -4,6 +4,14 @@ import { permissionGuard } from '../../core/guards/permission.guard';
 
 export const ANNOUNCEMENT_ROUTES: Routes = [
   {
+    path: 'overview',
+    title: 'Announcements',
+    loadComponent: () =>
+      import('./announcements-overview/announcements-overview.component').then(
+        (m) => m.AnnouncementsOverviewComponent,
+      ),
+  },
+  {
     path: '',
     title: 'Announcements',
     loadComponent: () =>

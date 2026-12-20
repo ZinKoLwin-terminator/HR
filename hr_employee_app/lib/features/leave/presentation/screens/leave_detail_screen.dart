@@ -9,6 +9,8 @@ import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/confirm_dialog.dart';
+import 'package:hr_employee_app/core/widgets/pull_to_refresh.dart';
+import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
@@ -77,7 +79,7 @@ class LeaveDetailScreen extends ConsumerWidget {
         .isSubmitting;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: AsyncValueView<LeaveRequest>(
           value: request,
@@ -88,40 +90,45 @@ class LeaveDetailScreen extends ConsumerWidget {
           ],
           onRetry: () =>
               ref.invalidate(leaveRequestDetailProvider(leaveRequestId)),
-          data: (LeaveRequest data) => ListView(
-            padding: EdgeInsets.zero,
-            children: <Widget>[
-              _Header(status: data.status),
-              Transform.translate(
-                offset: const Offset(0, -_overlap),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      _SummaryCard(request: data),
-                      SizedBox(height: AppSpacing.md),
-                      _ProgressCard(request: data),
-                      if (data.hasAttachments) ...<Widget>[
+          data: (LeaveRequest data) => PullToRefresh(
+            onRefresh: () =>
+                ref.refresh(leaveRequestDetailProvider(leaveRequestId).future),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              children: <Widget>[
+                _Header(status: data.status),
+                Transform.translate(
+                  offset: const Offset(0, -_overlap),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _SummaryCard(request: data),
                         SizedBox(height: AppSpacing.md),
-                        _AttachmentsCard(request: data),
+                        _ProgressCard(request: data),
+                        if (data.hasAttachments) ...<Widget>[
+                          SizedBox(height: AppSpacing.md),
+                          _AttachmentsCard(request: data),
+                        ],
+                        if (data.isCancellable) ...<Widget>[
+                          SizedBox(height: AppSpacing.xl),
+                          AppButton.danger(
+                            label: 'Withdraw request',
+                            loadingLabel: 'Withdrawing…',
+                            icon: Icons.close_rounded,
+                            isLoading: isCancelling,
+                            onPressed: () => _cancel(context, ref, data),
+                          ),
+                        ],
+                        SizedBox(height: AppSpacing.lg),
                       ],
-                      if (data.isCancellable) ...<Widget>[
-                        SizedBox(height: AppSpacing.xl),
-                        AppButton.danger(
-                          label: 'Withdraw request',
-                          loadingLabel: 'Withdrawing…',
-                          icon: Icons.close_rounded,
-                          isLoading: isCancelling,
-                          onPressed: () => _cancel(context, ref, data),
-                        ),
-                      ],
-                      SizedBox(height: AppSpacing.lg),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -141,7 +148,7 @@ class _Header extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -153,7 +160,8 @@ class _Header extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              if (Navigator.of(context).canPop()) ...<Widget>[
+              if (!EmbeddedDetail.of(context) &&
+                  Navigator.of(context).canPop()) ...<Widget>[
                 Material(
                   color: onBrand.withValues(alpha: 0.12),
                   shape: CircleBorder(
@@ -286,7 +294,7 @@ class _SummaryCard extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
     final Color accent = ColorUtils.fromHex(
       request.colorHex,
-      fallback: AppColors.summitTeal,
+      fallback: AppColors.accent,
     );
 
     return _Card(
@@ -352,7 +360,7 @@ class _SummaryCard extends StatelessWidget {
                     vertical: AppSpacing.xs,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.apexNavy,
+                    color: AppColors.brand,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(

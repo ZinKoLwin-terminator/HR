@@ -10,8 +10,9 @@ import 'package:material_ui/material_ui.dart';
 /// that defines them.
 abstract final class AppTextStyles {
   /// The bundled brand face (see `pubspec.yaml`). Glyphs Inter lacks, such
-  /// as Myanmar script, fall back to the platform font. The display serif
-  /// (CormorantGaramond) is reserved for the APEX wordmark and auth headings.
+  /// as Myanmar script, fall back to the platform font. The auth headings
+  /// and the APEX wordmark also use it, in bold: the thin display serif
+  /// (CormorantGaramond) was hard to read on the gold header.
   static const String fontFamily = 'Inter';
 
   static TextStyle get displayLarge => TextStyle(

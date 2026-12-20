@@ -30,12 +30,12 @@ class SalaryBreakdownSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
     final TextTheme textStyles = Theme.of(context).textTheme;
-    final Color tint = isDeduction ? palette.warning : AppColors.summitTeal;
+    final Color tint = isDeduction ? palette.warning : AppColors.accent;
     final Color totalInk = Color.lerp(tint, Colors.black, 0.3)!;
     final Color totalSurface = isDeduction
         ? palette.warningSurface
         : Color.alphaBlend(
-            AppColors.summitTeal.withValues(alpha: 0.08),
+            AppColors.accent.withValues(alpha: 0.08),
             context.palette.surface,
           );
 
@@ -76,6 +76,19 @@ class SalaryBreakdownSection extends StatelessWidget {
               ],
             ),
           ),
+          if (components.isEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
+              ),
+              child: Text(
+                'No ${title.toLowerCase()} this period',
+                style: textStyles.bodyMedium?.copyWith(
+                  color: palette.textSecondary,
+                ),
+              ),
+            ),
           for (final PayslipComponent component in components)
             _ComponentRow(
               component: component,
@@ -156,41 +169,54 @@ class _ComponentRow extends StatelessWidget {
           // Label and code share the left; the amount keeps its natural
           // width on the right, so amounts line up down the card.
           Expanded(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Flexible(
-                  child: Text(
-                    component.label,
-                    style: textStyles.bodyMedium?.copyWith(
-                      color: palette.textPrimary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                // The payroll code, as it appears on HR's own reports.
-                if (component.code != null) ...<Widget>[
-                  Gap.wSm,
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.surfaceMuted,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      component.code!,
-                      style: textStyles.labelSmall?.copyWith(
-                        fontSize: 9,
-                        letterSpacing: 0.4,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textSecondary,
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        component.label,
+                        style: textStyles.bodyMedium?.copyWith(
+                          color: palette.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    // The payroll code, as it appears on HR's own reports.
+                    if (component.code != null) ...<Widget>[
+                      Gap.wSm,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.surfaceMuted,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          component.code!,
+                          style: textStyles.labelSmall?.copyWith(
+                            fontSize: 9,
+                            letterSpacing: 0.4,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                // How the amount arose (prorated days, rate and hours).
+                if (component.basis.isNotEmpty)
+                  Text(
+                    component.basis,
+                    style: textStyles.labelSmall?.copyWith(
+                      color: palette.textSecondary,
+                    ),
                   ),
-                ],
               ],
             ),
           ),
@@ -257,7 +283,7 @@ class PayslipSplitCard extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     flex: (takeHomeShare * 1000).round(),
-                    child: const ColoredBox(color: AppColors.summitTeal),
+                    child: const ColoredBox(color: AppColors.accent),
                   ),
                   if (deductionShare > 0)
                     Expanded(
@@ -272,7 +298,7 @@ class PayslipSplitCard extends StatelessWidget {
           Row(
             children: <Widget>[
               _Legend(
-                color: AppColors.summitTeal,
+                color: AppColors.accent,
                 label: 'Take-home ${percent(takeHomeShare)}',
               ),
               Gap.wLg,

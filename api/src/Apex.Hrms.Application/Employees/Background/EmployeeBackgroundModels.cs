@@ -8,14 +8,15 @@ namespace Apex.Hrms.Application.Employees.Background;
 
 /// <summary>
 /// <c>GET</c> and <c>PUT /api/employees/{id}/background</c>. Family by id, work experience newest start first, qualifications
-/// newest year first (no year last). <see cref="Version"/> covers all three lists and is null while the employee has no rows.
+/// newest year first (no year last). <see cref="Version"/> covers all four lists and is null while the employee has no rows.
 /// </summary>
 public sealed record EmployeeBackgroundDto(
     int EmployeeId,
     IReadOnlyList<FamilyMemberDto> Family,
     IReadOnlyList<WorkExperienceDto> WorkExperience,
     IReadOnlyList<QualificationDto> Qualifications,
-    string? Version);
+    string? Version,
+    IReadOnlyList<CheckInPermissionDto>? CheckInPermissions = null);
 
 /// <summary><c>relationship</c> is Spouse, Child, Father, Mother, Sibling or Other.</summary>
 public sealed record FamilyMemberDto(
@@ -47,6 +48,11 @@ public sealed record QualificationDto(
     string? Grade);
 
 /// <summary>
+/// Where the employee may check in during a period (both days included). <c>branchId</c> null is any place. Newest period first.
+/// </summary>
+public sealed record CheckInPermissionDto(int Id, int? BranchId, DateOnly DateFrom, DateOnly DateTo, string? Reason);
+
+/// <summary>
 /// <c>PUT /api/employees/{id}/background</c>. Each list replaces the stored one (a missing list is an empty one): rows with an
 /// <c>id</c> change that row, rows without one are added, stored rows left out are deleted, all in one transaction. An id that
 /// is not a row of this employee and list is a Conflict, and so is a <c>version</c> that is not the current one (<c>null</c> is
@@ -56,7 +62,8 @@ public sealed record EmployeeBackgroundUpdateRequest(
     IReadOnlyList<FamilyMemberRequest?>? Family,
     IReadOnlyList<WorkExperienceRequest?>? WorkExperience,
     IReadOnlyList<QualificationRequest?>? Qualifications,
-    string? Version);
+    string? Version,
+    IReadOnlyList<CheckInPermissionRequest?>? CheckInPermissions = null);
 
 public sealed record FamilyMemberRequest(
     int? Id,
@@ -84,6 +91,8 @@ public sealed record QualificationRequest(
     string? FieldOfStudy,
     int? YearCompleted,
     string? Grade);
+
+public sealed record CheckInPermissionRequest(int? Id, int? BranchId, DateOnly? DateFrom, DateOnly? DateTo, string? Reason);
 
 internal static class EmployeeBackgroundMapping
 {
@@ -118,7 +127,10 @@ internal static class EmployeeBackgroundMapping
                 row.Institution ?? string.Empty,
                 row.FieldOfStudy,
                 row.YearCompleted,
-                row.Grade)))]);
+                row.Grade)))],
+        [.. (request.CheckInPermissions ?? []).Select(row => new BackgroundRow<CheckInPermissionDetails>(
+            row!.Id,
+            new CheckInPermissionDetails(row.BranchId, row.DateFrom, row.DateTo, row.Reason)))]);
 
     /// <summary>The rows in the order the profile shows them, with the token that covers them all.</summary>
     public static EmployeeBackgroundDto ToDto(int employeeId, EmployeeBackgroundRows rows) => new(
@@ -130,7 +142,8 @@ internal static class EmployeeBackgroundMapping
             .ThenByDescending(qualification => qualification.YearCompleted)
             .ThenBy(qualification => qualification.Id)
             .Select(ToDto)],
-        BackgroundVersion.Of(rows));
+        BackgroundVersion.Of(rows),
+        [.. rows.CheckInPermissions.OrderByDescending(permission => permission.DateFrom).ThenBy(permission => permission.Id).Select(ToDto)]);
 
     private static FamilyMemberDto ToDto(EmployeeFamilyMember member) => new(
         member.Id,
@@ -149,6 +162,13 @@ internal static class EmployeeBackgroundMapping
         job.EndDate,
         job.Responsibilities,
         job.ReasonForLeaving);
+
+    private static CheckInPermissionDto ToDto(EmployeeCheckInAllowance permission) => new(
+        permission.Id,
+        permission.BranchId,
+        permission.DateFrom,
+        permission.DateTo,
+        permission.Reason);
 
     private static QualificationDto ToDto(EmployeeQualification qualification) => new(
         qualification.Id,

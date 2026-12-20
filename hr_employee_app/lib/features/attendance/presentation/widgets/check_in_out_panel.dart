@@ -287,13 +287,13 @@ class _NotCheckedIn extends StatelessWidget {
             width: 72,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.summitTeal.withValues(alpha: 0.12),
+              color: AppColors.accent.withValues(alpha: 0.12),
             ),
             alignment: Alignment.center,
             child: const Icon(
               Icons.fingerprint_rounded,
               size: 40,
-              color: AppColors.summitTeal,
+              color: AppColors.accent,
             ),
           ),
         ),

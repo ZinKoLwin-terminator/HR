@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
@@ -65,7 +66,28 @@ StatusTone priorityTone(String priority) => switch (priority) {
   _ => StatusTone.neutral,
 };
 
-/// One announcement in a list: bold while unread.
+/// The glyph that stands for a category on the tile and the detail page.
+IconData categoryIcon(String category) => switch (category) {
+  'Policy' => Icons.policy_outlined,
+  'Event' => Icons.event_outlined,
+  'Holiday' => Icons.beach_access_outlined,
+  'Safety' => Icons.health_and_safety_outlined,
+  _ => Icons.campaign_outlined,
+};
+
+/// The icon plate colours for a priority: urgent and important announcements
+/// stand out from the gold of the ordinary ones.
+(Color ink, Color surface) priorityColors(
+  AppPalette palette,
+  String priority,
+) => switch (priority) {
+  'Urgent' => (palette.danger, palette.dangerSurface),
+  'Important' => (palette.warning, palette.warningSurface),
+  _ => (palette.brandInk, palette.primarySurface),
+};
+
+/// One announcement in a list: an icon plate, the headline and a summary.
+/// Unread ones are bold, with a gold dot.
 class AnnouncementTile extends StatelessWidget {
   const AnnouncementTile({
     required this.announcement,
@@ -79,52 +101,128 @@ class AnnouncementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Announcement a = announcement;
+    final AppPalette palette = context.palette;
     final TextTheme text = Theme.of(context).textTheme;
+    final (Color ink, Color surface) = priorityColors(palette, a.priority);
     final TextStyle? muted = text.bodySmall?.copyWith(
-      color: context.palette.textSecondary,
+      color: palette.textTertiary,
     );
+
     return AppCard(
       onTap: onTap,
-      child: Column(
+      padding: EdgeInsets.all(AppSpacing.md + AppSpacing.xs),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
+          Stack(
+            clipBehavior: Clip.none,
             children: <Widget>[
-              if (a.isPinned) ...<Widget>[
-                Icon(
-                  Icons.push_pin_rounded,
-                  size: 16,
-                  semanticLabel: context.tr('Pinned'),
+              Container(
+                height: 44.r,
+                width: 44.r,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: AppRadius.field,
                 ),
-                Gap.wXs,
-              ],
-              Expanded(
-                child: Text(
-                  a.title,
-                  style: a.isUnread
-                      ? text.titleSmall?.copyWith(fontWeight: FontWeight.w800)
-                      : text.titleSmall,
-                ),
+                child: Icon(categoryIcon(a.category), color: ink, size: 22.r),
               ),
-              if (a.priority != 'Normal')
-                StatusChip(
-                  label: context.tr(a.priority),
-                  tone: priorityTone(a.priority),
-                  isCompact: true,
+              if (a.isUnread)
+                Positioned(
+                  top: -3,
+                  right: -3,
+                  child: Container(
+                    height: 12.r,
+                    width: 12.r,
+                    decoration: BoxDecoration(
+                      color: AppColors.goldDeep,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: palette.surface, width: 2),
+                    ),
+                  ),
                 ),
             ],
           ),
-          Gap.xs,
-          Text(a.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
-          Gap.xs,
-          Text(
-            <String>[
-              DateFormatter.dayMonthYear(a.publishedAt),
-              context.tr(a.category),
-              if (a.isUnread) context.tr('New'),
-              if (a.needsAck) context.tr('Please confirm'),
-            ].join(' · '),
-            style: muted,
+          Gap.wMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    if (a.isPinned) ...<Widget>[
+                      Icon(
+                        Icons.push_pin_rounded,
+                        size: 14.r,
+                        color: palette.brandInk,
+                        semanticLabel: context.tr('Pinned'),
+                      ),
+                      Gap.wXs,
+                    ],
+                    Expanded(
+                      child: Text(
+                        a.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleSmall?.copyWith(
+                          fontWeight: a.isUnread
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (a.summary.isNotEmpty) ...<Widget>[
+                  Gap.xs,
+                  Text(
+                    a.summary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodyMedium?.copyWith(
+                      color: palette.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+                Gap.sm,
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    if (a.priority != 'Normal')
+                      StatusChip(
+                        label: context.tr(a.priority),
+                        tone: priorityTone(a.priority),
+                        isCompact: true,
+                      ),
+                    if (a.needsAck)
+                      StatusChip(
+                        label: context.tr('Please confirm'),
+                        tone: StatusTone.warning,
+                        icon: Icons.task_alt_rounded,
+                        isCompact: true,
+                      ),
+                    Text(
+                      <String>[
+                        DateFormatter.dayMonthYear(a.publishedAt),
+                        context.tr(a.category),
+                      ].join(' · '),
+                      style: muted,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Gap.wXs,
+          Padding(
+            padding: EdgeInsets.only(top: AppSpacing.sm),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              color: palette.textTertiary,
+            ),
           ),
         ],
       ),

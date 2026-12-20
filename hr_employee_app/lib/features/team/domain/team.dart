@@ -92,16 +92,36 @@ class TeamLeave {
     required this.start,
     required this.end,
     required this.isHalfDay,
+    this.applicationNo = '',
+    this.employeeCode = '',
+    this.days,
+    this.reason = '',
+    this.appliedOn,
+    this.actionedByName,
+    this.actionedOn,
+    this.approverRemarks,
   });
 
   final String employeeName;
   final String leaveType;
 
-  /// `Submitted` or `Approved`.
+  /// `Submitted`, `Approved`, `Rejected` or `Cancelled`.
   final String status;
   final DateTime start;
   final DateTime end;
   final bool isHalfDay;
+
+  // The rest is for the detail page. An older server does not send it.
+  final String applicationNo;
+  final String employeeCode;
+  final num? days;
+  final String reason;
+  final DateTime? appliedOn;
+
+  /// Who decided it, when, and what they wrote; null until it is decided.
+  final String? actionedByName;
+  final DateTime? actionedOn;
+  final String? approverRemarks;
 }
 
 /// A scorecard waiting for review.

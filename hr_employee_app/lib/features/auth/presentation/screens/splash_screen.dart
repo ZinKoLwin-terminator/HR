@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/theme/app_colors.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
+import 'package:hr_employee_app/core/network/connection_warmup.dart';
+import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/app_branding.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/splash_gate.dart';
 import 'package:lottie/lottie.dart';
@@ -38,6 +42,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   static const double _logoWidthFraction = 0.77;
 
   @override
+  void initState() {
+    super.initState();
+    // The logo plays for a couple of seconds: enough to open the connection
+    // (and wake an idle server) before the first screen needs data.
+    if (!ref.read(appConfigProvider).useMockData) {
+      unawaited(ConnectionWarmup.run(ref.read(dioProvider)));
+    }
+  }
+
+  @override
   void dispose() {
     _reveal.dispose();
     super.dispose();
@@ -66,40 +80,74 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             .clamp(0, _maxLogoWidth)
             .toDouble();
 
+    // Gold ground with the mark in dark ink in the light theme, coal and the
+    // gold mark in the dark one.
+    final bool isGold = Theme.of(context).brightness == Brightness.light;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: isGold ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Scaffold(
-        // Matches the native launch window, so there is no colour jump
-        // between the OS splash and this one.
-        backgroundColor: AppColors.apexNavy,
+        backgroundColor: isGold ? AppColors.gold : AppColors.coal,
         body: Stack(
           children: <Widget>[
+            if (isGold)
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: AppColors.brandGradient,
+                    ),
+                  ),
+                ),
+              ),
             Center(
               child: SizedBox(
                 width: logoWidth,
                 height: logoWidth / _aspectRatio,
-                child: Lottie.asset(
-                  SplashScreen.animationAsset,
-                  controller: _reveal,
-                  repeat: false,
-                  fit: BoxFit.contain,
-                  onLoaded: _onLoaded,
-                  // A missing or corrupt animation must not strand the user
-                  // on the splash: show the static lockup and move on.
-                  errorBuilder: (BuildContext context, Object error, _) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      _finish();
-                    });
-                    return AppWordmark(width: logoWidth);
-                  },
+                // The mark is tinted dark ink on the gold ground by a filter
+                // over the whole animation, not by a Lottie `ValueDelegate`
+                // on `**`: that resolves a key path through every shape, and
+                // lottie 3.8.2 throws "Null check operator used on a null
+                // value" on any shape without a name, which this file has
+                // (and it only reached fills, leaving the strokes white).
+                child: ColorFiltered(
+                  colorFilter: isGold
+                      ? const ColorFilter.mode(
+                          AppColors.onGold,
+                          BlendMode.srcATop,
+                        )
+                      : const ColorFilter.mode(
+                          Color(0x00000000),
+                          BlendMode.dst,
+                        ),
+                  child: Lottie.asset(
+                    SplashScreen.animationAsset,
+                    controller: _reveal,
+                    repeat: false,
+                    fit: BoxFit.contain,
+                    onLoaded: _onLoaded,
+                    // A missing or corrupt animation must not strand the user
+                    // on the splash: show the static lockup and move on.
+                    errorBuilder: (BuildContext context, Object error, _) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        _finish();
+                      });
+                      return AppWordmark(width: logoWidth);
+                    },
+                  ),
                 ),
               ),
             ),
-            const Positioned(
+            Positioned(
               left: 0,
               right: 0,
               bottom: 72,
-              child: SafeArea(top: false, child: _LoadingStatus()),
+              child: SafeArea(
+                top: false,
+                child: _LoadingStatus(isGold: isGold),
+              ),
             ),
           ],
         ),
@@ -108,13 +156,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 }
 
-/// Spec: bar 120 × 3dp, track white at 16%, fill `#2DD4BF`.
+/// Spec: bar 120 × 3dp, track white at 16%, fill `#F8C85B`.
 class _LoadingStatus extends StatelessWidget {
-  const _LoadingStatus();
+  const _LoadingStatus({required this.isGold});
+
+  final bool isGold;
 
   @override
   Widget build(BuildContext context) {
-    const Color onBrand = AppColors.textOnPrimary;
+    final Color onBrand = isGold ? AppColors.onGold : AppColors.onDark;
 
     return Semantics(
       label: 'Preparing your workspace',
@@ -128,8 +178,8 @@ class _LoadingStatus extends StatelessWidget {
               child: LinearProgressIndicator(
                 minHeight: 3,
                 backgroundColor: onBrand.withValues(alpha: 0.16),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.summitTealBright,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isGold ? AppColors.onGold : AppColors.goldBright,
                 ),
               ),
             ),

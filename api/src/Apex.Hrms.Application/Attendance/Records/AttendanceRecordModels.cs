@@ -106,7 +106,14 @@ public sealed record AttendanceRecordSummaryDto(
 /// POST /api/attendance/punches body. There is no date and no time: the server stamps the punch with today's date and
 /// the time of day now in the business time zone. <c>kind</c> is <c>CheckIn</c> or <c>CheckOut</c>.
 /// </summary>
-public sealed record PunchRequest(int EmployeeId, string? Kind, PunchPosition? Location = null);
+public sealed record PunchRequest(int EmployeeId, string? Kind, PunchPosition? Location = null, PunchPlace? Place = null);
+
+/// <summary>
+/// The place an employee says a check-in is made at (the mobile app asks before a check-in when the employee may choose):
+/// <c>BranchId</c> is a branch (the own one, or one a check-in permission names for today), <c>AnyPlace</c> is "anywhere" (needs a
+/// permission for any place, or <c>AllowAnyLocation</c>). Left out, the usual rule applies. A check-out never names one.
+/// </summary>
+public sealed record PunchPlace(int? BranchId = null, bool AnyPlace = false);
 
 /// <summary>
 /// The position the device measured, used only where the employee's branch checks it. <c>AccuracyMeters</c> is the radius of

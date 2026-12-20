@@ -47,7 +47,7 @@ class ProfileHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(height: 4, color: AppColors.summitTeal),
+            Container(height: 4, color: AppColors.accent),
             Padding(
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
@@ -179,7 +179,7 @@ class _Photo extends StatelessWidget {
             width: _size,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: AppColors.apexNavy,
+              color: AppColors.brand,
               borderRadius: radius,
             ),
             child: !url.isNotNullOrBlank

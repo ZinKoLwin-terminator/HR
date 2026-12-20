@@ -1,9 +1,11 @@
 using Apex.Hrms.Application.Employees;
 using Apex.Hrms.Application.Employees.Background;
+using Apex.Hrms.Application.Organization.Branches;
 using Apex.Hrms.Application.Tests.Fakes;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Organization;
 
 namespace Apex.Hrms.Application.Tests.Employees;
 
@@ -429,5 +431,68 @@ public sealed class EmployeeBackgroundHandlerTests : IDisposable
         Assert.Equal(6, host.Repository<EmployeeFamilyMember>().Items.Count);
         Assert.Equal(4, host.Repository<EmployeeWorkExperience>().Items.Count);
         Assert.Equal(4, host.Repository<EmployeeQualification>().Items.Count);
+    }
+
+    private static CheckInPermissionRequest Permission(int? branchId, int? id = null, DateOnly? from = null, DateOnly? to = null) =>
+        new(id, branchId, from ?? new DateOnly(2026, 11, 10), to ?? new DateOnly(2026, 11, 14), "Cover at the other branch");
+
+    private static EmployeeBackgroundUpdateRequest PermissionsRequest(string? version, params CheckInPermissionRequest?[] rows) =>
+        new(null, null, null, version, rows);
+
+    /// <summary>Gives the seeded branch a location, as a branch needs before an employee can be sent there.</summary>
+    private async Task GiveBranchALocationAsync(OrgSeed seed)
+    {
+        var branch = await host.Repository<Branch>().FindAsync(seed.Branch.Id, default);
+        ResultAssert.Succeeded(await host.Get<IUpdateHandler<BranchUpdateRequest, BranchDto>>().HandleAsync(
+            branch!.Id,
+            Requests.BranchUpdate(branch.RowVersion, seed.Company.Id, branch.Code) with { GeofenceMode = "Monitor", Latitude = 16.91m, Longitude = 96.08m },
+            default));
+    }
+
+    [Fact]
+    public async Task Check_in_permissions_are_saved_with_the_background_and_changed_like_the_other_lists()
+    {
+        var employee = await EmployeeAsync();
+        await GiveBranchALocationAsync(await OrgAsync());
+        var branchId = (await OrgAsync()).Branch.Id;
+
+        var first = ResultAssert.Succeeded(await Put(employee.Id, PermissionsRequest(null, Permission(branchId), Permission(null, from: new DateOnly(2026, 12, 1), to: new DateOnly(2026, 12, 3)))));
+
+        // Newest period first; no branch is any place.
+        Assert.Equal([new DateOnly(2026, 12, 1), new DateOnly(2026, 11, 10)], first.CheckInPermissions!.Select(row => row.DateFrom));
+        Assert.Null(first.CheckInPermissions![0].BranchId);
+        Assert.Equal(branchId, first.CheckInPermissions[1].BranchId);
+        Assert.NotNull(first.Version);
+        Assert.Equal(first.CheckInPermissions!.Select(row => row.Id), ResultAssert.Succeeded(await Get(employee.Id)).CheckInPermissions!.Select(row => row.Id));
+
+        var keep = first.CheckInPermissions[1];
+        var second = ResultAssert.Succeeded(await Put(employee.Id, PermissionsRequest(first.Version, Permission(branchId, id: keep.Id, to: new DateOnly(2026, 11, 20)))));
+
+        var only = Assert.Single(second.CheckInPermissions!);
+        Assert.Equal((keep.Id, new DateOnly(2026, 11, 20)), (only.Id, only.DateTo));
+        Assert.NotEqual(first.Version, second.Version);
+    }
+
+    [Fact]
+    public async Task A_check_in_permission_for_an_unknown_branch_or_one_without_a_location_is_refused_on_that_row()
+    {
+        var employee = await EmployeeAsync();
+        var seed = await OrgAsync();
+
+        // The seeded branch has no location yet.
+        ResultAssert.FailedOnField(await Put(employee.Id, PermissionsRequest(null, Permission(seed.Branch.Id))), "checkInPermissions.0.branchId");
+        ResultAssert.FailedOnField(await Put(employee.Id, PermissionsRequest(null, Permission(null), Permission(987_654))), "checkInPermissions.1.branchId");
+
+        // Any place needs no branch, so it is fine without a location anywhere.
+        ResultAssert.Succeeded(await Put(employee.Id, PermissionsRequest(null, Permission(null))));
+    }
+
+    [Fact]
+    public async Task Nobody_changes_their_own_check_in_permissions()
+    {
+        var employee = await EmployeeAsync();
+        host.User.EmployeeId = employee.Id;
+
+        ResultAssert.Failed(await Put(employee.Id, PermissionsRequest(null, Permission(null))), ErrorType.Forbidden);
     }
 }

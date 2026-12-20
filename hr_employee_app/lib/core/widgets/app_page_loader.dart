@@ -155,11 +155,7 @@ class _AppPageLoaderState extends State<AppPageLoader>
                       fontSize: 10,
                       letterSpacing: 1.4,
                       fontWeight: FontWeight.w800,
-                      color: Color.lerp(
-                        AppColors.summitTeal,
-                        Colors.black,
-                        0.15,
-                      ),
+                      color: Color.lerp(AppColors.accent, Colors.black, 0.15),
                     ),
                   ),
                   Gap.xs,
@@ -226,8 +222,8 @@ class _RingPainter extends CustomPainter {
           startAngle: 0,
           endAngle: _sweep,
           colors: <Color>[
-            AppColors.summitTeal.withValues(alpha: 0.1),
-            AppColors.summitTeal,
+            AppColors.accent.withValues(alpha: 0.1),
+            AppColors.accent,
           ],
           transform: GradientRotation(start),
         ).createShader(rect),
@@ -237,7 +233,7 @@ class _RingPainter extends CustomPainter {
     canvas.drawCircle(
       centre + Offset(math.cos(head), math.sin(head)) * radius,
       _stroke * 1.25,
-      Paint()..color = AppColors.summitTeal,
+      Paint()..color = AppColors.accent,
     );
   }
 

@@ -7,6 +7,7 @@ import { EmployeeBackground } from '../../../../core/models/employee-background.
 import { CurrentUserService } from '../../../../core/services/current-user.service';
 import { EmployeeBackgroundDataService } from '../../../../core/services/data/employee-background-data.service';
 import { PermissionService } from '../../../../core/services/permission.service';
+import { OrgLookups } from '../../../organization/organization-lookups';
 import { ProfileBackgroundTabComponent } from './profile-background-tab.component';
 
 const BACKGROUND: EmployeeBackground = {
@@ -43,8 +44,12 @@ const BACKGROUND: EmployeeBackground = {
     },
   ],
   qualifications: [],
+  checkInPermissions: [],
   version: 'v1',
 };
+
+/** Only the branches are read (to name the place of a check-in permission). */
+const ORG = { branches: [{ id: 3, name: 'Mandalay Branch' }] } as unknown as OrgLookups;
 
 async function render(
   result: Observable<EmployeeBackground>,
@@ -64,12 +69,35 @@ async function render(
   });
   const fixture = TestBed.createComponent(ProfileBackgroundTabComponent);
   fixture.componentRef.setInput('employeeId', 7);
+  fixture.componentRef.setInput('org', ORG);
   await fixture.whenStable();
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
 
 describe('ProfileBackgroundTabComponent', () => {
+  it('lists the check-in permissions with the branch name, any place and the status of each period', async () => {
+    const el = await render(
+      of({
+        ...BACKGROUND,
+        checkInPermissions: [
+          { id: 1, branchId: 3, dateFrom: '2020-01-01', dateTo: '2020-01-05', reason: 'Cover' },
+          { id: 2, branchId: null, dateFrom: '2099-01-01', dateTo: '2099-01-05', reason: '' },
+        ],
+      }),
+    );
+    const rows = [...el.querySelectorAll('section[aria-labelledby="bg-checkin"] tbody tr')].map(
+      (tr) => [...tr.children].map((cell) => cell.textContent?.trim()),
+    );
+    expect(rows[0]).toEqual(expect.arrayContaining(['Mandalay Branch', 'Ended', 'Cover']));
+    expect(rows[1]).toEqual(expect.arrayContaining(['Any place', 'Upcoming', '—']));
+  });
+
+  it('says so when there are no check-in permissions', async () => {
+    const el = await render(of(BACKGROUND));
+    expect(el.textContent).toContain('No check-in permissions');
+  });
+
   it('shows a table with a caption per list, and an empty state for an empty list', async () => {
     const el = await render(of(BACKGROUND));
     const captions = [...el.querySelectorAll('caption')].map((c) => c.textContent?.trim());
@@ -89,7 +117,7 @@ describe('ProfileBackgroundTabComponent', () => {
 
     TestBed.resetTestingModule();
     el = await render(of(BACKGROUND), ['employees:Edit', 'employees:EditSensitive']);
-    expect(el.querySelectorAll('a[href="/employees/7/edit"]')).toHaveLength(3);
+    expect(el.querySelectorAll('a[href="/employees/7/edit"]')).toHaveLength(4);
     expect(el.querySelector('a[aria-label="Edit family members"]')).not.toBeNull();
   });
 
@@ -101,7 +129,7 @@ describe('ProfileBackgroundTabComponent', () => {
 
     TestBed.resetTestingModule();
     el = await render(of(BACKGROUND), all, 8);
-    expect(el.querySelectorAll('a[href="/employees/7/edit"]')).toHaveLength(3);
+    expect(el.querySelectorAll('a[href="/employees/7/edit"]')).toHaveLength(4);
   });
 
   it('shows the error with a retry when the background cannot be loaded', async () => {

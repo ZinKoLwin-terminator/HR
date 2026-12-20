@@ -13,7 +13,21 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
   imports: [MatButtonModule, MatIconModule, StatusBadgeComponent],
   template: `
     <section class="panel" aria-labelledby="rules-heading">
-      <h2 id="rules-heading">Rules</h2>
+      <div class="head">
+        <h2 id="rules-heading">Rules</h2>
+        @if (addable()) {
+          <button
+            mat-stroked-button
+            class="add-btn"
+            type="button"
+            [disabled]="locked() || !canAdd()"
+            [attr.title]="canAdd() ? null : 'Every company already has a rule'"
+            (click)="add.emit()"
+          >
+            <mat-icon>add</mat-icon>New rule
+          </button>
+        }
+      </div>
       @if (rows().length) {
         <ul class="cards">
           @for (r of rows(); track r.scope) {
@@ -71,9 +85,20 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
       border: 1px solid var(--mat-sys-outline-variant);
       border-radius: var(--app-radius-md);
     }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
     h2 {
-      margin: 0 0 8px;
+      margin: 0;
       font: var(--mat-sys-title-medium);
+    }
+    .add-btn {
+      --mat-button-outlined-container-height: 32px;
+      --mat-button-outlined-label-text-size: 13px;
     }
     .cards {
       display: flex;
@@ -184,4 +209,9 @@ export class PolicyRulesComponent {
   /** True while the form has unsaved changes: another rule cannot be opened. */
   readonly locked = input(false);
   readonly pick = output<number>();
+  /** Shows the "New rule" button. */
+  readonly addable = input(false);
+  /** False when every scope already has a rule. */
+  readonly canAdd = input(true);
+  readonly add = output<void>();
 }

@@ -41,13 +41,13 @@ class MockCredentialsHint extends StatelessWidget {
               height: AppSizes.avatarSm + 4,
               width: AppSizes.avatarSm + 4,
               decoration: BoxDecoration(
-                color: AppColors.summitTeal.withValues(alpha: 0.12),
+                color: AppColors.accent.withValues(alpha: 0.12),
                 borderRadius: AppRadius.field,
               ),
               child: Icon(
                 Icons.science_outlined,
                 size: AppSizes.iconMd,
-                color: AppColors.summitTeal,
+                color: AppColors.accent,
               ),
             ),
             Gap.wMd,

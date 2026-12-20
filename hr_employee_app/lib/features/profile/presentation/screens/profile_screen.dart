@@ -17,7 +17,6 @@ import 'package:hr_employee_app/features/auth/presentation/providers/auth_contro
 import 'package:hr_employee_app/features/profile/domain/entities/employee_profile.dart';
 import 'package:hr_employee_app/features/profile/presentation/providers/profile_controllers.dart';
 import 'package:hr_employee_app/features/profile/presentation/widgets/profile_header.dart';
-import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The employee's own record, plus account actions.
@@ -108,7 +107,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       profileControllerProvider,
     );
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: AsyncValueView<EmployeeProfile>(
           value: profile,
@@ -141,7 +140,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         left: 0,
                         right: 0,
                         height: 72,
-                        child: ColoredBox(color: AppColors.apexNavy),
+                        child: ColoredBox(color: AppColors.brand),
                       ),
                       Padding(
                         padding: EdgeInsets.symmetric(
@@ -173,16 +172,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         SizedBox(height: AppSpacing.md),
                         _GroupedCard(
                           children: <Widget>[
-                            if (ref
-                                    .watch(teamSummaryProvider)
-                                    .value
-                                    ?.isManager ??
-                                false)
-                              _ActionRow(
-                                icon: Icons.groups_outlined,
-                                label: context.tr('My team'),
-                                onTap: () => context.pushNamed(RouteNames.team),
-                              ),
                             _ActionRow(
                               icon: Icons.translate_rounded,
                               label:
@@ -251,7 +240,7 @@ class _Header extends StatelessWidget {
     const Color onBrand = AppColors.textOnPrimary;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -364,7 +353,7 @@ class _Section {
         title: 'Contact',
         summary: p.email,
         icon: Icons.alternate_email_rounded,
-        tint: AppColors.summitTeal,
+        tint: AppColors.accent,
         isSelfEditable: true,
         facts: <_Fact>[
           _Fact('Work email', p.email),

@@ -27,6 +27,7 @@ internal static class MobileApiExtensions
         services.AddMobileAuthentication(configuration);
         services.AddMobileForwardedHeaders(configuration);
         services.AddMobileHealthChecks();
+        services.AddHostedService<MobileWarmup>();
         return services;
     }
 

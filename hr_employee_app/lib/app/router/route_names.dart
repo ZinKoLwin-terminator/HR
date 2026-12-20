@@ -41,8 +41,10 @@ abstract final class RouteNames {
   static const String documents = 'documents';
   static const String team = 'team';
   static const String teamRequests = 'teamRequests';
+  static const String teamRequestDetail = 'teamRequestDetail';
   static const String teamAttendance = 'teamAttendance';
   static const String teamLeave = 'teamLeave';
+  static const String teamLeaveDetail = 'teamLeaveDetail';
   static const String teamReviews = 'teamReviews';
   static const String teamReview = 'teamReview';
   static const String scorecard = 'scorecard';
@@ -114,8 +116,14 @@ abstract final class RoutePaths {
 
   /// Relative to [team].
   static const String teamRequests = 'requests/:teamKind';
+
+  /// Relative to [teamRequests].
+  static const String teamRequestDetail = 'detail';
   static const String teamAttendance = 'attendance';
   static const String teamLeave = 'leave';
+
+  /// Relative to [teamLeave].
+  static const String teamLeaveDetail = 'detail';
   static const String teamReviews = 'reviews';
 
   /// Relative to [teamReviews].

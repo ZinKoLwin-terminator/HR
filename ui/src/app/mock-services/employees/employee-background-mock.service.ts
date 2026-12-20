@@ -71,6 +71,7 @@ export class EmployeeBackgroundMockService implements EmployeeBackgroundDataServ
       family: background.family ?? [],
       workExperience: background.workExperience ?? [],
       qualifications: background.qualifications ?? [],
+      checkInPermissions: background.checkInPermissions ?? [],
       version: background.version ?? null,
     });
 
@@ -90,6 +91,7 @@ export class EmployeeBackgroundMockService implements EmployeeBackgroundDataServ
       family: this.replace(current, requested, 'family'),
       workExperience: this.replace(current, requested, 'workExperience'),
       qualifications: this.replace(current, requested, 'qualifications'),
+      checkInPermissions: this.replace(current, requested, 'checkInPermissions'),
       revision: (current?.revision ?? 0) + 1,
     };
     // An emptied background stays stored (without rows), so its revision keeps counting up and an
@@ -157,6 +159,7 @@ export class EmployeeBackgroundMockService implements EmployeeBackgroundDataServ
       family: stored?.family ?? [],
       workExperience: stored?.workExperience ?? [],
       qualifications: stored?.qualifications ?? [],
+      checkInPermissions: stored?.checkInPermissions ?? [],
       version: versionOf(stored),
     };
   }

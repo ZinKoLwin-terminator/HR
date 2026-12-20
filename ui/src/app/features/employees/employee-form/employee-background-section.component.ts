@@ -43,7 +43,7 @@ const FOCUSABLE = 'input:not([type="file"]), textarea, .mat-mdc-select, button[r
             <mat-icon>delete</mat-icon>
           </button>
         }
-        <div class="form-grid form-grid--two">
+        <div class="form-grid bg-grid">
           @for (field of section().fields; track field.key) {
             <app-form-field
               [class.span-all]="field.fullWidth"
@@ -89,8 +89,8 @@ const FOCUSABLE = 'input:not([type="file"]), textarea, .mat-mdc-select, button[r
     .bg-row {
       position: relative;
       min-width: 0;
-      margin: 0 0 14px;
-      padding: 12px 16px 2px;
+      margin: 0 0 10px;
+      padding: 8px 14px 4px;
       border: 1px solid var(--mat-sys-outline-variant);
       border-radius: var(--app-radius-md);
     }
@@ -99,6 +99,20 @@ const FOCUSABLE = 'input:not([type="file"]), textarea, .mat-mdc-select, button[r
       font: var(--mat-sys-label-large);
       font-weight: 700;
       color: var(--mat-sys-on-surface);
+    }
+    .bg-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2px 14px;
+    }
+    @media (max-width: 1100px) {
+      .bg-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 599.98px) {
+      .bg-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
     .bg-row__remove {
       position: absolute;

@@ -58,7 +58,7 @@ App ထဲက ဖောင်တွေနဲ့ ဖောင်လို dialog 
 | | Password | * | UI: `"Enter your password."` |
 | | Remember me (API) / Keep me signed in (mock) | | checkbox |
 | Forgot password | Email | * | email ပုံစံ။ API မှာ email ပို့စနစ် မရှိရင် 503 |
-| Reset password | New password | * | **≥ 12 လုံး**: `"Password must be at least 12 characters."` (API: `"Use at least 12 characters."`) |
+| Reset password | New password | * | **≥ 6 လုံး**: `"Password must be at least 6 characters."` (API: `"Use at least 6 characters."`) |
 | | Confirm new password | * | `"Passwords do not match."` / `"Confirm your new password."` |
 
 - **Mock:** "Use demo" ခလုတ်က `sumyat.noe@apexhorizon.example` နဲ့ demo password ကို ဖြည့်ပေးပါတယ်။ Sign-in ဟာ simulation ပါ။
@@ -119,7 +119,7 @@ Row menu ရဲ့ **Edit permissions** က Permissions screen ကို အဲ�
 | Employee 🔒 | ဘယ်ဝန်ထမ်းရဲ့ account လဲ | * | လက်ရှိ ဝန်ထမ်း (exit date မရှိ)၊ account မရှိသေးသူသာ ပေါ်။ API: `"Choose a current employee."`၊ `"This employee already has a user account."` |
 | Role | ဘယ် role | * | Active role သာ: `"Choose an active role."` |
 | Status | Active / Inactive / Locked | * | Create မှာ API က **Active / Inactive** ပဲ လက်ခံ (`"Status must be Active or Inactive."`) |
-| Initial password (API သာ) | ပထမဆုံး password | * | **≥ 12 လုံး** (`"Use at least 12 characters."`)။ Create မှာပဲ ပေါ်။ နောက်ထပ် ဘယ်တော့မှ မပြ |
+| Initial password (API သာ) | ပထမဆုံး password | * | **≥ 6 လုံး** (`"Use at least 6 characters."`)။ Create မှာပဲ ပေါ်။ နောက်ထပ် ဘယ်တော့မှ မပြ |
 | Email / Last sign-in | ကြည့်ရုံ | | Email နဲ့ Name ကို ဝန်ထမ်းရဲ့ work email (lowercase) နဲ့ first + last name ကနေ ကူး။ ကိုယ်တိုင် ရိုက်မရ |
 
 - **Edit:** API မှာ Role တစ်ခုပဲ ပြင်လို့ရပါတယ်။ Status ပြောင်းတာကို UI က Activate / Deactivate / Unlock command အဖြစ် ပို့ပါတယ် ([MODULE-FORM-LOGIC.md](MODULE-FORM-LOGIC.md) section 11)။

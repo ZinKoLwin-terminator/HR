@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Employee, fullName } from '../../../../core/models/employee.models';
 import { ShiftLookupDataService } from '../../../../core/services/data/attendance-data.services';
+import { attendanceLocationLabel } from '../../../../core/utilities/attendance-location';
 import { AvatarComponent } from '../../../../shared/components/avatar/avatar.component';
 import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
 import { formatTenure, todayIso } from '../../../../shared/utilities/date.util';
@@ -96,6 +97,10 @@ import { safeValue } from '../../../../shared/utilities/resource-value';
             <div class="p-wide">
               <dt>Position</dt>
               <dd>{{ n.position(e.positionId) }}</dd>
+            </div>
+            <div class="p-wide">
+              <dt>Check-in place</dt>
+              <dd>{{ locationLabel(e.allowAnyLocation) }}</dd>
             </div>
           </dl>
 
@@ -250,6 +255,8 @@ import { safeValue } from '../../../../shared/utilities/resource-value';
   `,
 })
 export class ProfileEmploymentTabComponent {
+  protected readonly locationLabel = attendanceLocationLabel;
+
   readonly employee = input.required<Employee>();
   readonly org = input.required<OrgLookups>();
   /** The shift lookup (any signed-in user), so roles without attendance:View see the shift name. */

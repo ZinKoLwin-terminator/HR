@@ -4,7 +4,7 @@ namespace Apex.Hrms.Application.Security;
 public static class SecurityPolicy
 {
     /// <summary>The only password rule: length. No composition rules.</summary>
-    public const int PasswordMinimumLength = 12;
+    public const int PasswordMinimumLength = 6;
 
     public const int MaxFailedSignIns = 5;
 

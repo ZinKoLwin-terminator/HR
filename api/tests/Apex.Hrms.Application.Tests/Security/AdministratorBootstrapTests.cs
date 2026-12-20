@@ -63,10 +63,10 @@ public sealed class AdministratorBootstrapTests
     [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
-    [InlineData("12345678901", false)]
-    [InlineData("123456789012", true)]
+    [InlineData("12345", false)]
+    [InlineData("123456", true)]
     [InlineData("aaaaaaaaaaaa", true)]
-    public void The_only_password_rule_is_the_minimum_length_of_twelve(string? password, bool allowed) =>
+    public void The_only_password_rule_is_the_minimum_length(string? password, bool allowed) =>
         Assert.Equal(allowed, SecurityPolicy.PasswordViolation(password) is null);
 
     [Fact]

@@ -33,7 +33,7 @@ class NotificationDetailScreen extends ConsumerWidget {
         : notificationDestination(notification);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: Column(
           children: <Widget>[
@@ -244,7 +244,7 @@ class _Header extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(

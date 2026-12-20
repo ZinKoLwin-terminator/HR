@@ -35,8 +35,15 @@ internal static class LeaveBuilders
         color,
         gender);
 
-    public static LeaveType Type(int id = 1, decimal days = 15m, Gender? gender = null, RecordStatus status = RecordStatus.Active, string code = "AL") =>
-        LeaveType.Create(TypeDetails(code, days, gender: gender), status).Value.WithId(id);
+    public static LeaveType Type(
+        int id = 1,
+        decimal days = 15m,
+        Gender? gender = null,
+        RecordStatus status = RecordStatus.Active,
+        string code = "AL",
+        bool carryForward = false,
+        decimal maxCarry = 0m) =>
+        LeaveType.Create(TypeDetails(code, days, carryForward: carryForward, maxCarry: maxCarry, gender: gender), status).Value.WithId(id);
 
     public static LeavePolicy Policy(
         int id,
@@ -358,6 +365,98 @@ public sealed class LeaveBalancesTests
         var ids = LeaveBalances.Compute([open, inactive, forMen, forWomen], [], Gender.Female, 2026, t => 1m).Select(line => line.LeaveTypeId);
 
         Assert.Equal([1, 4], ids);
+    }
+
+    private static IReadOnlyList<LeaveBalanceLine> WithCarry(
+        LeaveType type,
+        IEnumerable<LeaveApplication> applications,
+        int year,
+        decimal yearlyDays = 10m,
+        int firstYear = 2025) =>
+        LeaveBalances.Compute([type], applications, Gender.Male, year, _ => yearlyDays, (_, _) => yearlyDays, firstYear);
+
+    [Fact]
+    public void What_is_left_at_year_end_is_carried_into_the_next_year_up_to_the_maximum()
+    {
+        var type = LeaveBuilders.Type(days: 10m, carryForward: true, maxCarry: 4m);
+        var applications = new[] { Application(1, LeaveStatus.Approved, new DateOnly(2025, 3, 3), 3m) };
+
+        // 10 - 3 = 7 left in 2025, but only 4 may move on.
+        var line = Assert.Single(WithCarry(type, applications, 2026));
+
+        Assert.Equal(4m, line.CarriedForward);
+        Assert.Equal(14m, line.Entitled);
+        Assert.Equal(14m, line.Available);
+    }
+
+    [Fact]
+    public void Less_than_the_maximum_left_carries_only_what_is_left()
+    {
+        var type = LeaveBuilders.Type(days: 10m, carryForward: true, maxCarry: 5m);
+        var applications = new[] { Application(1, LeaveStatus.Approved, new DateOnly(2025, 3, 3), 8m) };
+
+        var line = Assert.Single(WithCarry(type, applications, 2026));
+
+        Assert.Equal(2m, line.CarriedForward);
+        Assert.Equal(12m, line.Entitled);
+    }
+
+    [Fact]
+    public void A_type_without_carry_forward_starts_every_year_afresh()
+    {
+        var type = LeaveBuilders.Type(days: 10m);
+
+        var line = Assert.Single(WithCarry(type, [], 2026));
+
+        Assert.Equal(0m, line.CarriedForward);
+        Assert.Equal(10m, line.Entitled);
+    }
+
+    [Fact]
+    public void Carried_days_are_used_first_so_only_the_rest_moves_on()
+    {
+        var type = LeaveBuilders.Type(days: 10m, carryForward: true, maxCarry: 6m);
+        var applications = new[]
+        {
+            // 2025: 10 - 2 = 8 left, 6 carried. 2026: 10 + 6 - 12 = 4 left, 4 carried. 2027 starts with 4 + 10.
+            Application(1, LeaveStatus.Approved, new DateOnly(2025, 3, 3), 2m),
+            Application(1, LeaveStatus.Approved, new DateOnly(2026, 3, 2), 12m),
+        };
+
+        var in2026 = Assert.Single(WithCarry(type, applications, 2026));
+        var in2027 = Assert.Single(WithCarry(type, applications, 2027));
+
+        Assert.Equal((6m, 16m, 4m), (in2026.CarriedForward, in2026.Entitled, in2026.Available));
+        Assert.Equal((4m, 14m, 14m), (in2027.CarriedForward, in2027.Entitled, in2027.Available));
+    }
+
+    [Fact]
+    public void Pending_leave_of_the_earlier_year_is_not_carried()
+    {
+        var type = LeaveBuilders.Type(days: 10m, carryForward: true, maxCarry: 10m);
+        var applications = new[] { Application(1, LeaveStatus.Submitted, new DateOnly(2025, 12, 1), 4m) };
+
+        Assert.Equal(6m, Assert.Single(WithCarry(type, applications, 2026)).CarriedForward);
+    }
+
+    [Fact]
+    public void Nothing_is_carried_into_the_first_year_or_without_a_start_year()
+    {
+        var type = LeaveBuilders.Type(days: 10m, carryForward: true, maxCarry: 10m);
+
+        Assert.Equal(0m, Assert.Single(WithCarry(type, [], 2025)).CarriedForward);
+        Assert.Equal(
+            0m,
+            LeaveBalances.Compute([type], [], Gender.Male, 2026, _ => 10m, (_, _) => 10m).Single().CarriedForward);
+    }
+
+    [Fact]
+    public void An_overdrawn_year_carries_nothing()
+    {
+        var type = LeaveBuilders.Type(days: 10m, carryForward: true, maxCarry: 10m);
+        var applications = new[] { Application(1, LeaveStatus.Approved, new DateOnly(2025, 3, 3), 12m) };
+
+        Assert.Equal(0m, Assert.Single(WithCarry(type, applications, 2026)).CarriedForward);
     }
 
     [Fact]

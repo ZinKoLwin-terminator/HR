@@ -62,6 +62,8 @@ export interface FieldConfig {
   dependsOn?: string;
   /** Select shows a "None" entry and stores null. */
   nullable?: boolean;
+  /** `select` only: the text of the empty entry instead of "None" (e.g. "Any place"). */
+  nullLabel?: string;
   /** `select` only: show the (few) options as a row of toggle buttons instead of a dropdown. */
   display?: 'segmented';
   /** `select` only: placeholder while there are no options (e.g. "Choose a company first"). */

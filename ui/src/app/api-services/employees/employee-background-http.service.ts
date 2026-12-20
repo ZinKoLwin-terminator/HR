@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import { AppError } from '../../core/models/common.models';
 import {
+  CheckInPermission,
   EmployeeBackground,
   EmployeeBackgroundUpdate,
   FamilyMember,
@@ -22,19 +23,21 @@ type Nullable<T, K extends keyof T> = Omit<T, K> & { [P in K]: T[P] | null };
 type FamilyMemberApi = Nullable<FamilyMember, 'occupation' | 'phone'>;
 type WorkExperienceApi = Nullable<WorkExperience, 'responsibilities' | 'reasonForLeaving'>;
 type QualificationApi = Nullable<Qualification, 'fieldOfStudy' | 'grade'>;
+type CheckInPermissionApi = Nullable<CheckInPermission, 'reason'>;
 
 interface EmployeeBackgroundApi {
   employeeId: number;
   family: FamilyMemberApi[] | null;
   workExperience: WorkExperienceApi[] | null;
   qualifications: QualificationApi[] | null;
+  checkInPermissions?: CheckInPermissionApi[] | null;
   version: string | null;
 }
 
 /**
  * HTTP implementation of the employee background (`GET` and `PUT /api/employees/{id}/background`).
  * Personal data: reading needs `employees:ViewSensitive`, saving `employees:EditSensitive`; a 403
- * becomes a Forbidden error that says "Not permitted". One PUT replaces the three lists (`id: null`
+ * becomes a Forbidden error that says "Not permitted". One PUT replaces the four lists (`id: null`
  * for new rows) and carries the `version` that was read. Blank optional texts and dates are sent as
  * null and read back as ''. Validation keys (`family.0.name`) pass through to the form. Nothing is
  * cached or written to browser storage.
@@ -95,6 +98,13 @@ function fromApi(api: EmployeeBackgroundApi): EmployeeBackground {
       yearCompleted: q.yearCompleted ?? null,
       grade: text(q.grade),
     })),
+    checkInPermissions: (api.checkInPermissions ?? []).map((c) => ({
+      id: c.id,
+      branchId: c.branchId ?? null,
+      dateFrom: c.dateFrom,
+      dateTo: c.dateTo,
+      reason: text(c.reason),
+    })),
     version: api.version ?? null,
   };
 }
@@ -127,6 +137,13 @@ function toApi(background: EmployeeBackgroundUpdate): Omit<EmployeeBackgroundApi
       fieldOfStudy: textOrNull(q.fieldOfStudy),
       yearCompleted: q.yearCompleted ?? null,
       grade: textOrNull(q.grade),
+    })),
+    checkInPermissions: background.checkInPermissions.map((c) => ({
+      id: c.id ?? null,
+      branchId: c.branchId ?? null,
+      dateFrom: c.dateFrom,
+      dateTo: c.dateTo,
+      reason: textOrNull(c.reason),
     })),
     version: background.version ?? null,
   };

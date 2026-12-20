@@ -313,7 +313,7 @@ describe('leave screens', () => {
     expect(pagerText(el)).toContain('of 58 employees');
     const first = text(balRows()[0]);
     expect(first).toContain('Thura Aung');
-    expect(first).toContain('/ 25'); // executive annual leave entitlement
+    expect(first).toContain('/ 30'); // executive annual leave: 25 of its own and 5 carried forward
 
     // Low balance: every row left has an orange annual or casual cell
     await filterBy(fixture, 'Balance', /^Low balance$/);

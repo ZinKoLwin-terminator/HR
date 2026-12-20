@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0B3B66"/><path d="M17 45L32 33L47 45" stroke="#2DD4BF" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="20" r="6.5" fill="#FFFFFF"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="APEX HRMS">
+<rect width="64" height="64" rx="14" fill="#FFFFFF"/>
+<g transform="translate(32 32) scale(.105) translate(-256 -256)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M256 23 457 139.5V372.5L256 489 55 372.5V139.5Z" stroke="#EDB436" stroke-width="26"/>
+<circle cx="256" cy="179" r="33" fill="#EDB436"/>
+<path d="M162 320 256 248 350 320" stroke="#EDB436" stroke-width="31"/>
+<path d="M126 383 256 284 386 383" stroke="#29272A" stroke-width="30"/>
+</g>
+</svg>

@@ -286,4 +286,84 @@ public sealed class EmployeeBackgroundTests
         Assert.Equal("Degree, Diploma, Certificate or Training", QualificationTypeText.Map.OneOf);
         Assert.False(FamilyRelationshipText.TryParse("spouse", out _));
     }
+
+    private static CheckInPermissionDetails Permission(int? branch = 3, DateOnly? from = null, DateOnly? to = null, string? reason = null) =>
+        new(branch, from ?? new DateOnly(2026, 11, 10), to ?? new DateOnly(2026, 11, 14), reason);
+
+    private static EmployeeBackgroundDetails WithPermissions(params BackgroundRow<CheckInPermissionDetails>[] rows) =>
+        new([], [], [], [.. rows]);
+
+    [Fact]
+    public void A_check_in_permission_for_a_future_period_at_a_branch_or_anywhere_is_valid()
+    {
+        var details = WithPermissions(New(Permission()), New(Permission(branch: null)), New(Permission(from: Today, to: Today)));
+
+        Assert.True(EmployeeBackgroundRules.Validate(details, Today).ToResult().IsSuccess);
+    }
+
+    [Fact]
+    public void A_check_in_permission_needs_both_dates_and_the_end_cannot_be_before_the_start()
+    {
+        var errors = Errors(WithPermissions(
+            New(new CheckInPermissionDetails(3, null, null, null)),
+            New(Permission(from: new DateOnly(2026, 11, 14), to: new DateOnly(2026, 11, 10))),
+            New(Permission(branch: 0, reason: new string('x', EmployeeCheckInAllowance.ReasonMaxLength + 1)))));
+
+        Assert.Equal("From date is required.", Assert.Single(errors["checkInPermissions.0.dateFrom"]));
+        Assert.Equal("To date is required.", Assert.Single(errors["checkInPermissions.0.dateTo"]));
+        Assert.Equal("To date cannot be before the from date.", Assert.Single(errors["checkInPermissions.1.dateTo"]));
+        Assert.Contains("branch", Assert.Single(errors["checkInPermissions.2.branchId"]), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("at most 200", Assert.Single(errors["checkInPermissions.2.reason"]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_in_permissions_are_limited_like_the_other_lists()
+    {
+        var rows = Enumerable.Range(0, EmployeeBackgroundRules.MaxRows + 1).Select(_ => New(Permission())).ToArray();
+
+        Assert.Contains("check-in permissions", Assert.Single(Errors(WithPermissions(rows))["checkInPermissions"]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_permission_covers_its_first_and_last_day_only()
+    {
+        var stored = Stored(WithPermissions(New(Permission(from: new DateOnly(2026, 11, 10), to: new DateOnly(2026, 11, 14)))));
+        var permission = Assert.Single(stored.CheckInPermissions);
+
+        Assert.False(permission.CoversDay(new DateOnly(2026, 11, 9)));
+        Assert.True(permission.CoversDay(new DateOnly(2026, 11, 10)));
+        Assert.True(permission.CoversDay(new DateOnly(2026, 11, 14)));
+        Assert.False(permission.CoversDay(new DateOnly(2026, 11, 15)));
+    }
+
+    [Fact]
+    public void The_plan_changes_adds_and_removes_permissions_like_the_other_lists()
+    {
+        var stored = Stored(WithPermissions(New(Permission(branch: 3)), New(Permission(branch: 4))));
+        var first = stored.CheckInPermissions[0];
+        var requested = WithPermissions(
+            new BackgroundRow<CheckInPermissionDetails>(first.Id, Permission(branch: null, reason: "  Cover  ")),
+            New(Permission(branch: 5)));
+
+        var changes = EmployeeBackgroundRules.Plan(EmployeeId, stored, requested, Today).Value;
+
+        Assert.Same(first, Assert.Single(changes.Kept.CheckInPermissions));
+        Assert.Null(first.BranchId);
+        Assert.Equal("Cover", first.Reason);
+        Assert.Equal(5, Assert.Single(changes.Added.CheckInPermissions).BranchId);
+        Assert.Equal(4, Assert.Single(changes.Removed.CheckInPermissions).BranchId);
+    }
+
+    [Fact]
+    public void A_permission_id_that_is_not_stored_is_a_conflict()
+    {
+        var planned = EmployeeBackgroundRules.Plan(
+            EmployeeId,
+            EmployeeBackgroundRows.Empty,
+            WithPermissions(new BackgroundRow<CheckInPermissionDetails>(99, Permission())),
+            Today);
+
+        Assert.True(planned.IsFailure);
+        Assert.Equal(EmployeeBackgroundRules.UnknownRow, planned.Error);
+    }
 }

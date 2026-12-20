@@ -6,7 +6,7 @@ namespace Apex.Hrms.MobileApi.Endpoints;
 
 /// <summary>
 /// <c>/api/v1/auth</c> (hr_employee_app/docs/api_contracts.md §2). Each endpoint binds the request, runs its use case and
-/// turns the result into the envelope; nothing else. Anonymous: login and refresh (rate limited per IP). With a valid access
+/// turns the result into the envelope; nothing else. Anonymous: login, refresh and forgot-password (rate limited per IP). With a valid access
 /// token: logout, me and change-password.
 /// </summary>
 internal static class MobileAuthEndpoints
@@ -25,6 +25,12 @@ internal static class MobileAuthEndpoints
 
         group.MapPost("/refresh", async (RefreshRequest request, IUseCase<RefreshSessionCommand, MobileTokensDto> refresh, CancellationToken cancellationToken) =>
                 (await refresh.HandleAsync(new RefreshSessionCommand(request.RefreshToken, request.DeviceId), cancellationToken)).ToEnvelope())
+            .AllowAnonymous()
+            .RequireRateLimiting(MobileAuthenticationSetup.RateLimitPolicy);
+
+        // Always 204 for a well-formed request, whether or not the address has an account; the mail carries the web reset link.
+        group.MapPost("/forgot-password", async (ForgotPasswordRequest request, IUseCase<ForgotPasswordCommand, Done> forgot, CancellationToken cancellationToken) =>
+                (await forgot.HandleAsync(new ForgotPasswordCommand(request.Email), cancellationToken)).ToNoContent())
             .AllowAnonymous()
             .RequireRateLimiting(MobileAuthenticationSetup.RateLimitPolicy);
 
@@ -50,6 +56,8 @@ internal static class MobileAuthEndpoints
 
     /// <summary>The login body. <c>userName</c> is the employee code or the work email.</summary>
     internal sealed record LoginRequest(string? UserName, string? Password, string? DeviceId, string? DeviceName);
+
+    internal sealed record ForgotPasswordRequest(string? Email);
 
     internal sealed record RefreshRequest(string? RefreshToken, string? DeviceId);
 

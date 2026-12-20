@@ -6,6 +6,10 @@ import {
   PaymentMethod,
 } from '../../../core/models/employee.models';
 import {
+  ATTENDANCE_LOCATIONS,
+  attendanceLocationHint,
+} from '../../../core/utilities/attendance-location';
+import {
   CASH_BANK_HINT,
   CASH_KEEPS_ACCOUNT_HINT,
   PAYMENT_METHOD_OPTIONS,
@@ -339,6 +343,15 @@ export function buildEmployeeSections(
           type: 'select',
           nullable: true,
           options: (_v, { id }) => employeeOptions(people.filter((e) => e.id !== id)),
+        },
+        {
+          key: 'attendanceLocation',
+          label: 'Check-in place',
+          type: 'select',
+          display: 'segmented',
+          fullWidth: true,
+          options: () => [...ATTENDANCE_LOCATIONS],
+          hintFor: (v) => attendanceLocationHint(v['attendanceLocation']),
         },
       ],
     },

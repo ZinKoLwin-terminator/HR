@@ -149,7 +149,7 @@ class _Bubble extends StatelessWidget {
     final bool mine = message.isMine;
     final Color fill = mine
         ? Color.alphaBlend(
-            AppColors.summitTeal.withValues(alpha: 0.12),
+            AppColors.accent.withValues(alpha: 0.12),
             context.palette.surface,
           )
         : palette.surfaceMuted;
