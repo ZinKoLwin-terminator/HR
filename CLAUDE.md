@@ -41,6 +41,20 @@ dotnet test Apex.Hrms.slnx    # no database needed
 
 On Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm`.
 
+**Checks for what changed** (from the repo root, in Git Bash):
+
+```bash
+scripts/check-changed.sh             # only the checks that cover the changes since origin/integrate/all-features
+scripts/check-changed.sh --dry-run   # the plan, without running it
+scripts/check-changed.sh --full      # every suite (UI build included)
+```
+
+It runs ESLint and Prettier on the changed UI files and the unit tests of the changed feature. It runs every UI test when
+`core`, `shared` or `layout` changed. It runs the API tests filtered to the changed area (for example `Payroll`), the mobile
+tests when shared HRMS code changed, and the SQL project build. Use it while developing and before committing. Run `--full`
+for changes that cross modules; CI covers the rest. A running `Apex.Hrms.Api` locks its DLLs. Stop it before a build, or
+the script skips the projects that build it and says so.
+
 ## Orchestrator workflow
 
 1. Understand the request. Ask only if the answer changes what gets built.
@@ -104,10 +118,12 @@ Never weaken these controls without the user asking.
 
 ## Git workflow
 
-1. Run `git status` first, and never overwrite unrelated changes.
+1. Run `git status` first, and never overwrite unrelated changes. Then `git fetch` and bring the base branch up to date
+   (`git pull --ff-only` on `integrate/all-features`) before branching. Otherwise a rejected push later means a merge and
+   another test run.
 2. Create or use a branch: `feature/<topic>`, `fix/<topic>` or `chore/<topic>`.
 3. Analyse before editing, and keep changes focused.
-4. Run the relevant checks, then review `git diff`.
+4. Run the relevant checks (`scripts/check-changed.sh`), then review `git diff`.
 5. Commit or push only when the user asks; ask first if the change is risky.
 
 ## Code conventions

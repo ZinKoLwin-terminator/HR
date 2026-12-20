@@ -1,0 +1,21 @@
+# Folders that search tools (ripgrep, and the Grep/Glob tools built on it) skip. Git ignores most of these already, but not all
+# of them. This file does not change what git tracks. Search a skipped folder on purpose with `rg --no-ignore`.
+
+# .NET build output (api, mobile-api, the SQL projects)
+bin/
+obj/
+
+# Angular / Node
+node_modules/
+ui/.angular/
+ui/dist/
+ui/coverage/
+ui/test-results/
+ui/playwright-report/
+
+# Flutter
+hr_employee_app/build/
+hr_employee_app/.dart_tool/
+
+# Local backups
+*.sqlproj_backup
