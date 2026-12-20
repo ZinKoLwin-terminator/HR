@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Publish profile for a LOCAL database only: (localdb)\MSSQLLocalDB, database HR, Windows sign-in (no password stored).
+  Load it in VS Code (SQL Database Projects: right-click the project, Publish, "Select publish profile to load") or Visual
+  Studio (Publish, Load Profile). Review the generated script before publishing. Never point it at UAT or production: the
+  VPS is published with deploy/vps/publish-schema.ps1.
+
+  GenerateSmartDefaults: a NOT NULL column appended to a temporal table (hr.Employee.PaymentMethod, AllowAnyLocation) is
+  also added to its history table, which has no defaults. Without this option the publish stops with "Rows were detected.
+  The schema update is terminating because data loss might occur." as soon as hr.EmployeeHistory has a row. Existing history
+  rows get the smart default ('' or 0), meaning "versions from before the column existed" (see docs/DEPLOYMENT.md).
+  BlockOnPossibleDataLoss stays on, so a real drop or narrowing is still refused.
+-->
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <TargetDatabaseName>HR</TargetDatabaseName>
+    <TargetConnectionString>Data Source=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True</TargetConnectionString>
+    <GenerateSmartDefaults>True</GenerateSmartDefaults>
+    <BlockOnPossibleDataLoss>True</BlockOnPossibleDataLoss>
+    <DropObjectsNotInSource>False</DropObjectsNotInSource>
+    <IncludeTransactionalScripts>True</IncludeTransactionalScripts>
+    <ScriptDatabaseOptions>False</ScriptDatabaseOptions>
+    <ProfileVersionNumber>1</ProfileVersionNumber>
+  </PropertyGroup>
+</Project>

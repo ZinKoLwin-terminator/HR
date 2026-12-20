@@ -170,6 +170,15 @@ they are; the database holds only `HMACSHA256(key, ...)`.
 * The schema is published by a **human** from the separate DB project to the target server, using a publishing login
   that has DDL rights (not the `hrms_api` account). Review the generated script first (`SqlPackage /Action:Script`)
   and publish a backup-verified server. Never from CI and never by an agent, and never without explicit approval.
+* **Always publish with `GenerateSmartDefaults=True`.** Some columns are added as NOT NULL at the end of a temporal table
+  (`hr.Employee.PaymentMethod`, `hr.Employee.AllowAnyLocation`). Each such column is also added to the history table, which
+  has no defaults. Without this option the publish stops once the history table has a row:
+  "Rows were detected. The schema update is terminating because data loss might occur." (SQL72014; SQL72015 names the
+  column). `BlockOnPossibleDataLoss` stays on.
+  * Local database: load the publish profile `HR DBPJ/HR DBPJ.local.publish.xml` ((localdb)\MSSQLLocalDB, database `HR`,
+    Windows sign-in) when you publish in VS Code or Visual Studio. In VS Code: SQL Database Projects, then Publish, then
+    "Select publish profile to load". The plain "Deploy dacpac" command does not set this option.
+  * VPS: `deploy/vps/publish-schema.ps1` already passes the option.
 * EF Core in the API never migrates.
 * After the first publish, the post-deployment script creates roles and seeds. Create the first administrator on the
   server with an interactive terminal: `dotnet Apex.Hrms.Api.dll bootstrap-admin --email <address> [--name "<name>"]`
