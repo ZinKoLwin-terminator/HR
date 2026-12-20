@@ -195,10 +195,25 @@ public sealed class SelfServiceRulesTests
         }
     }
 
-    private static PayslipDto Slip(string method, string? bank, string? account, int daysEmployed = 31) => new(
+    private static PayslipDto Slip(string method, string? bank, string? account, int daysEmployed = 31, int? paidDays = null, int paidDaysOf = 31) => new(
         7, 1, "July 2026", 3, "YN00067", "Test Employee", 1, "Operations", "Supervisor", "Test Co", bank, account,
         4_000_000m, [], [], 4_000_000m, 0m, 4_000_000m, 31, daysEmployed, 22, 0m, 90, new DateOnly(2026, 7, 31),
-        "PS-000007", null, "Standard", method);
+        "PS-000007", null, "Standard", method, paidDays ?? daysEmployed, paidDaysOf);
+
+    [Fact]
+    public void A_part_month_on_a_fixed_month_says_the_days_paid_not_the_calendar_days_employed()
+    {
+        // Joined on 27 July: employed 5 of 31 days; a 30-day fixed month pays 4 of 30.
+        var run = new PayslipRow { Id = 7, Year = 2026, Month = 7, PeriodName = "July 2026", PayDate = new DateOnly(2026, 7, 31) };
+        var detail = PayslipShapes.Detail(Slip("Bank", "KBZ", "•••• 4821", daysEmployed: 5, paidDays: 4, paidDaysOf: 30), run, "MMK");
+
+        Assert.Equal("Prorated, 4 of 30 days", detail.Earnings[0].Basis);
+        Assert.Equal((4, 30), (detail.PaidDays, detail.PeriodDays));
+
+        // A whole 31-day month on 30 days is paid in full: not a part month.
+        var full = PayslipShapes.Detail(Slip("Bank", "KBZ", "•••• 4821", paidDays: 30, paidDaysOf: 30), run, "MMK");
+        Assert.Equal(("Monthly", 30, 30), (full.Earnings[0].Basis, full.PaidDays, full.PeriodDays));
+    }
 
     [Fact]
     public void The_mobile_payslip_carries_the_basis_overtime_and_payment_details_of_the_web_payslip()

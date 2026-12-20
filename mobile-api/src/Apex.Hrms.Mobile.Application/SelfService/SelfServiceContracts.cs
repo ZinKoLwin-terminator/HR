@@ -197,7 +197,11 @@ public sealed record MobilePayslipSummaryDto(
 /// <summary><c>Basis</c> says how the amount arose ("Monthly", "Prorated, 20 of 31 days", a rate and hours); empty when the payroll gave none.</summary>
 public sealed record MobilePayslipLineDto(string Code, string Label, decimal Amount, string Basis = "");
 
-/// <summary>DEMONSTRATION figures, not statutory calculations. <c>LopDays</c> are the unpaid leave days.</summary>
+/// <summary>
+/// DEMONSTRATION figures, not statutory calculations. <c>LopDays</c> are the unpaid leave days. <c>PaidDays</c> of <c>PeriodDays</c>
+/// are the days the basic was paid for, as it was prorated: the days employed of the month, or on a proration rule's fixed month
+/// its paid days of the fixed days (employed 5 of 31 days, on 30 days: 4 of 30). Fewer paid days than <c>PeriodDays</c> is a part month.
+/// </summary>
 public sealed record MobilePayslipDetailDto(
     string Id,
     int Year,
