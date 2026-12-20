@@ -241,6 +241,39 @@ mat-form-field {
   color: var(--mat-sys-on-surface-variant);
 }
 
+.formula {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-sm, 6px);
+  background: light-dark(#ffffff, rgb(255 255 255 / 4%));
+}
+
+.formula__title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: light-dark(#115e59, var(--app-color-accent-light));
+}
+
+.formula__steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.formula__rule,
+.formula__worked {
+  display: block;
+}
+
+.formula__worked {
+  font-variant-numeric: tabular-nums;
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .preview__note {
   font-weight: 600;
 }

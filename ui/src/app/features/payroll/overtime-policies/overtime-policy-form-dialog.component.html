@@ -444,6 +444,23 @@
               · hourly rate {{ number(r.hourlyRate) }}
             }
           </p>
+          @if (formula().length) {
+            <div class="formula">
+              <h4 id="op-formula" class="formula__title">How it is worked out</h4>
+              <ol class="formula__steps" aria-labelledby="op-formula">
+                @for (s of formula(); track s.label) {
+                  <li>
+                    <span class="formula__rule"
+                      ><strong>{{ s.label }}</strong> = {{ s.formula }}</span
+                    >
+                    @if (s.worked) {
+                      <span class="formula__worked">= {{ s.worked }}</span>
+                    }
+                  </li>
+                }
+              </ol>
+            </div>
+          }
           <dl>
             @for (l of r.lines; track $index) {
               <div>

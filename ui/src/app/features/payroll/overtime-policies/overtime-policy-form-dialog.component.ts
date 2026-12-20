@@ -60,6 +60,7 @@ import {
   minutesText,
   newPolicyInput,
   numberText,
+  previewFormula,
   ratesSummary,
   suggestedName,
 } from './overtime-policy-utils';
@@ -267,22 +268,35 @@ export class OvertimePolicyFormDialogComponent {
       switchMap((request) =>
         request
           ? this.api.preview(request).pipe(
-              map((result) => ({ result, error: '' })),
+              map((result) => ({ result, request, error: '' })),
               catchError((e: unknown) =>
                 of({
                   result: null,
+                  request,
                   error: isAppError(e) ? e.message : 'The example could not be worked out.',
                 }),
               ),
             )
           : of({
               result: null as OvertimePreview | null,
+              request: null as OvertimePreviewRequest | null,
               error: 'Complete the rates to see what they pay.',
             }),
       ),
     ),
-    { initialValue: { result: null as OvertimePreview | null, error: '' } },
+    {
+      initialValue: {
+        result: null as OvertimePreview | null,
+        request: null as OvertimePreviewRequest | null,
+        error: '',
+      },
+    },
   );
+  /** How the example is worked out, from the very request the result answers. */
+  protected readonly formula = computed(() => {
+    const { result, request } = this.preview();
+    return result && request ? previewFormula(request, result, this.data.earnings) : [];
+  });
 
   constructor() {
     const { controls } = this.form;

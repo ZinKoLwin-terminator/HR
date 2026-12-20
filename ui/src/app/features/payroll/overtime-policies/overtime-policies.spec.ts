@@ -25,10 +25,14 @@ import {
   canRevise,
   groupParts,
   newPolicyInput,
+  numberText,
   policyFacts,
+  previewFormula,
   ratesSummary,
   suggestedName,
 } from './overtime-policy-utils';
+import { SalaryComponent } from '../../../core/models/payroll.models';
+import { previewOvertime } from '../../../core/utilities/overtime-calc';
 
 const names = {
   companies: [{ id: 1, code: 'A', name: 'Example Co', status: 'Active' }] as CompanyRef[],
@@ -86,6 +90,73 @@ describe('overtime policy texts', () => {
       '×1.5 up to 2 h, then ×2 · rest day ×2 · public holiday 5,000 per day · company holiday not paid · night +500 per hour',
     );
     expect(ratesSummary(policy({ isEligible: false }))).toBe('Overtime is not paid');
+  });
+
+  it('works out the example step by step', () => {
+    const request = {
+      policy: policy(),
+      basicSalary: 500_000,
+      workingDays: 22,
+      dayType: 'Normal' as const,
+      startTime: '18:00',
+      endTime: '20:30',
+      shiftHours: null,
+    };
+    const steps = previewFormula(request, previewOvertime(request, []), []);
+    expect(steps).toEqual([
+      {
+        label: 'Hourly rate',
+        formula: 'Basic salary ÷ (working days × hours a day)',
+        worked: '500,000 ÷ (22 × 8) = 2,840.9091',
+      },
+      { label: 'Paid time', formula: 'approved time', worked: '2 h 30 min' },
+      { label: 'Overtime pay', formula: 'hours × hourly rate × multiplier', worked: '' },
+    ]);
+  });
+
+  it('works out the base, the paid time, the night premium and the total', () => {
+    const earnings = [
+      { id: 4, name: 'Housing', type: 'Earning', calculation: 'Fixed', value: 30_000 },
+      { id: 5, name: 'Meal', type: 'Earning', calculation: 'PercentOfBasic', value: 10 },
+      { id: 6, name: 'Old bonus', type: 'Earning', calculation: 'Fixed', value: 9_999 },
+    ].map((c, i) => ({ ...c, status: i < 2 ? 'Active' : 'Inactive' })) as SalaryComponent[];
+    const request = {
+      policy: policy({
+        baseType: 'BasicPlusComponents',
+        componentIds: [4, 5, 6],
+        divisorMethod: 'FixedDays',
+        divisorValue: 26,
+        thresholdMinutes: 30,
+        thresholdMode: 'ExcessOnly',
+        roundingMode: 'Down',
+        roundingMinutes: 15,
+        nightStart: '18:00',
+        nightEnd: '06:00',
+        nightRateType: 'FixedPerHour',
+        nightRateValue: 500,
+      }),
+      basicSalary: 500_000,
+      workingDays: 22,
+      dayType: 'Normal' as const,
+      startTime: '18:00',
+      endTime: '20:40',
+      shiftHours: null,
+    };
+    const result = previewOvertime(request, earnings);
+    const steps = previewFormula(request, result, earnings);
+    const text = Object.fromEntries(steps.map((s) => [s.label, `${s.formula} | ${s.worked}`]));
+    expect(text['Hourly rate']).toBe(
+      '(Basic salary + Housing + Meal) ÷ (days × hours a day) | (500,000 + 30,000 + 50,000) ÷ (26 × 8) = 2,788.4615',
+    );
+    expect(text['Paid time']).toBe(
+      'approved time, minus the first 30 min, rounded down to 15 min | 2 h 40 min → 2 h',
+    );
+    expect(text['Night premium']).toBe('night hours × amount per hour, on top | ');
+    expect(text['Total']).toBe(
+      `sum of the lines | ${result.lines.map((l) => numberText(l.amount)).join(' + ')} = ${numberText(result.total)}`,
+    );
+    expect(result.lines.length).toBe(2);
+    expect(previewFormula(request, { ...result, isEligible: false }, earnings)).toEqual([]);
   });
 
   it('names the group', () => {
