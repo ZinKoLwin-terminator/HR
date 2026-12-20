@@ -1547,7 +1547,7 @@ Rules (ported from the mock services, with the wording of the mock):
   user per employee ("This employee already has a user account."); the role must exist and be active (`400` on `roleId`,
   "Choose an active role."); `status` is `Active` (default) or `Inactive`, never `Locked`. The email is the employee's work email,
   lower-cased and unique (`400` on `employeeId` when another account has it). The display name is the employee's name.
-* **Passwords:** `initialPassword` needs at least 12 characters (the one rule of `SecurityPolicy`; `400` on `initialPassword`). It
+* **Passwords:** `initialPassword` needs at least 6 characters (the one rule of `SecurityPolicy`; `400` on `initialPassword`). It
   is handed straight to the ASP.NET Core Identity password hasher and stored only as the salted hash in `auth.User`. It is not
   returned, logged, written to the activity feed or kept anywhere else; the activity entry reads `User "Mia Testwell" created`
   (category `system`, display name only: no email, no password). If saving the account fails after the login was created, the
@@ -1698,14 +1698,14 @@ password.
 | `POST /api/auth/logout` | signed in, antiforgery | none | `204`; deletes the session cookie |
 | `GET /api/auth/me` | signed in | none | the same object as login, read live (`401` when not signed in) |
 | `POST /api/auth/forgot-password` | anonymous, antiforgery, rate limited | `{ email }` | always `200` `{ message }` for any address; `503` when email is not configured (outside Development) |
-| `POST /api/auth/reset-password` | anonymous, antiforgery, rate limited | `{ email, token, newPassword }` | `204`; `400` `errors.token` for a bad, used or expired token or unknown address (same answer), `400` `errors.newPassword` for a password under 12 characters |
+| `POST /api/auth/reset-password` | anonymous, antiforgery, rate limited | `{ email, token, newPassword }` | `204`; `400` `errors.token` for a bad, used or expired token or unknown address (same answer), `400` `errors.newPassword` for a password under 6 characters |
 
 * `permissions` are `module:Action` keys such as `employees:View` and `organization:Delete` (the same names as the
   endpoint policies). They are read from the database on every `me`/login, not stored in the cookie.
 * Every failed sign-in is `401` `code: "Unauthorized"` with the same `detail`. The real reason (unknown account, wrong
   password, locked out, no linked account, inactive or locked account, inactive role) is logged with the identity user id
   but never the email, the password or a token.
-* **Password rule:** at least 12 characters, nothing else. **Lockout:** 5 failed sign-ins lock the account for 15 minutes
+* **Password rule:** at least 6 characters, nothing else. **Lockout:** 5 failed sign-ins lock the account for 15 minutes
   (the sixth attempt with the right password is refused too); a successful sign-in resets the count; a successful password
   reset lifts the lock. Email is unique.
 * **Sessions:** `rememberMe: false` gives a browser-session cookie with a 30 minute sliding window and an 8 hour absolute

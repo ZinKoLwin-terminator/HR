@@ -55,6 +55,11 @@ class ApiResponse<T> {
   T get requireData {
     final T? value = data;
     if (value == null) {
+      // A caller that decodes a nullable payload (`get<Foo?>`, e.g. today's
+      // attendance before the first punch) has said null is a valid answer.
+      if (null is T) {
+        return value as T;
+      }
       throw const ParsingException('The server did not return any data.');
     }
     return value;

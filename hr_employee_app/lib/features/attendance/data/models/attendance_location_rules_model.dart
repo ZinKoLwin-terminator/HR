@@ -6,6 +6,7 @@ import 'package:hr_employee_app/features/attendance/domain/entities/attendance_l
 abstract final class AttendanceLocationRulesModel {
   static AttendanceLocationRules fromJson(Map<String, dynamic> json) {
     final Object? sites = json['sites'];
+    final Object? places = json['places'];
     return AttendanceLocationRules(
       policy: AttendanceLocationPolicy.fromName('${json['policy']}'),
       maxAccuracyMeters:
@@ -18,6 +19,16 @@ abstract final class AttendanceLocationRulesModel {
               AttendanceSite(
                 name: '${site['name']}',
                 radiusMeters: (site['radiusMeters'] as num?)?.toInt() ?? 0,
+              ),
+      ],
+      places: <AttendancePlace>[
+        if (places is List<dynamic>)
+          for (final Object? place in places)
+            if (place is Map<String, dynamic>)
+              AttendancePlace(
+                branchId: (place['branchId'] as num?)?.toInt(),
+                name: '${place['name']}',
+                isAnyPlace: place['anyPlace'] == true,
               ),
       ],
     );

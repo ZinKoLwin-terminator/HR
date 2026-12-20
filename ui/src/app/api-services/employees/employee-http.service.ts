@@ -261,6 +261,7 @@ export class EmployeeHttpService implements EmployeeDataService {
       employmentStatus: model.employmentStatus,
       // Omitted, the server uses Bank. The bank account itself is a second call (below).
       paymentMethod: model.paymentMethod || undefined,
+      allowAnyLocation: model.allowAnyLocation ?? false,
       dateOfBirth: model.dateOfBirth,
       maritalStatus: model.maritalStatus,
       nationality: model.nationality,

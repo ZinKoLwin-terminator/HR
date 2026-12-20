@@ -209,7 +209,7 @@ class AppButton extends StatelessWidget {
     bool isLoading,
   ) {
     if (isSuccess) {
-      final Color teal = Color.lerp(AppColors.summitTeal, Colors.black, 0.22)!;
+      final Color teal = context.palette.success;
       return switch (variant) {
         AppButtonVariant.primary || AppButtonVariant.danger => ButtonStyle(
           backgroundColor: WidgetStatePropertyAll<Color>(teal),
@@ -311,7 +311,7 @@ class _ButtonSpinner extends StatelessWidget {
       AppButtonVariant.primary => _themedForeground(context) ?? Colors.white,
       AppButtonVariant.danger => Colors.white,
       AppButtonVariant.secondary ||
-      AppButtonVariant.text => Theme.of(context).colorScheme.primary,
+      AppButtonVariant.text => context.palette.brandInk,
     };
     final double size = isSmall ? 18 : AppSizes.iconLg;
 

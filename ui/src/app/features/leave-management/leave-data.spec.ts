@@ -435,10 +435,15 @@ describe('leave data', () => {
           (b) => b.code === code,
         )!;
 
-      expect((await find(1, 'AL')).entitled).toBe(25); // CEO — grade 9
-      expect((await find(3, 'AL')).entitled).toBe(22); // Head of Engineering — grade 8
-      expect((await find(5, 'AL')).entitled).toBe(18); // Engineering Manager — grade 6
-      expect((await find(15, 'AL')).entitled).toBe(15); // standard policy
+      // Annual leave carries forward, so what came over from earlier years is part of `entitled`.
+      const own = async (employeeId: number, code: string) => {
+        const balance = await find(employeeId, code);
+        return balance.entitled - (balance.carriedForward ?? 0);
+      };
+      expect(await own(1, 'AL')).toBe(25); // CEO — grade 9
+      expect(await own(3, 'AL')).toBe(22); // Head of Engineering — grade 8
+      expect(await own(5, 'AL')).toBe(18); // Engineering Manager — grade 6
+      expect(await own(15, 'AL')).toBe(15); // standard policy
       expect((await find(3, 'ML')).entitled).toBe(30); // no policy → leave type default
 
       const month = new Date().getMonth() + 1;
@@ -448,7 +453,7 @@ describe('leave data', () => {
         (e) => e.employmentType === 'Intern',
       )!;
       expect((await find(intern.id, 'ML')).entitled).toBe(10);
-      expect((await find(intern.id, 'AL')).entitled).toBeLessThanOrEqual(6);
+      expect(await own(intern.id, 'AL')).toBeLessThanOrEqual(6);
 
       const newcomer = (await firstValueFrom(TestBed.inject(EmployeeDataService).getAll())).find(
         (e) =>
@@ -456,7 +461,7 @@ describe('leave data', () => {
           e.employmentStatus === 'Probation' &&
           e.joiningDate > addDays(todayIso(), -80),
       )!;
-      expect((await find(newcomer.id, 'AL')).entitled).toBe(0);
+      expect(await own(newcomer.id, 'AL')).toBe(0);
     });
 
     it('subtracts approved and pending leave', async () => {

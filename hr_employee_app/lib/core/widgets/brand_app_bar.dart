@@ -43,7 +43,7 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color onBrand = theme.colorScheme.onPrimary;
+    const Color onBrand = AppColors.textOnPrimary;
     final TextStyle? titleStyle = theme.textTheme.titleLarge?.copyWith(
       color: onBrand,
     );
@@ -57,9 +57,9 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
-      iconTheme: IconThemeData(color: onBrand),
-      actionsIconTheme: IconThemeData(color: onBrand),
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
+      iconTheme: const IconThemeData(color: onBrand),
+      actionsIconTheme: const IconThemeData(color: onBrand),
       titleTextStyle: titleStyle,
       title: subtitle == null
           ? title

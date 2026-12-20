@@ -54,7 +54,7 @@ abstract final class UploadLimits {
 
 /// Rules applied to form input.
 abstract final class ValidationRules {
-  static const int minPasswordLength = 8;
+  static const int minPasswordLength = 6;
   static const int maxPasswordLength = 64;
   static const int minLeaveReasonLength = 10;
   static const int maxLeaveReasonLength = 500;

@@ -42,6 +42,7 @@ public sealed class SchemaMappingTests : IDisposable
     [InlineData(typeof(EmployeeFamilyMember), "hr", "EmployeeFamilyMember")]
     [InlineData(typeof(EmployeeWorkExperience), "hr", "EmployeeWorkExperience")]
     [InlineData(typeof(EmployeeQualification), "hr", "EmployeeQualification")]
+    [InlineData(typeof(EmployeeCheckInAllowance), "hr", "EmployeeCheckInAllowance")]
     public void Tables_map_to_the_ssdt_schema_and_name(Type entity, string schema, string table)
     {
         var type = context.Model.FindEntityType(entity)!;
@@ -179,7 +180,7 @@ public sealed class SchemaMappingTests : IDisposable
         {
             typeof(EmployeeBankAccount), typeof(EmployeeDocument), typeof(EmploymentHistoryEntry), typeof(EmployeeShiftAssignment), typeof(Apex.Hrms.Domain.Attendance.ShiftWorkDay), typeof(Apex.Hrms.Domain.Attendance.PunchLocation),
             typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep),
-            typeof(EmployeeFamilyMember), typeof(EmployeeWorkExperience), typeof(EmployeeQualification),
+            typeof(EmployeeFamilyMember), typeof(EmployeeWorkExperience), typeof(EmployeeQualification), typeof(EmployeeCheckInAllowance),
             typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>), typeof(IdentityUserToken<string>),
             typeof(RoleGrant), typeof(Apex.Hrms.Domain.Excel.ImportIssue),
             typeof(Apex.Hrms.Domain.Payroll.SalaryStructureComponent), typeof(Apex.Hrms.Domain.Payroll.PayrollRunWarning), typeof(Apex.Hrms.Domain.Payroll.PayslipLine), typeof(Apex.Hrms.Domain.Payroll.PayslipView), typeof(Apex.Hrms.Domain.Payroll.FinePolicyTier), typeof(Apex.Hrms.Domain.Payroll.FineCharge),
@@ -204,6 +205,8 @@ public sealed class SchemaMappingTests : IDisposable
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Payroll.AttendanceBonusPolicyExcludedGrade) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Payroll.AttendanceBonusPolicy))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Announcements.AnnouncementAudience) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Announcements.Announcement))
                     && (type.ClrType != typeof(EmployeeShiftAssignment) || key.PrincipalEntityType.ClrType == typeof(Employee))
+                    // A check-in allowance cascades from its employee, never from the branch it names (a branch with allowances cannot be deleted).
+                    && (type.ClrType != typeof(EmployeeCheckInAllowance) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.RotationPatternStep) || key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Attendance.RotationPattern))
                     && (type.ClrType != typeof(Apex.Hrms.Domain.Attendance.PunchLocation) || key.PrincipalEntityType.ClrType == typeof(Employee))
                     ? DeleteBehavior.Cascade
@@ -293,11 +296,15 @@ public sealed class SchemaMappingTests : IDisposable
         AssertForeignKey<EmployeeFamilyMember>("FK_EmployeeFamilyMember_Employee", "EmployeeId");
         AssertForeignKey<EmployeeWorkExperience>("FK_EmployeeWorkExperience_Employee", "EmployeeId");
         AssertForeignKey<EmployeeQualification>("FK_EmployeeQualification_Employee", "EmployeeId");
+        AssertForeignKey<EmployeeCheckInAllowance>("FK_EmployeeCheckInAllowance_Employee", "EmployeeId");
+        AssertForeignKey<EmployeeCheckInAllowance>("FK_EmployeeCheckInAllowance_Branch", "BranchId");
         AssertIndex<EmployeeFamilyMember>("IX_EmployeeFamilyMember_EmployeeId", "EmployeeId");
         AssertIndex<EmployeeWorkExperience>("IX_EmployeeWorkExperience_EmployeeId_StartDate", "EmployeeId", "StartDate");
         AssertIndex<EmployeeQualification>("IX_EmployeeQualification_EmployeeId", "EmployeeId");
+        AssertIndex<EmployeeCheckInAllowance>("IX_EmployeeCheckInAllowance_EmployeeId_DateFrom", "EmployeeId", "DateFrom", "DateTo");
+        AssertIndex<EmployeeCheckInAllowance>("IX_EmployeeCheckInAllowance_BranchId", "BranchId");
 
-        foreach (var type in new[] { Entity<EmployeeFamilyMember>(), Entity<EmployeeWorkExperience>(), Entity<EmployeeQualification>() })
+        foreach (var type in new[] { Entity<EmployeeFamilyMember>(), Entity<EmployeeWorkExperience>(), Entity<EmployeeQualification>(), Entity<EmployeeCheckInAllowance>() })
         {
             Assert.Equal($"PK_{type.GetTableName()}", type.FindPrimaryKey()!.GetName());
             Assert.Equal(ValueGenerated.OnAdd, type.FindProperty("Id")!.ValueGenerated);
@@ -333,6 +340,12 @@ public sealed class SchemaMappingTests : IDisposable
         Assert.Equal("nvarchar(100)", qualification.FindProperty("FieldOfStudy")!.GetColumnType());
         Assert.Equal("smallint", qualification.FindProperty("YearCompleted")!.GetColumnType());
         Assert.Equal("nvarchar(40)", qualification.FindProperty("Grade")!.GetColumnType());
+
+        var allowance = Entity<EmployeeCheckInAllowance>();
+        Assert.Equal("date", allowance.FindProperty("DateFrom")!.GetColumnType());
+        Assert.Equal("date", allowance.FindProperty("DateTo")!.GetColumnType());
+        Assert.Equal("nvarchar(200)", allowance.FindProperty("Reason")!.GetColumnType());
+        Assert.True(allowance.FindProperty("BranchId")!.IsNullable);
     }
 
     [Fact]
@@ -343,6 +356,7 @@ public sealed class SchemaMappingTests : IDisposable
         Assert.DoesNotContain("EmployeeFamilyMember", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("EmployeeWorkExperience", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("EmployeeQualification", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("EmployeeCheckInAllowance", sql, StringComparison.Ordinal);
     }
 
     [Fact]

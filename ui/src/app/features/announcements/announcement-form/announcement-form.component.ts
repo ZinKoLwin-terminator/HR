@@ -68,7 +68,15 @@ const keyOf = (t: AudienceTarget) => `${t.kind}:${t.id}`;
     <app-page-header
       [title]="id ? 'Edit announcement' : 'New announcement'"
       description="Plain text. People see the title and summary in their notifications."
-    />
+    >
+      <a
+        pageActions
+        mat-stroked-button
+        [routerLink]="id ? ['/announcements', id] : ['/announcements']"
+      >
+        <mat-icon>arrow_back</mat-icon>Back
+      </a>
+    </app-page-header>
     @if (loading()) {
       <mat-progress-bar mode="indeterminate" aria-label="Loading the announcement" />
     } @else if (id && saved() && saved()!.state !== 'Draft') {
@@ -76,185 +84,279 @@ const keyOf = (t: AudienceTarget) => `${t.kind}:${t.id}`;
         Only a draft can be changed. <a [routerLink]="['/announcements', id]">Back</a>
       </p>
     } @else {
-      <form class="card padded form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <form class="editor" [formGroup]="form" (ngSubmit)="save()" novalidate>
         @if (formError()) {
-          <p class="form-error" role="alert">{{ formError() }}</p>
+          <p class="form-error banner" role="alert">{{ formError() }}</p>
         }
-        <mat-form-field>
-          <mat-label>Title</mat-label>
-          <input matInput formControlName="title" [maxlength]="titleMax" />
-          <mat-hint align="end">{{ form.controls.title.value.length }} / {{ titleMax }}</mat-hint>
-          <mat-error>{{ error('title') }}</mat-error>
-        </mat-form-field>
-        <mat-form-field>
-          <mat-label>Summary</mat-label>
-          <textarea matInput rows="2" formControlName="summary" [maxlength]="summaryMax"></textarea>
-          <mat-hint>Shown in lists and in the notification</mat-hint>
-          <mat-error>{{ error('summary') }}</mat-error>
-        </mat-form-field>
-        <mat-form-field>
-          <mat-label>Message</mat-label>
-          <textarea matInput rows="10" formControlName="body" [maxlength]="bodyMax"></textarea>
-          <mat-error>{{ error('body') }}</mat-error>
-        </mat-form-field>
-        <div class="row">
-          <mat-form-field>
-            <mat-label>Category</mat-label>
-            <mat-select formControlName="category">
-              @for (c of categories; track c) {
-                <mat-option [value]="c">{{ c }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Priority</mat-label>
-            <mat-select formControlName="priority">
-              @for (p of priorities; track p) {
-                <mat-option [value]="p">{{ p }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Expires</mat-label>
-            <input matInput type="datetime-local" formControlName="expiresAt" />
-            <mat-hint>Empty: never</mat-hint>
-            <mat-error>{{ error('expiresAt') }}</mat-error>
-          </mat-form-field>
-        </div>
-        <div class="checks">
-          <mat-checkbox formControlName="isPinned">Pin on top</mat-checkbox>
-          <mat-checkbox formControlName="requiresAck"
-            >Ask people to confirm they read it</mat-checkbox
-          >
-        </div>
-
-        <fieldset class="audience">
-          <legend>Who is it for?</legend>
-          <mat-radio-group formControlName="appliesToAll" aria-label="Who is it for">
-            <mat-radio-button [value]="true">Everybody</mat-radio-button>
-            <mat-radio-button [value]="false">Chosen groups or people</mat-radio-button>
-          </mat-radio-group>
-          @if (!form.controls.appliesToAll.value) {
-            <div class="row">
-              <mat-form-field>
-                <mat-label>Add a group</mat-label>
-                <mat-select
-                  [value]="null"
-                  (selectionChange)="addGroup($event.value); $event.source.value = null"
+        <div class="editor__grid">
+          <div class="editor__main">
+            <section class="panel" aria-labelledby="ann-content">
+              <h2 class="panel__title" id="ann-content">
+                <mat-icon aria-hidden="true">edit_note</mat-icon>Content
+              </h2>
+              <p class="panel__hint">What people read. Plain text only.</p>
+              <mat-form-field appearance="outline">
+                <mat-label>Title</mat-label>
+                <input matInput formControlName="title" [maxlength]="titleMax" />
+                <mat-hint align="end"
+                  >{{ form.controls.title.value.length }} / {{ titleMax }}</mat-hint
                 >
-                  @for (g of groups(); track g.key) {
-                    <mat-option [value]="g.target" [disabled]="chosen().has(g.key)">
-                      {{ g.target.kind }}: {{ g.target.name }}
-                    </mat-option>
-                  }
-                </mat-select>
+                <mat-error>{{ error('title') }}</mat-error>
               </mat-form-field>
-              <app-employee-picker
-                label="Add a person"
-                [clearOnPick]="true"
-                [excluded]="personIds()"
-                (picked)="addPerson($event)"
-              />
-            </div>
-            <ul class="chips" aria-label="Chosen">
-              @for (t of audience(); track key(t)) {
-                <li class="chip">
-                  {{ t.kind }}: {{ t.name }}
-                  <button
-                    mat-icon-button
-                    type="button"
-                    [attr.aria-label]="'Remove ' + t.name"
-                    (click)="remove(t)"
-                  >
-                    <mat-icon>close</mat-icon>
-                  </button>
-                </li>
-              } @empty {
-                <li class="muted">Nobody chosen yet.</li>
-              }
-            </ul>
-            @if (audienceError()) {
-              <p class="form-error" role="alert">{{ audienceError() }}</p>
-            }
-          }
-        </fieldset>
+              <mat-form-field appearance="outline">
+                <mat-label>Summary</mat-label>
+                <textarea
+                  matInput
+                  rows="2"
+                  formControlName="summary"
+                  [maxlength]="summaryMax"
+                ></textarea>
+                <mat-hint>Shown in lists and in the notification</mat-hint>
+                <mat-hint align="end"
+                  >{{ form.controls.summary.value.length }} / {{ summaryMax }}</mat-hint
+                >
+                <mat-error>{{ error('summary') }}</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Message</mat-label>
+                <textarea
+                  matInput
+                  rows="12"
+                  formControlName="body"
+                  [maxlength]="bodyMax"
+                ></textarea>
+                <mat-error>{{ error('body') }}</mat-error>
+              </mat-form-field>
+            </section>
 
-        @if (id) {
-          <fieldset class="audience">
-            <legend>Files</legend>
-            <ul class="chips">
-              @for (f of files(); track f.id) {
-                <li class="chip">
-                  @if (f.isCover) {
-                    <mat-icon role="img" aria-hidden="false" aria-label="Cover">image</mat-icon>
+            <section class="panel" aria-labelledby="ann-files">
+              <h2 class="panel__title" id="ann-files">
+                <mat-icon aria-hidden="true">attach_file</mat-icon>Files
+              </h2>
+              @if (id) {
+                <ul class="chips">
+                  @for (f of files(); track f.id) {
+                    <li class="chip">
+                      @if (f.isCover) {
+                        <mat-icon role="img" aria-hidden="false" aria-label="Cover">image</mat-icon>
+                      }
+                      {{ f.fileName }} · {{ size(f.sizeBytes) }}
+                      <button
+                        mat-icon-button
+                        type="button"
+                        [disabled]="busy()"
+                        [attr.aria-label]="'Remove ' + f.fileName"
+                        (click)="removeFile(f)"
+                      >
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </li>
+                  } @empty {
+                    <li class="muted">No files.</li>
                   }
-                  {{ f.fileName }} · {{ size(f.sizeBytes) }}
+                </ul>
+                <input
+                  #picker
+                  type="file"
+                  hidden
+                  accept=".pdf,.png,.jpg,.jpeg"
+                  aria-label="Choose a file"
+                  (change)="addFile($event)"
+                />
+                <div class="checks">
                   <button
-                    mat-icon-button
+                    mat-stroked-button
                     type="button"
                     [disabled]="busy()"
-                    [attr.aria-label]="'Remove ' + f.fileName"
-                    (click)="removeFile(f)"
+                    (click)="cover.set(false); picker.click()"
                   >
-                    <mat-icon>close</mat-icon>
+                    <mat-icon>attach_file</mat-icon>Add file
                   </button>
-                </li>
-              } @empty {
-                <li class="muted">No files.</li>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="cover.set(true); picker.click()"
+                  >
+                    <mat-icon>image</mat-icon>Add cover picture
+                  </button>
+                </div>
+                <p class="panel__hint">{{ fileHint }}</p>
+              } @else {
+                <p class="muted">Files can be added after the draft is saved.</p>
               }
-            </ul>
-            <input
-              #picker
-              type="file"
-              hidden
-              accept=".pdf,.png,.jpg,.jpeg"
-              aria-label="Choose a file"
-              (change)="addFile($event)"
-            />
-            <div class="checks">
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="busy()"
-                (click)="cover.set(false); picker.click()"
-              >
-                <mat-icon>attach_file</mat-icon>Add file
-              </button>
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="busy()"
-                (click)="cover.set(true); picker.click()"
-              >
-                <mat-icon>image</mat-icon>Add cover picture
-              </button>
-              <span class="muted">{{ fileHint }}</span>
-            </div>
-          </fieldset>
-        } @else {
-          <p class="muted">Files can be added after the draft is saved.</p>
-        }
+            </section>
+          </div>
 
-        <div class="actions">
-          <a mat-stroked-button [routerLink]="id ? ['/announcements', id] : ['/announcements']"
-            >Cancel</a
-          >
-          <button mat-flat-button type="submit" [disabled]="busy()">Save draft</button>
+          <aside class="editor__side">
+            <section class="panel" aria-labelledby="ann-settings">
+              <h2 class="panel__title" id="ann-settings">
+                <mat-icon aria-hidden="true">tune</mat-icon>Settings
+              </h2>
+              <div class="row">
+                <mat-form-field appearance="outline">
+                  <mat-label>Category</mat-label>
+                  <mat-select formControlName="category">
+                    @for (c of categories; track c) {
+                      <mat-option [value]="c">{{ c }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Priority</mat-label>
+                  <mat-select formControlName="priority">
+                    @for (p of priorities; track p) {
+                      <mat-option [value]="p">{{ p }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              <mat-form-field appearance="outline">
+                <mat-label>Expires</mat-label>
+                <input matInput type="datetime-local" formControlName="expiresAt" />
+                <mat-hint>Empty: never</mat-hint>
+                <mat-error>{{ error('expiresAt') }}</mat-error>
+              </mat-form-field>
+              <div class="checks checks--stack">
+                <mat-checkbox formControlName="isPinned">Pin on top</mat-checkbox>
+                <mat-checkbox formControlName="requiresAck"
+                  >Ask people to confirm they read it</mat-checkbox
+                >
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="ann-audience">
+              <h2 class="panel__title" id="ann-audience">
+                <mat-icon aria-hidden="true">groups</mat-icon>Who is it for?
+              </h2>
+              <mat-radio-group formControlName="appliesToAll" aria-label="Who is it for">
+                <mat-radio-button [value]="true">Everybody</mat-radio-button>
+                <mat-radio-button [value]="false">Chosen groups or people</mat-radio-button>
+              </mat-radio-group>
+              @if (!form.controls.appliesToAll.value) {
+                <mat-form-field appearance="outline">
+                  <mat-label>Add a group</mat-label>
+                  <mat-select
+                    [value]="null"
+                    (selectionChange)="addGroup($event.value); $event.source.value = null"
+                  >
+                    @for (g of groups(); track g.key) {
+                      <mat-option [value]="g.target" [disabled]="chosen().has(g.key)">
+                        {{ g.target.kind }}: {{ g.target.name }}
+                      </mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <app-employee-picker
+                  label="Add a person"
+                  [clearOnPick]="true"
+                  [excluded]="personIds()"
+                  (picked)="addPerson($event)"
+                />
+                <ul class="chips" aria-label="Chosen">
+                  @for (t of audience(); track key(t)) {
+                    <li class="chip">
+                      {{ t.kind }}: {{ t.name }}
+                      <button
+                        mat-icon-button
+                        type="button"
+                        [attr.aria-label]="'Remove ' + t.name"
+                        (click)="remove(t)"
+                      >
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </li>
+                  } @empty {
+                    <li class="muted">Nobody chosen yet.</li>
+                  }
+                </ul>
+                @if (audienceError()) {
+                  <p class="form-error" role="alert">{{ audienceError() }}</p>
+                }
+              } @else {
+                <p class="muted">Every employee will see this announcement.</p>
+              }
+            </section>
+
+            <div class="actions">
+              <a mat-stroked-button [routerLink]="id ? ['/announcements', id] : ['/announcements']"
+                >Cancel</a
+              >
+              <button mat-flat-button type="submit" [disabled]="busy()">Save draft</button>
+            </div>
+          </aside>
         </div>
       </form>
     }
   `,
   styleUrl: '../announcements.scss',
   styles: `
-    .form {
+    /* Two columns: what people read (left), how it is sent (right). One column on narrow screens. */
+    .editor__grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+      gap: 14px;
+      align-items: start;
+    }
+    .editor__main,
+    .editor__side {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      max-width: 900px;
+      gap: 14px;
+      min-width: 0;
+    }
+    .editor__side {
+      position: sticky;
+      top: 12px;
+    }
+    @media (max-width: 1000px) {
+      .editor__grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .editor__side {
+        position: static;
+      }
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px 18px 18px;
+      border: 1px solid var(--apex-line);
+      border-radius: var(--apex-radius-card);
+      background: var(--apex-surface);
+      box-shadow: var(--apex-shade);
+    }
+    .panel__title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 750;
+      color: var(--apex-ink);
+    }
+    .panel__title .mat-icon {
+      width: 28px;
+      height: 28px;
+      padding: 5px;
+      box-sizing: border-box;
+      border-radius: 8px;
+      background: var(--apex-tint);
+      color: var(--apex-active-ink);
+      font-size: 18px;
+    }
+    .panel__hint {
+      margin: -4px 0 4px;
+      font-size: 12.5px;
+      color: var(--apex-muted);
+    }
+    .panel mat-form-field {
+      width: 100%;
     }
     .row {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0 12px;
     }
     .checks {
@@ -262,29 +364,23 @@ const keyOf = (t: AudienceTarget) => `${t.kind}:${t.id}`;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 20px;
-      margin-bottom: 8px;
     }
-    .audience {
-      margin: 8px 0;
-      padding: 12px 16px;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: var(--app-radius-md);
-    }
-    legend {
-      padding: 0 6px;
-      font-weight: 700;
+    .checks--stack {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
     }
     mat-radio-group {
       display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      margin-bottom: 12px;
+      flex-direction: column;
+      gap: 0;
+      margin-bottom: 4px;
     }
     .chips {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      margin: 0 0 8px;
+      margin: 0;
       padding: 0;
       list-style: none;
     }
@@ -293,17 +389,35 @@ const keyOf = (t: AudienceTarget) => `${t.kind}:${t.id}`;
       align-items: center;
       gap: 4px;
       padding-left: 12px;
+      border: 1px solid var(--apex-line);
       border-radius: 999px;
-      background: var(--mat-sys-surface-container-high);
+      background: var(--apex-tint);
+      color: var(--apex-active-ink);
       font-size: 13px;
+      font-weight: 600;
+    }
+    .chip .mat-mdc-icon-button {
+      --mat-icon-button-state-layer-size: 30px;
+      width: 30px;
+      height: 30px;
+      padding: 3px;
     }
     .muted {
-      color: var(--mat-sys-on-surface-variant);
+      margin: 0;
+      color: var(--apex-muted);
       font-size: 13px;
     }
     .form-error {
       margin: 0;
       color: var(--mat-sys-error);
+      font-size: 13px;
+    }
+    .banner {
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: var(--apex-radius-ctl);
+      background: var(--apex-bad-bg);
+      color: var(--apex-bad);
     }
     .actions {
       display: flex;

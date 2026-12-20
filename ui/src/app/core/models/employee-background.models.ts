@@ -1,7 +1,7 @@
 /**
- * Employee background: family members, earlier work experience and qualifications. Personal data:
+ * Employee background: family members, earlier work experience, qualifications and check-in permissions. Personal data:
  * the API serves it at `GET/PUT /api/employees/{id}/background` with `employees:ViewSensitive` /
- * `employees:EditSensitive`. One `version` token covers all three lists.
+ * `employees:EditSensitive`. One `version` token covers all four lists.
  */
 
 export type FamilyRelationship = 'Spouse' | 'Child' | 'Father' | 'Mother' | 'Sibling' | 'Other';
@@ -61,13 +61,30 @@ export interface Qualification {
   grade: string;
 }
 
+/**
+ * Where the employee may check in during a period (both days included), in addition to the rule of
+ * the branch. `branchId` null is any place. Read by the location check of punches.
+ */
+export interface CheckInPermission {
+  id: number | null;
+  /** The branch the employee may check in at; null is any place. */
+  branchId: number | null;
+  /** yyyy-MM-dd, the first day. */
+  dateFrom: string;
+  /** yyyy-MM-dd, the last day (not before `dateFrom`). */
+  dateTo: string;
+  /** Empty when not given. */
+  reason: string;
+}
+
 export interface EmployeeBackground {
   employeeId: number;
   family: FamilyMember[];
   workExperience: WorkExperience[];
   qualifications: Qualification[];
+  checkInPermissions: CheckInPermission[];
   /**
-   * Concurrency token of the three lists together (opaque). Send back the one that was read; null
+   * Concurrency token of the four lists together (opaque). Send back the one that was read; null
    * is accepted only while the employee has no background rows.
    */
   version: string | null;
@@ -76,12 +93,14 @@ export interface EmployeeBackground {
 /** What a save sends: every list is replaced as a whole (rows without an id are added). */
 export type EmployeeBackgroundUpdate = Omit<EmployeeBackground, 'employeeId'>;
 
-export type BackgroundListKey = 'family' | 'workExperience' | 'qualifications';
+export type BackgroundListKey =
+  'family' | 'workExperience' | 'qualifications' | 'checkInPermissions';
 
 export const BACKGROUND_LIST_KEYS: readonly BackgroundListKey[] = [
   'family',
   'workExperience',
   'qualifications',
+  'checkInPermissions',
 ];
 
 /**
@@ -107,10 +126,18 @@ export const BACKGROUND_MAX_LENGTH = {
     reasonForLeaving: 300,
   },
   qualifications: { name: 150, institution: 150, fieldOfStudy: 100, grade: 40 },
+  checkInPermissions: { reason: 200 },
 } as const;
 
 export function emptyBackground(employeeId: number): EmployeeBackground {
-  return { employeeId, family: [], workExperience: [], qualifications: [], version: null };
+  return {
+    employeeId,
+    family: [],
+    workExperience: [],
+    qualifications: [],
+    checkInPermissions: [],
+    version: null,
+  };
 }
 
 /** True when at least one list has a row. */

@@ -43,6 +43,9 @@ DENY SELECT ON OBJECT::[hr].[EmployeeWorkExperience] TO [hrms_report];
 GO
 DENY SELECT ON OBJECT::[hr].[EmployeeQualification] TO [hrms_report];
 GO
+-- Where an employee may check in (permissions per period) is part of the same sub-resource.
+DENY SELECT ON OBJECT::[hr].[EmployeeCheckInAllowance] TO [hrms_report];
+GO
 
 -- Where people punched from is for HR staff only, through the API.
 DENY SELECT ON OBJECT::[att].[PunchLocation] TO [hrms_report];

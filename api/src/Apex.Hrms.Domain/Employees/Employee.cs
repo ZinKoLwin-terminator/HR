@@ -91,6 +91,12 @@ public sealed class Employee : AuditedEntity
     /// </summary>
     public PaymentMethod PaymentMethod { get; private set; } = PaymentMethod.Bank;
 
+    /// <summary>
+    /// True when this employee may check in from any place (hr.Employee.AllowAnyLocation): the geofence of the branch is then only
+    /// logged, never enforced. Set per employee by HR; false is the normal rule of the branch.
+    /// </summary>
+    public bool AllowAnyLocation { get; private set; }
+
     public EmployeeBankAccount? BankAccount { get; private set; }
 
     public IReadOnlyCollection<EmploymentHistoryEntry> History => history;
@@ -389,12 +395,15 @@ public sealed class Employee : AuditedEntity
         }
 
         var mine = openRows.Where(row => row.EmployeeId == Id).ToList();
-        var pending = mine.FirstOrDefault(row => row.IsPending);
+        // The scheduled row that starts on the very date of this change: the only scheduled row a change can replace. Scheduled
+        // rows on other dates stay, so several future moves can wait on the timeline (each lasts until the next one starts).
+        var pending = mine.FirstOrDefault(row => row.IsPending && row.EffectiveFrom == effectiveFrom);
         var todays = mine.FirstOrDefault(row => !row.IsPending && row.EffectiveFrom == today);
 
-        if (CurrentTarget(mine, today).SameAs(target))
+        var inForce = effectiveFrom == today ? CurrentTarget(mine, today) : TargetBefore(mine, effectiveFrom);
+        if (inForce.SameAs(target))
         {
-            // Already on the target: cancel a scheduled move elsewhere, otherwise there is nothing to do.
+            // Already on the target at that date: drop a scheduled move that starts that day, otherwise there is nothing to do.
             return pending is null
                 ? Result.Success(new ShiftChange(ShiftAssignmentOutcome.Skipped, [], null))
                 : Result.Success(new ShiftChange(ShiftAssignmentOutcome.Assigned, [pending], null));
@@ -409,11 +418,23 @@ public sealed class Employee : AuditedEntity
             baseline is null || change.Outcome == ShiftAssignmentOutcome.Skipped ? change : change with { Baseline = baseline });
     }
 
+    /// <summary>The target in force the day before <paramref name="date"/>: the latest row (applied or scheduled) starting before it.</summary>
+    private ScheduleTarget TargetBefore(List<EmployeeShiftAssignment> mine, DateOnly date) =>
+        mine.Where(row => row.EffectiveFrom < date).OrderBy(row => row.EffectiveFrom).ThenBy(row => row.Id).LastOrDefault() switch
+        {
+            { Kind: ShiftAssignmentKind.Rotation } row => ScheduleTarget.Rotation(row.RotationPatternId!.Value, row.RotationAnchorDate!.Value, ShiftId),
+            { } row => ScheduleTarget.Shift(row.ShiftId),
+            null => ScheduleTarget.Shift(ShiftId),
+        };
+
     /// <summary>
     /// Changes how the salary is paid. No rule ties it to the bank account at this point: the account is saved separately (after a
     /// create, by a second request), so a Bank employee may have none yet; payroll pays such a payslip in cash with a warning.
     /// </summary>
     public void ChangePaymentMethod(PaymentMethod paymentMethod) => PaymentMethod = paymentMethod;
+
+    /// <summary>Lets the employee check in from any place (true) or puts the geofence of the branch back (false).</summary>
+    public void ChangeAllowAnyLocation(bool allowAnyLocation) => AllowAnyLocation = allowAnyLocation;
 
     /// <summary>Sets or replaces the salary bank account. The caller passes the row version check of the account.</summary>
     public Result<EmployeeBankAccount> SetBankAccount(BankDetails details)

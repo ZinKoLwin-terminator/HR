@@ -50,13 +50,19 @@ internal sealed class GetMyAdjustmentsHandler(MobileSelf self, IQueryHandler<Adj
     }
 }
 
-internal sealed class CreateMyAdjustmentHandler(MobileSelf self, ICreateHandler<AdjustmentCreateRequest, AdjustmentDto> create)
+/// <summary>An employee may ask for a correction only to a day of the current month.</summary>
+internal sealed class CreateMyAdjustmentHandler(MobileSelf self, ICreateHandler<AdjustmentCreateRequest, AdjustmentDto> create, IClock clock)
     : IUseCase<CreateMyAdjustmentCommand, AdjustmentDto>
 {
     public async Task<Result<AdjustmentDto>> HandleAsync(CreateMyAdjustmentCommand request, CancellationToken cancellationToken)
     {
         var own = self.EmployeeId();
         var body = request.Body;
+        if (own.IsSuccess && (body.Date.Year != clock.Today.Year || body.Date.Month != clock.Today.Month))
+        {
+            return Result.Failure<AdjustmentDto>(MobileErrors.Validation("date", "A correction can only be asked for a day of the current month."));
+        }
+
         return own.IsFailure
             ? Result.Failure<AdjustmentDto>(own.Error)
             : await create.HandleAsync(

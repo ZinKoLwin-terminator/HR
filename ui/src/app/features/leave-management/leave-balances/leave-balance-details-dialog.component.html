@@ -45,6 +45,9 @@
             <dd [class.is-pending]="b.pending > 0">{{ days(b.pending) }}</dd>
           </div>
         </dl>
+        @if (b.carriedForward) {
+          <p class="card__note">Includes {{ days(b.carriedForward) }} carried from earlier years</p>
+        }
         @if (c.carryForward !== null) {
           <p class="card__note">Carry forward up to {{ c.carryForward }}</p>
         }

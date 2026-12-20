@@ -321,7 +321,7 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
         : null;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: Column(
           children: <Widget>[
@@ -471,7 +471,7 @@ class _ApplyLeaveHeader extends StatelessWidget {
     const Color onBrand = AppColors.textOnPrimary;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -614,7 +614,7 @@ class _LeaveTypeField extends StatelessWidget {
     final LeaveType? chosen = type;
     final Color accent = chosen == null
         ? palette.textTertiary
-        : ColorUtils.fromHex(chosen.colorHex, fallback: AppColors.summitTeal);
+        : ColorUtils.fromHex(chosen.colorHex, fallback: AppColors.accent);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1160,7 +1160,7 @@ class _PortionSegment extends StatelessWidget {
             curve: Curves.easeOut,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isSelected ? AppColors.apexNavy : Colors.transparent,
+              color: isSelected ? AppColors.brand : Colors.transparent,
               borderRadius: radius,
             ),
             child: Text(
@@ -1341,7 +1341,7 @@ class _LeaveTypeRow extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
     final Color accent = ColorUtils.fromHex(
       type.colorHex,
-      fallback: AppColors.summitTeal,
+      fallback: AppColors.accent,
     );
     final LeaveBalance? b = balance;
     final bool hasQuota = b != null && b.entitledDays > 0;
@@ -1454,9 +1454,9 @@ class _RadioDot extends StatelessWidget {
       width: 20,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isSelected ? AppColors.apexNavy : Colors.transparent,
+        color: isSelected ? AppColors.brand : Colors.transparent,
         border: Border.all(
-          color: isSelected ? AppColors.apexNavy : context.palette.border,
+          color: isSelected ? AppColors.brand : context.palette.border,
           width: 1.5,
         ),
       ),

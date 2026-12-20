@@ -173,7 +173,7 @@ class _InboxRow extends StatelessWidget {
       child: Material(
         color: isUnread
             ? Color.alphaBlend(
-                AppColors.summitTeal.withValues(alpha: 0.05),
+                AppColors.accent.withValues(alpha: 0.05),
                 context.palette.surface,
               )
             : context.palette.surface,
@@ -200,7 +200,7 @@ class _InboxRow extends StatelessWidget {
                             height: 6,
                             width: 6,
                             decoration: const BoxDecoration(
-                              color: AppColors.summitTeal,
+                              color: AppColors.accent,
                               shape: BoxShape.circle,
                             ),
                           ),

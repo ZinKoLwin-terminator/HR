@@ -201,11 +201,11 @@ public sealed partial class SettingsHttpTests : DatabaseTest, IDisposable
         Assert.Equal(HttpStatusCode.OK, (await Command(admin, $"/api/roles/{retired.Id}/deactivate", Version(retired))).StatusCode);
         var person = await SeedPersonAsync("mia");
 
-        var shortPassword = await admin.PostAsJsonAsync("/api/users", new { employeeId = person.Id, roleId = role.Id, initialPassword = "only-11-chr" });
+        var shortPassword = await admin.PostAsJsonAsync("/api/users", new { employeeId = person.Id, roleId = role.Id, initialPassword = "short" });
         var noEmployee = await admin.PostAsJsonAsync("/api/users", new { employeeId = 999_999_999, roleId = role.Id, initialPassword = TestAccounts.NewPassword() });
         var inactiveRole = await admin.PostAsJsonAsync("/api/users", new { employeeId = person.Id, roleId = retired.Id, initialPassword = TestAccounts.NewPassword() });
 
-        Assert.Equal("Use at least 12 characters.", (await ReadAsync(shortPassword)).GetProperty("errors").GetProperty("initialPassword")[0].GetString());
+        Assert.Equal("Use at least 6 characters.", (await ReadAsync(shortPassword)).GetProperty("errors").GetProperty("initialPassword")[0].GetString());
         Assert.Equal("Choose a current employee.", (await ReadAsync(noEmployee)).GetProperty("errors").GetProperty("employeeId")[0].GetString());
         Assert.Equal("Choose an active role.", (await ReadAsync(inactiveRole)).GetProperty("errors").GetProperty("roleId")[0].GetString());
         Assert.Equal(0, await Sql.ScalarAsync<int>("SELECT COUNT(*) FROM sec.AppUser WHERE EmployeeId = @id", ("@id", person.Id)));

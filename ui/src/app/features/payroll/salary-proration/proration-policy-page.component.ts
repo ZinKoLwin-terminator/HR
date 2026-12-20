@@ -116,7 +116,10 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
         <app-policy-rules
           [rows]="rules()"
           [selected]="scope() ?? -1"
+          [addable]="canEdit()"
+          [canAdd]="nextFreeScope() !== null"
           (pick)="changeScope($event)"
+          (add)="addRule()"
         />
         <form [formGroup]="form" (ngSubmit)="save()" novalidate class="form">
           <section class="panel" aria-labelledby="details-heading">
@@ -198,7 +201,7 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
               </button>
             }
             <span class="spacer"></span>
-            <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="load()">
+            <button mat-stroked-button type="button" [disabled]="form.pristine" (click)="reset()">
               Reset
             </button>
             <button
@@ -453,6 +456,15 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
   /** Opens another rule; unsaved edits to the current one are discarded only after asking. */
   protected changeScope(next: number, select?: { value: unknown }): void {
     if (next === this.scope()) return;
+    if (this.fresh()) {
+      if (!this.policies().some((p) => (p.companyId ?? 0) === next)) {
+        // Still a new rule: only the company changes, what was typed stays.
+        this.scope.set(next);
+        return;
+      }
+      // That scope already has a rule: open it instead.
+      this.fresh.set(false);
+    }
     if (!this.form.dirty) {
       this.scope.set(next);
       return;
@@ -470,6 +482,52 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
       });
   }
 
+  /** The first scope without a rule of its own: All companies, then each company. */
+  protected readonly nextFreeScope = computed<number | null>(() => {
+    const taken = new Set(this.policies().map((p) => p.companyId ?? 0));
+    if (!taken.has(0)) return 0;
+    return this.companies().find((c) => !taken.has(c.id))?.id ?? null;
+  });
+
+  /** True while a new, blank rule is being filled in (nothing is copied from another rule). */
+  protected readonly fresh = signal(false);
+
+  /** Starts a new rule with every field cleared; the company is chosen in "Applies to". */
+  protected addRule(): void {
+    if (!this.canEdit() || this.nextFreeScope() === null) return;
+    const start = () => {
+      this.fresh.set(true);
+      this.scope.set(null);
+      this.blank();
+    };
+    if (!this.form.dirty) {
+      start();
+      return;
+    }
+    this.confirm
+      .confirm({
+        title: 'Discard unsaved changes?',
+        message: 'This rule has changes that are not saved. Starting a new rule discards them.',
+        confirmText: 'Discard and start new',
+        destructive: true,
+      })
+      .pipe(filter(Boolean))
+      .subscribe(start);
+  }
+
+  protected reset(): void {
+    if (this.fresh()) this.blank();
+    else this.load();
+  }
+
+  /** Every field empty, keeping the chosen company, if any. */
+  private blank(): void {
+    this.formError.set('');
+    this.form.reset({ isActive: false, effectiveFrom: '', method: 'FixedDays', fixedDays: null });
+    if (this.canEdit()) this.form.enable();
+    else this.form.disable();
+  }
+
   hasUnsavedChanges(): boolean {
     return this.form.dirty;
   }
@@ -480,6 +538,10 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
 
   /** The scope's rule, else the shared one to start from, else a new inactive rule from next month. */
   protected load(): void {
+    if (this.fresh()) {
+      if (this.scope() === null) this.blank();
+      return;
+    }
     const source = this.own() ?? this.shared();
     this.formError.set('');
     if (this.scope() === null) {
@@ -518,6 +580,7 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
     (own ? this.api.update(own.id, policy) : this.api.create(policy)).subscribe({
       next: () => {
         this.saving.set(false);
+        this.fresh.set(false);
         this.form.markAsPristine();
         this.toast.success('Proration rule saved.');
         this.data.reload();

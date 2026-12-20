@@ -135,13 +135,13 @@ class _DropZone extends StatelessWidget {
                       height: 36,
                       width: 36,
                       decoration: BoxDecoration(
-                        color: AppColors.summitTeal.withValues(alpha: 0.12),
+                        color: AppColors.accent.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(AppRadius.sm + 2),
                       ),
                       child: const Icon(
                         Icons.attach_file_rounded,
                         size: 18,
-                        color: AppColors.summitTeal,
+                        color: AppColors.accent,
                       ),
                     ),
                     Gap.wMd,

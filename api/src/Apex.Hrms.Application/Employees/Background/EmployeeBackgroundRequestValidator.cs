@@ -22,6 +22,9 @@ internal sealed class EmployeeBackgroundRequestValidator : RequestValidator<Empl
         RuleFor(x => x.Qualifications)
             .Must(WithinLimit)
             .WithMessage($"Add at most {EmployeeBackgroundRules.MaxRows} qualifications.");
+        RuleFor(x => x.CheckInPermissions)
+            .Must(WithinLimit)
+            .WithMessage($"Add at most {EmployeeBackgroundRules.MaxRows} check-in permissions.");
 
         // ".0" instead of "[0]", so the keys match the domain's and the form's ("family.0.phone"). Every row is checked (Continue);
         // within a row the first failing rule of a field is reported (Stop). A list over the limit gets only its list-level error:
@@ -44,6 +47,11 @@ internal sealed class EmployeeBackgroundRequestValidator : RequestValidator<Empl
             .Cascade(CascadeMode.Continue)
             .OverrideIndexer(DotIndex)
             .NotNull().WithMessage("Enter the previous job."));
+
+        When(x => WithinLimit(x.CheckInPermissions), () => RuleForEach(x => x.CheckInPermissions)
+            .Cascade(CascadeMode.Continue)
+            .OverrideIndexer(DotIndex)
+            .NotNull().WithMessage("Enter the check-in permission."));
 
         When(x => WithinLimit(x.Qualifications), () => RuleForEach(x => x.Qualifications)
             .Cascade(CascadeMode.Continue)

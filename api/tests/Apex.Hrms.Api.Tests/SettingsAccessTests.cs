@@ -97,7 +97,7 @@ public sealed class SettingsAccessTests : IClassFixture<WebApplicationFactory<Pr
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await ReadAsync(response);
         Assert.Equal("Validation", body.GetProperty("code").GetString());
-        Assert.Equal("Use at least 12 characters.", body.GetProperty("errors").GetProperty("initialPassword")[0].GetString());
+        Assert.Equal("Use at least 6 characters.", body.GetProperty("errors").GetProperty("initialPassword")[0].GetString());
         Assert.DoesNotContain("short", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 

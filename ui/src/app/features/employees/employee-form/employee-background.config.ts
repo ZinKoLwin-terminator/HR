@@ -6,9 +6,10 @@ import {
   QUALIFICATION_TYPES,
 } from '../../../core/models/employee-background.models';
 import { FieldConfig, FieldOption } from '../../../shared/components/crud/crud.models';
+import { OrgLookups, options } from '../../organization/organization-lookups';
 import { todayIso } from '../../../shared/utilities/date.util';
 
-/** One repeatable background list on the employee form (family, work experience, qualifications). */
+/** One repeatable background list on the employee form (family, work experience, qualifications, check-in permissions). */
 export interface BackgroundSectionConfig {
   /** The list in the model and the FormArray name: error paths are `${key}.0.field`. */
   key: BackgroundListKey;
@@ -38,10 +39,15 @@ const toOptions = (values: readonly string[]): FieldOption[] =>
 const RELATIONSHIP_OPTIONS = toOptions(FAMILY_RELATIONSHIPS);
 const QUALIFICATION_TYPE_OPTIONS = toOptions(QUALIFICATION_TYPES);
 
-export function buildBackgroundSections(): BackgroundSectionConfig[] {
+/**
+ * `org` gives the branches a check-in permission can name (an empty one is any place). Without it
+ * (a caller that has no lookups) the branch field only offers any place.
+ */
+export function buildBackgroundSections(org?: OrgLookups): BackgroundSectionConfig[] {
   const fm = BACKGROUND_MAX_LENGTH.family;
   const wm = BACKGROUND_MAX_LENGTH.workExperience;
   const qm = BACKGROUND_MAX_LENGTH.qualifications;
+  const cm = BACKGROUND_MAX_LENGTH.checkInPermissions;
   const currentYear = Number(todayIso().slice(0, 4));
   return [
     {
@@ -180,6 +186,41 @@ export function buildBackgroundSections(): BackgroundSectionConfig[] {
           },
         },
         { key: 'grade', label: 'Grade / result', type: 'text', maxLength: qm.grade },
+      ],
+    },
+    {
+      key: 'checkInPermissions',
+      id: 'check-in-permissions',
+      title: 'Check-in permissions',
+      description:
+        'Where this employee may check in, from one day to another, in addition to the rule of the branch.',
+      icon: 'location_on',
+      rowLabel: 'Check-in permission',
+      addLabel: 'Add check-in permission',
+      plural: 'check-in permissions',
+      emptyText: 'No check-in permissions: the employee checks in by the rule of the branch.',
+      nameKey: 'reason',
+      dateRange: ['dateFrom', 'dateTo'],
+      fields: [
+        {
+          key: 'branchId',
+          label: 'Branch',
+          type: 'select',
+          nullable: true,
+          nullLabel: 'Any place',
+          hint: 'Leave on "Any place" to allow check-in anywhere in this period.',
+          options: () => options(org?.branches ?? [], (b) => b.name),
+        },
+        { key: 'dateFrom', label: 'From', type: 'date', required: true },
+        { key: 'dateTo', label: 'To (included)', type: 'date', required: true },
+        {
+          key: 'reason',
+          label: 'Reason',
+          type: 'text',
+          maxLength: cm.reason,
+          fullWidth: true,
+          placeholder: 'e.g. Cover at the Mandalay branch',
+        },
       ],
     },
   ];

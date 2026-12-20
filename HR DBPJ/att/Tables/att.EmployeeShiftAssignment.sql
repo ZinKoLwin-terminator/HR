@@ -43,12 +43,6 @@ CREATE TABLE [att].[EmployeeShiftAssignment]
 WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [att].[EmployeeShiftAssignmentHistory], DATA_CONSISTENCY_CHECK = ON));
 GO
 
--- At most one scheduled (not yet applied) move per employee; a new assignment replaces it.
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_EmployeeShiftAssignment_OnePending]
-    ON [att].[EmployeeShiftAssignment] ([EmployeeId])
-    WHERE [AppliedOn] IS NULL;
-GO
-
 -- The activator's "scheduled rows due by today" scan.
 CREATE NONCLUSTERED INDEX [IX_EmployeeShiftAssignment_Due]
     ON [att].[EmployeeShiftAssignment] ([EffectiveFrom])

@@ -62,11 +62,7 @@ void main() {
         );
       }
     }
-    await _write(
-      '$ios/Icon-App-83.5x83.5@2x.png',
-      ApexMarkStyle.appIcon,
-      167,
-    );
+    await _write('$ios/Icon-App-83.5x83.5@2x.png', ApexMarkStyle.appIcon, 167);
 
     await _write('web/icons/Icon-192.png', ApexMarkStyle.appIcon, 192);
     await _write('web/icons/Icon-512.png', ApexMarkStyle.appIcon, 512);
@@ -81,12 +77,7 @@ void main() {
       512,
     );
     // Rounded corners, so this one keeps its alpha.
-    await _write(
-      'web/favicon.png',
-      ApexMarkStyle.favicon,
-      32,
-      keepAlpha: true,
-    );
+    await _write('web/favicon.png', ApexMarkStyle.favicon, 32, keepAlpha: true);
   });
 }
 
@@ -97,10 +88,8 @@ Future<void> _write(
   bool keepAlpha = false,
 }) async {
   final ui.PictureRecorder recorder = ui.PictureRecorder();
-  ApexMarkPainter(style).paint(
-    Canvas(recorder),
-    Size(size.toDouble(), size.toDouble()),
-  );
+  ApexMarkPainter(style)
+      .paint(Canvas(recorder), Size(size.toDouble(), size.toDouble()));
   final ui.Image image = await recorder.endRecording().toImage(size, size);
   final ByteData? rgba = await image.toByteData();
   image.dispose();
@@ -130,7 +119,9 @@ Uint8List _encodePng(
         // toByteData gives premultiplied alpha; PNG wants straight.
         final int a = rgba[i + 3];
         for (int c = 0; c < 3; c++) {
-          raw.addByte(a == 0 ? 0 : (rgba[i + c] * 255 / a).round().clamp(0, 255));
+          raw.addByte(
+            a == 0 ? 0 : (rgba[i + c] * 255 / a).round().clamp(0, 255),
+          );
         }
         raw.addByte(a);
       } else {

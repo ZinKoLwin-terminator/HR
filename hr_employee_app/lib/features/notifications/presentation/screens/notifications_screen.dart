@@ -127,7 +127,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         loaded.where((AppNotification n) => n.isUnread).length;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: Column(
           children: <Widget>[
@@ -296,7 +296,7 @@ class _Header extends StatelessWidget {
     final bool canMark = unread > 0;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -426,10 +426,10 @@ class _FilterRow extends StatelessWidget {
             button: true,
             selected: isSelected,
             child: Material(
-              color: isSelected ? AppColors.apexNavy : context.palette.surface,
+              color: isSelected ? AppColors.brand : context.palette.surface,
               shape: StadiumBorder(
                 side: BorderSide(
-                  color: isSelected ? AppColors.apexNavy : palette.border,
+                  color: isSelected ? AppColors.brand : palette.border,
                 ),
               ),
               clipBehavior: Clip.antiAlias,
@@ -459,7 +459,7 @@ class _FilterRow extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? AppColors.textOnPrimary.withValues(alpha: 0.2)
-                                : AppColors.summitTeal.withValues(alpha: 0.14),
+                                : AppColors.accent.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(
@@ -470,7 +470,7 @@ class _FilterRow extends StatelessWidget {
                               color: isSelected
                                   ? AppColors.textOnPrimary
                                   : Color.lerp(
-                                      AppColors.summitTeal,
+                                      AppColors.accent,
                                       Colors.black,
                                       0.2,
                                     ),

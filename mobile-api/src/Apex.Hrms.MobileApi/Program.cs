@@ -1,3 +1,4 @@
+using Apex.Hrms.Infrastructure.Email;
 using Apex.Hrms.Infrastructure.Evidence;
 using Apex.Hrms.Infrastructure.Security;
 using Apex.Hrms.Mobile.Application;
@@ -31,6 +32,9 @@ public sealed partial class Program
         builder.Services
             .AddMobileApplication()
             .AddMobileInfrastructure(builder.Configuration)
+            // Password-reset mail (forgot-password): a file in App_Data/dev-mail in Development, Email:Smtp:* anywhere else. Without
+            // this the shared default sender refuses every mail, so forgot-password would always answer 503.
+            .AddEmailSender(builder.Configuration, builder.Environment.IsDevelopment(), builder.Environment.ContentRootPath)
             .AddEvidenceStorage(builder.Configuration, builder.Environment.ContentRootPath)
             .AddGrievanceFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
             .AddAnnouncementFileStorage(builder.Configuration, builder.Environment.ContentRootPath)

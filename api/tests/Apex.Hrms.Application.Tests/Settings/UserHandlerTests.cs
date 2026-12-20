@@ -109,8 +109,8 @@ public sealed class UserHandlerTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData(null)]
-    [InlineData("short-11-ch")]
-    public async Task The_password_needs_at_least_twelve_characters_and_nothing_is_created_without_one(string? password)
+    [InlineData("short")]
+    public async Task The_password_needs_at_least_six_characters_and_nothing_is_created_without_one(string? password)
     {
         var role = OfficerRole();
         var employee = await settings.SeedEmployeeAsync();
@@ -118,20 +118,20 @@ public sealed class UserHandlerTests : IDisposable
         var result = await settings.CreateUserAsync(employee.Id, role.Id, password);
 
         var error = ResultAssert.FailedOnField(result, "initialPassword");
-        Assert.Equal("Use at least 12 characters.", error.FieldErrors!["initialPassword"][0]);
+        Assert.Equal("Use at least 6 characters.", error.FieldErrors!["initialPassword"][0]);
         Assert.Empty(settings.Logins.CreatedEmails);
         Assert.Empty(settings.Host.Repository<AppAccount>().Items);
     }
 
     [Fact]
-    public async Task A_password_of_exactly_twelve_characters_is_accepted()
+    public async Task A_password_of_exactly_six_characters_is_accepted()
     {
         var role = OfficerRole();
         var employee = await settings.SeedEmployeeAsync();
 
-        ResultAssert.Succeeded(await settings.CreateUserAsync(employee.Id, role.Id, "123456789012"));
+        ResultAssert.Succeeded(await settings.CreateUserAsync(employee.Id, role.Id, "123456"));
 
-        Assert.Equal(12, settings.Logins.LastPasswordLength);
+        Assert.Equal(6, settings.Logins.LastPasswordLength);
     }
 
     [Theory]

@@ -8,7 +8,8 @@ namespace Apex.Hrms.Application.Leave.Balances;
 
 /// <summary>
 /// One leave type's figures for an employee and year. Mirrors the LeaveBalance interface in leave.models.ts.
-/// <c>entitled - taken - pending</c> is <c>available</c>, never below zero.
+/// <c>entitled - taken - pending</c> is <c>available</c>, never below zero. <c>Entitled</c> includes <c>CarriedForward</c>,
+/// the days that came over from earlier years (leave types with carry forward only).
 /// </summary>
 public sealed record LeaveBalanceDto(
     int LeaveTypeId,
@@ -18,7 +19,8 @@ public sealed record LeaveBalanceDto(
     decimal Entitled,
     decimal Taken,
     decimal Pending,
-    decimal Available);
+    decimal Available,
+    decimal CarriedForward = 0);
 
 /// <summary><c>GET /api/leave/balances?employeeId&amp;year</c>: balances worked out on request, never stored.</summary>
 public interface ILeaveBalanceHandler
@@ -71,7 +73,8 @@ internal sealed class LeaveBalanceHandler(
                 line.Entitled,
                 line.Taken,
                 line.Pending,
-                line.Available)),
+                line.Available,
+                line.CarriedForward)),
         ]);
     }
 }

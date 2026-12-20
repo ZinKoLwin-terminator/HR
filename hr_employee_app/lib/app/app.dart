@@ -7,7 +7,9 @@ import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/app/theme/theme_mode_controller.dart';
 import 'package:hr_employee_app/core/constants/app_constants.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/l10n/day_first_localizations.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
+import 'package:hr_employee_app/core/widgets/responsive_layout.dart';
 import 'package:hr_employee_app/features/app_lock/app_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,10 +31,17 @@ class HrEmployeeApp extends ConsumerWidget {
       // would distort the fixed-height controls.
       splitScreenMode: false,
       builder: (BuildContext context, Widget? child) {
+        // On a tablet the phone scale would blow every size up, so the scale
+        // is pinned and the content is held to a centred column instead.
+        ResponsiveLayout.pinScaleForTablet(context);
         return MaterialApp.router(
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
           routerConfig: router,
+          // Date pickers write day/month/year, like the rest of the app.
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            DayFirstMaterialLocalizations.delegate,
+          ],
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: ref.watch(themeModeProvider),
@@ -40,8 +49,10 @@ class HrEmployeeApp extends ConsumerWidget {
             return AppLanguageScope(
               language: ref.watch(appLanguageProvider),
               child: _TextScaleGuard(
-                child: AppLockGate(
-                  child: _OfflineBar(child: routedChild ?? const SizedBox()),
+                child: ResponsiveLayout(
+                  child: AppLockGate(
+                    child: _OfflineBar(child: routedChild ?? const SizedBox()),
+                  ),
                 ),
               ),
             );

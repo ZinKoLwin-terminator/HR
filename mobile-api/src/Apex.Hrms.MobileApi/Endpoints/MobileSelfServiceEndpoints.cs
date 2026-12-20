@@ -52,9 +52,9 @@ internal static class MobileSelfServiceEndpoints
                 (await policy.HandleAsync(new GetPunchLocationPolicyQuery(), cancellationToken)).ToEnvelope())
             .RequireMobilePermission("attendance", "Create");
 
-        // Only the location of the body ({ capturedAt, location, deviceId, remark }) is read: the server stamps the time.
+        // Only the location and the place of the body ({ capturedAt, location, place, deviceId, remark }) are read: the server stamps the time.
         group.MapPost("/check-in", async (MobilePunchBody? body, IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>
-                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: true, body?.Location), cancellationToken)).ToEnvelope())
+                (await punch.HandleAsync(new PunchAttendanceCommand(IsCheckIn: true, body?.Location, body?.Place), cancellationToken)).ToEnvelope())
             .RequireMobilePermission("attendance", "Create");
 
         group.MapPost("/check-out", async (MobilePunchBody? body, IUseCase<PunchAttendanceCommand, MobileAttendanceRecordDto> punch, CancellationToken cancellationToken) =>

@@ -54,6 +54,7 @@ abstract class PayslipComponentModel with _$PayslipComponentModel {
     required String label,
     @Default(0) num amount,
     String? code,
+    @Default('') String basis,
   }) = _PayslipComponentModel;
 
   const PayslipComponentModel._();
@@ -61,8 +62,12 @@ abstract class PayslipComponentModel with _$PayslipComponentModel {
   factory PayslipComponentModel.fromJson(Map<String, dynamic> json) =>
       _$PayslipComponentModelFromJson(json);
 
-  PayslipComponent toEntity() =>
-      PayslipComponent(label: label, amount: amount.toDouble(), code: code);
+  PayslipComponent toEntity() => PayslipComponent(
+    label: label,
+    amount: amount.toDouble(),
+    code: code,
+    basis: basis,
+  );
 
   @override
   String toString() => 'PayslipComponentModel(code: $code)';
@@ -87,6 +92,16 @@ abstract class PayslipDetailModel with _$PayslipDetailModel {
     @Default(<PayslipComponentModel>[]) List<PayslipComponentModel> earnings,
     @Default(<PayslipComponentModel>[]) List<PayslipComponentModel> deductions,
     @Default(false) bool isPdfAvailable,
+    int? periodDays,
+    @Default(0) int overtimeMinutes,
+    @Default('Bank') String paymentMethod,
+    String? bankName,
+    String? accountMasked,
+    String? positionTitle,
+    String? departmentName,
+    String? payslipNumber,
+    String? companyName,
+    String? salaryStructureName,
   }) = _PayslipDetailModel;
 
   const PayslipDetailModel._();
@@ -114,6 +129,16 @@ abstract class PayslipDetailModel with _$PayslipDetailModel {
         .map((PayslipComponentModel model) => model.toEntity())
         .toList(growable: false),
     isPdfAvailable: isPdfAvailable,
+    periodDays: periodDays,
+    overtimeMinutes: overtimeMinutes,
+    paymentMethod: paymentMethod,
+    bankName: bankName,
+    accountMasked: accountMasked,
+    positionTitle: positionTitle,
+    departmentName: departmentName,
+    payslipNumber: payslipNumber,
+    companyName: companyName,
+    salaryStructureName: salaryStructureName,
   );
 
   @override

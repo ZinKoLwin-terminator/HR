@@ -56,6 +56,15 @@ public sealed record QualificationDetails(
     };
 }
 
+/// <summary>
+/// The editable fields of a check-in permission: from <see cref="DateFrom"/> to <see cref="DateTo"/> (both days included) the
+/// employee may check in at <see cref="BranchId"/>, or from any place when it is null.
+/// </summary>
+public sealed record CheckInPermissionDetails(int? BranchId, DateOnly? DateFrom, DateOnly? DateTo, string? Reason)
+{
+    public CheckInPermissionDetails Normalized() => this with { Reason = TextNormalization.CleanOptional(Reason) };
+}
+
 /// <summary>One row of a list as the client sent it: <see cref="Id"/> null is a new row, otherwise the stored row it changes.</summary>
 public sealed record BackgroundRow<TDetails>(int? Id, TDetails Details);
 
@@ -66,26 +75,45 @@ public sealed record BackgroundRow<TDetails>(int? Id, TDetails Details);
 public sealed record EmployeeBackgroundDetails(
     IReadOnlyList<BackgroundRow<FamilyMemberDetails>> Family,
     IReadOnlyList<BackgroundRow<WorkExperienceDetails>> WorkExperience,
-    IReadOnlyList<BackgroundRow<QualificationDetails>> Qualifications)
+    IReadOnlyList<BackgroundRow<QualificationDetails>> Qualifications,
+    IReadOnlyList<BackgroundRow<CheckInPermissionDetails>> CheckInPermissions)
 {
+    public EmployeeBackgroundDetails(
+        IReadOnlyList<BackgroundRow<FamilyMemberDetails>> family,
+        IReadOnlyList<BackgroundRow<WorkExperienceDetails>> workExperience,
+        IReadOnlyList<BackgroundRow<QualificationDetails>> qualifications)
+        : this(family, workExperience, qualifications, [])
+    {
+    }
+
     public EmployeeBackgroundDetails Normalized() => new(
         [.. Family.Select(row => row with { Details = row.Details.Normalized() })],
         [.. WorkExperience.Select(row => row with { Details = row.Details.Normalized() })],
-        [.. Qualifications.Select(row => row with { Details = row.Details.Normalized() })]);
+        [.. Qualifications.Select(row => row with { Details = row.Details.Normalized() })],
+        [.. CheckInPermissions.Select(row => row with { Details = row.Details.Normalized() })]);
 }
 
 /// <summary>The stored background rows of one employee, or a part of them (what a save adds, removes or keeps).</summary>
 public sealed record EmployeeBackgroundRows(
     IReadOnlyList<EmployeeFamilyMember> Family,
     IReadOnlyList<EmployeeWorkExperience> WorkExperience,
-    IReadOnlyList<EmployeeQualification> Qualifications)
+    IReadOnlyList<EmployeeQualification> Qualifications,
+    IReadOnlyList<EmployeeCheckInAllowance> CheckInPermissions)
 {
-    public static EmployeeBackgroundRows Empty { get; } = new([], [], []);
+    public EmployeeBackgroundRows(
+        IReadOnlyList<EmployeeFamilyMember> family,
+        IReadOnlyList<EmployeeWorkExperience> workExperience,
+        IReadOnlyList<EmployeeQualification> qualifications)
+        : this(family, workExperience, qualifications, [])
+    {
+    }
 
-    public int Count => Family.Count + WorkExperience.Count + Qualifications.Count;
+    public static EmployeeBackgroundRows Empty { get; } = new([], [], [], []);
+
+    public int Count => Family.Count + WorkExperience.Count + Qualifications.Count + CheckInPermissions.Count;
 
     /// <summary>Every row, whatever its list: what the concurrency token of the background is computed from.</summary>
-    public IEnumerable<AuditedEntity> All => [.. Family, .. WorkExperience, .. Qualifications];
+    public IEnumerable<AuditedEntity> All => [.. Family, .. WorkExperience, .. Qualifications, .. CheckInPermissions];
 }
 
 /// <summary>What a save does: the rows to insert, the rows to delete, and the rows changed in place (already updated).</summary>
@@ -98,7 +126,8 @@ public sealed record EmployeeBackgroundChanges(
     public EmployeeBackgroundRows After => new(
         [.. Kept.Family, .. Added.Family],
         [.. Kept.WorkExperience, .. Added.WorkExperience],
-        [.. Kept.Qualifications, .. Added.Qualifications]);
+        [.. Kept.Qualifications, .. Added.Qualifications],
+        [.. Kept.CheckInPermissions, .. Added.CheckInPermissions]);
 }
 
 /// <summary>A family member of an employee (hr.EmployeeFamilyMember). "Dependent" is informational only: payroll does not read it.</summary>
@@ -239,7 +268,51 @@ public sealed class EmployeeQualification : AuditedEntity
 }
 
 /// <summary>
-/// The rules of an employee's background (family, work experience, qualifications) and the plan that replaces the stored lists
+/// A permission to check in away from the rule of the employee's branch (hr.EmployeeCheckInAllowance): from
+/// <see cref="DateFrom"/> to <see cref="DateTo"/> (both days included) at <see cref="BranchId"/>, or from any place when the
+/// branch is null. It is only read by the location check of punches; it never changes the branch of the employee.
+/// </summary>
+public sealed class EmployeeCheckInAllowance : AuditedEntity
+{
+    public const int ReasonMaxLength = 200;
+
+    private EmployeeCheckInAllowance()
+    {
+    }
+
+    public int EmployeeId { get; private set; }
+
+    /// <summary>The branch the employee may check in at; null is any place.</summary>
+    public int? BranchId { get; private set; }
+
+    public DateOnly DateFrom { get; private set; }
+
+    public DateOnly DateTo { get; private set; }
+
+    public string? Reason { get; private set; }
+
+    /// <summary>True when <paramref name="day"/> lies in the period (both ends included).</summary>
+    public bool CoversDay(DateOnly day) => day >= DateFrom && day <= DateTo;
+
+    internal static EmployeeCheckInAllowance Create(int employeeId, CheckInPermissionDetails details)
+    {
+        var permission = new EmployeeCheckInAllowance { EmployeeId = employeeId };
+        permission.Apply(details);
+        return permission;
+    }
+
+    /// <summary>Copies normalized details that <see cref="EmployeeBackgroundRules.Validate"/> accepted (so both dates are set).</summary>
+    internal void Apply(CheckInPermissionDetails details)
+    {
+        BranchId = details.BranchId;
+        DateFrom = details.DateFrom!.Value;
+        DateTo = details.DateTo!.Value;
+        Reason = details.Reason;
+    }
+}
+
+/// <summary>
+/// The rules of an employee's background (family, work experience, qualifications, check-in permissions) and the plan that replaces the stored lists
 /// with the requested ones. Field errors are keyed by list, zero-based index and field: <c>family.0.name</c>,
 /// <c>workExperience.1.endDate</c>, <c>qualifications.2.yearCompleted</c>. The phone format is checked by the request validator.
 /// </summary>
@@ -259,7 +332,8 @@ public static class EmployeeBackgroundRules
         var violations = new Violations()
             .AddIf(normalized.Family.Count > MaxRows, "family", $"Add at most {MaxRows} family members.")
             .AddIf(normalized.WorkExperience.Count > MaxRows, "workExperience", $"Add at most {MaxRows} previous jobs.")
-            .AddIf(normalized.Qualifications.Count > MaxRows, "qualifications", $"Add at most {MaxRows} qualifications.");
+            .AddIf(normalized.Qualifications.Count > MaxRows, "qualifications", $"Add at most {MaxRows} qualifications.")
+            .AddIf(normalized.CheckInPermissions.Count > MaxRows, "checkInPermissions", $"Add at most {MaxRows} check-in permissions.");
 
         for (var index = 0; index < normalized.Family.Count; index++)
         {
@@ -274,6 +348,11 @@ public static class EmployeeBackgroundRules
         for (var index = 0; index < normalized.Qualifications.Count; index++)
         {
             ValidateQualification(violations, Prefix("qualifications", index), normalized.Qualifications[index].Details, today);
+        }
+
+        for (var index = 0; index < normalized.CheckInPermissions.Count; index++)
+        {
+            ValidateCheckInPermission(violations, Prefix("checkInPermissions", index), normalized.CheckInPermissions[index].Details);
         }
 
         return violations;
@@ -300,7 +379,8 @@ public static class EmployeeBackgroundRules
         var family = Match(existing.Family, normalized.Family);
         var experience = Match(existing.WorkExperience, normalized.WorkExperience);
         var qualifications = Match(existing.Qualifications, normalized.Qualifications);
-        if (family is null || experience is null || qualifications is null)
+        var permissions = Match(existing.CheckInPermissions, normalized.CheckInPermissions);
+        if (family is null || experience is null || qualifications is null || permissions is null)
         {
             return Result.Failure<EmployeeBackgroundChanges>(UnknownRow);
         }
@@ -310,15 +390,18 @@ public static class EmployeeBackgroundRules
             new EmployeeBackgroundRows(
                 [.. family.Added.Select(details => EmployeeFamilyMember.Create(employeeId, details))],
                 [.. experience.Added.Select(details => EmployeeWorkExperience.Create(employeeId, details))],
-                [.. qualifications.Added.Select(details => EmployeeQualification.Create(employeeId, details))]),
-            new EmployeeBackgroundRows(family.Removed, experience.Removed, qualifications.Removed),
+                [.. qualifications.Added.Select(details => EmployeeQualification.Create(employeeId, details))],
+                [.. permissions.Added.Select(details => EmployeeCheckInAllowance.Create(employeeId, details))]),
+            new EmployeeBackgroundRows(family.Removed, experience.Removed, qualifications.Removed, permissions.Removed),
             new EmployeeBackgroundRows(
                 [.. family.Kept.Select(pair => pair.Row)],
                 [.. experience.Kept.Select(pair => pair.Row)],
-                [.. qualifications.Kept.Select(pair => pair.Row)]));
+                [.. qualifications.Kept.Select(pair => pair.Row)],
+                [.. permissions.Kept.Select(pair => pair.Row)]));
         family.Kept.ForEach(pair => pair.Row.Apply(pair.Details));
         experience.Kept.ForEach(pair => pair.Row.Apply(pair.Details));
         qualifications.Kept.ForEach(pair => pair.Row.Apply(pair.Details));
+        permissions.Kept.ForEach(pair => pair.Row.Apply(pair.Details));
         return Result.Success(changes);
     }
 
@@ -364,6 +447,21 @@ public static class EmployeeBackgroundRules
             $"{prefix}.yearCompleted",
             $"Enter a year from {EmployeeQualification.MinYearCompleted} to {today.Year.ToString(CultureInfo.InvariantCulture)}.")
         .AddIf(qualification.Grade?.Length > EmployeeQualification.GradeMaxLength, $"{prefix}.grade", TooLong("Grade", EmployeeQualification.GradeMaxLength));
+
+    private static void ValidateCheckInPermission(Violations violations, string prefix, CheckInPermissionDetails permission)
+    {
+        violations
+            .AddIf(permission.BranchId is <= 0, $"{prefix}.branchId", "Choose a branch, or leave it empty for any place.")
+            .AddIf(permission.DateFrom is null, $"{prefix}.dateFrom", "From date is required.")
+            .AddIf(permission.DateTo is null, $"{prefix}.dateTo", "To date is required.")
+            .AddIf(permission.Reason?.Length > EmployeeCheckInAllowance.ReasonMaxLength, $"{prefix}.reason", TooLong("Reason", EmployeeCheckInAllowance.ReasonMaxLength));
+
+        // Only a pair of dates can be compared; the future is the point of a permission, so it is allowed.
+        if (permission.DateFrom is { } from && permission.DateTo is { } to && to < from)
+        {
+            violations.Add($"{prefix}.dateTo", "To date cannot be before the from date.");
+        }
+    }
 
     private static string Prefix(string list, int index) => $"{list}.{index.ToString(CultureInfo.InvariantCulture)}";
 

@@ -44,10 +44,8 @@ public sealed class ShiftAssignmentSchemaMappingTests : IDisposable
         Assert.Equal(["EmployeeId", "EffectiveFrom"], perDate.Properties.Select(property => property.Name));
         Assert.Null(perDate.GetFilter());
 
-        var onePending = Index("UQ_EmployeeShiftAssignment_OnePending");
-        Assert.True(onePending.IsUnique);
-        Assert.Equal(["EmployeeId"], onePending.Properties.Select(property => property.Name));
-        Assert.Equal(PendingFilter, onePending.GetFilter());
+        // Several scheduled moves may wait on one employee's timeline: no "one pending" index.
+        Assert.DoesNotContain(Timeline.GetIndexes(), index => index.GetDatabaseName() == "UQ_EmployeeShiftAssignment_OnePending");
     }
 
     [Fact]

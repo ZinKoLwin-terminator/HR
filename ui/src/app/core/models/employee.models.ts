@@ -92,6 +92,11 @@ export interface Employee extends Entity {
 
   /** Bank or Cash. Saved with the employment details (employees:Edit), not the bank account. */
   paymentMethod: PaymentMethod;
+  /**
+   * True: the employee may check in from any place (the geofence of the branch is only logged). Absent or
+   * false: the rule of the branch applies. Saved with the employment details (employees:Edit).
+   */
+  allowAnyLocation?: boolean;
   bank: BankDetails;
   /** Data URL or relative asset path. Null renders an initials avatar. */
   photoUrl: string | null;

@@ -27,6 +27,7 @@ internal sealed class EfDueShiftAssignments(HrmsDbContext context) : IDueShiftAs
     private const string BatchTemplate = """
         SET XACT_ABORT ON;
         SET NOCOUNT ON;
+        DECLARE @all TABLE ([EmployeeId] int NOT NULL, [EffectiveFrom] date NOT NULL, [ShiftId] int NULL, [RotationPatternId] int NULL, [UserId] int NULL);
         DECLARE @due TABLE ([EmployeeId] int NOT NULL PRIMARY KEY, [ShiftId] int NULL, [RotationPatternId] int NULL, [UserId] int NULL);
 
         DELETE s
@@ -36,9 +37,15 @@ internal sealed class EfDueShiftAssignments(HrmsDbContext context) : IDueShiftAs
 
         UPDATE [att].[EmployeeShiftAssignment]
         SET [AppliedOn] = @today, [ModifiedAtUtc] = @now
-        OUTPUT inserted.[EmployeeId], inserted.[ShiftId], inserted.[RotationPatternId], inserted.[ModifiedByUserId]
-            INTO @due ([EmployeeId], [ShiftId], [RotationPatternId], [UserId])
+        OUTPUT inserted.[EmployeeId], inserted.[EffectiveFrom], inserted.[ShiftId], inserted.[RotationPatternId], inserted.[ModifiedByUserId]
+            INTO @all ([EmployeeId], [EffectiveFrom], [ShiftId], [RotationPatternId], [UserId])
         WHERE [AppliedOn] IS NULL AND [EffectiveFrom] <= @today;
+
+        -- An employee can have several scheduled moves due at once (a later run after downtime): the latest start date wins.
+        INSERT INTO @due ([EmployeeId], [ShiftId], [RotationPatternId], [UserId])
+        SELECT [EmployeeId], [ShiftId], [RotationPatternId], [UserId]
+        FROM (SELECT a.*, ROW_NUMBER() OVER (PARTITION BY a.[EmployeeId] ORDER BY a.[EffectiveFrom] DESC) AS rn FROM @all AS a) AS x
+        WHERE x.rn = 1;
 
         UPDATE e
         SET e.[ShiftId] = t.[ShiftId], e.[ModifiedAtUtc] = @now, e.[ModifiedByUserId] = d.[UserId]

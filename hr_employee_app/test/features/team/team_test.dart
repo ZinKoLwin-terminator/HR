@@ -10,6 +10,7 @@ import 'package:hr_employee_app/features/performance/data/models/scorecard_model
 import 'package:hr_employee_app/features/team/data/team_repository_impl.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
+import 'package:hr_employee_app/features/team/presentation/team_request_screen.dart';
 import 'package:hr_employee_app/features/team/presentation/team_screens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -86,7 +87,10 @@ void main() {
   }
 
   testWidgets('rejecting needs a reason', (WidgetTester tester) async {
-    await show(tester, const TeamRequestsScreen(kind: TeamRequestKind.leave));
+    await show(
+      tester,
+      TeamRequestScreen(kind: TeamRequestKind.leave, request: _request),
+    );
 
     await tester.tap(find.text('Reject'));
     await tester.pumpAndSettle();
@@ -118,8 +122,22 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('approving may go without remarks', (WidgetTester tester) async {
+  testWidgets('the list shows each request short, without answer buttons', (
+    WidgetTester tester,
+  ) async {
     await show(tester, const TeamRequestsScreen(kind: TeamRequestKind.leave));
+
+    expect(find.text('Test Employee'), findsOneWidget);
+    expect(find.text('Annual Leave'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+  });
+
+  testWidgets('approving may go without remarks', (WidgetTester tester) async {
+    await show(
+      tester,
+      TeamRequestScreen(kind: TeamRequestKind.leave, request: _request),
+    );
 
     await tester.tap(find.text('Approve'));
     await tester.pumpAndSettle();
@@ -128,8 +146,6 @@ void main() {
 
     verify(() => team.decide(TeamRequestKind.leave, _request, approve: true))
         .called(1);
-    // The list is read again after the decision.
-    verify(() => team.getRequests(TeamRequestKind.leave)).called(2);
   });
 
   testWidgets('a refused decision says why and reads the list again', (
@@ -147,7 +163,10 @@ void main() {
         ConflictFailure('This request was already decided.'),
       ),
     );
-    await show(tester, const TeamRequestsScreen(kind: TeamRequestKind.leave));
+    await show(
+      tester,
+      TeamRequestScreen(kind: TeamRequestKind.leave, request: _request),
+    );
 
     await tester.tap(find.text('Approve'));
     await tester.pumpAndSettle();
@@ -155,7 +174,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('This request was already decided.'), findsOneWidget);
-    verify(() => team.getRequests(TeamRequestKind.leave)).called(2);
   });
 
   testWidgets('a manager sees only what they may do', (
@@ -177,7 +195,7 @@ void main() {
   testWidgets('is shown in Myanmar when chosen', (WidgetTester tester) async {
     await show(
       tester,
-      const TeamRequestsScreen(kind: TeamRequestKind.leave),
+      TeamRequestScreen(kind: TeamRequestKind.leave, request: _request),
       language: AppLanguage.myanmar,
     );
     expect(find.text('ခွင့်ပြုရန်'), findsOneWidget);

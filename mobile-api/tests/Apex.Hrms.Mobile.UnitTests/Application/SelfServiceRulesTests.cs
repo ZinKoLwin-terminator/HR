@@ -194,4 +194,37 @@ public sealed class SelfServiceRulesTests
             Assert.StartsWith($"{index + 1} 0 obj", text[offset..], StringComparison.Ordinal);
         }
     }
+
+    private static PayslipDto Slip(string method, string? bank, string? account, int daysEmployed = 31) => new(
+        7, 1, "July 2026", 3, "YN00067", "Test Employee", 1, "Operations", "Supervisor", "Test Co", bank, account,
+        4_000_000m, [], [], 4_000_000m, 0m, 4_000_000m, 31, daysEmployed, 22, 0m, 90, new DateOnly(2026, 7, 31),
+        "PS-000007", null, "Standard", method);
+
+    [Fact]
+    public void The_mobile_payslip_carries_the_basis_overtime_and_payment_details_of_the_web_payslip()
+    {
+        var run = new PayslipRow { Id = 7, Year = 2026, Month = 7, PeriodName = "July 2026", PayDate = new DateOnly(2026, 7, 31), NetSalary = 4_000_000m };
+        var detail = PayslipShapes.Detail(Slip("Bank", "KBZ", "•••• 4821", daysEmployed: 20), run, "MMK");
+
+        Assert.Equal("Prorated, 20 of 31 days", detail.Earnings[0].Basis);
+        Assert.Equal(90, detail.OvertimeMinutes);
+        Assert.Equal(31, detail.PeriodDays);
+        Assert.Equal("Bank", detail.PaymentMethod);
+        Assert.Equal("KBZ", detail.BankName);
+        Assert.Equal("Supervisor", detail.PositionTitle);
+        Assert.Equal("PS-000007", detail.PayslipNumber);
+    }
+
+    [Theory]
+    [InlineData("Cash", "KBZ", "•••• 4821")]
+    [InlineData("Bank", null, null)]
+    public void A_cash_or_bankless_payslip_shows_no_bank_account(string method, string? bank, string? account)
+    {
+        var run = new PayslipRow { Id = 7, Year = 2026, Month = 7, PeriodName = "July 2026", PayDate = new DateOnly(2026, 7, 31) };
+        var detail = PayslipShapes.Detail(Slip(method, bank, account), run, "MMK");
+
+        Assert.Equal("Cash", detail.PaymentMethod);
+        Assert.Null(detail.BankName);
+        Assert.Null(detail.AccountMasked);
+    }
 }

@@ -71,6 +71,31 @@ public sealed class LeaveBalanceAndCalendarTests : IDisposable
     }
 
     [Fact]
+    public async Task A_carry_forward_type_adds_what_was_left_in_the_years_since_the_employee_joined()
+    {
+        var org = await host.SeedOrgAsync();
+        var employee = await host.CreateLeaveEmployeeAsync(org, "mia@example.test");
+        var type = await host.CreateTypeAsync(LeaveFixtures.NewType(days: 10m, carryForward: true, maxCarryForwardDays: 4m));
+
+        // Joined 2024-03-01 and used nothing: 4 move on from 2024, and 4 again from 2025 (10 + 4 left, capped at 4).
+        var first = await BalanceAsync(employee.Id, type.Id, 2024);
+        var later = await BalanceAsync(employee.Id, type.Id, 2026);
+
+        Assert.Equal((0m, 10m), (first.CarriedForward, first.Entitled));
+        Assert.Equal((4m, 14m, 14m), (later.CarriedForward, later.Entitled, later.Available));
+    }
+
+    [Fact]
+    public async Task A_type_without_carry_forward_starts_each_year_afresh()
+    {
+        var (_, employee, type) = await SeedAsync(days: 10m);
+
+        var balance = await BalanceAsync(employee.Id, type.Id, 2026);
+
+        Assert.Equal((0m, 10m), (balance.CarriedForward, balance.Entitled));
+    }
+
+    [Fact]
     public async Task Leave_counts_in_the_year_it_starts_and_other_years_are_untouched()
     {
         var (_, employee, type) = await SeedAsync();

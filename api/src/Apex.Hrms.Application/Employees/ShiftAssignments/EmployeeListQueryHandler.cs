@@ -38,7 +38,7 @@ internal sealed class EmployeeListQueryHandler(
         {
             var mine = byEmployee[item.Id].ToList();
             var since = mine.Where(row => row.AppliedOn is not null).MaxBy(row => row.EffectiveFrom);
-            var next = mine.FirstOrDefault(row => row.AppliedOn is null);
+            var next = mine.Where(row => row.AppliedOn is null).MinBy(row => row.EffectiveFrom);
             return item with
             {
                 ShiftSince = since?.EffectiveFrom,

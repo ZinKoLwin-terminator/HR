@@ -38,6 +38,10 @@ abstract class PayslipComponent with _$PayslipComponent {
 
     /// Payroll code, e.g. `BASIC` or `SSB`. Shown only where it helps.
     String? code,
+
+    /// How the amount arose, e.g. `Monthly` or `Prorated, 20 of 31 days`.
+    /// Empty when payroll gave none.
+    @Default('') String basis,
   }) = _PayslipComponent;
 }
 
@@ -66,11 +70,33 @@ abstract class PayslipDetail with _$PayslipDetail {
     @Default(<PayslipComponent>[]) List<PayslipComponent> earnings,
     @Default(<PayslipComponent>[]) List<PayslipComponent> deductions,
     @Default(false) bool isPdfAvailable,
+
+    /// Calendar days of the period, for the part-month note.
+    int? periodDays,
+    @Default(0) int overtimeMinutes,
+
+    /// `Bank` or `Cash`. A cash payslip carries no bank name or account.
+    @Default('Bank') String paymentMethod,
+    String? bankName,
+
+    /// Already masked by the server, e.g. `•••• 4821`.
+    String? accountMasked,
+    String? positionTitle,
+    String? departmentName,
+    String? payslipNumber,
+    String? companyName,
+    String? salaryStructureName,
   }) = _PayslipDetail;
 
   const PayslipDetail._();
 
   DateTime get period => DateTime(year, month);
+
+  bool get isCash => paymentMethod.toLowerCase() == 'cash';
+
+  /// Paid for fewer days than the period has (joined or left mid-month).
+  bool get isPartMonth =>
+      paidDays != null && periodDays != null && paidDays! < periodDays!;
 
   /// Whether the server's totals agree with the line items.
   ///

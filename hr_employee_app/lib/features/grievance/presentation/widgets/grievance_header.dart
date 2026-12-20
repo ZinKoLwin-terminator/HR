@@ -42,7 +42,7 @@ class GrievanceScaffold extends ConsumerWidget {
     final AppConfig config = ref.watch(appConfigProvider);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         floatingActionButton: floatingActionButton,
         body: Column(
@@ -108,7 +108,7 @@ class GrievanceHeader extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
 
     return ColoredBox(
-      color: AppColors.apexNavy,
+      color: AppColors.brand,
       child: SafeArea(
         bottom: false,
         child: Padding(
