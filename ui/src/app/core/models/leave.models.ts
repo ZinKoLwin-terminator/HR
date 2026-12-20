@@ -102,8 +102,10 @@ export interface LeaveBalance {
   code: string;
   name: string;
   color: string;
-  /** Days granted for the year (after policy, accrual and service rules). */
+  /** Days granted for the year (after policy, accrual and service rules), including those carried in. */
   entitled: number;
+  /** The part of `entitled` that came over from earlier years (carry-forward types only). */
+  carriedForward?: number;
   /** Approved days taken in the year. */
   taken: number;
   /** Days on submitted (not yet decided) requests. */

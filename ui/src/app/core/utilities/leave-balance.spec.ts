@@ -165,3 +165,67 @@ describe('computeLeaveBalances', () => {
     ]);
   });
 });
+
+describe('computeLeaveBalances carry forward', () => {
+  const rule = { firstYear: 2025, entitlementOfYear: () => 10 };
+  const run = (types: LeaveType[], applications: LeaveApplication[], year: number) =>
+    computeLeaveBalances(types, applications, 'Male', year, () => 10, rule)[0];
+
+  it('moves what is left at year end into the next year, up to the maximum', () => {
+    const line = run(
+      [type({ carryForward: true, maxCarryForwardDays: 4 })],
+      [application({ startDate: '2025-03-03', days: 3 })],
+      2026,
+    );
+    expect(line.carriedForward).toBe(4);
+    expect(line.entitled).toBe(14);
+    expect(line.available).toBe(14);
+  });
+
+  it('carries only what is left when that is below the maximum', () => {
+    const line = run(
+      [type({ carryForward: true, maxCarryForwardDays: 5 })],
+      [application({ startDate: '2025-03-03', days: 8 })],
+      2026,
+    );
+    expect(line.carriedForward).toBe(2);
+  });
+
+  it('uses carried days first, so only the rest moves on again', () => {
+    const types = [type({ carryForward: true, maxCarryForwardDays: 6 })];
+    const apps = [
+      application({ id: 1, startDate: '2025-03-03', days: 2 }),
+      application({ id: 2, startDate: '2026-03-02', days: 12 }),
+    ];
+    const in2026 = run(types, apps, 2026);
+    const in2027 = run(types, apps, 2027);
+    expect([in2026.carriedForward, in2026.entitled, in2026.available]).toEqual([6, 16, 4]);
+    expect([in2027.carriedForward, in2027.entitled, in2027.available]).toEqual([4, 14, 14]);
+  });
+
+  it('does not carry reserved (submitted) days, a type without carry forward, or without a rule', () => {
+    expect(
+      run(
+        [type({ carryForward: true, maxCarryForwardDays: 10 })],
+        [application({ startDate: '2025-12-01', days: 4, status: 'Submitted' })],
+        2026,
+      ).carriedForward,
+    ).toBe(6);
+    expect(run([type()], [], 2026).carriedForward).toBe(0);
+    expect(
+      computeLeaveBalances(
+        [type({ carryForward: true, maxCarryForwardDays: 10 })],
+        [],
+        'Male',
+        2026,
+        () => 10,
+      )[0].carriedForward,
+    ).toBe(0);
+  });
+
+  it('carries nothing into the first year', () => {
+    expect(
+      run([type({ carryForward: true, maxCarryForwardDays: 10 })], [], 2025).carriedForward,
+    ).toBe(0);
+  });
+});
