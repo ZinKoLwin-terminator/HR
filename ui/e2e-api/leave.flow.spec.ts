@@ -1,8 +1,11 @@
 import { Browser, expect, Page, test } from '@playwright/test';
 import {
+  activeFilters,
   alertDialog,
   blockWebFonts,
+  chooseFilter,
   chooseInDialog,
+  chooseOption,
   commandSent,
   dialog,
   dialogFocused,
@@ -16,6 +19,7 @@ import {
   requireWrites,
   RUN_ID,
   step,
+  summaryItem,
 } from './helpers';
 import { SESSION_FILE } from './session';
 
@@ -236,7 +240,8 @@ async function openBalances(page: Page, year: number) {
     const answer = page.waitForResponse(
       (r) => r.url().includes('/api/leave/balances') && r.url().includes(`year=${year}`),
     );
-    await page.getByRole('combobox', { name: 'Year' }).selectOption(String(year));
+    // The Year filter is a Material select in the toolbar.
+    await chooseOption(page.getByRole('combobox', { name: 'Year', exact: true }), String(year));
     await answer;
     await loaded(page);
   }
@@ -918,12 +923,17 @@ async function allEmployees(page: Page): Promise<EmployeeItem[]> {
   return found.json.items;
 }
 
-/** The count on a status tab of the applications list ("All", "Waiting", ...). */
+/**
+ * A count of the applications list ("All", "Waiting", ...). The status tabs became the Status
+ * select of the Filter drawer, and their counts moved to the summary beside the title ("Total
+ * applications" for All). Like the tabs, the summary counts within the Leave dates filter.
+ */
 const tabCount = (page: Page, label: string) =>
-  page
-    .getByRole('group', { name: 'Filter by status' })
-    .getByRole('button', { name: new RegExp(`^${label}\\b`) })
-    .locator('.count');
+  summaryItem(
+    page,
+    label === 'All' ? 'Total applications' : label,
+    'Leave applications summary',
+  ).locator('.summary__value');
 
 /** Opens an employee's balance details and reads the card of one leave type. */
 async function readFigures(page: Page, code: string, type: RegExp): Promise<Figures> {
@@ -1151,10 +1161,10 @@ test(
     await step('The history filters by Approved, Rejected and Cancelled', async () => {
       await page.getByRole('searchbox', { name: SEARCH }).fill('');
       const statuses = page.locator('tr.h-row .status');
+      // The decision chips became the Decision select of the Filter drawer ("Approved (12)").
       for (const chip of ['Approved', 'Rejected', 'Cancelled']) {
-        const button = page.locator('.chip', { hasText: chip });
-        await button.click();
-        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await chooseFilter(page, 'Decision', new RegExp(`^${chip} \\(`));
+        await expect(activeFilters(page)).toContainText(new RegExp(`Decision:\\s*${chip}`));
         await expect(statuses.first()).toBeVisible();
         await expect(statuses.filter({ hasNotText: chip })).toHaveCount(0);
       }
@@ -1177,7 +1187,7 @@ test(
         (a) => a.status === 'Approved' && !!a.startDate && !a.approverRemarks,
       );
       expect(plain, 'an approved request without remarks').toBeTruthy();
-      await page.locator('.chip', { hasText: 'Approved' }).click();
+      await chooseFilter(page, 'Decision', /^Approved \(/);
       const row = await findRow(page, SEARCH, plain!.applicationNo);
       await expect(row.locator('.remarks-cell')).toHaveText('No remarks');
     });
@@ -1358,7 +1368,7 @@ test(
   flow(
     'LV-RS-12',
     'Approvers follow who is off, so Leave Applications open on Today: only applications whose ' +
-      'dates overlap today, and the status tabs count those (LV-E33). The filter offers All ' +
+      'dates overlap today, and the summary beside the title counts those (LV-E33). The filter offers All ' +
       'dates, Today, This week, This month, Next month, Last month and Custom range; All dates ' +
       'shows every application, drafts without dates too. Custom range shows a From – To ' +
       'calendar joined to the dropdown, opening on today (from All dates) or on the dates shown ' +
@@ -1373,7 +1383,7 @@ test(
     let undated = '';
 
     // LV-E33
-    await step('The list opens on Today; the tabs count only today’s leave', async () => {
+    await step('The list opens on Today; the summary counts only today’s leave', async () => {
       await page.goto('/leave/applications');
       await loaded(page);
       await expect(leaveDates(page)).toHaveText('Today');
@@ -1386,7 +1396,7 @@ test(
 
     await step('The filter offers the presets and Custom range', async () => {
       await openSelect(leaveDates(page));
-      await expect(page.getByRole('option')).toHaveText([
+      await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
         'All dates',
         'Today',
         'This week',

@@ -10,12 +10,12 @@ import {
   listLoaded,
   loaded,
   openDialog,
-  openSelect,
   requireWrites,
   rows,
   RUN_ID,
   step,
 } from './helpers';
+import { chooseFilter } from './list-layout-b';
 import { SESSION_FILE } from './session';
 
 /**
@@ -95,8 +95,25 @@ function runMonth() {
 }
 const PERIOD = runMonth();
 
+/** The KPI assignments list's period: a select in the list toolbar ("RS 2041-04 RS-… · Active"). */
+const periodSelect = (page: Page) => page.getByRole('combobox', { name: 'Evaluation period' });
+
 /** This run's period in the Evaluation periods table (the screen has no search box). */
 const periodRow = (page: Page) => rows(page).filter({ hasText: PERIOD.name });
+
+/**
+ * Opens Evaluation periods with every period on one page. The list shows 10 rows a page, latest
+ * start first, and the Closed far-future periods earlier runs leave behind can push this run's
+ * periods off the first page.
+ */
+async function openPeriods(page: Page) {
+  await page.goto('/performance/periods');
+  await listLoaded(page);
+  await page
+    .getByRole('navigation', { name: 'Pagination for Evaluation periods' })
+    .getByLabel('Rows per page')
+    .selectOption('100');
+}
 
 /**
  * Opens the Assign KPIs dialog. Unlike `openDialog` it does not wait for a table row: the period
@@ -323,8 +340,7 @@ test(
       'far future so it never meets a real one; it stays as data and is used by the next test.',
   ),
   async ({ page }) => {
-    await page.goto('/performance/periods');
-    await listLoaded(page);
+    await openPeriods(page);
 
     // KPI-10
     await step(`HR enters ${PERIOD.name} with an end date before its start`, async () => {
@@ -471,12 +487,8 @@ test(
     // KPI-17
     await step('At 75% the plan cannot be finalized yet', async () => {
       // The list moved to this run's period.
-      await expect(
-        page.getByRole('button', {
-          name: new RegExp(`^${escapeRegExp(PERIOD.name)}`),
-          pressed: true,
-        }),
-      ).toBeVisible();
+      // The Evaluation period select of the list toolbar shows the chosen period.
+      await expect(periodSelect(page)).toContainText(`${PERIOD.name} · `);
       await page.getByRole('searchbox', { name: SEARCH_EMPLOYEE }).fill(EMPLOYEE);
       const row = rows(page).filter({ hasText: EMPLOYEE });
       await expect(row).toContainText('Planning', { timeout: 15_000 });
@@ -498,7 +510,9 @@ test(
       await expect(weight).toBeVisible();
       await weight.fill('25');
       await weight.press('Enter');
-      await expect(page.getByTestId('plan-total')).toContainText('100%');
+      // The total follows once the save has answered and the plan is read again (each takes a
+      // few seconds on a busy local API).
+      await expect(page.getByTestId('plan-total')).toContainText('100%', { timeout: 15_000 });
       await expect(weight).toHaveValue('25');
       await expect(page.getByRole('button', { name: 'Finalize plan' })).toBeEnabled();
     });
@@ -528,8 +542,7 @@ test(
     });
 
     await step('HR completes the period, then closes it for good', async () => {
-      await page.goto('/performance/periods');
-      await listLoaded(page);
+      await openPeriods(page);
       await periodStep(page, 'Complete period');
       await confirmIn(
         page.getByRole('dialog').filter({ hasText: 'becomes Completed' }),
@@ -734,11 +747,12 @@ async function fillQuarter(page: Page, quarter: Quarter, company: string) {
   await form.getByLabel('Submission due date').fill('');
 }
 
-/** Shows the periods of one company (the list shows one company at a time). */
+/**
+ * Shows the periods of one company (the list shows one company at a time). The Company select
+ * is in the Filter drawer.
+ */
 async function showCompany(page: Page, company: string) {
-  await openSelect(page.getByRole('combobox', { name: 'Company' }));
-  await page.getByRole('option', { name: company, exact: true }).click();
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await chooseFilter(page, 'Company', company);
 }
 
 /** Deletes a Draft period from its form, after the confirmation. */
@@ -976,8 +990,7 @@ test(
       'was never used and can be deleted after a confirmation (KPI-09, KPI-11).',
   ),
   async ({ page }) => {
-    await page.goto('/performance/periods');
-    await listLoaded(page);
+    await openPeriods(page);
 
     // KPI-11: another type
     await step(
@@ -1056,7 +1069,7 @@ test(
     let planUrl = '';
 
     await step(`HR adds the Draft quarter ${PLAN_QUARTER.name} (set-up)`, async () => {
-      await page.goto('/performance/periods');
+      await openPeriods(page);
       await openDialog(page, 'Add period');
       await fillQuarter(page, PLAN_QUARTER, COMPANY);
       await dialog(page).getByRole('button', { name: 'Create evaluation period' }).click();
@@ -1170,12 +1183,8 @@ test(
 
     // KPI-18
     await step('At 99.99% the plan cannot be finalized, and 100.01% is refused', async () => {
-      await expect(
-        page.getByRole('button', {
-          name: new RegExp(`^${escapeRegExp(PLAN_QUARTER.name)}`),
-          pressed: true,
-        }),
-      ).toBeVisible();
+      // The Evaluation period select of the list toolbar shows the chosen period.
+      await expect(periodSelect(page)).toContainText(`${PLAN_QUARTER.name} · `);
       await page.getByRole('searchbox', { name: SEARCH_EMPLOYEE }).fill(EMPLOYEE);
       const row = rows(page).filter({ hasText: EMPLOYEE });
       await expect(row).toContainText('Planning', { timeout: 15_000 });
@@ -1203,8 +1212,8 @@ test(
       const weight = page.getByLabel(`Weight for ${code}`);
       await weight.fill('60');
       await weight.press('Enter');
-      await expect(page.getByText(`${name} weight set to 60%.`)).toBeVisible();
-      await expect(page.getByTestId('plan-total')).toContainText('100%');
+      await expect(page.getByText(`${name} weight set to 60%.`)).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('plan-total')).toContainText('100%', { timeout: 15_000 });
       await expect(weight).toHaveValue('60');
       await expect(page.getByRole('button', { name: 'Finalize plan' })).toBeEnabled();
     });
@@ -1261,8 +1270,7 @@ test(
         );
         await cancelForm(page);
 
-        await page.goto('/performance/periods');
-        await listLoaded(page);
+        await openPeriods(page);
         await editRecord(page, PLAN_QUARTER.name);
         await deleteFromForm(page);
         await expect(dialog(page).getByRole('alert')).toContainText(
@@ -1278,8 +1286,10 @@ test(
       await page.getByRole('button', { name: `Remove ${code}`, exact: true }).click();
       await expect(alertDialog(page)).toContainText('will be removed from the plan');
       await alertDialog(page).getByRole('button', { name: 'Remove' }).click();
-      await expect(page.getByText(`${code} removed from the plan.`)).toBeVisible();
-      await expect(page.getByTestId('plan-total')).toContainText('40%');
+      await expect(page.getByText(`${code} removed from the plan.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId('plan-total')).toContainText('40%', { timeout: 15_000 });
       await expect(ownItem()).toHaveCount(0);
 
       await page.getByRole('button', { name: 'Delete scorecard' }).click();
@@ -1296,8 +1306,7 @@ test(
       await deleteFromForm(page);
       await expect(page.getByText(`Template "${name}" deleted.`)).toBeVisible();
 
-      await page.goto('/performance/periods');
-      await listLoaded(page);
+      await openPeriods(page);
       await deletePeriod(page, PLAN_QUARTER.name);
     });
   },
@@ -1316,8 +1325,7 @@ test(
       'so nothing changes.',
   ),
   async ({ page }) => {
-    await page.goto('/performance/periods');
-    await listLoaded(page);
+    await openPeriods(page);
 
     let period: PeriodRow | undefined;
     let card: ApiRow | undefined;

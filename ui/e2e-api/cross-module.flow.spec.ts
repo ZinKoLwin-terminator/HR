@@ -18,6 +18,7 @@ import {
   RUN_ID,
   step,
 } from './helpers';
+import { moduleLink } from './list-layout-b';
 import { SESSION_FILE } from './session';
 
 /**
@@ -577,7 +578,7 @@ test(
     'X-RS-02',
     'What a user may see and do comes from their role, module by module and action by action. ' +
       'HR creates a role that may only view Recruitment and the dashboard, and an account with ' +
-      'that role. Signed in as that user, the sidebar shows Recruitment but no Employees, Payroll ' +
+      'that role. Signed in as that user, the module ribbon shows Recruitment but no Employees, Payroll ' +
       'or Settings; opening the employee list by its address leads to "no access"; the job ' +
       'openings list offers no Add button; and a create request sent to the API directly is ' +
       'refused, because the server checks every request, not the screen. HR then deletes the ' +
@@ -645,11 +646,10 @@ test(
     const user = signedIn.page;
     try {
       // X-11
-      await step(`${person} signs in; the sidebar shows only Recruitment`, async () => {
-        const nav = user.getByRole('navigation', { name: 'Main navigation' });
-        await expect(nav.getByText('Recruitment', { exact: true })).toBeVisible();
-        for (const group of ['Employees', 'Payroll', 'Settings']) {
-          await expect(nav.getByText(group, { exact: true })).toHaveCount(0);
+      await step(`${person} signs in; the module ribbon shows only Recruitment`, async () => {
+        await expect(moduleLink(user, 'Recruitment')).toBeVisible();
+        for (const module of ['Employees', 'Payroll', 'Settings']) {
+          await expect(moduleLink(user, module)).toHaveCount(0);
         }
       });
 
@@ -859,11 +859,7 @@ test(
       await step(`After a reload ${label(manager)} sees every employee`, async () => {
         await user.goto('/employees/list');
         await listLoaded(user);
-        await expect(
-          user.getByRole('navigation', { name: 'Main navigation' }).getByText('Payroll', {
-            exact: true,
-          }),
-        ).toBeVisible();
+        await expect(moduleLink(user, 'Payroll')).toBeVisible();
         await expect(user.getByText(`of ${everyone} employees`).first()).toBeVisible({
           timeout: 15_000,
         });

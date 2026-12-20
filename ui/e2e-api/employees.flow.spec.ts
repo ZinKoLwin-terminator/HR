@@ -11,15 +11,19 @@ import {
 import { randomBytes } from 'node:crypto';
 import { closeFilters, openFilters } from '../e2e/filters';
 import {
+  activeFilters,
   alertDialog,
   blockWebFonts,
+  chooseFilter,
   chooseInDialog,
+  customRange,
   dialog,
   dialogFocused,
   flow,
   listLoaded,
   loaded,
   openDialog,
+  openMenu,
   openSelect,
   requireWrites,
   rowMenu,
@@ -1117,15 +1121,17 @@ test(
     'EMP-RS-10',
     'HR looks people up in the employee list every day (EMP-E01, EMP-E02, EMP-E03). HR comes to ' +
       'the list from another page through the menu and searches by name; filters by status and ' +
-      'department narrow the list, and "Clear filters" brings every employee back. A joining-date ' +
+      'department narrow the list, and "Clear all" brings every employee back. A joining-date ' +
       'range finds the people who joined in 2014 and 2015. Sorting by name works both ways, and ' +
       'the pages move on in steps of the page size. The server does the searching, filtering, ' +
       'sorting and paging; nothing is changed.',
   ),
   async ({ page }) => {
     const search = page.getByRole('searchbox', { name: /Search by employee code/ });
-    const pager = page.getByText(/^Showing [\d–]+ of \d+ employees$/).first();
-    const filters = page.getByRole('dialog', { name: 'Filters' });
+    const pager = page.locator('app-list-pager .pager__range');
+    /** The pager's text: "Showing 1 – 10 of 60 employees". */
+    const showing = (first: number, last: number, of: number) =>
+      new RegExp(`^\\s*Showing\\s*${first}\\s*–\\s*${last}\\s*of\\s*${of}\\s*employees\\s*$`);
     const names = () => rows(page).locator('.person__name').allInnerTexts();
     const statuses = () => rows(page).locator('td .status').allInnerTexts();
     let total = 0;
@@ -1133,13 +1139,10 @@ test(
     // EMP-E03
     await step('HR comes from the dashboard through the menu and searches "carter"', async () => {
       await page.goto('/dashboard');
-      const nav = page.getByRole('navigation', { name: 'Main navigation' });
-      const group = nav.getByRole('button', { name: 'Employees' });
-      if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
-      await nav.getByRole('link', { name: 'Employee List' }).click();
+      await openMenu(page, 'Employees', 'Employee List');
       await expect(page).toHaveURL(/\/employees\/list/);
       await listLoaded(page);
-      await expect(pager).toContainText('Showing 1–10 of');
+      await expect(pager).toHaveText(/^\s*Showing\s*1\s*–\s*10\s*of/, { timeout: 15_000 });
       total = Number(/of (\d+) employees/.exec(await pager.innerText())![1]);
       expect(total, 'the seeded employees at least').toBeGreaterThanOrEqual(60);
       await search.fill('carter');
@@ -1150,26 +1153,21 @@ test(
 
     // EMP-E01
     await step('HR clears the search; every employee is back', async () => {
-      await page.getByRole('button', { name: 'Clear filters' }).click();
+      await page.getByRole('button', { name: 'Clear all filters' }).click();
       await expect(search).toHaveValue('');
-      await expect(pager).toHaveText(`Showing 1–10 of ${total} employees`, { timeout: 15_000 });
+      await expect(pager).toHaveText(showing(1, 10, total), { timeout: 15_000 });
     });
 
     await step('Status "On probation" lists only people on probation', async () => {
-      await openFilters(page);
-      await filters.getByRole('button', { name: 'On probation' }).click();
-      await closeFilters(page);
+      await chooseFilter(page, 'Status', 'On probation');
       await expect
         .poll(async () => [...new Set(await statuses())], { timeout: 15_000 })
         .toEqual(['Probation']);
     });
 
     await step('Adding the Engineering department narrows it to Engineering', async () => {
-      await openFilters(page);
-      await openSelect(filters.getByRole('combobox', { name: 'Department' }));
-      await page.getByRole('option', { name: 'Engineering', exact: true }).click();
-      await closeFilters(page);
-      await expect(page.getByLabel('Active filters')).toContainText('Engineering');
+      await chooseFilter(page, 'Department', 'Engineering');
+      await expect(activeFilters(page)).toContainText('Engineering');
       await expect
         .poll(
           async () => [
@@ -1183,22 +1181,20 @@ test(
       expect([...new Set(await statuses())]).toEqual(['Probation']);
     });
 
-    await step('"Clear filters" brings every employee back', async () => {
-      await page.getByRole('button', { name: 'Clear filters' }).click();
-      await expect(pager).toHaveText(`Showing 1–10 of ${total} employees`, { timeout: 15_000 });
+    await step('"Clear all" brings every employee back', async () => {
+      await page.getByRole('button', { name: 'Clear all filters' }).click();
+      await expect(pager).toHaveText(showing(1, 10, total), { timeout: 15_000 });
       await expect(page.getByLabel('Active filters')).toHaveCount(0);
     });
 
     // EMP-E02
     await step('Joined from 2014-01-01 to 2015-12-31 finds the three earliest hires', async () => {
-      await openFilters(page);
-      await filters.getByLabel('Joined from').fill('2014-01-01');
-      await filters.getByLabel('Joined to').fill('2015-12-31');
-      await closeFilters(page);
+      // The joining dates are the toolbar's Joined period, set to a custom range.
+      await customRange(page, 'Joined', 'Joined', '2014-01-01', '2015-12-31');
       await expect(rows(page)).toHaveCount(3, { timeout: 15_000 });
       expect((await names()).sort()).toEqual(['Kyaw Zin Htet', 'Su Myat Noe', 'Thura Aung']);
-      await page.getByRole('button', { name: 'Clear filters' }).click();
-      await expect(pager).toHaveText(`Showing 1–10 of ${total} employees`, { timeout: 15_000 });
+      await page.getByRole('button', { name: 'Clear all filters' }).click();
+      await expect(pager).toHaveText(showing(1, 10, total), { timeout: 15_000 });
     });
 
     await step('Sorting by name works A to Z and Z to A', async () => {
@@ -1219,14 +1215,14 @@ test(
 
     await step('HR pages forward and back through the list', async () => {
       await page.getByRole('button', { name: 'Next page' }).click();
-      await expect(pager).toHaveText(`Showing 11–20 of ${total} employees`, { timeout: 15_000 });
+      await expect(pager).toHaveText(showing(11, 20, total), { timeout: 15_000 });
       await expect(rows(page)).toHaveCount(10);
       await expect(page.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
         'aria-current',
         'page',
       );
       await page.getByRole('button', { name: 'Previous page' }).click();
-      await expect(pager).toHaveText(`Showing 1–10 of ${total} employees`, { timeout: 15_000 });
+      await expect(pager).toHaveText(showing(1, 10, total), { timeout: 15_000 });
       await expect(rows(page).first()).toContainText('Zin Mar Oo');
     });
   },
