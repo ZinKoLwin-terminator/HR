@@ -142,6 +142,10 @@ export class FineTypesPageComponent {
           { value: 'drop', label: 'Drop the rest' },
           { value: 'carry', label: 'Carry over to later months' },
         ],
+        hintFor: (v: FormValues) =>
+          v['aboveLimit'] === 'carry'
+            ? 'What is over the limit is deducted in later months'
+            : 'What is over the limit is never deducted',
       },
       {
         key: 'approvalReference',

@@ -1194,7 +1194,7 @@ Permission: `fines:View` (screen ၃ ခုလုံး)၊ Add `fines:Create`�
 | Code | ကုဒ် | * | ≤ 14၊ code ပုံစံ၊ unique။ Hint "Shown on payslips as FINE-…"။ `UNIFORM` |
 | Fine name | အမည် | * | ≤ 60 |
 | Default amount | Fine အသစ်ရဲ့ မူလပမာဏ | | 0 ထက်ကြီး (`"Must be greater than 0."`) |
-| Above the monthly limit | Limit ကျော်တာ | * | Drop the rest (default) / Carry over to later months |
+| Above the monthly limit | Limit ကျော်တာ | * | Drop the rest (default) / Carry over to later months။ ရွေးထားတဲ့တန်ဖိုးအလိုက် hint: "What is over the limit is never deducted" / "What is over the limit is deducted in later months" |
 | Approval number | အလုပ်သမားဌာန ခွင့်ပြုချက်နံပါတ် | | ≤ 60။ **မရှိရင် မနုတ်** (list မှာ "Missing: not deducted")။ Date ပါရင် လို: `"Enter the approval number as well."` |
 | Approval date | ခွင့်ပြုရက် | | not in future (UI သာ)။ Number ပါရင် လို: `"Enter the approval date as well."` |
 | Status | Active / Inactive | * | Inactive type ကို fine အသစ်မှာ ရွေးမရ |
