@@ -34,6 +34,8 @@ Scenario count per section. A count is the number of rows with a scenario ID in 
 
 Two updates on 2026-11-13. The first (406 rows) added X-19, AUTH-30, ATT-50, REC-36 to REC-40, SET-35, DSH-39 to DSH-41, XLS-29 to XLS-38, PAY-34 to PAY-40, PRN and BLK. The "before" column was counted row by row; the earlier table's figures were out of date. The second added the general settings rows (SET-36 to SET-43) and the Excel screen rows (XLS-39 to XLS-47), and moved XLS-29 to XLS-38 from "UI pending" to `Manual (API)`.
 
+On 2026-12-21 the notification bell fix added DSH-47 (after a user switch in the same tab the bell shows the new person's own list); section 12 now holds 47 rows.
+
 On 2026-12-01 overtime policies added ATT-74 to ATT-76 and PAY-44 to PAY-58; sections 9 and 14 now hold 76 and 58 rows. The table above is kept as the record of the earlier updates.
 
 On 2026-12-06 monthly pay items added PAY-59 to PAY-66, and the attendance bonus PAY-67 to PAY-74; section 14 now holds 74 rows.
@@ -1105,6 +1107,7 @@ Rows without **API** describe the mock build. Mock figures come from the live mo
 | DSH-44 | + | **API**. `GET /api/dashboard/summary` as a user with `attendance:Approve` who has a Submitted overtime request of their own, then as a role without `attendance:Approve` and without `payroll:Approve` | One own and one team overtime request | First call: `attention.pendingOvertime` counts the team request, not the caller's own; `oldestOvertimeRequestedOn` is the oldest of those. Second call: `pendingOvertime`, `pendingAdjustments` and `employeesWithoutSalary` are `null`; `probationReviews` is still returned (probation ending within 30 days or already ended, earliest first) | New (API) |
 | DSH-45 | + | **API**. Pending leave context. Two employees of the same department; one has Approved leave overlapping the other's Submitted request | Same department, overlapping days | That `pendingLeaves` entry has `department` set and `othersOffInDepartment` = 1. A request with no overlap has 0 | New (API) |
 | DSH-46 | + | Attendance, payroll and headcount cards | Mock seed | Attendance shows an "On time / Late / …" chart and the names of people absent without leave (API: `attendanceToday.absentNames`, at most 8). Payroll shows Net pay and, for a run awaiting approval, who processed it and that another payroll approver must approve it (API: `payroll.processedOn`, `processedBy`). The headcount line chart labels its first and last values, with joined, left and turnover | Partly automated: dashboard › shows attendance, payroll and the headcount chart |
+| DSH-47 | + | The bell shows the signed-in person's own notifications after a user switch | Sign in as A and open the bell; sign out and sign in as B in the same tab, without a reload; open the bell | B's list and unread count; nothing of A's list is shown, not even while B's list loads | Automated: `shell-actions.service.spec.ts` and the mock normal flow 10 |
 
 ## 13. Excel import and export
 

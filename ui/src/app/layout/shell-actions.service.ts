@@ -23,7 +23,10 @@ export class ShellActionsService {
   private readonly dialog = inject(Dialog);
   private readonly overlay = inject(Overlay);
 
+  // Keyed by the signed-in user: this service outlives a sign-out, so without it the next person to
+  // sign in in the same tab would see the previous person's notifications.
   private readonly notifications = rxResource({
+    params: () => this.auth.session()?.id,
     stream: () => this.notificationsApi.getNotifications(),
     defaultValue: [] as AppNotification[],
   });

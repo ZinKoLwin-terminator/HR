@@ -141,7 +141,7 @@ const MODULE_OF_LINK: Record<string, string> = {
   'My Fines': 'My Workspace',
   'My Announcements': 'My Workspace',
 };
-/** Modules with one page: the ribbon link opens it (no Overview, no contextual sidebar). */
+/** Modules with one page: no contextual sidebar, the ribbon link opens it (or its Overview). */
 const SINGLE_PAGE_MODULES = new Set(['Dashboard', 'Announcements']);
 
 /**
@@ -157,6 +157,13 @@ export async function openMenu(page: Page, group: string, link: string) {
   if (SINGLE_PAGE_MODULES.has(module)) {
     await expect(mainNav(page)).toBeVisible();
     await mainNav(page).getByRole('link', { name: module, exact: true }).click();
+    // Announcements opens on its Overview page; the list is one of its frequent tasks.
+    if (module === 'Announcements') {
+      await page
+        .getByRole('navigation', { name: 'Frequent tasks' })
+        .getByRole('link', { name: /^All announcements/ })
+        .click();
+    }
     return;
   }
   await openModulePage(page, module, link);

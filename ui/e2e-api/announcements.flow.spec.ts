@@ -365,7 +365,7 @@ test(
       await expect(page.getByRole('heading', { name: TITLE.notice, level: 1 })).toBeVisible();
       await expect(stateBadge(page)).toContainText('Draft');
       await expect(page.getByText(`For Employee: ${ME.name} (${ME.code})`)).toBeVisible();
-      await expect(page.getByText('0 of 1 read')).toBeVisible();
+      await expect(page.locator('.summary-list')).toContainText('1 person');
       await expect(page.getByRole('region', { name: 'Who has read it' })).toHaveCount(0);
       const mine = await api(page, 'GET', `/api/me/announcements/${id}`);
       expect(mine.status, 'a draft is not readable').toBe(404);
@@ -541,7 +541,7 @@ test(
         await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Publish now' })).toHaveCount(0);
-        await expect(page.getByLabel('Or publish later')).toHaveCount(0);
+        await expect(page.getByLabel('Publish at')).toHaveCount(0);
         await page.goto(`/announcements/${id}/edit`);
         await loaded(page);
         await expect(page.getByText('Only a draft can be changed.')).toBeVisible();
@@ -1038,7 +1038,7 @@ test(
     await step('A time in the past is refused, and nothing is sent (ANN-18)', async () => {
       await openDetail(page, id, TITLE.later);
       const sent = trackPosts(page, /\/publish$/);
-      await page.getByLabel('Or publish later').fill(localInput(daysFromNow(-1, 10)));
+      await page.getByLabel('Publish at').fill(localInput(daysFromNow(-1, 10)));
       await page.getByRole('button', { name: 'Schedule', exact: true }).click();
       await expect(page.getByText('Choose a time in the future.')).toBeVisible();
       expect(sent).toEqual([]);
@@ -1046,7 +1046,7 @@ test(
     });
 
     await step('HR schedules it two days ahead (ANN-18)', async () => {
-      await page.getByLabel('Or publish later').fill(localInput(at));
+      await page.getByLabel('Publish at').fill(localInput(at));
       const answer = commandSent(page, 'publish');
       await page.getByRole('button', { name: 'Schedule', exact: true }).click();
       expect((await answer).status()).toBe(200);
@@ -1177,7 +1177,7 @@ test(
 
     await step('HR schedules the first one about two minutes ahead (ANN-20)', async () => {
       await openDetail(page, dueDraft.id, due);
-      await page.getByLabel('Or publish later').fill(localInput(at));
+      await page.getByLabel('Publish at').fill(localInput(at));
       const answer = commandSent(page, 'publish');
       await page.getByRole('button', { name: 'Schedule', exact: true }).click();
       expect((await answer).status()).toBe(200);
