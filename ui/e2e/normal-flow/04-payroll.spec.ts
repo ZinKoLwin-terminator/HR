@@ -3,6 +3,7 @@
  *
  * A. Su Myat Noe (HR Administrator) looks at the pay set-up (components, structures, overtime
  *    policies, proration, attendance bonus) and gives EMP056 Sai Htoo Aung a salary from the 1st.
+ *    EMP006 Hnin Ei Phyu gets a raise from the 16th: payroll splits her month by days.
  * B. The month's changes: unpaid leave and overtime (approved), a pay item, the generated
  *    attendance bonus and an Excel import of pay items.
  * C. Su Myat Noe processes the Draft period (Draft -> Pending Approval) and checks the payslips.
@@ -44,6 +45,8 @@ const UNPAID_LEAVE = { from: '2026-11-26', to: '2026-11-27' }; // Thursday and F
 // Overtime on days without sample overtime of EMP056: today, and last Saturday.
 const APPROVED_OVERTIME_DAY = '2026-11-25';
 const PENDING_OVERTIME_DAY = '2026-11-21';
+// A raise from the 16th: 15 of November's 30 days on the old basic salary, 15 on the new one.
+const RAISE = { basic: 3_000_000, from: '2026-11-16', days: 15, of: 30 };
 
 /** Opens a Material select by its arrow end (the label can sit over the centre). */
 async function openSelect(select: Locator) {
@@ -94,6 +97,9 @@ async function openPayslipOf(page: Page, code: string, name: string) {
 }
 
 test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', async ({ page }) => {
+  /** EMP006's basic salary before the raise, as the form shows it. */
+  let oldBasic = 0;
+
   await page.clock.install({ time: NOW });
   // Printing opens the browser's print dialog: count the requests instead.
   await page.addInitScript(() => {
@@ -164,6 +170,27 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
     await expect(dialog(page).getByText(/Must stay inside the G\d band/)).toBeVisible();
     await dialog(page).getByRole('button', { name: 'Save salary' }).click();
     await expect(page.getByText('Salary of Sai Htoo Aung saved.')).toBeVisible();
+  });
+
+  await test.step('A3. Raise EMP006 Hnin Ei Phyu to 3,000,000 from the 16th, with Revise salary', async () => {
+    await page
+      .getByRole('searchbox', { name: 'Search by name, employee ID or remarks' })
+      .fill('EMP006');
+    await expect(page.locator('tr.salary-row')).toHaveCount(1);
+    await page.locator('tr.salary-row').click();
+    await dialogFocused(page);
+    await dialog(page).getByRole('button', { name: 'Revise salary' }).click();
+    await expect(dialog(page).getByRole('heading', { name: 'Revise salary' })).toBeVisible();
+    await dialog(page).getByLabel('Monthly basic salary').fill(String(RAISE.basic));
+    await dialog(page).getByLabel('Effective from').fill(RAISE.from);
+    // The old row is not changed: it ends the day before, and payroll pays each for its days.
+    await expect(dialog(page).getByText(/Payroll splits that month by days/)).toBeVisible();
+    const before = dialog(page).locator('.change__col').first().locator('strong');
+    oldBasic = Number((await before.innerText()).replace(/\D/g, ''));
+    expect(oldBasic).toBeGreaterThan(0);
+    expect(oldBasic).not.toBe(RAISE.basic);
+    await dialog(page).getByRole('button', { name: 'Save salary' }).click();
+    await expect(page.getByText('Salary of Hnin Ei Phyu saved.')).toBeVisible();
   });
 
   await test.step('A4. Look at the overtime policies and try 1,700 per hour (then Cancel)', async () => {
@@ -362,6 +389,10 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
     await openMenu(page, 'Payroll', 'Payroll Processing');
     await page.getByRole('button', { name: 'Open and process' }).click();
     await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible();
+    // Only the raise from the 16th is split: the salary from the 1st covers the whole month.
+    await expect(
+      page.getByText('1 salary change in the month will be split by days'),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Process payroll' }).first().click();
     await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
     await expect(page.getByText(/processed\. Review the payslips/)).toBeVisible();
@@ -398,6 +429,16 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
     await expect(overtime.getByRole('row').filter({ hasText: PENDING_OVERTIME_DAY })).toHaveCount(
       0,
     );
+  });
+
+  await test.step('C3. Open EMP006’s payslip: 15 days on the old basic, 15 days on the new one', async () => {
+    const sheet = await openPayslipOf(page, 'EMP006', 'Hnin Ei Phyu');
+    const basic = sheet.getByRole('row', { name: /^Basic salary/ });
+    await expect(basic).toContainText(
+      `${RAISE.days}/${RAISE.of} days × ${oldBasic} + ${RAISE.days}/${RAISE.of} days × ${RAISE.basic}`,
+    );
+    const paid = (oldBasic * RAISE.days + RAISE.basic * RAISE.days) / RAISE.of;
+    await expect(basic).toContainText(paid.toLocaleString('en-US'));
   });
 
   await test.step('C4. Cash payslips: EMP038 and EMP053 are paid in cash', async () => {

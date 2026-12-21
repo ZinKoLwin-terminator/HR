@@ -297,6 +297,113 @@ test.describe('payroll processing workflow', () => {
     await expect(periods.filter({ hasText: 'Draft' })).toHaveCount(1);
   });
 
+  // PAY-86
+  test('splits a month by days when the salary changes in it, and follows a corrected date', async ({
+    page,
+  }) => {
+    const RAISED = { code: 'EMP006', name: 'Hnin Ei Phyu', basic: 3_000_000 };
+    // The Draft period is the current month: the raise starts on its 16th.
+    await page.goto('/payroll/employee-salaries');
+    const month = await page.evaluate(() =>
+      new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Yangon' }).slice(0, 7),
+    );
+    const [year, number] = month.split('-').map(Number);
+    const days = new Date(year, number, 0).getDate();
+
+    const openSalary = async () => {
+      await page
+        .getByRole('searchbox', { name: 'Search by name, employee ID or remarks' })
+        .fill(RAISED.code);
+      await expect(page.locator('tr.salary-row')).toHaveCount(1);
+      await page.locator('tr.salary-row').click();
+      await dialogFocused(page);
+    };
+    const process = async () => {
+      await openMenuLink(page, 'Payroll', 'Payroll Processing');
+      await page.getByRole('button', { name: 'Open and process' }).click();
+      await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible();
+    };
+    const confirm = async () => {
+      await page.getByRole('button', { name: 'Process payroll' }).first().click();
+      await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+      await expect(page.getByText(/processed\. Review the payslips/)).toBeVisible();
+      await page
+        .getByRole('searchbox', { name: 'Search by employee name or code' })
+        .fill(RAISED.code);
+      await expect(page.locator('tr.slip-row')).toHaveCount(1);
+    };
+
+    // The raise is a new row; the form says what payroll does with the month.
+    await openSalary();
+    await dialog(page).getByRole('button', { name: 'Revise salary' }).click();
+    await dialog(page).getByLabel('Monthly basic salary').fill(String(RAISED.basic));
+    await dialog(page).getByLabel('Effective from').fill(`${month}-01`);
+    const split = dialog(page).getByText(/Payroll splits that month by days/);
+    await expect(dialog(page).getByText(/applies until/)).toBeVisible();
+    await expect(split).toHaveCount(0); // from the 1st: nothing to split
+    await dialog(page).getByLabel('Effective from').fill(`${month}-16`);
+    await expect(split).toBeVisible();
+    const before = dialog(page).locator('.change__col').first().locator('strong');
+    const old = Number((await before.innerText()).replace(/\D/g, ''));
+    expect(old).not.toBe(RAISED.basic);
+    await dialog(page).getByRole('button', { name: 'Save salary' }).click();
+    await expect(page.getByText(new RegExp(`Salary of ${RAISED.name} `))).toBeVisible();
+
+    // The checks before processing count it, the row of the review is tagged.
+    await process();
+    await expect(
+      page.getByText('1 salary change in the month will be split by days'),
+    ).toBeVisible();
+    await confirm();
+    const row = page.locator('tr.slip-row');
+    await expect(row).toContainText('Salary changed');
+
+    // Her payslip: each salary for its own days.
+    await row.click();
+    const note = `15/${days} days × ${old} + ${days - 15}/${days} days × ${RAISED.basic}`;
+    await expect(dialog(page).getByText(note)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await openMenuLink(page, 'Payroll', 'Payslips');
+    await page.getByRole('radio', { name: 'Table' }).click();
+    await page.getByRole('searchbox', { name: /Employee name or code/ }).fill(RAISED.code);
+    await page.locator('.person__name').filter({ hasText: RAISED.name }).first().click();
+    const sheet = page.getByRole('article', { name: new RegExp(`^Payslip, ${RAISED.name}, `) });
+    const basic = sheet.getByRole('row', { name: /^Basic salary/ });
+    await expect(basic).toContainText(note);
+    const paid = Math.round(((old * 15 + RAISED.basic * (days - 15)) / days) * 100) / 100;
+    await expect(basic).toContainText(paid.toLocaleString('en-US'));
+
+    // The date was wrong, the raise starts on the 1st: back to draft, correct the row, again.
+    await openMenuLink(page, 'Payroll', 'Payroll Processing');
+    await page
+      .getByRole('table', { name: 'Payroll periods' })
+      .locator('tbody tr')
+      .filter({ hasText: 'Pending Approval' })
+      .getByRole('button', { name: /^(View|Review|Open)/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Return to draft' }).click();
+    await dialogFocused(page);
+    await alertDialog(page).getByLabel('Reason (optional)').fill('Wrong date of the raise');
+    await alertDialog(page).getByRole('button', { name: 'Return to draft' }).click();
+    await expect(page.getByText(/returned to draft\./)).toBeVisible();
+    await openMenuLink(page, 'Payroll', 'Employee Salaries');
+    await openSalary();
+    await dialog(page).locator('.tl__card').filter({ hasText: '3,000,000' }).click();
+    await dialog(page).getByRole('button', { name: 'Edit this row' }).click();
+    await dialog(page).getByLabel('Effective from').fill(`${month}-01`);
+    await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+
+    // One salary for the whole month now.
+    await process();
+    await expect(page.getByText(/will be split by days/)).toHaveCount(0);
+    await confirm();
+    await expect(row).not.toContainText('Salary changed');
+    await expect(row).toContainText('3,000,000');
+  });
+
   test('shows payroll history with a table alternative to the chart', async ({ page }) => {
     await page.goto('/payroll/history');
     await expect(page.getByRole('heading', { name: 'Payroll history' })).toBeVisible();

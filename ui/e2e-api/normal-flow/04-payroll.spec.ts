@@ -3,7 +3,8 @@
  *
  * A. Su Myat Noe (HR Administrator, the saved session) looks at the pay set-up (components,
  *    structures, overtime policies, proration, attendance bonus), adds a test allowance and gives
- *    EMP056 Sai Htoo Aung a salary of 800,000 from the 1st of the month.
+ *    EMP056 Sai Htoo Aung a salary of 800,000 from the 1st of the month. EMP006 Hnin Ei Phyu gets
+ *    a raise from the 16th: payroll splits her month by days.
  * B. The month's changes: two days of unpaid leave (approved), an overtime entry (pending), a pay
  *    item, the generated attendance bonus and an Excel import that updates the pay item.
  * C. Su Myat Noe processes the Draft period (Draft -> Pending Approval) and checks the payslips;
@@ -32,7 +33,7 @@
  * leave cannot be deleted, only cancelled), the deleted throwaway account's history, the
  * activity log, notifications sent on approval, and the temporal history of every changed row.
  * Everything else is removed: the period is Draft again (re-processable), the pay items, the
- * generated attendance bonus items, the salary of EMP056, the overtime entry and the test
+ * generated attendance bonus items, the salaries of EMP056 and EMP006, the overtime entry and the test
  * allowance are deleted, and the attendance bonus rule is restored. Records carry "NF04" and the
  * run id; leftovers of an interrupted run of this spec are removed at its start.
  *
@@ -42,6 +43,7 @@ import { Locator, Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { dialogFocused, loaded, rows } from '../helpers';
 import { call, todayIso, Versioned } from '../payroll-support';
+import { readSplitNote } from '../real-world-support';
 import { SESSION_FILE } from '../session';
 import {
   chooseFilter,
@@ -128,6 +130,8 @@ const TAG = `${MARK} ${RUN_ID}`;
 const SHORT = RUN_ID.slice(-6);
 const COMPONENT = { code: `TST-${SHORT}`, name: `Test allowance ${SHORT}` };
 const SAI = { code: 'EMP056', name: 'Sai Htoo Aung' };
+/** Gets a raise from the 16th of the month (grade G6, band 2,800,000 to 4,200,000). */
+const HNIN = { code: 'EMP006', name: 'Hnin Ei Phyu', basic: 3_000_000 };
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MONTH_NAMES = [
   'January',
@@ -247,13 +251,15 @@ async function cleanUp(page: Page) {
       }
     }
   }
-  const salaries = await call<{ items: (Versioned & { remarks: string | null })[] }>(
-    page,
-    'GET',
-    `/api/salary-assignments/query?employeeId=${sai.id}&pageSize=50`,
-  );
-  for (const s of salaries.json.items.filter((a) => a.remarks?.includes(MARK))) {
-    await deleteById(page, `/api/salary-assignments/${s.id}`);
+  for (const who of [sai, await employeeOf(page, HNIN.code)]) {
+    const salaries = await call<{ items: (Versioned & { remarks: string | null })[] }>(
+      page,
+      'GET',
+      `/api/salary-assignments/query?employeeId=${who.id}&pageSize=50`,
+    );
+    for (const s of salaries.json.items.filter((a) => a.remarks?.includes(MARK))) {
+      await deleteById(page, `/api/salary-assignments/${s.id}`);
+    }
   }
   const leave = await call<{
     items: (Versioned & { reason: string; status: string; startDate: string })[];
@@ -429,6 +435,8 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
   let overtimeDay = '';
   let leaveNo = '';
   let colleague = { code: '', name: '', day: '' };
+  /** EMP006's basic salary before the raise, as the form shows it. */
+  let oldBasic = 0;
 
   try {
     await test.step('Su Myat Noe opens the app (her saved session)', async () => {
@@ -577,6 +585,32 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(`Pay review (${TAG})`);
       await dialog(page).getByRole('button', { name: 'Save salary' }).click();
       await expect(page.getByText(`Salary of ${SAI.name} saved.`)).toBeVisible();
+    });
+
+    await test.step(`A3. Raise ${HNIN.code} ${HNIN.name} to 3,000,000 from the 16th, with Revise salary`, async () => {
+      await page
+        .getByRole('searchbox', { name: 'Search by name, employee ID or remarks' })
+        .fill(HNIN.code);
+      await expect(page.locator('tr.salary-row')).toHaveCount(1, { timeout: 15_000 });
+      await page.locator('tr.salary-row').click();
+      await dialogFocused(page);
+      await dialog(page).getByRole('button', { name: 'Revise salary' }).click();
+      await expect(dialog(page).getByRole('heading', { name: 'Revise salary' })).toBeVisible();
+      await dialog(page).getByLabel('Monthly basic salary').fill(String(HNIN.basic));
+      await dialog(page)
+        .getByLabel('Effective from')
+        .fill(isoOf(run.year, run.month, 16));
+      await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(`Raise (${TAG})`);
+      // The old row is not changed: it ends the day before, and payroll pays each for its days.
+      await expect(dialog(page).getByText(/Payroll splits that month by days/)).toBeVisible();
+      const before = dialog(page).locator('.change__col').first().locator('strong');
+      oldBasic = Number((await before.innerText()).replace(/\D/g, ''));
+      expect(oldBasic).toBeGreaterThan(0);
+      expect(oldBasic).not.toBe(HNIN.basic);
+      await dialog(page).getByRole('button', { name: 'Save salary' }).click();
+      await expect(
+        page.getByText(new RegExp(`Salary of ${HNIN.name} (saved|scheduled)`)),
+      ).toBeVisible();
     });
 
     await test.step('A4. Look at the overtime policies and try 1,700 per hour (then Cancel)', async () => {
@@ -848,6 +882,9 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       await expect(page.getByRole('heading', { name: 'Before you process' })).toBeVisible({
         timeout: 15_000,
       });
+      await expect(
+        page.getByText(/\d+ salary changes? in the month will be split by days/),
+      ).toBeVisible({ timeout: 15_000 });
       await page.getByRole('button', { name: 'Process payroll' }).first().click();
       await expect(dialog(page)).toContainText(`Process ${period} payroll?`);
       await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
@@ -886,6 +923,17 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       await expect(
         page.getByRole('region', { name: 'Overtime details' }).getByText(overtimeDay),
       ).toHaveCount(0);
+    });
+
+    await test.step(`C3. Open ${HNIN.code}’s payslip: 15 days on the old basic, the rest on the new one`, async () => {
+      const sheet = await openPayslipOf(page, period, HNIN.code, HNIN.name);
+      const line = sheet.getByRole('row', { name: /^Basic salary/ });
+      const split = readSplitNote(await line.locator('.basis').innerText());
+      expect(split.parts.map((p) => p.basic)).toEqual([oldBasic, HNIN.basic]);
+      expect(split.parts[0].days).toBe(15);
+      expect(split.parts[0].days + split.parts[1].days, 'the whole month').toBe(split.parts[0].of);
+      const paid = Number((await line.locator('td.num').innerText()).replace(/[^\d.]/g, ''));
+      expect(paid).toBeCloseTo(split.pay, 2);
     });
 
     await test.step('C3. Approved overtime is paid by its policy: a colleague’s payslip', async () => {
@@ -1050,12 +1098,14 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       expect(
         items.filter((i) => i.source === 'AttendanceBonus' && !state.bonusItemsBefore.has(i.id)),
       ).toHaveLength(0);
-      const salaries = await call<{ items: { remarks: string | null }[] }>(
-        page,
-        'GET',
-        `/api/salary-assignments/query?employeeId=${sai.id}&pageSize=50`,
-      );
-      expect(salaries.json.items.filter((s) => s.remarks?.includes(MARK))).toHaveLength(0);
+      for (const who of [sai, await employeeOf(page, HNIN.code)]) {
+        const salaries = await call<{ items: { remarks: string | null }[] }>(
+          page,
+          'GET',
+          `/api/salary-assignments/query?employeeId=${who.id}&pageSize=50`,
+        );
+        expect(salaries.json.items.filter((s) => s.remarks?.includes(MARK))).toHaveLength(0);
+      }
       const leave = await call<{ items: { reason: string; status: string }[] }>(
         page,
         'GET',
