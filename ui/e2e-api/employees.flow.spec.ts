@@ -31,6 +31,7 @@ import {
   RUN_ID,
   step,
 } from './helpers';
+import { hireFictional } from './real-world-support';
 import { SESSION_FILE } from './session';
 
 /**
@@ -2869,6 +2870,114 @@ test(
 
     await step('HR deletes the hire after confirming', async () => {
       await deleteHire(page, who);
+    });
+    leftovers = false;
+  },
+);
+
+// EMP-E06, EMP-E17 and the reporting line as one story
+test(
+  'EMP-RS-23: a team leader resigns and the team is handed over to a new leader',
+  flow(
+    'EMP-RS-23',
+    'A (fictional) team leader with two people resigns. The resignation does not move the team: ' +
+      'after the exit both people still show the former leader under "Reports to", so HR has to ' +
+      'hand the team over. The senior member becomes the new leader and reports to Su Myat Noe; ' +
+      'the other member now reports to the new leader. From then on nobody can be put under the ' +
+      'person who left: the server refuses a manager who has left. The record of the leaver can ' +
+      'be deleted only after the handover, because while people report to them it is still in ' +
+      'use (a real company keeps the former employee; the test removes its own people).',
+  ),
+  async ({ page }) => {
+    test.setTimeout(180_000);
+    const boss = { name: 'Su Myat Noe', code: 'EMP002' };
+    let leader!: Hired;
+    let senior!: Hired;
+    let member!: Hired;
+
+    const reportsTo = (who: Hired) =>
+      step(`${who.name}: Employment tab`, async () => {
+        await page.goto(`/employees/${who.id}`);
+        await page.getByRole('tab', { name: 'Employment' }).click();
+        await loaded(page);
+        return page.locator('.tile').filter({ hasText: 'Reports to' }).getByRole('link');
+      });
+
+    await step('A team: a leader and two people who report to the leader', async () => {
+      leftovers = true;
+      await page.goto('/employees/list');
+      await loaded(page);
+      const add = async (letter: string, last: string, managerId?: number) => {
+        const who = await hireFictional(page, {
+          code: `T${letter}-${TAG}`,
+          first: 'Fictional',
+          last: `${last} ${TAG}`,
+          managerId,
+        });
+        created.push(who.id);
+        return who;
+      };
+      leader = await add('L', 'Leader');
+      senior = await add('S', 'Senior', leader.id);
+      member = await add('M', 'Member', leader.id);
+      await page.goto(`/employees/${leader.id}`);
+      await page.getByRole('tab', { name: 'Employment' }).click();
+      const team = page.getByRole('region', { name: 'Direct reports' });
+      await expect(team).toContainText('2 direct reports', { timeout: 15_000 });
+      await expect(team.getByRole('link')).toHaveText([member.name, senior.name]);
+    });
+
+    await step('The leader resigns; today is the last working day', async () => {
+      await openEdit(page, leader);
+      await choose(page, 'Employment status', 'Resigned');
+      await page.getByLabel('Exit date').fill(isoDay(0));
+      await saveEdit(page, leader);
+      await expect(page.getByLabel('Employee summary')).toContainText('Resigned');
+      await expect(await historyEntry(page, 'Status changed to Resigned')).toContainText('Exit');
+    });
+
+    await step('The exit does not move the team: both still report to the leaver', async () => {
+      for (const who of [senior, member]) {
+        await expect(await reportsTo(who)).toHaveText(leader.name);
+      }
+    });
+
+    await step('The leaver’s record cannot be deleted while the team depends on it', async () => {
+      await deleteFromProfile(page, leader);
+      const refusal = toast(page, /cannot be deleted because it is used by/);
+      await expect(refusal).toBeVisible({ timeout: 15_000 });
+      await expect(refusal).toContainText('2 direct report(s)');
+    });
+
+    await step(
+      'Handover: the senior member leads the team and reports to Su Myat Noe',
+      async () => {
+        await openEdit(page, senior);
+        await choose(page, 'Reports to', `${boss.name} (${boss.code})`);
+        await saveEdit(page, senior);
+        await expect(await reportsTo(senior)).toHaveText(boss.name);
+        await openEdit(page, member);
+        await choose(page, 'Reports to', `${senior.name} (${senior.code})`);
+        await saveEdit(page, member);
+        await expect(await reportsTo(member)).toHaveText(senior.name);
+      },
+    );
+
+    await step('Nobody can be put under the person who left', async () => {
+      const current = await getJson<EmployeeDto>(page, `/api/employees/${member.id}`);
+      const refused = await callApi(
+        page,
+        'PUT',
+        `/api/employees/${member.id}`,
+        employmentBody(current, { managerId: leader.id }),
+      );
+      expect(refused.status, refused.text).toBe(400);
+      expect(refused.text).toContain('A manager cannot be an employee who has left.');
+    });
+
+    await step('Clean-up: the three fictional people are deleted', async () => {
+      // The leaver first: nobody reports to them any more. Then the member before the new leader.
+      for (const who of [leader, member, senior]) await deleteHire(page, who);
     });
     leftovers = false;
   },

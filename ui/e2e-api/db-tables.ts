@@ -186,6 +186,18 @@ export const FLOW_DB = {
     ],
     stays: 'nothing (read-only)',
   },
+  // One fictional employee of the closed department, moved and then deleted
+  'ORG-RS-14': {
+    writes: [
+      'org.Department (insert, deactivate, delete)',
+      'org.Position (insert, delete)',
+      ...NEW_HIRE.map((t) => `${t} (insert, transfer, then delete)`),
+      ACTIVITY,
+    ],
+    reads: ['org.Company', 'org.Branch', 'org.JobGrade'],
+    views: [ORG_LINK],
+    stays: 'app.ActivityLog and history rows; the department, position and employee are deleted',
+  },
 
   // Employees
   'EMP-RS-01': {
@@ -360,6 +372,16 @@ export const FLOW_DB = {
     writes: [...NEW_HIRE, 'hr.EmployeeBankAccount', 'hr.Employee (position, phone)', ACTIVITY],
     reads: ['org.Position', 'org.JobGrade'],
     stays: 'app.ActivityLog and history rows; the hire is deleted',
+  },
+  // Three fictional people: a leader who resigns and the two who report to the leader
+  'EMP-RS-23': {
+    writes: [
+      'hr.Employee (insert three, exit, new managers, then delete)',
+      'hr.EmploymentHistory',
+      ACTIVITY,
+    ],
+    reads: ['org.Position', 'org.JobGrade', 'org.Department', 'sec.AppUser', 'sec.Role'],
+    stays: 'app.ActivityLog and history rows (exit, employee versions); the three are deleted',
   },
 
   // Attendance
@@ -631,6 +653,18 @@ export const FLOW_DB = {
     ],
     stays: 'nothing: the refused punch saves no record',
   },
+  // A one-week swap: two scheduled moves for each of two fictional employees
+  'ATT-RS-22': {
+    writes: [
+      ...NEW_HIRE.map((t) => `${t} (insert, then delete)`),
+      'att.EmployeeShiftAssignment (insert four moves, cancel one, then delete)',
+      ACTIVITY,
+    ],
+    reads: ['att.Shift', 'att.RotationPattern', 'att.Holiday', 'lve.LeaveApplication'],
+    stays:
+      'app.ActivityLog and the history rows (att.EmployeeShiftAssignmentHistory, ' +
+      'hr.EmployeeHistory); both employees are deleted with their moves',
+  },
 
   // Leave
   'LV-RS-01': {
@@ -727,6 +761,11 @@ export const FLOW_DB = {
     ],
     stays:
       'app.ActivityLog (the drafts and the Excel export) and the history rows of the deleted drafts',
+  },
+  'LV-RS-13': {
+    writes: ['lve.LeaveApplication (insert, submit, cancel)', ACTIVITY],
+    reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee'],
+    stays: 'the Cancelled application (both balances are back where they started)',
   },
 
   // Recruitment
@@ -1364,6 +1403,42 @@ export const FLOW_DB = {
       'the two import batches with their row problems (the import history keeps every batch) and ' +
       'app.ActivityLog entries; the item is deleted',
   },
+  // The new salary row is deleted at the end; the old rows are never changed. No month is paid.
+  'PAY-RS-18': {
+    writes: [
+      'pay.SalaryAssignment (insert the raise, then delete it)',
+      'pay.PayrollRun (two: insert, process, one approved, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      'sec.AppUser (the approver: insert, sign-in time, delete)',
+      'auth.User (the approver: insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+      'pay.ProrationPolicy',
+      'pay.AbsenceDeductionPolicy',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.Holiday',
+      'pay.Fine',
+      'org.JobGrade',
+      'sec.Role',
+    ],
+    stays:
+      'app.ActivityLog and the history rows (pay.SalaryAssignmentHistory, pay.PayrollRunHistory); ' +
+      'both periods, the salary row and the account are deleted',
+  },
 
   'OTP-RS-01': {
     writes: [
@@ -1690,6 +1765,45 @@ export const FLOW_DB = {
       'pay.PayrollRunHistory rows and app.ActivityLog entries of the deleted June 2025 period; ' +
       'the fines, the three types and the company rule are deleted (afterAll cleans up after a ' +
       'failure)',
+  },
+  // One fine charged in two months; both are returned to draft and deleted, never paid.
+  'FIN-RS-08': {
+    writes: [
+      'pay.FinePolicy (insert, then delete)',
+      'pay.FinePolicyTier (insert, then delete)',
+      'pay.FineType (insert, then delete)',
+      'pay.Fine (insert, approve, reopen, delete)',
+      'pay.FineCharge (one per month at process, deleted at return to draft)',
+      'pay.PayrollRun (two: insert, process, one approved, return to draft, delete)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      'sec.AppUser (the approver: insert, sign-in time, delete)',
+      'auth.User (the approver: insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'pay.SalaryAssignment',
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+      'pay.ProrationPolicy',
+      'pay.AbsenceDeductionPolicy',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.Holiday',
+      'sec.Role',
+    ],
+    stays:
+      'app.ActivityLog and pay.PayrollRunHistory rows; the fine, its type, the rule, both periods ' +
+      'and the account are deleted',
   },
 
   // Announcements (no ann table is system-versioned). Every announcement of a run is for one
