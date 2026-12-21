@@ -627,6 +627,65 @@ public sealed class ShiftAssignmentHandlerTests : IDisposable
         Assert.Null(item.ShiftSince);
         Assert.Null(item.NextShiftId);
         Assert.Null(item.NextShiftFrom);
+        Assert.Empty(item.ScheduledShifts);
+    }
+
+    [Fact]
+    public async Task The_list_shows_every_scheduled_move_earliest_first()
+    {
+        var (org, morning, evening) = await SeedAsync();
+        var mia = await HireAsync(org, "EMP012", morning.Id);
+        await AssignAsync([mia.Id], morning.Id, Today.AddDays(20)); // already on it then: nothing to schedule
+        await AssignAsync([mia.Id], evening.Id, Today.AddDays(10));
+        await AssignAsync([mia.Id], morning.Id, Today.AddDays(20));
+
+        var item = await ListItemAsync(mia.Id);
+
+        Assert.Equal((evening.Id, Today.AddDays(10)), (item.NextShiftId!.Value, item.NextShiftFrom!.Value));
+        Assert.Equal(
+            [new ScheduledShiftDto(Today.AddDays(10), evening.Id, null, null), new ScheduledShiftDto(Today.AddDays(20), morning.Id, null, null)],
+            item.ScheduledShifts);
+    }
+
+    // ---- Cancelling one scheduled move ----
+
+    private Task<Result> Cancel(int employeeId, DateOnly from) =>
+        host.Get<ICancelScheduledShiftHandler>().HandleAsync(employeeId, from, default);
+
+    [Fact]
+    public async Task Cancelling_a_scheduled_move_deletes_that_one_only_and_names_the_employee_by_code()
+    {
+        var (org, morning, evening) = await SeedAsync();
+        var mia = await HireAsync(org, "EMP012", morning.Id);
+        var ben = await HireAsync(org, "EMP013", morning.Id);
+        await AssignAsync([mia.Id, ben.Id], evening.Id, Today.AddDays(10));
+        await AssignAsync([mia.Id], morning.Id, Today.AddDays(20));
+
+        var result = await Cancel(mia.Id, Today.AddDays(10));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(
+            [(mia.Id, Today.AddDays(20)), (ben.Id, Today.AddDays(10))],
+            Moves.OrderBy(row => row.EmployeeId).Select(row => (row.EmployeeId, row.EffectiveFrom)));
+        Assert.Equal(morning.Id, Stored(mia.Id).ShiftId);
+        Assert.Equal("Shift move of EMP012 from 2026-11-19 cancelled", host.ActivityLog.LastMessage);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_move_that_is_not_scheduled_is_not_found_and_saves_nothing()
+    {
+        var (org, morning, evening) = await SeedAsync();
+        var mia = await HireAsync(org, "EMP012", morning.Id);
+        await AssignAsync([mia.Id], evening.Id, Today); // applied today: history, not a scheduled move
+        var saves = host.UnitOfWork.SaveCount;
+
+        var applied = await Cancel(mia.Id, Today);
+        var unknown = await Cancel(9999, Today.AddDays(10));
+
+        ResultAssert.Failed(applied, ErrorType.NotFound, "No shift move is scheduled for 2026-11-09. Reload and try again.");
+        ResultAssert.Failed(unknown, ErrorType.NotFound);
+        Assert.Equal(evening.Id, Stored(mia.Id).ShiftId);
+        Assert.Equal(saves, host.UnitOfWork.SaveCount);
     }
 
     [Fact]

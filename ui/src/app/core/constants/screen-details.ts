@@ -304,15 +304,15 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'သို့မဟုတ် Rotation နှင့် Rotation Pattern ကို ရွေးပါ။ Cycle start သည် ပထမအဆင့် စသည့်ရက်ဖြစ်သည် — ဗလာဆိုလျှင် စမည့်ရက်ကို သုံးသည်။ စောသောရက် (၃၆၆ ရက်အတွင်း) ကို ရွေးလျှင် အဖွဲ့နှစ်ဖွဲ့သည် Pattern တစ်ခုတည်းကို အဆင့်မတူဘဲ လည်ပတ်နိုင်သည်။ Current shift ကော်လံတွင် ယနေ့ သက်ရောက်နေသော Rotation ကို ပြသည်။',
     ),
     b(
-      'Choose when the new shift starts. Today applies at once; a later date (up to a year ahead) schedules the move: the Since column then shows “Moves to … on …”, and the shift changes when that day begins. A new assignment replaces a scheduled move; an employee who leaves keeps their shift and the scheduled move is cancelled.',
-      'Shift အသစ် စမည့်ရက်ကို ရွေးပါ။ ယနေ့ဆိုလျှင် ချက်ချင်းသက်ရောက်သည်။ နောက်ရက် (တစ်နှစ်အတွင်း) ဆိုလျှင် Since ကော်လံတွင် “Moves to … on …” ဟုပြပြီး ထိုရက်စတွင် ပြောင်းသည်။ ခွဲပေးမှုအသစ်က စီစဉ်ထားသော ပြောင်းရွှေ့မှုကို အစားထိုးသည်။ နုတ်ထွက်သွားသော ဝန်ထမ်းသည် လက်ရှိ Shift အတိုင်းကျန်ပြီး စီစဉ်ထားသော ပြောင်းရွှေ့မှုကို ပယ်ဖျက်သည်။',
+      'Choose when the new shift starts. Today applies at once; a later date (up to a year ahead) schedules the move: the Since column then shows “Moves to … on …”, and the shift changes when that day begins. Several moves can wait for one employee: each lasts until the next one starts, and a new assignment replaces only a move that starts on the same date. Use the × beside a move to cancel just that one. An employee who leaves keeps their shift and every scheduled move is cancelled.',
+      'Shift အသစ် စမည့်ရက်ကို ရွေးပါ။ ယနေ့ဆိုလျှင် ချက်ချင်းသက်ရောက်သည်။ နောက်ရက် (တစ်နှစ်အတွင်း) ဆိုလျှင် Since ကော်လံတွင် “Moves to … on …” ဟုပြပြီး ထိုရက်စတွင် ပြောင်းသည်။ ဝန်ထမ်းတစ်ဦးအတွက် ပြောင်းရွှေ့မှု အများအပြားကို ကြိုတင်စီစဉ်ထားနိုင်သည် — တစ်ခုစီသည် နောက်တစ်ခု မစမချင်း သက်ရောက်သည်။ ခွဲပေးမှုအသစ်သည် စမည့်ရက်တူသော ပြောင်းရွှေ့မှုကိုသာ အစားထိုးသည်။ ပြောင်းရွှေ့မှုဘေးရှိ × ကိုနှိပ်၍ ထိုတစ်ခုတည်းကို ပယ်ဖျက်နိုင်သည်။ နုတ်ထွက်သွားသော ဝန်ထမ်းသည် လက်ရှိ Shift အတိုင်းကျန်ပြီး စီစဉ်ထားသမျှ ပြောင်းရွှေ့မှုအားလုံးကို ပယ်ဖျက်သည်။',
     ),
     b(
       'A change applies to punches from its start date; existing records keep their old shift.',
       'ပြောင်းလဲမှုသည် စမည့်ရက်မှစ၍ Punch များအတွက်သာ — ရှိပြီးသားမှတ်တမ်းများသည် Shift အဟောင်းအတိုင်းကျန်သည်။',
     ),
     b(
-      'The “No shift yet” card lists employees without a shift. Employees already on the chosen shift (or already moving to it on that date) are skipped.',
+      'The “No shift yet” card lists employees without a shift. Employees who are already on the chosen shift on that date are skipped.',
       '“No shift yet” ကတ်သည် Shift မရှိသေးသော ဝန်ထမ်းများကို ပြသည်။ ရွေးထားသော Shift ပေါ်ရှိပြီးသူ (သို့ ထိုရက်တွင် ပြောင်းရန်စီစဉ်ပြီးသူ) များကို ကျော်သည်။',
     ),
     b(

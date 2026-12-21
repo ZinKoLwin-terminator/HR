@@ -45,6 +45,7 @@ internal static class EmployeeServiceCollectionExtensions
         services.TryAddScoped<DeleteHandler<Employee, EmployeeDto>>();
         services.AddScoped<IDeleteHandler<EmployeeDto>, EmployeeDeleteHandler>();
         services.AddScoped<IShiftAssignmentHandler, ShiftAssignmentHandler>();
+        services.AddScoped<ICancelScheduledShiftHandler, CancelScheduledShiftHandler>();
 
         // The profile photo (the host also provides IEmployeePhotoStorage). The delete removes the photo file after its commit.
         services.AddScoped<EmployeePhotoFiles>();

@@ -410,12 +410,12 @@ export class EmployeeMockService
         );
       }
     }
-    // Same as the API: a shift changed on the form (or by an import) starts today and cancels a
-    // scheduled move.
+    // Same as the API: a shift changed on the form (or by an import) starts today;
+    // the moves scheduled for later stay.
     if (before && before.shiftId !== after.shiftId) {
       this.assignments().recordChange(before, after.shiftId, todayIso());
     }
-    // Same as the API: an employee who leaves keeps their shift; a scheduled move is deleted.
+    // Same as the API: an employee who leaves keeps their shift; the scheduled moves are deleted.
     if (before && !hasLeft(before) && hasLeft(after)) {
       this.assignments().cancelPending(id);
     }

@@ -408,6 +408,61 @@ describe('EmployeeHttpService', () => {
         nextShiftFrom: null,
       });
       expect(cleared).toMatchObject({ shiftSince: null, nextShiftId: null, nextShiftFrom: null });
+      // An API without the list still shows its one move.
+      expect(moving.scheduledShifts).toEqual([
+        {
+          effectiveFrom: '2026-12-01',
+          shiftId: 4,
+          rotationPatternId: null,
+          rotationAnchorDate: null,
+        },
+      ]);
+      expect(bare.scheduledShifts).toEqual([]);
+      http.verify();
+    });
+
+    it('maps every scheduled move of a list row, in the order the server sends', async () => {
+      const { http, service } = setup();
+      const promise = firstValueFrom(service.query({ pageIndex: 0, pageSize: 10 }));
+      http
+        .expectOne((r) => r.url === `${BASE}/query`)
+        .flush({
+          items: [
+            {
+              ...listItem,
+              nextShiftId: 4,
+              nextShiftFrom: '2027-01-04',
+              scheduledShifts: [
+                { effectiveFrom: '2027-01-04', shiftId: 4 },
+                {
+                  effectiveFrom: '2027-01-18T00:00:00',
+                  shiftId: null,
+                  rotationPatternId: 2,
+                  rotationAnchorDate: '2027-01-15T00:00:00',
+                },
+                { effectiveFrom: '2027-02-01', shiftId: null },
+              ],
+            },
+            { ...listItem, id: 6, employeeCode: 'EMP006', scheduledShifts: [] },
+          ],
+          total: 2,
+          pageIndex: 0,
+          pageSize: 10,
+        });
+      answerLookups(http);
+      const [moving, none] = (await promise).items;
+      const fixed = { rotationPatternId: null, rotationAnchorDate: null };
+      expect(moving.scheduledShifts).toEqual([
+        { effectiveFrom: '2027-01-04', shiftId: 4, ...fixed },
+        {
+          effectiveFrom: '2027-01-18',
+          shiftId: null,
+          rotationPatternId: 2,
+          rotationAnchorDate: '2027-01-15',
+        },
+        { effectiveFrom: '2027-02-01', shiftId: null, ...fixed },
+      ]);
+      expect(none.scheduledShifts).toEqual([]);
       http.verify();
     });
   });

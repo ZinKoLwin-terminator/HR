@@ -129,13 +129,31 @@
     </ng-template>
     <ng-template appCellTemplate="shiftSince" let-row>
       <span class="since">{{ row.shiftSince ? (row.shiftSince | appDate) : '—' }}</span>
-      @if (row.nextShiftFrom) {
-        <span class="since__next">
-          Moves to {{ nextName(row) }} on {{ row.nextShiftFrom | appDate }}
-          @if (row.nextRotationPatternId !== null && row.nextRotationAnchorDate) {
-            (cycle from {{ row.nextRotationAnchorDate | appDate }})
+      @if (row.scheduledShifts.length > 0) {
+        <ul class="moves" [attr.aria-label]="'Scheduled moves of ' + row.fullName">
+          @for (move of row.scheduledShifts; track move.effectiveFrom) {
+            <li class="moves__item">
+              <span class="since__next">
+                Moves to {{ moveName(move) }} on {{ move.effectiveFrom | appDate }}
+                @if (move.rotationPatternId !== null && move.rotationAnchorDate) {
+                  (cycle from {{ move.rotationAnchorDate | appDate }})
+                }
+              </span>
+              @if (canEdit()) {
+                <button
+                  type="button"
+                  class="moves__cancel"
+                  title="Cancel this move"
+                  [disabled]="saving()"
+                  [attr.aria-label]="cancelMoveLabel(row, move)"
+                  (click)="cancelMove(row, move)"
+                >
+                  <mat-icon aria-hidden="true">close</mat-icon>
+                </button>
+              }
+            </li>
           }
-        </span>
+        </ul>
       }
     </ng-template>
     <ng-template appCellTemplate="change" let-row>

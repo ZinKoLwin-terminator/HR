@@ -219,7 +219,7 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 
 | Route | Policy | Body | Returns |
 | --- | --- | --- | --- |
-| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200, scoped like `GET /{id}`. Each item has `managerId` (the reporting line, as in `EmployeeDto`; the reporting structure is drawn from it), `sectionId` and `jobGradeId` (org placement, as in `EmployeeDto`; the reporting structure groups by section and orders by grade) and `exitDate`. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId` (see "Shift assignments (effective-dated)") |
+| `GET /api/employees/query?pageIndex&pageSize&sort&search&departmentId&branchId&shiftId&withoutShift&employmentStatus&employmentType&joiningFrom&joiningTo` | `employees:View` | none | `PagedResult<EmployeeListItemDto>`, `pageSize` at most 200, scoped like `GET /{id}`. Each item has `managerId` (the reporting line, as in `EmployeeDto`; the reporting structure is drawn from it), `sectionId` and `jobGradeId` (org placement, as in `EmployeeDto`; the reporting structure groups by section and orders by grade) and `exitDate`. `withoutShift=true` keeps only employees without a current shift (`false` or absent: no filter). Each item has `shiftSince`, `nextShiftId` and `nextShiftFrom` after `shiftId`, and `scheduledShifts` (see "Shift assignments (effective-dated)") |
 | `GET /api/employees/{id}` | `employees:View` | none | `EmployeeDto` |
 | `GET /api/employees/{id}/history` | `employees:View` | none | `EmploymentHistoryEntryDto[]`, oldest first (read only: the server records it) |
 | `GET /api/employees/next-code` | `employees:Create` | none | `{ "code": "EMP061" }`, consumes a number of `hr.EmployeeCodeSeq` |
@@ -236,6 +236,7 @@ email, phones, address or emergency contact.** Those live behind `/personal`; th
 | `POST /api/employees/{id}/reinstate` | `employees:Edit` | `{ rowVersion, status? }` (default `Active`) | `EmployeeDto` |
 | `POST /api/employees/{id}/status` | `employees:Edit` | `{ rowVersion, status }` (Active, Probation, On Leave, Suspended) | `EmployeeDto` |
 | `POST /api/employees/shift-assignments` | `employees:Edit` | `{ employeeIds, shiftId, effectiveFrom }` (at most 16 KiB) | `ShiftAssignmentResultDto`; see "Shift assignments (effective-dated)" |
+| `DELETE /api/employees/{id}/scheduled-shifts/{effectiveFrom}` | `employees:Edit` | none | `204`; cancels the one scheduled shift move that starts on that date (`404` when there is none); see "Shift assignments (effective-dated)" |
 | `POST /api/employees/{id}/photo` | `employees:Edit` | `multipart/form-data`: file part `file` (PNG or JPEG by content, at most 1 MB and 4096 × 4096 pixels) and text part `rowVersion` | `EmployeeDto` with the new `photoUrl` and `rowVersion`; see "Profile photo" |
 | `DELETE /api/employees/{id}/photo` | `employees:Edit` | `{ "rowVersion" }` | `EmployeeDto` with `photoUrl: null` (unchanged, `200`, when there is no photo) |
 | `GET /api/employees/{id}/photo/{key}` | `employees:View` | none | The picture, inline, `image/png` or `image/jpeg`; `404` unless `{key}` is the employee's current photo |
@@ -421,16 +422,23 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
 
 | `outcome` | When |
 | --- | --- |
-| `Assigned` | `effectiveFrom` is today: the shift becomes the current shift at once and the timeline gets a row for today. Also when the employee is already on the shift and has a move to another shift scheduled: that move is cancelled. |
-| `Scheduled` | A later date: the move is stored as the employee's one scheduled row (an earlier scheduled move is replaced in place). The current shift does not change until the activator applies it. |
-| `Skipped` | Nothing would change: already on the shift with nothing scheduled, or already scheduled for the same shift and date. |
+| `Assigned` | `effectiveFrom` is today: the shift becomes the current shift at once and the timeline gets a row for today. Also when the target already applies on `effectiveFrom` anyway and a move starts on that very date: that move is cancelled. |
+| `Scheduled` | A later date: the move is stored as a scheduled row. Several can wait, one per date; a scheduled row of the same date is replaced in place. The current shift does not change until the activator applies it. |
+| `Skipped` | Nothing would change: the target already applies on that date (the current one, or an earlier scheduled move) and no move starts then, or the same target is already scheduled for that date. |
 
 * **Rules.** `effectiveFrom` from today up to today + 365 days (business time zone, `Business:TimeZone`). A repeated id counts
   once. An id that matches no employee in the caller's scope is reported as not found (out of scope looks the same as
   missing). An employee who has left (Resigned or Terminated) cannot be moved. The shift must exist and be Active.
-* **A new assignment always replaces the scheduled move.** The same holds for `PUT /api/employees/{id}` when it changes
-  `shiftId` (the employee form and both Excel imports go through it): the new shift applies today and a scheduled move is
-  deleted. A PUT that keeps the shift leaves the timeline and the scheduled move alone. A second change on the same day
+* **Several moves can wait; each lasts until the next one starts.** An assignment replaces only the scheduled move of the
+  same date; moves on other dates stay. The same holds for `PUT /api/employees/{id}` when it changes `shiftId` (the
+  employee form and both Excel imports go through it): the new shift applies today and the scheduled moves stay. A PUT that
+  keeps the shift leaves the timeline alone. When several moves are due at once (the activator was off), the latest start
+  date wins.
+* **Cancel one move:** `DELETE /api/employees/{id}/scheduled-shifts/{effectiveFrom}` (`yyyy-MM-dd`, policy `employees:Edit`)
+  answers `204` and deletes only the move that starts on that date; the current shift and the other moves stay. `404` for an
+  employee outside the caller's scope and for a date without a scheduled move ("No shift move is scheduled for 2027-01-04.
+  Reload and try again.", for example when it was applied meanwhile). Activity: `Shift move of EMP012 from 2027-01-04
+  cancelled`. A second change on the same day
   rewrites today's row; changing the shift and changing it back on the same day removes today's row, so `shiftSince` keeps
   the earlier date.
 * **Behaviour change:** a PUT that changes the shift of an employee who has left is now refused with `400` on `shiftId`
@@ -444,7 +452,7 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
   overview, the working days of the attendance bonus and absence deduction, payroll overtime and overtime requests then
   judged the earlier days against the new shift). An employee without a shift gets no such row, as on create.
   **Exit** (`POST /api/employees/{id}/exit`, also when an employee Excel row sets Resigned or Terminated) deletes the
-  employee's scheduled move in the same save, so a leaver's shift is never changed by the activator.
+  employee's scheduled moves in the same save, so a leaver's shift is never changed by the activator.
 * **Activity:** one entry per request (category `attendance`), employees by code, never by name, at most ten codes and then
   "and N more": `Shift "Warehouse Morning" assigned to EMP012, EMP013 from 2026-12-01` (`from today` for today). A request
   where every employee is Skipped saves nothing and writes no entry.
@@ -464,11 +472,12 @@ already change the shift) moves 1 to 200 employees to an active shift from a sta
   between). Nothing is saved; send the request again.
 * **Employee list.** `GET /api/employees/query` items carry, after `shiftId`: `shiftSince` (start date of the latest applied
   timeline row, so the day the current shift began, or the day the shift was removed; null for an employee with no timeline
-  row), `nextShiftId` and `nextShiftFrom` (the scheduled move; both null when none). They are read for the ids of the page in
+  row), `nextShiftId` and `nextShiftFrom` (the first scheduled move; both null when none). They are read for the ids of the page in
   one query (`EmployeeListQueryHandler`, a decorator over the generic list handler) and cannot be sorted or filtered on.
   They are followed (last, after all other fields) by `rotationPatternId` and `rotationAnchorDate` (the latest applied row
-  when it is a rotation, else null) and `nextRotationPatternId` and `nextRotationAnchorDate` (the scheduled row when it is a
-  rotation, else null; `nextShiftFrom` is its start, `nextShiftId` is null for it). `withoutShift=true` filters on
+  when it is a rotation, else null) and `nextRotationPatternId` and `nextRotationAnchorDate` (the first scheduled row when it is a
+  rotation, else null; `nextShiftFrom` is its start, `nextShiftId` is null for it). `scheduledShifts` lists every
+  scheduled move, earliest first (`[]` for none): `{ effectiveFrom, shiftId, rotationPatternId, rotationAnchorDate }`. `withoutShift=true` filters on
   `hr.Employee.ShiftId IS NULL`.
 * **Work schedule.** `GET /api/attendance/schedule` resolves the shift day by day (see "Shift rotations"): the latest timeline
   row starting on or before the day decides (applied or still scheduled), so a scheduled move shows from its start date;
@@ -536,9 +545,9 @@ was scheduled.
 * The Excel modules read `hr.Employee.ShiftId` only: for an employee on a rotation the export shows the representative
   shift (the first working step), a row with that shift changes nothing (the rotation stays), and a row with another shift
   ends the rotation today with a fixed row. Rotations cannot be imported or exported.
-* Exit (`POST /api/employees/{id}/exit`) deletes any scheduled row, rotation or fixed.
+* Exit (`POST /api/employees/{id}/exit`) deletes every scheduled row, rotation or fixed.
 * Excel import has no "Starts on" column: a `shift-assignments` row (or an employee row) that changes the shift applies it
-  **today** and silently deletes a scheduled move; the preview does not warn. The `shift-assignments` export has no Since or
+  **today** and keeps the scheduled moves, which still apply on their dates. The `shift-assignments` export has no Since or
   Next columns.
 * The Excel shift import needs `attendance:Edit`, `attendance:Approve` and `employees:Edit`; this endpoint needs only
   `employees:Edit`, the same power as `PUT /api/employees/{id}`.
@@ -1620,7 +1629,7 @@ policies), and the module's own policies on top, checked by name (employees impo
 | `companies`, `branches`, `departments`, `sections`, `positions`, `job-grades` | yes | yes | `organization:Create` + `Edit` / `organization:View` | `code` (Company Code, Branch Code ...); parents by code (`companyCode`, `branchCode`, `departmentCode`, `jobGradeCode`, `reportsToCode`); optional `Status` Active or Inactive |
 | `leave-applications`, `leave-balances` | no | yes | none / `leave:View` | export only: balances are worked out (nothing stored to import) and an import would bypass the submit/approve workflow |
 | `attendance-records` | no | yes | none / `attendance:View` | export only: records come from punches and approved adjustments |
-| `shift-assignments` | yes | yes | `attendance:Edit` + `Approve` + `employees:Edit` / `attendance:View` | `employeeCode`; a row sets `shiftCode` through the employee update handler, so a new shift applies **today** and cancels a scheduled move (no "Starts on" column yet; a row with the employee's current shift changes nothing); an employee who has a shift counts as an existing assignment. The export has no Since or Next columns. See "Shift assignments (effective-dated)" |
+| `shift-assignments` | yes | yes | `attendance:Edit` + `Approve` + `employees:Edit` / `attendance:View` | `employeeCode`; a row sets `shiftCode` through the employee update handler, so a new shift applies **today** and keeps scheduled moves (no "Starts on" column yet; a row with the employee's current shift changes nothing); an employee who has a shift counts as an existing assignment. The export has no Since or Next columns. See "Shift assignments (effective-dated)" |
 | `salary-assignments` | yes | yes | `payroll:View` + `Create` + `Edit` + `Approve` / `payroll:View` + `Approve` | `employeeCode` + `effectiveFrom`; `structureCode`, `basicSalary` (masked in previews and stored issues), `remarks` |
 | `pay-items` | yes | yes | `payroll:View` + `Create` + `Edit` + `Approve` / `payroll:View` + `Approve` | `employeeCode` + `year` + `month` + `componentCode`; `amount` (masked in previews and stored issues), `note` (blank keeps the current note). Rows go through the pay item handlers (lock, uniqueness, active component, employment). Reference sheet: active component codes with their type. The export date range picks months by their first day |
 | `kpi-scorecards`, `kpi-ranking`, `kpi-target-vs-actual` | no | yes | none / `kpi:View` | export only: scorecards change only through the planning and review workflow. Same scope, filters and search as the KPI reports (see "HTTP contract (KPI dashboards, reports and export)"); never a comment, a manager rating or an evidence file |

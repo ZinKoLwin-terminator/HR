@@ -56,6 +56,10 @@ public static class ActivityMessages
         return $"Rotation \"{patternName}\" assigned to {EmployeeCodes(employeeCodes)} from {from}";
     }
 
+    /// <summary>One scheduled shift move was cancelled before it started: <c>Shift move of EMP012 from 2027-01-04 cancelled</c>.</summary>
+    public static string ScheduledShiftCancelled(string employeeCode, DateOnly effectiveFrom) =>
+        $"Shift move of {employeeCode} from {effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} cancelled";
+
     /// <summary>A record was made active: <c>Rotation pattern "Two-week day/night" activated</c>.</summary>
     public static string Activated(string label, string subject) => $"{label} \"{subject}\" activated";
 

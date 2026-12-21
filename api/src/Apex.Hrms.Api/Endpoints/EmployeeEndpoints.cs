@@ -141,15 +141,24 @@ internal static class EmployeeEndpoints
 
     /// <summary>
     /// Moves many employees to a shift from a date (today applies at once, a later date is scheduled). The same power as
-    /// changing the shift through PUT, so the same permission. The body is at most 200 ids, so it is capped at 16 KiB.
+    /// changing the shift through PUT, so the same permission. The body is at most 200 ids, so it is capped at 16 KiB. The delete
+    /// cancels one scheduled move of one employee, named by its start date.
     /// </summary>
-    private static void MapShiftAssignments(RouteGroupBuilder group) =>
+    private static void MapShiftAssignments(RouteGroupBuilder group)
+    {
         group.MapPost(
             "/shift-assignments",
             async ([FromBody] ShiftAssignmentRequest? request, IShiftAssignmentHandler handler, CancellationToken cancellationToken) =>
                 (await handler.HandleAsync(request ?? new ShiftAssignmentRequest(null, null, null), cancellationToken)).ToOk())
             .WithMetadata(new RequestSizeLimitAttribute(ShiftAssignmentBodyLimit))
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
+
+        group.MapDelete(
+            "/{id:int}/scheduled-shifts/{effectiveFrom}",
+            async (int id, DateOnly effectiveFrom, ICancelScheduledShiftHandler handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(id, effectiveFrom, cancellationToken)).ToNoContent())
+            .RequireAuthorization(Module.PolicyName(Permission.Edit));
+    }
 
     /// <summary>
     /// The profile photo. Upload and remove need the same permission as <c>PUT /api/employees/{id}</c> (employees:Edit) and reach only the

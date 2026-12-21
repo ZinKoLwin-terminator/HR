@@ -12,12 +12,13 @@ namespace Apex.Hrms.Application.Employees;
 /// <summary>
 /// One row of the employee list. Mirrors the list item of employee.models.ts; names of the organization records are resolved
 /// by the client from their own endpoints. <see cref="ShiftSince"/> is the start of the current shift (the latest applied row
-/// of the shift timeline); <see cref="NextShiftId"/> and <see cref="NextShiftFrom"/> describe a scheduled move (null when none).
+/// of the shift timeline); <see cref="NextShiftId"/> and <see cref="NextShiftFrom"/> describe the first scheduled move (null when none).
 /// <see cref="ShiftId"/> stays hr.Employee.ShiftId: for an employee on a rotation it is the pattern's first working shift.
 /// <see cref="RotationPatternId"/> and <see cref="RotationAnchorDate"/> are set when the current row (the latest applied one) is
 /// a rotation; <see cref="NextRotationPatternId"/> and <see cref="NextRotationAnchorDate"/> when the scheduled row is one.
 /// <see cref="NextShiftFrom"/> is the start of any scheduled row: <see cref="NextShiftId"/> (fixed) or
 /// <see cref="NextRotationPatternId"/> (rotation) says what it is, both null for a scheduled removal.
+/// <see cref="ScheduledShifts"/> are all scheduled moves, earliest first (the first one is the Next… fields); empty when none.
 /// <see cref="ManagerId"/> is the reporting line (org placement, not personal data; <see cref="EmployeeDto"/> has it too), so the
 /// reporting structure can be drawn from the list. <see cref="PaymentMethod"/> is how the salary is paid, "Bank" or "Cash" (not
 /// personal data). <see cref="SectionId"/> and <see cref="JobGradeId"/> are org placement as well (<see cref="EmployeeDto"/> has
@@ -52,7 +53,17 @@ public sealed record EmployeeListItemDto(
     DateOnly? RotationAnchorDate = null,
     int? NextRotationPatternId = null,
     DateOnly? NextRotationAnchorDate = null,
-    string PaymentMethod = "Bank") : IIdentified;
+    string PaymentMethod = "Bank",
+    IReadOnlyList<ScheduledShiftDto>? ScheduledShifts = null) : IIdentified
+{
+    public IReadOnlyList<ScheduledShiftDto> ScheduledShifts { get; init; } = ScheduledShifts ?? [];
+}
+
+/// <summary>
+/// A shift move that has not started yet: a fixed shift (<see cref="ShiftId"/>), a rotation (<see cref="RotationPatternId"/> and
+/// <see cref="RotationAnchorDate"/>), or the removal of the shift (all null). It lasts until the next move starts.
+/// </summary>
+public sealed record ScheduledShiftDto(DateOnly EffectiveFrom, int? ShiftId, int? RotationPatternId, DateOnly? RotationAnchorDate);
 
 /// <summary>
 /// One employee without personal data. <see cref="BankAccountMasked"/> shows only the last four digits, e.g. <c>****5678</c>, and

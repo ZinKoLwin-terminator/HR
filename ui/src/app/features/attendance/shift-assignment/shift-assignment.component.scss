@@ -80,6 +80,53 @@
   white-space: normal;
 }
 
+// Every scheduled move, each with its cancel button.
+.moves {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moves__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.moves__cancel {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--mat-sys-on-surface-variant);
+  cursor: pointer;
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--mat-sys-surface-container-high);
+    color: var(--mat-sys-error);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
 .change {
   font-weight: 700;
 }
