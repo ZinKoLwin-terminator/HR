@@ -26,7 +26,13 @@ import {
   summaryValue,
 } from './list-layout-b';
 import { call, employeeIdOf, todayIso, Versioned } from './payroll-support';
-import { approvePeriod, removeApprover, removePeriod, signInApprover } from './real-world-support';
+import {
+  approvePeriod,
+  readSplitNote,
+  removeApprover,
+  removePeriod,
+  signInApprover,
+} from './real-world-support';
 import { SESSION_FILE } from './session';
 
 /**
@@ -39,8 +45,9 @@ import { SESSION_FILE } from './session';
  * What the tests leave as they found it:
  *  - The current month's period (December 2026 in the seed) is a Draft. PAY-RS-13 processes it
  *    and returns it to draft; nobody approves it or marks it as paid.
- *  - October 2025 (PAY-RS-14), November and December 2025 (PAY-RS-18) are created, processed,
- *    returned to draft and deleted. November is approved by a throwaway account, never paid.
+ *  - October 2025 (PAY-RS-14), November and December 2025 (PAY-RS-18, PAY-RS-19) are created,
+ *    processed, returned to draft and deleted. November is approved by a throwaway account, never
+ *    paid.
  *  - Every pay item, account change, company rule and fictional employee of a test is removed at
  *    its end; a safety net (afterAll) removes them after a stop half-way.
  * What stays: the rule for all companies of the attendance bonus and of the salary proration
@@ -72,6 +79,8 @@ const OCTOBER = { year: 2025, month: 'October', name: 'October 2025' };
 const RAISED = { code: 'EMP006', name: 'Hnin Ei Phyu', basic: 2_800_000, from: '2025-12-01' };
 const NOVEMBER = { year: 2025, month: 11, name: 'November 2025', end: '2025-11-30' };
 const DECEMBER = { year: 2025, month: 12, name: 'December 2025', end: '2025-12-31' };
+/** PAY-RS-19: the same raise, inside December 2025 (typed with a wrong date first). */
+const MID_MONTH = { from: '2025-12-15', lastOldDay: '14 Dec 2025', corrected: '2025-12-01' };
 const COMPONENT = { code: `PC-${SHORT}`, name: `RS Tool allowance ${SHORT}` };
 const STRUCTURE = { code: `PS-${SHORT}`, name: `RS Workshop ${SHORT}` };
 
@@ -103,7 +112,7 @@ const state = {
   companyRules: [] as { kind: string; id: number }[],
   /** Shared rules this run activated and must turn off. */
   sharedRules: new Set<string>(),
-  /** PAY-RS-18: the salary row of the raise, and the approver's account. */
+  /** PAY-RS-18 and PAY-RS-19: the salary row of the raise; PAY-RS-18: the approver's account. */
   raiseId: 0,
   approverId: 0,
   /** Generated items HR edited: they turn Manual and keep no run id, so they are deleted by id. */
@@ -154,6 +163,8 @@ interface Payslip {
   employeeId: number;
   employeeCode: string;
   basicSalary: number;
+  /** How the basic was made of two salaries; null when one salary covers the month. */
+  basicNote: string | null;
   grossSalary: number;
   totalDeductions: number;
   netSalary: number;
@@ -2703,6 +2714,202 @@ test(
       state.raiseId = 0;
       await removeApprover(page, state.approverId);
       state.approverId = 0;
+      expect(await basicOn(page, employeeId, DECEMBER.end)).toBe(oldBasic);
+      expect(await basicOn(page, employeeId, todayIso())).toBe(todayBasic);
+    });
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// PAY-RS-19: a raise inside a month
+// ---------------------------------------------------------------------------------------------
+
+// PAY-86
+test(
+  'PAY-RS-19: a raise from the 15th splits the month by days; a corrected date pays it in full',
+  flow(
+    'PAY-RS-19',
+    'Hnin Ei Phyu gets a raise in the middle of December 2025. HR adds a new salary row from the ' +
+      '15th; the old row stays and ends on the 14th. Payroll pays each salary for its own days: ' +
+      '14 of 31 days on the old basic and 17 of 31 on the new one. The payslip shows both parts ' +
+      'under Basic salary, and allowances in percent follow that basic. Then HR finds that the ' +
+      'date was wrong, the raise starts on the 1st: the period goes back to draft, HR corrects ' +
+      'the row and processes again, and the whole month is paid with the new basic. The test ' +
+      'removes the period and the salary row; nothing is approved or paid and the salary of ' +
+      'today never changes.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(300_000);
+    let employeeId = 0;
+    let colleagueId = 0;
+    let oldBasic = 0;
+    let todayBasic = 0;
+    let december = 0;
+    /** Housing allowance as a share of the basic, on the payslip of the split month. */
+    let housingShare = 0;
+
+    /** Her salary details on Employee Salaries. */
+    const openSalary = async () => {
+      await page.goto('/payroll/employee-salaries');
+      await loaded(page);
+      await page
+        .getByRole('searchbox', { name: 'Search by name, employee ID or remarks' })
+        .fill(RAISED.code);
+      await expect(page.locator('tr.salary-row')).toHaveCount(1, { timeout: 15_000 });
+      await page.locator('tr.salary-row').click();
+      await expect(dialog(page)).toBeVisible();
+      await dialogFocused(page);
+    };
+    /** The Basic salary line of the payslip sheet. */
+    const basicLine = async () => {
+      const sheet = await openPayslip(page, december, RAISED.code);
+      const line = sheet.getByRole('table', { name: 'Earnings' }).locator('tbody tr').first();
+      await expect(line).toContainText('Basic salary');
+      return line;
+    };
+
+    await step('Preconditions: December 2025 is free; the salary before the raise', async () => {
+      await page.goto('/payroll/employee-salaries');
+      await loaded(page);
+      const all = await runs(page);
+      expect(
+        all.map((r) => r.periodName),
+        `${DECEMBER.name} must not exist yet (a leftover? delete it first)`,
+      ).not.toContain(DECEMBER.name);
+      expect(
+        all.filter((r) => r.year <= 2025 && ['Draft', 'Pending Approval'].includes(r.status)),
+        'no earlier period is unfinished',
+      ).toEqual([]);
+      employeeId = await employeeIdOf(page, RAISED.code);
+      colleagueId = await employeeIdOf(page, 'EMP005');
+      oldBasic = await basicOn(page, employeeId, DECEMBER.end);
+      expect(await basicOn(page, employeeId, NOVEMBER.end), 'one salary in December').toBe(
+        oldBasic,
+      );
+      todayBasic = await basicOn(page, employeeId, todayIso());
+      expect(oldBasic, 'the raise is above the old basic').toBeLessThan(RAISED.basic);
+    });
+
+    await step(
+      `HR revises the salary from ${MID_MONTH.from}: the form says it splits`,
+      async () => {
+        await openSalary();
+        await dialog(page).getByRole('button', { name: 'Revise salary' }).click();
+        await expect(dialog(page).getByRole('heading', { name: 'Revise salary' })).toBeVisible();
+        await dialog(page).getByLabel('Monthly basic salary').fill(String(RAISED.basic));
+        await dialog(page).getByLabel('Effective from').fill(MID_MONTH.from);
+        await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(`${RUN_ID} raise`);
+        await expect(
+          dialog(page).getByText(
+            `${oldBasic.toLocaleString('en-US')} applies until ${MID_MONTH.lastOldDay}.`,
+          ),
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(
+          dialog(page).getByText(
+            `Payroll splits that month by days: the old salary to ${MID_MONTH.lastOldDay}`,
+          ),
+        ).toBeVisible();
+        const answer = page.waitForResponse(
+          (r) =>
+            r.request().method() === 'POST' &&
+            new URL(r.url()).pathname === '/api/salary-assignments',
+        );
+        await dialog(page).getByRole('button', { name: 'Save salary' }).click();
+        expect((await answer).status(), 'the salary row is saved').toBe(201);
+        const found = await call<{ items: Versioned[] }>(
+          page,
+          'GET',
+          `/api/salary-assignments/query?employeeId=${employeeId}&search=${RUN_ID}&pageSize=5`,
+        );
+        expect(found.json.items).toHaveLength(1);
+        state.raiseId = found.json.items[0].id;
+        expect(await basicOn(page, employeeId, '2025-12-14'), 'the 14th: the old row').toBe(
+          oldBasic,
+        );
+        expect(await basicOn(page, employeeId, todayIso()), 'today').toBe(todayBasic);
+      },
+    );
+
+    await step('HR processes December 2025: each salary for its own days', async () => {
+      const made = await call<Run>(page, 'POST', '/api/payroll-runs', {
+        year: DECEMBER.year,
+        month: DECEMBER.month,
+      });
+      expect(made.status, made.text).toBe(201);
+      state.createdPeriods.add(DECEMBER.name);
+      december = made.json.id;
+      await openRun(page, december, DECEMBER.name);
+      await expect(
+        page.getByText(/\b1 salary change in the month will be split by days/),
+      ).toBeVisible({ timeout: 15_000 });
+      await processRun(page, DECEMBER.name);
+
+      const slip = await payslipOf(page, december, employeeId);
+      expect(slip.basicNote, 'the payslip says how the basic was made').toBeTruthy();
+      const split = readSplitNote(slip.basicNote!);
+      expect(split.parts.map((p) => p.basic)).toEqual([oldBasic, RAISED.basic]);
+      expect(split.parts[0].days).toBe(14);
+      expect(split.parts[0].days + split.parts[1].days, 'the whole month').toBe(split.parts[0].of);
+      expect(slip.basicSalary).toBeCloseTo(split.pay, 2);
+      expect(slip.earnings.map((l) => l.code)).not.toContain('BASIC');
+      housingShare = slip.earnings.find((l) => l.code === 'HOUSING')!.amount / slip.basicSalary;
+      // A colleague with one salary in the month has no such note.
+      expect((await payslipOf(page, december, colleagueId)).basicNote).toBeNull();
+    });
+
+    await step('The review tags the payslip; the sheet shows both salaries', async () => {
+      await page
+        .getByRole('searchbox', { name: 'Search by employee name or code' })
+        .fill(RAISED.code);
+      const row = page.locator('tr.slip-row');
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('Salary changed');
+      const slip = await payslipOf(page, december, employeeId);
+      const line = await basicLine();
+      await expect(line).toContainText(slip.basicNote!);
+      expect(amount(await line.locator('td.num').innerText())).toBe(slip.basicSalary);
+    });
+
+    await step('The date was wrong: back to draft, HR corrects the row to the 1st', async () => {
+      await openRun(page, december, DECEMBER.name);
+      await returnToDraft(page, DECEMBER.name);
+      await openSalary();
+      await dialog(page)
+        .locator('.tl__card')
+        .filter({ hasText: RAISED.basic.toLocaleString('en-US') })
+        .click();
+      await dialog(page).getByRole('button', { name: 'Edit this row' }).click();
+      await expect(dialog(page).getByRole('heading', { name: 'Edit salary row' })).toBeVisible();
+      await dialog(page).getByLabel('Effective from').fill(MID_MONTH.corrected);
+      const answer = page.waitForResponse(
+        (r) =>
+          r.request().method() === 'PUT' &&
+          new URL(r.url()).pathname === `/api/salary-assignments/${state.raiseId}`,
+      );
+      await dialog(page).getByRole('button', { name: 'Save changes' }).click();
+      expect((await answer).ok(), 'the row is corrected').toBe(true);
+    });
+
+    await step('Processed again: the whole month with the new basic, no split', async () => {
+      await openRun(page, december, DECEMBER.name);
+      await processRun(page, DECEMBER.name);
+      const slip = await payslipOf(page, december, employeeId);
+      expect(slip.basicSalary).toBe(RAISED.basic);
+      expect(slip.basicNote).toBeNull();
+      expect(
+        slip.earnings.find((l) => l.code === 'HOUSING')!.amount / slip.basicSalary,
+        'the allowance in percent followed the split basic',
+      ).toBeCloseTo(housingShare, 4);
+      const line = await basicLine();
+      await expect(line).toContainText('Monthly');
+      expect(amount(await line.locator('td.num').innerText())).toBe(RAISED.basic);
+    });
+
+    await step('Clean-up: December and the salary row', async () => {
+      await removePeriod(page, december, `${RUN_ID} clean-up`);
+      state.createdPeriods.delete(DECEMBER.name);
+      await deleteSalaryRow(page, state.raiseId);
+      state.raiseId = 0;
       expect(await basicOn(page, employeeId, DECEMBER.end)).toBe(oldBasic);
       expect(await basicOn(page, employeeId, todayIso())).toBe(todayBasic);
     });

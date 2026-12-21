@@ -1439,6 +1439,39 @@ export const FLOW_DB = {
       'app.ActivityLog and the history rows (pay.SalaryAssignmentHistory, pay.PayrollRunHistory); ' +
       'both periods, the salary row and the account are deleted',
   },
+  // The new salary row is corrected, then deleted; the old rows are never changed.
+  'PAY-RS-19': {
+    writes: [
+      'pay.SalaryAssignment (insert the raise, update its date, then delete it)',
+      'pay.PayrollRun (insert, process, return to draft, process again, return to draft, delete)',
+      'pay.Payslip (insert, then delete; twice)',
+      'pay.PayslipLine (insert, then delete; the split basic is a BASIC line with its note)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'hr.Employee',
+      'hr.EmployeeBankAccount',
+      'org.Company',
+      'org.Department',
+      'org.Position',
+      'pay.SalaryStructure',
+      'pay.SalaryStructureComponent',
+      'pay.SalaryComponent',
+      'pay.PayItem',
+      'pay.ProrationPolicy',
+      'pay.AbsenceDeductionPolicy',
+      'lve.LeaveApplication',
+      'att.OvertimeRecord',
+      'att.Holiday',
+      'pay.Fine',
+      'org.JobGrade',
+    ],
+    stays:
+      'app.ActivityLog and the history rows (pay.SalaryAssignmentHistory, pay.PayrollRunHistory); ' +
+      'the period and the salary row are deleted',
+  },
 
   'OTP-RS-01': {
     writes: [

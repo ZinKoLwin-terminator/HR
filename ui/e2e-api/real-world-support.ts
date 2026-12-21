@@ -12,9 +12,26 @@ import {
 } from './payroll-support';
 
 /**
- * Shared helpers of the real-world scenarios (ORG-RS-14, EMP-RS-23, PAY-RS-18, FIN-RS-08): a
- * fictional employee as test data, and the second person who approves a payroll period.
+ * Shared helpers of the real-world scenarios (ORG-RS-14, EMP-RS-23, PAY-RS-18, PAY-RS-19,
+ * FIN-RS-08): a fictional employee as test data, the second person who approves a payroll period,
+ * and the note of a month with two salaries.
  */
+
+/**
+ * Reads the note of a month split between two salaries, "14/31 days × 2600000 + 17/31 days ×
+ * 2800000", and works out what those days pay. The days of the month come from the note, so a
+ * company's proration rule (such as a fixed 30-day month) gives the right amount too.
+ */
+export function readSplitNote(note: string) {
+  const part = /^(\d+(?:\.\d+)?)\/(\d+) days × (\d+(?:\.\d+)?)$/;
+  const parts = note.split(' + ').map((text) => {
+    const match = part.exec(text.trim());
+    expect(match, `a part of the note "${note}"`).toBeTruthy();
+    return { days: Number(match![1]), of: Number(match![2]), basic: Number(match![3]) };
+  });
+  const pay = parts.reduce((sum, p) => sum + (p.basic * p.days) / p.of, 0);
+  return { parts, pay: Math.round(pay * 100) / 100 };
+}
 
 /** A fictional employee of a test. The code carries the run's tag, so a safety net finds it. */
 export interface Fictional {
