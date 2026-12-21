@@ -60,7 +60,7 @@ public sealed class OvertimeGoldenTests
                 Time(Text(item, "startTime"))!.Value,
                 Time(Text(item, "endTime"))!.Value,
                 policies[Text(item, "policy")!]))],
-            month => months[month],
+            date => months[new DateOnly(date.Year, date.Month, 1)],
             date => days[date],
             [.. golden.GetProperty("punches").EnumerateArray().Select(item => new OvertimePunches(
                 Date(Text(item, "date")!), Time(Text(item, "checkIn")), Time(Text(item, "checkOut"))))],

@@ -52,7 +52,7 @@ describe('overtime golden cases (docs/test-data/overtime-golden.json)', () => {
   it.each(golden.cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
     const result = calculateOvertime({
       entries: c.entries.map((e) => ({ ...e, policy: c.policies[e.policy] })),
-      month: (m) => ({ ...c.months[m], components: c.components }),
+      month: (d) => ({ ...c.months[d.slice(0, 7)], components: c.components }),
       day: (d) => c.days[d],
       punches: c.punches,
       priorPaid: c.priorPaid,

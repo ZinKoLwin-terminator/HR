@@ -104,6 +104,12 @@ describe('PayslipSheetComponent (printed payslip)', () => {
     expect(el.querySelector('.attendance dd')?.textContent?.trim()).toBe('4 / 30');
   });
 
+  it('says the days of each salary when the salary changed in the month', () => {
+    const basicNote = '14/31 days × 600000 + 17/31 days × 700000';
+    const el = render({ ...payslip, basicNote });
+    expect(el.querySelector('.lines .basis')?.textContent?.trim()).toBe(basicNote);
+  });
+
   it('falls back to the days employed on a payslip stored without the days paid', () => {
     const el = render({ ...payslip, daysEmployed: 5 });
     expect(el.querySelector('.lines .basis')?.textContent?.trim()).toBe('Prorated, 5 of 31 days');

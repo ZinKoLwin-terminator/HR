@@ -102,6 +102,20 @@ public sealed class FineHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Daily_pay_is_that_of_the_salary_in_force_on_the_late_day()
+    {
+        var seed = await SeedAsync();
+        await host.CreateAssignmentAsync(PayrollFixtures.NewAssignment(seed.Employee.Id, seed.Structure.Id, 2000m, new DateOnly(2026, 11, 5)));
+        await AddLateAsync(seed.Employee.Id, new DateOnly(2026, 11, 4));
+        await AddLateAsync(seed.Employee.Id, new DateOnly(2026, 11, 5));
+        await AddRule(Rule() with { Tiers = [new FinePolicyTierDto(1, "PercentOfDailyRate", 50m)] });
+
+        await Generate();
+
+        Assert.Equal([23.81m, 47.62m], (await All()).Select(fine => fine.Amount)); // half of 1000 / 21, half of 2000 / 21
+    }
+
+    [Fact]
     public async Task A_preview_rule_shows_fines_and_makes_none_and_off_shows_nothing()
     {
         var seed = await SeedAsync();

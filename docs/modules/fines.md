@@ -81,8 +81,8 @@ Tier methods (amounts rounded to 2 decimals):
 | `PercentOfDailyRate` | daily pay × value / 100 (value at most 100) | `61+ min: 50% of daily pay 27,272.73` |
 | `ProRata` | daily pay / (8 × 60) × late minutes (no value) | `31–60 min: 45 min × 56.82` |
 
-A value of 0 means "no fine" for that tier. **Daily pay** = the full-month basic of the salary assignment in force at the
-end of the month / the working days of the month (business week minus the holidays of the employee's company). Without a
+A value of 0 means "no fine" for that tier. **Daily pay** = the full-month basic of the salary assignment in force on
+the late day / the working days of the month (business week minus the holidays of the employee's company). Without a
 salary assignment daily pay is 0 and the run says so (`EMP0xx has no salary assignment, so daily pay counts as 0.`).
 
 Example (fictional): basic 600,000, 22 working days, daily pay 27,272.73. With the sample tiers, 45 minutes late is

@@ -14,6 +14,8 @@ import {
   PayslipDataService,
 } from '../../core/services/data/payroll-data.services';
 import { absenceDivisor, absenceRuleApplies } from '../../core/utilities/absence-deduction';
+import { BonusCount } from '../../core/utilities/attendance-bonus';
+import { salaryOn, salaryParts } from '../../core/utilities/salary-timeline';
 import {
   AbsenceDeduction,
   calculatePay,
@@ -359,7 +361,11 @@ export class PayrollRunMockService
     run: PayrollRun,
     lastCountedDay: string,
     workingDays: number,
-  ): { deduction: AbsenceDeduction; disputed: string | null } | null {
+  ): {
+    deduction: AbsenceDeduction;
+    absences: BonusCount['absences'];
+    disputed: string | null;
+  } | null {
     const rule = this.absencePolicies.forCompany(e.companyId);
     if (!rule || !absenceRuleApplies(rule, run.startDate)) return null;
     const days = this.payItems.bonusDays(e, run.startDate, run.endDate, lastCountedDay);
@@ -367,6 +373,7 @@ export class PayrollRunMockService
     const calendarDays = diffInDays(run.startDate, run.endDate) + 1;
     return {
       deduction: { days: days.absent, divisor: absenceDivisor(rule, workingDays, calendarDays) },
+      absences: days.absences,
       disputed: days.disputedDates.length
         ? `${e.employeeCode}: absence on ${days.disputedDates.join(', ')} has a pending request.`
         : null,
@@ -436,18 +443,28 @@ export class PayrollRunMockService
         const components = structure.componentIds
           .map((cid) => this.components.findById(cid))
           .filter((c): c is NonNullable<typeof c> => !!c);
-        const unpaidLeaveDays = collectUnpaidLeaveDays(
-          e.id,
-          run.startDate,
-          run.endDate,
-          this.leaves.records(),
-          this.leaveTypes.records(),
-          holidaySet,
-          this.weekendDays,
-        );
+        const unpaidBetween = (from: string, to: string) =>
+          collectUnpaidLeaveDays(
+            e.id,
+            from,
+            to,
+            this.leaves.records(),
+            this.leaveTypes.records(),
+            holidaySet,
+            this.weekendDays,
+          );
+        const unpaidLeaveDays = unpaidBetween(run.startDate, run.endDate);
         const overtime = this.overtimeOf(e, run, holidaySet, true);
         const itemLines = this.payItems.linesOf(items.get(e.id) ?? []);
         const absence = absencesOn ? this.absenceOf(e, run, lastCountedDay, workingDays) : null;
+        // A salary changed in the period is paid for its own days, and so are its leave and absences.
+        const parts = salaryParts(this.assignments.ownOf(e.id), run, e).map((part) => ({
+          ...part,
+          unpaidLeaveDays: unpaidBetween(part.from, part.to),
+          absentDays: (absence?.absences ?? [])
+            .filter((a) => a.date >= part.from && a.date <= part.to)
+            .reduce((sum, a) => sum + a.days, 0),
+        }));
         const pay = calculatePay({
           basicSalary: assignment.basicSalary,
           components,
@@ -462,6 +479,7 @@ export class PayrollRunMockService
           itemDeductions: itemLines.deductions,
           absence: absence?.deduction,
           proration: this.prorationPolicies.basisFor(e.companyId, run.startDate),
+          salaryParts: parts,
         });
         if (!pay) continue;
         paidItems.add(e.id);
@@ -499,6 +517,7 @@ export class PayrollRunMockService
           daysEmployed: pay.daysEmployed,
           paidDays: pay.paidDays,
           paidDaysOf: pay.paidDaysOf,
+          basicNote: pay.basicNote,
           workingDays,
           unpaidLeaveDays,
           overtimeMinutes: overtime.overtimeMinutes,
@@ -588,11 +607,11 @@ export class PayrollRunMockService
           ? decidedAt > payslip.createdAt
           : (record.decidedOn ?? '') > payslip.generatedOn;
       },
-      month: (yearMonth) => {
-        const first = `${yearMonth}-01`;
+      month: (date) => {
+        const first = `${date.slice(0, 7)}-01`;
         const last = endOfMonth(first);
-        // Salary in force on the last day of the entry's month.
-        const assignment = this.assignments.currentFor(employee.id, last);
+        // Salary in force on the date of the entry.
+        const assignment = salaryOn(this.assignments.ownOf(employee.id), date);
         const structure = assignment ? this.structures.findById(assignment.structureId) : undefined;
         return {
           basicSalary: assignment?.basicSalary ?? 0,

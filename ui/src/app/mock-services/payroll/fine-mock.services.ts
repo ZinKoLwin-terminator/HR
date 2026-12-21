@@ -43,6 +43,7 @@ import {
 } from '../../core/utilities/fines';
 import { holidayDatesByCompany } from '../../core/utilities/holiday-scope';
 import { periodWorkingDays, round2 } from '../../core/utilities/payroll-calc';
+import { salaryOn } from '../../core/utilities/salary-timeline';
 import { MOCK_FINE_POLICIES, MOCK_FINE_TYPES } from '../../mock-data/payroll/fines.mock';
 import { endOfMonth, todayIso } from '../../shared/utilities/date.util';
 import { paginate } from '../../shared/utilities/query.util';
@@ -468,8 +469,8 @@ export class FineMockService implements FineDataService {
         const to = e.exitDate && e.exitDate < end ? e.exitDate : end;
         const late = this.days.collect(e.id, from, to);
         notes.push(...late.notes.map((n) => `${e.employeeCode} ${n}`));
-        const salary = this.assignments.currentFor(e.id, monthEnd)?.basicSalary;
-        if (late.days.length && salary === undefined) {
+        const salaries = this.assignments.ownOf(e.id).filter((a) => a.effectiveFrom <= monthEnd);
+        if (late.days.length && !salaries.length) {
           notes.push(`${e.employeeCode} has no salary assignment, so daily pay counts as 0.`);
         }
         const workingDays = periodWorkingDays(
@@ -478,8 +479,12 @@ export class FineMockService implements FineDataService {
           holidayDatesByCompany(this.holidays.records())(e.companyId),
           this.weekendDays,
         );
-        const rate = { basicSalary: salary ?? 0, workingDays };
-        changed += this.reconcile(e, policy, type, late.days, rate, [start, end], save, rows);
+        // Daily pay is that of the salary in force on the late day.
+        const rateOn = (date: string) => ({
+          basicSalary: salaryOn(salaries, date)?.basicSalary ?? 0,
+          workingDays,
+        });
+        changed += this.reconcile(e, policy, type, late.days, rateOn, [start, end], save, rows);
       }
       if (save && changed) this.log(`Attendance fines of ${start.slice(0, 7)} generated`);
       return { saved: save, rows, notes };
@@ -491,7 +496,7 @@ export class FineMockService implements FineDataService {
     policy: FinePolicy,
     type: FineType,
     late: readonly LateDay[],
-    rate: { basicSalary: number; workingDays: number },
+    rateOn: (date: string) => { basicSalary: number; workingDays: number },
     [start, end]: [string, string],
     save: boolean,
     rows: FineGenerationRow[],
@@ -527,7 +532,7 @@ export class FineMockService implements FineDataService {
     for (const day of late) {
       const fine = existing.get(day.date);
       existing.delete(day.date);
-      const worked = fineForDay(policy.tiers, day.lateMinutes, rate);
+      const worked = fineForDay(policy.tiers, day.lateMinutes, rateOn(day.date));
       const dismissed = fine?.status === 'Waived' || fine?.status === 'Rejected';
       const isFree = !dismissed && free-- > 0;
       const amount = isFree ? 0 : worked.amount;

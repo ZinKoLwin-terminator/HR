@@ -6,7 +6,7 @@ namespace Apex.Hrms.Domain.Payroll.Overtime;
 /// <summary>One approved entry and the policy of its date.</summary>
 public sealed record OvertimeEntry(int RecordId, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, OvertimePolicy Policy);
 
-/// <summary>What a calendar month is worth: the full basic, its working days and the components of the employee's structure.</summary>
+/// <summary>What the hourly rate of a day comes from: the full-month basic and the components of the structure in force on it, and the working days of its month.</summary>
 public sealed record OvertimeMonth(decimal BasicSalary, int WorkingDays, IReadOnlyList<SalaryComponent> Components);
 
 /// <summary>A date for the employee: the kind of day, and the hours of the shift in force without its break (null without a shift).</summary>
@@ -19,7 +19,7 @@ public sealed record OvertimePunches(DateOnly Date, TimeOnly? CheckIn, TimeOnly?
 public sealed record OvertimePaid(DateOnly Date, int Minutes);
 
 /// <param name="Entries">In any order; they are taken by date, then id.</param>
-/// <param name="MonthOf">The month of an entry, given its first day.</param>
+/// <param name="MonthOf">The salary of an entry, given its date, with the working days of the month of that date.</param>
 /// <param name="DayOf">A date: that of an entry, or the next one when the policy splits at midnight.</param>
 public sealed record OvertimeInput(
     IReadOnlyList<OvertimeEntry> Entries,
@@ -93,7 +93,7 @@ public static class OvertimeCalculator
         var paid = new List<OvertimePaid>(input.PriorPaid);
         foreach (var entry in input.Entries.OrderBy(entry => entry.Date).ThenBy(entry => entry.RecordId))
         {
-            var month = input.MonthOf(new DateOnly(entry.Date.Year, entry.Date.Month, 1));
+            var month = input.MonthOf(entry.Date);
             var day = input.DayOf(entry.Date);
             var measured = Measure(entry, month, input.Punches, paid);
             var noWorkingDays = false;

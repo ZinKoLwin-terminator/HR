@@ -169,9 +169,9 @@ describe('overtimeForRun', () => {
     });
 
     const late = record({ id: 1, date: '2026-10-20', decidedOn: '2026-11-03' });
-    const months = (m: string) => ({
-      basicSalary: m === '2026-10' ? 800000 : 900000,
-      workingDays: m === '2026-10' ? 22 : 20,
+    const months = (date: string) => ({
+      basicSalary: date.startsWith('2026-10') ? 800000 : 900000,
+      workingDays: date.startsWith('2026-10') ? 22 : 20,
       components: [],
     });
 

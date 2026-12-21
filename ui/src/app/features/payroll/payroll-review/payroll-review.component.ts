@@ -234,8 +234,12 @@ export class PayrollReviewComponent {
         tags.push({ text: `Overtime ${formatDuration(p.overtimeMinutes)}`, tone: 'neutral' });
       if (p.unpaidLeaveDays)
         tags.push({ text: `Unpaid leave ${p.unpaidLeaveDays}d`, tone: 'danger' });
-      const absence = p.deductions.find((l) => l.code === 'ABS');
-      if (absence) tags.push({ text: `Absence ${amount(absence.amount)}`, tone: 'danger' });
+      if (p.basicNote) tags.push({ text: 'Salary changed', tone: 'info' });
+      // One line per salary when the salary changed in the month.
+      const absence = p.deductions
+        .filter((l) => l.code === 'ABS')
+        .reduce((sum, l) => sum + l.amount, 0);
+      if (absence) tags.push({ text: `Absence ${amount(absence)}`, tone: 'danger' });
       const fined = p.deductions
         .filter((l) => l.code.startsWith('FINE-'))
         .reduce((sum, l) => sum + l.amount, 0);

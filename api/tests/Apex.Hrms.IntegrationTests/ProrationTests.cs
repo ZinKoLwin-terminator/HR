@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Payroll.Assignments;
 using Apex.Hrms.Application.Payroll.Proration;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.IntegrationTests.Support;
@@ -56,5 +57,21 @@ public sealed class ProrationTests : PayrollTestBase
         var transport = Assert.Single(payslip.Earnings, line => line.Basis.StartsWith("Fixed 50", StringComparison.Ordinal));
         Assert.Equal((6.67m, "Fixed 50, 26 of 30 days not employed"), (transport.Amount, transport.Basis));
         Assert.Equal(400m, await ScalarAsync<decimal>("SELECT BasicSalary FROM pay.Payslip WHERE Id = @id", ("@id", payslip.Id)));
+    }
+
+    [IntegrationFact]
+    public async Task Processing_stores_a_raise_in_the_month_by_the_days_of_each_salary_with_its_note()
+    {
+        var world = await SeedPayrollAsync(basic: 3000m);
+        Succeeded(await CreateAsync<SalaryAssignmentCreateRequest, SalaryAssignmentDto>(
+            new SalaryAssignmentCreateRequest(world.Employee.Id, world.Structure.Id, 4000m, new DateOnly(Year, 1, 16), null)));
+
+        var run = await ProcessedAsync(await CreateRunAsync());
+
+        var payslip = Assert.Single(Succeeded(await PayslipsOfAsync(run.Id)).Items, p => p.EmployeeId == world.Employee.Id);
+        Assert.Equal((3516.13m, "15/31 days × 3000 + 16/31 days × 4000"), (payslip.BasicSalary, payslip.BasicNote));
+        Assert.Equal([351.61m, 50m], payslip.Earnings.Select(line => line.Amount));
+        Assert.Equal(1, await ScalarAsync<int>(
+            "SELECT COUNT(*) FROM pay.PayslipLine WHERE PayslipId = @id AND SortOrder = 0 AND Code = 'BASIC' AND Amount = 0", ("@id", payslip.Id)));
     }
 }

@@ -18,7 +18,9 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// <summary>
 /// Works out the payslips of a payroll period (the frontend's <c>PayrollRunMockService.process</c>), with the DEMONSTRATION
 /// calculation of <see cref="PayCalculator"/>. For everyone employed on any day of the period:
-/// the salary assignment in force at the end of the period and its structure give the components; approved unpaid leave
+/// the salary assignment in force at the end of the period and its structure give the components; a basic salary that changes in the
+/// period is paid for its own days, and overtime, unpaid leave and absences use the salary of their day (see
+/// <see cref="SalaryTimeline"/>); approved unpaid leave
 /// inside the period is collected and overtime is worked out by the overtime policies (see <see cref="PayrollOvertimeLoader"/>);
 /// the pay is calculated and a payslip made, with the department,
 /// position, company and bank name copied and the bank account number masked. Approved fines that are still due are deducted
@@ -169,14 +171,13 @@ internal sealed class PayrollProcessor(
             var workingDays = WorkingDaysOf(employee.CompanyId, start);
             var adjustments = PayrollAdjustments.Collect(
                 employee.Id, start, end, unpaidLeave, unpaidTypeIds, HolidayDatesOf(employee.CompanyId), week.WeekendDays);
-            var calculated = overtime.Calculate(employee, month =>
+            var calculated = overtime.Calculate(employee, date =>
             {
-                // The salary in force on the last day of the entry's month, and the structure it names.
-                var monthEnd = month.AddMonths(1).AddDays(-1);
-                var inForce = ownAssignments.Find(candidate => candidate.EffectiveFrom <= monthEnd) ?? assignment;
+                // The salary in force on the day of the entry, and the structure it names.
+                var inForce = SalaryTimeline.On(ownAssignments, date) ?? assignment;
                 return new OvertimeMonth(
                     inForce.BasicSalary,
-                    WorkingDaysOf(employee.CompanyId, month),
+                    WorkingDaysOf(employee.CompanyId, PayrollRun.StartOf(date.Year, date.Month)),
                     structureById.TryGetValue(inForce.SalaryStructureId, out var monthStructure) ? ComponentsOf(monthStructure) : []);
             });
             if (calculated.IsFailure)
@@ -187,6 +188,17 @@ internal sealed class PayrollProcessor(
             var overtimeResult = calculated.Value;
             var (itemEarnings, itemDeductions) = PayItemLines.Split(items[employee.Id], componentById);
             var absence = absences?.For(employee, workingDays);
+            var parts = SalaryTimeline.PartsOf(ownAssignments, start, end, employee.JoiningDate, employee.ExitDate);
+            var salaryParts = parts
+                .Select(part => part with
+                {
+                    UnpaidLeaveDays = parts.Count == 1
+                        ? adjustments.UnpaidLeaveDays
+                        : PayrollAdjustments.Collect(
+                            employee.Id, part.From, part.To, unpaidLeave, unpaidTypeIds, HolidayDatesOf(employee.CompanyId), week.WeekendDays).UnpaidLeaveDays,
+                    AbsentDays = absence?.Count.AbsentBetween(part.From, part.To) ?? 0m,
+                })
+                .ToList();
             var pay = PayCalculator.Calculate(new PayInput(
                 assignment.BasicSalary,
                 ComponentsOf(structure),
@@ -200,7 +212,8 @@ internal sealed class PayrollProcessor(
                 itemEarnings,
                 itemDeductions,
                 absence?.Deduction,
-                ProrationPolicy.BasisFor(prorationRules, employee.CompanyId, start)));
+                ProrationPolicy.BasisFor(prorationRules, employee.CompanyId, start),
+                salaryParts));
             if (pay is null)
             {
                 continue;
@@ -343,7 +356,7 @@ internal sealed class PayrollProcessor(
 }
 
 /// <summary>What one employee's absences cost: the deduction for the calculation and a warning when a pending request touches one.</summary>
-internal sealed record EmployeeAbsence(AbsenceDeduction Deduction, string? Disputed);
+internal sealed record EmployeeAbsence(AbsenceDeduction Deduction, BonusCount Count, string? Disputed);
 
 /// <summary>The absence deduction rules of a run and the attendance of its month.</summary>
 internal sealed class PayrollAbsences(IReadOnlyList<AbsenceDeductionPolicy> rules, AttendanceBonusMonth month)
@@ -371,6 +384,7 @@ internal sealed class PayrollAbsences(IReadOnlyList<AbsenceDeductionPolicy> rule
         var disputed = month.DisputedDates(employee.Id, count);
         return new EmployeeAbsence(
             new AbsenceDeduction(count.Absent, divisor),
+            count,
             disputed.Count == 0
                 ? null
                 : $"{employee.EmployeeCode}: absence on {string.Join(", ", disputed.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))} has a pending request.");

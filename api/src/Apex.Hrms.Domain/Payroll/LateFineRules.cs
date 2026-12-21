@@ -5,7 +5,7 @@ namespace Apex.Hrms.Domain.Payroll;
 /// <summary>A late day of an employee.</summary>
 public sealed record LateDay(DateOnly Date, int LateMinutes);
 
-/// <summary>What a fine can be worked out from: the full-month basic salary and the working days of the period.</summary>
+/// <summary>What a fine can be worked out from: the full-month basic salary in force on the late day and the working days of the period.</summary>
 public sealed record FineRate(decimal BasicSalary, int WorkingDays);
 
 /// <summary>

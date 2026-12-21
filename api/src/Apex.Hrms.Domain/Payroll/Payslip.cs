@@ -58,6 +58,12 @@ public sealed record PayslipPayment(PaymentMethod Method, string? BankName, stri
 /// <summary>One earning or deduction line of a payslip (pay.PayslipLine), a snapshot of how an amount was worked out.</summary>
 public sealed class PayslipLine : Entity
 {
+    /// <summary>The length of pay.PayslipLine.Basis.</summary>
+    public const int MaxBasisLength = 100;
+
+    /// <summary>The place of the note about a split basic salary (see <see cref="Payslip.BasicNote"/>), before the lines of the payslip.</summary>
+    internal const short BasicNoteOrder = 0;
+
     private PayslipLine()
     {
     }
@@ -183,7 +189,14 @@ public sealed class Payslip : Entity
     /// <summary>How each overtime entry was worked out. Saved with the payslip and not loaded with it: the details have their own reads.</summary>
     public IReadOnlyCollection<PayslipOvertime> Overtime => overtime;
 
-    public IReadOnlyList<PayslipLine> Earnings => LinesOf(PayLineType.Earning);
+    /// <summary>The earning lines, without the note about the basic salary.</summary>
+    public IReadOnlyList<PayslipLine> Earnings => [.. LinesOf(PayLineType.Earning).Where(line => line.SortOrder != PayslipLine.BasicNoteOrder)];
+
+    /// <summary>
+    /// How the basic salary was split when it changed in the period: "14/31 days × 600000 + 17/31 days × 700000". Kept as an earning
+    /// line of amount 0 before the others (the basic itself is <see cref="BasicSalary"/>, not a line); null with one salary.
+    /// </summary>
+    public string? BasicNote => lines.Find(line => line.LineType == PayLineType.Earning && line.SortOrder == PayslipLine.BasicNoteOrder)?.Basis;
 
     public IReadOnlyList<PayslipLine> Deductions => LinesOf(PayLineType.Deduction);
 
@@ -247,6 +260,14 @@ public sealed class Payslip : Entity
             CreatedAtUtc = nowUtc,
             CreatedByUserId = createdByUserId,
         };
+        if (pay.BasicNote is { } note)
+        {
+            payslip.lines.Add(new PayslipLine(
+                PayLineType.Earning,
+                PayslipLine.BasicNoteOrder,
+                new PayLineResult(PayrollRules.BasicCode, "Basic salary", 0m, note)));
+        }
+
         for (var index = 0; index < pay.Earnings.Count; index++)
         {
             payslip.lines.Add(new PayslipLine(PayLineType.Earning, (short)(index + 1), pay.Earnings[index]));

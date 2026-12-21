@@ -10,6 +10,9 @@ namespace Apex.Hrms.Domain.Payroll;
 /// </summary>
 public static class PayrollRules
 {
+    /// <summary>The basic salary as a line: the first earning of a payslip document, and the note of a split basic.</summary>
+    public const string BasicCode = "BASIC";
+
     public const string OvertimeCode = "OT";
 
     public const string UnpaidLeaveCode = "UL";
@@ -43,6 +46,9 @@ public static class PayrollRules
 /// <param name="ItemDeductions">The deduction lines of the employee's monthly pay items: appended after the unpaid-leave and absence lines. Not prorated.</param>
 /// <param name="Absence">The absent days to deduct and the divisor of the daily rate, or null when no absence deduction rule applies.</param>
 /// <param name="Proration">The fixed month a part month is prorated on (see <see cref="ProrationPolicy"/>), or null for calendar days.</param>
+/// <param name="SalaryParts">The salaries of the period when the basic salary changes in it (see <see cref="SalaryTimeline.PartsOf"/>), with the unpaid
+/// leave and the absent days of each; they replace <paramref name="BasicSalary"/>, <paramref name="UnpaidLeaveDays"/> and the days of
+/// <paramref name="Absence"/>. Null when one salary is paid for the whole period.</param>
 public sealed record PayInput(
     decimal BasicSalary,
     IReadOnlyList<SalaryComponent> Components,
@@ -56,7 +62,8 @@ public sealed record PayInput(
     IReadOnlyList<PayLineResult>? ItemEarnings = null,
     IReadOnlyList<PayLineResult>? ItemDeductions = null,
     AbsenceDeduction? Absence = null,
-    ProrationBasis? Proration = null);
+    ProrationBasis? Proration = null,
+    IReadOnlyList<SalaryPart>? SalaryParts = null);
 
 /// <summary>
 /// The absent days of the period (in half days, see <see cref="AttendanceBonusDays"/>) and what the full-month basic is divided by to
@@ -70,7 +77,8 @@ public sealed record PayLineResult(string Code, string Name, decimal Amount, str
 /// <summary>
 /// The calculated pay. <see cref="PaidDays"/> of <see cref="PaidDaysOf"/> is what the basic and the Fixed components were paid
 /// for: the calendar days employed of the period's days, or on the proration rule's fixed month its paid days of the fixed days
-/// (joined on 27 December, 26 of 30 days not employed: 4 of 30).
+/// (joined on 27 December, 26 of 30 days not employed: 4 of 30). <see cref="BasicNote"/> says how the basic was split when the salary
+/// changed in the period ("14/31 days × 600000 + 17/31 days × 700000"); null with one salary.
 /// </summary>
 public sealed record PayResult(
     decimal Basic,
@@ -82,7 +90,8 @@ public sealed record PayResult(
     int PeriodDays,
     int DaysEmployed,
     int PaidDays,
-    int PaidDaysOf)
+    int PaidDaysOf,
+    string? BasicNote = null)
 {
     /// <summary>The same pay with more deductions (the fines, which are worked out from the pay without them).</summary>
     public PayResult WithDeductions(IReadOnlyList<PayLineResult> lines)
@@ -97,11 +106,14 @@ public sealed record PayResult(
 /// <list type="number">
 /// <item>Part-month employment (joiners and leavers) prorates basic and fixed components by calendar days, or on the fixed month of
 /// the proration rule (<see cref="PayInput.Proration"/>; the Fixed component lines then say "26 of 30 days not employed").</item>
+/// <item>A salary change in the period (<see cref="PayInput.SalaryParts"/>) splits the paid days of the basic: every salary is paid for its own
+/// days. Percentages follow the split basic; the Fixed components are not split.</item>
 /// <item>Earnings: fixed amounts (prorated) or a percentage of the prorated basic, then the overtime lines, then the earning pay items.</item>
 /// <item>Gross = basic + earnings.</item>
 /// <item>Deductions: fixed amounts (prorated), a percentage of basic or a percentage of gross, plus unpaid leave at the
 /// daily rate (full basic / working days), absent days at the rule's daily rate (full basic / divisor, never more than the
-/// prorated basic), then the deduction pay items (not prorated).</item>
+/// prorated basic), then the deduction pay items (not prorated). The daily rates are those of the salary in force on the day: one line
+/// per salary.</item>
 /// <item>Net = gross - deductions.</item>
 /// </list>
 /// Every amount is rounded to two decimals.
@@ -138,7 +150,15 @@ public static class PayCalculator
         string Basis(SalaryComponent component) =>
             PayrollRules.Describe(component.Calculation, component.Value) + (component.Calculation == CalculationMethod.Fixed ? fixedNote : string.Empty);
 
-        var basic = PayrollRules.Round2(Prorate(input.BasicSalary));
+        var paidDays = proration is null ? daysEmployed : proration.PaidDays(periodDays, daysEmployed, pastFixed);
+        var paidDaysOf = proration is null ? periodDays : proration.FixedDays;
+        var parts = input.SalaryParts is { Count: > 0 } given
+            ? given
+            : [new SalaryPart(input.BasicSalary, input.PeriodStart, input.PeriodEnd, input.UnpaidLeaveDays, input.Absence?.Days ?? 0m)];
+        var paidOf = PaidDaysOfParts(parts, from, to, paidDays);
+        var basic = PayrollRules.Round2(parts.Count == 1
+            ? Prorate(parts[0].BasicSalary)
+            : parts.Select((part, index) => part.BasicSalary * paidOf[index]).Sum() / paidDaysOf);
 
         var earnings = new List<PayLineResult>();
         foreach (var component in input.Components.Where(c => c.Type == ComponentType.Earning && c.IsActive))
@@ -174,19 +194,25 @@ public static class PayCalculator
                 Basis(component)));
         }
 
-        if (input.UnpaidLeaveDays > 0 && input.WorkingDays > 0)
+        foreach (var part in parts.Where(part => part.UnpaidLeaveDays > 0 && input.WorkingDays > 0))
         {
-            var daily = input.BasicSalary / input.WorkingDays;
+            var daily = part.BasicSalary / input.WorkingDays;
             deductions.Add(new PayLineResult(
                 PayrollRules.UnpaidLeaveCode,
                 "Unpaid leave",
-                PayrollRules.Round2(input.UnpaidLeaveDays * input.BasicSalary / input.WorkingDays),
-                $"{PayrollRules.Plain(input.UnpaidLeaveDays)} day(s) × {PayrollRules.Plain(PayrollRules.Round2(daily))}"));
+                PayrollRules.Round2(part.UnpaidLeaveDays * part.BasicSalary / input.WorkingDays),
+                $"{PayrollRules.Plain(part.UnpaidLeaveDays)} day(s) × {PayrollRules.Plain(PayrollRules.Round2(daily))}"));
         }
 
-        if (AbsenceLine(input.Absence, input.BasicSalary, basic) is { } absence)
+        // The lines together never pass the prorated basic.
+        var absenceRoom = basic;
+        foreach (var part in parts)
         {
-            deductions.Add(absence);
+            if (input.Absence is { } rule && AbsenceLine(rule with { Days = part.AbsentDays }, part.BasicSalary, absenceRoom) is { } absence)
+            {
+                deductions.Add(absence);
+                absenceRoom -= absence.Amount;
+            }
         }
 
         deductions.AddRange(input.ItemDeductions ?? []);
@@ -201,8 +227,43 @@ public static class PayCalculator
             PayrollRules.Round2(gross - totalDeductions),
             periodDays,
             daysEmployed,
-            proration is null ? daysEmployed : proration.PaidDays(periodDays, daysEmployed, pastFixed),
-            proration is null ? periodDays : proration.FixedDays);
+            paidDays,
+            paidDaysOf,
+            NoteOf(parts, paidOf, paidDaysOf));
+    }
+
+    /// <summary>
+    /// How the paid days are shared between the salaries of the period: each has its calendar days employed, the last one what is left.
+    /// By calendar days that is every salary's own days; on a fixed month of 30 days a raise on the 15th of a 31-day month pays 14 days
+    /// at the old salary and 16 at the new one (17 days in the month, but the 31st does not count).
+    /// </summary>
+    private static int[] PaidDaysOfParts(IReadOnlyList<SalaryPart> parts, DateOnly from, DateOnly to, int paidDays)
+    {
+        var shares = new int[parts.Count];
+        var left = paidDays;
+        for (var index = 0; index < parts.Count; index++)
+        {
+            var first = parts[index].From > from ? parts[index].From : from;
+            var last = parts[index].To < to ? parts[index].To : to;
+            shares[index] = index == parts.Count - 1 ? left : Math.Clamp(last.DayNumber - first.DayNumber + 1, 0, left);
+            left -= shares[index];
+        }
+
+        return shares;
+    }
+
+    /// <summary>"14/31 days × 600000 + 17/31 days × 700000", or null with one salary. A payslip line holds 100 characters.</summary>
+    private static string? NoteOf(IReadOnlyList<SalaryPart> parts, int[] paidOf, int paidDaysOf)
+    {
+        if (parts.Count == 1)
+        {
+            return null;
+        }
+
+        var note = string.Join(
+            " + ",
+            parts.Select((part, index) => $"{paidOf[index]}/{paidDaysOf} days × {PayrollRules.Plain(part.BasicSalary)}"));
+        return note.Length <= PayslipLine.MaxBasisLength ? note : $"{parts.Count} salaries in the month, each for its own days";
     }
 
     /// <summary>

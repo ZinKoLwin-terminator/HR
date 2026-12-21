@@ -352,7 +352,7 @@ Approval depending on department, branch or reporting manager: **[N]**. Multi-le
 
 ```
 proration   = daysEmployed / calendarDaysInPeriod        (joiners/leavers; exit day inclusive)
-basic       = basicSalary × proration
+basic       = basicSalary × proration   (salary changed in the month: each salary × its own days; "full basic" below = that of the day)
 earning     = Fixed: value × proration | % of basic: basic × value / 100
 overtimePay = per approved entry, by the overtime policy of its date (docs/modules/overtime-policy.md)
               Default policy: hours × basicSalary / (workingDays × 8) × 1.5   (full basic, not prorated)

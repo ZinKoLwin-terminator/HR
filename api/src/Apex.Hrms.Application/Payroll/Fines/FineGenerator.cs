@@ -99,7 +99,8 @@ internal sealed class FineGenerator(
     {
         var (employee, policy, type, context, existing) = subject;
         var keep = save && policy.Mode == LateFineMode.On;
-        var rate = new FineRate(context.Salaries.GetValueOrDefault(employee.Id), context.WorkingDaysOf(employee.CompanyId));
+        var salaries = context.Salaries.GetValueOrDefault(employee.Id) ?? [];
+        var workingDays = context.WorkingDaysOf(employee.CompanyId);
         var tiers = policy.OrderedTiers;
         var free = policy.FreeOccurrences;
         var changed = 0;
@@ -107,6 +108,8 @@ internal sealed class FineGenerator(
         {
             var fine = existing.GetValueOrDefault(day.Date);
             existing.Remove(day.Date);
+            // Daily pay is that of the salary in force on the late day.
+            var rate = new FineRate(SalaryTimeline.On(salaries, day.Date)?.BasicSalary ?? 0m, workingDays);
             var (amount, rule) = LateFineRules.ForDay(tiers, day.LateMinutes, rate);
             var dismissed = fine?.Status is FineStatus.Waived or FineStatus.Rejected;
             var isFree = !dismissed && free-- > 0;
@@ -201,7 +204,7 @@ internal sealed class FineGenerator(
             cancellationToken);
         var salaries = (await assignments.ListAsync(assignment => assignment.EffectiveFrom <= monthEnd, cancellationToken))
             .GroupBy(assignment => assignment.EmployeeId)
-            .ToDictionary(group => group.Key, group => group.OrderByDescending(assignment => assignment.EffectiveFrom).First().BasicSalary);
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(assignment => assignment.EffectiveFrom).ToList());
         var monthHolidays = await holidays.ListAsync(holiday => holiday.Date >= start && holiday.Date <= monthEnd, cancellationToken);
         var days = await collector.LoadAsync(start, end, cancellationToken);
         return new Context(
@@ -223,7 +226,7 @@ internal sealed class FineGenerator(
         IReadOnlyList<Employee> Staff,
         IReadOnlyList<FinePolicy> Rules,
         ILookup<int, Fine> Existing,
-        Dictionary<int, decimal> Salaries,
+        Dictionary<int, List<SalaryAssignment>> Salaries,
         LateFineDays Days,
         Func<int, int> WorkingDaysOf);
 }

@@ -96,7 +96,8 @@ internal static class PayslipShapes
 
     /// <summary>
     /// The earnings with the basic salary as their first line (the HRMS keeps it apart), so the lines add up to the gross. A part
-    /// month says the days paid as the basic was prorated ("Prorated, 4 of 30 days" on a 30-day fixed month), as the HRMS payslip does.
+    /// month says the days paid as the basic was prorated ("Prorated, 4 of 30 days" on a 30-day fixed month), as the HRMS payslip does; a salary changed in
+    /// the month says the days of each salary.
     /// </summary>
     public static IReadOnlyList<MobilePayslipLineDto> Earnings(PayslipDto payslip) =>
         payslip.Earnings.Any(line => string.Equals(line.Code, BasicCode, StringComparison.OrdinalIgnoreCase)) || payslip.BasicSalary == 0
@@ -106,7 +107,7 @@ internal static class PayslipShapes
                     BasicCode,
                     "Basic salary",
                     payslip.BasicSalary,
-                    payslip.PaidDays < payslip.PaidDaysOf ? $"Prorated, {payslip.PaidDays} of {payslip.PaidDaysOf} days" : "Monthly"),
+                    payslip.BasicNote is { } note ? note : payslip.PaidDays < payslip.PaidDaysOf ? $"Prorated, {payslip.PaidDays} of {payslip.PaidDaysOf} days" : "Monthly"),
                 .. Lines(payslip.Earnings),
             ];
 

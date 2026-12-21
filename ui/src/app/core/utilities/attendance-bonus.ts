@@ -115,6 +115,8 @@ export interface BonusCount {
   disputed: boolean;
   /** The absent days (wholly or half) that have a pending leave request or adjustment, in order. */
   disputedDates: string[];
+  /** Every absent day with how much of it counts (1, or 0.5 beside half-day leave), in order. */
+  absences: { date: string; days: number }[];
 }
 
 /**
@@ -133,6 +135,7 @@ export function countBonusDays(input: BonusDaysInput): BonusCount {
   let absent = 0;
   let notEmployed = 0;
   const disputedDates: string[] = [];
+  const absences: { date: string; days: number }[] = [];
   for (const date of eachDay(input.from, input.to)) {
     const shift = input.shiftOn(date) ?? { workDays };
     if (dayOffOn(date, shift, input.holidays, input.companyId)) continue;
@@ -153,6 +156,7 @@ export function countBonusDays(input: BonusDaysInput): BonusCount {
       missed = 1;
     }
     absent += missed;
+    if (missed > 0) absences.push({ date, days: missed });
     if (missed > 0 && input.disputedDates?.has(date)) disputedDates.push(date);
   }
   return {
@@ -162,5 +166,6 @@ export function countBonusDays(input: BonusDaysInput): BonusCount {
     count: leave + absent + notEmployed,
     disputed: disputedDates.length > 0,
     disputedDates,
+    absences,
   };
 }

@@ -159,7 +159,7 @@ export interface OvertimeEntry {
   policy: OvertimeCalcRules;
 }
 
-/** What an entry's month (yyyy-MM) pays from: the salary in force on its last day. */
+/** What an entry pays from: the salary in force on its date and the working days of its month. */
 export interface OvertimeMonth {
   basicSalary: number;
   workingDays: number;
@@ -182,7 +182,8 @@ export interface OvertimePunch {
 export interface OvertimeCalcInput {
   /** One employee's entries, in any order. */
   entries: readonly OvertimeEntry[];
-  month: (yearMonth: string) => OvertimeMonth;
+  /** Given the date (yyyy-MM-dd) of an entry. */
+  month: (date: string) => OvertimeMonth;
   day: (date: string) => OvertimeDay;
   punches: readonly OvertimePunch[];
   /** Paid minutes on other payslips (they count for the weekly and monthly caps). */
@@ -378,7 +379,7 @@ export function calculateOvertime(input: OvertimeCalcInput): OvertimeCalcResult 
 
   for (const entry of entries) {
     const { policy, date } = entry;
-    const month = input.month(date.slice(0, 7));
+    const month = input.month(date);
     const approved = minuteRange(entry.startTime, entry.endTime);
     const notes: string[] = [];
     const outcome: OvertimeOutcome = {

@@ -6,6 +6,7 @@ CREATE TABLE [pay].[PayslipLine]
     [LineType]  varchar(30)    NOT NULL,
     [SortOrder] smallint       NOT NULL,
     -- Component code, or a calculated line such as OT (overtime), UL (unpaid leave) or FINE-... (fines).
+    -- BASIC with sort order 0 and amount 0 is a note: how the basic was split when the salary changed in the month.
     [Code]      nvarchar(20)   NOT NULL,
     [Name]      nvarchar(60)   NOT NULL,
     [Amount]    decimal(18, 2) NOT NULL,
