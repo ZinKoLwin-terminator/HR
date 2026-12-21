@@ -367,9 +367,15 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
     const table = dialog(page).getByRole('table', { name: 'Attendance fines to generate' });
     await expect(table).toBeVisible({ timeout: 30_000 });
     await expect(dialog(page).getByText(/Fines start as Pending/)).toBeVisible();
-    await expect(table.locator('tbody tr').first()).toContainText('Preview only');
-    await expect(table.locator('tbody tr').filter({ hasNotText: 'Preview only' })).toHaveCount(0);
-    await expect(dialog(page).getByRole('button', { name: 'Save fines' })).toBeDisabled();
+    await expect(table.locator('tbody tr').filter({ hasText: 'Preview only' })).not.toHaveCount(0);
+    // A company whose own rule is On (docs/test-data/sql/seed-fines.sql adds one) has days to save.
+    const ownRuleOn = (await call<FinePolicy[]>(page, 'GET', '/api/fine-policies')).json.some(
+      (p) => p.companyId !== null && p.mode === 'On',
+    );
+    if (!ownRuleOn) {
+      await expect(table.locator('tbody tr').filter({ hasNotText: 'Preview only' })).toHaveCount(0);
+      await expect(dialog(page).getByRole('button', { name: 'Save fines' })).toBeDisabled();
+    }
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     const late = (await fineTypes(page)).find((t) => t.code === 'LATE')!;
