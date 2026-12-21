@@ -231,7 +231,7 @@ internal sealed class PayrollOvertime(
     /// <summary>Holidays from the first month that counts to the day after the period.</summary>
     public IReadOnlyList<Holiday> Holidays => holidays;
 
-    /// <summary>The overtime pay of the employee; <paramref name="monthOf"/> gives the basic, working days and components of a month.</summary>
+    /// <summary>The overtime pay of the employee; <paramref name="monthOf"/> gives the basic and components in force on a date and the working days of its month.</summary>
     public Result<OvertimeResult> Calculate(Employee employee, Func<DateOnly, OvertimeMonth> monthOf)
     {
         var entries = Of(employee.Id).Entries;
@@ -243,11 +243,11 @@ internal sealed class PayrollOvertime(
         var months = new Dictionary<DateOnly, OvertimeMonth>();
         var input = new OvertimeInput(
             [.. entries.Select(entry => new OvertimeEntry(entry.Record.Id, entry.Record.Date, entry.Record.StartTime, entry.Record.EndTime, entry.Policy))],
-            first =>
+            date =>
             {
-                if (!months.TryGetValue(first, out var month))
+                if (!months.TryGetValue(date, out var month))
                 {
-                    months[first] = month = monthOf(first);
+                    months[date] = month = monthOf(date);
                 }
 
                 return month;

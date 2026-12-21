@@ -3,6 +3,7 @@ import { Employee } from '../models/employee.models';
 import { LeaveApplication } from '../models/leave.models';
 import { PayrollRun, PayrollRunStatus, Payslip, SalaryAssignment } from '../models/payroll.models';
 import { diffInDays, endOfMonth } from '../../shared/utilities/date.util';
+import { salaryParts } from './salary-timeline';
 
 /**
  * Screen rules for payroll periods: comparisons, review flags, the checks shown before processing
@@ -391,12 +392,21 @@ export function readinessChecks(run: PayrollRun, s: ReadinessSources): Readiness
     const ids = new Set(people.map((e) => e.id));
     const joiners = people.filter((e) => e.joiningDate > run.startDate).length;
     const leavers = people.filter((e) => e.exitDate && e.exitDate < run.endDate).length;
+    const split = people.filter(
+      (e) =>
+        salaryParts(
+          s.assignments!.filter((a) => a.employeeId === e.id),
+          run,
+          e,
+        ).length > 1,
+    ).length;
     const later = s.assignments.filter(
       (a) => ids.has(a.employeeId) && a.effectiveFrom > run.endDate,
     ).length;
     const parts = [
       joiners ? `${plural(joiners, 'new joiner')} will be prorated` : '',
       leavers ? `${plural(leavers, 'leaver')} will be prorated` : '',
+      split ? `${plural(split, 'salary change')} in the month will be split by days` : '',
       later ? `${plural(later, 'later change')} ${later === 1 ? 'is' : 'are'} ignored` : '',
     ].filter(Boolean);
     checks.push({
@@ -404,7 +414,7 @@ export function readinessChecks(run: PayrollRun, s: ReadinessSources): Readiness
       tone: 'ok',
       short: 'Salary changes up to date',
       title: 'Salary changes',
-      detail: parts.length ? parts.join(' · ') : 'Salaries in force on the last day are used.',
+      detail: parts.length ? parts.join(' · ') : 'Every salary applies to the whole month.',
     });
   }
   return checks;
@@ -422,7 +432,8 @@ export interface PayrollEstimate {
 }
 
 /**
- * A rough figure before processing: current basic salaries (prorated for part months), scaled by
+ * A rough figure before processing: basic salaries (prorated for part months, a salary changed in the
+ * month by its own days), scaled by
  * the gross/basic and deduction/gross ratios of the previous processed period. Overtime and
  * unpaid leave are only reflected through those ratios.
  */
@@ -437,13 +448,16 @@ export function estimatePayroll(
   let payslips = 0;
   let basic = 0;
   for (const e of employedIn(run, employees)) {
-    const salary = salaryAt(e.id, run.endDate, assignments);
-    if (!salary) continue;
+    if (!salaryAt(e.id, run.endDate, assignments)) continue;
     const from = e.joiningDate > run.startDate ? e.joiningDate : run.startDate;
     const to = e.exitDate && e.exitDate < run.endDate ? e.exitDate : run.endDate;
-    const worked = diffInDays(from, to) + 1;
     payslips++;
-    basic += (salary.basicSalary * Math.min(days, worked)) / days;
+    const own = assignments.filter((a) => a.employeeId === e.id);
+    for (const part of salaryParts(own, run, e)) {
+      const worked =
+        diffInDays(part.from > from ? part.from : from, part.to < to ? part.to : to) + 1;
+      basic += (part.basicSalary * Math.min(days, worked)) / days;
+    }
   }
   basic = Math.round(basic);
   if (!previous?.totalBasic || !previous.totalGross) {

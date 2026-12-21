@@ -17,7 +17,14 @@ public sealed record BonusCount(
     IReadOnlyList<DateOnly> AbsentDates,
     IReadOnlyList<string> Notes)
 {
+    /// <summary>The dates of <see cref="AbsentDates"/> that count half (half-day leave without a check-in for the other half).</summary>
+    public IReadOnlyList<DateOnly> HalfAbsentDates { get; init; } = [];
+
     public decimal Total => Leave + Absent + NotEmployed;
+
+    /// <summary>The absent days from <paramref name="from"/> to <paramref name="to"/>, both included.</summary>
+    public decimal AbsentBetween(DateOnly from, DateOnly to) =>
+        AbsentDates.Where(date => date >= from && date <= to).Sum(date => HalfAbsentDates.Contains(date) ? 0.5m : 1m);
 }
 
 /// <summary>
@@ -79,6 +86,7 @@ public static class AttendanceBonusDays
     {
         decimal leave = 0m, absent = 0m, notEmployed = 0m;
         var absentDates = new List<DateOnly>();
+        var halfAbsentDates = new List<DateOnly>();
         var notes = new List<string>();
         var records = person.Records.GroupBy(record => record.Date).ToDictionary(group => group.Key, group => group.First());
         catalog ??= calendar.ToCatalog();
@@ -113,6 +121,7 @@ public static class AttendanceBonusDays
                 {
                     absent += 0.5m;
                     absentDates.Add(date);
+                    halfAbsentDates.Add(date);
                     notes.Add($"{day} half-day leave, half absent (no check-in)");
                 }
                 else
@@ -128,7 +137,7 @@ public static class AttendanceBonusDays
             }
         }
 
-        return new BonusCount(leave, absent, notEmployed, absentDates, notes);
+        return new BonusCount(leave, absent, notEmployed, absentDates, notes) { HalfAbsentDates = halfAbsentDates };
     }
 
     /// <summary>A normal day of the employee's schedule on <paramref name="date"/> (<see cref="ShiftSchedule"/>; holidays and rest days are not).</summary>

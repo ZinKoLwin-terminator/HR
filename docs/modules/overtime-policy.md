@@ -83,7 +83,7 @@ in force on the entry date (end - start - break; `HoursPerDay` without a shift o
 A month without working days has no hourly rate under `ActualWorkingDays`: `Multiplier` rows pay 0 with note
 `The month has no working days.`; fixed rates are still paid.
 
-Basic is the salary in force on the last day of the entry's month; working days are those of that month (business week
+Basic and components are those of the salary in force on the entry date; working days are those of its month (business week
 minus the holidays of the company).
 
 ## 7. Payslip lines

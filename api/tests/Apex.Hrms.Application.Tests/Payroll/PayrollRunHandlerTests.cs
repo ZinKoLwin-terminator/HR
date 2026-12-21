@@ -284,7 +284,7 @@ public sealed class PayrollRunHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_assignment_in_force_at_the_end_of_the_period_is_used()
+    public async Task A_raise_in_the_period_is_paid_from_its_day_and_a_later_one_not_yet()
     {
         var (seed, run) = await SeedWithRunAsync();
         await host.CreateAssignmentAsync(PayrollFixtures.NewAssignment(seed.Employee.Id, seed.Structure.Id, 2000m, new DateOnly(2026, 11, 20)));
@@ -292,7 +292,7 @@ public sealed class PayrollRunHandlerTests : IDisposable
 
         await host.ProcessedAsync(run);
 
-        Assert.Equal(2000m, (await OnlyPayslipAsync(run.Id)).BasicSalary);
+        Assert.Equal(1366.67m, (await OnlyPayslipAsync(run.Id)).BasicSalary); // 1000 × 19/30 + 2000 × 11/30
     }
 
     [Fact]

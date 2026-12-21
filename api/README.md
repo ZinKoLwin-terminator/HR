@@ -793,6 +793,12 @@ rates. `periodDays` and `daysEmployed` of the payslip stay calendar days; `paidD
 and its days paid, the payroll screens and the mobile `paidDays` show them. Payslips made before the columns existed (NULL) give
 `daysEmployed` of `periodDays`. The rules are read once per run (`PayrollProcessor`).
 
+**Salary change inside a month** (`SalaryTimeline`, SAMPLE rule): when the basic changes on a day the employee is employed, the paid
+days are shared between the salaries (`600000 x 14/31 + 700000 x 17/31`), and overtime, unpaid leave, absences and late fines use the
+basic in force on their own day. Fixed components are not split and come from the structure in force on the last day. The payslip's
+`basicNote` says how (null with one salary); it is stored as the earning line `BASIC` with sort order 0 and amount 0, which
+`earnings` leaves out. See docs/modules/payroll.md.
+
 **Overtime in a run** (`PayrollOvertimeLoader`, `OvertimeCalculator`): everything is loaded once (policies, entries, what other
 payslips already hold, shift timelines, holidays, and the punches only when a policy counts them). Entries of the period and, when
 the policy says `NextPeriod`, entries approved after their own period was processed are paid, each on one payslip only (unique key

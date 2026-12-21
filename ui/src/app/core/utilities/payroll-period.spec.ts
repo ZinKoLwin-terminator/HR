@@ -143,6 +143,23 @@ describe('payroll period rules', () => {
     );
   });
 
+  it('counts and estimates a salary changed in the month by its own days', () => {
+    const nov = run(11, 'Draft');
+    const people = [employee(1, '2020-01-01')];
+    const raised = [salary(1, 3000, '2020-01-01'), salary(1, 6000, '2026-11-16')];
+    const checks = readinessChecks(nov, {
+      today: '2026-12-02',
+      employees: people,
+      assignments: raised,
+      overtime: [],
+      leave: [],
+    });
+    expect(checks.find((c) => c.key === 'changes')?.detail).toBe(
+      '1 salary change in the month will be split by days',
+    );
+    expect(estimatePayroll(nov, people, raised, undefined).basic).toBe(4500);
+  });
+
   it('skips checks whose data could not be read', () => {
     const checks = readinessChecks(run(11, 'Draft'), {
       today: '2026-11-23',

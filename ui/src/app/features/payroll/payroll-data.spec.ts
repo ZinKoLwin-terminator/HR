@@ -409,6 +409,39 @@ describe('payroll data', () => {
       );
     });
 
+    it('pays a salary changed in the month by the days of each salary', async () => {
+      const year = Number(today.slice(0, 4)) - 2; // a whole month in the past, without a period
+      const raised = `${year}-03-16`;
+      const own = (await firstValueFrom(assignments.getAll())).filter((a) => a.employeeId === 15);
+      const old = own.filter((a) => a.effectiveFrom <= raised).at(-1);
+      const joined = (await firstValueFrom(TestBed.inject(EmployeeDataService).getById(15)))
+        .joiningDate;
+      expect(joined <= `${year}-03-01`).toBe(true);
+      const basic = old!.basicSalary === 1_200_000 ? 1_300_000 : 1_200_000;
+      await firstValueFrom(
+        assignments.create({
+          employeeId: 15,
+          structureId: 1,
+          basicSalary: basic,
+          effectiveFrom: raised,
+          remarks: '',
+        }),
+      );
+      const march = await firstValueFrom(runs.create(period(year, 3)));
+      await firstValueFrom(runs.process(march.id));
+
+      const [slip] = await slipsOf(march.id, { employeeId: 15 });
+      const expected = (old!.basicSalary * 15 + basic * 16) / 31;
+      expect(slip.basicSalary).toBeCloseTo(expected, 2);
+      expect(slip.basicNote).toBe(`15/31 days × ${old!.basicSalary} + 16/31 days × ${basic}`);
+      expect(slip.earnings.find((l) => l.code === 'HOUSING')?.amount).toBeCloseTo(
+        slip.basicSalary / 10,
+        1,
+      );
+      const others = (await slipsOf(march.id)).filter((p) => p.employeeId !== 15);
+      expect(others.every((p) => !p.basicNote)).toBe(true);
+    });
+
     it('moves through approval and payment and can be reopened until paid', async () => {
       const draft = await currentDraft();
       await expectError(firstValueFrom(runs.approve(draft.id)), 'Conflict'); // not processed yet

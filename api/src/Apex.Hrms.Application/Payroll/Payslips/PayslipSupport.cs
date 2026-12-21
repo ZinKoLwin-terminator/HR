@@ -17,7 +17,8 @@ public sealed record PayLineDto(string Code, string Name, decimal Amount, string
 /// is "Bank" or "Cash"; a Cash payslip has no bank name and no account (both null). <c>paidDays</c> of <c>paidDaysOf</c> is what
 /// the basic and the Fixed components were paid for: the days employed of the period's days, or on a proration rule's fixed month
 /// its paid days of the fixed days (26 of 30 days not employed: 4 of 30). Payslips made before they were copied give the days
-/// employed of the period's days.
+/// employed of the period's days. <c>basicNote</c> says how the basic was split when the salary changed in the period
+/// ("14/31 days × 600000 + 17/31 days × 700000"); null with one salary.
 /// </summary>
 public sealed record PayslipDto(
     int Id,
@@ -49,7 +50,8 @@ public sealed record PayslipDto(
     string? SalaryStructureName,
     string PaymentMethod,
     int PaidDays,
-    int PaidDaysOf) : IIdentified;
+    int PaidDaysOf,
+    string? BasicNote = null) : IIdentified;
 
 /// <summary>Filters of the payslip list: a run's payslips and an employee's payslips are this list filtered by <c>runId</c> or <c>employeeId</c>.</summary>
 public sealed record PayslipFilter(int? RunId = null, int? EmployeeId = null, int? DepartmentId = null);
@@ -86,7 +88,8 @@ internal sealed class PayslipMapping : IDtoMapper<Payslip, PayslipDto>
         entity.SalaryStructureName,
         PaymentMethodText.ToText(entity.PaymentMethod),
         entity.PaidDays ?? entity.DaysEmployed,
-        entity.PaidDaysOf ?? entity.PeriodDays);
+        entity.PaidDaysOf ?? entity.PeriodDays,
+        entity.BasicNote);
 
     private static PayLineDto Line(PayslipLine line) => new(line.Code, line.Name, line.Amount, line.Basis);
 }

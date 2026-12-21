@@ -134,6 +134,10 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
         my: 'လစာတိုးရင် မှတ်တမ်းဟောင်းကို မပြင်ဘဲ Effective Date အသစ်နဲ့ အတန်းအသစ် ထပ်ထည့်ပါတယ်။ ဒါကြောင့် လစာမှတ်တမ်း ကျန်ရစ်ပါတယ်။',
       },
       {
+        en: 'A raise may start on any day, for example the 15th: payroll splits that month by days between the old and the new salary (Step 1 below).',
+        my: 'လစာတိုးတာ ဘယ်ရက်ကမဆို စလို့ရပါတယ်၊ ဥပမာ ၁၅ ရက်နေ့။ Payroll က အဲဒီလကို လစာဟောင်း/လစာသစ် ရက်အလိုက် ခွဲတွက်ပါတယ် (အောက်က အဆင့် ၁)။',
+      },
+      {
         en: 'Basic must be inside the employee’s Job Grade salary band (min–max); otherwise a validation error is shown.',
         my: 'Basic က ဝန်ထမ်းရဲ့ Job Grade Salary Band (min–max) ထဲမှာ ရှိရပါမယ်။ ပြင်ပရောက်ရင် Validation error ပေးပါတယ်။',
       },
@@ -327,6 +331,21 @@ export const PAYROLL_GUIDE: readonly GuideBlock[] = [
       en: 'The page’s Try it works an example out. With Days employed ÷ fixed days it also asks for the Part month: Joined in the month (employed to the month end) or Left in the month (employed from the 1st), because days after the fixed days are not paid.',
       my: 'စာမျက်နှာရဲ့ Try it မှာ ဥပမာ တွက်ပြပါတယ်။ Days employed ÷ fixed days ဆိုရင် Part month ကိုပါ ရွေးရပါတယ် — Joined in the month (လကုန်အထိ အလုပ်လုပ်) သို့မဟုတ် Left in the month (၁ ရက်နေ့ကစပြီး အလုပ်လုပ်)၊ သတ်မှတ်ရက်ကျော်တဲ့ ရက်တွေကို မပေးလို့ပါ။',
     },
+  },
+  {
+    type: 'paragraph',
+    text: {
+      en: 'A salary that changes in the month is paid by the days of each salary, and the payslip says how. Percentages follow the split basic; Fixed components are paid as usual, from the structure in force at the end of the month. Overtime, unpaid leave, absences and late fines use the salary in force on their own day. Approved and paid periods never change.',
+      my: 'လလယ်မှာ လစာပြောင်းရင် လစာတစ်ခုချင်းရဲ့ ရက်အလိုက် ခွဲပေးပြီး Payslip မှာ တွက်ပုံကို ပြပါတယ်။ ရာခိုင်နှုန်းတွေက ခွဲပြီးသား Basic ပေါ်မှာ တွက်ပါတယ်။ Fixed Component တွေကို မခွဲဘဲ လကုန်ရက်မှာ သက်ဝင်တဲ့ Structure အတိုင်း ပုံမှန်ပေးပါတယ်။ OT၊ လစာမဲ့ခွင့်၊ ပျက်ကွက်ရက်၊ နောက်ကျဒဏ်ကြေးတို့က အဲဒီရက်မှာ သက်ဝင်နေတဲ့ လစာကို သုံးပါတယ်။ Approved / Paid ဖြစ်ပြီးသား Period တွေ မပြောင်းပါ။',
+    },
+  },
+  {
+    type: 'code',
+    lines: [
+      '600,000 to the 14th, 700,000 from the 15th of a 31-day month:',
+      '600,000 × 14 ÷ 31 + 700,000 × 17 ÷ 31  =  270,967.74 + 383,870.97  =  654,838.71',
+      'Fixed month of 30 days:  600,000 × 14 ÷ 30 + 700,000 × 16 ÷ 30  =  653,333.33',
+    ],
   },
   {
     type: 'heading',

@@ -57,7 +57,7 @@ public sealed record PayslipFile(string FileName, string ContentType, byte[] Con
 
 public static class PayslipDocuments
 {
-    public const string BasicCode = "BASIC";
+    public const string BasicCode = PayrollRules.BasicCode;
     public const string DefaultCurrency = "MMK";
 
     /// <summary>Most payslips one ZIP may hold (a run larger than this is downloaded in parts by selecting payslips).</summary>
@@ -66,7 +66,7 @@ public static class PayslipDocuments
     /// <summary>
     /// The document of a payslip. The basic salary is the first earning (the HRMS keeps it apart), so the lines add up to the gross.
     /// A part month says the days paid as the basic was prorated: "Prorated, 4 of 30 days" on a 30-day fixed month, not the calendar
-    /// days employed.
+    /// days employed. A salary changed in the month says the days of each salary.
     /// </summary>
     public static PayslipDocumentModel Model(PayslipDto payslip, string periodLabel, DateOnly payDate, string currency, string footer)
     {
@@ -78,7 +78,7 @@ public static class PayslipDocuments
             : [
                 new PayslipDocumentLine(
                     "Basic salary",
-                    payslip.PaidDays < payslip.PaidDaysOf ? $"Prorated, {payslip.PaidDays} of {payslip.PaidDaysOf} days" : "Monthly",
+                    payslip.BasicNote is { } note ? note : payslip.PaidDays < payslip.PaidDaysOf ? $"Prorated, {payslip.PaidDays} of {payslip.PaidDaysOf} days" : "Monthly",
                     payslip.BasicSalary),
                 .. Lines(payslip.Earnings),
             ];

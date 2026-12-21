@@ -883,6 +883,7 @@ Overtime(OT) = entry တစ်ခုချင်း → ထိုရက်ရဲ
 Gross        = Basic + Earnings + OT
 Deductions   = Fixed → prorate(value) ; PercentOfBasic → prorated basic × % ; PercentOfGross → Gross × %
 Unpaid (UL)  = unpaid ရက် × full basic ÷ workingDays
+လလယ် လစာပြောင်းရင် Basic = Σ (လစာတစ်ခုချင်း × အဲဒီလစာရဲ့ ရက် ÷ လရဲ့ ရက်)
 Net          = Gross − Deductions − UL
 (ငွေပမာဏတိုင်း ဒဿမ 2 နေရာ၊ .5 ကို အပေါ် ပိုင်း)
 ```
@@ -904,6 +905,7 @@ DaysEmployed : x × (လရဲ့ ၁ ရက် .. fixed days ရက်အတွ
 >   - တစ်နာရီ 1,700 policy ဆိုရင် OT = 2 × 1,700 = **3,400.00** (basic နဲ့ မသက်ဆိုင်)
 > - Unpaid leave 1 ရက်ဆိုရင် UL = 800,000 ÷ 21 ≈ **38,095.24**
 > - OT နဲ့ UL က prorate **မလုပ်ထားတဲ့** basic အပြည့်ကို သုံးပါတယ်။
+> - **လလယ် လစာတိုးရင်** (600,000 → 700,000၊ ၁၅ ဒီဇင်ဘာကစ): Basic = 600,000 × 14/31 + 700,000 × 17/31 = **654,838.71**။ Payslip မှာ "14/31 days × 600000 + 17/31 days × 700000" လို့ ပြပါတယ်။ OT၊ UL၊ absence၊ late fine က အဲဒီရက်မှာ သက်ဝင်တဲ့ လစာကို သုံးပြီး Fixed component ကို မခွဲပါ (docs/modules/payroll.md "Salary change inside a month")။
 
 - **Process လုပ်ရင် သိမ်းတာ:**
   - Payslip တိုင်းမှာ code, name, department, position, bank name နဲ့ **mask လုပ်ထားတဲ့** account ကို copy ကူးထားပါတယ်။ ဒါကြောင့် နောက်မှ ဝန်ထမ်း data ပြောင်းလည်း payslip မပြောင်းပါ။
@@ -1470,7 +1472,7 @@ Mode: Off (ဘာမှမတွက်) / Preview (ပြရုံ) / On (Pendin
 
 - **On** ဆိုရင် Monthly limit (% of basic, >0 ≤ 100; 2026-12-12 မတိုင်ခင်က ≤ 50) လိုပါတယ်။ Limit က staff (manual) fine တွေအတွက်ပဲ ဖြစ်ပြီး late fine တွေ မပါပါ: "Required before fines can be made."။ Turn on လုပ်ရင် confirm မေးပါတယ်။
 - Tier: ပထမ tier က minute 1 ကစရပါမယ်: "The first tier starts at 1 minute."။ နောက် tier က အပေါ်ကထက် နောက်ကျရပါမယ်: "Must be later than the tier above."။
-- Fine ပုံစံ ၄ မျိုး: Fixed amount / Amount per minute / % of daily pay (≤ 100) / Pay for the minutes missed။ **Daily pay = လရဲ့ full basic ÷ လရဲ့ working days**။
+- Fine ပုံစံ ၄ မျိုး: Fixed amount / Amount per minute / % of daily pay (≤ 100) / Pay for the minutes missed။ **Daily pay = late ဖြစ်တဲ့ရက်မှာ သက်ဝင်တဲ့ full basic ÷ လရဲ့ working days**။
 - Free late days a month (0–31): လတစ်လရဲ့ အစောဆုံး late ရက်တွေကို မဒဏ်ပါ။
 - **Try it:** basic, working days, minutes late ထည့်ရင် fine ကို ချက်ချင်းပြပါတယ် (free day နဲ့ limit မတွက်ခင်)။
 - All companies rule ကို ဖျက်မရ ("Turn it off instead.")။ Company rule ကို ဖျက်ရင် All companies rule ကို ပြန်လိုက်ပါတယ်။

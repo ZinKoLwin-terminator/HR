@@ -55,6 +55,7 @@ Attendance Bonus၊ Absence Deduction၊ Salary Proration screen ၃ ခုစ�
 | အချက် | စည်းမျဉ်း |
 |---|---|
 | အလုပ်ဝင်/ထွက်လ | **ပြက္ခဒိန်ရက်အလိုက် အချိုးကျ (Proration)**၊ သို့မဟုတ် Salary Proration စည်းမျဉ်းရှိလျှင် သတ်မှတ်ရက် (ဥပမာ 30) ဖြင့် ("Salary proration" အပိုင်း) |
+| လလယ် လစာပြောင်း | လစာတစ်ခုချင်းရဲ့ **ရက်အလိုက် ခွဲပေး** ("Salary change inside a month" အပိုင်း) |
 | Allowance | Component အတိုင်း ပေါင်း |
 | Overtime | OT ရက်တွင် အသက်ဝင်သော **Overtime Policy** အတိုင်း။ **Default policy:** နာရီစား နှုန်း × **၁.၅ ဆ** (နာရီစားနှုန်း = Basic ÷ (အလုပ်ရက် × ၈ နာရီ)) |
 | လစာမဲ့ခွင့် | နေ့ပျမ်းမျှလစာ ဖြင့် နုတ် |
@@ -174,9 +175,38 @@ month instead: amount × (30 − days not employed) ÷ 30 (330,000 basic, employ
 - **What follows it:** the basic salary and the **Fixed** components (earnings and deductions). Percent-of-basic components follow
   the prorated basic, percent-of-gross deductions the gross. The Fixed component lines of a part month say how, e.g. "Fixed 50,
   26 of 30 days not employed". **Not changed:** unpaid leave (`basic ÷ working days`), the absence deduction (`basic ÷ divisor`),
-  overtime, pay items and fines. The payslip's `periodDays` / `daysEmployed` stay calendar days, so the payslip document's basic
-  line still reads "Prorated, 5 of 31 days" (the fixed basis is not stored on the payslip).
+  overtime, pay items and fines. The payslip's `periodDays` / `daysEmployed` stay calendar days; `paidDays` of `paidDaysOf` are the
+  days paid, so the basic line reads "Prorated, 4 of 30 days".
 - The salary preview (sample month of pay) is a full month and is not prorated.
+
+### Salary change inside a month (လလယ် လစာပြောင်းခြင်း)
+
+SAMPLE rule, not legal advice. A salary row may start on any day. When the basic salary changes on a day the employee is employed,
+payroll pays each salary for its own days (`SalaryTimeline`, `PayCalculator`; twin: `salary-timeline.ts`, `payroll-calc.ts`).
+
+Example (fictional, STAFF structure): 600,000 until 14 December, 700,000 from the 15th.
+
+| | |
+|---|---|
+| Basic | 600,000 × 14/31 + 700,000 × 17/31 = 270,967.74 + 383,870.97 = **654,838.71** |
+| Housing 10% / Transport / Meal | 65,483.87 / 50,000 / 30,000 → gross 800,322.58 |
+| Tax 5% / Social 2% | 40,016.13 / 16,006.45 |
+| Net | **744,300.00** |
+
+- **Days:** the paid days of the month (calendar days, or those of the proration rule) are shared: every salary has its calendar
+  days employed, the last one the rest. On a fixed month of 30 days the example is 14/30 and 16/30 (653,333.33); a raise on the
+  31st of such a month starts to count the next month.
+- **Percent-of-basic** components follow the split basic. **Fixed** components are not split: they come from the structure in force
+  on the last day of the month, also when the structure changes with the salary.
+- **Overtime, unpaid leave, absences and late fines** use the full-month basic in force **on their own day**. Unpaid leave and
+  absences then have one line per salary (`UL` "1 day(s) × 26086.96", "2 day(s) × 30434.78"); the absence lines together never
+  pass the basic. Late overtime of an earlier month uses the salary of its date too.
+- **Payslip:** `basicNote` "14/31 days × 600000 + 17/31 days × 700000" is shown under the basic salary on the screen, in the PDF and
+  in the mobile app; null with one salary. It is stored as an earning line `BASIC` with sort order 0 and amount 0 (no schema change),
+  which the API leaves out of `earnings`.
+- One salary for the month: a raise from the 1st, a change of the structure only (same basic), a raise after the exit date. A first
+  salary dated some days after joining counts from joining.
+- Approved and paid periods never change. To pay a raise back into such a month, add a pay item.
 
 ### Cash payslips (payment method)
 

@@ -198,6 +198,11 @@ export interface Payslip extends Entity {
    */
   paidDays?: number;
   paidDaysOf?: number;
+  /**
+   * How the basic was split when the salary changed in the period: "14/31 days × 600000 + 17/31 days ×
+   * 700000". Null (or missing on older payslips) with one salary.
+   */
+  basicNote?: string | null;
   workingDays: number;
   unpaidLeaveDays: number;
   overtimeMinutes: number;

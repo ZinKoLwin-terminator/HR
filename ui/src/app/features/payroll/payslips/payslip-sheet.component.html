@@ -80,7 +80,11 @@
               Basic salary
               @let days = paidDays();
               <span class="basis">{{
-                days.prorated ? 'Prorated, ' + days.paid + ' of ' + days.of + ' days' : 'Monthly'
+                p.basicNote
+                  ? p.basicNote
+                  : days.prorated
+                    ? 'Prorated, ' + days.paid + ' of ' + days.of + ' days'
+                    : 'Monthly'
               }}</span>
             </th>
             <td class="num">{{ p.basicSalary | money: digits() }}</td>

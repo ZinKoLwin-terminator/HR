@@ -213,6 +213,11 @@ public sealed class SelfServiceRulesTests
         // A whole 31-day month on 30 days is paid in full: not a part month.
         var full = PayslipShapes.Detail(Slip("Bank", "KBZ", "•••• 4821", paidDays: 30, paidDaysOf: 30), run, "MMK");
         Assert.Equal(("Monthly", 30, 30), (full.Earnings[0].Basis, full.PaidDays, full.PeriodDays));
+
+        // A salary changed in the month says the days of each salary.
+        const string note = "14/31 days × 600000 + 17/31 days × 700000";
+        var changed = PayslipShapes.Detail(Slip("Bank", "KBZ", "•••• 4821") with { BasicNote = note }, run, "MMK");
+        Assert.Equal(note, changed.Earnings[0].Basis);
     }
 
     [Fact]

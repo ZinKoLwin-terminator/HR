@@ -8,6 +8,7 @@ import {
   prorationDaysPastFixed,
   prorationPaidDays,
 } from './proration';
+import { SalaryPart } from './salary-timeline';
 
 // SAMPLE payroll rules: demonstration only, NOT real tax, social-security or labour-law calculations.
 
@@ -166,6 +167,11 @@ export interface PayInput {
   absence?: AbsenceDeduction | null;
   /** The fixed month a part month is prorated on (see proration.ts); absent for calendar days. */
   proration?: ProrationBasis | null;
+  /**
+   * The salaries of the period when the basic changes in it (see salaryParts), with the unpaid leave
+   * and absent days of each: they replace `basicSalary`, `unpaidLeaveDays` and the days of `absence`.
+   */
+  salaryParts?: readonly SalaryPart[];
 }
 
 /** Absent days of the period (0.5 steps) and what the full-month basic is divided by for one. */
@@ -211,6 +217,47 @@ export interface PayResult {
   /** The days the basic and the Fixed components were paid for, of `paidDaysOf` (see `Payslip`). */
   paidDays: number;
   paidDaysOf: number;
+  /** "14/31 days × 600000 + 17/31 days × 700000" when the salary changed in the period, else null. */
+  basicNote: string | null;
+}
+
+/** The length of a payslip line's basis (pay.PayslipLine.Basis). */
+const MAX_BASIS = 100;
+
+/**
+ * How the paid days are shared between the salaries of the period: each has its calendar days
+ * employed, the last one what is left (on a fixed month of 30 days a raise on the 15th of a 31-day
+ * month pays 14 days at the old salary and 16 at the new one). As the API's PaidDaysOfParts.
+ */
+function paidDaysOfParts(
+  parts: readonly SalaryPart[],
+  from: string,
+  to: string,
+  paidDays: number,
+): number[] {
+  let left = paidDays;
+  return parts.map((part, index) => {
+    const first = part.from > from ? part.from : from;
+    const last = part.to < to ? part.to : to;
+    const share =
+      index === parts.length - 1 ? left : Math.min(left, Math.max(0, diffInDays(first, last) + 1));
+    left -= share;
+    return share;
+  });
+}
+
+function basicNote(
+  parts: readonly SalaryPart[],
+  shares: readonly number[],
+  of: number,
+): string | null {
+  if (parts.length === 1) return null;
+  const note = parts
+    .map((part, i) => `${shares[i]}/${of} days × ${round2(part.basicSalary)}`)
+    .join(' + ');
+  return note.length <= MAX_BASIS
+    ? note
+    : `${parts.length} salaries in the month, each for its own days`;
 }
 
 /**
@@ -218,12 +265,15 @@ export interface PayResult {
  *  1. Part-month employment (joiners / leavers) prorates basic and fixed components by calendar days,
  *     or on the fixed month of the proration rule (`proration`; the Fixed lines then say
  *     "26 of 30 days not employed").
+ *     A salary change in the period (`salaryParts`) splits the paid days of the basic: every salary is
+ *     paid for its own days. Percentages follow the split basic; the Fixed components are not split.
  *  2. Earnings: fixed amounts, or a percentage of the (prorated) basic, then the overtime lines,
  *     then the month's pay item earnings (as entered).
  *  3. Gross = basic + earnings (so item earnings raise percent-of-gross deductions).
  *  4. Deductions: fixed amounts, a percentage of basic, or a percentage of gross, plus unpaid leave at
  *     the daily rate (full basic ÷ working days), absent days at the rule's daily rate (full basic ÷
- *     divisor, capped at the prorated basic), then the month's pay item deductions (as entered).
+ *     divisor, capped at the prorated basic), then the month's pay item deductions (as entered). The
+ *     daily rates are those of the salary in force on the day: one line per salary.
  *  5. Net = gross − deductions.
  * Returns `null` when the employee was not employed on any day of the period.
  */
@@ -245,7 +295,27 @@ export function calculatePay(input: PayInput): PayResult | null {
     : 0;
   const prorate = (amount: number): number =>
     prorateAmount(amount, periodDays, daysEmployed, basis, pastFixed);
-  const basic = round2(prorate(input.basicSalary));
+  const paidDays = basis
+    ? prorationPaidDays(basis, periodDays, daysEmployed, pastFixed)
+    : daysEmployed;
+  const paidDaysOf = basis ? basis.fixedDays : periodDays;
+  const parts: readonly SalaryPart[] = input.salaryParts?.length
+    ? input.salaryParts
+    : [
+        {
+          basicSalary: input.basicSalary,
+          from: input.periodStart,
+          to: input.periodEnd,
+          unpaidLeaveDays: input.unpaidLeaveDays,
+          absentDays: input.absence?.days ?? 0,
+        },
+      ];
+  const shares = paidDaysOfParts(parts, from, to, paidDays);
+  const basic = round2(
+    parts.length === 1
+      ? prorate(parts[0].basicSalary)
+      : parts.reduce((sum, part, i) => sum + part.basicSalary * shares[i], 0) / paidDaysOf,
+  );
   // A part month on a fixed month says so on the Fixed lines; calendar days keep the plain basis.
   const fixedNote =
     basis && daysEmployed < periodDays
@@ -279,17 +349,26 @@ export function calculatePay(input: PayInput): PayResult | null {
       basis: describe(c),
     });
   }
-  if (input.unpaidLeaveDays > 0 && input.workingDays > 0) {
-    const daily = input.basicSalary / input.workingDays;
+  for (const part of parts) {
+    if (!(part.unpaidLeaveDays > 0 && input.workingDays > 0)) continue;
+    const daily = part.basicSalary / input.workingDays;
     deductions.push({
       code: 'UL',
       name: 'Unpaid leave',
-      amount: round2(input.unpaidLeaveDays * daily),
-      basis: `${input.unpaidLeaveDays} day(s) × ${round2(daily)}`,
+      amount: round2(part.unpaidLeaveDays * daily),
+      basis: `${part.unpaidLeaveDays} day(s) × ${round2(daily)}`,
     });
   }
-  const absence = absenceLine(input.absence, input.basicSalary, basic);
-  if (absence) deductions.push(absence);
+  // The absence lines together never pass the prorated basic.
+  let absenceRoom = basic;
+  for (const part of parts) {
+    const line = input.absence
+      ? absenceLine({ ...input.absence, days: part.absentDays }, part.basicSalary, absenceRoom)
+      : null;
+    if (!line) continue;
+    deductions.push(line);
+    absenceRoom = round2(absenceRoom - line.amount);
+  }
   deductions.push(...(input.itemDeductions ?? []));
   const totalDeductions = round2(deductions.reduce((sum, l) => sum + l.amount, 0));
   return {
@@ -301,8 +380,9 @@ export function calculatePay(input: PayInput): PayResult | null {
     net: round2(gross - totalDeductions),
     periodDays,
     daysEmployed,
-    paidDays: basis ? prorationPaidDays(basis, periodDays, daysEmployed, pastFixed) : daysEmployed,
-    paidDaysOf: basis ? basis.fixedDays : periodDays,
+    paidDays,
+    paidDaysOf,
+    basicNote: basicNote(parts, shares, paidDaysOf),
   };
 }
 

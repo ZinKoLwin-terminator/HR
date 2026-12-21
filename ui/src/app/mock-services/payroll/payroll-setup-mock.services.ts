@@ -366,6 +366,10 @@ export class SalaryAssignmentMockService
   }
 
   /** Assignment in force on a date (latest `effectiveFrom` on or before it). */
+  ownOf(employeeId: number): SalaryAssignment[] {
+    return this.store().filter((a) => a.employeeId === employeeId);
+  }
+
   currentFor(employeeId: number, asOf: string): SalaryAssignment | undefined {
     return this.store()
       .filter((a) => a.employeeId === employeeId && a.effectiveFrom <= asOf)

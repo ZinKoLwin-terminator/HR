@@ -112,7 +112,9 @@ export type PayslipDrawerResult = { print: Payslip } | undefined;
         <div class="line">
           <dt>
             Basic salary
-            @if (paidDays().prorated) {
+            @if (p.basicNote) {
+              <span class="basis">{{ p.basicNote }}</span>
+            } @else if (paidDays().prorated) {
               <span class="basis">{{ paidDays().paid }}/{{ paidDays().of }} days</span>
             }
           </dt>

@@ -333,6 +333,12 @@ const IDLE: PreviewState = { loading: false, preview: null, error: '' };
               <p class="change__note">
                 {{ amount(p!.previous!.basicSalary) }} applies until {{ day(p!.previousEndsOn!) }}.
               </p>
+              @if (startsMidMonth()) {
+                <p class="change__note">
+                  Payroll splits that month by days: the old salary to
+                  {{ day(p!.previousEndsOn!) }}, the new one from the next day.
+                </p>
+              }
             }
             @if (p?.nextEffectiveFrom) {
               <p class="change__note">
@@ -954,6 +960,11 @@ export class EmployeeSalaryFormDialogComponent {
     if (rel === 'today') return 'Starts today';
     return date > this.data.today ? `Scheduled · starts ${rel}` : `Started ${rel}`;
   });
+
+  /** The new salary does not start on the 1st: payroll pays each salary for its own days. */
+  protected readonly startsMidMonth = computed(
+    () => !!this.values().effectiveFrom && !this.values().effectiveFrom.endsWith('-01'),
+  );
 
   constructor() {
     this.form.valueChanges.subscribe(() => {
