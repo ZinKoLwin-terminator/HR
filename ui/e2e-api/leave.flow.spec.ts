@@ -1557,3 +1557,103 @@ test(
     await deleteDraft(page, undated);
   },
 );
+
+// LV-E23 and LV-E31 with the carry-forward rule as one story
+test(
+  'LV-RS-13: annual leave taken at the end of the year lowers what carries over to the next',
+  flow(
+    'LV-RS-13',
+    'Annual leave that is not used comes over to the next year, at most 5 days. Chan Myae Aung ' +
+      '(EMP058, intern, 6 days a year) asks for 3 days off in the last weeks of the year. From ' +
+      'the moment the request waits for approval those days are held: fewer than 5 are left, and ' +
+      'next year’s entitlement becomes smaller by exactly what no longer comes over. HR ' +
+      'withdraws the request, and both years are back where they started. The test needs 3 ' +
+      'working days that are still ahead this year; in the last days of December it is skipped.',
+  ),
+  async ({ page }) => {
+    test.slow();
+    const INTERN = 'Chan Myae Aung (EMP058)';
+    const CODE = 'EMP058';
+    const CARD = /Annual leave/i;
+    const MAX_CARRY = 5;
+    const DAYS = 3;
+    const carries = (left: number) => Math.min(MAX_CARRY, Math.max(0, left));
+    let thisYear!: Figures;
+    let nextYear!: Figures;
+    let less = 0;
+
+    await step('This year’s unused days come over to next year, at most 5', async () => {
+      await openBalances(page, THIS_YEAR);
+      thisYear = await readFigures(page, CODE, CARD);
+      await openBalances(page, NEXT_YEAR);
+      nextYear = await readFigures(page, CODE, CARD);
+      const id = (await allEmployees(page)).find((e) => e.employeeCode === CODE)!.id;
+      const lines = await api<{ code: string; carriedForward: number }[]>(
+        page,
+        'GET',
+        `/api/leave/balances?employeeId=${id}&year=${NEXT_YEAR}`,
+      );
+      const left = Number(thisYear.left);
+      expect(lines.json.find((l) => l.code === 'AL')?.carriedForward).toBe(carries(left));
+      less = carries(left) - carries(left - DAYS);
+      expect(less, 'the 3 days lower what comes over').toBeGreaterThan(0);
+    });
+
+    let first = '';
+    let last = '';
+    await step('HR looks for 3 working days that are still ahead this year', async () => {
+      await startApplicationOf(page, INTERN, /^Annual leave/i);
+      await dialog(page).getByLabel('Reason').fill(`${RUN_ID} year-end leave`);
+      const days = dialog(page).locator('.summary strong');
+      const offDay = dialog(page)
+        .getByText(/weekend or holiday/)
+        .first();
+      // Weekends and holidays inside the range do not count, so a range may be longer than 3 days.
+      for (let from = 1; !first && from <= 31; from++) {
+        for (let length = DAYS; !first && length <= DAYS + 3; length++) {
+          const start = new Date(Date.now() + from * DAY_MS);
+          const end = new Date(Date.now() + (from + length - 1) * DAY_MS);
+          if (end.getFullYear() !== THIS_YEAR) break;
+          await dialog(page).getByLabel('First day').fill(isoLocal(start));
+          await dialog(page).getByLabel('Last day').fill(isoLocal(end));
+          await expect(days.or(offDay)).toBeVisible();
+          if ((await days.isVisible()) && (await days.innerText()).trim() === String(DAYS)) {
+            [first, last] = [isoLocal(start), isoLocal(end)];
+          }
+        }
+      }
+    });
+    test.skip(!first, 'fewer than 3 working days are left this year');
+
+    let no = '';
+    await step(`${INTERN} asks for annual leave from ${first} to ${last}`, async () => {
+      const saved = page.getByText(/LV-\d{4}-\d{4} submitted for approval\./);
+      await dialog(page).getByRole('button', { name: 'Submit request' }).click();
+      await expect(saved).toBeVisible({ timeout: 15_000 });
+      no = /LV-\d{4}-\d{4}/.exec(await saved.innerText())![0];
+    });
+
+    await step('This year holds the 3 days as pending', async () => {
+      await expectFigures(page, THIS_YEAR, CODE, CARD, {
+        ...thisYear,
+        pending: plus(thisYear.pending, DAYS),
+        left: plus(thisYear.left, -DAYS),
+      });
+    });
+
+    await step('Next year’s entitlement is smaller: fewer days come over', async () => {
+      await expectFigures(page, NEXT_YEAR, CODE, CARD, {
+        ...nextYear,
+        entitled: plus(nextYear.entitled, -less),
+        left: plus(nextYear.left, -less),
+      });
+    });
+
+    await withdraw(page, no);
+
+    await step('Both years are back where they started', async () => {
+      await expectFigures(page, THIS_YEAR, CODE, CARD, thisYear);
+      await expectFigures(page, NEXT_YEAR, CODE, CARD, nextYear);
+    });
+  },
+);
