@@ -12,6 +12,8 @@ transaction: an error rolls the whole script back. The header of each script lis
 | --- | --- | --- |
 | 1 | `seed-organization-employees.sql` | Deletes the data of every module, then loads Organization (3 companies, 6 branches, 11 departments, 16 sections, 9 job grades, 33 positions) and Employees: 60 employees, of whom 2 are paid in cash (`PaymentMethod`: EMP038 Bo Bo Han keeps a bank account on file, EMP053 Ingyin Thwe has none), so there are 59 bank accounts; documents, employment history, 1 do-not-rehire entry, and the background of EMP001 to EMP010 (14 family members, 11 earlier jobs, 14 qualifications). Adds the sample shifts and the rotation patterns `7A7B` and `4ON2OFF` that are missing (by code). Every employee with a shift (all 60) gets the first row of their shift timeline (`att.EmployeeShiftAssignment`, the shift from the joining date, applied), as the API writes it for a new hire, so a later shift change keeps the earlier days on the old shift. No employee is put on a rotation |
 | 2 | `seed-modules.sql` | Deletes the module data again and loads it (counts below). Refuses to run unless the employees and organization units of script 1 are in the database. It can be run again on its own |
+| 3 (optional) | `seed-fines.sql` | Written by hand; only adds. 5 staff fine types (one without an approval number, one inactive), a sample approval number for the attendance type `LATE` when it has none, the rule of APEX Logistics (On from the 1st of last month, 1 free late day, staff fine limit 10%), 12 staff fines in every state, and last month's late fines of APEX Logistics. The rule for every company is not touched. Needs an active user account |
+| 4 (optional) | `seed-announcements.sql`, `seed-announcements-mm.sql` | Written by hand; only add. 10 announcements in English and 6 in Myanmar (run the second one with `-f 65001`). Need an active user account |
 
 What `seed-modules.sql` loads (generated 2026-12-16; the attendance count changes with the day and time of generation):
 
@@ -31,7 +33,8 @@ email is no sample employee's work email ends with no employee (`EmployeeId` NUL
 not changed. Reference data is **kept**: a reference record the sample needs is only **added when no record has its code** (an existing one is never changed): leave types and the 9 leave
 policies (by name), the 17 sample holidays (by date; leave days, payroll working days and the attendance "Holiday" days are
 calculated with them), salary components and the structures STAFF, MGMT and EXEC, KPI categories and templates, rating
-bands (only into an empty table) and grievance categories. A fresh database therefore needs nothing else. The number
+bands (only into an empty table) and grievance categories. A kept leave policy of one job grade, KPI template of one
+department or holiday of one company moves to the new record with the same code, and is deleted when there is none. A fresh database therefore needs nothing else. The number
 sequences restart at 1 in script 1 and after the sample in script 2 (next leave LV-...-0033, job opening JOB-...-009, grievance GRV-...-00017). The payroll
 and grievance "final" triggers (which refuse to insert a Paid run, its payslips or a Closed case directly) are disabled
 while the data is loaded and enabled again before the commit; the temporal tables keep no history for the loaded rows.
@@ -54,6 +57,7 @@ Generate the scripts on the day you run them (dates are relative to today), then
    cd ..
    sqlcmd -S "(localdb)\MSSQLLocalDB" -d HR -E -b -i docs\test-data\sql\seed-organization-employees.sql
    sqlcmd -S "(localdb)\MSSQLLocalDB" -d HR -E -b -i docs\test-data\sql\seed-modules.sql
+   sqlcmd -S "(localdb)\MSSQLLocalDB" -d HR -E -b -i docs\test-data\sql\seed-fines.sql
    ```
 
 4. Check that the database is back in its normal state:

@@ -355,7 +355,8 @@ function sql(data) {
 --     deduction, attendance bonus, fine and proration rules of one company (the All companies rules are kept), and the
 --     job grades excluded from an attendance bonus.
 --   * Leave policies scoped to a job grade and KPI templates scoped to a department are re-pointed by code
---     (G6, ENG, ...). One whose code is not in the new data is deleted.
+--     (G6, ENG, ...). One whose code is not in the new data is deleted. The same for the holidays of one company
+--     (AHT, ...); holidays for every company are not touched.
 --   * The leave, job opening and grievance case number sequences restart at 1 (seed-modules.sql sets them after its
 --     sample).
 --   * The sample shifts (${data.MOCK_SHIFTS.map((s) => s.code).join(', ')}) are added when no shift has their code (an existing shift is never
@@ -388,7 +389,7 @@ ${LOCAL_SERVER_GUARD}
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    -- ---- Keep: grade-scoped leave policies and department-scoped KPI templates, by code -------------
+    -- ---- Keep: grade-scoped leave policies, department-scoped KPI templates, holidays of one company, by code
     DECLARE @PolicyGrade TABLE ([PolicyId] int NOT NULL PRIMARY KEY, [GradeCode] nvarchar(20) NOT NULL);
     INSERT INTO @PolicyGrade ([PolicyId], [GradeCode])
     SELECT p.[Id], g.[Code] FROM [lve].[LeavePolicy] AS p JOIN [org].[JobGrade] AS g ON g.[Id] = p.[JobGradeId];
@@ -397,8 +398,13 @@ BEGIN TRY
     INSERT INTO @TemplateDepartment ([TemplateId], [DepartmentCode])
     SELECT t.[Id], d.[Code] FROM [kpi].[Template] AS t JOIN [org].[Department] AS d ON d.[Id] = t.[DepartmentId];
 
+    DECLARE @HolidayCompany TABLE ([HolidayId] int NOT NULL PRIMARY KEY, [CompanyCode] nvarchar(20) NOT NULL);
+    INSERT INTO @HolidayCompany ([HolidayId], [CompanyCode])
+    SELECT h.[Id], c.[Code] FROM [att].[Holiday] AS h JOIN [org].[Company] AS c ON c.[Id] = h.[CompanyId];
+
     ALTER TABLE [lve].[LeavePolicy] NOCHECK CONSTRAINT [FK_LeavePolicy_JobGrade];
     ALTER TABLE [kpi].[Template] NOCHECK CONSTRAINT [FK_Template_Department];
+    ALTER TABLE [att].[Holiday] NOCHECK CONSTRAINT [FK_Holiday_Company];
 
 ${deleteModuleData('1. Data of the other modules')}
 
@@ -871,9 +877,9 @@ ${
     ALTER TABLE [hr].[EmployeeBankAccount] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [hr].[EmployeeBankAccountHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [hr].[EmployeeBlacklist]   SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [hr].[EmployeeBlacklistHistory], DATA_CONSISTENCY_CHECK = ON));
 
-    -- ---- Re-point kept leave policies and KPI templates -----------------------------------------
-    -- First delete, through the code kept before the delete, those whose grade or department code is not in the new
-    -- data: the new rows reuse ids from 1, so their old id could now point at another grade or department.
+    -- ---- Re-point kept leave policies, KPI templates and company holidays -----------------------
+    -- First delete, through the code kept before the delete, those whose grade, department or company code is not in the
+    -- new data: the new rows reuse ids from 1, so their old id could now point at another one.
     -- (No scorecard item refers to a template any more: the module data was deleted in step 1.)
     DELETE p FROM [lve].[LeavePolicy] AS p
     JOIN @PolicyGrade AS m ON m.[PolicyId] = p.[Id]
@@ -901,6 +907,16 @@ ${
     WHERE t.[DepartmentId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [org].[Department] AS d WHERE d.[Id] = t.[DepartmentId]);
     IF @@ROWCOUNT > 0 PRINT N'Deleted KPI templates whose department code is not in the new data.';
     ALTER TABLE [kpi].[Template] WITH CHECK CHECK CONSTRAINT [FK_Template_Department];
+
+    DELETE h FROM [att].[Holiday] AS h
+    JOIN @HolidayCompany AS m ON m.[HolidayId] = h.[Id]
+    WHERE NOT EXISTS (SELECT 1 FROM [org].[Company] AS c WHERE c.[Code] = m.[CompanyCode]);
+    IF @@ROWCOUNT > 0 PRINT N'Deleted holidays of companies whose code is not in the new data.';
+    UPDATE h SET h.[CompanyId] = c.[Id]
+    FROM [att].[Holiday] AS h
+    JOIN @HolidayCompany AS m ON m.[HolidayId] = h.[Id]
+    JOIN [org].[Company] AS c ON c.[Code] = m.[CompanyCode];
+    ALTER TABLE [att].[Holiday] WITH CHECK CHECK CONSTRAINT [FK_Holiday_Company];
 
     COMMIT TRANSACTION;
 END TRY
