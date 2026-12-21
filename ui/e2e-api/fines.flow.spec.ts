@@ -23,6 +23,8 @@ import {
   step,
   summaryItem,
 } from './helpers';
+import { employeeIdOf } from './payroll-support';
+import { approvePeriod, removeApprover, removePeriod, signInApprover } from './real-world-support';
 import { SESSION_FILE } from './session';
 
 /**
@@ -71,7 +73,11 @@ const LIMIT_TYPES = {
 };
 /** The payroll period of FIN-RS-07 (no other spec uses it; created and deleted again). */
 const JUNE = { year: 2025, month: 6, name: 'June 2025', to: '2025-06-30' };
-/** The monthly limit FIN-RS-07 gives the company: 10 % of basic, for staff (manual) fines. */
+/** FIN-RS-08: a type that carries over, and the two months a big fine is paid in. */
+const LOSS_TYPE = { code: `FL-${SHORT}`, name: `RS Lost laptop ${SHORT}` };
+const JULY = { year: 2025, month: 7, name: 'July 2025', day: '2025-07-10', end: '2025-07-31' };
+const AUGUST = { year: 2025, month: 8, name: 'August 2025', end: '2025-08-31' };
+/** The monthly limit FIN-RS-07 and FIN-RS-08 give the company: 10 % of basic, for staff (manual) fines. */
 const CAP_PERCENT = 10;
 const TIERS = [
   { from: 1, amount: 1000 },
@@ -334,6 +340,9 @@ let createdPeriod = false;
 let createdRule = false;
 /** FIN-RS-07's period, and the company whose own rule the safety net removes. */
 let createdJune = false;
+/** FIN-RS-08's periods (the later one last) and the approver's account. */
+const createdMonths: string[] = [];
+let approverId = 0;
 let ruleCompanyId = COMPANY.id;
 
 test.afterAll(async ({ browser }, testInfo) => {
@@ -349,11 +358,15 @@ async function cleanUp(browser: Browser, baseURL: string) {
     await page.goto('/fines/types');
     await loaded(page);
     // The period first: a fine it charged can be taken back to pending only after the draft.
-    for (const period of [createdPeriod ? APRIL.name : '', createdJune ? JUNE.name : '']) {
+    for (const period of [
+      createdPeriod ? APRIL.name : '',
+      createdJune ? JUNE.name : '',
+      ...[...createdMonths].reverse(),
+    ]) {
       if (!period) continue;
       const runs = await api<Run[]>(page, 'GET', '/api/payroll-runs');
       const run = runs.json?.find((r) => r.periodName === period);
-      if (run && (run.status === 'Draft' || run.status === 'Pending Approval')) {
+      if (run && run.status !== 'Paid') {
         let version = run.rowVersion;
         if (run.status !== 'Draft') {
           const back = await api<Versioned>(
@@ -367,7 +380,8 @@ async function cleanUp(browser: Browser, baseURL: string) {
         await api(page, 'DELETE', `/api/payroll-runs/${run.id}`, { rowVersion: version });
       }
     }
-    for (const code of [TYPE.code, ...Object.values(LIMIT_TYPES).map((t) => t.code)]) {
+    if (approverId) await removeApprover(page, approverId);
+    for (const { code } of [TYPE, ...Object.values(LIMIT_TYPES), LOSS_TYPE]) {
       const type = await findType(page, code);
       if (!type) continue;
       for (const fine of await finesOfType(page, type.id)) {
@@ -1417,6 +1431,229 @@ test(
       const after = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
       expect(after.json.filter((p) => p.companyId === ruleCompanyId)).toEqual([]);
       expect(JSON.stringify(after.json.find((p) => p.companyId === null))).toBe(shared);
+    });
+  },
+);
+
+// FIN-21 and FIN-23 (carry over) as one story over two payroll months
+test(
+  'FIN-RS-08: a fine above the monthly limit is paid over two months',
+  flow(
+    'FIN-RS-08',
+    'SAMPLE rules. Hnin Ei Phyu loses a company laptop in July 2025 and is fined one and a half ' +
+      'times the most that may be deducted in a month (10 % of basic in her company’s rule). The ' +
+      'fine type carries over, so nothing is dropped and not everything is taken at once: the ' +
+      'July payslip deducts exactly the limit, the fine shows the rest as still to deduct, and ' +
+      'the August payslip deducts that rest. After that nothing remains. July must be approved ' +
+      'by a second person before August can be processed. When August goes back to draft only ' +
+      'the August part returns to the fine; when July goes back too, the fine is whole again. ' +
+      'The test removes everything and never marks a month as paid.',
+  ),
+  async ({ page, browser }, testInfo) => {
+    test.setTimeout(600_000);
+    const reason = `${RUN_ID} lost laptop`;
+    let employeeId = 0;
+    let limit = 0;
+    let fineAmount = 0;
+    let rest = 0;
+    let fineId = 0;
+    let july = 0;
+    let august = 0;
+
+    const theFine = async () => (await api<FineDto>(page, 'GET', `/api/fines/${fineId}`)).json;
+    /** Payroll creates the month and processes it on its review page. */
+    const processMonth = async (p: { year: number; month: number; name: string }) => {
+      const created = await api<Run>(page, 'POST', '/api/payroll-runs', {
+        year: p.year,
+        month: p.month,
+      });
+      expect(created.status, created.text).toBe(201);
+      createdMonths.push(p.name);
+      await page.goto(`/payroll/processing/${created.json.id}`);
+      const heading = page.getByRole('heading', { level: 1 });
+      await expect(heading).toContainText(`${p.name} payroll`, { timeout: 15_000 });
+      await page.getByRole('button', { name: 'Process payroll' }).first().click();
+      await expect(dialog(page)).toContainText(`Process ${p.name} payroll?`);
+      await dialog(page).getByRole('button', { name: 'Process payroll' }).click();
+      await expect(
+        page.getByText(`${p.name} processed. Review the payslips, then approve.`),
+      ).toBeVisible({ timeout: 60_000 });
+      await expect(heading).toContainText(/Pending approval/i);
+      return created.json.id;
+    };
+    /** Opens her payslip of a run and returns what it deducts for the lost laptop. */
+    const deducted = async (runId: number, period: string) => {
+      const found = await api<{ items: { id: number }[] }>(
+        page,
+        'GET',
+        `/api/payslips/query?runId=${runId}&search=${EMPLOYEE_CODE}&pageSize=5`,
+      );
+      expect(found.json.items, `one payslip of ${EMPLOYEE_CODE}`).toHaveLength(1);
+      await page.goto(`/payroll/payslips/${found.json.items[0].id}`);
+      const sheet = page.getByRole('article', { name: `Payslip, ${PERSON}, ${period}` });
+      await expect(sheet).toBeVisible({ timeout: 15_000 });
+      const line = sheet
+        .getByRole('table', { name: 'Deductions' })
+        .locator('tbody tr', { hasText: LOSS_TYPE.name });
+      await expect(line).toHaveCount(1);
+      return amount(await line.locator('td.num').innerText());
+    };
+
+    await step('July and August 2025 are free; the limit is 10 % of her basic', async () => {
+      await page.goto('/fines/types');
+      await loaded(page);
+      const runs = await api<Run[]>(page, 'GET', '/api/payroll-runs');
+      for (const p of [JULY, AUGUST]) {
+        expect(
+          runs.json.map((r) => r.periodName),
+          `${p.name} must not exist yet (a leftover? delete it first)`,
+        ).not.toContain(p.name);
+      }
+      employeeId = await employeeIdOf(page, EMPLOYEE_CODE);
+      const employee = await api<{ companyId: number }>(
+        page,
+        'GET',
+        `/api/employees/${employeeId}`,
+      );
+      expect(employee.status, employee.text).toBe(200);
+      ruleCompanyId = employee.json.companyId;
+      const policies = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
+      expect(
+        policies.json.filter((p) => p.companyId === ruleCompanyId),
+        'her company must not have a rule of its own yet',
+      ).toEqual([]);
+      const earlier = await api<{ items: FineDto[] }>(
+        page,
+        'GET',
+        `/api/fines/query?employeeId=${employeeId}&dateTo=${AUGUST.end}&pageSize=200`,
+      );
+      expect(
+        earlier.json.items.filter((f) => f.state === 'Approved' && f.remaining > 0),
+        `${EMPLOYEE_CODE} must have no approved fine still to deduct up to August 2025`,
+      ).toEqual([]);
+      const salaries = await api<{ items: { basicSalary: number; effectiveFrom: string }[] }>(
+        page,
+        'GET',
+        `/api/salary-assignments/query?employeeId=${employeeId}&pageSize=50`,
+      );
+      const basicOn = (day: string) =>
+        salaries.json.items
+          .filter((s) => s.effectiveFrom <= day)
+          .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0].basicSalary;
+      expect(basicOn(JULY.end), 'the same basic in both months').toBe(basicOn(AUGUST.end));
+      limit = round2((basicOn(JULY.end) * CAP_PERCENT) / 100);
+      fineAmount = round2(limit * 1.5);
+      rest = round2(fineAmount - limit);
+    });
+
+    await step('Her company has the 10 % rule; the fine type carries over', async () => {
+      const rule = await api(page, 'POST', '/api/fine-policies', {
+        companyId: ruleCompanyId,
+        mode: 'Preview',
+        effectiveFrom: '2025-07-01',
+        freeOccurrences: 0,
+        capPercent: CAP_PERCENT,
+        tiers: [{ fromMinutes: 1, method: 'Fixed', value: 1000 }],
+      });
+      expect(rule.status, rule.text).toBe(201);
+      createdRule = true;
+      const type = await api<FineTypeDto>(page, 'POST', '/api/fine-types', {
+        ...LOSS_TYPE,
+        defaultAmount: 1000,
+        carryOver: true,
+        approvalReference: `LD-${RUN_ID}`,
+        approvalDate: todayIso(),
+        description: null,
+        status: 'Active',
+      });
+      expect(type.status, type.text).toBe(201);
+    });
+
+    await step(`HR fines ${PERSON} for the laptop and approves the fine`, async () => {
+      await openStaffFines(page, '2025-07', LOSS_TYPE.name);
+      await openAddFine(page);
+      await pickEmployee(page, EMPLOYEE_CODE);
+      await chooseInDialog(page, 'Fine type', LOSS_TYPE.name);
+      await dialog(page)
+        .getByLabel(/^Amount/)
+        .fill(String(fineAmount));
+      await dialog(page).getByLabel('Date', { exact: true }).fill(JULY.day);
+      await dialog(page).getByLabel('Reason').fill(reason);
+      await dialog(page).getByRole('button', { name: 'Add fine' }).click();
+      await expect(page.getByText('Fine added. Approve it to deduct it.')).toBeVisible();
+      await expect(fineRow(page, reason)).toContainText('Pending', { timeout: 15_000 });
+      await fineAction(page, reason, 'Approve');
+      await expect(fineRow(page, reason)).toContainText('Approved', { timeout: 15_000 });
+      const type = (await findType(page, LOSS_TYPE.code))!;
+      const [fine] = await finesOfType(page, type.id);
+      fineId = fine.id;
+      expect(fine).toMatchObject({ amount: fineAmount, state: 'Approved', remaining: fineAmount });
+    });
+
+    await step('July 2025 deducts exactly the monthly limit', async () => {
+      july = await processMonth(JULY);
+      expect(await deducted(july, JULY.name)).toBe(limit);
+      expect(await theFine()).toMatchObject({ charged: limit, dropped: 0, remaining: rest });
+    });
+
+    await step('A second person approves July', async () => {
+      const baseURL = String(testInfo.project.use.baseURL);
+      const approver = await signInApprover(page, browser, baseURL, [EMPLOYEE_CODE]);
+      approverId = approver.id;
+      try {
+        await approvePeriod(approver.page, july, JULY.name);
+      } finally {
+        await approver.context.close();
+      }
+    });
+
+    await step('August 2025 deducts the rest; nothing remains', async () => {
+      august = await processMonth(AUGUST);
+      expect(await deducted(august, AUGUST.name)).toBe(rest);
+      expect(await theFine()).toMatchObject({
+        state: 'In payroll',
+        charged: fineAmount,
+        dropped: 0,
+        remaining: 0,
+      });
+      await openStaffFines(page, '2025-07', LOSS_TYPE.name);
+      await expect(fineRow(page, reason)).toContainText('In payroll', { timeout: 15_000 });
+    });
+
+    await step('August goes back to draft: only the August part returns to the fine', async () => {
+      await removePeriod(page, august, `${RUN_ID} test`);
+      createdMonths.pop();
+      expect(await theFine()).toMatchObject({ charged: limit, remaining: rest });
+    });
+
+    await step('July goes back to draft too: the fine is whole again', async () => {
+      await removePeriod(page, july, `${RUN_ID} test`);
+      createdMonths.pop();
+      expect(await theFine()).toMatchObject({
+        state: 'Approved',
+        charged: 0,
+        remaining: fineAmount,
+      });
+    });
+
+    await step('Clean-up: the fine, its type, the rule and the account', async () => {
+      await openStaffFines(page, '2025-07', LOSS_TYPE.name);
+      await backToPending(page, reason);
+      await deleteFine(page, reason);
+      const type = (await findType(page, LOSS_TYPE.code))!;
+      const typeGone = await api(page, 'DELETE', `/api/fine-types/${type.id}`, {
+        rowVersion: type.rowVersion,
+      });
+      expect(typeGone.status, typeGone.text).toBe(204);
+      const policies = await api<FinePolicyDto[]>(page, 'GET', '/api/fine-policies');
+      const own = policies.json.find((p) => p.companyId === ruleCompanyId)!;
+      const ruleGone = await api(page, 'DELETE', `/api/fine-policies/${own.id}`, {
+        rowVersion: own.rowVersion,
+      });
+      expect(ruleGone.status, ruleGone.text).toBe(204);
+      createdRule = false;
+      await removeApprover(page, approverId);
+      approverId = 0;
     });
   },
 );

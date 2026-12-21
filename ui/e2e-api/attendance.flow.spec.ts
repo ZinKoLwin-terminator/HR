@@ -800,6 +800,21 @@ const MOVER = {
   last: `Mover ${SHORT}`,
   name: `Fictional Mover ${SHORT}`,
 };
+/** The two fictional employees who swap shifts for one week (ATT-RS-22). */
+const SWAPPERS = {
+  early: {
+    code: `SA-${SHORT}`,
+    first: 'Fictional',
+    last: `Early ${SHORT}`,
+    name: `Fictional Early ${SHORT}`,
+  },
+  late: {
+    code: `SB-${SHORT}`,
+    first: 'Fictional',
+    last: `Late ${SHORT}`,
+    name: `Fictional Late ${SHORT}`,
+  },
+};
 /** The employee of the 2024 missing-day flow (ATT-RS-19): General Shift, joined in 2019. */
 const MISSING_DAY = { option: 'Htet Aung Lin (EMP014)', code: 'EMP014', name: 'Htet Aung Lin' };
 /**
@@ -1066,7 +1081,8 @@ async function recordOn(page: Page, id: number, date: string): Promise<FullRecor
  * again if ATT-RS-17 stopped while it was deactivated.
  */
 async function cleanUpRotation(page: Page) {
-  for (const code of [...ROTATORS.map((r) => r.code), MOVER.code]) {
+  const people = [...ROTATORS, MOVER, ...Object.values(SWAPPERS)];
+  for (const { code } of people) {
     const status = await removeHire(page, code);
     if (status >= 400) console.error(`Could not delete the fictional employee ${code}: ${status}`);
   }
@@ -5140,5 +5156,140 @@ test(
         ).toBe(0);
       },
     );
+  },
+);
+
+// ATT-54, ATT-60, ATT-63 as one story: a one-week swap made of two scheduled moves each
+test(
+  'ATT-RS-22: two employees swap shifts for one week, then one of them calls the swap off',
+  flow(
+    'ATT-RS-22',
+    'Two (fictional) warehouse employees agree to swap shifts next week: one works Warehouse ' +
+      'Morning, the other Warehouse Evening. A shift move has a start date but no end date, so a ' +
+      'swap for one week is two moves for each person: to the other shift next Monday, and back ' +
+      'to their own shift the Monday after. Both moves wait at the same time and the list shows ' +
+      'them in order. Work Schedules shows next week swapped and the week after as before again. ' +
+      'Then the early employee cannot do it after all: HR cancels only that move, the roster of ' +
+      'next week goes back for this person, and the other employee’s moves are not touched (HR ' +
+      'has to decide about them too). Nothing of today changes. The test removes both people.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(240_000);
+    const { early, late } = SWAPPERS;
+    const [MORNING, EVENING] = ['Warehouse Morning', 'Warehouse Evening'];
+    const nextWeek = addDays(mondayOfThisWeek(), 7);
+    const weekAfter = addDays(mondayOfThisWeek(), 14);
+    const bar = page.getByRole('region', { name: 'Assign shift to selected employees' });
+    const find = (who: typeof early) => searchRow(page, 'Search name or code', who.code);
+
+    /** Every working day of the week shows this shift (holidays and days off are left out). */
+    const expectShift = async (name: string, shift: string) => {
+      const days = (await weekCells(page, name)).filter((c) => c.kind === 'Shift');
+      expect(days.length, `${name} has working days that week`).toBeGreaterThan(0);
+      expect([...new Set(days.map((d) => d.shift))], name).toEqual([shift]);
+    };
+    /** HR selects the person, the shift and the start date, and assigns. */
+    const move = async (who: typeof early, shift: string, from: Date) => {
+      await (await find(who)).getByRole('checkbox').check();
+      await expect(bar).toContainText('1 employee selected');
+      await openSelect(bar.getByRole('combobox', { name: 'Assign shift' }));
+      await page.getByRole('option', { name: new RegExp(`^${shift} · `) }).click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      const startsOn = bar.getByRole('textbox', { name: 'Starts on' });
+      await startsOn.fill(typedDate(from));
+      await startsOn.press('Tab');
+      const answer = page.waitForResponse(
+        (r) =>
+          r.request().method() === 'POST' &&
+          new URL(r.url()).pathname === '/api/employees/shift-assignments',
+      );
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      expect((await answer).ok(), `${who.code} moves to ${shift}`).toBe(true);
+      await expect(
+        page.getByText(new RegExp(`1 employee moves to ${shift} from `)).first(),
+      ).toBeVisible();
+      await expect(bar).toHaveCount(0);
+    };
+    const movesOf = async (who: typeof early) =>
+      (await employeeRow(page, who.code))!.scheduledShifts.map((m) => [m.effectiveFrom, m.shiftId]);
+
+    await step('One employee works mornings, the other evenings', async () => {
+      await page.goto('/attendance/shift-assignment');
+      await listLoaded(page);
+      await hireByApi(page, early, 2);
+      await hireByApi(page, late, 3);
+      await page.goto('/attendance/shift-assignment');
+      await listLoaded(page);
+    });
+
+    await step(`HR swaps them from Monday ${isoDate(nextWeek)}`, async () => {
+      await move(early, EVENING, nextWeek);
+      await move(late, MORNING, nextWeek);
+    });
+
+    await step(`HR moves both back to their own shift from ${isoDate(weekAfter)}`, async () => {
+      await move(early, MORNING, weekAfter);
+      await move(late, EVENING, weekAfter);
+    });
+
+    await step('Each person has two waiting moves; today’s shift has not changed', async () => {
+      const row = await find(early);
+      await expect(row.locator('.shift-pill')).toContainText(MORNING);
+      await expect(row.locator('.moves__item')).toHaveText([
+        /Moves to Warehouse Evening on \S/,
+        /Moves to Warehouse Morning on \S/,
+      ]);
+      expect(await employeeRow(page, early.code)).toMatchObject({ shiftId: 2 });
+      expect(await movesOf(early)).toEqual([
+        [isoDate(nextWeek), 3],
+        [isoDate(weekAfter), 2],
+      ]);
+      expect(await employeeRow(page, late.code)).toMatchObject({ shiftId: 3 });
+      expect(await movesOf(late)).toEqual([
+        [isoDate(nextWeek), 2],
+        [isoDate(weekAfter), 3],
+      ]);
+    });
+
+    await step('Next week the roster shows them swapped', async () => {
+      await scheduleWeekOf(page, nextWeek);
+      await expectShift(early.name, EVENING);
+      await expectShift(late.name, MORNING);
+    });
+
+    await step('The week after, each is back on their own shift', async () => {
+      await page.getByRole('button', { name: 'Next week' }).click();
+      await loaded(page);
+      await expectShift(early.name, MORNING);
+      await expectShift(late.name, EVENING);
+    });
+
+    await step(`${early.name} cannot do it: HR cancels only that move`, async () => {
+      await page.goto('/attendance/shift-assignment');
+      await listLoaded(page);
+      const row = await find(early);
+      await row
+        .getByRole('button', { name: /^Cancel the move of .+ to Warehouse Evening on / })
+        .click();
+      await alertDialog(page).getByRole('button', { name: 'Cancel move' }).click();
+      await expect(page.getByText('1 scheduled move cancelled').first()).toBeVisible();
+      expect(await movesOf(early)).toEqual([[isoDate(weekAfter), 2]]);
+      expect(await movesOf(late), 'the other person’s moves stay').toHaveLength(2);
+    });
+
+    await step(
+      'Next week the early employee works mornings; the other is still moved',
+      async () => {
+        await scheduleWeekOf(page, nextWeek);
+        await expectShift(early.name, MORNING);
+        await expectShift(late.name, MORNING);
+      },
+    );
+
+    await step('Clean-up: both fictional employees are deleted, with their moves', async () => {
+      for (const who of [early, late]) {
+        expect(await removeHire(page, who.code), `${who.code} is deleted`).toBeLessThan(300);
+      }
+    });
   },
 );

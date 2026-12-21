@@ -26,6 +26,7 @@ import {
   summaryValue,
 } from './list-layout-b';
 import { call, employeeIdOf, todayIso, Versioned } from './payroll-support';
+import { approvePeriod, removeApprover, removePeriod, signInApprover } from './real-world-support';
 import { SESSION_FILE } from './session';
 
 /**
@@ -38,7 +39,8 @@ import { SESSION_FILE } from './session';
  * What the tests leave as they found it:
  *  - The current month's period (December 2026 in the seed) is a Draft. PAY-RS-13 processes it
  *    and returns it to draft; nobody approves it or marks it as paid.
- *  - October 2025 (PAY-RS-14) is created, processed, returned to draft and deleted.
+ *  - October 2025 (PAY-RS-14), November and December 2025 (PAY-RS-18) are created, processed,
+ *    returned to draft and deleted. November is approved by a throwaway account, never paid.
  *  - Every pay item, account change, company rule and fictional employee of a test is removed at
  *    its end; a safety net (afterAll) removes them after a stop half-way.
  * What stays: the rule for all companies of the attendance bonus and of the salary proration
@@ -66,6 +68,10 @@ const CASH_WITH_ACCOUNT = { code: 'EMP038', name: 'Bo Bo Han' };
 /** EMP055 Myat Noe Khin joined on 6 October 2025, a 31-day month (PAY-78). */
 const JOINER = { code: 'EMP055', name: 'Myat Noe Khin', joined: '2025-10-06' };
 const OCTOBER = { year: 2025, month: 'October', name: 'October 2025' };
+/** The raise of PAY-RS-18: between two periods of 2025 that no other test uses. */
+const RAISED = { code: 'EMP006', name: 'Hnin Ei Phyu', basic: 2_800_000, from: '2025-12-01' };
+const NOVEMBER = { year: 2025, month: 11, name: 'November 2025', end: '2025-11-30' };
+const DECEMBER = { year: 2025, month: 12, name: 'December 2025', end: '2025-12-31' };
 const COMPONENT = { code: `PC-${SHORT}`, name: `RS Tool allowance ${SHORT}` };
 const STRUCTURE = { code: `PS-${SHORT}`, name: `RS Workshop ${SHORT}` };
 
@@ -97,6 +103,9 @@ const state = {
   companyRules: [] as { kind: string; id: number }[],
   /** Shared rules this run activated and must turn off. */
   sharedRules: new Set<string>(),
+  /** PAY-RS-18: the salary row of the raise, and the approver's account. */
+  raiseId: 0,
+  approverId: 0,
   /** Generated items HR edited: they turn Manual and keep no run id, so they are deleted by id. */
   editedItems: new Set<number>(),
 };
@@ -210,6 +219,16 @@ async function basicOn(page: Page, employeeId: number, day: string): Promise<num
     .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
   expect(applying.length, `a salary of employee ${employeeId} on ${day}`).toBeGreaterThan(0);
   return applying[0].basicSalary;
+}
+
+/** Deletes one salary row (an employee always keeps at least one). */
+async function deleteSalaryRow(page: Page, id: number) {
+  const row = await call<Versioned>(page, 'GET', `/api/salary-assignments/${id}`);
+  if (row.status === 404) return;
+  const gone = await call(page, 'DELETE', `/api/salary-assignments/${id}`, {
+    rowVersion: row.json.rowVersion,
+  });
+  expect(gone.status, `salary row ${id} is deleted: ${gone.text}`).toBe(204);
 }
 
 async function payslipOf(page: Page, runId: number, employeeId: number): Promise<Payslip> {
@@ -440,6 +459,8 @@ async function cleanUp(browser: Browser, baseURL: string) {
       if (created)
         await call(page, 'DELETE', `/api/payroll-runs/${run.id}`, { rowVersion: version });
     }
+    if (state.approverId) await removeApprover(page, state.approverId);
+    if (state.raiseId) await deleteSalaryRow(page, state.raiseId);
     // Pay items of this run: a note with the run id, generated attendance bonus items, edited ones.
     const all = await call<{ items: PayItem[] }>(page, 'GET', '/api/pay-items/query?pageSize=500');
     for (const item of all.json?.items ?? []) {
@@ -2505,6 +2526,185 @@ test(
       )) {
         await deleteItem(page, item);
       }
+    });
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// PAY-RS-18: a raise between two months
+// ---------------------------------------------------------------------------------------------
+
+// PAY-10, PAY-19, PAY-24 as one story
+test(
+  'PAY-RS-18: a raise from the 1st of the next month: the old month keeps the old salary',
+  flow(
+    'PAY-RS-18',
+    'Hnin Ei Phyu gets a raise from 1 December 2025. HR does not change the old salary row but ' +
+      'adds a new one with the date the raise starts; payroll takes, for each month, the last row ' +
+      'that has started by the end of that month. So November is paid with the old basic and ' +
+      'December with the new one, although the raise was already entered when November was ' +
+      'processed. Months go in order: December cannot be processed while November still waits ' +
+      'for approval, and whoever processed November may not approve it, so a second person (a ' +
+      'throwaway HR Officer) does. After December is processed the November payslip is ' +
+      'unchanged. The test then removes both periods, the salary row and the account; nothing is ' +
+      'marked as paid and the salary of today never changes.',
+  ),
+  async ({ page, browser }, testInfo) => {
+    test.setTimeout(600_000);
+    let employeeId = 0;
+    let oldBasic = 0;
+    let todayBasic = 0;
+    let structure = '';
+    let november = 0;
+    let december = 0;
+
+    /** The basic salary on her payslip of a run, as the payslip sheet shows it. */
+    const basicOnSheet = async (runId: number) => {
+      const sheet = await openPayslip(page, runId, RAISED.code);
+      const line = sheet.getByRole('table', { name: 'Earnings' }).locator('tbody tr').first();
+      await expect(line).toContainText('Basic salary');
+      return amount(await line.locator('td.num').innerText());
+    };
+    const create = async (p: typeof NOVEMBER) => {
+      const made = await call<Run>(page, 'POST', '/api/payroll-runs', {
+        year: p.year,
+        month: p.month,
+      });
+      expect(made.status, made.text).toBe(201);
+      state.createdPeriods.add(p.name);
+      return made.json.id;
+    };
+
+    await step('Preconditions: both months are free; the salary before the raise', async () => {
+      await page.goto('/payroll/employee-salaries');
+      await loaded(page);
+      const all = await runs(page);
+      for (const p of [NOVEMBER, DECEMBER]) {
+        expect(
+          all.map((r) => r.periodName),
+          `${p.name} must not exist yet (a leftover? delete it first)`,
+        ).not.toContain(p.name);
+      }
+      expect(
+        all.filter((r) => r.year <= 2025 && ['Draft', 'Pending Approval'].includes(r.status)),
+        'no earlier period is unfinished',
+      ).toEqual([]);
+      employeeId = await employeeIdOf(page, RAISED.code);
+      oldBasic = await basicOn(page, employeeId, NOVEMBER.end);
+      todayBasic = await basicOn(page, employeeId, todayIso());
+      expect(oldBasic, 'the raise is above the old basic').toBeLessThan(RAISED.basic);
+      const hers = await call<{ items: { structureId: number; effectiveFrom: string }[] }>(
+        page,
+        'GET',
+        `/api/salary-assignments/query?employeeId=${employeeId}&pageSize=50`,
+      );
+      const current = hers.json.items
+        .filter((a) => a.effectiveFrom <= NOVEMBER.end)
+        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      const structures = await call<{ id: number; name: string }[]>(
+        page,
+        'GET',
+        '/api/salary-structures',
+      );
+      structure = structures.json.find((s) => s.id === current.structureId)!.name;
+    });
+
+    await step(`HR adds a salary row for ${RAISED.name} from ${RAISED.from}`, async () => {
+      const option = page.getByRole('option', { name: `${RAISED.name} · ${RAISED.code}` });
+      // The form gets the list of people when it opens: open it again if they were not there yet.
+      await expect(async () => {
+        if (await page.getByRole('listbox').isVisible()) await page.keyboard.press('Escape');
+        if (await dialog(page).isVisible()) {
+          await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+          await expect(dialog(page)).toHaveCount(0);
+        }
+        await page.getByRole('button', { name: 'Assign salary', exact: true }).click();
+        await expect(dialog(page)).toBeVisible({ timeout: 3_000 });
+        await dialogFocused(page);
+        await openSelect(dialog(page).getByRole('combobox', { name: 'Employee' }));
+        await expect(option).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 30_000 });
+      await option.click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await dialog(page)
+        .getByRole('radio', { name: new RegExp(structure) })
+        .check();
+      await dialog(page).getByLabel('Monthly basic salary').fill(String(RAISED.basic));
+      await dialog(page).getByLabel('Effective from').fill(RAISED.from);
+      await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(`${RUN_ID} raise`);
+      const answer = page.waitForResponse(
+        (r) =>
+          r.request().method() === 'POST' &&
+          new URL(r.url()).pathname === '/api/salary-assignments',
+      );
+      await dialog(page).getByRole('button', { name: 'Save salary' }).click();
+      expect((await answer).status(), 'the salary row is saved').toBe(201);
+      const found = await call<{ items: Versioned[] }>(
+        page,
+        'GET',
+        `/api/salary-assignments/query?employeeId=${employeeId}&search=${RUN_ID}&pageSize=5`,
+      );
+      expect(found.json.items).toHaveLength(1);
+      state.raiseId = found.json.items[0].id;
+      expect(await basicOn(page, employeeId, NOVEMBER.end), 'November: the old row').toBe(oldBasic);
+      expect(await basicOn(page, employeeId, DECEMBER.end), 'December: the new').toBe(RAISED.basic);
+      expect(await basicOn(page, employeeId, todayIso()), 'today').toBe(todayBasic);
+    });
+
+    await step('HR processes November 2025: the payslip has the old basic', async () => {
+      november = await create(NOVEMBER);
+      await openRun(page, november, NOVEMBER.name);
+      await processRun(page, NOVEMBER.name);
+      expect((await payslipOf(page, november, employeeId)).basicSalary).toBe(oldBasic);
+      expect(await basicOnSheet(november)).toBe(oldBasic);
+    });
+
+    await step('December cannot be processed while November waits for approval', async () => {
+      december = await create(DECEMBER);
+      const run = await runNamed(page, DECEMBER.name);
+      const refused = await call(page, 'POST', `/api/payroll-runs/${december}/process`, {
+        rowVersion: run.rowVersion,
+      });
+      expect(refused.status, refused.text).toBe(409);
+      expect(refused.text).toContain(
+        'Finish November 2025 (Pending Approval) before processing December 2025.',
+      );
+    });
+
+    await step('A second person approves November', async () => {
+      const baseURL = String(testInfo.project.use.baseURL);
+      const approver = await signInApprover(page, browser, baseURL, [RAISED.code]);
+      state.approverId = approver.id;
+      try {
+        await approvePeriod(approver.page, november, NOVEMBER.name);
+      } finally {
+        await approver.context.close();
+      }
+    });
+
+    await step('HR processes December 2025: the payslip has the new basic', async () => {
+      await openRun(page, december, DECEMBER.name);
+      await processRun(page, DECEMBER.name);
+      expect((await payslipOf(page, december, employeeId)).basicSalary).toBe(RAISED.basic);
+      expect(await basicOnSheet(december)).toBe(RAISED.basic);
+    });
+
+    await step('The November payslip still shows the old basic', async () => {
+      expect(await basicOnSheet(november)).toBe(oldBasic);
+    });
+
+    await step('Clean-up: December, November, the salary row and the account', async () => {
+      // The later month first, as a real correction would go.
+      await removePeriod(page, december, `${RUN_ID} clean-up`);
+      state.createdPeriods.delete(DECEMBER.name);
+      await removePeriod(page, november, `${RUN_ID} clean-up`);
+      state.createdPeriods.delete(NOVEMBER.name);
+      await deleteSalaryRow(page, state.raiseId);
+      state.raiseId = 0;
+      await removeApprover(page, state.approverId);
+      state.approverId = 0;
+      expect(await basicOn(page, employeeId, DECEMBER.end)).toBe(oldBasic);
+      expect(await basicOn(page, employeeId, todayIso())).toBe(todayBasic);
     });
   },
 );

@@ -17,6 +17,8 @@ import {
   step,
   summaryCount,
 } from './helpers';
+import { call } from './payroll-support';
+import { hireFictional, postFictional, removeFictional } from './real-world-support';
 import { SESSION_FILE } from './session';
 
 /**
@@ -189,6 +191,9 @@ async function createBranch(page: Page, code: string, name: string, company: str
   await saveAndExpect(page, 'Create branch', `Branch "${name}" created successfully.`);
 }
 
+/** The employee code of the fictional employee whose team is closed (ORG-RS-14). */
+const CLOSING_CODE = `OT-${TAG}`;
+
 interface OrgRow {
   id: number;
   code: string;
@@ -204,6 +209,24 @@ async function removeLeftovers(api: APIRequestContext): Promise<string[]> {
   const xsrf = (await api.storageState()).cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
   const headers = { 'X-XSRF-TOKEN': decodeURIComponent(xsrf ?? '') };
   const left: string[] = [];
+  // ORG-RS-14's fictional employee first: a department in use cannot be deleted.
+  const people = await api.get('/api/employees/query', {
+    params: { search: CLOSING_CODE, pageIndex: 0, pageSize: 10 },
+  });
+  const staff = people.ok()
+    ? (
+        (await people.json()) as {
+          items: { id: number; employeeCode: string; rowVersion: string }[];
+        }
+      ).items
+    : [];
+  for (const e of staff.filter((p) => p.employeeCode === CLOSING_CODE)) {
+    const gone = await api.delete(`/api/employees/${e.id}`, {
+      data: { rowVersion: e.rowVersion },
+      headers,
+    });
+    if (!gone.ok()) left.push(`employee ${e.employeeCode}`);
+  }
   const order = ['positions', 'positions', 'sections', 'job-grades', 'departments', 'branches'];
   for (const [index, resource] of [...order, 'companies'].entries()) {
     const found = await api.get(`/api/${resource}/query`, {
@@ -1450,5 +1473,146 @@ test(
       expect(await summaryValue(page, 'Sections')).toBeGreaterThan(0);
       expect(writes, 'nothing is sent to the API').toEqual([]);
     });
+  },
+);
+
+// ORG-E15, ORG-E16, EMP-E18 as one story: closing a team that still has someone in it
+test(
+  'ORG-RS-14: a team is closed: it takes nobody new, its last member moves, then it is deleted',
+  flow(
+    'ORG-RS-14',
+    'The company closes its (fictional) Night Desk. One person still works there, so neither the ' +
+      'department nor the position can be deleted: the record would lose its place. HR first ' +
+      'deactivates the department, so nobody new can be put there, while the person stays where ' +
+      'they are. Then HR moves the person to Human Resources; the history of the employee records ' +
+      'the move with the old and the new position. Now nothing uses the team any more, and HR ' +
+      'deletes the position and then the department. The order is always: stop new people, move ' +
+      'the people, delete from the bottom up.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(180_000);
+    leftovers = true;
+    const department = { code: `DN-${TAG}`, name: `Night Desk ${RUN_ID}` };
+    const position = { code: `PN-${TAG}`, title: `Night Clerk ${RUN_ID}` };
+    const who = { code: CLOSING_CODE, first: 'Fictional', last: `Nightclerk ${TAG}` };
+    const name = `${who.first} ${who.last}`;
+    let employeeId = 0;
+
+    await step('The Night Desk exists: a department with one position', async () => {
+      await openAddPage(page, SCREENS.departments, 'Add department');
+      await choose(page, 'Company', 'APEX Technologies');
+      await choose(page, 'Branch', 'Yangon Head Office');
+      await field(page, 'Department code').fill(department.code);
+      await field(page, 'Department name').fill(department.name);
+      await saveAndExpect(
+        page,
+        'Create department',
+        `Department "${department.name}" created successfully.`,
+      );
+      await openAddPage(page, SCREENS.positions, 'Add position');
+      await choose(page, 'Department', department.name);
+      await field(page, 'Position code').fill(position.code);
+      await field(page, 'Position title').fill(position.title);
+      await choose(page, 'Job grade', 'G2 · Associate');
+      await saveAndExpect(
+        page,
+        'Create position',
+        `Position "${position.title}" created successfully.`,
+      );
+    });
+
+    await step(`${name} works on the Night Desk`, async () => {
+      const positionId = Number(/\/positions\/(\d+)$/.exec(page.url())![1]);
+      const saved = await call<{ departmentId: number; jobGradeId: number }>(
+        page,
+        'GET',
+        `/api/positions/${positionId}`,
+      );
+      expect(saved.status, saved.text).toBe(200);
+      const { departmentId, jobGradeId } = saved.json;
+      employeeId = (
+        await hireFictional(page, { ...who, place: { departmentId, positionId, jobGradeId } })
+      ).id;
+      await page.goto(`/employees/${employeeId}`);
+      await expect(page.getByText(`${position.title} · ${department.name}`)).toBeVisible({
+        timeout: 15_000,
+      });
+    });
+
+    await step('HR cannot delete the department or the position: someone works there', async () => {
+      await openList(page, SCREENS.departments);
+      await expectDeleteRefused(page, department.code, /1 employee\(s\)/);
+      await openList(page, SCREENS.positions);
+      await expectDeleteRefused(page, position.code, /1 employee\(s\)/);
+    });
+
+    await step('HR deactivates the department; the person stays in it', async () => {
+      await openList(page, SCREENS.departments);
+      await rowMenu(await findOne(page, department.code), 'Deactivate');
+      await expect(toast(page, `Department "${department.name}" deactivated.`)).toBeVisible();
+      await expect(await findOne(page, department.code)).toContainText('Inactive');
+      await page.goto(`/employees/${employeeId}`);
+      await expect(page.getByText(`${position.title} · ${department.name}`)).toBeVisible({
+        timeout: 15_000,
+      });
+    });
+
+    await step('The server takes nobody new into the closed department', async () => {
+      const place = await call<{ departmentId: number; positionId: number; jobGradeId: number }>(
+        page,
+        'GET',
+        `/api/employees/${employeeId}`,
+      );
+      const refused = await postFictional(page, {
+        ...who,
+        code: `OX-${TAG}`,
+        place: place.json,
+      });
+      expect(refused.status, refused.text).toBe(400);
+      expect(refused.text).toContain('This department is inactive.');
+    });
+
+    await step('HR moves the person to Human Resources as HR Executive', async () => {
+      const pick = async (label: string, option: string) => {
+        await openSelect(page.getByRole('combobox', { name: new RegExp(`^${label}`) }));
+        await page.getByRole('option', { name: option, exact: true }).click();
+        await expect(page.getByRole('listbox')).toHaveCount(0);
+      };
+      await page.goto(`/employees/${employeeId}/edit`);
+      await expect(page.getByLabel('First name')).toHaveValue(who.first, { timeout: 15_000 });
+      await loaded(page);
+      await pick('Department', 'Human Resources');
+      await pick('Position', 'HR Executive');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(toast(page, `Employee "${name}" updated successfully.`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByText('HR Executive · Human Resources')).toBeVisible();
+    });
+
+    await step('The employee history records the move', async () => {
+      await page.getByRole('tab', { name: 'History' }).click();
+      await loaded(page);
+      const entry = page
+        .locator('.timeline li')
+        .filter({ hasText: `Moved: ${position.title} → HR Executive` });
+      await expect(entry).toHaveCount(1, { timeout: 15_000 });
+      await expect(entry).toContainText('Transfer');
+    });
+
+    await step(
+      'Nothing uses the team now: HR deletes the position, then the department',
+      async () => {
+        await openList(page, SCREENS.positions);
+        await deleteRow(page, position.code, `Position "${position.title}" deleted.`);
+        await openList(page, SCREENS.departments);
+        await deleteRow(page, department.code, `Department "${department.name}" deleted.`);
+      },
+    );
+
+    await step('Clean-up: the fictional employee is removed', async () => {
+      await removeFictional(page, who.code);
+    });
+    leftovers = false;
   },
 );
