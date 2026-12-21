@@ -281,10 +281,10 @@ test('Flow 10: announcements, from a draft to read, confirmed and withdrawn', as
       await page.getByRole('link', { name: 'Cancel', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: SCHEDULED_TITLE })).toBeVisible();
       await loaded(page);
-      await page.getByLabel('Or publish later').fill(inTwoDays());
+      await page.getByLabel('Publish at').fill(inTwoDays());
       await page.getByRole('button', { name: 'Schedule', exact: true }).click();
       await expect(page.getByText('Scheduled. It goes out at the chosen time.')).toBeVisible();
-      await expect(page.getByText(/^Goes out /)).toBeVisible();
+      await expect(page.locator('.facts')).toContainText('Goes out');
     });
 
     await test.step('Take the scheduled announcement back to a draft', async () => {

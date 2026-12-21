@@ -113,11 +113,8 @@ test('Flow 10: announcements, from a draft to read, confirmed and withdrawn', as
   await test.step('Daniel Carter sees it in his notifications', async () => {
     await switchTo(page, PEOPLE.danielCarter);
     await page.getByRole('button', { name: /^Notifications, [1-9]\d* unread$/ }).click();
-    // PRODUCT BUG (new shell, 1d70b79): the notification list now lives in the root-provided
-    // ShellActionsService and is loaded once per app session, so after signing out and in as
-    // someone else (no reload) the bell still shows the previous person's list and this new
-    // notification never appears. Soft check: the test still fails, and the rest of the flow runs.
-    await expect.soft(page.getByRole('menuitem').filter({ hasText: TITLE })).toBeVisible();
+    // He signed in in the same tab, without a reload: the bell must show his list, not hers.
+    await expect(page.getByRole('menuitem').filter({ hasText: TITLE })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
   });
@@ -163,10 +160,10 @@ test('Flow 10: announcements, from a draft to read, confirmed and withdrawn', as
     );
     await page.getByRole('link', { name: 'Cancel' }).click();
     await expect(page.getByRole('heading', { level: 1, name: SCHEDULED_TITLE })).toBeVisible();
-    await page.getByLabel('Or publish later').fill(inTwoDays());
+    await page.getByLabel('Publish at').fill(inTwoDays());
     await page.getByRole('button', { name: 'Schedule' }).click();
     await expect(page.getByText('Scheduled. It goes out at the chosen time.')).toBeVisible();
-    await expect(page.getByText(/^Goes out /)).toBeVisible();
+    await expect(page.locator('.facts')).toContainText('Goes out');
   });
 
   await test.step('Take the scheduled announcement back to a draft', async () => {
