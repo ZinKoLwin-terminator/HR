@@ -433,6 +433,8 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
   let period = '';
   let unpaid = { from: '', to: '' };
   let overtimeDay = '';
+  /** Days of the month with overtime of EMP056 that is approved in the database (by the seed). */
+  let approvedDays: string[] = [];
   let leaveNo = '';
   let colleague = { code: '', name: '', day: '' };
   /** EMP006's basic salary before the raise, as the form shows it. */
@@ -489,14 +491,17 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       );
 
       const overtime = (
-        await call<{ items: { date: string }[] }>(
+        await call<{ items: { date: string; status: string }[] }>(
           page,
           'GET',
           `/api/overtime-records/query?employeeId=${sai.id}&pageSize=200`,
         )
-      ).json.items.map((o) => o.date);
+      ).json.items;
+      approvedDays = overtime
+        .filter((o) => o.status === 'Approved' && o.date >= first && o.date <= last)
+        .map((o) => o.date);
       for (let day = addDays(today, -1); day >= first; day = addDays(day, -1)) {
-        if (working(day) && !overtime.includes(day) && !onLeave(day)) {
+        if (working(day) && !overtime.some((o) => o.date === day) && !onLeave(day)) {
           overtimeDay = day;
           break;
         }
@@ -918,11 +923,13 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       await expect(sheet.getByRole('row', { name: /^Gross pay/ })).toBeVisible();
       await expect(sheet.getByRole('row', { name: /^Total deductions/ })).toBeVisible();
       await expect(sheet.getByRole('region', { name: 'Net pay' })).toBeVisible();
-      // His overtime of the month is all pending (the seed's and today's): none of it is paid.
-      await expect(sheet.getByRole('row', { name: /^Overtime pay/ })).toHaveCount(0);
-      await expect(
-        page.getByRole('region', { name: 'Overtime details' }).getByText(overtimeDay),
-      ).toHaveCount(0);
+      // Only approved overtime is paid: the seed's, if any; never the entry of this flow (pending).
+      await expect(sheet.getByRole('row', { name: /^Overtime pay/ })).toHaveCount(
+        approvedDays.length ? 1 : 0,
+      );
+      const details = page.getByRole('region', { name: 'Overtime details' });
+      for (const day of approvedDays) await expect(details.getByText(day)).toBeVisible();
+      await expect(details.getByText(overtimeDay)).toHaveCount(0);
     });
 
     await test.step(`C3. Open ${HNIN.code}’s payslip: 15 days on the old basic, the rest on the new one`, async () => {
