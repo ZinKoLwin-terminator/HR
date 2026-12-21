@@ -36,6 +36,7 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
                 .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
                 {
                     services.AddScoped<IShiftAssignmentHandler, EchoAssignment>();
+                    services.AddScoped<ICancelScheduledShiftHandler, EchoCancel>();
                     services.AddScoped<IQueryHandler<EmployeeListItemDto, EmployeeFilter>, EchoList>();
                 })));
         return SignedInHost.CreateClientWithGrants(host, grants);
@@ -239,6 +240,41 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
         Assert.Equal(JsonValueKind.Null, plain.GetProperty("nextRotationAnchorDate").ValueKind);
     }
 
+    [Fact]
+    public async Task The_employee_list_returns_every_scheduled_move_and_an_empty_list_without_one()
+    {
+        using var client = ClientWith("employees:View");
+
+        var all = await client.GetFromJsonAsync<JsonElement>("/api/employees/query?pageIndex=0&pageSize=10");
+        var without = await client.GetFromJsonAsync<JsonElement>("/api/employees/query?pageIndex=0&pageSize=10&withoutShift=true");
+
+        var moves = all.GetProperty("items")[0].GetProperty("scheduledShifts");
+        Assert.Equal(2, moves.GetArrayLength());
+        Assert.Equal(["effectiveFrom", "shiftId", "rotationPatternId", "rotationAnchorDate"], PropertiesOf(moves[0]));
+        Assert.Equal("2026-12-01", moves[0].GetProperty("effectiveFrom").GetString());
+        Assert.Equal(4, moves[1].GetProperty("shiftId").GetInt32());
+        Assert.Equal(0, without.GetProperty("items")[0].GetProperty("scheduledShifts").GetArrayLength());
+    }
+
+    // ---- Cancelling one scheduled move ----
+
+    [Fact]
+    public async Task Cancelling_a_scheduled_move_needs_employees_edit_and_returns_204()
+    {
+        using var viewer = ClientWith("employees:View", "attendance:Edit", "attendance:Approve");
+        using var editor = ClientWith("employees:Edit");
+
+        var refused = await viewer.DeleteAsync("/api/employees/12/scheduled-shifts/2026-12-01");
+        var cancelled = await editor.DeleteAsync("/api/employees/12/scheduled-shifts/2026-12-01");
+        var unknown = await editor.DeleteAsync("/api/employees/12/scheduled-shifts/2026-12-02");
+        var notADate = await editor.DeleteAsync("/api/employees/12/scheduled-shifts/tomorrow");
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, notADate.StatusCode);
+    }
+
     // ---- The activator switch ----
 
     [Theory]
@@ -289,6 +325,15 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
         }
     }
 
+    /// <summary>One move is scheduled, for 2026-12-01.</summary>
+    private sealed class EchoCancel : ICancelScheduledShiftHandler
+    {
+        public Task<Result> HandleAsync(int employeeId, DateOnly effectiveFrom, CancellationToken cancellationToken) =>
+            Task.FromResult(effectiveFrom == new DateOnly(2026, 12, 1)
+                ? Result.Success()
+                : Result.Failure(AppError.NotFound("No shift move is scheduled.")));
+    }
+
     /// <summary>One fictional employee: without a shift when the filter asks for that, otherwise on shift 2 and moving to 4.</summary>
     private sealed class EchoList : IQueryHandler<EmployeeListItemDto, EmployeeFilter>
     {
@@ -306,7 +351,10 @@ public sealed class ShiftAssignmentHttpTests(WebApplicationFactory<Program> fixt
                 without ? null : 5,
                 without ? null : new DateOnly(2024, 3, 4),
                 without ? null : 6,
-                without ? null : new DateOnly(2026, 11, 30));
+                without ? null : new DateOnly(2026, 11, 30),
+                ScheduledShifts: without
+                    ? null
+                    : [new ScheduledShiftDto(new DateOnly(2026, 12, 1), null, 6, new DateOnly(2026, 11, 30)), new ScheduledShiftDto(new DateOnly(2027, 1, 4), 4, null, null)]);
             return Task.FromResult(Result.Success(new PagedResult<EmployeeListItemDto>([item], 1, 0, 10)));
         }
     }

@@ -8,6 +8,7 @@ import { EmployeeFilter } from '../../../core/models/employee.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { ShiftAssignmentDataService } from '../../../core/services/data/attendance-data.services';
 import { EmployeeDataService } from '../../../core/services/data/employee-data.service';
+import { PermissionService } from '../../../core/services/permission.service';
 import { UiNotificationService } from '../../../core/services/ui-notification.service';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -296,21 +297,107 @@ describe('ShiftAssignmentComponent', { timeout: 15_000 }, () => {
     const employees = TestBed.inject(EmployeeDataService);
     const current = (await firstValueFrom(employees.getById(2))).shiftId!;
     const elsewhere = current === 3 ? 2 : 3;
+    const from = addDays(todayIso(), 5);
     await firstValueFrom(
       TestBed.inject(ShiftAssignmentDataService).assign({
         employeeIds: [2],
         shiftId: elsewhere,
-        effectiveFrom: addDays(todayIso(), 5),
+        effectiveFrom: from,
       }),
     );
-    const { fixture, internals } = await render();
+    const { fixture, el, internals } = await render();
     internals.selected.set(new Set([2]));
     internals.targetShiftId.set(current);
+    await settle(fixture, 2);
+    // From today nothing would change (the move stays); from its own date the move is cancelled.
+    expect(assignButton(el).disabled).toBe(true);
+    internals.setEffectiveFrom(from);
     await settle(fixture, 2);
     internals.assign();
     await settle(fixture);
     expect(toast.success).toHaveBeenCalledWith('1 scheduled move cancelled');
     expect((await firstValueFrom(employees.getById(2))).shiftId).toBe(current);
+  });
+
+  /** EMP002 with two moves waiting: to the shift they are not on, then back. */
+  async function twoMoves() {
+    const employees = TestBed.inject(EmployeeDataService);
+    const api = TestBed.inject(ShiftAssignmentDataService);
+    const current = (await firstValueFrom(employees.getById(2))).shiftId!;
+    const elsewhere = current === 3 ? 2 : 3;
+    const dates = [addDays(todayIso(), 5), addDays(todayIso(), 12)];
+    await firstValueFrom(
+      api.assign({ employeeIds: [2], shiftId: elsewhere, effectiveFrom: dates[0] }),
+    );
+    await firstValueFrom(
+      api.assign({ employeeIds: [2], shiftId: current, effectiveFrom: dates[1] }),
+    );
+    return { dates, current, elsewhere };
+  }
+  const movesOf = (fixture: ComponentFixture<unknown>) =>
+    [
+      ...rows(fixture)
+        .find((r) => r.textContent?.includes('EMP002'))!
+        .querySelectorAll<HTMLElement>('.moves__item'),
+    ].map((item) => ({
+      text: item.querySelector('.since__next')!.textContent!.replace(/\s+/g, ' ').trim(),
+      button: item.querySelector<HTMLButtonElement>('button'),
+    }));
+
+  it('lists every scheduled move and cancels one of them after a confirmation', async () => {
+    const { dates } = await twoMoves();
+    const shown = dates.map((d) => TestBed.inject(AppSettingsService).formatDate(d));
+    const { fixture } = await render();
+    const moves = movesOf(fixture);
+    expect(moves.map((m) => m.text)).toEqual([
+      expect.stringMatching(new RegExp(`^Moves to .+ on ${shown[0]}$`)),
+      expect.stringMatching(new RegExp(`^Moves to .+ on ${shown[1]}$`)),
+    ]);
+    // The button names the employee, the shift and the date.
+    expect(moves[0].button!.getAttribute('aria-label')).toMatch(
+      new RegExp(`^Cancel the move of .+ to .+ on ${shown[0]}$`),
+    );
+
+    const dialogButton = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('mat-dialog-container button')].find(
+        (b) => b.textContent?.trim() === name,
+      )!;
+    moves[0].button!.click();
+    await settle(fixture, 2);
+    dialogButton('Keep move').click();
+    await settle(fixture);
+    expect(movesOf(fixture)).toHaveLength(2);
+
+    movesOf(fixture)[0].button!.click();
+    await settle(fixture, 2);
+    dialogButton('Cancel move').click();
+    await settle(fixture);
+    expect(toast.success).toHaveBeenCalledWith('1 scheduled move cancelled');
+    expect(movesOf(fixture).map((m) => m.text)).toEqual([moves[1].text]);
+  });
+
+  it('says that a later move stays when a new shift is assigned before it', async () => {
+    const { dates } = await twoMoves();
+    const { fixture, el, internals } = await render();
+    const summary = () => el.querySelector('.assign__summary')?.textContent;
+    internals.selected.set(new Set([2]));
+    internals.targetShiftId.set(4);
+    internals.setEffectiveFrom(addDays(dates[0], 2));
+    await settle(fixture, 2);
+    expect(summary()).toContain('1 has a later move that stays');
+    internals.setEffectiveFrom(addDays(dates[1], 2));
+    await settle(fixture, 2);
+    expect(summary()).not.toContain('later move');
+  });
+
+  it('shows the scheduled moves without cancel buttons to a user who cannot edit employees', async () => {
+    await twoMoves();
+    const permissions = TestBed.inject(PermissionService);
+    vi.spyOn(permissions, 'can').mockReturnValue(false);
+    const { fixture } = await render();
+    const moves = movesOf(fixture);
+    expect(moves).toHaveLength(2);
+    expect(moves.every((m) => m.button === null)).toBe(true);
   });
 
   it('other assignment errors are shown as a toast', async () => {

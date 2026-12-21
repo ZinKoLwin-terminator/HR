@@ -356,18 +356,19 @@ public sealed class Employee : AuditedEntity
     /// <summary>
     /// Moves the employee to <paramref name="target"/> (a fixed shift, a rotation or no shift) from <paramref name="effectiveFrom"/>
     /// on. Today applies at once (<see cref="ShiftId"/> becomes <see cref="ScheduleTarget.EmployeeShiftId"/> and the timeline gets a
-    /// row for today, or today's row is changed); a later date is stored as the one scheduled row and applied when it is due. Any new
-    /// assignment replaces or cancels the scheduled move. Nothing changes (Skipped) when the employee is already on the target with
-    /// nothing scheduled, or is already scheduled for the same target and date. "The same" compares the whole target (kind, shift,
+    /// row for today, or today's row is changed); a later date is stored as a scheduled row and applied when it is due. Moves for other
+    /// dates stay: each lasts until the next one starts. Only a move that starts on the same date is replaced, or cancelled when the
+    /// target is already in force the day before. Nothing changes (Skipped) when the target is already in force on that date and no
+    /// move starts then, or when the same target is already scheduled for that date. "The same" compares the whole target (kind, shift,
     /// pattern and cycle start), never the shift alone: the current target is the rotation of the latest applied row when that row is
     /// a rotation, otherwise <see cref="ShiftId"/>. A second change on the same day that goes back to the target before today removes
     /// today's row, so the employee is on it since its original start. <paramref name="openRows"/> are the rows of this employee the
-    /// caller loaded for change: the scheduled one, today's one and the applied rows before today (rows of other employees are
+    /// caller loaded for change: the scheduled ones, today's one and the applied rows before today (rows of other employees are
     /// ignored). The caller deletes <see cref="ShiftChange.Remove"/> and adds <see cref="ShiftChange.Baseline"/> and
     /// <see cref="ShiftChange.Add"/>; the other rows are changed in place. An employee with a shift but without any applied row
     /// (sample data loaded with SQL) first gets a baseline row for that shift from the joining date, so the days before the move
     /// keep it instead of falling back to the new current shift. A row that is added never shares a unique key (one row per
-    /// employee and date, one scheduled row per employee) with a row that is deleted or with the other added row, so the save may
+    /// employee and date) with a row that is deleted or with the other added row, so the save may
     /// write them in any order.
     /// </summary>
     public Result<ShiftChange> ChangeSchedule(
@@ -594,8 +595,8 @@ public sealed class Employee : AuditedEntity
             return new ShiftChange(ShiftAssignmentOutcome.Skipped, [], null);
         }
 
-        // The scheduled row is changed in place rather than deleted and inserted, so the "one scheduled row per employee"
-        // index never sees two rows at once, whatever order the save writes them in.
+        // The scheduled row is changed in place rather than deleted and inserted, so the "one row per employee and date"
+        // key never sees two rows at once, whatever order the save writes them in.
         pending.Reschedule(target, effectiveFrom);
         return new ShiftChange(ShiftAssignmentOutcome.Scheduled, [], null);
     }

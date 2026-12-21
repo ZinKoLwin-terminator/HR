@@ -1,3 +1,4 @@
+import { ScheduledShift } from '../models/employee.models';
 import { addDays } from '../../shared/utilities/date.util';
 import { dayNumber } from './shift-rotation';
 
@@ -8,16 +9,13 @@ export const MAX_SHIFT_ASSIGNMENT_DAYS_AHEAD = 365;
 
 /**
  * An employee's timeline as the list row shows it: the row in force today (a rotation, or else the
- * current shift) and the scheduled move (`nextShiftFrom` null: nothing scheduled).
+ * current shift) and every scheduled move, earliest first.
  */
 export interface EmployeeShiftState {
   shiftId: number | null;
-  nextShiftId: number | null;
-  nextShiftFrom: string | null;
   rotationPatternId?: number | null;
   rotationAnchorDate?: string | null;
-  nextRotationPatternId?: number | null;
-  nextRotationAnchorDate?: string | null;
+  scheduledShifts: readonly ScheduledShift[];
 }
 
 /** What an assignment gives: a fixed shift, or a rotation from its cycle start (anchor). */
@@ -68,22 +66,33 @@ function currentTarget(state: EmployeeShiftState): ShiftAssignmentTarget {
     : { shiftId: state.shiftId, rotationPatternId: null, rotationAnchorDate: null };
 }
 
-function scheduledTarget(state: EmployeeShiftState): ShiftAssignmentTarget {
-  return state.nextRotationPatternId != null
-    ? {
-        shiftId: null,
-        rotationPatternId: state.nextRotationPatternId,
-        rotationAnchorDate: state.nextRotationAnchorDate ?? null,
-      }
-    : { shiftId: state.nextShiftId, rotationPatternId: null, rotationAnchorDate: null };
+function scheduledTarget(move: ScheduledShift): ShiftAssignmentTarget {
+  return {
+    shiftId: move.rotationPatternId === null ? move.shiftId : null,
+    rotationPatternId: move.rotationPatternId,
+    rotationAnchorDate: move.rotationAnchorDate,
+  };
 }
 
-/** True when the row in force today already is the target (same kind, shift, pattern, anchor). */
-export function isCurrentAssignment(
-  state: EmployeeShiftState,
-  target: ShiftAssignmentTarget,
-): boolean {
-  return sameAssignmentTarget(currentTarget(state), target);
+/** The move that starts on that very date: the only one an assignment from it can replace. */
+function moveOn(state: EmployeeShiftState, date: string): ScheduledShift | undefined {
+  return state.scheduledShifts.find((m) => m.effectiveFrom === date);
+}
+
+/** What applies just before `date`: the last move that starts earlier, else today's row. */
+function targetBefore(state: EmployeeShiftState, date: string): ShiftAssignmentTarget {
+  const earlier = state.scheduledShifts
+    .filter((m) => m.effectiveFrom < date)
+    .reduce<ScheduledShift | undefined>(
+      (last, m) => (!last || m.effectiveFrom > last.effectiveFrom ? m : last),
+      undefined,
+    );
+  return earlier ? scheduledTarget(earlier) : currentTarget(state);
+}
+
+/** The moves that stay when a new assignment starts on `effectiveFrom`: those that start later. */
+export function laterMoves(state: EmployeeShiftState, effectiveFrom: string): ScheduledShift[] {
+  return state.scheduledShifts.filter((m) => m.effectiveFrom > effectiveFrom);
 }
 
 /** Last day a shift move may start, counted from the business date `today` (yyyy-MM-dd). */
@@ -107,21 +116,33 @@ export function shiftStartError(effectiveFrom: string | null | undefined, today:
 }
 
 /**
- * True when the assignment would change nothing, so the server skips the employee: the row in force
- * today already is the target with nothing scheduled, or the same target is already scheduled for
- * the same date. The whole kind is compared (shift, pattern and anchor), never `shiftId` alone.
- * (On the target already with a move elsewhere scheduled is a change: the move is cancelled.)
+ * True when the assignment would change nothing, so the server skips the employee: the target
+ * already applies on the start date (today's row, or an earlier scheduled move) and no move starts
+ * that day, or the same target is already scheduled for that day. The whole kind is compared
+ * (shift, pattern and anchor), never `shiftId` alone. Moves on other dates play no part.
  */
 export function isUnchangedShiftAssignment(
   state: EmployeeShiftState,
   target: ShiftAssignmentTarget,
   effectiveFrom: string,
 ): boolean {
-  if (state.nextShiftFrom === null) {
-    return isCurrentAssignment(state, target);
-  }
+  const sameDay = moveOn(state, effectiveFrom);
+  if (sameAssignmentTarget(targetBefore(state, effectiveFrom), target)) return !sameDay;
+  return !!sameDay && sameAssignmentTarget(scheduledTarget(sameDay), target);
+}
+
+/**
+ * True when the assignment only cancels the move that starts on that date: the target already
+ * applies until then, so without the move the employee simply stays on it (outcome Assigned).
+ */
+export function cancelsScheduledMove(
+  state: EmployeeShiftState,
+  target: ShiftAssignmentTarget,
+  effectiveFrom: string,
+): boolean {
   return (
-    state.nextShiftFrom === effectiveFrom && sameAssignmentTarget(scheduledTarget(state), target)
+    !!moveOn(state, effectiveFrom) &&
+    sameAssignmentTarget(targetBefore(state, effectiveFrom), target)
   );
 }
 
@@ -147,8 +168,8 @@ export function rotationAnchorError(
 /**
  * The cycle start that keeps the selected employees' current phase when they are given the same
  * pattern again (a screen suggestion only: the server's default stays the start date). Every
- * selected employee must be on `rotationPatternId` today or have it scheduled, all with the same
- * anchor; otherwise null. An anchor the API would refuse for this start date (after it, or more
+ * selected employee must be on `rotationPatternId` today or move to it on or before the start
+ * date, all with the same anchor; otherwise null. An anchor the API would refuse for this start date (after it, or more
  * than 366 days before it) is moved by whole cycles to the latest date on or before the start
  * date: the same phase, so every day keeps its step.
  */
@@ -159,21 +180,28 @@ export function keptRotationAnchor(
   effectiveFrom: string | null,
 ): string | null {
   if (rotationPatternId === null || states.length === 0) return null;
+  if (!effectiveFrom || !ISO_DATE.test(effectiveFrom)) return null;
   const anchors = new Set<string>();
   for (const state of states) {
     const own: string[] = [];
     if (state.rotationPatternId === rotationPatternId && state.rotationAnchorDate) {
       own.push(state.rotationAnchorDate);
     }
-    if (state.nextRotationPatternId === rotationPatternId && state.nextRotationAnchorDate) {
-      own.push(state.nextRotationAnchorDate);
+    for (const move of state.scheduledShifts) {
+      if (
+        move.effectiveFrom <= effectiveFrom &&
+        move.rotationPatternId === rotationPatternId &&
+        move.rotationAnchorDate
+      ) {
+        own.push(move.rotationAnchorDate);
+      }
     }
     if (own.length === 0) return null;
     own.forEach((anchor) => anchors.add(anchor));
     if (anchors.size > 1) return null;
   }
   const [anchor] = anchors;
-  if (!effectiveFrom || !ISO_DATE.test(effectiveFrom) || !ISO_DATE.test(anchor)) return null;
+  if (!ISO_DATE.test(anchor)) return null;
   if (!rotationAnchorError(anchor, effectiveFrom)) return anchor;
   if (cycleDays <= 0) return null;
   const behind = dayNumber(effectiveFrom) - dayNumber(anchor);

@@ -499,14 +499,14 @@ Attendance > Setup > **Shift Assignment** (`/attendance/shift-assignment`)။ Co
   - All or nothing: ဝန်ထမ်း၊ shift၊ pattern၊ ရက် တစ်ခုမှားရင် တစ်ခုမှ မသိမ်းပါ။
 - **Outcome ၃ မျိုး:**
   - **Assigned:** Starts on = ဒီနေ့။ ချက်ချင်း သက်ရောက်ပြီး ဒီနေ့ row ရေးပါတယ်။
-  - **Scheduled:** နောက်ရက်။ ဝန်ထမ်းတစ်ယောက်မှာ schedule row **တစ်ခုပဲ** ရှိရပါတယ်။ အသစ်က အဟောင်းကို အစားထိုးပါတယ်။ ရက်ရောက်ရင် API ရဲ့ background job (activator) က apply လုပ်ပါတယ်။
-  - **Skipped:** ဘာမှ မပြောင်းဘူး ဆိုရင်။ "တူတယ်" ဆိုတာ **row အမျိုးအစား၊ shift၊ pattern၊ cycle start အကုန်** တူမှပါ (`ShiftId` တစ်ခုတည်း မဟုတ်)။ ဥပမာ rotation ပေါ်က ဝန်ထမ်းကို သူ့ representative shift နဲ့ fixed assign လုပ်ရင် Skipped မဟုတ်ဘဲ ပြောင်းပါတယ်။
+  - **Scheduled:** နောက်ရက်။ ဝန်ထမ်းတစ်ယောက်မှာ schedule row **အများကြီး** ရှိလို့ရပါတယ် (ရက်တစ်ရက်ကို တစ်ခု)။ တစ်ခုစီက နောက်တစ်ခု စတဲ့အထိ သက်ရောက်ပါတယ်။ အသစ်က **စမယ့်ရက်တူတဲ့ row ကိုပဲ** အစားထိုးပါတယ်။ Since column မှာ အကုန်ပြပြီး move ဘေးက × နဲ့ တစ်ခုချင်း cancel လုပ်လို့ရပါတယ်။ ရက်ရောက်ရင် API ရဲ့ background job (activator) က apply လုပ်ပါတယ်။
+  - **Skipped:** ဘာမှ မပြောင်းဘူး ဆိုရင် (အဲဒီရက်မှာ အဲဒီ target က သက်ရောက်ပြီးသား၊ ရှေ့က schedule row ကြောင့်ပဲဖြစ်ဖြစ်)။ အဲဒီရက်မှာပဲ စမယ့် တခြား move ရှိရင်တော့ ဒီ move ကို cancel လုပ်ပြီး Assigned ဖြစ်ပါတယ်။ "တူတယ်" ဆိုတာ **row အမျိုးအစား၊ shift၊ pattern၊ cycle start အကုန်** တူမှပါ (`ShiftId` တစ်ခုတည်း မဟုတ်)။ ဥပမာ rotation ပေါ်က ဝန်ထမ်းကို သူ့ representative shift နဲ့ fixed assign လုပ်ရင် Skipped မဟုတ်ဘဲ ပြောင်းပါတယ်။
 - **Representative shift (`Employee.ShiftId`):** rotation ပေါ်ရောက်ရင် ဝန်ထမ်း record ရဲ့ `ShiftId` ကို **pattern ရဲ့ ပထမ working step ရဲ့ shift** နဲ့ row apply လုပ်တဲ့အချိန် (ဒီနေ့ ဒါမှမဟုတ် activator) **တစ်ကြိမ်ပဲ** ထည့်ပါတယ်။ နေ့တိုင်း မပြောင်းပါ။ **"ဒီနေ့ ဆင်းရမယ့် shift" မဟုတ်ပါ။** Shift card ရဲ့ count၊ employee form၊ Excel module တွေက ဒါကို ဖတ်ပါတယ်။
 - **Rotation ဘယ်တော့ ဆုံးလဲ:** end date မရှိပါ။ **နောက် timeline row စတဲ့နေ့** မှပဲ ဆုံးပါတယ်။
-  - Employee form ဒါမှမဟုတ် Excel import က shift ကို **ပြောင်းလိုက်ရင်** rotation ကို **ဒီနေ့ကစ** fixed row နဲ့ ဆုံးစေပြီး schedule row ကိုလည်း ဖျက်ပါတယ်။ Warning မပြပါ။
+  - Employee form ဒါမှမဟုတ် Excel import က shift ကို **ပြောင်းလိုက်ရင်** rotation ကို **ဒီနေ့ကစ** fixed row နဲ့ ဆုံးစေပါတယ်။ Schedule လုပ်ထားတဲ့ move တွေက ကျန်ပြီး သူတို့ရက်မှာ ဆက် သက်ရောက်ပါတယ်။
   - Form ကို shift မပြောင်းဘဲ save လုပ်ရင် (representative shift အတိုင်း) rotation ဆက်ရှိပါတယ်။
   - Row ရဲ့ Change / Assign menu က fixed shift ပဲ ပေးပါတယ် (ဒီနေ့ကစ)။ Rotation ပေါ်က ဝန်ထမ်းကို ဘယ် shift ရွေးရွေး (representative shift ပါ) rotation ဆုံးပါတယ်။
-  - Exit လုပ်ရင် schedule row (rotation ဖြစ်ဖြစ် fixed ဖြစ်ဖြစ်) ကို ဖျက်ပါတယ်။
+  - Exit လုပ်ရင် schedule row (rotation ဖြစ်ဖြစ် fixed ဖြစ်ဖြစ်) အားလုံးကို ဖျက်ပါတယ်။
 - **List မှာ ပြပုံ:** Current shift column မှာ rotation ဆို pattern code + name (sync icon) နဲ့ "Rotation, cycle from {date}"၊ Since column အောက်မှာ "Moves to rotation 7A7B · … on {date} (cycle from {date})"။
 - Attendance record တစ်ခုက ဖွင့်တုန်းက shift ကို မှတ်ထားပါတယ်။ ဒါကြောင့် shift ပြောင်းလိုက်ရင် ရက်ဟောင်းတွေကို ပြန်မတွက်ပါ။
 - **ရက်တစ်ရက်ရဲ့ shift ကို ဘယ်လို တွက်လဲ (resolver):** per-day row မသိမ်းပါ။ API domain (`ShiftSchedule.DayOn`) နဲ့ UI utility (`core/utilities/shift-rotation.ts`) က rule တူတူ တွက်ပါတယ်:
@@ -668,7 +668,7 @@ Create (Pending) ──Approve──► Approved   (record ကို ပြင�
 | Paid | **Unpaid ဆိုရင် payroll က လစာ ဖြတ်ပါတယ်** (section 6) |
 | Document required | Submit မလုပ်ခင် document လိုပါတယ် |
 | Max consecutive days | တစ်ခါတင်ရင် ဒီရက်ထက် မပိုရပါ |
-| Carry forward | သိမ်းထားပေမယ့် **ဘယ်တွက်ချက်မှုမှာမှ မသုံးသေးပါ** |
+| Carry forward | နှစ်ကုန်မှာ ကျန်တဲ့ရက်ကို (approved နဲ့ pending နုတ်ပြီး) **အများဆုံးရက်အထိ နောက်နှစ် balance ထဲ ပေါင်းပါတယ်** |
 | Eligible gender | ကွက်လပ်ဆိုရင် လူတိုင်း ရပါတယ် |
 
 - **"Half day allowed" flag မရှိပါ။** Type တိုင်းကို half day ယူလို့ရပါတယ်။

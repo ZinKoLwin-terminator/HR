@@ -14,7 +14,7 @@ namespace Apex.Hrms.IntegrationTests;
 /// The effective-dated shift timeline (att.EmployeeShiftAssignment) against SQL Server: the bulk assignment today and for a later
 /// date, the first row written when an employee is created, the employee PUT, the activator's batch (applied row, copied shift,
 /// attribution to the scheduling user), the shift delete guard, the cascade with the employee, and two schedules racing for the
-/// one pending row. The clock is 08:00 UTC on Monday 2026-11-09 (14:30 in Asia/Yangon), so today is 2026-11-09.
+/// same date. The clock is 08:00 UTC on Monday 2026-11-09 (14:30 in Asia/Yangon), so today is 2026-11-09.
 /// </summary>
 [Collection(SqlServerFixtureDefinition.Name)]
 [Trait("Category", "Integration")]
@@ -94,7 +94,7 @@ public sealed class ShiftAssignmentTests : DatabaseTest
     }
 
     [IntegrationFact]
-    public async Task The_employee_form_applies_a_new_shift_today_and_cancels_the_scheduled_move()
+    public async Task The_employee_form_applies_a_new_shift_today_and_keeps_the_scheduled_move()
     {
         var (morning, evening, mia, _) = await SeedAsync();
         Succeeded(await Assign([mia.Id], evening.Id, new DateOnly(2026, 12, 1)));
@@ -107,9 +107,29 @@ public sealed class ShiftAssignmentTests : DatabaseTest
         Succeeded(await Update(mia.Id, update));
 
         Assert.Equal(morning.Id, await ShiftOfAsync(mia.Id));
-        Assert.Equal(0, await RowsAsync(mia.Id, "AppliedOn IS NULL"));
+        Assert.Equal(1, await RowsAsync(mia.Id, "AppliedOn IS NULL AND EffectiveFrom = '2026-12-01'"));
         Assert.Equal(1, await RowsAsync(mia.Id, "AppliedOn = '2026-11-09'"));
     }
+
+    [IntegrationFact]
+    public async Task Several_moves_wait_at_once_and_each_is_cancelled_on_its_own()
+    {
+        var (morning, evening, mia, _) = await SeedAsync(miaOnMorning: true);
+        Succeeded(await Assign([mia.Id], evening.Id, new DateOnly(2026, 12, 1)));
+        Succeeded(await Assign([mia.Id], morning.Id, new DateOnly(2026, 12, 15)));
+
+        var cancelled = await CancelAsync(mia.Id, new DateOnly(2026, 12, 1));
+        var again = await CancelAsync(mia.Id, new DateOnly(2026, 12, 1));
+
+        Assert.True(cancelled.IsSuccess);
+        Assert.Equal(ErrorType.NotFound, again.Error.Type);
+        Assert.Equal(1, await RowsAsync(mia.Id, "AppliedOn IS NULL"));
+        Assert.Equal(1, await RowsAsync(mia.Id, "AppliedOn IS NULL AND EffectiveFrom = '2026-12-15'"));
+        Assert.Equal(morning.Id, await ShiftOfAsync(mia.Id));
+    }
+
+    private Task<Result> CancelAsync(int employeeId, DateOnly from) =>
+        InScopeAsync(sp => sp.GetRequiredService<ICancelScheduledShiftHandler>().HandleAsync(employeeId, from, default));
 
     [IntegrationFact]
     public async Task The_activator_batch_applies_due_rows_once_and_attributes_the_change_to_the_scheduling_user()
@@ -252,11 +272,11 @@ public sealed class ShiftAssignmentTests : DatabaseTest
     }
 
     [IntegrationFact]
-    public async Task Two_schedules_racing_for_the_one_pending_row_end_in_one_success_and_one_conflict()
+    public async Task Two_schedules_racing_for_the_same_date_end_in_one_success_and_one_conflict()
     {
         var (morning, evening, mia, _) = await SeedAsync();
         Result<ShiftAssignmentResultDto>? other = null;
-        BeforeNextSave = async () => other = await Assign([mia.Id], evening.Id, new DateOnly(2026, 12, 15));
+        BeforeNextSave = async () => other = await Assign([mia.Id], evening.Id, new DateOnly(2026, 12, 1));
 
         var first = await Assign([mia.Id], morning.Id, new DateOnly(2026, 12, 1));
 
@@ -264,6 +284,6 @@ public sealed class ShiftAssignmentTests : DatabaseTest
         Assert.True(other.IsSuccess, other.IsFailure ? other.Error.Message : null);
         Failed(first, ErrorType.Conflict);
         Assert.Equal(1, await RowsAsync(mia.Id, "AppliedOn IS NULL"));
-        Assert.Equal(1, await RowsAsync(mia.Id, "EffectiveFrom = '2026-12-15'"));
+        Assert.Equal(evening.Id, await Sql.ScalarAsync<int>("SELECT ShiftId FROM att.EmployeeShiftAssignment WHERE EmployeeId = @id", ("@id", mia.Id)));
     }
 }

@@ -17,8 +17,13 @@ import {
   ShiftAssignmentResult,
 } from '../../../core/models/attendance.models';
 import { PagedResult, isAppError } from '../../../core/models/common.models';
-import { EmployeeFilter, EmployeeListItem } from '../../../core/models/employee.models';
+import {
+  EmployeeFilter,
+  EmployeeListItem,
+  ScheduledShift,
+} from '../../../core/models/employee.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
+import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import {
   RotationPatternDataService,
   ShiftAssignmentDataService,
@@ -32,9 +37,10 @@ import {
   MAX_SHIFT_ASSIGNMENT_EMPLOYEES,
   ShiftAssignmentTarget,
   assignmentTarget,
-  isCurrentAssignment,
+  cancelsScheduledMove,
   isUnchangedShiftAssignment,
   keptRotationAnchor,
+  laterMoves,
   latestShiftStart,
   rotationAnchorError,
   shiftStartError,
@@ -86,7 +92,8 @@ type AssignKind = 'shift' | 'rotation';
 
 /**
  * Assign a shift or a rotation pattern to one or many employees at once, from today or a later
- * date. A rotation's cycle start (anchor) defaults to the start date.
+ * date. A rotation's cycle start (anchor) defaults to the start date. Several moves may wait for one
+ * employee: the Since column lists them all, each with its own cancel button.
  */
 @Component({
   selector: 'app-shift-assignment',
@@ -131,6 +138,7 @@ export class ShiftAssignmentComponent {
   private readonly settings = inject(AppSettingsService);
   private readonly lookupService = inject(OrganizationLookupService);
   private readonly toast = inject(UiNotificationService);
+  private readonly confirm = inject(ConfirmDialogService);
   private readonly appConfig = inject(APP_CONFIG);
 
   protected readonly canEdit = computed(() => this.permissions.can('employees:Edit'));
@@ -290,7 +298,7 @@ export class ShiftAssignmentComponent {
   );
 
   protected readonly selected = signal<ReadonlySet<number>>(new Set());
-  /** Shift and scheduled move of every employee seen so far, so a selection can span pages. */
+  /** Shift and scheduled moves of every employee seen so far, so a selection can span pages. */
   private readonly knownShift = signal<ReadonlyMap<number, EmployeeShiftState>>(new Map());
   protected readonly targetShiftId = signal<number | null>(null);
   protected readonly kind = signal<AssignKind>('shift');
@@ -396,25 +404,31 @@ export class ShiftAssignmentComponent {
 
   /**
    * Selected employees the assignment would change (a preview: the server decides). The others
-   * are already on the chosen shift, or already moving to it on that date.
+   * are already on the chosen shift on that date.
    */
   protected readonly toAssign = computed(() => {
     const target = this.target();
     return [...this.selected()].filter((id) => !this.wouldSkip(id, target));
   });
 
-  /** "Now: 2 on Warehouse morning, 1 on no shift · 2 skipped, already on it" */
+  /**
+   * "Now: 2 on Warehouse morning, 1 on no shift · 2 skipped, already on it · 1 has a later move that
+   * stays" (the new shift then only lasts until that move starts).
+   */
   protected readonly selectionSummary = computed(() => {
     const known = this.knownShift();
     const target = this.target();
+    const from = this.effectiveFrom();
     const tally = new Map<string, number>();
     let skipped = 0;
+    let later = 0;
     for (const id of this.selected()) {
       if (this.wouldSkip(id, target)) {
         skipped++;
         continue;
       }
       const state = known.get(id);
+      if (target && from && state && laterMoves(state, from).length > 0) later++;
       const shiftId = state?.shiftId ?? null;
       const name =
         state?.rotationPatternId != null
@@ -427,6 +441,11 @@ export class ShiftAssignmentComponent {
     const now = [...tally].map(([name, n]) => `${n} on ${name}`).join(', ');
     const parts = [now ? `Now: ${now}` : ''];
     if (skipped) parts.push(`${skipped} skipped, already on it`);
+    if (later) {
+      parts.push(
+        later === 1 ? '1 has a later move that stays' : `${later} have later moves that stay`,
+      );
+    }
     return parts.filter(Boolean).join(' · ');
   });
 
@@ -482,12 +501,9 @@ export class ShiftAssignmentComponent {
         for (const row of rows) {
           next.set(row.id, {
             shiftId: row.shiftId,
-            nextShiftId: row.nextShiftId,
-            nextShiftFrom: row.nextShiftFrom,
             rotationPatternId: row.rotationPatternId,
             rotationAnchorDate: row.rotationAnchorDate,
-            nextRotationPatternId: row.nextRotationPatternId,
-            nextRotationAnchorDate: row.nextRotationAnchorDate,
+            scheduledShifts: row.scheduledShifts,
           });
         }
         return next;
@@ -523,10 +539,47 @@ export class ShiftAssignmentComponent {
   }
 
   /** What a scheduled move goes to: a rotation, a shift, or no shift. */
-  protected nextName(row: EmployeeListItem): string {
-    if (row.nextRotationPatternId !== null)
-      return `rotation ${this.patternName(row.nextRotationPatternId)}`;
-    return row.nextShiftId === null ? 'no shift' : this.shiftName(row.nextShiftId);
+  protected moveName(move: ScheduledShift): string {
+    if (move.rotationPatternId !== null)
+      return `rotation ${this.patternName(move.rotationPatternId)}`;
+    return move.shiftId === null ? 'no shift' : this.shiftName(move.shiftId);
+  }
+
+  /** Accessible name of a move's cancel button. */
+  protected cancelMoveLabel(row: EmployeeListItem, move: ScheduledShift): string {
+    const date = this.settings.formatDate(move.effectiveFrom);
+    return `Cancel the move of ${row.fullName} to ${this.moveName(move)} on ${date}`;
+  }
+
+  /** Cancels one scheduled move after a confirmation; the other moves and the current shift stay. */
+  protected cancelMove(row: EmployeeListItem, move: ScheduledShift): void {
+    if (this.saving()) return;
+    const date = this.settings.formatDate(move.effectiveFrom);
+    this.confirm
+      .confirm({
+        title: 'Cancel scheduled move?',
+        message: `${row.fullName} will not move to ${this.moveName(move)} on ${date}. The current shift and other scheduled moves stay.`,
+        confirmText: 'Cancel move',
+        cancelText: 'Keep move',
+        destructive: true,
+      })
+      .subscribe((confirmed) => {
+        if (!confirmed || this.saving()) return;
+        this.saving.set(true);
+        this.assignmentsApi.cancelScheduled(row.id, move.effectiveFrom).subscribe({
+          next: () => {
+            this.saving.set(false);
+            this.toast.success('1 scheduled move cancelled');
+            this.updatedIds.set(new Set([row.id]));
+            this.page.reload();
+          },
+          error: (error: unknown) => {
+            this.saving.set(false);
+            this.toast.error(error);
+            this.page.reload();
+          },
+        });
+      });
   }
 
   protected stepsText(pattern: Pick<RotationPattern, 'steps'>): string {
@@ -697,8 +750,8 @@ export class ShiftAssignmentComponent {
 
   /**
    * "2 employees move to Warehouse Morning from today · 1 scheduled move cancelled · 1 skipped,
-   * already on it". An employee who was already on the shift and comes back Assigned only lost a
-   * move scheduled elsewhere: they are counted as a cancelled move, not as moving.
+   * already on it". An employee who would be on the shift anyway and comes back Assigned only lost the
+   * move that started on that date: they are counted as a cancelled move, not as moving.
    */
   private describe(
     result: ShiftAssignmentResult,
@@ -711,7 +764,11 @@ export class ShiftAssignmentComponent {
     };
     const cancelled = result.employees.filter((e) => {
       const state = before.get(e.employeeId);
-      return e.outcome === 'Assigned' && !!state && isCurrentAssignment(state, target);
+      return (
+        e.outcome === 'Assigned' &&
+        !!state &&
+        cancelsScheduledMove(state, target, result.effectiveFrom)
+      );
     }).length;
     const moved = Math.max(0, result.assigned + result.scheduled - cancelled);
     const parts: string[] = [];

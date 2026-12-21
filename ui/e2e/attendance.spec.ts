@@ -447,6 +447,26 @@ test.describe('shift assignment', () => {
     await expect(moved).toContainText('Support Rotational');
     await expect(moved).toContainText(`Moves to Warehouse Morning on ${from}`);
     await expect(moved).toContainText('Updated');
+
+    // A second move waits beside the first; HR then cancels only the first one.
+    const later = localIso(-16);
+    await moved.getByRole('checkbox').check();
+    await page.getByRole('combobox', { name: 'Assign shift' }).click();
+    await page.getByRole('option', { name: /Warehouse Evening/ }).click();
+    await startsOn(page, later);
+    await page.getByRole('button', { name: 'Assign to 1 employee' }).click();
+    await expect(moved.locator('.moves__item')).toHaveText([
+      new RegExp(`Moves to Warehouse Morning on ${from}`),
+      new RegExp(`Moves to Warehouse Evening on ${later}`),
+    ]);
+    await moved
+      .getByRole('button', { name: new RegExp(`to Warehouse Morning on ${from}$`) })
+      .click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel move' }).click();
+    await expect(page.getByText('1 scheduled move cancelled')).toBeVisible();
+    await expect(moved.locator('.moves__item')).toHaveText([
+      new RegExp(`Moves to Warehouse Evening on ${later}`),
+    ]);
   });
 
   test('the "No shift yet" filter lists employees who still need a shift', async ({ page }) => {

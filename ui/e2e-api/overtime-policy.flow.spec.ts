@@ -422,7 +422,8 @@ function daysOf2024(month: number, weekdays: readonly number[]): string[] {
 
 /** Tuesday to Thursday: a working day with working days before and after it. */
 const MIDWEEK = [2, 3, 4];
-const SATURDAY = [6];
+/** A day off for EMP007 on the General Shift (Mon-Fri) and on Support Rotational (Mon-Sat). */
+const REST_DAY = [0];
 
 /** Days of the month on which EMP007 has no overtime entry yet (one entry per person and date). */
 async function freeDays(
@@ -720,7 +721,7 @@ test(
       'program (ATT-75). A policy for APEX Technologies in July 2024 allows 30 to 240 minutes. ' +
       'For EMP007 on a July date the request form turns red at 29 and 241 minutes and sends ' +
       'nothing; the server refuses both too; 30 minutes on a working day and 240 minutes on a ' +
-      'Saturday, which has no shift to overlap (ATT-74 c, PAY-58), are filed. A second entry on ' +
+      'Sunday, which has no shift to overlap (ATT-74 c, PAY-58), are filed. A second entry on ' +
       'the same day is refused (ATT-32). Outside July the policy for everyone (15 minutes to 12 ' +
       'hours) applies. The pending entries and the policy are deleted after a confirmation.',
   ),
@@ -741,7 +742,7 @@ test(
     });
 
     const [weekday, other] = await freeDays(page, 7, MIDWEEK, 2);
-    const [saturday] = await freeDays(page, 7, SATURDAY, 1);
+    const [restDay] = await freeDays(page, 7, REST_DAY, 1);
 
     await step('The request form learns the limits of the date, nothing more', async () => {
       expect(await limitsOn(page, weekday)).toEqual({
@@ -801,7 +802,7 @@ test(
     });
 
     await step(
-      'A second entry that day is refused; 240 minutes on a Saturday are filed',
+      'A second entry that day is refused; 240 minutes on a Sunday are filed',
       async () => {
         await addOvertimeForEmployee(page);
         await dialog(page).getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
@@ -815,7 +816,7 @@ test(
         ).toBeVisible({ timeout: 15_000 });
 
         // A rest day has no shift to overlap: 10:00 to 14:00 is fine.
-        await fillOvertime(page, saturday, '10:00', '14:00');
+        await fillOvertime(page, restDay, '10:00', '14:00');
         await expect(dialog(page).locator('.total')).toContainText('4.0 h');
         await add.click();
         await expect(page.getByText(/Overtime entry for .* added \(4\.0 h\)\./)).toBeVisible({

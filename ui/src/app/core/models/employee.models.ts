@@ -126,7 +126,7 @@ export interface EmployeeListItem extends Entity {
   /** yyyy-MM-dd the current shift (or the lack of one) started; null when nothing is recorded. */
   shiftSince: string | null;
   /**
-   * A scheduled move: `nextShiftFrom` is the day it starts (null: nothing scheduled); then
+   * The first scheduled move: `nextShiftFrom` is the day it starts (null: nothing scheduled); then
    * `nextShiftId` (a fixed shift) or `nextRotationPatternId` (a rotation) says what it is; both
    * null means the shift is removed from that day.
    */
@@ -141,6 +141,20 @@ export interface EmployeeListItem extends Entity {
   /** The scheduled row is a rotation: the pattern and its cycle start (both null otherwise). */
   nextRotationPatternId: number | null;
   nextRotationAnchorDate: string | null;
+  /** Every scheduled move, earliest first (empty: none). The `next…` fields repeat the first one. */
+  scheduledShifts: ScheduledShift[];
+}
+
+/**
+ * A shift move that has not started: a fixed shift, a rotation (pattern and cycle start), or
+ * neither, which removes the shift. It lasts until the next move starts.
+ */
+export interface ScheduledShift {
+  /** yyyy-MM-dd; one move per date. */
+  effectiveFrom: string;
+  shiftId: number | null;
+  rotationPatternId: number | null;
+  rotationAnchorDate: string | null;
 }
 
 /** Minimal, non-personal employee row for pickers (no email, phone, dates or salary). */

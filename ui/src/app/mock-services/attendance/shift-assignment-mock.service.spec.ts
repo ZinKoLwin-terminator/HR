@@ -74,7 +74,7 @@ describe('ShiftAssignmentMockService', () => {
     expect((await row(on.id)).shiftSince).toBe(on.joiningDate);
   });
 
-  it('schedules a later date, replaces the pending move and applies it when the day comes', async () => {
+  it('schedules a later date, replaces a move of the same date and applies it when the day comes', async () => {
     const { others } = await pick(3);
     const [employee] = others;
     const from = addDays(todayIso(), 10);
@@ -92,43 +92,143 @@ describe('ShiftAssignmentMockService', () => {
     );
     expect(again.skipped).toBe(1);
 
-    // A new date replaces the pending move (only one at a time).
-    const later = addDays(from, 5);
+    // Another shift for the same date replaces the move.
+    const other = [1, 2, 4].find((id) => id !== employee.shiftId)!;
     await firstValueFrom(
-      assignments.assign({ employeeIds: [employee.id], shiftId: 3, effectiveFrom: later }),
+      assignments.assign({ employeeIds: [employee.id], shiftId: other, effectiveFrom: from }),
     );
-    expect(await row(employee.id)).toMatchObject({ nextShiftId: 3, nextShiftFrom: later });
+    expect((await row(employee.id)).scheduledShifts).toEqual([fixedMove(from, other)]);
 
     // Imitates the API's job: read after the start date and the move has been applied.
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(`${later}T09:00:00`));
+    vi.setSystemTime(new Date(`${from}T09:00:00`));
     item = await row(employee.id);
     expect(item).toMatchObject({
-      shiftId: 3,
-      shiftSince: later,
+      shiftId: other,
+      shiftSince: from,
       nextShiftId: null,
       nextShiftFrom: null,
+      scheduledShifts: [],
     });
   });
 
-  it('cancels a pending move when the employee is assigned the shift they are on', async () => {
-    const { others } = await pick(4);
-    const [employee] = others;
-    await firstValueFrom(
-      assignments.assign({
-        employeeIds: [employee.id],
-        shiftId: 4,
-        effectiveFrom: addDays(todayIso(), 3),
-      }),
-    );
+  const fixedMove = (effectiveFrom: string, shiftId: number) => ({
+    effectiveFrom,
+    shiftId,
+    rotationPatternId: null,
+    rotationAnchorDate: null,
+  });
+
+  /** Moves for different dates wait together: shift 2 in ten days, shift 3 in twenty. */
+  const twoMoves = async () => {
+    const employee = (await pick(2)).others.find((e) => e.shiftId !== 3)!;
+    const first = addDays(todayIso(), 10);
+    const second = addDays(todayIso(), 20);
+    // Entered out of order: the list is by start date.
+    for (const [shiftId, effectiveFrom] of [
+      [3, second],
+      [2, first],
+    ] as const) {
+      const result = await firstValueFrom(
+        assignments.assign({ employeeIds: [employee.id], shiftId, effectiveFrom }),
+      );
+      expect(result.scheduled).toBe(1);
+    }
+    return { employee, first, second };
+  };
+
+  it('several moves wait together and each applies on its own day', async () => {
+    const { employee, first, second } = await twoMoves();
+    expect(await row(employee.id)).toMatchObject({
+      shiftId: employee.shiftId,
+      nextShiftId: 2,
+      nextShiftFrom: first,
+      scheduledShifts: [fixedMove(first, 2), fixedMove(second, 3)],
+    });
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${first}T09:00:00`));
+    expect(await row(employee.id)).toMatchObject({
+      shiftId: 2,
+      shiftSince: first,
+      scheduledShifts: [fixedMove(second, 3)],
+    });
+    vi.setSystemTime(new Date(`${second}T09:00:00`));
+    expect(await row(employee.id)).toMatchObject({
+      shiftId: 3,
+      shiftSince: second,
+      scheduledShifts: [],
+    });
+  });
+
+  it('with several moves due at once the latest start date wins', async () => {
+    const { employee, second } = await twoMoves();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${addDays(second, 3)}T09:00:00`));
+    expect(await row(employee.id)).toMatchObject({
+      shiftId: 3,
+      shiftSince: second,
+      scheduledShifts: [],
+    });
+  });
+
+  it('cancels one scheduled move and keeps the others', async () => {
+    const { employee, first, second } = await twoMoves();
+    await firstValueFrom(assignments.cancelScheduled(employee.id, first));
+    expect(await row(employee.id)).toMatchObject({
+      shiftId: employee.shiftId,
+      nextShiftFrom: second,
+      scheduledShifts: [fixedMove(second, 3)],
+    });
+
+    // Gone already, a date without a move, and an unknown employee.
+    for (const [id, date] of [
+      [employee.id, first],
+      [employee.id, addDays(first, 1)],
+      [99_999, second],
+    ] as const) {
+      const error = await fail(firstValueFrom(assignments.cancelScheduled(id, date)));
+      expect(error.code).toBe('NotFound');
+    }
+    expect((await row(employee.id)).scheduledShifts).toHaveLength(1);
+  });
+
+  it('an assignment is skipped when an earlier move already gives that shift by then', async () => {
+    const { employee, first, second } = await twoMoves();
     const result = await firstValueFrom(
       assignments.assign({
         employeeIds: [employee.id],
-        shiftId: employee.shiftId!,
-        effectiveFrom: addDays(todayIso(), 7),
+        shiftId: 2,
+        effectiveFrom: addDays(first, 4),
       }),
     );
-    expect(result.assigned).toBe(1);
+    expect(result.skipped).toBe(1);
+    expect((await row(employee.id)).scheduledShifts.map((m) => m.effectiveFrom)).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  it('the shift they are on cancels a move only when it starts on the same date', async () => {
+    const { others } = await pick(4);
+    const [employee] = others;
+    const from = addDays(todayIso(), 3);
+    await firstValueFrom(
+      assignments.assign({ employeeIds: [employee.id], shiftId: 4, effectiveFrom: from }),
+    );
+    const back = (effectiveFrom: string) =>
+      firstValueFrom(
+        assignments.assign({
+          employeeIds: [employee.id],
+          shiftId: employee.shiftId!,
+          effectiveFrom,
+        }),
+      );
+    // From today: already on it, so skipped and the move stays.
+    expect((await back(todayIso())).skipped).toBe(1);
+    expect((await row(employee.id)).nextShiftFrom).toBe(from);
+
+    expect((await back(from)).assigned).toBe(1);
     expect(await row(employee.id)).toMatchObject({
       shiftId: employee.shiftId,
       nextShiftId: null,
@@ -251,15 +351,12 @@ describe('ShiftAssignmentMockService', () => {
     expect(timeline().countForShift(3)).toBe(1);
   });
 
-  it('moving today cancels a move scheduled for later', async () => {
+  it('moving today keeps a move scheduled for later', async () => {
     const { others } = await pick(2);
     const [employee] = others.filter((e) => e.shiftId !== 3);
+    const later = addDays(todayIso(), 6);
     await firstValueFrom(
-      assignments.assign({
-        employeeIds: [employee.id],
-        shiftId: 3,
-        effectiveFrom: addDays(todayIso(), 6),
-      }),
+      assignments.assign({ employeeIds: [employee.id], shiftId: 3, effectiveFrom: later }),
     );
     const now = await firstValueFrom(
       assignments.assign({ employeeIds: [employee.id], shiftId: 2, effectiveFrom: todayIso() }),
@@ -267,10 +364,11 @@ describe('ShiftAssignmentMockService', () => {
     expect(now.employees).toEqual([{ employeeId: employee.id, outcome: 'Assigned' }]);
     expect(await row(employee.id)).toMatchObject({
       shiftId: 2,
-      nextShiftId: null,
-      nextShiftFrom: null,
+      shiftSince: todayIso(),
+      nextShiftId: 3,
+      nextShiftFrom: later,
     });
-    expect(timeline().countForShift(3)).toBe(0);
+    expect(timeline().countForShift(3)).toBe(1);
   });
 
   it('accepts today and exactly a year ahead, and counts a repeated id once', async () => {
@@ -395,7 +493,7 @@ describe('ShiftAssignmentMockService', () => {
     expect(timeline().countForShift(3)).toBe(0);
   });
 
-  it('a shift changed on the employee form starts today and cancels the scheduled move', async () => {
+  it('a shift changed on the employee form starts today and keeps the scheduled move', async () => {
     const [employee] = (await pick(3)).others.filter((e) => e.shiftId !== 4);
     await firstValueFrom(
       assignments.assign({
@@ -412,10 +510,10 @@ describe('ShiftAssignmentMockService', () => {
     expect(await row(employee.id)).toMatchObject({
       shiftId: 4,
       shiftSince: todayIso(),
-      nextShiftId: null,
-      nextShiftFrom: null,
+      nextShiftId: 3,
+      nextShiftFrom: addDays(todayIso(), 9),
     });
-    expect(timeline().countForShift(3)).toBe(0);
+    expect(timeline().countForShift(3)).toBe(1);
   });
 
   it('deleting an employee removes their timeline, so the shift can be deleted again', async () => {
@@ -487,12 +585,20 @@ describe('ShiftAssignmentMockService', () => {
 
   // ---- Leavers, new employees and same-day undo (final API rules) ----------------------------
 
-  it('an employee who leaves keeps their shift and their scheduled move is deleted', async () => {
+  it('an employee who leaves keeps their shift and every scheduled move is deleted', async () => {
     const [employee] = (await pick(3)).others;
     const from = addDays(todayIso(), 5);
     await firstValueFrom(
       assignments.assign({ employeeIds: [employee.id], shiftId: 3, effectiveFrom: from }),
     );
+    await firstValueFrom(
+      assignments.assign({
+        employeeIds: [employee.id],
+        shiftId: employee.shiftId!,
+        effectiveFrom: addDays(from, 7),
+      }),
+    );
+    expect((await row(employee.id)).scheduledShifts).toHaveLength(2);
     await firstValueFrom(
       employees.update(employee.id, { employmentStatus: 'Resigned', exitDate: todayIso() }),
     );
@@ -500,6 +606,7 @@ describe('ShiftAssignmentMockService', () => {
       shiftId: employee.shiftId,
       nextShiftId: null,
       nextShiftFrom: null,
+      scheduledShifts: [],
     });
     expect(timeline().countForShift(3)).toBe(0);
 

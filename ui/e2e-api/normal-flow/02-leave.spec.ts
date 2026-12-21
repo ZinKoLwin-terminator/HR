@@ -269,10 +269,10 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(policies.filter({ hasText: 'standard (after 3 months)' })).toHaveCount(1);
   });
 
-  await test.step('She checks annual leave balances: EMP056 15 days, EMP005 18 (G6), EMP058 6 (intern)', async () => {
+  await test.step('She checks annual leave balances: EMP056 15 days, EMP005 23 (G6: 18, and 5 carried from last year), EMP058 6 (intern)', async () => {
     await openBalances(page, thisYear);
     await expectAnnualEntitlement(page, 'EMP056', 15);
-    await expectAnnualEntitlement(page, 'EMP005', 18);
+    await expectAnnualEntitlement(page, 'EMP005', 23);
     await expectAnnualEntitlement(page, 'EMP058', 6);
     // Hnin Ei Phyu's annual leave taken so far, this year and in 2027, to compare later.
     await findBalance(page, HNIN.code);

@@ -150,8 +150,8 @@ internal sealed class EmployeeUpdateHandler(
             return Result.Failure<EmployeeDto>(allowed.Error);
         }
 
-        // A different shift goes through the shift timeline: it applies today and cancels a scheduled move. The same shift
-        // leaves the timeline (and a scheduled move) alone.
+        // A different shift goes through the shift timeline: it applies today and later scheduled moves stay. The same
+        // shift leaves the timeline alone.
         var today = clock.Today;
         ShiftChange? shiftChange = null;
         if (details.ShiftId != employee.ShiftId)

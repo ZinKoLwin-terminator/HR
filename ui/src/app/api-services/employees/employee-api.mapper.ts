@@ -7,6 +7,7 @@ import {
   Gender,
   MaritalStatus,
   PaymentMethod,
+  ScheduledShift,
 } from '../../core/models/employee.models';
 import {
   DEFAULT_PAYMENT_METHOD,
@@ -58,6 +59,15 @@ export interface EmployeeListItemApi {
   /** List rows only: the scheduled row is a rotation. */
   nextRotationPatternId?: number | null;
   nextRotationAnchorDate?: string | null;
+  /** List rows only: every scheduled move, earliest first. An older API does not send it. */
+  scheduledShifts?:
+    | {
+        effectiveFrom: string;
+        shiftId?: number | null;
+        rotationPatternId?: number | null;
+        rotationAnchorDate?: string | null;
+      }[]
+    | null;
   /**
    * How salary is paid, Bank or Cash (not personal data: employees:View). Always on the record
    * (`GET /{id}`); read as Bank when it is missing (list rows, an older API).
@@ -273,7 +283,34 @@ export function toListItem(
       'nextRotationPatternId',
       'nextRotationAnchorDate',
     ),
+    scheduledShifts: scheduledShifts(dto),
   };
+}
+
+/** Every scheduled move; from the `next…` fields when the API sends no list. */
+function scheduledShifts(dto: EmployeeListItemApi): ScheduledShift[] {
+  const moves =
+    dto.scheduledShifts ??
+    (dto.nextShiftFrom
+      ? [
+          {
+            effectiveFrom: dto.nextShiftFrom,
+            shiftId: dto.nextShiftId,
+            rotationPatternId: dto.nextRotationPatternId,
+            rotationAnchorDate: dto.nextRotationAnchorDate,
+          },
+        ]
+      : []);
+  return moves.map((m) => ({
+    effectiveFrom: m.effectiveFrom.slice(0, 10),
+    shiftId: m.shiftId ?? null,
+    ...rotation(
+      m.rotationPatternId,
+      m.rotationAnchorDate,
+      'rotationPatternId',
+      'rotationAnchorDate',
+    ),
+  }));
 }
 
 function rotation<P extends string, A extends string>(

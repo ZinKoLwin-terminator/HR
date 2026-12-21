@@ -411,11 +411,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Employees_map_twenty_three_endpoints_and_no_unpaged_list()
+    public void Employees_map_twenty_four_endpoints_and_no_unpaged_list()
     {
         var endpoints = ApiEndpoints().Where(IsEmployeeRoute).ToList();
 
-        Assert.Equal(23, endpoints.Count);
+        Assert.Equal(24, endpoints.Count);
         Assert.DoesNotContain(
             endpoints,
             endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Contains(HttpMethods.Get)
@@ -449,6 +449,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/reinstate"]);
         Assert.Equal("employees:Edit", policies["POST /api/employees/{id:int}/status"]);
         Assert.Equal("employees:Edit", policies["POST /api/employees/shift-assignments"]);
+        Assert.Equal("employees:Edit", policies["DELETE /api/employees/{id:int}/scheduled-shifts/{effectiveFrom}"]);
         Assert.Equal("payroll:View", policies["GET /api/employees/{id:int}/salary-summary"]);
 
         // The profile photo: changed with the power of PUT, read with the power of GET.

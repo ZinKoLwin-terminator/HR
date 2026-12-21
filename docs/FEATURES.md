@@ -173,9 +173,11 @@ A timeline row is a fixed shift, a rotation, or "no shift from this date". Contr
 - **Representative shift:** an employee on a rotation keeps one shift on the employee record (`Employee.ShiftId`): the
   shift of the pattern's first working step, set when the rotation row is applied. It is not "today's shift". The shift
   cards and their counts, the employee form and the Excel modules read it.
-- **One scheduled move per employee.** Any new assignment replaces it: this screen, the employee form and Excel imports
-  (which start today). Assigning the target the employee is already on cancels a move elsewhere. Exiting an employee
-  cancels it too (API). Changing a shift and changing it back on the same day keeps the earlier Since date.
+- **Several scheduled moves per employee**, one per date; each lasts until the next one starts. The Since column lists them
+  all, and the × beside a move cancels just that one after a confirmation. A new assignment replaces only the move of its
+  own date, so a change today (this screen, the employee form, an Excel import) keeps the later moves; the selection bar says
+  "1 has a later move that stays". Giving the target that applies anyway from a move's own date cancels that move (this is how
+  the moves of many employees are cancelled at once). Exiting an employee cancels all of them. Changing a shift and changing it back on the same day keeps the earlier Since date.
 - **A rotation ends only when the next row starts.** There is no end date. A change on the employee form or by an Excel
   import that changes the shift ends a rotation **today** with a fixed row, without a warning; saving the form with the
   shift unchanged keeps the rotation.
@@ -188,8 +190,8 @@ A timeline row is a fixed shift, a rotation, or "no shift from this date". Contr
   attendance bonus do the same; the attendance overview counts the stored records only.
 - **Shift delete** is refused while any assignment, past, current or scheduled, or any rotation pattern step names the
   shift. Deactivate it instead.
-- **Known limitations:** Excel import has no "Starts on" column (a row that changes the shift applies today and silently
-  cancels a scheduled move) and the export has no Since or Next columns; rotations cannot be imported or exported (the
+- **Known limitations:** Excel import has no "Starts on" column (a row that changes the shift applies today and
+  keeps the scheduled moves) and the export has no Since or Next columns; rotations cannot be imported or exported (the
   export shows a rotating employee's representative shift); a move applied late (the server was down at midnight) shows
   its intended start date as Since. In the API build the moves are applied by a background job shortly after business
   midnight; the demo build applies due moves whenever the employee data is read. Leave day counts and payroll working

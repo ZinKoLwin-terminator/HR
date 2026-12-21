@@ -46,13 +46,19 @@ export abstract class ShiftLookupDataService {
 export abstract class RotationPatternDataService extends CrudDataService<RotationPattern> {}
 
 /**
- * Gives employees a shift or a rotation from a date, all or nothing. The server decides each
+ * Gives employees a shift or a rotation from a date, all or nothing. Several moves may wait: one is
+ * replaced only by an assignment from the same date. The server decides each
  * employee's outcome (Assigned today, Scheduled for later, or Skipped when nothing would change); a
  * validation failure names the field (`employeeIds`, `shiftId`, `rotationPatternId`,
  * `rotationAnchorDate` or `effectiveFrom`).
  */
 export abstract class ShiftAssignmentDataService {
   abstract assign(request: ShiftAssignmentRequest): Observable<ShiftAssignmentResult>;
+  /**
+   * Cancels the one scheduled move of the employee that starts on `effectiveFrom` (yyyy-MM-dd).
+   * The current shift and the other scheduled moves stay. NotFound when no move starts then.
+   */
+  abstract cancelScheduled(employeeId: number, effectiveFrom: string): Observable<void>;
 }
 
 export abstract class HolidayDataService extends CrudDataService<Holiday> {}

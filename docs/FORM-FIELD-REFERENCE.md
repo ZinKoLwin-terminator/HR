@@ -478,7 +478,8 @@ Dialog ဖောင် (Add pattern / Edit / Copy)။ Permission: ပြင်�
 | Cycle starts | cycle ရဲ့ day 1 (anchor) | Rotation ရွေးထားရင်။ **ဗလာ = Starts on ရက်** ("Empty: the start date is day 1")။ Starts on ထက် မနောက်ရ: `"The cycle start cannot be after the start date."`၊ 366 ရက်ထက် မစောရ: `"The cycle start can be at most 366 days before the start date."`။ ရွေးထားသူအားလုံး pattern တူတူပေါ်မှာ cycle start တစ်ခုတည်းနဲ့ ရှိနေရင် အဲဒီ cycle start ကို ကြိုဖြည့် (hint `"Keeps the current cycle"`၊ ပြန် assign ရင် Skipped)။ ဥပမာ Starts on `2027-01-04`၊ Cycle starts `2026-12-28` |
 | Starts on | စမယ့်ရက် | Default ဒီနေ့။ ဒီနေ့ ~ +365 ရက်: `"The start date cannot be before today."` / `"The start date cannot be more than a year ahead."`။ ဗလာ: `"Enter the date the shift starts."` |
 | Assign to N employees | သိမ်း | Shift / pattern ရွေးမှ၊ ရက်မှန်မှ၊ ပြောင်းမယ့်သူ ≥ 1 ရှိမှ ဖွင့်။ Skipped ဖြစ်မယ့်သူ (target အတူတူ) ကို မရေတွက် |
-| Change / Assign (row menu) | တစ်ယောက်ချင်း | **Fixed shift ပဲ**၊ **ဒီနေ့ကစ**။ Rotation ပေါ်ကလူကို ဘယ် shift ပေးပေး rotation ဆုံး |
+| Change / Assign (row menu) | တစ်ယောက်ချင်း | **Fixed shift ပဲ**၊ **ဒီနေ့ကစ**။ Rotation ပေါ်ကလူကို ဘယ် shift ပေးပေး rotation ဆုံး။ Schedule လုပ်ထားတဲ့ move တွေ ကျန် |
+| × (Since ထဲက move ဘေး) | Schedule လုပ်ထားတဲ့ move တစ်ခုကို cancel | Confirm dialog ("Cancel move" / "Keep move")။ အဲဒီ move တစ်ခုပဲ ပျက်၊ ကျန်တာ မပြောင်း။ API: `DELETE /api/employees/{id}/scheduled-shifts/{date}` |
 
 - **API ရဲ့ field error တွေ:** `shiftId`: `"Choose a shift or a rotation."` (shift နဲ့ pattern နှစ်ခုလုံး ဒါမှမဟုတ် နှစ်ခုလုံး မပါ)၊ `rotationAnchorDate`: `"Only a rotation has a cycle start."`။ Starts on နဲ့ Cycle starts ရဲ့ error ကို field အောက်မှာ ပြ၊ ကျန်တာ toast။
 - Toast: `"2 employees move to rotation 7A7B · Two-week day/evening from 4 Jan 2027"`၊ `"· 1 skipped, already on it"`။
@@ -609,7 +610,7 @@ Permission: application တင်/ပြင်/submit/cancel `leave:Create`၊ a
 | Calendar colour | calendar အရောင် | | `#rrggbb` |
 | Paid leave | လစာရလား | | **ပိတ်ထားရင် Payroll မှာ UL အဖြစ် နှုတ်** |
 | Supporting document required | စာရွက်လိုလား | | Submit မလုပ်ခင် လို |
-| Unused days carry forward | နောက်နှစ်ရွှေ့မလား | | သိမ်းထားပေမဲ့ တွက်ချက်မှုမှာ မသုံးသေး |
+| Unused days carry forward | နောက်နှစ်ရွှေ့မလား | | မသုံးရသေးတဲ့ရက်ကို အောက်က အများဆုံးရက်အထိ နောက်နှစ် balance ထဲ ပေါင်း |
 | Maximum carry-forward days | ရွှေ့လို့ရတဲ့ အများဆုံး | * | 0–365၊ **တစ်နှစ်ရက်ထက် မကျော်ရ**: `"Carry-forward days cannot exceed the yearly entitlement."` |
 | Status | | * | Inactive type ကို application မှာ ရွေးမရ |
 

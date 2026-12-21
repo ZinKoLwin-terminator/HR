@@ -507,19 +507,18 @@ async function cleanUp(browser: Browser, baseURL: string) {
       '/api/shifts',
     );
     // A move of Hnin Ei Phyu to this run's shift that is still scheduled (ATT-RS-12) must never
-    // be applied: assigning her current shift again cancels it and changes nothing else.
+    // be applied: cancel that one move, whatever else is scheduled for her.
     const moveShift = (shifts.json ?? []).find((s) => s.code === MOVE_SHIFT.code);
     if (moveShift) {
-      const people = await api<
-        Paged<{ id: number; employeeCode: string; shiftId: number; nextShiftId: number | null }>
-      >(page, 'GET', `/api/employees/query?search=${EMPLOYEE_CODE}&pageSize=5`);
-      const her = people.json?.items.find((e) => e.employeeCode === EMPLOYEE_CODE);
-      if (her && her.nextShiftId === moveShift.id) {
-        await api(page, 'POST', '/api/employees/shift-assignments', {
-          employeeIds: [her.id],
-          shiftId: her.shiftId,
-          effectiveFrom: isoDate(addDays(new Date(), 1)),
-        });
+      const her = await employeeRow(page, EMPLOYEE_CODE);
+      for (const move of her?.scheduledShifts ?? []) {
+        if (move.shiftId === moveShift.id) {
+          await api(
+            page,
+            'DELETE',
+            `/api/employees/${her!.id}/scheduled-shifts/${move.effectiveFrom}`,
+          );
+        }
       }
     }
     const ours = [DAY_SHIFT.code, NIGHT_SHIFT.code, CREW_SHIFT.code, MOVE_SHIFT.code];
@@ -844,6 +843,13 @@ interface EmployeeRow {
   rotationAnchorDate: string | null;
   nextRotationPatternId: number | null;
   nextRotationAnchorDate: string | null;
+  /** Every scheduled move, earliest first. */
+  scheduledShifts: {
+    effectiveFrom: string;
+    shiftId: number | null;
+    rotationPatternId: number | null;
+    rotationAnchorDate: string | null;
+  }[];
   rowVersion: string;
 }
 interface PatternRow {
@@ -2650,8 +2656,9 @@ test(
       'server (ATT-56). With a start a week ahead she stays on her current shift; the list ' +
       'announces "Moves to ..." (ATT-54) and the weekly roster switches to the new shift on the ' +
       'start date (ATT-63). A shift that a scheduled move names cannot be deleted, although ' +
-      'nobody works on it yet (ATT-62). Assigning her current shift again cancels the move and ' +
-      'changes nothing else (ATT-59); then the unused shift can be deleted.',
+      'nobody works on it yet (ATT-62). HR changes her mind: the × beside the move cancels just ' +
+      'that move after a confirmation, and nothing else changes (ATT-59); then the unused shift ' +
+      'can be deleted.',
   ),
   async ({ page }) => {
     test.slow();
@@ -2777,16 +2784,23 @@ test(
       ).toBeVisible();
     });
 
-    await step('HR assigns her current General Shift again: the move is cancelled', async () => {
+    await step('HR changes her mind: "Keep move" keeps it, "Cancel move" cancels it', async () => {
       await page.goto('/attendance/shift-assignment');
-      const row = await her();
-      await row.getByRole('checkbox').check();
-      await chooseShift(general);
-      await expect(bar).toContainText('Now: 1 on General Shift');
-      await expect(bar).not.toContainText('skipped');
-      const answer = assignment();
-      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
-      expect((await answer).ok(), 'the cancellation is accepted').toBe(true);
+      const cancel = (await her()).getByRole('button', {
+        name: new RegExp(`^Cancel the move of .+ to ${MOVE_SHIFT.name} on `),
+      });
+      await cancel.click();
+      await expect(alertDialog(page)).toContainText('other scheduled moves stay');
+      await alertDialog(page).getByRole('button', { name: 'Keep move' }).click();
+      await expect(alertDialog(page)).toHaveCount(0);
+      await expect(await her()).toContainText(`Moves to ${MOVE_SHIFT.name}`);
+      await cancel.click();
+      const answer = page.waitForResponse(
+        (r) => r.request().method() === 'DELETE' && r.url().includes('/scheduled-shifts/'),
+        { timeout: 15_000 },
+      );
+      await alertDialog(page).getByRole('button', { name: 'Cancel move' }).click();
+      expect((await answer).status(), 'the cancellation is accepted').toBe(204);
       await expect(page.getByText('1 scheduled move cancelled').first()).toBeVisible();
       const after = await her();
       await expect(after).toContainText('General Shift');
@@ -3275,14 +3289,15 @@ test(
       'follows each cycle day by day, whatever the weekday (Sunday included), shows the Off steps ' +
       'as days off and draws each shift in its colour; holidays still win. A pattern in use keeps ' +
       'its steps (copy it instead) and cannot be deleted, but it can be deactivated: the employees ' +
-      'keep rotating and nobody new can get it. HR then puts the employees back on their shift, ' +
-      'which cancels the moves, and removes them.',
+      'keep rotating and nobody new can get it. HR then gives the three their General Shift from ' +
+      'the same start date, which cancels the moves, and removes them.',
   ),
   async ({ page }) => {
     test.slow();
     const bar = page.getByRole('region', { name: 'Assign shift to selected employees' });
     const start = addDays(mondayOfThisWeek(), 14);
     const ids: number[] = [];
+    let otherInUse = false;
     let shiftColour = new Map<string, string>();
 
     /** Gives one employee a rotation from `start`, with an optional cycle start. */
@@ -3333,12 +3348,15 @@ test(
         for (const r of ROTATORS) ids.push(await hireByApi(page, r, 1));
         const all = await api<ShiftRow[]>(page, 'GET', '/api/shifts');
         shiftColour = new Map((all.json ?? []).map((s) => [s.name, s.color.toLowerCase()]));
-        for (const p of [SEED_7A7B, SEED_4ON2OFF]) {
-          expect(await patternOf(page, p.code), `the seeded pattern ${p.code}`).toMatchObject({
-            status: 'Active',
-            inUse: false,
-          });
-        }
+        // The steps below lock, deactivate and free 7A7B, so nobody else may be on it.
+        expect(await patternOf(page, SEED_7A7B.code), 'the seeded pattern 7A7B').toMatchObject({
+          status: 'Active',
+          inUse: false,
+        });
+        // 4ON2OFF is only assigned here: other employees may be on it already.
+        const other = await patternOf(page, SEED_4ON2OFF.code);
+        expect(other?.status, 'the seeded pattern 4ON2OFF').toBe('Active');
+        otherInUse = other!.inUse;
       },
     );
 
@@ -3515,7 +3533,7 @@ test(
       seedPatternDeactivated = false;
     });
 
-    await step('HR puts the three back on the General Shift: the moves are cancelled', async () => {
+    await step('HR cancels the three moves at once: General Shift from the same date', async () => {
       await page.goto('/attendance/shift-assignment');
       await listLoaded(page);
       await page.getByRole('searchbox', { name: 'Search name or code' }).fill(SHORT);
@@ -3528,6 +3546,11 @@ test(
       await expect(bar).toContainText('3 employees selected');
       await openSelect(bar.getByRole('combobox', { name: 'Assign shift' }));
       await page.getByRole('option', { name: /^General Shift · / }).click();
+      // From today they are on it already, and the moves would stay.
+      await expect(bar).toContainText('3 skipped, already on it');
+      const startsOn = bar.getByRole('textbox', { name: 'Starts on' });
+      await startsOn.fill(typedDate(start));
+      await startsOn.press('Tab');
       await bar.getByRole('button', { name: 'Assign to 3 employees' }).click();
       await expect(page.getByText('3 scheduled moves cancelled').first()).toBeVisible();
       for (const r of ROTATORS) {
@@ -3535,11 +3558,15 @@ test(
           shiftId: 1,
           nextShiftFrom: null,
           nextRotationPatternId: null,
+          scheduledShifts: [],
         });
       }
-      for (const p of [SEED_7A7B, SEED_4ON2OFF]) {
-        expect((await patternOf(page, p.code))?.inUse, `${p.code} is no longer in use`).toBe(false);
-      }
+      expect((await patternOf(page, SEED_7A7B.code))?.inUse, '7A7B is no longer in use').toBe(
+        false,
+      );
+      expect((await patternOf(page, SEED_4ON2OFF.code))?.inUse, '4ON2OFF is as before').toBe(
+        otherInUse,
+      );
     });
 
     await step('Clean-up: the three fictional employees are deleted', async () => {
@@ -3552,18 +3579,19 @@ test(
 
 // ATT-55, ATT-57, ATT-59 (a), ATT-60, ATT-95, ATT-93, ATT-64, ATT-61 (the API limit), ATT-66
 test(
-  'ATT-RS-18: a new employee gets a shift; moves are limited, replaced, ended by the form or an exit',
+  'ATT-RS-18: a new employee gets a shift; several moves wait, are replaced, cancelled or ended by an exit',
   flow(
     'ATT-RS-18',
     'A (fictional) employee is registered without a shift, so Shift Assignment counts him under ' +
       '"No shift yet". HR gives him the General Shift from today. A move can start at most a year ' +
-      'ahead (today + 366 is refused, today + 365 is scheduled), and a new move replaces the ' +
-      'scheduled one (only one "Moves to …"). Changing the shift on the employee form applies it ' +
-      'today and drops the scheduled move. A rotation from today shows at once; saving the form ' +
+      'ahead (today + 366 is refused, today + 365 is scheduled). Several moves can wait: each lasts ' +
+      'until the next one starts, and a new one replaces only a move that starts on the same date. ' +
+      'Changing the shift on the employee form applies it today and keeps the scheduled moves; HR ' +
+      'cancels one of them and the other stays. A rotation from today shows at once; saving the form ' +
       'without touching the shift keeps it, changing the shift ends it today. The server refuses ' +
       'wrong assignment requests (no employee, unknown or departed employees, an inactive shift or ' +
       'pattern, a past date, more than 200 employees, a body over 16 KiB, a wrong cycle start) and ' +
-      'saves nothing. When the employee leaves, his scheduled move is deleted and his shift can no ' +
+      'saves nothing. When the employee leaves, his scheduled moves are deleted and his shift can no ' +
       'longer be changed. At the end HR removes him.',
   ),
   async ({ page }) => {
@@ -3701,7 +3729,13 @@ test(
       },
     );
 
-    await step('A move to Warehouse Evening in two weeks replaces the scheduled one', async () => {
+    const inTwoWeeks = isoDate(addDays(today, 14));
+    const movesOf = async () =>
+      (await employeeRow(page, MOVER.code))!.scheduledShifts.map((m) => [
+        m.effectiveFrom,
+        m.shiftId,
+      ]);
+    await step('A move to Warehouse Evening in two weeks waits beside the first one', async () => {
       await select();
       await chooseShift(/^Warehouse Evening · /);
       await startOn(addDays(today, 14));
@@ -3710,31 +3744,74 @@ test(
         page.getByText(/1 employee moves to Warehouse Evening from /).first(),
       ).toBeVisible();
       const row = await me();
-      await expect(row).toContainText(/Moves to Warehouse Evening on \S/);
-      await expect(row).not.toContainText('Moves to Warehouse Morning');
+      // The list shows both, the earliest first.
+      await expect(row.locator('.moves__item')).toHaveText([
+        /Moves to Warehouse Evening on \S/,
+        /Moves to Warehouse Morning on \S/,
+      ]);
       expect(await employeeRow(page, MOVER.code)).toMatchObject({
         shiftId: 1,
         nextShiftId: 3,
-        nextShiftFrom: isoDate(addDays(today, 14)),
+        nextShiftFrom: inTwoWeeks,
       });
+      expect(await movesOf()).toEqual([
+        [inTwoWeeks, 3],
+        [isoDate(inAYear), 2],
+      ]);
+    });
+
+    await step('Another shift for the same date replaces only that move', async () => {
+      await select();
+      await chooseShift(/^Support Rotational · /);
+      await startOn(addDays(today, 14));
+      await expect(bar).toContainText('1 has a later move that stays');
+      await bar.getByRole('button', { name: 'Assign to 1 employee' }).click();
+      await expect(
+        page.getByText(/1 employee moves to Support Rotational from /).first(),
+      ).toBeVisible();
+      await expect(await me()).not.toContainText('Moves to Warehouse Evening');
+      expect(await movesOf()).toEqual([
+        [inTwoWeeks, 4],
+        [isoDate(inAYear), 2],
+      ]);
     });
 
     await step(
-      'HR changes his shift on the employee form: it applies today, the move is gone',
+      'HR changes his shift on the employee form: it applies today, the moves stay',
       async () => {
         await editShift('Warehouse Morning (06:00–14:30)');
         expect(await employeeRow(page, MOVER.code)).toMatchObject({
           shiftId: 2,
           shiftSince: todayIso(),
-          nextShiftId: null,
-          nextShiftFrom: null,
+          nextShiftId: 4,
+          nextShiftFrom: inTwoWeeks,
         });
         await page.goto('/attendance/shift-assignment');
         const row = await me();
-        await expect(row).toContainText('Warehouse Morning');
-        await expect(row).not.toContainText('Moves to');
+        await expect(row.locator('.shift-pill')).toContainText('Warehouse Morning');
+        await expect(row.locator('.moves__item')).toHaveCount(2);
       },
     );
+
+    await step('HR cancels the move in two weeks; the one in a year stays', async () => {
+      await (
+        await me()
+      )
+        .getByRole('button', { name: /^Cancel the move of .+ to Support Rotational on / })
+        .click();
+      await alertDialog(page).getByRole('button', { name: 'Cancel move' }).click();
+      await expect(page.getByText('1 scheduled move cancelled').first()).toBeVisible();
+      await expect((await me()).locator('.moves__item')).toHaveCount(1);
+      expect(await movesOf()).toEqual([[isoDate(inAYear), 2]]);
+      // Cancelled already: the server says so and changes nothing.
+      const again = await api(
+        page,
+        'DELETE',
+        `/api/employees/${id}/scheduled-shifts/${inTwoWeeks}`,
+      );
+      expect(again.status, again.text).toBe(404);
+      expect(again.text).toContain(`No shift move is scheduled for ${inTwoWeeks}.`);
+    });
 
     let rotation = 0;
     await step('HR gives him the rotation 4ON2OFF from today: it applies at once', async () => {
@@ -3848,7 +3925,8 @@ test(
       });
     });
 
-    await step('He resigns today: his scheduled move is deleted', async () => {
+    await step('He resigns today: both scheduled moves are deleted', async () => {
+      expect(await movesOf(), 'the rotation next week and the shift in a year').toHaveLength(2);
       const row = (await employeeRow(page, MOVER.code))!;
       const exit = await api(page, 'POST', `/api/employees/${id}/exit`, {
         rowVersion: row.rowVersion,
@@ -3861,6 +3939,7 @@ test(
         shiftId: 1,
         nextShiftFrom: null,
         nextRotationPatternId: null,
+        scheduledShifts: [],
       });
     });
 
@@ -4884,15 +4963,16 @@ test(
     await step(
       'The API filters by source; there is no single "source" field any more',
       async () => {
-        const mine = await employeeId(page, ME.code);
         const web = await api<Paged<FullRecord & { source?: unknown }>>(
           page,
           'GET',
-          `/api/attendance-records/query?employeeId=${mine}&dateFrom=${today}&dateTo=${today}&source=Web`,
+          `/api/attendance-records/query?dateFrom=${recordsFrom()}&dateTo=${today}&source=Web&pageSize=100`,
         );
-        expect(web.json.total, "Su Myat Noe's web check-in of today (ATT-RS-03)").toBe(1);
-        expect(web.json.items[0].checkInSource).toBe('Web');
-        expect(web.json.items[0]).not.toHaveProperty('source');
+        expect(web.json.total, 'web punches of the last 30 days').toBeGreaterThan(0);
+        for (const r of web.json.items) {
+          expect([r.checkInSource, r.checkOutSource], `record ${r.id}`).toContain('Web');
+          expect(r).not.toHaveProperty('source');
+        }
         const unknown = await api<Paged<unknown>>(
           page,
           'GET',
@@ -5005,10 +5085,15 @@ test(
         expect((await headOffice(page)).geofenceMode, 'Yangon Head Office checks no location').toBe(
           'Off',
         );
-        expect(
-          (await recordOn(page, mine, today))?.checkIn,
-          'she checked in today (ATT-RS-03)',
-        ).toBeTruthy();
+        // Normally ATT-RS-03 checked her in; alone, this test does it first (as she would).
+        if (!(await recordOn(page, mine, today))?.checkIn) {
+          const first = await api(page, 'POST', '/api/attendance/punches', {
+            employeeId: mine,
+            kind: 'CheckIn',
+          });
+          expect(first.status, first.text).toBeLessThan(300);
+        }
+        expect((await recordOn(page, mine, today))?.checkIn, 'she checked in today').toBeTruthy();
         const logged = (await newestLocation(page, mine)).total;
         const punch = await api(page, 'POST', '/api/attendance/punches', {
           employeeId: mine,

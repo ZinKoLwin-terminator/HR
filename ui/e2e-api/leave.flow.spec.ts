@@ -1321,7 +1321,10 @@ test(
     'LV-RS-11',
     'Each employee’s annual entitlement comes from the policy that fits them (LV-E23): the ' +
       'standard policy gives 15 days after 3 months (Sai Htoo Aung, EMP056), job grade G6 ' +
-      'managers get 18 (Daniel Carter, EMP005) and interns 6 (Chan Myae Aung, EMP058). Leave ' +
+      'managers get 18 (Daniel Carter, EMP005) and interns 6 (Chan Myae Aung, EMP058). Annual ' +
+      'leave carries unused days into the next year, at most 5: Daniel Carter, here since 2018 ' +
+      'and with no leave last year, has 18 + 5 = 23; the other two joined this year, so nothing ' +
+      'comes over. Leave ' +
       'Balances show the same number in the list and in the details. From the details HR opens ' +
       'the employee’s applications: that link opens the list on All dates, not on today ' +
       '(LV-E35), searched for the employee. Nothing is changed.',
@@ -1329,11 +1332,11 @@ test(
   async ({ page }) => {
     const writes = trackWrites(page);
     await openBalances(page, THIS_YEAR);
-    for (const [code, name, days] of [
-      ['EMP056', 'Sai Htoo Aung', '15'],
-      ['EMP005', 'Daniel Carter', '18'],
-      ['EMP058', 'Chan Myae Aung', '6'],
-    ]) {
+    for (const [code, name, days, carried] of [
+      ['EMP056', 'Sai Htoo Aung', '15', 0],
+      ['EMP005', 'Daniel Carter', '23', 5],
+      ['EMP058', 'Chan Myae Aung', '6', 0],
+    ] as const) {
       // LV-E23
       await step(`${name} (${code}) is entitled to ${days} days of annual leave`, async () => {
         const row = await findRow(page, BALANCE_SEARCH, code);
@@ -1341,6 +1344,22 @@ test(
           row.getByText(new RegExp(`^Annual( leave)?: [\\d.]+ of ${days} days left`, 'i')),
         ).toBeAttached();
         expect((await readFigures(page, code, /Annual leave/i)).entitled).toBe(days);
+        // The part that came over from earlier years, as the API works it out.
+        const id = (
+          await api<{ items: { id: number; employeeCode: string }[] }>(
+            page,
+            'GET',
+            `/api/employees/query?search=${code}&pageSize=5`,
+          )
+        ).json.items.find((e) => e.employeeCode === code)!.id;
+        const lines = await api<{ code: string; carriedForward: number }[]>(
+          page,
+          'GET',
+          `/api/leave/balances?employeeId=${id}&year=${THIS_YEAR}`,
+        );
+        expect(lines.json.find((l) => l.code === 'AL')?.carriedForward, 'carried forward').toBe(
+          carried,
+        );
       });
     }
 

@@ -108,8 +108,8 @@ Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.servi
   exited; exactly one of an active shift and an active rotation pattern ("Choose a shift or a rotation."); a start date
   from today to a year ahead; a cycle start only with a rotation, defaulting to the start date, on or before it and at
   most 366 days earlier; Assigned, Scheduled or Skipped as the API decides, comparing the whole target (kind, shift,
-  pattern and cycle start); one scheduled move per employee, replaced by any new assignment; a second change on the same
-  day rewrites today's row. A rotation sets the employee's `shiftId` to the pattern's first working shift (the
+  pattern and cycle start); several scheduled moves per employee, one per date, a new assignment
+  replacing only the one of its own date; `cancelScheduled` deletes one of them; a second change on the same day rewrites today's row. A rotation sets the employee's `shiftId` to the pattern's first working shift (the
   representative shift) when the row is applied.
 - **The resolver for the other mocks:** `scheduledDay(employee, date, context?)` gives the employee's shift and whether
   the day is a working day, from every row of the employee (applied and scheduled); `scheduleContext()` builds the lookups
@@ -121,13 +121,12 @@ Contract `ShiftAssignmentDataService` (`core/services/data/attendance-data.servi
   `EmployeeMockService.applyDueShifts()` runs before every employee-service call, every `filterNow` and every assignment,
   marks the due rows applied and copies their shifts (for a rotation, the representative shift) to the employees.
 - **Other mocks:** `EmployeeMockService` adds `shiftSince`, `nextShiftId`, `nextShiftFrom`, `rotationPatternId`,
-  `rotationAnchorDate`, `nextRotationPatternId` and `nextRotationAnchorDate` to the list items, filters `withoutShift`,
+  `rotationAnchorDate`, `nextRotationPatternId`, `nextRotationAnchorDate` and `scheduledShifts` to the list items, filters `withoutShift`,
   records a row when an employee is created with a shift (from the joining date, or today for a future joiner) or the
-  shift changes on the form or by an Excel import (a fixed row today, cancelling the scheduled move and ending a
-  rotation), removes the rows with the employee, and snapshots them with the employees for all-or-nothing imports.
+  shift changes on the form or by an Excel import (a fixed row today, ending a rotation; scheduled moves stay), removes the rows with the employee, and snapshots them with the employees for all-or-nothing imports.
   `ShiftMockService` refuses to delete a shift that any row or any rotation pattern step names.
 - **Leavers, as in the API:** the due move of an employee who has left (Resigned or Terminated) is deleted, never applied,
-  and an exit deletes the employee's scheduled move, so a leaver keeps their shift.
+  and an exit deletes the employee's scheduled moves, so a leaver keeps their shift.
 - **Activity text, as in the API:** one entry per assignment, `Shift "<name>" assigned to EMP001, EMP002 from today` or
   `Rotation "<pattern name>" assigned to … from 2027-01-04` (ten codes, then "and N more"; the cycle start is not shown).
 - **Differences from the API:** the `employeeIds` error shows either "not found" or "has left", not both, and the attendance overview mock counts stored records only (it does

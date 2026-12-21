@@ -249,12 +249,12 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | LV-36 | − | Create a second active Annual Leave policy with no grade or employment type (the standard policy already exists) | "An active policy already exists ..." |
 | BAL-01 | + | EMP050 Rahul Sharma (service under 3 months), Annual Leave | Entitled 0 |
 | BAL-02 | + | EMP056 Sai Htoo Aung (joined 12/01/2026), Annual Leave | Entitled 15 |
-| BAL-03 | + | EMP005 Daniel Carter (Engineering Manager, G6) | Entitled 18 (grade policy beats default) |
+| BAL-03 | + | EMP005 Daniel Carter (Engineering Manager, G6) | Entitled 23: 18 (grade policy beats default) and 5 carried forward |
 | BAL-04 | + | EMP058 Chan Myae Aung (Intern), Annual Leave | Intern policy (6 days, monthly accrual) applies, not the standard 15 |
 | BAL-05 | + | Casual leave (6/yr monthly) in November | 5.5 |
 | BAL-06 | + | Leave type with no policy | Type default days |
 | BAL-07 | + | Balances: entitled 15, taken 3, pending 2 | Available 10; never below 0 |
-| BAL-08 | G | Carry-forward flag on Annual Leave, check next-year balance | Unused days are **not** carried over |
+| BAL-08 | G | Carry-forward flag on Annual Leave, check next-year balance | Unused days (after approved and pending leave) are carried over, at most the type's maximum (5) |
 | BAL-09 | + | EMP054 Zarni Tun or EMP038 Bo Bo Han (Contract), Annual Leave | Contract policy: entitled 10 |
 | BAL-10 | + | EMP047 Lwin Mar Htwe (Part-time), Annual Leave | Standard policy: entitled 15 (no part-time rule) |
 
@@ -826,12 +826,12 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | LV-36 | − | Grade/employment type မပါသော ဒုတိယ active Annual Leave policy ဖန်တီး (standard policy ရှိပြီးသား) | "An active policy already exists ..." |
 | BAL-01 | + | EMP050 Rahul Sharma (service ၃ လမပြည့်)၊ Annual Leave | Entitled 0 |
 | BAL-02 | + | EMP056 Sai Htoo Aung (၁၂/၀၁/၂၀၂၆ ဝင်)၊ Annual Leave | Entitled 15 |
-| BAL-03 | + | EMP005 Daniel Carter (Engineering Manager, G6) | Entitled 18 (grade policy က default ကိုနိုင်) |
+| BAL-03 | + | EMP005 Daniel Carter (Engineering Manager, G6) | Entitled 23: 18 (grade policy က default ကိုနိုင်) + ရွှေ့လာသော ၅ ရက် |
 | BAL-04 | + | EMP058 Chan Myae Aung (Intern)၊ Annual Leave | Intern policy (၆ ရက်၊ monthly accrual) က standard 15 ကိုနိုင် |
 | BAL-05 | + | Casual leave (၆/နှစ်၊ monthly) နိုဝင်ဘာလ | 5.5 |
 | BAL-06 | + | Policy မရှိသော leave type | Type ၏ default ရက် |
 | BAL-07 | + | Entitled 15, taken 3, pending 2 | Available 10; ၀ အောက်မကျ |
-| BAL-08 | G | Annual Leave ၏ carry-forward flag ဖွင့်ပြီး နောက်နှစ် balance ကြည့် | မသုံးရသေးသောရက်များ **ကူးမလာ** |
+| BAL-08 | G | Annual Leave ၏ carry-forward flag ဖွင့်ပြီး နောက်နှစ် balance ကြည့် | မသုံးရသေးသောရက်များ (approved နှင့် pending နုတ်ပြီး) ကူးလာ၊ type ၏ အများဆုံး (၅) ရက်အထိ |
 | BAL-09 | + | EMP054 Zarni Tun သို့မဟုတ် EMP038 Bo Bo Han (Contract)၊ Annual Leave | Contract policy: entitled 10 |
 | BAL-10 | + | EMP047 Lwin Mar Htwe (Part-time)၊ Annual Leave | Standard policy: entitled 15 (part-time rule မရှိ) |
 

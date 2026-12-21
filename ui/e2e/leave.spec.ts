@@ -477,11 +477,12 @@ test.describe('leave balances', () => {
     await expect(page.locator('app-list-pager .pager__range')).toContainText('of 58 employees');
     await expect(page.locator('.summary__item')).toHaveCount(5);
     await expect(balRows(page).first()).toContainText('Thura Aung');
-    await expect(balRows(page).first()).toContainText('/ 25');
+    // 25 of its own and 5 carried forward from earlier years
+    await expect(balRows(page).first()).toContainText('/ 30');
 
     // A previous year has no leave taken
     await chooseYear(page, new Date().getFullYear() - 1);
-    await expect(balRows(page).first()).toContainText('Annual: 25 of 25 days left');
+    await expect(balRows(page).first()).toContainText('Annual: 30 of 30 days left');
     await chooseYear(page, new Date().getFullYear());
 
     // Low balance (in the Filter drawer): annual or casual 2 days or fewer
@@ -523,7 +524,7 @@ test.describe('leave balances', () => {
         .getByRole('list', { name: 'Leave balances' })
         .getByRole('listitem')
         .filter({ hasText: 'Annual leave' }),
-    ).toContainText('25');
+    ).toContainText('30');
   });
 
   // LV-E29: leave applied for this year but starting next year counts in next year's balance.

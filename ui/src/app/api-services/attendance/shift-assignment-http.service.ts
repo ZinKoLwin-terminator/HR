@@ -56,6 +56,13 @@ export class ShiftAssignmentHttpService implements ShiftAssignmentDataService {
         catchError((e) => throwError(() => mapHttpError(e))),
       );
   }
+
+  /** `DELETE /api/employees/{id}/scheduled-shifts/{yyyy-MM-dd}` (employees:Edit). */
+  cancelScheduled(employeeId: number, effectiveFrom: string): Observable<void> {
+    return this.http
+      .delete<void>(`${this.baseUrl}/employees/${employeeId}/scheduled-shifts/${effectiveFrom}`)
+      .pipe(catchError((e) => throwError(() => mapHttpError(e))));
+  }
 }
 
 /** The stored cycle start: the server's (trimmed to the date), else the request's or its start date. */

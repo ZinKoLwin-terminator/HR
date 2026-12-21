@@ -7,8 +7,9 @@ namespace Apex.Hrms.Application.Employees.ShiftAssignments;
 
 /// <summary>
 /// The employee list with the shift timeline filled in: <c>shiftSince</c> is the start of the latest applied timeline row and
-/// <c>rotationPatternId</c>/<c>rotationAnchorDate</c> its rotation (when it is one); <c>nextShiftFrom</c> is the start of the scheduled
-/// row and <c>nextShiftId</c> (fixed) or <c>nextRotationPatternId</c>/<c>nextRotationAnchorDate</c> (rotation) what it moves to.
+/// <c>rotationPatternId</c>/<c>rotationAnchorDate</c> its rotation (when it is one); <c>nextShiftFrom</c> is the start of the first
+/// scheduled row and <c>nextShiftId</c> (fixed) or <c>nextRotationPatternId</c>/<c>nextRotationAnchorDate</c> (rotation) what it moves to;
+/// <c>scheduledShifts</c> are all scheduled rows, earliest first.
 /// The page itself comes from the generic query handler (scope, filters, search, sort, paging); the timeline is read for the ids
 /// of that page only, in one query.
 /// </summary>
@@ -38,7 +39,8 @@ internal sealed class EmployeeListQueryHandler(
         {
             var mine = byEmployee[item.Id].ToList();
             var since = mine.Where(row => row.AppliedOn is not null).MaxBy(row => row.EffectiveFrom);
-            var next = mine.Where(row => row.AppliedOn is null).MinBy(row => row.EffectiveFrom);
+            var scheduled = mine.Where(row => row.AppliedOn is null).OrderBy(row => row.EffectiveFrom).ToList();
+            var next = scheduled.FirstOrDefault();
             return item with
             {
                 ShiftSince = since?.EffectiveFrom,
@@ -48,6 +50,7 @@ internal sealed class EmployeeListQueryHandler(
                 RotationAnchorDate = since?.RotationAnchorDate,
                 NextRotationPatternId = next?.RotationPatternId,
                 NextRotationAnchorDate = next?.RotationAnchorDate,
+                ScheduledShifts = [.. scheduled.Select(row => new ScheduledShiftDto(row.EffectiveFrom, row.ShiftId, row.RotationPatternId, row.RotationAnchorDate))],
             };
         }));
     }

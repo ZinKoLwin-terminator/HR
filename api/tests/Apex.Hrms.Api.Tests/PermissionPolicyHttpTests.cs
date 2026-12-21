@@ -47,6 +47,7 @@ public sealed class PermissionPolicyHttpTests : IClassFixture<WebApplicationFact
         { "POST", "/api/employees/1/exit", "employees:Edit" },
         // Moving many employees to a shift is the same power as changing the shift through PUT.
         { "POST", "/api/employees/shift-assignments", "employees:Edit" },
+        { "DELETE", "/api/employees/1/scheduled-shifts/2027-01-04", "employees:Edit" },
         { "POST", "/api/leave-applications/1/approve", "leave:Approve" },
         { "POST", "/api/attendance-adjustments/1/approve", "attendance:Approve" },
         // Filing for many employees at once needs Approve, not the Create every employee holds to file their own.

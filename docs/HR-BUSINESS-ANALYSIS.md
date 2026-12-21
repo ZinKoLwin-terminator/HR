@@ -177,7 +177,7 @@ stateDiagram-v2
 | Feature | Status |
 |---|---|
 | Leave types, policy, accrual, balances, half day, multi-day, cancel | **[I]** |
-| Carry-forward | **[P]**: flag and max-days fields only; not applied in balance calculation |
+| Carry-forward | **[I]**: unused days move into the next year's balance, up to the type's maximum |
 | Encashment | **[N]** |
 | Manual balance adjustment | **[N]** (balances are computed, not stored) |
 | Manager-based or multi-level approval | **[N]** |
@@ -323,7 +323,7 @@ Approval depending on department, branch or reporting manager: **[N]**. Multi-le
 | A-10 | Attendance | Period lock **[N]** | none found |
 | L-01~L-09 | Leave | Day counting, max consecutive, gender, no overlap, document, balance, no self-approval, no cancel once started | leave-mock.services.ts |
 | L-10 | Leave | Approval rewrites past attendance to On Leave | leave-mock.services.ts:380 |
-| L-12 | Leave | Carry-forward applied / encashment **[N]** | none found |
+| L-12 | Leave | Carry-forward applied **[I]**; encashment **[N]** | `LeaveBalances.cs`; encashment none found |
 | P-01~P-08 | Payroll | Monthly period, one per month, state transitions, earlier period first, basic within grade band, payslip snapshots | payroll-mock.services.ts |
 | P-09 | Payroll | Role-based or segregated approval **[N]** | none found |
 | P-10 | Payroll | Overtime policies: the most specific one by date, no overlap inside a group, the group for everyone without gap or end, a used version only revised or ended, one payslip per overtime entry | overtime-policy-mock.service.ts, overtime-calc.ts, overtime-run.ts |
@@ -404,7 +404,7 @@ net         = gross − (deductions + unpaid)
 **Not implemented (strong evidence):**
 - Recruitment → employee conversion.
 - Probation auto-confirmation, notice period, final settlement or exit clearance.
-- Leave encashment; carry-forward actually applied.
+- Leave encashment.
 - Manager/department-based approval, multi-level approval, role enforcement.
 - Division and Team entities.
 - Real tax/statutory contributions, bonuses.
@@ -618,7 +618,7 @@ stateDiagram-v2
 | Feature | Status |
 |---|---|
 | Leave type, policy, accrual, balance, half day, multi-day, cancel | **[I]** |
-| Carry-forward | **[P]**: flag နှင့် field သာရှိပြီး balance တွက်ရာမှာ မသုံး |
+| Carry-forward | **[I]**: မသုံးရသေးသောရက်များကို type ၏ အများဆုံးအထိ နောက်နှစ် balance သို့ ရွှေ့ |
 | Encashment | **[N]** |
 | Balance ကို လက်ဖြင့်ချိန်ညှိ | **[N]** |
 | Manager အလိုက် / အဆင့်များစွာ approval | **[N]** |
@@ -766,7 +766,7 @@ Department၊ branch၊ reporting manager အပေါ် မူတည်တဲ�
 | A-10 | Attendance | Period lock **[N]** | မတွေ့ |
 | L-01~L-09 | Leave | ရက်တွက်၊ max consecutive၊ ကျား/မ၊ မထပ်ရ၊ document၊ balance၊ self-approve မရ၊ စတင်ပြီးသော ခွင့် cancel မရ | leave-mock.services.ts |
 | L-10 | Leave | Approve ဖြစ်ရင် attendance ကို On Leave ပြောင်း | leave-mock.services.ts:380 |
-| L-12 | Leave | Carry-forward အသုံးချ/encashment **[N]** | မတွေ့ |
+| L-12 | Leave | Carry-forward အသုံးချ **[I]**၊ encashment **[N]** | `LeaveBalances.cs`၊ encashment မတွေ့ |
 | P-01~P-08 | Payroll | လစဉ် period၊ တစ်လကို တစ်ခု၊ state transition၊ ယခင်လ ပြီးမှ၊ basic grade band အတွင်း၊ payslip snapshot | payroll-mock.services.ts |
 | P-09 | Payroll | Role အလိုက် / တာဝန်ခွဲ approval **[N]** | မတွေ့ |
 | P-10 | Payroll | Overtime policy: ရက်အလိုက် အတိကျဆုံးတစ်ခု၊ group အတွင်း မထပ်ရ၊ အားလုံးအတွက် policy မပြတ်ရ၊ သုံးပြီးသား version ကို revise/end သာ၊ overtime entry တစ်ခုကို payslip တစ်ခုသာ | overtime-policy-mock.service.ts, overtime-calc.ts, overtime-run.ts |
@@ -849,7 +849,7 @@ net         = gross − (deductions + unpaid)
 
 - Recruitment → Employee အလိုအလျောက်ပြောင်းခြင်း။
 - Probation အလိုအလျောက်အတည်ပြုခြင်း၊ notice period၊ နုတ်ထွက်ချိန် final settlement၊ clearance။
-- Leave encashment၊ carry-forward အသုံးချခြင်း။
+- Leave encashment။
 - Manager/department အလိုက် approval၊ အဆင့်များစွာ approval၊ role ပြဋ္ဌာန်းခြင်း။
 - Division၊ Team။
 - တကယ့်အခွန်/လူမှုဖူလုံရေး၊ bonus။

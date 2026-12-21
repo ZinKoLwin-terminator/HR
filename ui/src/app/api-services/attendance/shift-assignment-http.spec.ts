@@ -56,6 +56,25 @@ describe('shift assignment HTTP adapter', () => {
     expect(TestBed.inject(ShiftAssignmentDataService)).toBeInstanceOf(ShiftAssignmentMockService);
   });
 
+  it('DELETEs one scheduled move by its start date; a move already gone is a not-found error', async () => {
+    const { http, api } = setup();
+    const url = '/api/employees/12/scheduled-shifts/2027-01-04';
+    const done = firstValueFrom(api.cancelScheduled(12, '2027-01-04'));
+    const call = http.expectOne((r) => r.url.endsWith(url));
+    expect(call.request.method).toBe('DELETE');
+    call.flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+
+    const failed = rejection(firstValueFrom(api.cancelScheduled(12, '2027-01-04')));
+    http
+      .expectOne((r) => r.url.endsWith(url))
+      .flush(
+        { title: 'Not found', status: 404, detail: 'No shift move is scheduled for 2027-01-04.' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    expect((await failed).code).toBe('NotFound');
+  });
+
   it('POSTs the whole selection, shift and start date and returns the server counts', async () => {
     const { http, api } = setup();
     const result = firstValueFrom(api.assign(request));
