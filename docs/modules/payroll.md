@@ -61,7 +61,7 @@ Attendance Bonus၊ Absence Deduction၊ Salary Proration screen ၃ ခုစ�
 | Deduction | Basic သို့မဟုတ် Gross အပေါ် % ဖြင့် သို့မဟုတ် ပုံသေ |
 | **Pay Item (Earning)** | OT ပြီးနောက်၊ Gross မတွက်မီ ပေါင်းသည် — Gross နှင့် "Gross ၏ %" Deduction များ တိုးသည်။ **Proration မလုပ်ပါ** |
 | **Pay Item (Deduction)** | လစာမဲ့ခွင့် လိုင်းနောက်တွင် နုတ်သည်။ **Proration မလုပ်၊ Cap မရှိ** |
-| ဒဏ်ကြေး (Fine) | စုစုပေါင်း Deduction (Pay Item Deduction အပါအဝင်) Gross ၏ ၅၀% မကျော်စေရန် ကန့်သတ်ချက် မပြောင်း |
+| ဒဏ်ကြေး (Fine) | Gross မှ အခြား Deduction များ (Pay Item Deduction အပါအဝင်) နုတ်ပြီး ကျန်ငွေအထိသာ နုတ်သည် — ဒဏ်ကြေးကြောင့် Net အနုတ် မဖြစ်ပါ။ HR ထည့်သော (Manual) ဒဏ်ကြေးကို လစဉ် ကန့်သတ်ချက် (Basic ၏ %) ဖြင့်လည်း ကန့်သတ်သည် ([fines.md](fines.md) အပိုင်း 6) |
 | **Net လစာ** | **Gross − Deductions** |
 
 ဥပမာ (ရှင်းပြရန်သာ): Basic 600,000 + Allowance 50,000 + OT 20,000 = Gross 670,000 → Deduction 30,000 → Net 640,000။

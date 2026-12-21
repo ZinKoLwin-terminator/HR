@@ -172,9 +172,9 @@ For each employee who gets a payslip, after the rest of the pay is worked out:
 3. One deduction line per type: code `FINE-<code>`, the type's name, the sum, basis `{n} fine(s)`. Net = gross − all
    deductions.
 
-Example (fictional): prorated basic 600,000, limit 20%, gross 650,000, other deductions 30,000. Room = 325,000 − 30,000
-= 295,000; staff fine limit = min(120,000, 295,000) = **120,000**. Late fines of 150,000 and staff fines of 200,000: the
-late fines are taken in full (150,000), the staff fines up to 120,000 (the room left, 145,000, is larger).
+Example (fictional): prorated basic 600,000, limit 20%, gross 650,000, other deductions 30,000. Room = 650,000 − 30,000
+= 620,000; staff fine limit = min(120,000, 620,000) = **120,000**. Late fines of 150,000 and staff fines of 200,000: the
+late fines are taken in full (150,000), the staff fines up to 120,000 (the room left, 470,000, is larger).
 
 **Approving the run** is refused while an attendance fine it charges is disputed or no longer matches the attendance:
 `The attendance adjustment of EMP0xx on 2026-11-18 is undecided.` or `The attendance of EMP0xx on 2026-11-18 changed
