@@ -1531,6 +1531,8 @@ test(
         webCheckInAllowed: false,
         maxAccuracyMeters: 100,
         sites: [{ name: HQ.name, radiusMeters: RADIUS }],
+        // Only her own branch: nothing to choose between, so no places.
+        places: [],
       });
     });
 
@@ -2878,6 +2880,8 @@ test(
         webCheckInAllowed: true,
         maxAccuracyMeters: 100,
         sites: [{ name: HQ.name, radiusMeters: RADIUS }],
+        // Only her own branch: nothing to choose between, so no places.
+        places: [],
       });
     });
 
