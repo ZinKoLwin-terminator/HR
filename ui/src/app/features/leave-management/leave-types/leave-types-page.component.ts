@@ -40,6 +40,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -77,6 +78,7 @@ const PAGE_SIZE = 10;
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './leave-types-page.component.html',
@@ -118,6 +120,11 @@ export class LeaveTypesPageComponent {
     stream: () =>
       this.applicationsApi.getAll().pipe(catchError(() => of(null as LeaveApplication[] | null))),
   });
+
+  /** True while the leave types or the usage are loading. */
+  protected readonly refreshing = computed(
+    () => this.types.isLoading() || this.applications.isLoading(),
+  );
 
   /** Applications this year per leave type id, or null when usage is not available. */
   protected readonly usage = computed(() => {
@@ -294,7 +301,8 @@ export class LeaveTypesPageComponent {
       );
   }
 
-  private refresh(): void {
+  /** Reads the leave types and their usage again (after a save, and from the Refresh button). */
+  protected refresh(): void {
     this.types.reload();
     this.applications.reload();
   }

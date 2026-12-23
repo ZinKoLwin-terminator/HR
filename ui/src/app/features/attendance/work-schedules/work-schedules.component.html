@@ -3,6 +3,11 @@
   description="Weekly roster from each employee's shift, holidays and approved leave."
 >
   <div pageActions class="header-actions">
+    <app-refresh-button
+      label="Refresh work schedule"
+      [loading]="schedule.isLoading()"
+      (refresh)="schedule.reload()"
+    />
     <div class="week-nav" role="group" aria-label="Week">
       <button
         class="week-nav__btn"

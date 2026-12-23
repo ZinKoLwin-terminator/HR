@@ -37,6 +37,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -89,6 +90,7 @@ export function reviewRowAction(tab: ReviewTab, row: Pick<Scorecard, 'status'>):
     MatFormFieldModule,
     MatSelectModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     RouterLink,
     ScoreScaleComponent,
     SearchFieldComponent,
@@ -156,6 +158,9 @@ export class ReviewQueueComponent {
   protected readonly waitingCount = computed(() => this.waitingResult()?.total ?? null);
   protected readonly reviewedCount = computed(() => this.reviewedResult()?.total ?? null);
   protected readonly loading = computed(() => this.page().isLoading());
+  protected readonly refreshing = computed(
+    () => this.waiting.isLoading() || this.reviewed.isLoading(),
+  );
   protected readonly errorText = computed(() => {
     const error = this.page().error();
     return error ? errorMessage(error) : '';
@@ -239,6 +244,12 @@ export class ReviewQueueComponent {
 
   protected reload(): void {
     this.page().reload();
+  }
+
+  /** The Refresh button: reads both queues again (each shows its count), keeping tab and filters. */
+  protected refreshData(): void {
+    this.waiting.reload();
+    this.reviewed.reload();
   }
 
   /** Chips for the applied search and filters (not the edits open in the filter drawer). */

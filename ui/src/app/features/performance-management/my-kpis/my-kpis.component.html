@@ -3,6 +3,14 @@
   description="Your scorecards, newest first. Open the current one to enter results, attach evidence and submit it for review."
 >
   @if (linked()) {
+    <app-refresh-button
+      pageTools
+      label="Refresh my scorecards"
+      [loading]="refreshing()"
+      (refresh)="refreshData()"
+    />
+  }
+  @if (linked()) {
     <app-list-summary pageTools label="My scorecards summary" [items]="summary()" />
   }
 </app-page-header>

@@ -55,6 +55,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -99,6 +100,7 @@ const VIEW_KEY = 'hrms.payslips.view';
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     PayslipSheetComponent,
     PayslipGridComponent,
@@ -314,6 +316,22 @@ export class PayslipsListComponent {
 
   protected reloadSheet(): void {
     this.sheetResource.reload();
+  }
+
+  protected readonly refreshing = computed(
+    () =>
+      this.runsResource.isLoading() ||
+      this.page.isLoading() ||
+      this.sheetResource.isLoading() ||
+      this.views.isLoading(),
+  );
+
+  /** The Refresh button: reads the periods, the payslips and who opened them again, keeping the view. */
+  protected refreshData(): void {
+    this.runsResource.reload();
+    this.page.reload();
+    this.sheetResource.reload();
+    this.views.reload();
   }
 
   protected readonly rowLabel = (p: Payslip) => `${p.employeeName}, ${p.periodName}`;

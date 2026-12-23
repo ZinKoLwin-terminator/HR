@@ -180,6 +180,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh payroll periods"
+          [loading]="refreshing()"
+          (refresh)="refreshData()"
+        />
         <button
           mat-icon-button
           type="button"

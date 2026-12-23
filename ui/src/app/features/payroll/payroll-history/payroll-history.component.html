@@ -2,6 +2,12 @@
   title="Payroll history"
   description="How gross pay, deductions and net pay moved across processed periods. Sample figures only."
 >
+  <app-refresh-button
+    pageTools
+    label="Refresh payroll history"
+    [loading]="refreshing()"
+    (refresh)="refreshData()"
+  />
   <div pageActions class="tabs no-print" role="group" aria-label="Periods shown">
     <button
       type="button"

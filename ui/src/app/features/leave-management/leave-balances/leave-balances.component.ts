@@ -58,6 +58,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { readAllPages } from '../../../shared/utilities/paged-query';
@@ -131,6 +132,7 @@ interface Row {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './leave-balances.component.html',

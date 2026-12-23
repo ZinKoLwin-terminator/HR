@@ -68,6 +68,11 @@
       </app-filter-popup>
     }
     <ng-container listTools>
+      <app-refresh-button
+        label="Refresh leave requests"
+        [loading]="refreshing()"
+        (refresh)="refreshData()"
+      />
       <app-excel-actions
         moduleCode="leave-applications"
         [iconOnly]="true"

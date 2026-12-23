@@ -57,6 +57,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh overtime policies"
+          [loading]="policies.isLoading()"
+          (refresh)="policies.reload()"
+        />
         <button
           mat-icon-button
           type="button"

@@ -48,6 +48,7 @@ import {
 } from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -155,6 +156,7 @@ interface ReportParams {
     MatSelectModule,
     PageHeaderComponent,
     PrintHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './kpi-reports.component.html',

@@ -65,6 +65,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -186,6 +187,7 @@ interface HistoryRow {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './leave-approvals-page.component.html',
@@ -334,6 +336,11 @@ export class LeaveApprovalsPageComponent {
       ).pipe(map((entries) => new Map<string, LeaveBalance[]>(entries)));
     },
   });
+
+  /** True while the requests or the balances are loading. */
+  protected readonly refreshing = computed(
+    () => this.applications.isLoading() || this.balancesRes.isLoading(),
+  );
 
   private balanceFor(a: DatedLeaveApplication): LeaveBalance | undefined {
     return safeValue(this.balancesRes)
@@ -601,6 +608,12 @@ export class LeaveApprovalsPageComponent {
   protected onPage(event: PageEvent): void {
     this.pageSize.set(event.pageSize);
     this.pageIndex.set(event.pageIndex);
+  }
+
+  /** The Refresh button: reads the requests and the balances again, keeping the tab and selection. */
+  protected refreshData(): void {
+    this.applications.reload();
+    this.balancesRes.reload();
   }
 
   protected select(row: QueueRow): void {

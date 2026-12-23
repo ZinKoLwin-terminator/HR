@@ -69,6 +69,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
@@ -118,6 +119,7 @@ type AssignKind = 'shift' | 'rotation';
     MatMenuModule,
     MatSelectModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     ReactiveFormsModule,
     SearchFieldComponent,
   ],
@@ -296,6 +298,8 @@ export class ShiftAssignmentComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+  /** True while the employees or the counts are loading. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.counts.isLoading());
 
   protected readonly selected = signal<ReadonlySet<number>>(new Set());
   /** Shift and scheduled moves of every employee seen so far, so a selection can span pages. */
@@ -652,6 +656,12 @@ export class ShiftAssignmentComponent {
     this.showShift(null);
     this.query.setFilter('departmentId', null);
     this.query.setFilter('branchId', null);
+  }
+
+  /** The Refresh button: reads the employees and the counts again, keeping filters and selection. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.counts.reload();
   }
 
   protected setEffectiveFrom(value: string | null): void {

@@ -20,6 +20,7 @@ import { DashboardDataService } from '../../core/services/data/dashboard-data.se
 import { PermissionService } from '../../core/services/permission.service';
 import { errorMessage } from '../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { RefreshButtonComponent } from '../../shared/components/refresh-button/refresh-button.component';
 import { safeValue } from '../../shared/utilities/resource-value';
 import { todayIso } from '../../shared/utilities/date.util';
 import { downloadDashboardReport } from './dashboard-report';
@@ -51,6 +52,7 @@ import { UpcomingEventsCardComponent } from './widgets/upcoming-events-card.comp
     MatIconModule,
     MatProgressBarModule,
     EmptyStateComponent,
+    RefreshButtonComponent,
     ActivityFeedCardComponent,
     AnnouncementsCardComponent,
     AttendanceCardComponent,

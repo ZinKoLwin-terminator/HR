@@ -33,6 +33,7 @@ import {
 } from '../../../shared/components/filter-popup/filter-popup.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import {
   BadgeTone,
   StatusBadgeComponent,
@@ -90,6 +91,7 @@ const COLUMNS: TableColumn<PunchLocation>[] = [
     MatFormFieldModule,
     MatSelectModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     StatusBadgeComponent,
   ],
   template: `
@@ -162,6 +164,13 @@ const COLUMNS: TableColumn<PunchLocation>[] = [
               </mat-form-field>
             </app-filter-field>
           </app-filter-popup>
+          <ng-container listTools>
+            <app-refresh-button
+              label="Refresh location log"
+              [loading]="page.isLoading()"
+              (refresh)="page.reload()"
+            />
+          </ng-container>
         </app-list-toolbar>
         <ng-template appCellTemplate="attemptedAtUtc" let-row>
           {{ row.attemptedAtUtc | date: 'd MMM y, HH:mm' }}

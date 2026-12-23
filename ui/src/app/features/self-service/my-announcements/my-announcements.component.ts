@@ -29,6 +29,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
@@ -55,6 +56,7 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     StatusBadgeComponent,
   ],
   template: `
@@ -89,6 +91,13 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
               </mat-form-field>
             </app-filter-field>
           </app-filter-popup>
+          <ng-container listTools>
+            <app-refresh-button
+              label="Refresh announcements"
+              [loading]="refreshing()"
+              (refresh)="refreshData()"
+            />
+          </ng-container>
         </app-list-toolbar>
 
         <div class="list-scroll">
@@ -262,6 +271,15 @@ export class MyAnnouncementsComponent {
   protected readonly chips = computed<FilterChip[]>(() =>
     this.unreadOnly() ? [{ key: 'show', name: 'Show', label: 'Unread' }] : [],
   );
+
+  /** True while the list or the counts are loading. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.counts.isLoading());
+
+  /** The Refresh button: reads the list and the counts again, keeping the filter and page. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.counts.reload();
+  }
 
   protected setUnreadOnly(value: boolean): void {
     this.unreadOnly.set(value);

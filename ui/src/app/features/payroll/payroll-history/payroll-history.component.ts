@@ -14,6 +14,7 @@ import { PrintService } from '../../../core/services/print.service';
 import { changePercent } from '../../../core/utilities/payroll-period';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { downloadCsv, toCsv } from '../../../shared/utilities/csv';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -60,6 +61,7 @@ interface Share {
     MatIconModule,
     MatProgressBarModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     EmptyStateComponent,
     PayrollStatusComponent,
   ],
@@ -174,6 +176,9 @@ export class PayrollHistoryComponent {
   });
   protected readonly loadingShares = computed(() => this.payslips.isLoading());
   protected readonly sharesFailed = computed(() => !!this.payslips.error());
+  protected readonly refreshing = computed(
+    () => this.resource.isLoading() || this.payslips.isLoading(),
+  );
 
   /** Gross split into basic, allowances and overtime, then what was deducted from it. */
   protected readonly shares = computed<Share[]>(() => {
@@ -192,6 +197,12 @@ export class PayrollHistoryComponent {
   }
 
   // ---- Actions ---------------------------------------------------------------------------
+
+  /** The Refresh button: reads the periods and the chosen period's breakdown again. */
+  protected refreshData(): void {
+    this.resource.reload();
+    this.payslips.reload();
+  }
 
   protected exportCsv(): void {
     const header = [

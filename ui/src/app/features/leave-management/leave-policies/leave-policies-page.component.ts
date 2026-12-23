@@ -43,6 +43,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
@@ -140,6 +141,7 @@ function unknownType(id: number): LeaveType {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './leave-policies-page.component.html',
@@ -188,6 +190,11 @@ export class LeavePoliciesPageComponent {
         ? this.policiesApi.usage().pipe(catchError(() => of(null as LeavePolicyUsage[] | null)))
         : of(null as LeavePolicyUsage[] | null),
   });
+
+  /** True while the policies or their employee counts are loading. */
+  protected readonly refreshing = computed(
+    () => this.policies.isLoading() || this.usage.isLoading(),
+  );
 
   protected readonly employmentTypes = EMPLOYMENT_TYPES;
   protected readonly search = signal('');
@@ -402,6 +409,12 @@ export class LeavePoliciesPageComponent {
   protected onPage(event: PageEvent): void {
     this.pageSize.set(event.pageSize);
     this.pageIndex.set(event.pageIndex);
+  }
+
+  /** The Refresh button: reads the policies and their employee counts again, keeping filters and page. */
+  protected refreshData(): void {
+    this.policies.reload();
+    this.usage.reload();
   }
 
   protected tileBorder(color: string): string {

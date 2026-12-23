@@ -139,6 +139,11 @@
         </app-filter-popup>
       }
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh leave policies"
+          [loading]="refreshing()"
+          (refresh)="refreshData()"
+        />
         <button
           mat-icon-button
           type="button"

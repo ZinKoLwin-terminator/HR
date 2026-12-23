@@ -9,6 +9,12 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
+  <app-refresh-button
+    pageTools
+    label="Refresh KPI report"
+    [loading]="report.isLoading()"
+    (refresh)="report.reload()"
+  />
   <button
     pageActions
     mat-stroked-button

@@ -90,6 +90,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh employee salaries"
+          [loading]="assignments.isLoading()"
+          (refresh)="assignments.reload()"
+        />
         <app-excel-actions moduleCode="salary-assignments" [iconOnly]="true" />
         <button
           mat-icon-button

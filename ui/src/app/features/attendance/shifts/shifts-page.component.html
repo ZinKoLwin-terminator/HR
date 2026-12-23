@@ -66,6 +66,7 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button label="Refresh shifts" [loading]="refreshing()" (refresh)="refresh()" />
         <button
           mat-icon-button
           type="button"

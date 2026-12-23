@@ -58,6 +58,14 @@
   }
 </ng-template>
 
+<ng-template #refreshButton>
+  <app-refresh-button
+    [label]="'Refresh ' + cfg.title"
+    [loading]="page.isLoading()"
+    (refresh)="reloadData()"
+  />
+</ng-template>
+
 <ng-template #printMenu let-iconOnly>
   @if (canPrint()) {
     @if (iconOnly) {
@@ -146,10 +154,12 @@
             }
           </section>
         } @else {
+          <ng-container *ngTemplateOutlet="refreshButton" />
           <ng-container *ngTemplateOutlet="printMenu" />
           <ng-container *ngTemplateOutlet="excelTools" />
         }
       } @else {
+        <ng-container *ngTemplateOutlet="refreshButton" />
         <ng-container *ngTemplateOutlet="printMenu" />
         <ng-container *ngTemplateOutlet="excelTools" />
       }
@@ -168,6 +178,7 @@
     [class.no-print]="printRows() !== null"
   >
     <ng-container *ngTemplateOutlet="searchAndFilters" />
+    <ng-container *ngTemplateOutlet="refreshButton" />
     <ng-container *ngTemplateOutlet="printMenu" />
     @if (cfg.excel; as excel) {
       <app-excel-actions
@@ -261,6 +272,7 @@
         }
         @if (!workspace()?.compact) {
           <div class="ws-tools" [class.no-print]="printRows() !== null">
+            <ng-container *ngTemplateOutlet="refreshButton" />
             <ng-container *ngTemplateOutlet="excelTools; context: { $implicit: true }" />
             <ng-container *ngTemplateOutlet="printMenu; context: { $implicit: true }" />
           </div>

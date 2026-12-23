@@ -9,6 +9,12 @@
       (searchChange)="search.set($event)"
     />
   </ng-container>
+  <app-refresh-button
+    pageTools
+    label="Refresh reporting structure"
+    [loading]="data.isLoading()"
+    (refresh)="data.reload()"
+  />
   <ng-container pageActions>
     @if (canSeeEmployees()) {
       <div class="switches">

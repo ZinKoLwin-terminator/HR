@@ -21,6 +21,7 @@ import {
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatCardComponent } from '../../../shared/components/stat-card/stat-card.component';
 import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
@@ -55,6 +56,7 @@ import { safeValue } from '../../../shared/utilities/resource-value';
     MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     RouterLink,
     StatCardComponent,
   ],
@@ -70,6 +72,12 @@ import { safeValue } from '../../../shared/utilities/resource-value';
       title="Review summary"
       description="The review queue in figures, and the grievance summary for the period you choose."
     >
+      <app-refresh-button
+        pageTools
+        label="Refresh review summary"
+        [loading]="refreshing()"
+        (refresh)="refreshData()"
+      />
       <a pageActions mat-stroked-button routerLink="/grievances/reviews">
         <mat-icon>fact_check</mat-icon>Open reviews
       </a>
@@ -294,6 +302,16 @@ export class GrievanceReviewSummaryComponent {
   protected readonly options = rxResource({
     stream: () => this.mine.options().pipe(catchError(() => of(null))),
   });
+
+  protected readonly refreshing = computed(
+    () => this.review.isLoading() || this.summary.isLoading(),
+  );
+
+  /** The Refresh button: reads the queue figures and the summary again, keeping the filters. */
+  protected refreshData(): void {
+    this.review.reload();
+    this.summary.reload();
+  }
 
   protected readonly queuePriority = computed(() =>
     priorityBars(safeValue(this.review)?.byPriority ?? []),

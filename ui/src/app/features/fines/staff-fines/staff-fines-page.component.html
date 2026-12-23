@@ -138,6 +138,13 @@
         </app-filter-field>
       }
     </app-filter-popup>
+    <ng-container listTools>
+      <app-refresh-button
+        label="Refresh staff fines"
+        [loading]="refreshing()"
+        (refresh)="reload()"
+      />
+    </ng-container>
   </app-list-toolbar>
 
   @if (view() === 'staff') {

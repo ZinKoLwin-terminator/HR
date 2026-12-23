@@ -49,6 +49,13 @@
           </mat-form-field>
         </app-filter-field>
       </app-filter-popup>
+      <ng-container listTools>
+        <app-refresh-button
+          label="Refresh rotation patterns"
+          [loading]="data.isLoading()"
+          (refresh)="data.reload()"
+        />
+      </ng-container>
     </app-list-toolbar>
 
     <div class="list-scroll">

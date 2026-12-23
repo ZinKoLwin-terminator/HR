@@ -9,6 +9,11 @@
     </p>
   </div>
   <div class="head__actions">
+    <app-refresh-button
+      label="Refresh dashboard"
+      [loading]="summary.isLoading()"
+      (refresh)="summary.reload()"
+    />
     <button
       mat-stroked-button
       type="button"

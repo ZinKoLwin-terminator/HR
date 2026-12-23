@@ -154,6 +154,11 @@
         </app-filter-popup>
       }
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh rating bands"
+          [loading]="data.isLoading()"
+          (refresh)="data.reload()"
+        />
         <button
           mat-icon-button
           type="button"

@@ -11,6 +11,7 @@ import { PermissionService } from '../../../core/services/permission.service';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatCardComponent } from '../../../shared/components/stat-card/stat-card.component';
 import { RelativeTimePipe } from '../../../shared/pipes/relative-time.pipe';
 import { GrievanceStatusBadgeComponent } from '../shared/grievance-status-badge.component';
@@ -29,6 +30,7 @@ import { GrievanceStatusBadgeComponent } from '../shared/grievance-status-badge.
     MatIconModule,
     MatProgressBarModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     RelativeTimePipe,
     RouterLink,
     StatCardComponent,
@@ -38,6 +40,14 @@ import { GrievanceStatusBadgeComponent } from '../shared/grievance-status-badge.
       title="Grievances"
       description="Raise a workplace concern with HR, follow its progress and answer HR's questions."
     >
+      @if (linked()) {
+        <app-refresh-button
+          pageTools
+          label="Refresh my grievance overview"
+          [loading]="dashboard.isLoading()"
+          (refresh)="dashboard.reload()"
+        />
+      }
       @if (canCreate()) {
         <a pageActions mat-flat-button routerLink="/grievances/my/new">
           <mat-icon>add</mat-icon>New grievance

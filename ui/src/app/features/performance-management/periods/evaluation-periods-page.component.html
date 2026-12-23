@@ -246,6 +246,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh evaluation periods"
+          [loading]="data.isLoading()"
+          (refresh)="data.reload()"
+        />
         <button
           mat-icon-button
           type="button"

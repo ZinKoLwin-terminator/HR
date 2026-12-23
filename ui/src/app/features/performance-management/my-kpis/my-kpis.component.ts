@@ -25,6 +25,7 @@ import {
   ListSummaryItem,
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { labelTone, longDate, periodRange, statusMeta } from '../assignments/assignment-view';
@@ -76,6 +77,7 @@ const HISTORY_SIZE = 100;
     MatButtonModule,
     MatIconModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     RouterLink,
   ],
   templateUrl: './my-kpis.component.html',
@@ -143,6 +145,9 @@ export class MyKpisComponent {
     return detail.items.map((i) => numberOrNull(i.actualValue) !== null);
   });
   protected readonly enteredCount = computed(() => this.entered()?.filter(Boolean).length ?? 0);
+  protected readonly refreshing = computed(
+    () => this.page.isLoading() || this.all.isLoading() || this.currentDetail.isLoading(),
+  );
 
   /** The finalized scores, oldest first, and the height of the chart's scale. */
   protected readonly history = computed(() => scoreHistory(this.rows()));
@@ -220,5 +225,12 @@ export class MyKpisComponent {
 
   protected open(row: Scorecard): void {
     void this.router.navigate(['/performance/my-kpis', row.id]);
+  }
+
+  /** The Refresh button: reads the list, the "Now" card and the score chart again, keeping the page. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.all.reload();
+    this.currentDetail.reload();
   }
 }
