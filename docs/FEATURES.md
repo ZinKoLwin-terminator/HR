@@ -3,6 +3,22 @@
 All rules below are enforced by the **mock services** (the contract-level behaviour a real API should
 reproduce) and, where noted, by the UI. Everything is sample data.
 
+## List pages
+
+Most list pages show their counts beside the title (the summary bar). On the workflow pages some of these counts are
+also **filter shortcuts**: choosing one applies the matching Status (or State) filter, choosing it again clears it, and
+the chosen count is highlighted while its filter applies. The Filter drawer stays the main control and the two always
+agree. Counts that are not shortcuts stay plain text.
+
+| Page                   | Shortcuts                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| Leave applications     | Total applications (all), Waiting, Approved, Rejected                                         |
+| Leave approvals        | Waiting opens the waiting list; Approved, Rejected, Cancelled open the history filtered to it |
+| Attendance adjustments | Total requests (all), Waiting                                                                 |
+| Overtime               | Total entries (all), Waiting                                                                  |
+| Staff fines            | Total fines (all), Pending, Approved, In payroll (they switch to the list view)               |
+| Overtime policies      | Total policies (all), Current, Upcoming, Ended                                                |
+
 ## Dashboard
 
 KPI cards, charts (headcount growth, department split, attendance trend), pending leave requests,
@@ -29,7 +45,7 @@ etc.). Records that are referenced cannot be deleted — deactivate them instead
   (`POST /api/employees/{id}/photo`, multipart, `employees:Edit` and the caller's scope; removed with
   `DELETE /api/employees/{id}/photo`); the server checks the type by content, the size and at most 4096 × 4096 pixels,
   stores the file outside the database and keeps only its address in `PhotoUrl`. Activity: `Employee "EMP001" photo
-  changed` / `photo removed`. At most 10 uploads a minute per account (`Employee:PhotoUploadsPerMinute`). The demo build
+changed` / `photo removed`. At most 10 uploads a minute per account (`Employee:PhotoUploadsPerMinute`). The demo build
   keeps the picture in browser storage. Field rules: [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md).
 - **Salary payment method** (Bank or Cash) per employee, in the form's **Salary payment** section (default Bank).
   Bank requires bank name, account holder and account number; Cash may leave them empty or keep an account on

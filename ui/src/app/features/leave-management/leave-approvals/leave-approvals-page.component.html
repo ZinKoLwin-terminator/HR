@@ -9,7 +9,13 @@
     (removed)="setHistoryFilter('all')"
     (cleared)="setHistoryFilter('all')"
   />
-  <app-list-summary pageTools label="Leave approvals summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Leave approvals summary"
+    [items]="summary()"
+    [activeFilter]="summaryFilter()"
+    (filterChange)="onSummaryFilter($event)"
+  />
 </app-page-header>
 
 <!-- The toolbar of both tabs: the tab switch, the search, the decision filter and the export. -->

@@ -229,12 +229,21 @@ export class OvertimePageComponent {
       : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
   );
 
-  /** Counts beside the title: every entry, then what waits and what was approved this month. */
+  /**
+   * Counts beside the title: every entry, then what waits and what was approved this month.
+   * Total and Waiting are shortcuts to the Status filter.
+   */
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const s = this.stats();
     return [
-      { label: 'Total entries', value: this.counts().All, tone: 'primary' },
-      { label: 'Waiting', value: s.pending, tone: 'warning', hint: 'Waiting for approval' },
+      { label: 'Total entries', value: this.counts().All, tone: 'primary', filter: 'All' },
+      {
+        label: 'Waiting',
+        value: s.pending,
+        tone: 'warning',
+        hint: 'Waiting for approval',
+        filter: 'Pending',
+      },
       { label: 'Pending hours', value: s.pendingHours, tone: 'warning' },
       {
         label: 'Approved this month',
@@ -263,6 +272,11 @@ export class OvertimePageComponent {
 
   protected setTab(tab: Tab): void {
     this.tab.set(tab);
+  }
+
+  /** A summary count was chosen: its status, or every status when it was already chosen. */
+  protected onSummaryFilter(value: string | null): void {
+    this.setTab((value ?? 'All') as Tab);
   }
 
   protected setSearch(value: string): void {

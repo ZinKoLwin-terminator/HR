@@ -292,14 +292,14 @@ export class LeaveApplicationsPageComponent {
       : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
   );
 
-  /** Counts beside the title, over the leave dates shown. */
+  /** Counts beside the title, over the leave dates shown; each one is a Status shortcut. */
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const counts = this.counts();
     return [
-      { label: 'Total applications', value: counts['all'] ?? 0, tone: 'primary' },
-      { label: 'Waiting', value: counts['Submitted'] ?? 0, tone: 'warning' },
-      { label: 'Approved', value: counts['Approved'] ?? 0, tone: 'success' },
-      { label: 'Rejected', value: counts['Rejected'] ?? 0, tone: 'danger' },
+      { label: 'Total applications', value: counts['all'] ?? 0, tone: 'primary', filter: 'all' },
+      { label: 'Waiting', value: counts['Submitted'] ?? 0, tone: 'warning', filter: 'Submitted' },
+      { label: 'Approved', value: counts['Approved'] ?? 0, tone: 'success', filter: 'Approved' },
+      { label: 'Rejected', value: counts['Rejected'] ?? 0, tone: 'danger', filter: 'Rejected' },
     ];
   });
 
@@ -342,6 +342,11 @@ export class LeaveApplicationsPageComponent {
   protected setTab(tab: StatusTab): void {
     this.tab.set(tab);
     this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its status, or every status when it was already chosen. */
+  protected onSummaryFilter(value: string | null): void {
+    this.setTab((value ?? 'all') as StatusTab);
   }
 
   protected setSearch(value: string): void {

@@ -186,14 +186,14 @@ export class OvertimePoliciesPageComponent {
       : pageSlice(this.rows(), this.pageIndex(), this.pageSize()),
   );
 
-  /** Counts beside the title. */
+  /** Counts beside the title; each one is a shortcut to the Status filter. */
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const counts = this.counts();
     return [
-      { label: 'Total policies', value: counts.All, tone: 'primary' },
-      { label: 'Current', value: counts.Current, tone: 'success' },
-      { label: 'Upcoming', value: counts.Upcoming, tone: 'info' },
-      { label: 'Ended', value: counts.Ended, tone: 'neutral' },
+      { label: 'Total policies', value: counts.All, tone: 'primary', filter: 'All' },
+      { label: 'Current', value: counts.Current, tone: 'success', filter: 'Current' },
+      { label: 'Upcoming', value: counts.Upcoming, tone: 'info', filter: 'Upcoming' },
+      { label: 'Ended', value: counts.Ended, tone: 'neutral', filter: 'Ended' },
     ];
   });
 
@@ -211,6 +211,11 @@ export class OvertimePoliciesPageComponent {
   protected setTab(tab: StatusTab): void {
     this.tab.set(tab);
     this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its status, or every status when it was already chosen. */
+  protected onSummaryFilter(value: string | null): void {
+    this.setTab((value ?? 'All') as StatusTab);
   }
 
   protected setSearch(value: string): void {
