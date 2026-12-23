@@ -432,7 +432,7 @@ export const NAVIGATION: NavItem[] = [
     children: [
       { label: 'Fine Types', icon: 'category', route: '/fines/types', group: 'Setup' },
       {
-        label: 'Attendance Policy',
+        label: 'Fine Policy',
         icon: 'timer_off',
         route: '/fines/attendance-policy',
         group: 'Setup',

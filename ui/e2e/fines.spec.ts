@@ -19,7 +19,7 @@ test.describe('fines', () => {
 
     // Rule: a limit is needed before fines can be made.
     await page.goto('/fines/attendance-policy');
-    await expect(page.getByRole('heading', { name: 'Attendance policy' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fine policy' })).toBeVisible();
     // Nothing is open at first: choose the rule that applies to every company.
     await page.getByRole('combobox', { name: 'Select company' }).click();
     await page.getByRole('option', { name: 'All companies' }).click();
@@ -40,7 +40,7 @@ test.describe('fines', () => {
     await page.getByLabel('Staff fine limit a month (% of basic)').fill('20');
     await page.getByRole('button', { name: 'Save rule' }).click();
     await page.getByRole('button', { name: 'Turn on' }).click();
-    await expect(page.getByText('Attendance policy saved.')).toBeVisible();
+    await expect(page.getByText('Fine policy saved.')).toBeVisible();
 
     // Types: approve the attendance type and add another.
     await openMenuLink(page, 'Fines', 'Fine Types');

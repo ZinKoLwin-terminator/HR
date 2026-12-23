@@ -636,14 +636,14 @@ Daniel ကိုယ်တိုင် ခွင့်တင်ကြည့်ခ
 
 > **ဥပမာ: ဘောလုံးပွဲရဲ့ ဒိုင်လူကြီး**
 >
-> - Attendance policy = ပွဲစည်းမျဉ်း စာအုပ် (ဘယ်လောက် နောက်ကျရင် ဘယ်လောက် ဒဏ်)
+> - Fine policy = ပွဲစည်းမျဉ်း စာအုပ် (ဘယ်လောက် နောက်ကျရင် ဘယ်လောက် ဒဏ်)
 > - Fine type ရဲ့ approval number = အသင်းချုပ်က အတည်ပြုထားတဲ့ စည်းမျဉ်း။ မအတည်ပြုရသေးရင် ဒဏ်ငွေ မကောက်ရ
 > - Generate = ပွဲပြီးမှ video ပြန်ကြည့်ပြီး ဒဏ်စာရင်း ပြုစုတာ။ ထပ်ကြည့်လည်း ဒဏ်ကို နှစ်ခါ မပေးပါ
 > - Approve = ဒိုင်က အတည်ပြုတာ။ **ကိုယ့်ဒဏ်ကို ကိုယ် မဆုံးဖြတ်ရ**
 > - Staff fine limit = staff (manual) ဒဏ်ငွေအတွက် တစ်လ အများဆုံး ကန့်သတ်ချက် (late fine မပါ)
 
-- [ ] Su Myat Noe: **Fines > Attendance Policy** (Applies to `All companies`) ကို ဖွင့်ပါ။ Mode က seed မှာ **Off** ပါ။ "Try it" မှာ Minutes late `45` ထည့်ရင် "5,000 (31–60 min: 5,000)" ပေါ်ပါမယ်။
-- [ ] Mode ကို `On` ပြောင်းပြီး **Save rule** နှိပ်ပါ။ "Required before fines can be made." ပေါ်ပါမယ်။ ပြီးရင် ဖြည့်ပြီး Save → **Turn on** → "Attendance policy saved." ပေါ်ပါမယ်။
+- [ ] Su Myat Noe: **Fines > Fine Policy** (Applies to `All companies`) ကို ဖွင့်ပါ။ Mode က seed မှာ **Off** ပါ။ "Try it" မှာ Minutes late `45` ထည့်ရင် "5,000 (31–60 min: 5,000)" ပေါ်ပါမယ်။
+- [ ] Mode ကို `On` ပြောင်းပြီး **Save rule** နှိပ်ပါ။ "Required before fines can be made." ပေါ်ပါမယ်။ ပြီးရင် ဖြည့်ပြီး Save → **Turn on** → "Fine policy saved." ပေါ်ပါမယ်။
   - Data: Effective from `2026-11-01`၊ Staff fine limit a month (% of basic) `20`
 - [ ] **Fines > Fine Types** မှာ Late fine ရဲ့ Approval က "Missing: not deducted" ဖြစ်နေပါမယ်။ Edit လုပ်ပြီး approval ထည့်ပါ။ ပြီးရင် type အသစ် **Add** ပါ။
   - Data: Late fine → Approval number `LD-2026-001`၊ Approval date `2026-11-01`

@@ -315,7 +315,7 @@ outside the range switches to All dates so it stays in view. The approvals queue
   payslip lines say "26 of 30 days not employed". Unpaid leave, absence deduction and overtime are unchanged. The page has a
   "Try it" example.
 - **Rules table on the per-company rule pages** (Attendance bonus, Absence deduction, Salary proration and the fines
-  Attendance Policy): every saved rule in one **Rules** table above the form (Applies to, Status, From, Rule), All companies
+  Fine Policy): every saved rule in one **Rules** table above the form (Applies to, Status, From, Rule), All companies
   first, then each company with its own rule; a rule whose first day is still to come says "not started yet". **Open**
   shows that rule in the form ("Shown below" marks the one open); while the form has unsaved changes the buttons are
   disabled ("Save or reset the form to open another rule."). The note reads "A company without its own rule follows All
@@ -346,7 +346,7 @@ outside the range switches to All dates so it stays in view. The approvals queue
 
 - **Fine types**: the built-in attendance type and any others HR adds. Payroll deducts a type only once it
   has an approval number and date. What the monthly limit leaves over is dropped or carried over, by type.
-- **Attendance policy**: tiers by minutes late (fixed, per minute, % of daily pay, pro rata), free days, and
+- **Fine policy**: tiers by minutes late (fixed, per minute, % of daily pay, pro rata), free days, and
   the monthly limit (up to 100% of basic) for staff (manual) fines of every type together, which late fines do not
   count toward; one rule for every company or per company.
   Off / Preview (only shows) / On.

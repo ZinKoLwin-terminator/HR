@@ -318,7 +318,7 @@ async function openMenuLink(page: Page, group: string, link: string) {
 /** The attendance policy screen, loaded from the API. */
 async function openPolicy(page: Page) {
   await page.goto('/fines/attendance-policy');
-  await expect(page.getByRole('heading', { name: 'Attendance policy' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fine policy' })).toBeVisible();
   await loaded(page);
   await expect(page.getByRole('button', { name: 'Save rule' })).toBeVisible({ timeout: 15_000 });
 }
@@ -845,7 +845,7 @@ test(
       await closeTryIt(page);
       await page.getByRole('button', { name: 'Save rule' }).click();
       createdRule = true;
-      await expect(page.getByText('Attendance policy saved.')).toBeVisible();
+      await expect(page.getByText('Fine policy saved.')).toBeVisible();
       await expect(page.getByText('This company has its own rule')).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Applies to' })).toContainText(
         `${COMPANY.name} (own rule)`,

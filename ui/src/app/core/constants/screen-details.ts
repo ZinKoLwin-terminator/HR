@@ -252,8 +252,8 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'နောက်ကျ/စောစောပြန် ချွင်းချက်များကိုသာ စစ်ထုတ်ပြသော စာရင်း — Supervisor များ ဆက်လက်ဆောင်ရွက်ရန်။',
     ),
     b(
-      'Late and absent days change pay only through rules HR turns on: late fines (Fines → Attendance Policy) and, in Payroll, the absence deduction and the attendance bonus. Approved unpaid leave is always deducted.',
-      'နောက်ကျ/ပျက်ကွက်ရက်များသည် HR ဖွင့်ထားသော စည်းမျဉ်းများမှတစ်ဆင့်သာ လစာကို ပြောင်းသည် — Late fine (Fines → Attendance Policy) နှင့် Payroll ရှိ Absence deduction၊ Attendance bonus။ ခွင့်ပြုပြီး လစာမဲ့ခွင့်ကို အမြဲနုတ်သည်။',
+      'Late and absent days change pay only through rules HR turns on: late fines (Fines → Fine Policy) and, in Payroll, the absence deduction and the attendance bonus. Approved unpaid leave is always deducted.',
+      'နောက်ကျ/ပျက်ကွက်ရက်များသည် HR ဖွင့်ထားသော စည်းမျဉ်းများမှတစ်ဆင့်သာ လစာကို ပြောင်းသည် — Late fine (Fines → Fine Policy) နှင့် Payroll ရှိ Absence deduction၊ Attendance bonus။ ခွင့်ပြုပြီး လစာမဲ့ခွင့်ကို အမြဲနုတ်သည်။',
     ),
     b(
       'Opens on the last 14 days. The Period dropdown (Today, Last 7 / 14 / 30 days, This month, Last month, Custom range) and the Source filter work as on Attendance Records.',

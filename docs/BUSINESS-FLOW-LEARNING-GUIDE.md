@@ -317,10 +317,10 @@ Step 7 နဲ့ 8 က Full version မှာသာ ရပါတယ်။ Live d
 
 ## Flow 9: ဒဏ်ကြေး (fines, Full version)
 
-**သင်ယူရမယ့်အချက်:** Fine type တစ်ခုကို approval number နဲ့ approval date ရှိမှ payroll က နှုတ်ပါတယ်။ နောက်ကျတာအတွက် ဒဏ်ကြေးကို attendance policy (မိနစ်အလိုက် tier) က တွက်ပြီး၊ HR က ကိုယ်တိုင်လည်း fine ထည့်လို့ရပါတယ်။ Fine တစ်ခုက Pending → Approved (သို့) Rejected ဖြစ်ပြီး Waived လည်း လုပ်လို့ရပါတယ်။ ကိုယ့် fine ကို ကိုယ် မပြင်၊ မဆုံးဖြတ်ရပါဘူး။ လုပ်သူ: **Su Myat Noe**
+**သင်ယူရမယ့်အချက်:** Fine type တစ်ခုကို approval number နဲ့ approval date ရှိမှ payroll က နှုတ်ပါတယ်။ နောက်ကျတာအတွက် ဒဏ်ကြေးကို fine policy (မိနစ်အလိုက် tier) က တွက်ပြီး၊ HR က ကိုယ်တိုင်လည်း fine ထည့်လို့ရပါတယ်။ Fine တစ်ခုက Pending → Approved (သို့) Rejected ဖြစ်ပြီး Waived လည်း လုပ်လို့ရပါတယ်။ ကိုယ့် fine ကို ကိုယ် မပြင်၊ မဆုံးဖြတ်ရပါဘူး။ လုပ်သူ: **Su Myat Noe**
 
-- [ ] **Fines > Attendance Policy** ကို ဖွင့်ပါ။ Try it ရဲ့ **Minutes late** မှာ 45 ရိုက်ပါ → "5,000 (31–60 min: 5,000) …" ပေါ်ပါတယ်။ Sample tier တွေက 1 / 16 / 31 မိနစ်အတွက် 1,000 / 2,000 / 5,000၊ 61 မိနစ်ကစပြီး တစ်ရက်လစာရဲ့ 50% ပါ
-- [ ] **Mode** ကို On ပြောင်းပြီး Monthly limit ဗလာနဲ့ **Save rule** နှိပ်ပါ → "Required before fines can be made." ပေါ်ပါတယ်။ **Effective from** ကို ယခုလ ၁ ရက်နေ့၊ **Monthly limit (% of basic)** ကို 20 ထည့်ပြီး Save rule → confirm မှာ **Turn on** → "Attendance policy saved."
+- [ ] **Fines > Fine Policy** ကို ဖွင့်ပါ။ Try it ရဲ့ **Minutes late** မှာ 45 ရိုက်ပါ → "5,000 (31–60 min: 5,000) …" ပေါ်ပါတယ်။ Sample tier တွေက 1 / 16 / 31 မိနစ်အတွက် 1,000 / 2,000 / 5,000၊ 61 မိနစ်ကစပြီး တစ်ရက်လစာရဲ့ 50% ပါ
+- [ ] **Mode** ကို On ပြောင်းပြီး Monthly limit ဗလာနဲ့ **Save rule** နှိပ်ပါ → "Required before fines can be made." ပေါ်ပါတယ်။ **Effective from** ကို ယခုလ ၁ ရက်နေ့၊ **Monthly limit (% of basic)** ကို 20 ထည့်ပြီး Save rule → confirm မှာ **Turn on** → "Fine policy saved."
 - [ ] **Fines > Fine Types** မှာ `Late fine` (LATE) row က "Missing: not deducted" ဖြစ်နေပါတယ် (approval number မရှိလို့)။ သူ့ကို Edit လုပ်ပြီး **Approval number** (ဥပမာ `LD-1`) နဲ့ **Approval date** ထည့်ပြီး save လုပ်ပါ။ Number ပဲထည့်ပြီး date မထည့်ရင် "Enter the approval date as well."
 - [ ] **Add fine type** နဲ့ Code `UNIFORM`, Fine name `Uniform`, Default amount 3000, Approval number `LD-2`, Approval date ကို ထည့်ပြီး ဖန်တီးပါ → List မှာ `UNIFORM` ပေါ်ပါတယ်
 - [ ] **Fines > Staff Fines** မှာ **Generate attendance fines** နှိပ်ပါ → ယခုလရဲ့ late day တွေ "Fines start as Pending …" နဲ့ ပေါ်ပါတယ်။ **Save fines** → "N attendance fine(s) updated."။ ထပ် generate လုပ်ရင် ပြောင်းလဲမှု မရှိတာတွေက "Unchanged" ဖြစ်ပြီး နှစ်ခါ မဖြစ်ပါဘူး

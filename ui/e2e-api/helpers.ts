@@ -306,7 +306,7 @@ export async function customRange(
   await end.blur();
 }
 
-/** The "Try it" drawer of a policy page (Salary Proration, Attendance Bonus, Attendance Policy). */
+/** The "Try it" drawer of a policy page (Salary Proration, Attendance Bonus, Fine Policy). */
 export const tryItDrawer = (page: Page) => page.getByRole('dialog', { name: 'Try it' });
 
 /**

@@ -1463,7 +1463,7 @@ Reference အပြည့်: [modules/fines.md](modules/fines.md)။ **နမ�
 - Above the monthly limit: **Drop the rest** (မူလ) ဒါမှမဟုတ် **Carry over to later months**။ ရွေးထားတဲ့တန်ဖိုးရဲ့ ရှင်းလင်းချက်ကို field အောက်မှာ ပြပါတယ်။
 - Seed ထဲက `LATE` (Attendance type) ကို ဖျက်မရ: "The attendance fine type cannot be deleted. Deactivate it instead."။ Deactivate လုပ်ရင် generate လုပ်လို့ မရတော့ပါ။
 
-### Attendance policy ဖောင်
+### Fine policy ဖောင်
 
 ```
 Applies to: All companies ဒါမှမဟုတ် company တစ်ခု  (company ရဲ့ ကိုယ်ပိုင် rule ရှိရင် Off ဖြစ်နေရင်တောင် အဲဒါ သုံး)
