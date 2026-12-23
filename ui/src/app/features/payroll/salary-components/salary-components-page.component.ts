@@ -46,6 +46,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -95,6 +96,7 @@ const PAGE_SIZE = 10;
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './salary-components-page.component.html',
@@ -130,6 +132,9 @@ export class SalaryComponentsPageComponent {
     stream: () =>
       this.structuresApi.getAll().pipe(catchError(() => of(null as SalaryStructure[] | null))),
   });
+  protected readonly refreshing = computed(
+    () => this.components.isLoading() || this.structures.isLoading(),
+  );
 
   protected readonly all = computed(() =>
     [...(safeValue(this.components) ?? [])].sort(compareComponents),
@@ -381,7 +386,8 @@ export class SalaryComponentsPageComponent {
       );
   }
 
-  private refresh(): void {
+  /** Reads the components and the structures that use them again (Refresh button, after a save). */
+  protected refresh(): void {
     this.components.reload();
     this.structures.reload();
   }

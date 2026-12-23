@@ -24,6 +24,7 @@ import { downloadCanvas, drawChart, splitChildren } from './chart-image';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../organization-lookups';
@@ -62,6 +63,7 @@ const GROUP_ICONS: Record<Exclude<TreeNodeKind, 'person'>, string> = {
     MatSelectModule,
     MatProgressBarModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     AvatarComponent,
     EmptyStateComponent,

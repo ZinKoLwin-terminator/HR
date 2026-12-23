@@ -44,6 +44,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { downloadCsv, toCsv } from '../../../shared/utilities/csv';
@@ -101,6 +102,7 @@ interface Row {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     StatusBadgeComponent,
   ],

@@ -3,7 +3,6 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
@@ -27,6 +26,7 @@ import { PermissionService } from '../../../core/services/permission.service';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { KpiDashboardView, kpiDashboardTabs } from './kpi-dashboard-views';
 import { KpiEmployeeViewComponent } from './kpi-employee-view.component';
@@ -57,12 +57,12 @@ type Loaded =
     KpiManagerViewComponent,
     MatButtonModule,
     MatFormFieldModule,
-    MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
     MatTabsModule,
     NgTemplateOutlet,
     PageHeaderComponent,
+    RefreshButtonComponent,
   ],
   providers: [
     provideCharts({
@@ -74,16 +74,12 @@ type Loaded =
       title="KPI dashboard"
       description="Scores, progress and reviews for an evaluation period. Figures come from the server and count only the scorecards you may see."
     >
-      <ng-container pageActions>
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="dashboard.reload()"
-          [disabled]="dashboard.isLoading()"
-        >
-          <mat-icon>refresh</mat-icon>Refresh
-        </button>
-      </ng-container>
+      <app-refresh-button
+        pageTools
+        label="Refresh KPI dashboard"
+        [loading]="dashboard.isLoading()"
+        (refresh)="dashboard.reload()"
+      />
     </app-page-header>
 
     @if (tabs().length === 0) {

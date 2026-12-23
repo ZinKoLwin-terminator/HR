@@ -37,6 +37,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -82,6 +83,7 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
     MatIconModule,
     MatSelectModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     RouterLink,
     SearchFieldComponent,
   ],
@@ -172,6 +174,13 @@ export const MY_GRIEVANCE_COLUMNS: TableColumn<MyGrievance>[] = [
               </mat-form-field>
             </app-filter-field>
           </app-filter-popup>
+          <ng-container listTools>
+            <app-refresh-button
+              label="Refresh my grievances"
+              [loading]="page.isLoading()"
+              (refresh)="page.reload()"
+            />
+          </ng-container>
         </app-list-toolbar>
         <ng-template appCellTemplate="subject" let-row>
           <span class="subject">

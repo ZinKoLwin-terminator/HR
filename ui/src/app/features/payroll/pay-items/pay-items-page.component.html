@@ -105,6 +105,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh pay items"
+          [loading]="refreshing()"
+          (refresh)="reload()"
+        />
         <app-excel-actions moduleCode="pay-items" [iconOnly]="true" [filters]="filters()" />
       </ng-container>
     </app-list-toolbar>

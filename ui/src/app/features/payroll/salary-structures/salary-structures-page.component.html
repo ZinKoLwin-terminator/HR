@@ -92,6 +92,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh salary structures"
+          [loading]="refreshing()"
+          (refresh)="refresh()"
+        />
         <button
           mat-icon-button
           type="button"

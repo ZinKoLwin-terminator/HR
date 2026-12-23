@@ -20,6 +20,7 @@ import {
   ListSummaryItem,
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
@@ -40,6 +41,7 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
     ListPagerComponent,
     ListSummaryComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     StatusBadgeComponent,
   ],
   template: `
@@ -48,6 +50,12 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
       description="Your own fines, newest first. Payroll deducts approved ones. Sample data only."
     >
       <app-list-summary pageTools label="My fines summary" [items]="summary()" />
+      <app-refresh-button
+        pageTools
+        label="Refresh my fines"
+        [loading]="refreshing()"
+        (refresh)="reload()"
+      />
     </app-page-header>
 
     @if (page.error() && !result()) {
@@ -181,6 +189,8 @@ export class MyFinesComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+  /** True while the list or the totals are loading. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.totals.isLoading());
 
   /** The fine count and the totals beside the title (a failed totals call shows dashes). */
   protected readonly summary = computed<ListSummaryItem[]>(() => {

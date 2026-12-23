@@ -36,6 +36,7 @@ import { EntityFormDialogComponent } from '../../../shared/components/crud/entit
 import { EntityFormDialogData } from '../../../shared/components/crud/crud.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -73,6 +74,7 @@ import { FilterStaging } from '../../../shared/utilities/list-query';
     MatProgressBarModule,
     MatSelectModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     EmptyStateComponent,
     StatusBadgeComponent,
   ],
@@ -110,6 +112,12 @@ import { FilterStaging } from '../../../shared/utilities/list-query';
           </app-filter-field>
         </app-filter-popup>
       </ng-container>
+      <app-refresh-button
+        pageTools
+        label="Refresh recruitment pipeline"
+        [loading]="data.isLoading()"
+        (refresh)="data.reload()"
+      />
       @if (permissions.can('recruitment:Create')) {
         <button
           pageActions

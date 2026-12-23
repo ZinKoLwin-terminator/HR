@@ -14,6 +14,7 @@ import { GrievanceInsightDataService } from '../../../core/services/data/grievan
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatCardComponent } from '../../../shared/components/stat-card/stat-card.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { RelativeTimePipe } from '../../../shared/pipes/relative-time.pipe';
@@ -46,6 +47,7 @@ import { safeValue } from '../../../shared/utilities/resource-value';
     MatIconModule,
     MatProgressBarModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     RelativeTimePipe,
     RouterLink,
     StatCardComponent,
@@ -61,6 +63,12 @@ import { safeValue } from '../../../shared/utilities/resource-value';
       title="Grievance dashboard"
       description="Every submitted grievance at a glance. Department groups under three cases are merged so no one can be singled out."
     >
+      <app-refresh-button
+        pageTools
+        label="Refresh grievance dashboard"
+        [loading]="dashboard.isLoading()"
+        (refresh)="dashboard.reload()"
+      />
       <a pageActions mat-stroked-button routerLink="/grievances/reports">
         <mat-icon>query_stats</mat-icon>Reports
       </a>

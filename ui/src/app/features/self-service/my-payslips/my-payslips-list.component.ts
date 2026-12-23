@@ -19,6 +19,7 @@ import {
   ListSummaryItem,
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
@@ -37,6 +38,7 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
     MatButtonModule,
     ListSummaryComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     DataTableComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
@@ -47,6 +49,12 @@ const PAGE_SIZE_OPTIONS = [12, 24, 60];
       description="Your own payslips for approved and paid periods, newest first. Select one to view or print it. Sample data only."
     >
       <app-list-summary pageTools label="My payslips summary" [items]="summary()" />
+      <app-refresh-button
+        pageTools
+        label="Refresh my payslips"
+        [loading]="page.isLoading()"
+        (refresh)="page.reload()"
+      />
     </app-page-header>
 
     @if (page.error() && !result()) {

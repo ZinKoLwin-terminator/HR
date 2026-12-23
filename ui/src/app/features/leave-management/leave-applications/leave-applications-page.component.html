@@ -78,6 +78,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh leave applications"
+          [loading]="applications.isLoading()"
+          (refresh)="applications.reload()"
+        />
         <app-excel-actions
           moduleCode="leave-applications"
           [iconOnly]="true"

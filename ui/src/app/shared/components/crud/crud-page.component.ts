@@ -55,6 +55,7 @@ import { FilterFieldComponent, FilterPopupComponent } from '../filter-popup/filt
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../page-header/page-header.component';
 import { PrintHeaderComponent } from '../print/print-header.component';
+import { RefreshButtonComponent } from '../refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../search-field/search-field.component';
 import { DateRange, DateRangeFieldComponent } from '../date-range-field/date-range-field.component';
 import {
@@ -108,6 +109,7 @@ function permissionModuleOf(snapshot: ActivatedRouteSnapshot | null): string | n
     NgTemplateOutlet,
     MatMenuModule,
     PrintHeaderComponent,
+    RefreshButtonComponent,
     FilterFieldComponent,
     FilterPopupComponent,
     FilterChipsComponent,
@@ -788,6 +790,12 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
           error: (error: unknown) => this.toast.error(error),
         }),
       );
+  }
+
+  /** The Refresh button: reads the list and the counts again, keeping search, filters and page. */
+  protected reloadData(): void {
+    this.page.reload();
+    this.overallCounts.reload();
   }
 
   protected refresh(): void {

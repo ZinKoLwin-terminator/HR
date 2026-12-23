@@ -45,6 +45,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { BatchDetailsDialogComponent } from './batch-details-dialog.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -76,6 +77,7 @@ const STATUS_OPTIONS = (Object.keys(BATCH_STATUS_LABELS) as ImportBatchStatus[])
     FilterPopupComponent,
     ListSummaryComponent,
     ListToolbarComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   template: `
@@ -167,6 +169,13 @@ const STATUS_OPTIONS = (Object.keys(BATCH_STATUS_LABELS) as ImportBatchStatus[])
               </mat-form-field>
             </app-filter-field>
           </app-filter-popup>
+          <ng-container listTools>
+            <app-refresh-button
+              label="Refresh import history"
+              [loading]="history.isLoading()"
+              (refresh)="history.reload()"
+            />
+          </ng-container>
         </app-list-toolbar>
       </app-data-table>
     }

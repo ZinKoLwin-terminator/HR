@@ -94,6 +94,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh shift assignments"
+          [loading]="refreshing()"
+          (refresh)="refreshData()"
+        />
         <app-excel-actions
           moduleCode="shift-assignments"
           [iconOnly]="true"

@@ -149,6 +149,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh employees"
+          [loading]="refreshing()"
+          (refresh)="refreshData()"
+        />
         @if (permissions.can('excel:Export')) {
           <button
             mat-icon-button

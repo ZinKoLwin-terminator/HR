@@ -45,6 +45,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -105,6 +106,7 @@ const MONTH_SHORT = [
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     PayrollStatusComponent,
     PayrollStepsComponent,
@@ -138,6 +140,7 @@ export class PayrollProcessingPageComponent {
   private readonly sources = rxResource({
     stream: () => this.readiness.load().pipe(catchError(() => of(null))),
   });
+  protected readonly refreshing = computed(() => this.runs.isLoading() || this.sources.isLoading());
 
   protected readonly all = computed(() => {
     const hidden = this.hidden();
@@ -309,6 +312,12 @@ export class PayrollProcessingPageComponent {
   }
 
   // ---- Actions ----------------------------------------------------------------------
+
+  /** The Refresh button: reads the periods and the readiness checks again, keeping the filters. */
+  protected refreshData(): void {
+    this.runs.reload();
+    this.sources.reload();
+  }
 
   protected open(run: PayrollRun): void {
     this.router.navigate(['/payroll/processing', run.id]);

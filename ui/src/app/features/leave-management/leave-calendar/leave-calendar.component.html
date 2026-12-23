@@ -3,6 +3,11 @@
   description="Who is away and when. Approved leave is solid; leave waiting for approval is outlined."
 >
   <div pageActions class="month-nav">
+    <app-refresh-button
+      label="Refresh leave calendar"
+      [loading]="resource.isLoading()"
+      (refresh)="resource.reload()"
+    />
     <div class="month-nav__group" role="group" aria-label="Month">
       <button mat-icon-button type="button" aria-label="Previous month" (click)="shiftMonth(-1)">
         <mat-icon>chevron_left</mat-icon>

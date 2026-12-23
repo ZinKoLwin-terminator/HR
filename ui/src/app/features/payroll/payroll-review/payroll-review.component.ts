@@ -41,6 +41,7 @@ import {
 } from '../../../core/utilities/payroll-period';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { formatDuration } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
@@ -95,6 +96,7 @@ const PAGE = 10;
     PayrollStepsComponent,
     PayslipSheetComponent,
     FineIssuesComponent,
+    RefreshButtonComponent,
   ],
   templateUrl: './payroll-review.component.html',
   styleUrl: './payroll-review.component.scss',
@@ -189,6 +191,9 @@ export class PayrollReviewComponent {
   });
 
   protected readonly loadingPayslips = computed(() => this.allPayslips.isLoading());
+  protected readonly refreshing = computed(
+    () => this.runs.isLoading() || this.sources.isLoading() || this.allPayslips.isLoading(),
+  );
   protected readonly payslipsError = computed(() =>
     this.allPayslips.error() ? errorMessage(this.allPayslips.error()) : '',
   );
@@ -488,6 +493,13 @@ export class PayrollReviewComponent {
       )
       .afterClosed()
       .pipe(filter((ok): ok is true => !!ok));
+  }
+
+  /** The Refresh button: reads the period, its checks and its payslips again, keeping the view. */
+  protected refreshData(): void {
+    this.runs.reload();
+    this.sources.reload();
+    this.allPayslips.reload();
   }
 
   private act(request: Observable<PayrollRun>, message: string): void {

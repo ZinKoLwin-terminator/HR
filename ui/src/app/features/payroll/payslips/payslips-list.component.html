@@ -125,6 +125,11 @@
           </app-filter-field>
         </app-filter-popup>
         <ng-container listTools>
+          <app-refresh-button
+            label="Refresh payslips"
+            [loading]="refreshing()"
+            (refresh)="refreshData()"
+          />
           @if (view() === 'sheet') {
             <button
               mat-icon-button

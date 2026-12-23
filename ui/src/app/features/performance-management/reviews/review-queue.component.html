@@ -68,6 +68,13 @@
         </app-filter-field>
       }
     </app-filter-popup>
+    <ng-container listTools>
+      <app-refresh-button
+        label="Refresh KPI reviews"
+        [loading]="refreshing()"
+        (refresh)="refreshData()"
+      />
+    </ng-container>
   </app-list-toolbar>
 
   @if (page().error() && !result()) {

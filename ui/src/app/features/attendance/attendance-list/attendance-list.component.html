@@ -119,6 +119,11 @@
         }
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          [label]="'Refresh ' + title().toLowerCase()"
+          [loading]="refreshing()"
+          (refresh)="refreshData()"
+        />
         <app-excel-actions
           moduleCode="attendance-records"
           [iconOnly]="true"

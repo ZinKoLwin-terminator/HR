@@ -40,6 +40,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { addMonths, endOfMonth, startOfMonth, todayIso } from '../../../shared/utilities/date.util';
@@ -75,6 +76,7 @@ const ALL_STATES = 'all';
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     StatusBadgeComponent,
   ],
@@ -147,6 +149,10 @@ export class StaffFinesPageComponent {
       this.view() === 'staff' ? { search: this.search(), filters: this.filters() } : undefined,
     stream: ({ params }) => this.api.byEmployee(params.search, params.filters),
   });
+  /** The Refresh button turns while the list, the totals or the staff view loads. */
+  protected readonly refreshing = computed(
+    () => this.page.isLoading() || this.totals.isLoading() || this.staff.isLoading(),
+  );
   private readonly typeList = rxResource({
     stream: () => this.typesApi.getAll().pipe(catchError(() => of([] as FineType[]))),
   });

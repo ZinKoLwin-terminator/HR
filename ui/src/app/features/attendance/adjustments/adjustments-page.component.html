@@ -73,6 +73,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh adjustment requests"
+          [loading]="requests.isLoading()"
+          (refresh)="requests.reload()"
+        />
         <button
           mat-icon-button
           type="button"

@@ -5,6 +5,15 @@ reproduce) and, where noted, by the UI. Everything is sample data.
 
 ## List pages
 
+**Refresh.** Every list, dashboard, calendar and report page has a Refresh icon button (tooltip "Refresh"). On list
+pages it is the first of the Export / Import / Print icons in the list toolbar; on dashboards and calendars it sits in
+the page header. It reads the page's data again (the rows and the counts or totals shown with them) without reloading
+the app, so search, filters, period, page, sort, selection and the open tab stay as they are. While the data loads the
+icon turns and further clicks are ignored; the rows already shown stay on screen, and a failed refresh shows the usual
+error banner with Try again. Forms, editors, policy settings pages, wizards and record detail pages have no Refresh
+button (refreshing there could throw away what is being typed); the payroll period review page is the exception, as
+its status is changed by other people.
+
 Most list pages show their counts beside the title (the summary bar). On the workflow pages some of these counts are
 also **filter shortcuts**: choosing one applies the matching Status (or State) filter, choosing it again clears it, and
 the chosen count is highlighted while its filter applies. The Filter drawer stays the main control and the two always

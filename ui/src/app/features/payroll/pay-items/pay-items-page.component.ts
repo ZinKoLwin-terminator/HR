@@ -41,6 +41,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { addMonths, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -84,6 +85,7 @@ interface Person {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     StatusBadgeComponent,
   ],
   templateUrl: './pay-items-page.component.html',
@@ -150,6 +152,8 @@ export class PayItemsPageComponent {
     params: () => this.period(),
     stream: ({ params }) => this.api.summary(params.year, params.month),
   });
+  /** The Refresh button turns while the list or the totals of the month load. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.summary.isLoading());
   private readonly componentList = rxResource({
     stream: () => this.componentsApi.getAll().pipe(catchError(() => of([] as SalaryComponent[]))),
   });

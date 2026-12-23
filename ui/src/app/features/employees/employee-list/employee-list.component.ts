@@ -40,6 +40,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { PeriodFilterComponent } from '../../../shared/components/period-filter/period-filter.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
@@ -123,6 +124,7 @@ const AVATAR_COLORS = [
     MatSelectModule,
     MatTooltipModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     FilterFieldComponent,
     FilterPopupComponent,
     EmptyStateComponent,
@@ -305,6 +307,14 @@ export class EmployeeListComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+  /** True while the list or the head counts are loading. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.counts.isLoading());
+
+  /** The Refresh button: reads the list and the head counts again, keeping filters and selection. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.counts.reload();
+  }
 
   // ---- Selection ----------------------------------------------------------------
 

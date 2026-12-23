@@ -38,6 +38,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -77,6 +78,7 @@ const SUMMARY: {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     StatusBadgeComponent,
   ],
@@ -145,6 +147,13 @@ const SUMMARY: {
               </mat-form-field>
             </app-filter-field>
           </app-filter-popup>
+          <ng-container listTools>
+            <app-refresh-button
+              label="Refresh announcements"
+              [loading]="refreshing()"
+              (refresh)="refreshData()"
+            />
+          </ng-container>
         </app-list-toolbar>
 
         <div class="list-scroll">
@@ -292,6 +301,9 @@ export class AnnouncementListComponent {
     }));
   });
 
+  /** True while the list or the counts are loading. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.counts.isLoading());
+
   /** Filters in the Filter drawer that are applied. */
   protected readonly filterCount = computed(
     () => (this.state() ? 1 : 0) + (this.category() ? 1 : 0),
@@ -327,6 +339,12 @@ export class AnnouncementListComponent {
   protected clearFilters(): void {
     this.state.set(null);
     this.category.set(null);
+  }
+
+  /** The Refresh button: reads the list and the counts again, keeping search, filters and page. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.counts.reload();
   }
 
   protected onPage(event: PageEvent): void {

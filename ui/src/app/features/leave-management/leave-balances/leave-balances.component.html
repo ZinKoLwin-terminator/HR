@@ -73,6 +73,11 @@
         </app-filter-field>
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh leave balances"
+          [loading]="balances.isLoading()"
+          (refresh)="balances.reload()"
+        />
         <app-excel-actions
           moduleCode="leave-balances"
           [iconOnly]="true"

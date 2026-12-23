@@ -30,6 +30,7 @@ import {
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -84,6 +85,7 @@ const SCORECARD_PAGE = 200;
     FilterPopupComponent,
     PageHeaderComponent,
     PrintHeaderComponent,
+    RefreshButtonComponent,
     StatusBadgeComponent,
     RatingBandScaleComponent,
   ],

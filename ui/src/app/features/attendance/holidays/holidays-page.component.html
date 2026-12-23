@@ -89,6 +89,11 @@
         }
       </app-filter-popup>
       <ng-container listTools>
+        <app-refresh-button
+          label="Refresh holidays"
+          [loading]="holidays.isLoading()"
+          (refresh)="holidays.reload()"
+        />
         <button
           mat-icon-button
           type="button"

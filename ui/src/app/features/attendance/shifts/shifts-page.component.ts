@@ -40,6 +40,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { ShiftDayBarComponent } from './shift-day-bar.component';
@@ -85,6 +86,7 @@ const PAGE_SIZE = 10;
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
     ShiftDayBarComponent,
   ],
@@ -142,6 +144,11 @@ export class ShiftsPageComponent {
         ? this.employeesApi.getAll().pipe(catchError(() => of(null)))
         : of(null as Employee[] | null),
   });
+
+  /** True while the shifts or the head counts are loading. */
+  protected readonly refreshing = computed(
+    () => this.shifts.isLoading() || this.employees.isLoading(),
+  );
 
   /** Employees per shift id, or null when the counts are not available. */
   protected readonly assigned = computed(() => {
@@ -309,7 +316,8 @@ export class ShiftsPageComponent {
       );
   }
 
-  private refresh(): void {
+  /** Reads the shifts and the head counts again (after a save, and from the Refresh button). */
+  protected refresh(): void {
     this.shifts.reload();
     this.employees.reload();
   }

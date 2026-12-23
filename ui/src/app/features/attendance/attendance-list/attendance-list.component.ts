@@ -49,6 +49,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { PeriodFilterComponent } from '../../../shared/components/period-filter/period-filter.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { parseIsoDate } from '../../../shared/utilities/date.util';
@@ -141,6 +142,7 @@ interface StatusOption {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     PeriodFilterComponent,
     SearchFieldComponent,
   ],
@@ -319,6 +321,8 @@ export class AttendanceListComponent {
     source: () => safeValue(this.summary),
     computation: (value, previous) => value ?? previous?.value,
   });
+  /** True while the list or the counts are loading. */
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.summary.isLoading());
 
   protected readonly total = computed(() => this.result()?.total ?? 0);
   /** Plural noun of the rows, for the pager. */
@@ -522,6 +526,12 @@ export class AttendanceListComponent {
   protected onPage(event: PageEvent): void {
     this.pageSize.set(event.pageSize);
     this.pageIndex.set(event.pageIndex);
+  }
+
+  /** The Refresh button: reads the list and the counts again, keeping search, filters and page. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.summary.reload();
   }
 
   protected removeChip(key: string): void {

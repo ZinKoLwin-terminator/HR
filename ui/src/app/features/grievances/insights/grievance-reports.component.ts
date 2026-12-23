@@ -64,6 +64,7 @@ import {
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
 import { GrievancePriorityComponent } from '../shared/grievance-priority.component';
@@ -174,6 +175,7 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
     MatTooltipModule,
     PageHeaderComponent,
     PrintHeaderComponent,
+    RefreshButtonComponent,
     RouterLink,
   ],
   template: `
@@ -281,6 +283,11 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
             </app-filter-field>
           </app-filter-popup>
           <ng-container listTools>
+            <app-refresh-button
+              label="Refresh grievance report"
+              [loading]="refreshing()"
+              (refresh)="refreshData()"
+            />
             <app-excel-actions
               [moduleCode]="exportModule"
               [iconOnly]="true"
@@ -490,6 +497,13 @@ export class GrievanceReportsComponent {
   protected readonly errorText = computed(() =>
     this.page.error() ? errorMessage(this.page.error()) : '',
   );
+  protected readonly refreshing = computed(() => this.page.isLoading() || this.summary.isLoading());
+
+  /** The Refresh button: reads the rows and the summary again, keeping the filters and page. */
+  protected refreshData(): void {
+    this.page.reload();
+    this.summary.reload();
+  }
 
   /**
    * The counts beside the title: the summary of the same dates, category and priority (the

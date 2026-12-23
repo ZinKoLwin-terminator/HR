@@ -21,6 +21,7 @@ import { AvatarComponent } from '../../../shared/components/avatar/avatar.compon
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../../../shared/components/error-banner/error-banner.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { addDays, parseIsoDate, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -45,6 +46,7 @@ import {
     MatIconModule,
     MatProgressBarModule,
     PageHeaderComponent,
+    RefreshButtonComponent,
     EmptyStateComponent,
     ErrorBannerComponent,
     AvatarComponent,

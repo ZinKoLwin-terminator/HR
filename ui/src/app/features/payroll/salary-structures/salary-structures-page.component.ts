@@ -48,6 +48,7 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { EmployeeRef, OrganizationLookupService } from '../../organization/organization-lookups';
@@ -118,6 +119,7 @@ interface CompareRow {
     ListSummaryComponent,
     ListToolbarComponent,
     PageHeaderComponent,
+    RefreshButtonComponent,
     SearchFieldComponent,
   ],
   templateUrl: './salary-structures-page.component.html',
@@ -163,6 +165,9 @@ export class SalaryStructuresPageComponent {
     stream: () =>
       this.summaryApi.getSummary().pipe(catchError(() => of([] as SalaryStructureSummary[]))),
   });
+  protected readonly refreshing = computed(
+    () => this.structures.isLoading() || this.summary.isLoading(),
+  );
 
   /** Employee names for the avatars, limited to who the user may see. Never fails. */
   private readonly people = rxResource({
@@ -422,7 +427,8 @@ export class SalaryStructuresPageComponent {
     return this.summaryById().get(id) ?? emptySummary(id);
   }
 
-  private refresh(): void {
+  /** Reads the structures and who is on each again (Refresh button, after a save). */
+  protected refresh(): void {
     this.structures.reload();
     this.summary.reload();
   }
