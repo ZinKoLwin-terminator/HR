@@ -13,6 +13,7 @@ import {
   rows,
   RUN_ID,
   step,
+  typedMonth,
 } from './helpers';
 import {
   chooseFilter,
@@ -258,11 +259,12 @@ async function openPayItems(page: Page, month = todayIso().slice(0, 7)) {
   await expect(page.getByRole('heading', { name: 'Pay items', level: 1 })).toBeVisible({
     timeout: 15_000,
   });
-  // The month picker is an <input type="month"> (no textbox role); other controls are also labelled Month.
-  const field = page.locator('input[type="month"][aria-label="Month"]');
-  if ((await field.inputValue()) !== month) {
-    await field.fill(month);
-    await field.dispatchEvent('change');
+  // The month filter is a text field that shows and takes MM/yyyy; it loads the month as soon as
+  // a complete month is typed.
+  const field = page.getByRole('textbox', { name: 'Month', exact: true });
+  if ((await field.inputValue()) !== typedMonth(month)) {
+    await field.fill(typedMonth(month));
+    await field.blur();
   }
   await loaded(page);
   // The list pages by 10 rows: show up to 100, so this run's items are on the page.

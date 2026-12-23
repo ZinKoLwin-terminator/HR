@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, ErrorStateMatcher, MAT_DATE_FORMATS } from '@angular/material/core';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -17,7 +17,6 @@ import { EvaluationPeriod, KPI_FREQUENCIES, KpiFrequency } from '../../../core/m
 import { CompanyRef } from '../../../core/models/organization.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { EvaluationPeriodDataService } from '../../../core/services/data/kpi-data.services';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import {
   PERIOD_NAME_MAX,
   PeriodField,
@@ -82,10 +81,6 @@ const FIELD_ORDER: PeriodField[] = [
     MatSelectModule,
     MatSlideToggleModule,
     MatTooltipModule,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     <header class="head">

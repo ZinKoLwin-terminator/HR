@@ -2,7 +2,6 @@ import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -16,7 +15,6 @@ import { isAppError } from '../../../core/models/common.models';
 import { GRIEVANCE_PRIORITIES, GrievancePriority } from '../../../core/models/grievance.models';
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 
@@ -78,10 +76,6 @@ export type GrievanceCommandDialogResult = { done: unknown } | { reload: true };
     MatSelectModule,
     MatSlideToggleModule,
     ReactiveFormsModule,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>

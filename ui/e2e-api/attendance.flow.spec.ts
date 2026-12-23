@@ -2292,9 +2292,9 @@ test(
     await step('HR opens the attendance dashboard for 19 November 2026', async () => {
       await page.goto('/attendance/dashboard');
       await loaded(page);
+      // The stepper's hidden date field takes dd/MM/yyyy and opens the day once it is complete.
       const date = page.getByRole('textbox', { name: 'Date', exact: true });
-      await date.fill('2026-11-19');
-      await date.dispatchEvent('change');
+      await date.fill('19/11/2026');
       await expect(
         page.getByRole('button', { name: /^Choose date, Thu, 19 Nov 2026/ }),
       ).toBeVisible();
@@ -4502,7 +4502,10 @@ test(
       const [first, second] = people;
       await openBulkFor(page, [second, first]);
       const bulk = dialog(page);
-      await expect(bulk.locator('#bulk-date')).toHaveValue(today);
+      // The date field shows dd/MM/yyyy.
+      await expect(bulk.locator('#bulk-date')).toHaveValue(
+        typedDate(new Date(`${today}T00:00:00`)),
+      );
       await bulk.locator('#bulk-in').fill('08:00');
       await expect(bulk.locator('label[for="bulk-out"] .req'), 'check-out optional').toHaveCount(0);
       await expect(bulk.locator('#bulk-out-hint')).toContainText(
@@ -5087,9 +5090,9 @@ test(
       const list = (heading: string) =>
         page.getByRole('region', { name: heading }).locator('li.person .person__name');
       const showDay = async (day: string) => {
+        // The stepper's hidden date field takes dd/MM/yyyy and opens the day once it is complete.
         const date = page.getByRole('textbox', { name: 'Date', exact: true });
-        await date.fill(day);
-        await date.dispatchEvent('change');
+        await date.fill(typedDate(new Date(`${day}T00:00:00`)));
         await expect(page.locator('.page[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
       };
       await showDay(lateDay);

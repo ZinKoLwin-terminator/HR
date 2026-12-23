@@ -2,7 +2,6 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -17,7 +16,6 @@ import {
   GrievanceNoteRequest,
 } from '../../../core/models/grievance.models';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
@@ -42,10 +40,6 @@ export type GrievanceNoteDraft = Omit<GrievanceNoteRequest, 'rowVersion'>;
     MatInputModule,
     MatSelectModule,
     ReactiveFormsModule,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     @if (notes().length === 0) {

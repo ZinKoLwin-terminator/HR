@@ -3,6 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { isAppError } from '../../../core/models/common.models';
 import { OvertimePolicy } from '../../../core/models/overtime-policy.models';
@@ -22,6 +23,7 @@ export interface OvertimePolicyEndData {
     MatButtonModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatDatepickerModule,
     MatInputModule,
     FieldErrorComponent,
   ],
@@ -37,11 +39,15 @@ export interface OvertimePolicyEndData {
           <mat-label>End date (last day)</mat-label>
           <input
             matInput
-            type="date"
             required
             formControlName="lastDay"
+            placeholder="dd/mm/yyyy"
+            autocomplete="off"
+            [matDatepicker]="lastDayPicker"
             [min]="data.policy.lastUsedOn ?? data.policy.effectiveFrom"
           />
+          <mat-datepicker-toggle matIconSuffix [for]="lastDayPicker" />
+          <mat-datepicker #lastDayPicker />
           @if (data.policy.lastUsedOn; as used) {
             <mat-hint>Not before {{ used }}, the last overtime on a payslip.</mat-hint>
           }

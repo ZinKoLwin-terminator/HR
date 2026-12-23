@@ -6,6 +6,7 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
@@ -91,6 +92,7 @@ const IDLE: PreviewState = { loading: false, preview: null, error: '' };
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
+    MatDatepickerModule,
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
@@ -253,10 +255,14 @@ const IDLE: PreviewState = { loading: false, preview: null, error: '' };
                 <input
                   matInput
                   id="es-date"
-                  type="date"
                   formControlName="effectiveFrom"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                  [matDatepicker]="esDatePicker"
                   [errorStateMatcher]="afterSave"
                 />
+                <mat-datepicker-toggle matIconSuffix [for]="esDatePicker" />
+                <mat-datepicker #esDatePicker />
                 <mat-error><app-field-error [control]="form.controls.effectiveFrom" /></mat-error>
               </mat-form-field>
               @if (issue('effectiveFrom'); as msg) {

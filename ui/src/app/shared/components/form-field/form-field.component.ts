@@ -12,14 +12,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { map, of, startWith, switchMap } from 'rxjs';
 import { FieldConfig, FieldOption, FormValues } from '../crud/crud.models';
 import { FieldErrorComponent } from '../field-error/field-error.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../forms/iso-date-adapter';
 import { UpperCaseInputDirective } from '../../forms/upper-case-input.directive';
 import { isFieldRequired } from '../../forms/form-builder';
 import { addMonths, todayIso } from '../../utilities/date.util';
@@ -48,10 +46,6 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
   // Intentional: cross-field validators update control errors without emitting events.
   // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
   changeDetection: ChangeDetectionStrategy.Eager,
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
-  ],
   template: `
     @if (field().type === 'toggle') {
       <div class="toggle">

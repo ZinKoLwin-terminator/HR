@@ -91,10 +91,14 @@
             <input
               matInput
               id="la-start"
-              type="date"
               formControlName="startDate"
-              (change)="onStartChange()"
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              [matDatepicker]="laStartPicker"
+              (dateInput)="onStartChange()"
             />
+            <mat-datepicker-toggle matIconSuffix [for]="laStartPicker" />
+            <mat-datepicker #laStartPicker />
             <mat-error
               ><app-field-error [control]="form.controls.startDate" label="First day"
             /></mat-error>
@@ -108,10 +112,14 @@
             <input
               matInput
               id="la-end"
-              type="date"
               formControlName="endDate"
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              [matDatepicker]="laEndPicker"
               [min]="values().startDate"
             />
+            <mat-datepicker-toggle matIconSuffix [for]="laEndPicker" />
+            <mat-datepicker #laEndPicker [startAt]="values().startDate || null" />
             <mat-error
               ><app-field-error [control]="form.controls.endDate" label="Last day"
             /></mat-error>

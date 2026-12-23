@@ -11,6 +11,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
@@ -47,6 +48,7 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { FilterPopupComponent } from '../../../shared/components/filter-popup/filter-popup.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { pickerMessage } from '../../../shared/validators/validation-messages';
 
 type TierForm = FormGroup<{
   fromMinutes: FormControl<number | null>;
@@ -68,6 +70,7 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
+    MatDatepickerModule,
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
@@ -153,7 +156,15 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
               </mat-form-field>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>Effective from</mat-label>
-                <input matInput type="date" formControlName="effectiveFrom" />
+                <input
+                  matInput
+                  formControlName="effectiveFrom"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                  [matDatepicker]="effectiveFromPicker"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="effectiveFromPicker" />
+                <mat-datepicker #effectiveFromPicker />
                 <mat-hint>Earlier days are never fined</mat-hint>
                 <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
               </mat-form-field>
@@ -613,7 +624,9 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
   }
 
   protected error(control: AbstractControl): string {
-    return (control.getError('server') as string | null) ?? '';
+    return (
+      (control.getError('server') as string | null) ?? pickerMessage(control.errors, 'Date', 'date')
+    );
   }
 
   protected save(): void {

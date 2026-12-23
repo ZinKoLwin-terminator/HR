@@ -410,7 +410,7 @@ Applies to every form built on the shared form field (employee form, leave, over
 | DT-18 | + | Apply several filters, remove one chip, then **Clear filters** | Chip removal drops only that filter; Clear resets all including dates |
 | DT-19 | + | Combine Status + Department + date range | Rows must match **all** filters; empty result shows "No employees found" |
 | DT-20 | X | Phone width (360 px): open a calendar | Fits the screen; no horizontal page scroll |
-| DT-21 | G | Open "from / to" filters on other lists (CRUD pages) and the Excel export dialog | Still the browser's native date input (different look, `mm/dd/yyyy` in some locales). Attendance Records, Late & early and Leave Applications use the Period filter instead (DT-22 to DT-25) |
+| DT-21 | + | Open the "from / to" filters on other lists (CRUD pages), the Excel export dialog and every other date or month box (attendance, leave, payroll, fines, letters) | Same Material calendar everywhere: dates show and type as `dd/mm/yyyy`, months as `mm/yyyy`, whatever the browser language; no browser-native date input is left. Attendance Records, Late & early and Leave Applications use the Period filter instead (DT-22 to DT-25) |
 | DT-22 | + | Attendance Records: open the **Period** dropdown | Today (selected), Last 7 days, Last 14 days, Last 30 days, This month, Last month, Custom range. Late & early opens on Last 14 days |
 | DT-23 | + | Choose **Custom range** | A From – To field appears joined to the dropdown and its calendar opens at once on the dates shown so far; typing `dd/mm/yyyy` also works; a start date alone covers that one day; the list changes when the calendar closes |
 | DT-24 | + | Change the period, then press **Clear** | Back to the view's default (Today, or Last 14 days on Late & early) |
@@ -986,7 +986,7 @@ Shared form field သုံးသော form အားလုံး (employee for
 | DT-18 | + | Filter များစွာသုံး၊ chip တစ်ခုဖယ်၊ ပြီးမှ **Clear filters** | Chip ဖယ်လျှင် ထို filter သာပြေ၊ Clear က ရက်စွဲအပါအဝင် အားလုံး reset |
 | DT-19 | + | Status + Department + ရက်အပိုင်းအခြား ပေါင်းသုံး | Filter **အားလုံး**နှင့်ကိုက်သော row သာ၊ မတွေ့လျှင် "No employees found" |
 | DT-20 | X | ဖုန်းအကျယ် (360 px): calendar ဖွင့် | Screen ထဲဝင်၊ page ဘေးတိုက် scroll မဖြစ် |
-| DT-21 | G | တခြား list များ (CRUD page) ၏ "from / to" filter နှင့် Excel export dialog ကိုဖွင့် | Browser ၏ native date input အတိုင်းကျန် (ပုံစံကွဲ၊ အချို့ locale တွင် `mm/dd/yyyy`)။ Attendance Records၊ Late & early နှင့် Leave Applications က Period filter ကိုသုံး (DT-22 မှ DT-25) |
+| DT-21 | + | တခြား list များ (CRUD page) ၏ "from / to" filter၊ Excel export dialog နှင့် ကျန် date / month box အားလုံး (attendance၊ leave၊ payroll၊ fines၊ letters) ကိုဖွင့် | နေရာတိုင်း Material calendar တူတူ။ ရက်စွဲကို `dd/mm/yyyy`၊ လကို `mm/yyyy` နဲ့ ပြ/ရိုက် (browser language မဆိုင်)။ Browser native date input မကျန်တော့။ Attendance Records၊ Late & early နှင့် Leave Applications က Period filter ကိုသုံး (DT-22 မှ DT-25) |
 | DT-22 | + | Attendance Records: **Period** dropdown ဖွင့် | Today (ရွေးထား)၊ Last 7 days၊ Last 14 days၊ Last 30 days၊ This month၊ Last month၊ Custom range။ Late & early က Last 14 days ဖြင့်ဖွင့် |
 | DT-23 | + | **Custom range** ရွေး | Dropdown ဘေးတွင် From – To field ကပ်ပေါ်ပြီး calendar ချက်ချင်းပွင့် (ပြထားသောရက်ဖြင့်စ); `dd/mm/yyyy` ရိုက်လည်းရ; start တစ်ခုတည်းဆို ထိုတစ်ရက်; calendar ပိတ်မှ list ပြောင်း |
 | DT-24 | + | Period ပြောင်းပြီး **Clear** နှိပ် | View ၏ default (Today၊ Late & early တွင် Last 14 days) ပြန် |

@@ -278,6 +278,9 @@ export async function summaryCount(
 /** A date as typed into the app's date fields (dd/MM/yyyy). `iso` is yyyy-MM-dd. */
 export const typedDate = (iso: string) => iso.split('-').reverse().join('/');
 
+/** A month as the app's month fields show and take it (MM/yyyy). `month` is yyyy-MM. */
+export const typedMonth = (month: string) => month.split('-').reverse().join('/');
+
 /**
  * Sets a list's period filter (the "Period" / "Joined" select of the toolbar, which lists open on
  * today) to "Custom range" and types the dates (yyyy-MM-dd) into its From – To field. `period` is

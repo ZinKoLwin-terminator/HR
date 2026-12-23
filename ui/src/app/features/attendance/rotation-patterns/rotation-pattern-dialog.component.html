@@ -185,14 +185,21 @@
     <section class="panel" aria-labelledby="pattern-preview-heading">
       <div class="panel__head">
         <h3 id="pattern-preview-heading">4-week preview</h3>
-        <label class="preview-from">
-          <span>Cycle starts</span>
-          <input
-            type="date"
-            [value]="previewAnchor()"
-            (change)="setPreviewAnchor($any($event.target).value)"
-          />
-        </label>
+        <div class="preview-from">
+          <label for="pattern-preview-from">Cycle starts</label>
+          <span class="preview-from__box">
+            <input
+              id="pattern-preview-from"
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              [matDatepicker]="previewPicker"
+              [value]="previewAnchor()"
+              (dateInput)="setPreviewAnchor($event.value ?? '')"
+            />
+            <mat-datepicker-toggle [for]="previewPicker" />
+            <mat-datepicker #previewPicker />
+          </span>
+        </div>
       </div>
       @if (preview().length) {
         <table class="preview" aria-describedby="pattern-preview-note">

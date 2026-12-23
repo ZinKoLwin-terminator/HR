@@ -380,9 +380,10 @@ describe('adjustment helpers', () => {
       employeeId: 3,
       date: '2026-11-19',
     });
+    // The field shows the date day first (dd/MM/yyyy); its value stays 2026-11-19.
     expect(
       document.querySelector<HTMLInputElement>('app-adjustment-form-dialog #adj-date')?.value,
-    ).toBe('2026-11-19');
+    ).toBe('19/11/2026');
     TestBed.inject(MatDialog).closeAll();
   });
 });

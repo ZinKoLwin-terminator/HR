@@ -12,6 +12,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
@@ -59,6 +60,7 @@ const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
     MatDialogModule,
     MatFormFieldModule,
     MatIconModule,
+    MatDatepickerModule,
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
@@ -113,7 +115,17 @@ const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
             Date <span class="req" aria-hidden="true">*</span>
           </label>
           <mat-form-field subscriptSizing="dynamic">
-            <input matInput id="ot-date" type="date" formControlName="date" [max]="today" />
+            <input
+              matInput
+              id="ot-date"
+              formControlName="date"
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              [matDatepicker]="otDatePicker"
+              [max]="today"
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="otDatePicker" />
+            <mat-datepicker #otDatePicker />
             <mat-error><app-field-error [control]="form.controls.date" label="Date" /></mat-error>
           </mat-form-field>
         </div>

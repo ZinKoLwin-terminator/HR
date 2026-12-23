@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, linkedSignal, signal } from '@angu
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { DateAdapter, ErrorStateMatcher, MAT_DATE_FORMATS } from '@angular/material/core';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -71,7 +71,6 @@ import { ListToolbarComponent } from '../../../shared/components/list-workspace/
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { addDays, todayIso } from '../../../shared/utilities/date.util';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -122,10 +121,6 @@ type AssignKind = 'shift' | 'rotation';
     RefreshButtonComponent,
     ReactiveFormsModule,
     SearchFieldComponent,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   templateUrl: './shift-assignment.component.html',
   styleUrl: './shift-assignment.component.scss',

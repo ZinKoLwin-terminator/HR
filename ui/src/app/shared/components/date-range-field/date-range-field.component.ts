@@ -1,9 +1,7 @@
 import { Component, afterNextRender, input, linkedSignal, output, viewChild } from '@angular/core';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDateRangePicker, MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../forms/iso-date-adapter';
 import { DateRange } from '../../utilities/date-presets';
 
 export type { DateRange } from '../../utilities/date-presets';
@@ -19,10 +17,6 @@ export type { DateRange } from '../../utilities/date-presets';
 @Component({
   selector: 'app-date-range-field',
   imports: [MatDatepickerModule, MatFormFieldModule, MatIconModule],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
-  ],
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="range">
       <mat-date-range-input [rangePicker]="picker" [attr.aria-label]="label()">

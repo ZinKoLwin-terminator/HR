@@ -1,5 +1,5 @@
-import { Injectable } from '@angular/core';
-import { DateAdapter, MatDateFormats } from '@angular/material/core';
+import { Injectable, Provider } from '@angular/core';
+import { DateAdapter, MAT_DATE_FORMATS, MatDateFormats } from '@angular/material/core';
 import { parseIsoDate, toIsoDate } from '../utilities/date.util';
 
 const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -160,4 +160,15 @@ export class IsoDateAdapter extends DateAdapter<string> {
     }
     return this.invalid();
   }
+}
+
+/**
+ * Every date picker of the app shows and takes dates as dd/MM/yyyy and keeps yyyy-MM-dd values.
+ * Provided once in app.config.ts (and for unit tests in test-providers.ts).
+ */
+export function provideIsoDateAdapter(): Provider[] {
+  return [
+    { provide: DateAdapter, useClass: IsoDateAdapter },
+    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
+  ];
 }

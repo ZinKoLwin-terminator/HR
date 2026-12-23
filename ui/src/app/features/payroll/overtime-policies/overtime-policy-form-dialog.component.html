@@ -80,7 +80,16 @@
         <div class="row">
           <mat-form-field>
             <mat-label>Start date</mat-label>
-            <input matInput type="date" formControlName="effectiveFrom" required />
+            <input
+              matInput
+              formControlName="effectiveFrom"
+              required
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              [matDatepicker]="otpFromPicker"
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="otpFromPicker" />
+            <mat-datepicker #otpFromPicker />
             @if (mode === 'revise' && data.policy?.lastUsedOn) {
               <mat-hint
                 >After {{ data.policy.lastUsedOn }}, the last overtime on a payslip</mat-hint
@@ -93,7 +102,15 @@
           @if (!fixedGroup) {
             <mat-form-field>
               <mat-label>End date</mat-label>
-              <input matInput type="date" formControlName="effectiveTo" />
+              <input
+                matInput
+                formControlName="effectiveTo"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+                [matDatepicker]="otpToPicker"
+              />
+              <mat-datepicker-toggle matIconSuffix [for]="otpToPicker" />
+              <mat-datepicker #otpToPicker />
               <mat-hint>Last day in force. Empty = no end</mat-hint>
               <mat-error><app-field-error [control]="c.effectiveTo" label="End date" /></mat-error>
             </mat-form-field>

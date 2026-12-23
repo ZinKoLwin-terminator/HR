@@ -61,11 +61,16 @@
       </button>
       <input
         class="field"
-        type="month"
         aria-label="Month"
+        placeholder="mm/yyyy"
+        autocomplete="off"
+        appMonthPicker
+        [matDatepicker]="monthPicker"
         [value]="month()"
-        (change)="month.set($any($event.target).value)"
+        (dateInput)="$event.value && month.set($event.value)"
       />
+      <mat-datepicker-toggle [for]="monthPicker" />
+      <mat-datepicker #monthPicker appMonthPicker />
       <button mat-icon-button type="button" aria-label="Next month" (click)="stepMonth(1)">
         <mat-icon>chevron_right</mat-icon>
       </button>

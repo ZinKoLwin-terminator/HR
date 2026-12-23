@@ -11,6 +11,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
@@ -90,6 +91,7 @@ const endDateRule: ValidatorFn = (group) => {
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
+    MatDatepickerModule,
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
@@ -188,7 +190,16 @@ const endDateRule: ValidatorFn = (group) => {
                 <span class="req" aria-hidden="true">*</span>
               </label>
               <mat-form-field subscriptSizing="dynamic">
-                <input matInput id="holiday-start" type="date" formControlName="start" />
+                <input
+                  matInput
+                  id="holiday-start"
+                  formControlName="start"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                  [matDatepicker]="holidayStartPicker"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="holidayStartPicker" />
+                <mat-datepicker #holidayStartPicker />
                 <mat-hint>One holiday per company per date</mat-hint>
                 <mat-error
                   ><app-field-error
@@ -206,10 +217,14 @@ const endDateRule: ValidatorFn = (group) => {
                   <input
                     matInput
                     id="holiday-end"
-                    type="date"
                     formControlName="end"
+                    placeholder="dd/mm/yyyy"
+                    autocomplete="off"
+                    [matDatepicker]="holidayEndPicker"
                     [min]="values().start"
                   />
+                  <mat-datepicker-toggle matIconSuffix [for]="holidayEndPicker" />
+                  <mat-datepicker #holidayEndPicker />
                   <mat-error
                     ><app-field-error [control]="form.controls.end" label="End date"
                   /></mat-error>

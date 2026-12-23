@@ -9,6 +9,8 @@ import {
   ReactiveFormsModule,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MonthPickerDirective } from '../../../shared/forms/month-picker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -48,6 +50,7 @@ import { OrganizationLookupService } from '../../organization/organization-looku
 import { monthLabel, policyRuleRows } from '../../../core/utilities/policy-scope';
 import { PolicyRulesComponent } from '../../../shared/components/policy-rules/policy-rules.component';
 import { bonusExample, bonusFormula, formatAmount } from '../../../core/utilities/policy-formulas';
+import { pickerMessage } from '../../../shared/validators/validation-messages';
 
 type TierForm = FormGroup<{
   fromDays: FormControl<number | null>;
@@ -70,6 +73,8 @@ const STARTER_TIERS: AttendanceBonusTier[] = [
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
+    MatDatepickerModule,
+    MonthPickerDirective,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -139,7 +144,16 @@ const STARTER_TIERS: AttendanceBonusTier[] = [
               </mat-form-field>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>From month</mat-label>
-                <input matInput type="month" formControlName="effectiveFrom" />
+                <input
+                  matInput
+                  formControlName="effectiveFrom"
+                  placeholder="mm/yyyy"
+                  autocomplete="off"
+                  appMonthPicker
+                  [matDatepicker]="fromMonthPicker"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="fromMonthPicker" />
+                <mat-datepicker #fromMonthPicker appMonthPicker />
                 <mat-hint>Earlier months get no bonus</mat-hint>
                 <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
               </mat-form-field>
@@ -638,7 +652,10 @@ export class AttendanceBonusPolicyPageComponent implements HasUnsavedChanges {
   }
 
   protected error(control: AbstractControl): string {
-    return (control.getError('server') as string | null) ?? '';
+    return (
+      (control.getError('server') as string | null) ??
+      pickerMessage(control.errors, 'Month', 'month')
+    );
   }
 
   protected save(): void {

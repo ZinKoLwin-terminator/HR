@@ -34,6 +34,21 @@ const MESSAGES: Record<string, MessageFactory> = {
   rule: (_, e) => String(e),
 };
 
+/**
+ * The message for a date picker's own errors (text that is not a date or month, or one outside
+ * its min / max), or '' when there is none. For screens that otherwise show server errors only.
+ */
+export function pickerMessage(
+  errors: ValidationErrors | null | undefined,
+  label: string,
+  unit: 'date' | 'month' = 'date',
+): string {
+  if (errors?.['matDatepickerParse']) return `Enter a valid ${unit}.`;
+  if (errors?.['matDatepickerMin']) return `${label} is earlier than allowed.`;
+  if (errors?.['matDatepickerMax']) return `${label} is later than allowed.`;
+  return '';
+}
+
 /** First human-readable message for a control's errors. */
 export function validationMessage(
   errors: ValidationErrors | null | undefined,
