@@ -789,6 +789,8 @@ test(
       await openSelect(page.getByRole('combobox', { name: 'Mode' }));
       await page.getByRole('option', { name: 'On', exact: true }).click();
       await page.getByLabel('Effective from').fill(LATE_MONTH.from);
+      // The form starts from the shared rule, which may have a limit: clear it.
+      await page.getByLabel('Staff fine limit a month (% of basic)').clear();
       await page.getByRole('button', { name: 'Save rule' }).click();
       await expect(page.getByText('Required before fines can be made.')).toBeVisible();
       await expect(
