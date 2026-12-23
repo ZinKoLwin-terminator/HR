@@ -9,7 +9,13 @@
     (removed)="setTab('All')"
     (cleared)="setTab('All')"
   />
-  <app-list-summary pageTools label="Adjustments summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Adjustments summary"
+    [items]="summary()"
+    [activeFilter]="tab()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canApprove()) {
     <button
       pageActions

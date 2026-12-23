@@ -8,7 +8,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Staff fines summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Staff fines summary"
+    [items]="summary()"
+    [activeFilter]="summaryFilter()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   <ng-container pageActions>
     @if (view() === 'list' && canApprove()) {
       @if (selected().size) {

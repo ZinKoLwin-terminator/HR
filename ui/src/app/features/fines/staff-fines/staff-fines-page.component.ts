@@ -52,6 +52,8 @@ const PAGE_SIZE = 10;
 /** The largest page the API serves; bulk approval reads the pending fines in pages of it. */
 const BULK_PAGE = 200;
 const MAX_BULK = 1000;
+/** The Total fines summary count: no State filter. */
+const ALL_STATES = 'all';
 
 /** The fines of the staff: list, totals by employee, entering, generating and deciding. */
 @Component({
@@ -165,21 +167,36 @@ export class StaffFinesPageComponent {
   );
   protected readonly staffRows = computed(() => safeValue(this.staff) ?? []);
 
-  /** Counts beside the title, over the month, type, employee and search (every state). */
+  /**
+   * Counts beside the title, over the month, type, employee and search (every state). Each one
+   * is a shortcut to the State filter of the list view.
+   */
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const totals = safeValue(this.totals);
     const count = (state: FineState) => totals?.find((c) => c.state === state)?.count ?? 0;
+    const item = (label: string, state: FineState, tone: ListSummaryItem['tone']) => ({
+      label,
+      value: totals ? count(state) : null,
+      tone,
+      filter: state,
+    });
     return [
       {
         label: 'Total fines',
         value: totals ? totals.reduce((sum, c) => sum + c.count, 0) : null,
         tone: 'primary',
+        filter: ALL_STATES,
       },
-      { label: 'Pending', value: totals ? count('Pending') : null, tone: 'warning' },
-      { label: 'Approved', value: totals ? count('Approved') : null, tone: 'success' },
-      { label: 'In payroll', value: totals ? count('In payroll') : null, tone: 'info' },
+      item('Pending', 'Pending', 'warning'),
+      item('Approved', 'Approved', 'success'),
+      item('In payroll', 'In payroll', 'info'),
     ];
   });
+
+  /** The summary count that matches the list's State filter; none in the staff view. */
+  protected readonly summaryFilter = computed<string | null>(() =>
+    this.view() === 'list' ? (this.state() ?? ALL_STATES) : null,
+  );
 
   /** Filters in the Filter drawer that apply to the view shown (the month stays in the toolbar). */
   protected readonly filterCount = computed(
@@ -273,6 +290,15 @@ export class StaffFinesPageComponent {
     if (key === 'state') this.state.set(null);
     if (key === 'type') this.typeId.set(null);
     if (key === 'employee') this.employee.set(null);
+  }
+
+  /**
+   * A summary count was chosen: the list view with that state, or every state when it was
+   * already chosen (or Total was).
+   */
+  protected onSummaryFilter(value: string | null): void {
+    this.view.set('list');
+    this.state.set(value === null || value === ALL_STATES ? null : (value as FineState));
   }
 
   /** "Clear all" (the drawer's and the chips'): state, type and employee; the month stays. */

@@ -9,7 +9,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Leave applications summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Leave applications summary"
+    [items]="summary()"
+    [activeFilter]="tab()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate()) {
     <!-- Disabled until the employees are loaded, so the form never opens with an empty list. -->
     <button

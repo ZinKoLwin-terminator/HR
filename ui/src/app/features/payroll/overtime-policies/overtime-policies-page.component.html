@@ -9,7 +9,13 @@
     (removed)="clearFilters()"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Overtime policies summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Overtime policies summary"
+    [items]="summary()"
+    [activeFilter]="tab()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate()) {
     <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm('create')">
       <mat-icon>add</mat-icon>Add policy

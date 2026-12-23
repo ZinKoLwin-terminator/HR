@@ -508,16 +508,26 @@ export class LeaveApprovalsPageComponent {
 
   // ---- Header and filters -----------------------------------------------------------------
 
-  /** Counts beside the title, before the search: waiting, then the decisions by status. */
+  /**
+   * Counts beside the title, before the search: waiting, then the decisions by status.
+   * Waiting opens the waiting list; a decision opens the history filtered to it.
+   */
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const decided: Record<Decided, number> = { Approved: 0, Rejected: 0, Cancelled: 0 };
     for (const row of this.history()) decided[row.app.status as Decided]++;
     return [
-      { label: 'Waiting', value: this.waitingCount(), tone: 'warning' },
-      { label: 'Approved', value: decided.Approved, tone: 'success' },
-      { label: 'Rejected', value: decided.Rejected, tone: 'danger' },
-      { label: 'Cancelled', value: decided.Cancelled, tone: 'neutral' },
+      { label: 'Waiting', value: this.waitingCount(), tone: 'warning', filter: 'waiting' },
+      { label: 'Approved', value: decided.Approved, tone: 'success', filter: 'Approved' },
+      { label: 'Rejected', value: decided.Rejected, tone: 'danger', filter: 'Rejected' },
+      { label: 'Cancelled', value: decided.Cancelled, tone: 'neutral', filter: 'Cancelled' },
     ];
+  });
+
+  /** The summary count that matches the view: Waiting, a decision, or none (all history). */
+  protected readonly summaryFilter = computed<string | null>(() => {
+    if (this.view() === 'waiting') return 'waiting';
+    const status = this.historyFilter();
+    return status === 'all' ? null : status;
   });
 
   /** Filters in the Filter drawer that are applied (decision history only). */
@@ -571,6 +581,21 @@ export class LeaveApprovalsPageComponent {
   protected setHistoryFilter(value: HistoryFilter): void {
     this.historyFilter.set(value);
     this.pageIndex.set(0);
+  }
+
+  /**
+   * A summary count was chosen. Waiting opens the waiting list (choosing it again keeps it);
+   * a decision opens the history filtered to it, and choosing it again shows all history.
+   */
+  protected onSummaryFilter(value: string | null): void {
+    if (value === 'waiting') {
+      this.setView('waiting');
+    } else if (value === null) {
+      if (this.view() === 'history') this.setHistoryFilter('all');
+    } else {
+      this.setView('history');
+      this.setHistoryFilter(value as Decided);
+    }
   }
 
   protected onPage(event: PageEvent): void {

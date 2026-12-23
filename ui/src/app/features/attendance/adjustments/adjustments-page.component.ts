@@ -316,15 +316,19 @@ export class AdjustmentsPageComponent {
       : pageSlice(this.filtered(), this.pageIndex(), this.pageSize()),
   );
 
-  /** Counts beside the title: every request, then what waits and what was decided this month. */
+  /**
+   * Counts beside the title: every request, then what waits and what was decided this month.
+   * Total and Waiting are shortcuts to the Status filter.
+   */
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const s = this.stats();
     return [
-      { label: 'Total requests', value: this.counts().All, tone: 'primary' },
+      { label: 'Total requests', value: this.counts().All, tone: 'primary', filter: 'All' },
       {
         label: 'Waiting',
         value: s.pending,
         tone: 'warning',
+        filter: 'Pending',
         hint: `Waiting for approval; ${s.lateRemoved} would remove a late mark`,
       },
       { label: 'Missing punches', value: s.missing, tone: 'danger' },
@@ -383,6 +387,11 @@ export class AdjustmentsPageComponent {
   protected setTab(tab: Tab): void {
     this.tab.set(tab);
     this.clearSelection();
+  }
+
+  /** A summary count was chosen: its status, or every status when it was already chosen. */
+  protected onSummaryFilter(value: string | null): void {
+    this.setTab((value ?? 'All') as Tab);
   }
 
   protected setSearch(value: string): void {
