@@ -26,8 +26,8 @@ export const FINE_ROUTES: Routes = [
   },
   {
     path: 'attendance-policy',
-    title: 'Attendance Policy',
-    data: { breadcrumb: 'Attendance Policy' },
+    title: 'Fine Policy',
+    data: { breadcrumb: 'Fine Policy' },
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./attendance-policy/attendance-policy-page.component').then(

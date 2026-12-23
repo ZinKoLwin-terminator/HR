@@ -206,8 +206,8 @@ export const ATTENDANCE_GUIDE: readonly GuideBlock[] = [
   {
     type: 'paragraph',
     text: {
-      en: 'Late and absent days change pay only through rules HR turns on: late fines (Fines → Attendance Policy) and, in Payroll, the absence deduction and the attendance bonus. Approved unpaid leave is always deducted.',
-      my: 'နောက်ကျ/ပျက်ကွက်ရက်များသည် HR ဖွင့်ထားသော စည်းမျဉ်းများမှတစ်ဆင့်သာ လစာကို ပြောင်းသည် — Late fine (Fines → Attendance Policy) နှင့် Payroll ရှိ Absence deduction၊ Attendance bonus။ ခွင့်ပြုပြီး လစာမဲ့ခွင့်ကို အမြဲနုတ်သည်။',
+      en: 'Late and absent days change pay only through rules HR turns on: late fines (Fines → Fine Policy) and, in Payroll, the absence deduction and the attendance bonus. Approved unpaid leave is always deducted.',
+      my: 'နောက်ကျ/ပျက်ကွက်ရက်များသည် HR ဖွင့်ထားသော စည်းမျဉ်းများမှတစ်ဆင့်သာ လစာကို ပြောင်းသည် — Late fine (Fines → Fine Policy) နှင့် Payroll ရှိ Absence deduction၊ Attendance bonus။ ခွင့်ပြုပြီး လစာမဲ့ခွင့်ကို အမြဲနုတ်သည်။',
     },
   },
 

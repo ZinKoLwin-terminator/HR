@@ -31,13 +31,14 @@ test.describe('overtime policies', () => {
 
     await page.getByRole('button', { name: 'Add policy' }).click();
     await dialogFocused(page);
-    await expect(dialog(page).getByRole('heading', { name: 'Hourly rate' })).toBeVisible();
+    // A new policy starts at an amount per hour, so it needs no hourly rate.
+    await expect(dialog(page).getByRole('heading', { name: 'Hourly rate' })).toHaveCount(0);
+    await expect(dialog(page).getByLabel('Rate', { exact: true })).toHaveValue('');
     // Employee 5 of the sample data works for the first company.
     await chooseInDialog(page, 'Company', 'APEX Technologies');
     await chooseInDialog(page, 'Paid as', 'Amount per hour');
     await dialog(page).getByLabel('Rate', { exact: true }).fill('1700');
-    // No rate needs the hourly rate any more, and the example follows: 2.5 h x 1,700.
-    await expect(dialog(page).getByRole('heading', { name: 'Hourly rate' })).toHaveCount(0);
+    // The example follows: 2.5 h x 1,700.
     await expect(dialog(page).locator('.preview')).toContainText('1,700 per hour');
     await expect(dialog(page).locator('.preview__total')).toContainText('4,250');
     const name = await dialog(page).getByLabel('Policy name').inputValue();
@@ -116,6 +117,9 @@ test.describe('overtime policies', () => {
     await page.getByRole('button', { name: 'Add policy' }).click();
     await dialogFocused(page);
     const save = dialog(page).getByRole('button', { name: 'Create policy' });
+    // A new policy starts at an amount per hour; this one pays a multiple.
+    await chooseInDialog(page, 'Paid as', 'Times the hourly rate');
+    await dialog(page).getByLabel('Rate', { exact: true }).fill('1.5');
 
     // Everyone already has a policy.
     await save.click();

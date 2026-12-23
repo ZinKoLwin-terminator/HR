@@ -232,6 +232,16 @@ describe('overtime policy form values', () => {
     expect({ ...sent, rates: [] }).toEqual({ ...input, rates: [] });
   });
 
+  it('starts a new policy at an amount per hour still to be entered', () => {
+    const form = createPolicyForm(newPolicyInput('2026-11-01'));
+    expect(form.controls.sameEveryDay.value).toBe(true);
+    expect(form.controls.rates.controls.Normal.at(0).getRawValue()).toEqual({
+      toMinutes: null,
+      rateType: 'FixedPerHour',
+      value: null,
+    });
+  });
+
   it('copies one rate to every day and leaves the hourly rate out when nothing needs it', () => {
     const form = createPolicyForm(newPolicyInput('2026-11-01'));
     form.controls.rates.controls.Normal.at(0).patchValue({ rateType: 'FixedPerHour', value: 1700 });
@@ -247,6 +257,7 @@ describe('overtime policy form values', () => {
     'sends usual hours when %s hides them, so a hidden field cannot block a save',
     (divisorMethod) => {
       const form = createPolicyForm({ ...newPolicyInput('2026-11-01'), name: 'Hidden' });
+      form.controls.rates.controls.Normal.at(0).patchValue({ rateType: 'Multiplier', value: 1.5 });
       form.patchValue({ hoursPerDay: 0, hoursMethod: 'FromShift' });
       expect(policyFromForm(form)).toMatchObject({ hoursPerDay: 0, hoursMethod: 'FromShift' });
       form.patchValue({ divisorMethod, divisorValue: 44 });
@@ -404,11 +415,20 @@ describe('OvertimePolicyFormDialogComponent', () => {
     return { fixture, el, close, submit, form: component.form };
   }
 
+  /** A new policy starts at an amount per hour still to be entered; these tests start from ×1.5. */
+  const timesHourly = (form: ReturnType<typeof createPolicyForm>) =>
+    form.controls.rates.controls.Normal.at(0).patchValue({ rateType: 'Multiplier', value: 1.5 });
+
   it('needs only a company and an amount for "1,700 per hour", and shows what it pays', async () => {
     const { fixture, el, close, submit, form } = await render();
-    expect(el.textContent).toContain('Hourly rate');
+    // A new policy starts at an amount per hour, so it needs no hourly rate.
+    expect(form.controls.rates.controls.Normal.at(0).value).toMatchObject({
+      rateType: 'FixedPerHour',
+      value: null,
+    });
+    expect(el.textContent).not.toContain('Hourly rate');
     form.controls.companyId.setValue(1);
-    form.controls.rates.controls.Normal.at(0).patchValue({ rateType: 'FixedPerHour', value: 1700 });
+    form.controls.rates.controls.Normal.at(0).patchValue({ value: 1700 });
     await settle(fixture);
     await new Promise((resolve) => setTimeout(resolve, 300));
     await settle(fixture, 4);
@@ -433,6 +453,7 @@ describe('OvertimePolicyFormDialogComponent', () => {
 
   it('shows the messages after Save only, each on its field', async () => {
     const { fixture, el, close, submit, form } = await render();
+    timesHourly(form);
     form.patchValue({ name: '', minMinutes: 5, divisorMethod: 'FixedDays', divisorValue: 0 });
     form.controls.rates.controls.Normal.at(0).patchValue({ value: null });
     await settle(fixture, 2);
@@ -455,6 +476,7 @@ describe('OvertimePolicyFormDialogComponent', () => {
 
   it('moves to a wrong range when it is the first mistake', async () => {
     const { fixture, el, submit, form } = await render();
+    timesHourly(form);
     addTier(form.controls.rates.controls.Normal);
     await settle(fixture, 2);
     await submit();
@@ -484,6 +506,7 @@ describe('OvertimePolicyFormDialogComponent', () => {
 
   it('shows a server message about the rates next to the rates, until something changes', async () => {
     const { fixture, el, submit, form } = await render();
+    timesHourly(form);
     vi.spyOn(TestBed.inject(OvertimePolicyDataService), 'create').mockReturnValue(
       throwError(() => ({
         code: 'Validation',
@@ -504,6 +527,7 @@ describe('OvertimePolicyFormDialogComponent', () => {
 
   it('asks for the example with a first day even while the field is empty', async () => {
     const { fixture, form } = await render();
+    timesHourly(form);
     const preview = vi.spyOn(TestBed.inject(OvertimePolicyDataService), 'preview');
     form.patchValue({ effectiveFrom: '' });
     await settle(fixture, 2);
@@ -538,7 +562,8 @@ describe('OvertimePolicyFormDialogComponent', () => {
   });
 
   it('keeps the dialog open with the server’s message', async () => {
-    const { el, close, submit } = await render();
+    const { el, close, submit, form } = await render();
+    timesHourly(form);
     vi.spyOn(TestBed.inject(OvertimePolicyDataService), 'create').mockReturnValue(
       throwError(() => ({
         code: 'Validation',

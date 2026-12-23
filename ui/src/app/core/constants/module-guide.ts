@@ -675,7 +675,7 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
-        label: 'Attendance Policy',
+        label: 'Fine Policy',
         route: '/fines/attendance-policy',
         text: {
           en: 'How much each late day costs, free days and the monthly limit for staff fines (late fines do not count toward it).',

@@ -232,6 +232,7 @@ test(
       await openDialog(page, 'Add policy');
       await choose(page, 'Company', COMPANY);
       await dialog(page).getByLabel('Start date').fill('2025-03-15');
+      await dialog(page).getByLabel('Rate', { exact: true }).fill('1700');
       await dialog(page).getByLabel('Policy name').fill(`${POLICY} again`);
       await dialog(page).getByRole('button', { name: 'Create policy' }).click();
       await expect(
@@ -470,6 +471,9 @@ async function addCompanyPolicy(
   await choose(page, 'Company', COMPANY);
   await dialog(page).getByLabel('Start date').fill(from);
   await dialog(page).getByLabel('End date').fill(to);
+  // A new policy starts at an amount per hour; these start from x1.5 of the hourly rate.
+  await choose(page, 'Paid as', 'Times the hourly rate');
+  await dialog(page).getByLabel('Rate', { exact: true }).fill('1.5');
   await rules();
   await dialog(page).getByRole('button', { name: 'Create policy' }).click();
   await expect(page.getByText(`Overtime policy "${name}" created successfully.`)).toBeVisible({
@@ -622,6 +626,9 @@ test(
       await openDialog(page, 'Add policy');
       await dialog(page).getByLabel('Policy name').fill(INTERNS);
       await dialog(page).getByLabel('Start date').fill('2030-01-01');
+      // A new policy starts at an amount per hour; this one pays a multiple.
+      await choose(page, 'Paid as', 'Times the hourly rate');
+      await dialog(page).getByLabel('Rate', { exact: true }).fill('1.5');
       await dialog(page).getByRole('button', { name: 'Create policy' }).click();
       await expect(dialog(page).getByRole('alert').first()).toContainText(
         'Another version of this group is in force in that period.',

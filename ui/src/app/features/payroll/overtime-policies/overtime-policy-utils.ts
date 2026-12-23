@@ -325,7 +325,10 @@ export function comparePolicies(names: GroupNames) {
     b.effectiveFrom.localeCompare(a.effectiveFrom);
 }
 
-/** What a new policy starts from: the default rules, the same rate every day. */
+/**
+ * What a new policy starts from: the default rules and the same rate every day, paid as an
+ * amount per hour that is still to be entered (NaN is an empty number field).
+ */
 export function newPolicyInput(effectiveFrom: string): OvertimePolicyInput {
   return {
     name: '',
@@ -363,8 +366,8 @@ export function newPolicyInput(effectiveFrom: string): OvertimePolicyInput {
       dayType,
       fromMinutes: 0,
       toMinutes: null,
-      rateType: 'Multiplier',
-      value: 1.5,
+      rateType: 'FixedPerHour',
+      value: NaN,
     })),
   };
 }

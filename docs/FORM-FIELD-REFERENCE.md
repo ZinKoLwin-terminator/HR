@@ -742,7 +742,7 @@ Permission: ကြည့် `payroll:View`၊ Add policy `payroll:Create`၊ Edi
 | **Rates by kind of day** | | | |
 | Same rate every day | ရက်တိုင်း တူ (switch) | | ပိတ်ရင် Normal day / Rest day / Public holiday / Company holiday တစ်ခုစီ (ပထမအကြိမ် Normal day ကို ကူးပေး) |
 | Up to | range ဆုံးမိနစ် (နောက်ဆုံး range မှာ မရှိ) | * | စမိနစ်ထက် ကြီး၊ ≤ 1440: `"Each range must end after it starts."`။ Range တွေ မထပ်မပြတ်၊ နောက်ဆုံးက အဆုံးမရှိ |
-| Paid as | Times the hourly rate / Amount per hour / Amount per day | * | Amount per hour ကို မိနစ်အလိုက် ခွဲပေး။ Amount per day က entry တစ်ခု၊ ရက်အမျိုးအစား၊ range တစ်ခုလျှင် တစ်ကြိမ် |
+| Paid as | Times the hourly rate / Amount per hour / Amount per day | * | Policy အသစ်မှာ default = Amount per hour (Rate ဗလာ၊ ကိုယ်တိုင်ထည့်ရ)။ Amount per hour ကို မိနစ်အလိုက် ခွဲပေး။ Amount per day က entry တစ်ခု၊ ရက်အမျိုးအစား၊ range တစ်ခုလျှင် တစ်ကြိမ် |
 | Rate | တန်ဖိုး | * | ≥ 0 (0 = not paid)၊ ဒဿမ ≤ 4။ ဆ ≤ 100 (`"A multiple is at most 100."`)၊ ငွေ ≤ 1,000,000,000 (`"An amount is at most 1,000,000,000."`)၊ ဗလာ: `"Enter a rate of 0 or more."` |
 | Add a range / ဖျက် (အမှိုက်ပုံး) | range ထည့်/ဖျက် | | Policy တစ်ခုလုံးမှာ rate ၁၀၀ အထိ |
 | Overtime over midnight: pay each day by its own kind | သန်းခေါင်ကျော်ရင် နောက်ရက်ရဲ့ အမျိုးအစားနဲ့ ခွဲပေး | | ပိတ်ထားရင် စတဲ့ရက်ရဲ့ အမျိုးအစား |
@@ -1202,7 +1202,7 @@ Permission: `fines:View` (screen ၃ ခုလုံး)၊ Add `fines:Create`�
 
 `LATE` (Attendance) type ကို ဖျက်မရ: `"The attendance fine type cannot be deleted. Deactivate it instead."`။ Fine သုံးထားတဲ့ type ကို ဖျက်မရ။
 
-### Attendance policy (`/fines/attendance-policy`)
+### Fine policy (`/fines/attendance-policy`)
 
 | Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
 |---|---|---|---|

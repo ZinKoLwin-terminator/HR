@@ -210,12 +210,12 @@ Module `fines`: View, Create, Edit, Approve. There is **no Delete**: deleting a 
 | Screen | Route | Permission | Purpose |
 | --- | --- | --- | --- |
 | Fine Types | `/fines/types` | `fines:View` (add `fines:Create`, edit and delete `fines:Edit`) | Generic list and dialog; "Missing: not deducted" where a type has no approval |
-| Attendance Policy | `/fines/attendance-policy` | `fines:View` (first save of a scope `fines:Create`, later saves and Remove `fines:Edit`) | One form per scope (All companies, or a company), tiers, and "Try it" (basic, working days, minutes late: the fine before free days and the limit). A company starts from the shared rule with mode Off. Turning On asks for confirmation |
+| Fine Policy | `/fines/attendance-policy` | `fines:View` (first save of a scope `fines:Create`, later saves and Remove `fines:Edit`) | One form per scope (All companies, or a company), tiers, and "Try it" (basic, working days, minutes late: the fine before free days and the limit). A company starts from the shared rule with mode Off. Turning On asks for confirmation |
 | Staff Fines | `/fines/staff` | `fines:View` | Month, type and name filters; state chips with counts; "By staff" totals; Generate attendance fines; Add fine; Approve selected / Approve all pending (up to 1,000 of the current filters); row menu Approve, Reject, Waive, Back to pending, Edit, Delete |
 | Payroll Review | `/payroll/processing/:id` | `payroll:View` and `fines:View` | The "Settle these fines before approving" box for a Pending Approval period |
 | My Fines | `/my/fines` | Signed in | Section 7 |
 
-`/fines` opens Staff Fines. The sidebar shows **Fines** (Setup: Fine Types, Attendance Policy; Operations: Staff Fines)
+`/fines` opens Staff Fines. The sidebar shows **Fines** (Setup: Fine Types, Fine Policy; Operations: Staff Fines)
 under `fines:View`, and **My Fines** for everybody.
 
 ## 10. API
@@ -255,8 +255,8 @@ rowVersion`. `state` is one of `Pending, Approved, In payroll, Deducted, Waived,
   approval is entered (it is dated before that period's end).
 - A rule's limit applies to staff (manual) fines only, all manual types together; late fines are limited only by the room.
 - Saving a scope's **first** own rule is a create on the API (`fines:Create`); changing or removing it needs
-  `fines:Edit`. The Attendance Policy screen enables the form by the same rule. The starter roles hold both.
-- The Attendance Policy screen lists every saved rule in a **Rules** table above the form (All companies first, then
+  `fines:Edit`. The Fine Policy screen enables the form by the same rule. The starter roles hold both.
+- The Fine Policy screen lists every saved rule in a **Rules** table above the form (All companies first, then
   each company with its own rule: mode, first day, free days and staff fine limit; a rule that has not started is marked).
   A company's own rule wins over All companies, so changing the All companies rule does not change that company. With no
   rule for every company the screen opens on the first company's own rule.

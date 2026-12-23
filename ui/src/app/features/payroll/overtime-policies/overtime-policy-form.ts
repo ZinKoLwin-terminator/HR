@@ -39,7 +39,8 @@ export function tierForm(
   return new FormGroup({
     toMinutes: new FormControl<number | null>(tier.toMinutes),
     rateType: new FormControl(tier.rateType, { nonNullable: true }),
-    value: new FormControl<number | null>(tier.value),
+    // NaN (a rate still to be entered) shows as an empty field.
+    value: new FormControl<number | null>(Number.isNaN(tier.value) ? null : tier.value),
   });
 }
 

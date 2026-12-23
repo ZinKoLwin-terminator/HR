@@ -77,7 +77,7 @@ const HINTS: Record<FineGenerationAction, string> = {
         } @else {
           <p class="lead">
             No late days to fine. Check that the
-            <a routerLink="/fines/attendance-policy" mat-dialog-close>attendance policy</a> is On or
+            <a routerLink="/fines/attendance-policy" mat-dialog-close>fine policy</a> is On or
             Preview and effective in this month.
           </p>
         }

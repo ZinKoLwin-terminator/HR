@@ -35,8 +35,8 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
   });
 
   await test.step('Try the attendance policy: 45 minutes late costs 5,000', async () => {
-    await openMenu(page, 'Fines', 'Attendance Policy');
-    await expect(page.getByRole('heading', { name: 'Attendance policy' })).toBeVisible();
+    await openMenu(page, 'Fines', 'Fine Policy');
+    await expect(page.getByRole('heading', { name: 'Fine policy' })).toBeVisible();
     // The sample calculator moved into the "Try it" drawer, for the open rule.
     const tryIt = await openTryIt(page);
     await tryIt.getByRole('spinbutton', { name: 'Minutes late' }).fill('45');
@@ -51,7 +51,7 @@ test('Flow 9: fines, from the attendance policy to the payslip', async ({ page }
     await page.getByLabel('Staff fine limit a month (% of basic)').fill('20');
     await page.getByRole('button', { name: 'Save rule' }).click();
     await page.getByRole('button', { name: 'Turn on' }).click();
-    await expect(page.getByText('Attendance policy saved.')).toBeVisible();
+    await expect(page.getByText('Fine policy saved.')).toBeVisible();
   });
 
   await test.step('Give the Late fine type its approval number and date', async () => {

@@ -78,7 +78,7 @@ const MODE_HINTS: Record<FinePolicyMode, string> = {
   ],
   template: `
     <app-page-header
-      title="Attendance policy"
+      title="Fine policy"
       description="How much each late day costs. Fines are made in Staff fines and deducted only after approval. Sample rules, not legal advice."
     >
       <app-filter-popup
@@ -647,7 +647,7 @@ export class AttendancePolicyPageComponent implements HasUnsavedChanges {
         this.saving.set(false);
         this.fresh.set(false);
         this.form.markAsPristine();
-        this.toast.success('Attendance policy saved.');
+        this.toast.success('Fine policy saved.');
         this.data.reload();
       },
       error: (error: unknown) => {
