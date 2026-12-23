@@ -134,11 +134,11 @@ test.describe('attendance dashboard', () => {
       sunday.setDate(sunday.getDate() - 1);
     } while (sunday.getDay() !== 0);
     const p = (n: number) => String(n).padStart(2, '0');
+    // The stepper's hidden date field takes dd/MM/yyyy and opens the day as soon as it is complete.
     const dateInput = page.getByLabel('Date', { exact: true });
     await dateInput.fill(
-      `${sunday.getFullYear()}-${p(sunday.getMonth() + 1)}-${p(sunday.getDate())}`,
+      `${p(sunday.getDate())}/${p(sunday.getMonth() + 1)}/${sunday.getFullYear()}`,
     );
-    await dateInput.dispatchEvent('change');
     const banner = page.getByRole('note');
     await expect(banner).toContainText("Sunday isn't a working day for most shifts.");
     expect(await scheduled()).toBe(0);

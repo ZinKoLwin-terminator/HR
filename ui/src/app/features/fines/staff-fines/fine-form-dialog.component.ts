@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { isAppError } from '../../../core/models/common.models';
@@ -12,6 +13,7 @@ import { FineDataService } from '../../../core/services/data/fine-data.services'
 import { errorMessage } from '../../../core/services/ui-notification.service';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { EmployeePickerComponent } from '../../performance-management/shared/employee-picker.component';
+import { pickerMessage } from '../../../shared/validators/validation-messages';
 
 export interface FineFormData {
   /** The pending fine to change, or null to add one. */
@@ -29,6 +31,7 @@ export interface FineFormData {
     MatDialogModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatDatepickerModule,
     MatInputModule,
     MatSelectModule,
     EmployeePickerComponent,
@@ -63,7 +66,16 @@ export interface FineFormData {
         </mat-form-field>
         <mat-form-field>
           <mat-label>Date</mat-label>
-          <input matInput type="date" formControlName="date" [max]="today" />
+          <input
+            matInput
+            formControlName="date"
+            placeholder="dd/mm/yyyy"
+            autocomplete="off"
+            [matDatepicker]="fineDatePicker"
+            [max]="today"
+          />
+          <mat-datepicker-toggle matIconSuffix [for]="fineDatePicker" />
+          <mat-datepicker #fineDatePicker />
           <mat-error>{{ error('date') }}</mat-error>
         </mat-form-field>
         <mat-form-field>
@@ -126,7 +138,10 @@ export class FineFormDialogComponent {
   }
 
   protected error(name: keyof typeof this.form.controls): string {
-    return (this.form.controls[name].getError('server') as string | null) ?? '';
+    return (
+      (this.form.controls[name].getError('server') as string | null) ??
+      pickerMessage(this.form.controls[name].errors, 'Date', 'date')
+    );
   }
 
   protected submit(): void {

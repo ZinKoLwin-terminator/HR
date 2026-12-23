@@ -10,7 +10,6 @@ import {
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -51,7 +50,6 @@ import { downloadFile } from '../../../core/utilities/file-download';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { ISO_DATE_FORMATS, IsoDateAdapter } from '../../../shared/forms/iso-date-adapter';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import {
@@ -128,10 +126,6 @@ let pendingKey = 0;
     PageHeaderComponent,
     ReactiveFormsModule,
     RouterLink,
-  ],
-  providers: [
-    { provide: DateAdapter, useClass: IsoDateAdapter },
-    { provide: MAT_DATE_FORMATS, useValue: ISO_DATE_FORMATS },
   ],
   template: `
     <app-page-header [title]="title()" [description]="description()">

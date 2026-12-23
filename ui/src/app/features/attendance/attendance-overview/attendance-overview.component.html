@@ -12,20 +12,20 @@
           type="button"
           class="stepper__label"
           [attr.aria-label]="'Choose date, ' + dateLabel()"
-          (click)="openPicker()"
+          (click)="datePicker.open()"
         >
           {{ dateLabel() }}
         </button>
         <input
-          #dateInput
           class="stepper__input"
-          type="date"
           aria-label="Date"
           tabindex="-1"
+          [matDatepicker]="datePicker"
           [value]="date()"
           [max]="today"
-          (change)="pickDate($any($event.target).value)"
+          (dateInput)="pickDate($event.value ?? '')"
         />
+        <mat-datepicker #datePicker />
       </span>
       <button
         type="button"

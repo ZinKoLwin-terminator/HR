@@ -41,7 +41,7 @@
  */
 import { Locator, Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { dialogFocused, loaded, rows } from '../helpers';
+import { dialogFocused, loaded, rows, typedMonth } from '../helpers';
 import { call, todayIso, Versioned } from '../payroll-support';
 import { readSplitNote } from '../real-world-support';
 import { SESSION_FILE } from '../session';
@@ -761,8 +761,9 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
     await test.step(`B2. Add a pay item: ${SAI.code}, Pay difference (+), 50,000`, async () => {
       await openMenu(page, 'Payroll', 'Pay Items');
       await expect(page.getByRole('heading', { name: 'Pay items', level: 1 })).toBeVisible();
-      await expect(page.locator('input[type="month"][aria-label="Month"]')).toHaveValue(
-        `${run.year}-${two(run.month)}`,
+      // The month filter shows MM/yyyy.
+      await expect(page.getByRole('textbox', { name: 'Month', exact: true })).toHaveValue(
+        typedMonth(`${run.year}-${two(run.month)}`),
       );
       await loaded(page);
       // The components the form offers are loaded with the page (the Component select of the

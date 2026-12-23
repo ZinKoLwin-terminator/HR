@@ -2,6 +2,8 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MonthPickerDirective } from '../../../shared/forms/month-picker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -36,6 +38,7 @@ import { OrganizationLookupService } from '../../organization/organization-looku
 import { monthLabel, policyRuleRows } from '../../../core/utilities/policy-scope';
 import { PolicyRulesComponent } from '../../../shared/components/policy-rules/policy-rules.component';
 import { prorationExample, prorationFormula } from '../../../core/utilities/policy-formulas';
+import { pickerMessage } from '../../../shared/validators/validation-messages';
 
 /**
  * Salary proration rules: one for every company, and one for each company that differs. Payroll
@@ -47,6 +50,8 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
+    MatDatepickerModule,
+    MonthPickerDirective,
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
@@ -143,7 +148,16 @@ import { prorationExample, prorationFormula } from '../../../core/utilities/poli
               </mat-form-field>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>From month</mat-label>
-                <input matInput type="month" formControlName="effectiveFrom" />
+                <input
+                  matInput
+                  formControlName="effectiveFrom"
+                  placeholder="mm/yyyy"
+                  autocomplete="off"
+                  appMonthPicker
+                  [matDatepicker]="fromMonthPicker"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="fromMonthPicker" />
+                <mat-datepicker #fromMonthPicker appMonthPicker />
                 <mat-hint>Earlier months use calendar days</mat-hint>
                 <mat-error>{{ error(form.controls.effectiveFrom) }}</mat-error>
               </mat-form-field>
@@ -563,7 +577,10 @@ export class ProrationPolicyPageComponent implements HasUnsavedChanges {
   }
 
   protected error(control: AbstractControl): string {
-    return (control.getError('server') as string | null) ?? '';
+    return (
+      (control.getError('server') as string | null) ??
+      pickerMessage(control.errors, 'Month', 'month')
+    );
   }
 
   protected save(): void {

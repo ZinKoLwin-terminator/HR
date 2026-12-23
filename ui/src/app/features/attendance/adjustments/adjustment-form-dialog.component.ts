@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
@@ -60,6 +61,7 @@ const MISSING_CHECK_IN_TODAY = 'Today has no attendance record yet: enter the ch
     MatDialogModule,
     MatFormFieldModule,
     MatIconModule,
+    MatDatepickerModule,
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
@@ -112,7 +114,17 @@ const MISSING_CHECK_IN_TODAY = 'Today has no attendance record yet: enter the ch
               Date <span class="req" aria-hidden="true">*</span>
             </label>
             <mat-form-field subscriptSizing="dynamic">
-              <input matInput id="adj-date" type="date" formControlName="date" [max]="today" />
+              <input
+                matInput
+                id="adj-date"
+                formControlName="date"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+                [matDatepicker]="adjDatePicker"
+                [max]="today"
+              />
+              <mat-datepicker-toggle matIconSuffix [for]="adjDatePicker" />
+              <mat-datepicker #adjDatePicker />
               <mat-error><app-field-error [control]="form.controls.date" label="Date" /></mat-error>
             </mat-form-field>
           </div>

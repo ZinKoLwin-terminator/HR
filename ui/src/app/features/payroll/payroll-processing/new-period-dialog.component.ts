@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatIconModule } from '@angular/material/icon';
 import { PayrollRun } from '../../../core/models/payroll.models';
 import { PayrollRunDataService } from '../../../core/services/data/payroll-data.services';
@@ -39,7 +40,7 @@ const MONTH_NAMES = [
 /** Pick a month (one period per month, none ahead of the current month) and a pay date. */
 @Component({
   selector: 'app-new-period-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule],
+  imports: [MatDialogModule, MatButtonModule, MatDatepickerModule, MatIconModule],
   template: `
     <header class="head">
       <span class="head__icon" aria-hidden="true"><mat-icon>calendar_month</mat-icon></span>
@@ -97,16 +98,22 @@ const MONTH_NAMES = [
           <label class="label" for="np-pay">
             Pay date <span class="req" aria-hidden="true">*</span>
           </label>
-          <input
-            id="np-pay"
-            type="date"
-            class="date"
-            required
-            [disabled]="month() === null"
-            [min]="start() ?? ''"
-            [value]="payDate()"
-            (change)="payDate.set($any($event.target).value)"
-          />
+          <span class="date-wrap">
+            <input
+              id="np-pay"
+              class="date"
+              required
+              placeholder="dd/mm/yyyy"
+              autocomplete="off"
+              [matDatepicker]="payDatePicker"
+              [disabled]="month() === null"
+              [min]="start() ?? ''"
+              [value]="payDate()"
+              (dateInput)="payDate.set($event.value ?? '')"
+            />
+            <mat-datepicker-toggle class="date-toggle" [for]="payDatePicker" />
+            <mat-datepicker #payDatePicker />
+          </span>
           <span class="hint">Last day of the month by default</span>
         </div>
         <div class="covers" aria-live="polite">
@@ -266,9 +273,21 @@ const MONTH_NAMES = [
       flex-direction: column;
       gap: 6px;
     }
+    .date-wrap {
+      position: relative;
+      display: flex;
+    }
+    .date-toggle {
+      position: absolute;
+      top: 50%;
+      right: 2px;
+      transform: translateY(-50%);
+    }
     .date {
+      flex: 1;
+      min-width: 0;
       height: 44px;
-      padding: 0 12px;
+      padding: 0 48px 0 12px;
       border: 1px solid var(--mat-sys-outline);
       border-radius: 10px;
       background: var(--app-card-bg);

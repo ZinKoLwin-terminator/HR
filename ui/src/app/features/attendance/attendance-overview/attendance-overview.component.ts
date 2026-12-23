@@ -1,16 +1,8 @@
 import { formatDate } from '@angular/common';
-import {
-  Component,
-  ElementRef,
-  LOCALE_ID,
-  computed,
-  inject,
-  linkedSignal,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, LOCALE_ID, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
@@ -42,6 +34,7 @@ import {
   imports: [
     RouterLink,
     MatButtonModule,
+    MatDatepickerModule,
     MatIconModule,
     MatProgressBarModule,
     PageHeaderComponent,
@@ -55,7 +48,6 @@ import {
 export class AttendanceOverviewComponent {
   private readonly overviewApi = inject(AttendanceOverviewDataService);
   private readonly locale = inject(LOCALE_ID);
-  private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
 
   protected readonly kinds = ATTENDANCE_KINDS;
   protected readonly delayLabel = delayLabel;
@@ -141,17 +133,6 @@ export class AttendanceOverviewComponent {
 
   protected shiftDay(days: number): void {
     this.pickDate(addDays(this.date(), days));
-  }
-
-  /** Opens the browser's date picker; falls back to focusing the date field. */
-  protected openPicker(): void {
-    const input = this.dateInput()?.nativeElement;
-    if (!input) return;
-    try {
-      input.showPicker();
-    } catch {
-      input.focus();
-    }
   }
 
   /** Arrow keys move between chart columns; Home / End jump to the first and last day. */

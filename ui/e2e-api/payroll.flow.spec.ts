@@ -758,8 +758,9 @@ test(
 
     await step('A March 2025 period paid on 15 February 2025 is refused', async () => {
       await choosePeriodMonth(page, 2025, 'March');
-      await dialog(page).getByLabel('Pay date').fill('2025-02-15');
-      await dialog(page).getByLabel('Pay date').dispatchEvent('change');
+      // The pay date field takes dd/MM/yyyy and keeps the date as soon as it is complete.
+      await dialog(page).getByLabel('Pay date').fill('15/02/2025');
+      await dialog(page).getByLabel('Pay date').blur();
       await dialog(page).getByRole('button', { name: 'Create period' }).click();
       await expect(
         dialog(page)

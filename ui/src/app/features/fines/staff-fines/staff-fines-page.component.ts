@@ -1,6 +1,8 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MonthPickerDirective } from '../../../shared/forms/month-picker';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -61,6 +63,8 @@ const ALL_STATES = 'all';
   host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatDatepickerModule,
+    MonthPickerDirective,
     MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,

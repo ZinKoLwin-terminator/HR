@@ -37,6 +37,12 @@ App ထဲက ဖောင်တွေနဲ့ ဖောင်လို dialog 
 - **🔒 Code:** Edit မှာ code ကို ပိတ်ထားတာ **UI သာ** ဖြစ်ပါတယ်။ API က update request ထဲက code ကို လက်ခံပါတယ်။
 - **Status (Active / Inactive):** သုံးနေတဲ့ record ကို ဖျက်မရ (`"X" cannot be deleted because it is used by … Deactivate it instead.`)၊ Inactive လုပ်ရ။
   Inactive Company/Branch/Department/Position ကို ဝန်ထမ်းအသစ်မှာ ရွေးရင် save လုပ်ချိန် ငြင်း (`"This department is inactive."`)။ Inactive record တွေ dropdown ထဲမှာ ဆက်ပေါ်နိုင်ပါတယ်။
+- **Date field (ရက်စွဲ box အားလုံး):** `dd/MM/yyyy` (ဥပမာ `23/12/2026`) နဲ့ ပြပြီး ရိုက်ထည့်ရပါတယ်။ ဘေးက calendar icon ကို နှိပ်ရင် calendar ပွင့်ပါတယ်။
+  `d/M/yyyy`၊ `dd-MM-yyyy`၊ `dd.MM.yyyy`၊ `yyyy-MM-dd`၊ `23 Dec 2026` လည်း ရိုက်လို့ရပြီး box က ထွက်တာနဲ့ `dd/MM/yyyy` ပြောင်းပြပါတယ်။
+  နှစ်ကို **၄ လုံး** ရိုက်ရပါတယ် (`23/12/26` မရ)။ `31/02/2026` လို မရှိတဲ့ရက်ကို ငြင်းပါတယ် (`"Enter a valid date."`)။
+  Browser ဒါမှမဟုတ် ကွန်ပျူတာ language ဘာပဲထားထား format မပြောင်းပါ။ သိမ်းတဲ့တန်ဖိုး (API၊ mock၊ Excel) ကတော့ `yyyy-MM-dd` အတိုင်းပါ။
+- **Month field (လ box၊ ဥပမာ Pay Items နဲ့ Staff Fines ရဲ့ Month၊ policy တွေရဲ့ From month):** `MM/yyyy` (ဥပမာ `11/2026`) နဲ့ ပြ/ရိုက်ပါတယ်။
+  Calendar က နှစ်တွေကနေ စပွင့်ပြီး လကို ရွေးတာနဲ့ ပိတ်ပါတယ်။ သိမ်းတဲ့တန်ဖိုးက `yyyy-MM` ပါ။
 - **Date "not in future":** ယနေ့ ဒါမှမဟုတ် အတိတ်ပဲ ရ။ UI message: `"<Label> cannot be in the future."`။ "ယနေ့" ကို General settings ရဲ့ Time zone နဲ့ တွက်ပါတယ်။
 - **Phone:** ရှေ့မှာ `+` ပါလို့ရ၊ ပြီးရင် ဂဏန်း၊ space၊ `-` စုစုပေါင်း **၈–၂၀ လုံး**၊ ဂဏန်းနဲ့ စ/ဆုံး ရမယ် (ဥပမာ `+95 9 555 0111`)။
   UI: `"Enter a valid phone number (digits, spaces or dashes, optional +)."`၊ API: `"Enter a valid phone number."` (API က ≤ 25 လုံးလည်း စစ်)။
@@ -83,6 +89,7 @@ User၊ Role၊ Permission စီမံဖို့ API မှာ `settings:*` p
 | Send email notifications / Send a weekly digest | | | toggle |
 
 - **ဘယ်မှာ သုံးလဲ (UI သာ):** Organization name ကို sidebar၊ footer၊ print header နဲ့ letter တွေမှာ၊ Date format နဲ့ Currency code ကို ရက်စွဲ/ငွေ ပြပုံမှာ၊ Time zone ကို "ယနေ့" တွက်ရာမှာ သုံးပါတယ်။
+  Date format က စာသားအဖြစ် ပြတဲ့ ရက်စွဲကိုပဲ ပြောင်းပါတယ်။ ရက်စွဲ ရိုက်ထည့်တဲ့ box တွေက ဒီ setting နဲ့ မဆိုင်ဘဲ အမြဲ `dd/MM/yyyy` ပါ။
   Fiscal year နဲ့ toggle ၂ ခုကို သုံးတဲ့ screen code ထဲမှာ မတွေ့ပါ။ **Server က ဒီတန်ဖိုးတွေ ဘယ်တွက်ချက်မှုမှာမှ မသုံးပါ။**
 - Save ဖို့ `settings:Edit` လို။ `settings:View` မရှိတဲ့သူက default (`yyyy-MM-dd`၊ `MMK`) ကိုပဲ မြင်ပါတယ်။
 - Mock မှာ **Reset data** ခလုတ် (Demo data) ပါပြီး browser ထဲက data အကုန်ဖျက်၊ starting data ပြန်ထည့်၊ sign out လုပ်ပါတယ်။

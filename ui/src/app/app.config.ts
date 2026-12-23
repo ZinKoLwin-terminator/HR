@@ -12,6 +12,7 @@ import {
   withRouterConfig,
 } from '@angular/router';
 import { routes } from './app.routes';
+import { provideIsoDateAdapter } from './shared/forms/iso-date-adapter';
 import { DEFAULT_APP_CONFIG } from './core/configuration/app-config';
 import { PageTitleStrategy } from './core/services/page-title.strategy';
 import { API_DATA_OPTIONS } from './api-data-options';
@@ -46,6 +47,8 @@ export const appConfig: ApplicationConfig = {
       useValue: { panelWidth: 'auto', overlayPanelClass: 'app-select-panel' },
     },
     { provide: MAT_PAGINATOR_DEFAULT_OPTIONS, useValue: { formFieldAppearance: 'outline' } },
+    // Date pickers show and take dd/MM/yyyy; their values stay yyyy-MM-dd strings.
+    ...provideIsoDateAdapter(),
     { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { dateFormat: DEFAULT_APP_CONFIG.dateFormat } },
   ],
 };

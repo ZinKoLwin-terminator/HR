@@ -202,12 +202,23 @@ h2[mat-dialog-title] {
   font-weight: 600;
 
   input {
+    width: 11ch;
     padding: 4px 6px;
     border: 1px solid var(--mat-sys-outline-variant);
     border-radius: 6px;
     background: var(--mat-sys-surface);
     color: var(--mat-sys-on-surface);
     font: inherit;
+  }
+}
+
+.preview-from__box {
+  display: inline-flex;
+  align-items: center;
+  --mat-datepicker-toggle-icon-size: 20px;
+
+  mat-datepicker-toggle {
+    margin-left: -4px;
   }
 }
 

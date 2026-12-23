@@ -280,8 +280,9 @@ test('Flow 4: payroll, from the pay set-up to a paid period and My Payslips', as
   await test.step('B2. Add a pay item: EMP056, Pay difference (+), 50,000', async () => {
     await openMenu(page, 'Payroll', 'Pay Items');
     await expect(page.getByRole('heading', { name: 'Pay items' })).toBeVisible();
+    // The month filter shows MM/yyyy.
     await expect(page.getByRole('textbox', { name: 'Month', exact: true })).toHaveValue(
-      `${MONTH.year}-${MONTH.month}`,
+      `${MONTH.month}/${MONTH.year}`,
     );
     // The components the form offers are loaded with the page (the Component select of the Filter
     // drawer lists them).

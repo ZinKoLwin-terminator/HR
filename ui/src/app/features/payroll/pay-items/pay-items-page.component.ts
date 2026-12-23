@@ -1,6 +1,8 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MonthPickerDirective } from '../../../shared/forms/month-picker';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -70,6 +72,8 @@ interface Person {
   host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatDatepickerModule,
+    MonthPickerDirective,
     MatFormFieldModule,
     MatIconModule,
     MatMenuModule,

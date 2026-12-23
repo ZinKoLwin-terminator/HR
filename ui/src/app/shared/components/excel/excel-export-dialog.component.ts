@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatRadioModule } from '@angular/material/radio';
@@ -40,6 +41,7 @@ export interface ExcelExportDialogData {
     MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatDatepickerModule,
     MatInputModule,
     MatProgressSpinnerModule,
     MatRadioModule,
@@ -84,21 +86,29 @@ export interface ExcelExportDialogData {
                 <mat-label>From</mat-label>
                 <input
                   matInput
-                  type="date"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                  [matDatepicker]="exportFromPicker"
                   [ngModel]="dateFrom()"
-                  (ngModelChange)="dateFrom.set($event)"
+                  (ngModelChange)="dateFrom.set($event ?? '')"
                   [max]="dateTo()"
                 />
+                <mat-datepicker-toggle matIconSuffix [for]="exportFromPicker" />
+                <mat-datepicker #exportFromPicker />
               </mat-form-field>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>To</mat-label>
                 <input
                   matInput
-                  type="date"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                  [matDatepicker]="exportToPicker"
                   [ngModel]="dateTo()"
-                  (ngModelChange)="dateTo.set($event)"
+                  (ngModelChange)="dateTo.set($event ?? '')"
                   [min]="dateFrom()"
                 />
+                <mat-datepicker-toggle matIconSuffix [for]="exportToPicker" />
+                <mat-datepicker #exportToPicker />
               </mat-form-field>
             </div>
           </fieldset>
