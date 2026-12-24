@@ -1075,6 +1075,93 @@ async function recordOn(page: Page, id: number, date: string): Promise<FullRecor
   return found.json?.items[0];
 }
 
+/** The reason of ATT-RS-19's own day of leave, by which later runs find it again. */
+const LEAVE_FIXTURE = 'ATT-RS-19 fixture: approved leave on a day without a record';
+
+/**
+ * A day of approved whole-day leave of Htet Aung Lin without an attendance record (ATT-RS-19).
+ * Every seeded leave day has a record, so only a working "today" that nobody has punched yet would
+ * do, and the test would depend on the day it runs. Instead it keeps a day of its own: one day of
+ * Casual Leave on a free Monday of 2024 (its adjustment days are Tuesday to Thursday), filed,
+ * submitted and approved through the API once and found again by later runs. Leave that has
+ * started cannot be cancelled, so the day stays; a reseed removes it with the rest.
+ */
+async function leaveDayWithoutRecord(page: Page, id: number): Promise<string> {
+  interface Leave {
+    id: number;
+    startDate: string | null;
+    endDate: string | null;
+    status: string;
+    halfDay: boolean;
+    reason: string | null;
+    rowVersion: string;
+  }
+  const leaves = async () =>
+    (
+      await api<Paged<Leave>>(
+        page,
+        'GET',
+        `/api/leave-applications/query?employeeId=${id}&pageSize=200`,
+      )
+    ).json?.items ?? [];
+  const kept = (await leaves()).find(
+    (l) => l.reason === LEAVE_FIXTURE && l.status === 'Approved' && !l.halfDay && l.startDate,
+  );
+  if (kept && !(await recordOn(page, id, kept.startDate!))) return kept.startDate!;
+
+  // A Monday of 2024 with no record, overtime, pending adjustment or leave, not next to a holiday.
+  const range = `employeeId=${id}&dateFrom=2024-01-01&dateTo=2024-12-31&pageSize=200`;
+  const records = await api<Paged<RecordRow>>(
+    page,
+    'GET',
+    `/api/attendance-records/query?${range}`,
+  );
+  const pending = await api<Paged<RequestRow>>(
+    page,
+    'GET',
+    `/api/attendance-adjustments/query?${range}&status=Pending`,
+  );
+  const onLeave = (await leaves()).filter((l) => !['Rejected', 'Cancelled'].includes(l.status));
+  const taken = new Set(
+    [...(records.json?.items ?? []), ...(pending.json?.items ?? [])].map((r) => r.date),
+  );
+  const day = (await freeOvertimeDays(page, MISSING_DAY.code, [1])).find(
+    (d) =>
+      !taken.has(d) &&
+      !onLeave.some((l) => l.startDate && l.endDate && l.startDate <= d && l.endDate >= d),
+  );
+  expect(day, 'a free Monday of 2024 for the day of leave').toBeDefined();
+
+  const types = await api<{ id: number; code: string }[]>(page, 'GET', '/api/leave-types');
+  const casual = (types.json ?? []).find((t) => t.code === 'CL');
+  expect(casual, 'the seeded Casual Leave type').toBeDefined();
+  const filed = await api<Leave>(page, 'POST', '/api/leave-applications', {
+    employeeId: id,
+    leaveTypeId: casual!.id,
+    startDate: day,
+    endDate: day,
+    halfDay: false,
+    reason: LEAVE_FIXTURE,
+    documentName: null,
+  });
+  expect(filed.status, `the day of leave is filed: ${filed.text}`).toBe(201);
+  const submitted = await api<Leave>(
+    page,
+    'POST',
+    `/api/leave-applications/${filed.json.id}/submit`,
+    { rowVersion: filed.json.rowVersion },
+  );
+  expect(submitted.status, `the day of leave is submitted: ${submitted.text}`).toBe(200);
+  const approved = await api<Leave>(
+    page,
+    'POST',
+    `/api/leave-applications/${filed.json.id}/approve`,
+    { rowVersion: submitted.json.rowVersion, remarks: `${RUN_ID} ATT-RS-19 fixture` },
+  );
+  expect(approved.status, `the day of leave is approved: ${approved.text}`).toBe(200);
+  return day!;
+}
+
 /**
  * Safety net of the rotation and shift-move flows: deletes this run's fictional employees (which
  * also drops their scheduled moves), patterns and shifts, and activates the seeded pattern 7A7B
@@ -3997,7 +4084,8 @@ test(
       'Present with no overtime (30 minutes after the shift end is not past the 30-minute ' +
       'threshold); 09:00 to 09:30 is a half day of 30 minutes (no break deducted); 09:00 to 19:30 ' +
       'gives 90 minutes of overtime. Both times are marked Manual and the remarks name the request. ' +
-      'A day before the joining date and a day of approved leave cannot be requested. HR approves ' +
+      'A day before the joining date and a day of approved leave cannot be requested (the day of ' +
+      'leave is the test’s own: a Monday of 2024, approved once and kept). HR approves ' +
       'the three requests together with Approve selected. Overtime approved afterwards for the ' +
       'same day does not change the record. The days are free working days of 2024 of Htet Aung ' +
       'Lin, so no current attendance changes.',
@@ -4070,22 +4158,9 @@ test(
     });
 
     await step('A day of approved whole-day leave without a record is refused', async () => {
-      let leave: { date: string; option: string } | undefined;
-      for (let back = 0; back < 14 && !leave; back++) {
-        const date = isoDate(addDays(startOfToday(), -back));
-        const day = await api<{
-          onLeave: { employeeId: number; employeeCode: string; name: string; kind: string }[];
-        }>(page, 'GET', `/api/attendance/overview?date=${date}`);
-        for (const e of (day.json?.onLeave ?? []).filter((x) => x.kind === 'Leave')) {
-          if (!(await recordOn(page, e.employeeId, date))) {
-            leave = { date, option: `${e.name} (${e.employeeCode})` };
-            break;
-          }
-        }
-      }
-      expect(leave, 'someone on approved whole-day leave in the last two weeks').toBeDefined();
+      const leave = { date: await leaveDayWithoutRecord(page, id), option: MISSING_DAY.option };
       const before = posts.length;
-      await startAdjustment(page, leave!.date, 'none', leave!.option);
+      await startAdjustment(page, leave.date, 'none', leave.option);
       await dialog(page).getByLabel('Correct check-in').fill('09:00');
       await dialog(page).getByLabel('Correct check-out').fill('18:00');
       await dialog(page)
@@ -4749,7 +4824,8 @@ test(
       'preset or a custom period; each time shows how it was recorded (fingerprint, mobile, web, ' +
       'manual), the Source filter keeps the records with a time from that source, and the Excel ' +
       'export carries both sources. Late & early opens on the last 14 days and its cards count ' +
-      'within the period. The dashboard lists the eight longest delays and eight absentees. A ' +
+      'within the period. The dashboard lists at most eight delays, longest first, and eight ' +
+      'absentees. A ' +
       'punch cannot be sent for another date: the server stamps it today. With the location check ' +
       'Off nobody is asked for a position. Nothing is changed.',
   ),
@@ -5053,26 +5129,30 @@ test(
       },
     );
 
-    await step('The dashboard lists the eight longest delays and eight absentees', async () => {
+    await step('The dashboard lists up to eight longest delays and absentees', async () => {
       interface Overview {
         summary: { late: number; absent: number };
         late: { name: string; lateMinutes: number }[];
         absent: { name: string }[];
       }
-      // The newest day with more than 8 late arrivals, and the newest (today included) with more
-      // than 8 absentees: the seed rarely has both on one day.
-      let lateDay = '';
-      let absentDay = '';
-      let late: Overview['late'] = [];
-      let absent: Overview['absent'] = [];
-      for (let back = 0; back <= 30 && (!lateDay || !absentDay); back++) {
+      // The newest day with more than 8 late arrivals and the newest (today included) with more
+      // than 8 absentees show the cap of 8. Without such a day in the last 30, the day with the
+      // most is taken and its list holds all of them. A recorded seed day has about 6 absentees at
+      // most; more come only from a working today that nobody has punched yet, and a rest day or
+      // a holiday today has none, so the test must not depend on the day it runs.
+      const cap = 8;
+      let [lateDay, lateCount, late] = ['', 0, [] as Overview['late']];
+      let [absentDay, absentCount, absent] = ['', 0, [] as Overview['absent']];
+      for (let back = 0; back <= 30 && (lateCount <= cap || absentCount <= cap); back++) {
         const date = isoDate(addDays(startOfToday(), -back));
         const o = (await api<Overview>(page, 'GET', `/api/attendance/overview?date=${date}`)).json;
-        if (!lateDay && o.summary.late > 8) [lateDay, late] = [date, o.late];
-        if (!absentDay && o.summary.absent > 8) [absentDay, absent] = [date, o.absent];
+        if (o.summary.late > lateCount) [lateDay, lateCount, late] = [date, o.summary.late, o.late];
+        if (o.summary.absent > absentCount) {
+          [absentDay, absentCount, absent] = [date, o.summary.absent, o.absent];
+        }
       }
-      expect(lateDay, 'a day with more than 8 late arrivals').not.toBe('');
-      expect(absentDay, 'a day with more than 8 absentees').not.toBe('');
+      expect(lateDay, 'a day with late arrivals in the last 30 days').not.toBe('');
+      expect(absentDay, 'a day with absentees in the last 30 days').not.toBe('');
       const records = await api<Paged<FullRecord>>(
         page,
         'GET',
@@ -5082,9 +5162,9 @@ test(
       const delays = records.json.items.map((r) => r.lateMinutes).sort((a, b) => b - a);
       expect(
         late.map((p) => p.lateMinutes),
-        'the 8 longest, longest first',
-      ).toEqual(delays.slice(0, 8));
-      expect(absent, 'eight absentees').toHaveLength(8);
+        `the ${cap} longest, longest first`,
+      ).toEqual(delays.slice(0, cap));
+      expect(absent, `the absentees, at most ${cap}`).toHaveLength(Math.min(cap, absentCount));
       await page.goto('/attendance/dashboard');
       await loaded(page);
       const list = (heading: string) =>
