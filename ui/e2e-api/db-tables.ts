@@ -1473,6 +1473,31 @@ export const FLOW_DB = {
       'the period and the salary row are deleted',
   },
 
+  // The attendance is written only when the month has no past day without a check-out.
+  'PAY-RS-20': {
+    writes: [
+      'att.AttendanceAdjustment (insert, approve; only when needed)',
+      'att.AttendanceRecord (a check-in on one absent day; only when needed)',
+      'pay.PayrollRun (the current month: process, return to draft)',
+      'pay.Payslip (insert, then delete)',
+      'pay.PayslipLine (insert, then delete)',
+      'pay.PayslipOvertime (insert, then delete; only with approved overtime)',
+      'pay.PayrollRunWarning (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'att.AttendanceRecord',
+      'hr.Employee',
+      'pay.SalaryAssignment',
+      'pay.SalaryStructure',
+      'pay.SalaryComponent',
+      'pay.AbsenceDeductionPolicy',
+    ],
+    stays:
+      'the approved adjustment and its record, when one was needed; app.ActivityLog and ' +
+      'pay.PayrollRunHistory rows; the period is a Draft again',
+  },
+
   'OTP-RS-01': {
     writes: [
       'pay.OvertimePolicy (insert, delete)',

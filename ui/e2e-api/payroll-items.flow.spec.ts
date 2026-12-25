@@ -41,11 +41,11 @@ import { SESSION_FILE } from './session';
  * signed in as Su Myat Noe (EMP002, HR Administrator): pay items, the attendance bonus, Cash and
  * Bank payslips, salary proration, the payslip sheet and its export, the salary components screen
  * and pay item components in a structure. All money is demonstration data. The ids are PAY-59 to
- * PAY-84 of docs/E2E-TEST-SCENARIOS.md section 14 (PAY-31 and PAY-40 run with PAY-75 and PAY-76).
+ * PAY-84, PAY-86 and PAY-87 of docs/E2E-TEST-SCENARIOS.md section 14 (PAY-31 and PAY-40 run with PAY-75 and PAY-76).
  *
  * What the tests leave as they found it:
- *  - The current month's period (December 2026 in the seed) is a Draft. PAY-RS-13 processes it
- *    and returns it to draft; nobody approves it or marks it as paid.
+ *  - The current month's period (December 2026 in the seed) is a Draft. PAY-RS-13 and
+ *    PAY-RS-20 process it and return it to draft; nobody approves it or marks it as paid.
  *  - October 2025 (PAY-RS-14), November and December 2025 (PAY-RS-18, PAY-RS-19) are created,
  *    processed, returned to draft and deleted. November is approved by a throwaway account, never
  *    paid.
@@ -2914,6 +2914,169 @@ test(
       state.raiseId = 0;
       expect(await basicOn(page, employeeId, DECEMBER.end)).toBe(oldBasic);
       expect(await basicOn(page, employeeId, todayIso())).toBe(todayBasic);
+    });
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// PAY-RS-20: days without a check-out
+// ---------------------------------------------------------------------------------------------
+
+/** The most dates the warning names; the rest are counted. */
+const MAX_NAMED_DATES = 10;
+
+/** The days of a range with a check-in but no check-out, not on leave, by employee id, in order. */
+async function openDaysOf(page: Page, from: string, to: string) {
+  const open = new Map<number, string[]>();
+  const pageSize = 200;
+  for (let pageIndex = 0; ; pageIndex++) {
+    const found = await call<{
+      items: {
+        employeeId: number;
+        date: string;
+        checkIn: string | null;
+        checkOut: string | null;
+        status: string;
+      }[];
+    }>(
+      page,
+      'GET',
+      `/api/attendance-records/query?dateFrom=${from}&dateTo=${to}` +
+        `&pageIndex=${pageIndex}&pageSize=${pageSize}`,
+    );
+    expect(found.status, found.text).toBe(200);
+    for (const r of found.json.items) {
+      if (!r.checkIn || r.checkOut || r.status === 'On Leave') continue;
+      open.set(r.employeeId, [...(open.get(r.employeeId) ?? []), r.date].sort());
+    }
+    if (found.json.items.length < pageSize) return open;
+  }
+}
+
+/**
+ * Gives one past absent day of the month a check-in only, through an approved adjustment (a day
+ * that has a record may be corrected with one time). The adjustment and the record stay.
+ */
+async function makeOpenDay(page: Page, from: string, today: string) {
+  const absent = await call<{
+    items: { employeeId: number; employeeCode: string; date: string }[];
+  }>(
+    page,
+    'GET',
+    `/api/attendance-records/query?status=Absent&dateFrom=${from}&dateTo=${today}&pageSize=200`,
+  );
+  const pending = await call<{ items: { employeeId: number; date: string }[] }>(
+    page,
+    'GET',
+    `/api/attendance-adjustments/query?status=Pending&dateFrom=${from}&dateTo=${today}&pageSize=200`,
+  );
+  // Nobody decides a request of their own, and a day has one pending request at most.
+  const day = absent.json.items.find(
+    (r) =>
+      r.date < today &&
+      r.employeeCode !== OWN_CODE &&
+      !pending.json.items.some((a) => a.employeeId === r.employeeId && a.date === r.date),
+  );
+  expect(day, 'a past absent day of the month to turn into an open day').toBeTruthy();
+  const filed = await call<Versioned>(page, 'POST', '/api/attendance-adjustments', {
+    employeeId: day!.employeeId,
+    date: day!.date,
+    requestedCheckIn: '09:00',
+    requestedCheckOut: null,
+    requestedStatus: null,
+    reason: `${RUN_ID} check-in only (PAY-87)`,
+  });
+  expect(filed.status, filed.text).toBe(201);
+  const approved = await call(
+    page,
+    'POST',
+    `/api/attendance-adjustments/${filed.json.id}/approve`,
+    { rowVersion: filed.json.rowVersion, remarks: `${RUN_ID} PAY-87` },
+  );
+  expect(approved.status, approved.text).toBe(200);
+}
+
+// PAY-87
+test(
+  'PAY-RS-20: processing names the days with a check-in but no check-out',
+  flow(
+    'PAY-RS-20',
+    'Some people checked in on a past day of the current month and never checked out. HR ' +
+      'processes the month: nobody is refused or left out for it, and the notes of processing ' +
+      'name each of them by code with the dates (at most ten, then how many more), so HR can ' +
+      'check the attendance before approving. Today is not named, because people are still at ' +
+      'work. The period then returns to draft. The test uses the open days the database already ' +
+      'has; when there are none, an approved adjustment gives one absent day a check-in only, ' +
+      'and that record and its adjustment stay.',
+  ),
+  async ({ page }) => {
+    test.setTimeout(300_000);
+    const today = todayIso();
+    const monthStart = `${today.slice(0, 7)}-01`;
+    let current!: Run;
+    let open!: Map<number, string[]>;
+
+    await step('Preconditions: a Draft month that has past days without a check-out', async () => {
+      await page.goto('/payroll/processing');
+      await loaded(page);
+      current = await runNamed(page, THIS_PERIOD);
+      expect(current.status, `${THIS_PERIOD} must be a Draft`).toBe('Draft');
+      expect(
+        (await runs(page))
+          .filter((r) => r.id !== current.id && ['Draft', 'Pending Approval'].includes(r.status))
+          .map((r) => r.periodName),
+        'no other open period',
+      ).toEqual([]);
+      const hasPastDay = () => [...open.values()].flat().some((date) => date < today);
+      open = await openDaysOf(page, monthStart, today);
+      if (!hasPastDay()) {
+        await makeOpenDay(page, monthStart, today);
+        open = await openDaysOf(page, monthStart, today);
+      }
+      expect(hasPastDay(), 'a day before today with a check-in but no check-out').toBe(true);
+    });
+
+    await step(`HR processes ${THIS_PERIOD}`, async () => {
+      await openRun(page, current.id, THIS_PERIOD);
+      state.processedCurrent = current.id;
+      await processRun(page, THIS_PERIOD);
+    });
+
+    await step('PAY-87: the notes name exactly those people and days, and not today', async () => {
+      const slips: { employeeId: number; employeeCode: string }[] = [];
+      for (let pageIndex = 0; ; pageIndex++) {
+        const found = await call<{ items: typeof slips }>(
+          page,
+          'GET',
+          `/api/payslips/query?runId=${current.id}&pageIndex=${pageIndex}&pageSize=200`,
+        );
+        expect(found.status, found.text).toBe(200);
+        slips.push(...found.json.items);
+        if (found.json.items.length < 200) break;
+      }
+      const expected = slips.flatMap(({ employeeId, employeeCode }) => {
+        const dates = (open.get(employeeId) ?? []).filter((date) => date < today);
+        if (dates.length === 0) return [];
+        const more =
+          dates.length > MAX_NAMED_DATES
+            ? ` and ${dates.length - MAX_NAMED_DATES} more day(s)`
+            : '';
+        return [
+          `${employeeCode}: no check-out on ${dates.slice(0, MAX_NAMED_DATES).join(', ')}${more}. ` +
+            'Paid as worked; check the attendance before approving.',
+        ];
+      });
+      expect(expected.length, 'someone with an open day is paid').toBeGreaterThan(0);
+      const notes = (await processingNotes(page)).filter((n) => n.includes('no check-out on'));
+      expect(notes.sort()).toEqual(expected.sort());
+    });
+
+    await step(`HR returns ${THIS_PERIOD} to draft`, async () => {
+      await returnToDraft(page, THIS_PERIOD);
+      state.processedCurrent = 0;
+      const after = await runNamed(page, THIS_PERIOD);
+      expect(after.status).toBe('Draft');
+      expect(after.warnings).toEqual([]);
     });
   },
 );
