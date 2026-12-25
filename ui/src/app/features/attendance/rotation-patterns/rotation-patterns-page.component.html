@@ -8,7 +8,13 @@
     (removed)="clearFilters()"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Rotation patterns summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Rotation patterns summary"
+    [items]="summary()"
+    [activeFilter]="status()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canEdit()) {
     <button pageActions mat-flat-button type="button" (click)="openForm()">
       <mat-icon>add</mat-icon>Add pattern

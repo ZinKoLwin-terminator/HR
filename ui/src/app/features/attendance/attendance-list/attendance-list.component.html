@@ -5,7 +5,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearDrawer()"
   />
-  <app-list-summary pageTools [label]="title() + ' summary'" [items]="summaryItems()" />
+  <app-list-summary
+    pageTools
+    [label]="title() + ' summary'"
+    [items]="summaryItems()"
+    [activeFilter]="isRecords() ? (status() ?? 'all') : mode()"
+    (filterChange)="onSummaryFilter($event)"
+  />
 </app-page-header>
 
 @if (page.error() && !result()) {

@@ -127,32 +127,12 @@
       @if (workspace(); as ws) {
         @if (!ws.compact) {
           <!-- Status counts sit beside the title; Export / Import / Print move into the table card. -->
-          <section class="summary" [attr.aria-label]="cfg.title + ' summary'">
-            <div class="summary__item" data-tone="primary" [matTooltip]="ws.hints?.total ?? ''">
-              <span class="summary__text">
-                <span class="summary__label">Total {{ ws.plural }}</span>
-                <strong class="summary__value">{{ summary()?.all ?? '–' }}</strong>
-              </span>
-            </div>
-            @if (hasStatus()) {
-              <div class="summary__item" data-tone="success" [matTooltip]="ws.hints?.active ?? ''">
-                <span class="summary__text">
-                  <span class="summary__label">Active</span>
-                  <strong class="summary__value">{{ summary()?.active ?? '–' }}</strong>
-                </span>
-              </div>
-              <div
-                class="summary__item"
-                data-tone="neutral"
-                [matTooltip]="ws.hints?.inactive ?? ''"
-              >
-                <span class="summary__text">
-                  <span class="summary__label">Inactive</span>
-                  <strong class="summary__value">{{ summary()?.inactive ?? '–' }}</strong>
-                </span>
-              </div>
-            }
-          </section>
+          <app-list-summary
+            [label]="cfg.title + ' summary'"
+            [items]="summaryItems()"
+            [activeFilter]="summaryFilter()"
+            (filterChange)="onSummaryFilter($event)"
+          />
         } @else {
           <ng-container *ngTemplateOutlet="refreshButton" />
           <ng-container *ngTemplateOutlet="printMenu" />

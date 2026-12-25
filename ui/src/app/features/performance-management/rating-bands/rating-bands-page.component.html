@@ -2,7 +2,20 @@
   title="Rating bands"
   description="The label a scorecard earns: the band with the highest minimum score that the overall score reaches."
 >
-  <app-list-summary pageTools label="Rating bands summary" [items]="summary()" />
+  <app-filter-chips
+    pageFilters
+    class="no-print"
+    [chips]="chips()"
+    (removed)="setStatus(null)"
+    (cleared)="setStatus(null)"
+  />
+  <app-list-summary
+    pageTools
+    label="Rating bands summary"
+    [items]="summary()"
+    [activeFilter]="status() ?? 'all'"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate) {
     <button
       pageActions
@@ -18,7 +31,7 @@
 </app-page-header>
 
 <div class="print-only">
-  <app-print-header title="Rating bands" />
+  <app-print-header title="Rating bands" [subtitle]="status() ? 'Status: ' + status() : ''" />
 </div>
 
 @if (data.error() && !loaded()) {
@@ -107,6 +120,22 @@
   <!-- The list -->
   <app-list-card [loading]="data.isLoading()">
     <app-list-toolbar class="no-print" label="Rating bands">
+      <app-filter-popup [activeCount]="status() ? 1 : 0" (cleared)="setStatus(null)">
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status()"
+              (selectionChange)="setStatus($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (s of statusOptions; track s) {
+                <mat-option [value]="s">{{ s }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
+      </app-filter-popup>
       @if (loaded()) {
         <app-filter-popup
           class="no-print"
@@ -188,7 +217,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (b of bands(); track b.id) {
+          @for (b of visible(); track b.id) {
             <tr
               class="row"
               tabindex="0"
@@ -235,7 +264,11 @@
             @if (loaded()) {
               <tr>
                 <td colspan="6" class="empty">
-                  No rating bands yet. Add one so scorecards get a label.
+                  @if (bands().length === 0) {
+                    No rating bands yet. Add one so scorecards get a label.
+                  } @else {
+                    No rating bands match the filter.
+                  }
                 </td>
               </tr>
             }
@@ -245,7 +278,7 @@
     </div>
     @if (loaded()) {
       <div listFooter class="footer">
-        <span>{{ bands().length }} band{{ bands().length === 1 ? '' : 's' }}</span>
+        <span>{{ visible().length }} band{{ visible().length === 1 ? '' : 's' }}</span>
         <span class="coverage" [class.coverage--warn]="!coverage().ok">
           @if (!coverage().ok) {
             <mat-icon aria-hidden="true">warning</mat-icon>

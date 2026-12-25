@@ -8,7 +8,13 @@
     (removed)="removeChip($event)"
     (cleared)="query.reset()"
   />
-  <app-list-summary pageTools label="Employees summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Employees summary"
+    [items]="summary()"
+    [activeFilter]="summaryFilter()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (permissions.can('employees:Create')) {
     <a pageActions mat-flat-button routerLink="/employees/new">
       <mat-icon>person_add</mat-icon>Add employee

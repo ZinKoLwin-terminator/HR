@@ -93,7 +93,13 @@ const SUMMARY: {
         (removed)="removeChip($event)"
         (cleared)="clearFilters()"
       />
-      <app-list-summary pageTools label="Announcements summary" [items]="summary()" />
+      <app-list-summary
+        pageTools
+        label="Announcements summary"
+        [items]="summary()"
+        [activeFilter]="state() ?? 'all'"
+        (filterChange)="onSummaryFilter($event)"
+      />
       <ng-container pageActions>
         @if (canCreate()) {
           <a mat-flat-button routerLink="new"><mat-icon>add</mat-icon>New announcement</a>
@@ -298,6 +304,7 @@ export class AnnouncementListComponent {
       label: item.label,
       value: totals ? totals[i] : null,
       tone: item.tone,
+      filter: item.state ?? 'all',
     }));
   });
 
@@ -324,6 +331,11 @@ export class AnnouncementListComponent {
 
   protected setState(state: AnnouncementState | null): void {
     this.state.set(state);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setState(value === null || value === 'all' ? null : (value as AnnouncementState));
   }
 
   protected setCategory(category: AnnouncementCategory | null): void {

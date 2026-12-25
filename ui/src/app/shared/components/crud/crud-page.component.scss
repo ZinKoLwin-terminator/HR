@@ -47,57 +47,6 @@
   }
 }
 
-// Status counts beside the page title: one slim line of label + count, in the sidebar link font.
-.summary {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 4px;
-  border: 1px solid var(--apex-line);
-  border-radius: 8px;
-  background: var(--apex-surface);
-}
-
-.summary__item {
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-
-  & + & {
-    border-left: 1px solid var(--apex-line);
-  }
-
-  &[data-tone='primary'] {
-    --count-fg: var(--apex-active-ink);
-  }
-  &[data-tone='success'] {
-    --count-fg: var(--app-on-success-container);
-  }
-  &[data-tone='neutral'] {
-    --count-fg: var(--apex-muted);
-  }
-}
-
-.summary__text {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-  font-size: 12.1px;
-  line-height: 1.25;
-}
-
-.summary__label {
-  font-weight: 550;
-  color: var(--apex-side-ink);
-}
-
-.summary__value {
-  font-weight: 650;
-  color: var(--count-fg);
-  font-variant-numeric: tabular-nums;
-}
-
 // Export / Import / Print as icon buttons at the end of the table card's toolbar.
 .ws-tools {
   display: inline-flex;
@@ -235,21 +184,6 @@
 }
 
 @media (max-width: 719.98px) {
-  .summary {
-    display: flex;
-    width: 100%;
-  }
-
-  .summary__item {
-    flex: 1 1 0;
-    min-width: 0;
-    padding-right: 8px;
-  }
-
-  .summary__icon {
-    display: none;
-  }
-
   :host(.workspace) ::ng-deep .page-header__tools:has(.summary) {
     flex: 1 1 100%;
   }

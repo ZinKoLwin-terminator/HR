@@ -9,7 +9,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Salary structures summary" [items]="summaryItems()" />
+  <app-list-summary
+    pageTools
+    label="Salary structures summary"
+    [items]="summaryItems()"
+    [activeFilter]="view() === 'cards' ? status() : null"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate()) {
     <!-- Disabled until the components are loaded, so the form never opens with an empty list. -->
     <button

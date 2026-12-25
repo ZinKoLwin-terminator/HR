@@ -9,7 +9,13 @@
     (removed)="clearFilters()"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Shifts summary" [items]="listSummary()" />
+  <app-list-summary
+    pageTools
+    label="Shifts summary"
+    [items]="listSummary()"
+    [activeFilter]="status()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canEdit()) {
     <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
       <mat-icon>add</mat-icon>Add shift

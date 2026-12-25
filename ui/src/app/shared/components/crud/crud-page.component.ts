@@ -52,6 +52,7 @@ import { TableAction, TableActionEvent, TableColumn } from '../data-table/data-t
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { ErrorBannerComponent } from '../error-banner/error-banner.component';
 import { FilterFieldComponent, FilterPopupComponent } from '../filter-popup/filter-popup.component';
+import { ListSummaryComponent, ListSummaryItem } from '../list-workspace/list-summary.component';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../page-header/page-header.component';
 import { PrintHeaderComponent } from '../print/print-header.component';
@@ -79,6 +80,9 @@ interface StatusCounts {
   active: number | null;
   inactive: number | null;
 }
+
+/** The summary filter value of the total: no Status filter. */
+const ALL_STATUSES = 'all';
 
 /** Most rows one "print all" will lay out. */
 export const PRINT_ROW_CAP = 1000;
@@ -113,6 +117,7 @@ function permissionModuleOf(snapshot: ActivatedRouteSnapshot | null): string | n
     FilterFieldComponent,
     FilterPopupComponent,
     FilterChipsComponent,
+    ListSummaryComponent,
     PageHeaderComponent,
     MatButtonModule,
     MatIconModule,
@@ -321,6 +326,49 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   });
 
   protected readonly summary = computed(() => safeValue(this.overallCounts) ?? null);
+
+  /**
+   * The counts beside the title. Where rows are Active / Inactive they are shortcuts to the
+   * Status filter; elsewhere the total is plain text.
+   */
+  protected readonly summaryItems = computed<ListSummaryItem[]>(() => {
+    const ws = this.workspace();
+    if (!ws) return [];
+    const counts = this.summary();
+    const total: ListSummaryItem = {
+      label: `Total ${ws.plural}`,
+      value: counts?.all,
+      tone: 'primary',
+      hint: ws.hints?.total,
+    };
+    if (!this.hasStatus()) return [total];
+    return [
+      { ...total, filter: ALL_STATUSES },
+      {
+        label: 'Active',
+        value: counts?.active,
+        tone: 'success',
+        hint: ws.hints?.active,
+        filter: 'Active',
+      },
+      {
+        label: 'Inactive',
+        value: counts?.inactive,
+        tone: 'neutral',
+        hint: ws.hints?.inactive,
+        filter: 'Inactive',
+      },
+    ];
+  });
+  /** The count matching the applied Status filter (not the edits open in the filter drawer). */
+  protected readonly summaryFilter = computed(() => {
+    const filters = (this.query.request().filters ?? {}) as Record<string, unknown>;
+    return String(filters['status'] ?? ALL_STATUSES);
+  });
+
+  protected onSummaryFilter(value: string | null): void {
+    this.setFilter('status', value === ALL_STATUSES ? null : value);
+  }
 
   private countByStatus() {
     const cfg = this.config();

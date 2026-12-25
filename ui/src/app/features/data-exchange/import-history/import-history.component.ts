@@ -91,7 +91,13 @@ const STATUS_OPTIONS = (Object.keys(BATCH_STATUS_LABELS) as ImportBatchStatus[])
         (removed)="removeChip($event)"
         (cleared)="clearDrawer()"
       />
-      <app-list-summary pageTools label="Import history summary" [items]="summary()" />
+      <app-list-summary
+        pageTools
+        label="Import history summary"
+        [items]="summary()"
+        [activeFilter]="status() ?? 'all'"
+        (filterChange)="onSummaryFilter($event)"
+      />
       @if (permissions.can('excel:Import')) {
         <a pageActions mat-flat-button routerLink="/data-exchange/import">
           <mat-icon>upload_file</mat-icon>New import
@@ -234,10 +240,15 @@ export class ImportHistoryComponent {
     const rows = this.rows();
     const count = (status: ImportBatchStatus) => rows.filter((r) => r.status === status).length;
     return [
-      { label: 'Total imports', value: rows.length, tone: 'primary' },
-      { label: 'Completed', value: count('Completed'), tone: 'success' },
-      { label: 'With errors', value: count('CompletedWithErrors'), tone: 'warning' },
-      { label: 'Failed', value: count('Failed'), tone: 'danger' },
+      { label: 'Total imports', value: rows.length, tone: 'primary', filter: 'all' },
+      { label: 'Completed', value: count('Completed'), tone: 'success', filter: 'Completed' },
+      {
+        label: 'With errors',
+        value: count('CompletedWithErrors'),
+        tone: 'warning',
+        filter: 'CompletedWithErrors',
+      },
+      { label: 'Failed', value: count('Failed'), tone: 'danger', filter: 'Failed' },
     ];
   });
 
@@ -328,6 +339,11 @@ export class ImportHistoryComponent {
   protected setStatus(value: ImportBatchStatus | null): void {
     this.status.set(value);
     this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as ImportBatchStatus));
   }
 
   protected removeChip(key: string): void {

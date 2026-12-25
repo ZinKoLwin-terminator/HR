@@ -206,8 +206,13 @@ export class EmployeeListComponent {
       label: item.label,
       value: totals ? totals[i] : null,
       tone: item.tone,
+      filter: item.status ?? 'all',
     }));
   });
+  /** The count matching the applied Status filter (not the edits open in the filter drawer). */
+  protected readonly summaryFilter = computed(
+    () => this.query.request().filters?.employmentStatus ?? 'all',
+  );
 
   // ---- Filters ------------------------------------------------------------------
 
@@ -444,6 +449,11 @@ export class EmployeeListComponent {
 
   protected setStatus(status: EmploymentStatus | null): void {
     this.setFilter('employmentStatus', status);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as EmploymentStatus));
   }
 
   /** A Joined preset sets the joining dates; "Custom range" opens the calendar on the dates set. */

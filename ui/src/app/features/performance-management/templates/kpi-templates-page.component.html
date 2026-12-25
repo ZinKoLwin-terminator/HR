@@ -9,7 +9,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="KPI templates summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="KPI templates summary"
+    [items]="summary()"
+    [activeFilter]="status() ?? 'all'"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate) {
     <!-- Disabled until the categories are loaded, so the form never opens with an empty list. -->
     <button
@@ -43,6 +49,20 @@
         (searchChange)="setSearch($event)"
       />
       <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status()"
+              (selectionChange)="setStatus($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (s of statusOptions; track s) {
+                <mat-option [value]="s">{{ s }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
         <app-filter-field label="Scoring method">
           <mat-form-field subscriptSizing="dynamic">
             <mat-select

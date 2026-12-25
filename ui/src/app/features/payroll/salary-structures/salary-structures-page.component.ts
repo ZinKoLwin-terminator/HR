@@ -228,9 +228,9 @@ export class SalaryStructuresPageComponent {
     const counts = this.counts();
     const employees = (safeValue(this.summary) ?? []).reduce((n, s) => n + s.employeeCount, 0);
     return [
-      { label: 'Total structures', value: counts.all, tone: 'primary' },
-      { label: 'Active', value: counts.Active, tone: 'success' },
-      { label: 'Inactive', value: counts.Inactive, tone: 'neutral' },
+      { label: 'Total structures', value: counts.all, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: counts.Active, tone: 'success', filter: 'Active' },
+      { label: 'Inactive', value: counts.Inactive, tone: 'neutral', filter: 'Inactive' },
       { label: 'Employees', value: employees, tone: 'info', hint: 'Employees on a structure' },
     ];
   });
@@ -319,6 +319,13 @@ export class SalaryStructuresPageComponent {
   protected setStatus(status: StatusTab): void {
     this.status.set(status);
     this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    // The status applies to the cards only.
+    this.view.set('cards');
+    this.setStatus((value ?? 'all') as StatusTab);
   }
 
   protected setSearch(value: string): void {

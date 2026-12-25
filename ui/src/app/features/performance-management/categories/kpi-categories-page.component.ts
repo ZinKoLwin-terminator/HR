@@ -162,9 +162,14 @@ export class KpiCategoriesPageComponent {
     const rows = this.rows();
     const active = rows.filter((r) => r.category.status === 'Active');
     const items: ListSummaryItem[] = [
-      { label: 'Total categories', value: l ? rows.length : null, tone: 'primary' },
-      { label: 'Active', value: l ? active.length : null, tone: 'success' },
-      { label: 'Inactive', value: l ? rows.length - active.length : null, tone: 'neutral' },
+      { label: 'Total categories', value: l ? rows.length : null, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: l ? active.length : null, tone: 'success', filter: 'Active' },
+      {
+        label: 'Inactive',
+        value: l ? rows.length - active.length : null,
+        tone: 'neutral',
+        filter: 'Inactive',
+      },
     ];
     if (l && this.kpisKnown()) {
       const kpis = active.reduce((sum, r) => sum + r.activeKpis, 0);
@@ -197,6 +202,11 @@ export class KpiCategoriesPageComponent {
 
   protected removeChip(key: string): void {
     if (key === 'status') this.setStatus(null);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as RecordStatus));
   }
 
   protected clearFilters(): void {

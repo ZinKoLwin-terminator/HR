@@ -206,9 +206,9 @@ export class SalaryComponentsPageComponent {
     const counts = this.counts();
     const totals = this.totals();
     return [
-      { label: 'Total components', value: counts.all, tone: 'primary' },
-      { label: 'Earnings', value: counts.Earning, tone: 'success' },
-      { label: 'Deductions', value: counts.Deduction, tone: 'danger' },
+      { label: 'Total components', value: counts.all, tone: 'primary', filter: 'all' },
+      { label: 'Earnings', value: counts.Earning, tone: 'success', filter: 'Earning' },
+      { label: 'Deductions', value: counts.Deduction, tone: 'danger', filter: 'Deduction' },
       {
         label: `Net on ${amountText(this.basic())}`,
         value: amountText(totals.net),
@@ -266,6 +266,11 @@ export class SalaryComponentsPageComponent {
   protected removeChip(key: string): void {
     if (key === 'type') this.setTab('all');
     if (key === 'basic') this.setBasic(SAMPLE_BASICS[0]);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setTab((value ?? 'all') as TypeTab);
   }
 
   protected clearFilters(): void {
