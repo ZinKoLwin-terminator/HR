@@ -842,6 +842,17 @@ const TODAY_CANDIDATES = [
   'EMP033',
   'EMP034',
 ];
+/**
+ * Fictional stand-ins for ATT-RS-20 on a day when too few candidates are free: on a public holiday
+ * every employee has a "Holiday" record. They end up with attendance, so they cannot be deleted;
+ * the flow lets them resign at the end.
+ */
+const TODAY_HIRES = [1, 2, 3].map((n) => ({
+  code: `TD${n}-${SHORT}`,
+  first: 'Fictional',
+  last: `Today ${n} ${SHORT}`,
+  name: `Fictional Today ${n} ${SHORT}`,
+}));
 /** Set while ATT-RS-17 has the seeded pattern 7A7B deactivated; the safety net activates it. */
 let seedPatternDeactivated = false;
 
@@ -4523,7 +4534,15 @@ test(
             people.push({ id: e.id, code, name: e.fullName, option: `${e.fullName} (${code})` });
           }
         }
+        for (const h of TODAY_HIRES.slice(people.length)) {
+          const id = await hireByApi(page, h, 1);
+          people.push({ id, code: h.code, name: h.name, option: `${h.name} (${h.code})` });
+          expect(await recordOn(page, id, today), `${h.code} has no record today`).toBeUndefined();
+        }
         expect(people, 'three employees free today (see TODAY_CANDIDATES)').toHaveLength(3);
+        // The form reads its employees when the page opens.
+        await page.reload();
+        await loaded(page);
       },
     );
 
@@ -4809,6 +4828,18 @@ test(
       await expect(row.getByRole('button', { name: /^Approve ADJ-/ })).toHaveCount(0);
       await deleteFromDetails(page, row, /ADJ-\d{4} deleted\./);
       await expect(rows(page).filter({ hasText: own })).toHaveCount(0);
+    });
+
+    await step('Employees hired only for this flow resign', async () => {
+      for (const p of people.filter((x) => TODAY_HIRES.some((h) => h.code === x.code))) {
+        const row = (await employeeRow(page, p.code))!;
+        const exit = await api(page, 'POST', `/api/employees/${p.id}/exit`, {
+          rowVersion: row.rowVersion,
+          exitDate: today,
+          status: 'Resigned',
+        });
+        expect(exit.status, exit.text).toBe(200);
+      }
     });
   },
 );
