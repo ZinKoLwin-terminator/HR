@@ -2233,7 +2233,9 @@ test(
       const body = response.request().postData() ?? '';
       expect(body).toContain('name="rowVersion"');
       expect(body).toContain('name="file"');
-      return ((await response.json()) as EmployeeDto).photoUrl!;
+      // The save opens the profile, and the browser may then have dropped the upload's body: read
+      // the stored address from the record.
+      return (await getJson<EmployeeDto>(page, `/api/employees/${who.id}`)).photoUrl!;
     };
     const pictureLoads = async (address: string) => {
       const picture = heroPicture(page, `${person.first} ${person.last}`);
