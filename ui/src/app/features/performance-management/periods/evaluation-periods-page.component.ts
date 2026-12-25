@@ -278,10 +278,15 @@ export class EvaluationPeriodsPageComponent {
     const known = this.loaded() !== null;
     const count = (status: EvaluationPeriodStatus) => (known ? this.countFor(status) : null);
     return [
-      { label: 'Total periods', value: known ? this.periods().length : null, tone: 'primary' },
-      { label: 'Active', value: count('Active'), tone: 'success' },
-      { label: 'Draft', value: count('Draft'), tone: 'neutral' },
-      { label: 'Completed', value: count('Completed'), tone: 'info' },
+      {
+        label: 'Total periods',
+        value: known ? this.periods().length : null,
+        tone: 'primary',
+        filter: 'all',
+      },
+      { label: 'Active', value: count('Active'), tone: 'success', filter: 'Active' },
+      { label: 'Draft', value: count('Draft'), tone: 'neutral', filter: 'Draft' },
+      { label: 'Completed', value: count('Completed'), tone: 'info', filter: 'Completed' },
     ];
   });
 
@@ -302,6 +307,11 @@ export class EvaluationPeriodsPageComponent {
   protected setStatus(status: EvaluationPeriodStatus | null): void {
     this.status.set(status);
     this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as EvaluationPeriodStatus));
   }
 
   /** Back to the company the page opens on, and every status. */

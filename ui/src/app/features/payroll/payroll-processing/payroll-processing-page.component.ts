@@ -190,10 +190,15 @@ export class PayrollProcessingPageComponent {
     const count = (s: PayrollRunStatus) =>
       this.statusOptions().find((o) => o.value === s)?.count ?? 0;
     return [
-      { label: 'Total periods', value: this.all().length, tone: 'primary' },
-      { label: 'Draft', value: count('Draft'), tone: 'neutral' },
-      { label: 'Pending approval', value: count('Pending Approval'), tone: 'warning' },
-      { label: 'Paid', value: count('Paid'), tone: 'success' },
+      { label: 'Total periods', value: this.all().length, tone: 'primary', filter: 'all' },
+      { label: 'Draft', value: count('Draft'), tone: 'neutral', filter: 'Draft' },
+      {
+        label: 'Pending approval',
+        value: count('Pending Approval'),
+        tone: 'warning',
+        filter: 'Pending Approval',
+      },
+      { label: 'Paid', value: count('Paid'), tone: 'success', filter: 'Paid' },
     ];
   });
 
@@ -300,6 +305,11 @@ export class PayrollProcessingPageComponent {
   protected setSearch(value: string): void {
     this.search.set(value);
     this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus((value ?? 'all') as StatusFilter);
   }
 
   protected clearFilters(): void {

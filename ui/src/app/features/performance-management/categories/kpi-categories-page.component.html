@@ -9,7 +9,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="KPI categories summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="KPI categories summary"
+    [items]="summary()"
+    [activeFilter]="status() ?? 'all'"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate) {
     <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
       <mat-icon>add</mat-icon>Add category

@@ -6,10 +6,16 @@
     pageFilters
     class="no-print"
     [chips]="chips()"
-    (removed)="clearFilters()"
+    (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Leave policies summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Leave policies summary"
+    [items]="summary()"
+    [activeFilter]="status() ?? 'all'"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate()) {
     <button pageActions mat-flat-button type="button" class="no-print" (click)="openForm()">
       <mat-icon>add</mat-icon>Add leave policy
@@ -31,6 +37,20 @@
         (searchChange)="setSearch($event)"
       />
       <app-filter-popup [activeCount]="filterCount()" (cleared)="clearFilters()">
+        <app-filter-field label="Status">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-select
+              placeholder="All"
+              [value]="status()"
+              (selectionChange)="setStatus($event.value)"
+            >
+              <mat-option [value]="null">All</mat-option>
+              @for (s of statusOptions; track s) {
+                <mat-option [value]="s">{{ s }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </app-filter-field>
         <app-filter-field label="Leave type">
           <mat-form-field subscriptSizing="dynamic">
             <mat-select
@@ -236,7 +256,7 @@
             <tr>
               <td colspan="5" class="none">
                 @if (all().length) {
-                  No policies match. Try another leave type or search.
+                  No policies match. Try other filters or another search.
                 } @else if (policies.isLoading()) {
                   Loading leave policies…
                 } @else {

@@ -365,12 +365,14 @@ export class AttendanceListComponent {
           value: s?.late,
           tone: 'warning',
           hint: people(s?.latePeople),
+          filter: 'late',
         },
         {
           label: 'Early departures',
           value: s?.early,
           tone: 'danger',
           hint: people(s?.earlyPeople),
+          filter: 'early',
         },
       ];
     }
@@ -379,10 +381,10 @@ export class AttendanceListComponent {
     // Without the summary, the list total counts every record while no status is chosen.
     const total = s ? s.total : this.result() && this.status() === null ? this.total() : undefined;
     return [
-      { label: 'Total records', value: total, tone: 'primary' },
-      { label: 'Present', value: count('Present'), tone: 'success' },
-      { label: 'Late', value: count('Late'), tone: 'warning' },
-      { label: 'Absent', value: count('Absent'), tone: 'danger' },
+      { label: 'Total records', value: total, tone: 'primary', filter: 'all' },
+      { label: 'Present', value: count('Present'), tone: 'success', filter: 'Present' },
+      { label: 'Late', value: count('Late'), tone: 'warning', filter: 'Late' },
+      { label: 'Absent', value: count('Absent'), tone: 'danger', filter: 'Absent' },
     ];
   });
 
@@ -497,6 +499,18 @@ export class AttendanceListComponent {
   // ---- Actions ----------------------------------------------------------------------------
   protected selectView(view: 'late' | 'early'): void {
     if (view !== this.mode()) this.modeChange.emit(view);
+  }
+
+  /**
+   * A summary count was chosen: the Status filter on the records, or the exception on Late & early
+   * (which always shows one, so choosing the current one again changes nothing).
+   */
+  protected onSummaryFilter(value: string | null): void {
+    if (this.isRecords()) {
+      this.status.set(value === null || value === 'all' ? null : (value as AttendanceStatus));
+    } else if (value === 'late' || value === 'early') {
+      this.selectView(value);
+    }
   }
 
   /** Choosing a company drops a department of another company. */

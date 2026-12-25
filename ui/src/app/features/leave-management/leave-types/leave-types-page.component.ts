@@ -8,6 +8,7 @@ import { PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, of } from 'rxjs';
+import { RecordStatus } from '../../../core/models/common.models';
 import { LeaveApplication, LeaveType } from '../../../core/models/leave.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import {
@@ -103,6 +104,8 @@ export class LeaveTypesPageComponent {
 
   protected readonly year = new Date().getFullYear();
   protected readonly search = signal('');
+  protected readonly statusOptions: RecordStatus[] = ['Active', 'Inactive'];
+  protected readonly status = signal<RecordStatus | null>(null);
   protected readonly rule = signal<RuleFilter>('all');
   protected readonly pageIndex = signal(0);
   protected readonly pageSize = signal(PAGE_SIZE);
@@ -152,8 +155,10 @@ export class LeaveTypesPageComponent {
   protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
     const rule = this.rule();
+    const status = this.status();
     return this.all().filter(
       (t) =>
+        (!status || t.status === status) &&
         (rule === 'all' ||
           (rule === 'paid' && t.isPaid) ||
           (rule === 'unpaid' && !t.isPaid) ||
@@ -174,18 +179,24 @@ export class LeaveTypesPageComponent {
     const all = this.all();
     const active = all.filter((t) => t.status === 'Active').length;
     return [
-      { label: 'Total leave types', value: all.length, tone: 'primary' },
-      { label: 'Active', value: active, tone: 'success' },
-      { label: 'Inactive', value: all.length - active, tone: 'neutral' },
+      { label: 'Total leave types', value: all.length, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: active, tone: 'success', filter: 'Active' },
+      { label: 'Inactive', value: all.length - active, tone: 'neutral', filter: 'Inactive' },
     ];
   });
 
   /** Filters in the Filter drawer that are applied. */
-  protected readonly filterCount = computed(() => (this.rule() === 'all' ? 0 : 1));
+  protected readonly filterCount = computed(
+    () => (this.status() ? 1 : 0) + (this.rule() === 'all' ? 0 : 1),
+  );
 
   protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const status = this.status();
+    if (status) chips.push({ key: 'status', name: 'Status', label: status });
     const rule = this.ruleOptions.find((r) => r.value === this.rule());
-    return rule ? [{ key: 'rule', name: 'Rule', label: rule.label }] : [];
+    if (rule) chips.push({ key: 'rule', name: 'Rule', label: rule.label });
+    return chips;
   });
 
   protected readonly errorText = computed(() =>
@@ -204,7 +215,23 @@ export class LeaveTypesPageComponent {
     this.pageIndex.set(0);
   }
 
+  protected setStatus(status: RecordStatus | null): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as RecordStatus));
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'status') this.setStatus(null);
+    if (key === 'rule') this.setRule('all');
+  }
+
   protected clearFilters(): void {
+    this.setStatus(null);
     this.setRule('all');
   }
 

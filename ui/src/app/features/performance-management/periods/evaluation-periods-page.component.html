@@ -9,7 +9,13 @@
     (removed)="removeChip($event)"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Evaluation periods summary" [items]="statusSummary()" />
+  <app-list-summary
+    pageTools
+    label="Evaluation periods summary"
+    [items]="statusSummary()"
+    [activeFilter]="status() ?? 'all'"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate) {
     <button
       pageActions

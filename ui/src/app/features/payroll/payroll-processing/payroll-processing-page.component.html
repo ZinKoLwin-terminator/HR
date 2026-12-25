@@ -9,7 +9,13 @@
     (removed)="clearFilters()"
     (cleared)="clearFilters()"
   />
-  <app-list-summary pageTools label="Payroll periods summary" [items]="summary()" />
+  <app-list-summary
+    pageTools
+    label="Payroll periods summary"
+    [items]="summary()"
+    [activeFilter]="status()"
+    (filterChange)="onSummaryFilter($event)"
+  />
   @if (canCreate()) {
     <button pageActions mat-flat-button type="button" class="no-print" (click)="newPeriod()">
       <mat-icon>add</mat-icon>New payroll period

@@ -9,6 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, forkJoin, map, of } from 'rxjs';
 import { EMPLOYMENT_TYPES, EmploymentType } from '../../../core/models/employee.models';
+import { RecordStatus } from '../../../core/models/common.models';
 import { LeavePolicy, LeavePolicyUsage, LeaveType } from '../../../core/models/leave.models';
 import { JobGradeRef } from '../../../core/models/organization.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
@@ -198,6 +199,8 @@ export class LeavePoliciesPageComponent {
 
   protected readonly employmentTypes = EMPLOYMENT_TYPES;
   protected readonly search = signal('');
+  protected readonly statusOptions: RecordStatus[] = ['Active', 'Inactive'];
+  protected readonly status = signal<RecordStatus | null>(null);
   /** The Leave type filter: 'all' or a leave type id. */
   protected readonly typeFilter = signal<'all' | number>('all');
   protected readonly pageIndex = signal(0);
@@ -242,6 +245,7 @@ export class LeavePoliciesPageComponent {
   protected readonly groups = computed<PolicyGroupView[]>(() => {
     const term = this.search().trim().toLowerCase();
     const typeFilter = this.typeFilter();
+    const status = this.status();
     const counts = this.employeeCounts();
     const all = this.all();
     return this.tabs()
@@ -249,7 +253,10 @@ export class LeavePoliciesPageComponent {
       .map(({ type, count }) => {
         const mine = all.filter((p) => p.leaveTypeId === type.id).sort(comparePolicies);
         const rows = mine
-          .filter((p) => !term || p.name.toLowerCase().includes(term))
+          .filter(
+            (p) =>
+              (!status || p.status === status) && (!term || p.name.toLowerCase().includes(term)),
+          )
           .map<PolicyRow>((p) => {
             const delta = deltaText(p.daysPerYear, type.defaultDaysPerYear);
             return {
@@ -306,20 +313,26 @@ export class LeavePoliciesPageComponent {
     const all = this.all();
     const active = all.filter((p) => p.status === 'Active').length;
     return [
-      { label: 'Total policies', value: all.length, tone: 'primary' },
-      { label: 'Active', value: active, tone: 'success' },
-      { label: 'Inactive', value: all.length - active, tone: 'neutral' },
+      { label: 'Total policies', value: all.length, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: active, tone: 'success', filter: 'Active' },
+      { label: 'Inactive', value: all.length - active, tone: 'neutral', filter: 'Inactive' },
     ];
   });
 
   /** Filters in the Filter drawer that are applied. */
-  protected readonly filterCount = computed(() => (this.typeFilter() === 'all' ? 0 : 1));
+  protected readonly filterCount = computed(
+    () => (this.status() ? 1 : 0) + (this.typeFilter() === 'all' ? 0 : 1),
+  );
 
   protected readonly chips = computed<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    const status = this.status();
+    if (status) chips.push({ key: 'status', name: 'Status', label: status });
     const id = this.typeFilter();
-    return id === 'all'
-      ? []
-      : [{ key: 'leaveType', name: 'Leave type', label: this.typeOf(id).name }];
+    if (id !== 'all') {
+      chips.push({ key: 'leaveType', name: 'Leave type', label: this.typeOf(id).name });
+    }
+    return chips;
   });
 
   protected readonly errorText = computed(() =>
@@ -402,7 +415,23 @@ export class LeavePoliciesPageComponent {
     this.pageIndex.set(0);
   }
 
+  protected setStatus(status: RecordStatus | null): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as RecordStatus));
+  }
+
+  protected removeChip(key: string): void {
+    if (key === 'status') this.setStatus(null);
+    if (key === 'leaveType') this.setTypeFilter('all');
+  }
+
   protected clearFilters(): void {
+    this.setStatus(null);
     this.setTypeFilter('all');
   }
 

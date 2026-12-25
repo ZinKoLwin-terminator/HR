@@ -471,7 +471,9 @@ describe('leave data', () => {
       expect(mat.taken).toBeGreaterThan(0);
       expect(mat.available).toBe(Math.max(0, mat.entitled - mat.taken - mat.pending));
 
-      const al = (await firstValueFrom(balances.getForEmployee(26, new Date().getFullYear()))).find(
+      // The sample request starts 8 days from today: next year's balance in the last days of December.
+      const year = Number(addDays(todayIso(), 8).slice(0, 4));
+      const al = (await firstValueFrom(balances.getForEmployee(26, year))).find(
         (b) => b.code === 'AL',
       )!;
       expect(al.pending).toBeGreaterThan(0); // submitted annual leave is held as pending

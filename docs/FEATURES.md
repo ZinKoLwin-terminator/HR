@@ -14,19 +14,32 @@ error banner with Try again. Forms, editors, policy settings pages, wizards and 
 button (refreshing there could throw away what is being typed); the payroll period review page is the exception, as
 its status is changed by other people.
 
-Most list pages show their counts beside the title (the summary bar). On the workflow pages some of these counts are
-also **filter shortcuts**: choosing one applies the matching Status (or State) filter, choosing it again clears it, and
-the chosen count is highlighted while its filter applies. The Filter drawer stays the main control and the two always
-agree. Counts that are not shortcuts stay plain text.
+Most list pages show their counts beside the title (the summary bar). Where a count matches a filter of the page it is
+also a **filter shortcut** (dotted underline): choosing it applies the matching filter, choosing it again clears it, and
+the chosen count is highlighted while its filter applies. Total clears that filter only; the search and the other filters
+stay. On most pages the counts cover the whole list, so with a search the list can show fewer rows than the count.
+The Filter drawer stays the main control and the two always agree. Counts that are not shortcuts stay plain text.
 
-| Page                   | Shortcuts                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| Leave applications     | Total applications (all), Waiting, Approved, Rejected                                         |
-| Leave approvals        | Waiting opens the waiting list; Approved, Rejected, Cancelled open the history filtered to it |
-| Attendance adjustments | Total requests (all), Waiting                                                                 |
-| Overtime               | Total entries (all), Waiting                                                                  |
-| Staff fines            | Total fines (all), Pending, Approved, In payroll (they switch to the list view)               |
-| Overtime policies      | Total policies (all), Current, Upcoming, Ended                                                |
+| Page                                                                                    | Shortcuts                                                                                     |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Leave applications                                                                      | Total applications (all), Waiting, Approved, Rejected                                         |
+| Leave approvals                                                                         | Waiting opens the waiting list; Approved, Rejected, Cancelled open the history filtered to it |
+| Attendance adjustments                                                                  | Total requests (all), Waiting                                                                 |
+| Overtime                                                                                | Total entries (all), Waiting                                                                  |
+| Staff fines                                                                             | Total fines (all), Pending, Approved, In payroll (they switch to the list view)               |
+| Overtime policies                                                                       | Total policies (all), Current, Upcoming, Ended                                                |
+| Shifts, Rotation patterns                                                               | Total (all), Active, Inactive                                                                 |
+| Attendance records                                                                      | Total records (all), Present, Late, Absent; on Late & early: Late arrivals, Early departures  |
+| Import history                                                                          | Total imports (all), Completed, With errors, Failed                                           |
+| Payroll processing                                                                      | Total periods (all), Draft, Pending approval, Paid                                            |
+| Salary structures                                                                       | Total structures (all), Active, Inactive (they switch to the cards)                           |
+| Salary components                                                                       | Total components (all), Earnings, Deductions (the Type filter)                                |
+| Employees                                                                               | Total employees (all), Active, On probation, Resigned                                         |
+| Announcements                                                                           | Total announcements (all), Published, Scheduled, Drafts                                       |
+| Evaluation periods                                                                      | Total periods (all), Active, Draft, Completed                                                 |
+| KPI categories, KPI templates, Rating bands                                             | Total (all), Active, Inactive                                                                 |
+| Leave types, Leave policies                                                             | Total (all), Active, Inactive                                                                 |
+| Companies, Branches, Departments, Sections, Positions, Fine types, Grievance categories | Total (all), Active, Inactive                                                                 |
 
 ## Dashboard
 

@@ -192,9 +192,9 @@ export class ShiftsPageComponent {
 
   /** Counts beside the title. */
   protected readonly listSummary = computed<ListSummaryItem[]>(() => [
-    { label: 'Total shifts', value: this.all().length, tone: 'primary' },
-    { label: 'Active', value: this.statusCount('Active'), tone: 'success' },
-    { label: 'Inactive', value: this.statusCount('Inactive'), tone: 'neutral' },
+    { label: 'Total shifts', value: this.all().length, tone: 'primary', filter: 'all' },
+    { label: 'Active', value: this.statusCount('Active'), tone: 'success', filter: 'Active' },
+    { label: 'Inactive', value: this.statusCount('Inactive'), tone: 'neutral', filter: 'Inactive' },
   ]);
 
   /** Filters in the Filter drawer that are applied. */
@@ -224,6 +224,11 @@ export class ShiftsPageComponent {
 
   protected statusCount(status: Shift['status']): number {
     return this.all().filter((s) => s.status === status).length;
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.status.set((value ?? 'all') as StatusFilter);
   }
 
   protected clearFilters(): void {

@@ -149,9 +149,9 @@ export class RotationPatternsPageComponent {
   protected readonly summary = computed<ListSummaryItem[]>(() => {
     const counts = this.counts();
     return [
-      { label: 'Total patterns', value: counts.all, tone: 'primary' },
-      { label: 'Active', value: counts.Active, tone: 'success' },
-      { label: 'Inactive', value: counts.Inactive, tone: 'neutral' },
+      { label: 'Total patterns', value: counts.all, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: counts.Active, tone: 'success', filter: 'Active' },
+      { label: 'Inactive', value: counts.Inactive, tone: 'neutral', filter: 'Inactive' },
     ];
   });
 
@@ -173,6 +173,11 @@ export class RotationPatternsPageComponent {
 
   protected setStatusFilter(value: StatusFilter): void {
     this.status.set(value);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatusFilter((value ?? 'all') as StatusFilter);
   }
 
   protected clearFilters(): void {

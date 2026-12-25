@@ -8,6 +8,7 @@ import { PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, filter, forkJoin, map, of } from 'rxjs';
+import { RecordStatus } from '../../../core/models/common.models';
 import { KpiCategory, KpiScoringMethod, KpiTemplate } from '../../../core/models/kpi.models';
 import { DepartmentRef } from '../../../core/models/organization.models';
 import {
@@ -167,6 +168,8 @@ export class KpiTemplatesPageComponent {
       });
   });
 
+  protected readonly statusOptions: RecordStatus[] = ['Active', 'Inactive'];
+  protected readonly status = signal<RecordStatus | null>(null);
   protected readonly methods = METHOD_CHOICES;
   protected readonly method = signal<KpiScoringMethod | null>(null);
   protected readonly categoryId = signal<number | null>(null);
@@ -183,11 +186,13 @@ export class KpiTemplatesPageComponent {
       .sort((a, b) => a.name.localeCompare(b.name));
   });
 
-  /** Rows matching the search and category, before the method (for the method choices' counts). */
+  /** Rows matching the search, status and category, before the method (for the method choices' counts). */
   private readonly narrowed = computed(() => {
     const category = this.categoryId();
+    const status = this.status();
     return this.rows().filter(
       (r) =>
+        (!status || r.template.status === status) &&
         matchesTemplateSearch(r.template, this.search()) &&
         (category === null || r.template.categoryId === category),
     );
@@ -211,24 +216,41 @@ export class KpiTemplatesPageComponent {
     const rows = this.rows();
     const active = rows.filter((r) => r.template.status === 'Active').length;
     return [
-      { label: 'Total templates', value: l ? rows.length : null, tone: 'primary' },
-      { label: 'Active', value: l ? active : null, tone: 'success' },
-      { label: 'Inactive', value: l ? rows.length - active : null, tone: 'neutral' },
+      { label: 'Total templates', value: l ? rows.length : null, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: l ? active : null, tone: 'success', filter: 'Active' },
+      {
+        label: 'Inactive',
+        value: l ? rows.length - active : null,
+        tone: 'neutral',
+        filter: 'Inactive',
+      },
     ];
   });
 
   /** Filters in the Filter drawer that are applied. */
   protected readonly filterCount = computed(
-    () => (this.method() ? 1 : 0) + (this.categoryId() !== null ? 1 : 0),
+    () => (this.status() ? 1 : 0) + (this.method() ? 1 : 0) + (this.categoryId() !== null ? 1 : 0),
   );
   protected readonly chips = computed<FilterChip[]>(() => {
     const chips: FilterChip[] = [];
+    const status = this.status();
+    if (status) chips.push({ key: 'status', name: 'Status', label: status });
     const method = this.methods.find((m) => m.value === this.method());
     if (method) chips.push({ key: 'method', name: 'Scoring method', label: method.label });
     const category = this.categoryOptions().find((c) => c.id === this.categoryId());
     if (category) chips.push({ key: 'category', name: 'Category', label: category.name });
     return chips;
   });
+
+  protected setStatus(status: RecordStatus | null): void {
+    this.status.set(status);
+    this.pageIndex.set(0);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as RecordStatus));
+  }
 
   protected setMethod(method: KpiScoringMethod | null): void {
     this.method.set(method);
@@ -246,11 +268,13 @@ export class KpiTemplatesPageComponent {
   }
 
   protected removeChip(key: string): void {
+    if (key === 'status') this.setStatus(null);
     if (key === 'method') this.setMethod(null);
     if (key === 'category') this.setCategory(null);
   }
 
   protected clearFilters(): void {
+    this.setStatus(null);
     this.setMethod(null);
     this.setCategory(null);
   }
@@ -271,6 +295,7 @@ export class KpiTemplatesPageComponent {
 
   protected printSubtitle(): string {
     const parts: string[] = [];
+    if (this.status()) parts.push(`Status: ${this.status()}`);
     const method = this.methods.find((m) => m.value === this.method());
     if (method) parts.push(`Scoring: ${method.label}`);
     const category = this.categoryOptions().find((c) => c.id === this.categoryId());

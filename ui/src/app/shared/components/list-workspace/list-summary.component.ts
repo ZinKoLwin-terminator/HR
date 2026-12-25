@@ -100,6 +100,11 @@ export interface ListSummaryItem {
       color: inherit;
       cursor: pointer;
     }
+    /* Marks the counts that filter apart from the plain ones, without hovering. */
+    .summary__item--filter .summary__label {
+      text-decoration: underline dotted var(--apex-muted);
+      text-underline-offset: 3px;
+    }
     .summary__item--filter:first-child {
       border-left: 0;
     }

@@ -2,9 +2,12 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Observable, catchError, filter, forkJoin, map, of, switchMap } from 'rxjs';
+import { RecordStatus } from '../../../core/models/common.models';
 import { EvaluationPeriod, RatingBand, Scorecard } from '../../../core/models/kpi.models';
 import {
   EvaluationPeriodDataService,
@@ -18,6 +21,10 @@ import {
   errorMessage,
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import {
+  FilterChip,
+  FilterChipsComponent,
+} from '../../../shared/components/filter-chips/filter-chips.component';
 import {
   FilterFieldComponent,
   FilterPopupComponent,
@@ -75,12 +82,15 @@ const SCORECARD_PAGE = 200;
   host: { class: 'list-page' },
   imports: [
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
+    MatSelectModule,
     MatTooltipModule,
     EmptyStateComponent,
     ListCardComponent,
     ListSummaryComponent,
     ListToolbarComponent,
+    FilterChipsComponent,
     FilterFieldComponent,
     FilterPopupComponent,
     PageHeaderComponent,
@@ -135,11 +145,38 @@ export class RatingBandsPageComponent {
     const bands = this.bands();
     const active = bands.filter((b) => b.status === 'Active').length;
     return [
-      { label: 'Total bands', value: known ? bands.length : null, tone: 'primary' },
-      { label: 'Active', value: known ? active : null, tone: 'success' },
-      { label: 'Inactive', value: known ? bands.length - active : null, tone: 'neutral' },
+      { label: 'Total bands', value: known ? bands.length : null, tone: 'primary', filter: 'all' },
+      { label: 'Active', value: known ? active : null, tone: 'success', filter: 'Active' },
+      {
+        label: 'Inactive',
+        value: known ? bands.length - active : null,
+        tone: 'neutral',
+        filter: 'Inactive',
+      },
     ];
   });
+
+  // ---- Status filter (the table only; the scale and the spread always use every band) ---------
+
+  protected readonly statusOptions: RecordStatus[] = ['Active', 'Inactive'];
+  protected readonly status = signal<RecordStatus | null>(null);
+  protected readonly visible = computed(() => {
+    const status = this.status();
+    return status ? this.bands().filter((b) => b.status === status) : this.bands();
+  });
+  protected readonly chips = computed<FilterChip[]>(() => {
+    const status = this.status();
+    return status ? [{ key: 'status', name: 'Status', label: status }] : [];
+  });
+
+  protected setStatus(status: RecordStatus | null): void {
+    this.status.set(status);
+  }
+
+  /** A summary count was chosen: its filter, or every row when it was already chosen (or Total was). */
+  protected onSummaryFilter(value: string | null): void {
+    this.setStatus(value === null || value === 'all' ? null : (value as RecordStatus));
+  }
 
   // ---- The last period -----------------------------------------------------------------------
 
