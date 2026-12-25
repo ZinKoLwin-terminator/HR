@@ -151,6 +151,10 @@ SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheet
 - **Warnings:** a run for a month that is not over counts attendance up to yesterday ("… is not over: absences are counted up to
   … only."); an absent day with a pending leave request or attendance adjustment is still deducted, with "CODE: absence on
   2026-10-20 has a pending request." — HR settles the request and processes again before approving.
+- **Missing check-out:** a day with a check-in but no check-out is paid as worked and is never an absence. With or without an
+  absence rule, processing names each such day before today (not on leave): "CODE: no check-out on 2026-10-14, 2026-10-15. Paid as
+  worked; check the attendance before approving." (at most 10 dates, then "and N more day(s)"). To correct one, return the period
+  to draft, approve an attendance adjustment with the check-out and process again.
 - The salary preview (sample month of pay) does not deduct absences.
 
 ### Salary proration (လမပြည့်သော လစာ အချိုးချခြင်း)

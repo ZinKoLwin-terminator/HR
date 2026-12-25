@@ -775,7 +775,8 @@ days), `WorkingDays` (the run's working days of the company, as `UL`) or `Calend
 assignment in force. A month that is not over counts attendance up to yesterday, with the warning "October 2026 is not over:
 absences are counted up to 2026-10-14 only."; an absent day a pending leave request or attendance adjustment touches is still
 deducted, with the warning "CODE: absence on 2026-10-20 has a pending request.". The salary preview (`SampleMonthlyPay`) does not
-deduct absences.
+deduct absences. Whatever the rules, a day before today with a check-in but no check-out (not on leave) is paid as worked, with the
+warning "CODE: no check-out on 2026-10-14. Paid as worked; check the attendance before approving." (at most 10 dates named).
 
 **Salary proration** (`pay.ProrationPolicy`, SAMPLE rule): without an active rule of the employee's company (its own, else the one
 for every company) whose `effectiveFrom` is on or before the run's month, a part month is prorated by calendar days (`amount x days

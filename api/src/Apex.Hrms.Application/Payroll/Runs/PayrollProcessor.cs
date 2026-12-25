@@ -3,6 +3,7 @@ using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Payroll.Items;
+using Apex.Hrms.Domain.Attendance;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
 using Apex.Hrms.Domain.Leave;
@@ -30,7 +31,8 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// deducted after unpaid leave; an absent day a pending request touches is still deducted, with a warning. A part month is
 /// prorated on the fixed month of the proration rule of the employee's company when one applies (see <see cref="ProrationPolicy"/>),
 /// otherwise by calendar days. A payslip whose
-/// deductions pass half of gross, or whose net is negative, gets a warning (never a refusal). An employee without an assignment, or
+/// deductions pass half of gross, or whose net is negative, gets a warning (never a refusal), and so does an employee with a check-in
+/// but no check-out on a past day of the period (the day is paid as worked). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
 /// </summary>
@@ -47,6 +49,7 @@ internal sealed class PayrollProcessor(
     IRepository<LeaveApplication> leaves,
     IRepository<AbsenceDeductionPolicy> absencePolicies,
     IRepository<ProrationPolicy> prorationPolicies,
+    IRepository<AttendanceRecord> attendanceRecords,
     PayrollOvertimeLoader overtimeLoader,
     AttendanceBonusCollector attendanceCollector,
     DueFines dueFines,
@@ -55,6 +58,9 @@ internal sealed class PayrollProcessor(
     IClock clock)
 {
     private const string Unknown = "—";
+
+    /// <summary>The most dates a missing check-out warning names (a warning holds at most 400 characters); the rest are counted.</summary>
+    internal const int MaxNamedDates = 10;
 
     /// <summary>Earlier periods must be finished first: a Draft or Pending Approval period that starts before this one blocks it.</summary>
     public async Task<Result> EnsureEarlierPeriodsFinishedAsync(PayrollRun run, CancellationToken cancellationToken)
@@ -151,6 +157,7 @@ internal sealed class PayrollProcessor(
         var payslips = new List<Payslip>();
         var warnings = new List<string>(fines.Warnings);
         var absences = await LoadAbsencesAsync(start, end, today, warnings, cancellationToken);
+        var missingCheckOuts = await LoadMissingCheckOutsAsync(start, end, today, cancellationToken);
         var prorationRules = await prorationPolicies.ListAsync(Predicates.Always<ProrationPolicy>(), cancellationToken);
 
         List<SalaryComponent> ComponentsOf(SalaryStructure structure) =>
@@ -249,6 +256,11 @@ internal sealed class PayrollProcessor(
                 warnings.Add(disputed);
             }
 
+            if (MissingCheckOutWarning(label, missingCheckOuts[employee.Id]) is { } noCheckOut)
+            {
+                warnings.Add(noCheckOut);
+            }
+
             if (DeductionWarning(label, final) is { } heavy)
             {
                 warnings.Add(heavy);
@@ -298,6 +310,42 @@ internal sealed class PayrollProcessor(
         }
 
         return new PayrollAbsences(rules, await attendanceCollector.LoadAsync(start, lastCounted, cancellationToken));
+    }
+
+    /// <summary>
+    /// The days of the period before today with a check-in but no check-out, by employee. Today is left out (people are still at
+    /// work), and so are days on leave.
+    /// </summary>
+    private async Task<ILookup<int, DateOnly>> LoadMissingCheckOutsAsync(DateOnly start, DateOnly end, DateOnly today, CancellationToken cancellationToken)
+    {
+        var open = await attendanceRecords.ListAsync(
+            record => record.Date >= start
+                && record.Date <= end
+                && record.Date < today
+                && record.CheckIn != null
+                && record.CheckOut == null
+                && record.Status != AttendanceStatus.OnLeave,
+            cancellationToken);
+        return open.ToLookup(record => record.EmployeeId, record => record.Date);
+    }
+
+    /// <summary>
+    /// Says on which days an employee checked in but never out: they are paid as worked, whatever the time the employee left. Null
+    /// when there are none.
+    /// </summary>
+    internal static string? MissingCheckOutWarning(string label, IEnumerable<DateOnly> dates)
+    {
+        var ordered = dates.Order().ToList();
+        if (ordered.Count == 0)
+        {
+            return null;
+        }
+
+        var named = string.Join(", ", ordered.Take(MaxNamedDates).Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        var more = ordered.Count > MaxNamedDates
+            ? $" and {(ordered.Count - MaxNamedDates).ToString(CultureInfo.InvariantCulture)} more day(s)"
+            : string.Empty;
+        return $"{label}: no check-out on {named}{more}. Paid as worked; check the attendance before approving.";
     }
 
     /// <summary>

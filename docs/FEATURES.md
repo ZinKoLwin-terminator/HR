@@ -323,7 +323,9 @@ outside the range switches to All dates so it stays in view. The approvals queue
   without approved leave and without a check-in 1; a half-day leave without a check-in 0.5; never leave, days outside employment
   or lateness) as the payslip line **ABS "Absence"** = days × basic ÷ divisor, after unpaid leave, capped at the prorated basic.
   Warnings: a month that is not over counts up to yesterday; an absence with a pending leave request or adjustment is still
-  deducted and named. The page has a "Try it" example. Payroll Review tags payslips with an absence deduction.
+  deducted and named. A check-in without a check-out on a day before today is paid as worked, and processing warns with the
+  employee code and the dates (at most 10), with or without a rule. The page has a "Try it" example. Payroll Review tags
+  payslips with an absence deduction.
 - **Salary proration** (sample rules; rule at `/payroll/salary-proration`, `payroll:View`, change `payroll:Edit`; API
   `/api/proration-policies`): one rule for every company plus one per company that differs (the company's own rule wins, even
   inactive; only a company rule can be deleted). A rule is active or not, from a month (`YYYY-MM-01`; earlier months use calendar
