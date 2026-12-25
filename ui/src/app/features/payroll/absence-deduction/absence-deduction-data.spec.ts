@@ -19,7 +19,10 @@ import { EmployeeMockService } from '../../../mock-services/employees/employee-m
 import { LeaveApplicationMockService } from '../../../mock-services/leave/leave-mock.services';
 import { AbsenceDeductionPolicyMockService } from '../../../mock-services/payroll/absence-deduction-mock.service';
 import { SalaryAssignmentMockService } from '../../../mock-services/payroll/payroll-setup-mock.services';
-import { PayslipMockService } from '../../../mock-services/payroll/payroll-mock.services';
+import {
+  PayslipMockService,
+  missingCheckOutWarning,
+} from '../../../mock-services/payroll/payroll-mock.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import {
   addMonths,
@@ -193,6 +196,34 @@ describe('absence deduction in the demo', () => {
     expect(processed.warnings).toContain(
       `${code}: absence on ${workDays[1]} has a pending request.`,
     );
+  });
+
+  it('pays a day without a check-out as worked, and warns about it but not about today', async () => {
+    await turnOn();
+    const today = todayIso();
+    const open = workDays[2];
+    storeOf(TestBed.inject(AttendanceRecordMockService)).update((items) => {
+      const own = (items as AttendanceRecord[]).find(
+        (r) => r.employeeId === employeeId && r.date === open,
+      )!;
+      return [
+        ...items.map((r) => (r === own ? { ...own, checkOut: null } : r)),
+        { ...own, id: 990003, date: today, checkOut: null },
+      ];
+    });
+
+    const processed = await process();
+    expect(payslip().deductions.find((l) => l.code === 'ABS')?.basis).toMatch(/^2 day\(s\)/);
+    const code = TestBed.inject(EmployeeMockService).findById(employeeId)!.employeeCode;
+    expect(processed.warnings).toContain(
+      `${code}: no check-out on ${open}. Paid as worked; check the attendance before approving.`,
+    );
+  });
+
+  it('names at most ten days without a check-out', () => {
+    expect(missingCheckOutWarning('EMP001', [])).toBeNull();
+    const month = eachDay('2026-10-01', '2026-10-31');
+    expect(missingCheckOutWarning('EMP001', month)).toContain('2026-10-10 and 21 more day(s).');
   });
 
   it('follows the company rule over the rule for every company', async () => {

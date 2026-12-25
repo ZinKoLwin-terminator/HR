@@ -186,6 +186,72 @@ public sealed class AbsenceDeductionTests : IDisposable
         Assert.Contains("November 2026 is not over: absences are counted up to 2026-11-08 only.", run.Warnings);
     }
 
+    // ---- Missing check-outs ----
+
+    private void CheckedInOnly(int employeeId, DateOnly date)
+    {
+        var record = AttendanceRecord.Open(employeeId, date, null, AttendanceStatus.Absent);
+        Assert.True(record.Punch(PunchKind.CheckIn, new TimeOnly(9, 0), Rules, null).IsSuccess);
+        host.Repository<AttendanceRecord>().Add(record);
+    }
+
+    [Fact]
+    public async Task A_check_in_without_a_check_out_is_paid_as_worked_with_a_warning()
+    {
+        await SeedAsync(Rule());
+        WorkedOctober(seed.Employee.Id, except: [14, 15]);
+        CheckedInOnly(seed.Employee.Id, new DateOnly(2026, 10, 15));
+        CheckedInOnly(seed.Employee.Id, new DateOnly(2026, 10, 14));
+
+        var (run, payslips) = await ProcessAsync();
+
+        Assert.Null(Absence(Assert.Single(payslips)));
+        Assert.Contains(
+            $"{seed.Employee.EmployeeCode}: no check-out on 2026-10-14, 2026-10-15. Paid as worked; check the attendance before approving.",
+            run.Warnings);
+    }
+
+    [Fact]
+    public async Task The_missing_check_out_warning_needs_no_absence_rule_and_leaves_out_today_and_other_months()
+    {
+        await SeedAsync();
+        CheckedInOnly(seed.Employee.Id, new DateOnly(2026, 10, 30));
+        CheckedInOnly(seed.Employee.Id, new DateOnly(2026, 11, 6));
+        CheckedInOnly(seed.Employee.Id, new DateOnly(2026, 11, 9)); // today
+
+        var (run, _) = await ProcessAsync(month: 11);
+
+        var warning = Assert.Single(run.Warnings, text => text.Contains("no check-out", StringComparison.Ordinal));
+        Assert.StartsWith($"{seed.Employee.EmployeeCode}: no check-out on 2026-11-06. ", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Complete_days_give_no_missing_check_out_warning()
+    {
+        await SeedAsync();
+        WorkedOctober(seed.Employee.Id);
+
+        var (run, _) = await ProcessAsync();
+
+        Assert.DoesNotContain(run.Warnings, text => text.Contains("no check-out", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_whole_month_without_check_outs_names_ten_dates_and_counts_the_rest()
+    {
+        await SeedAsync();
+        for (var day = 0; day < 31; day++)
+        {
+            CheckedInOnly(seed.Employee.Id, October.AddDays(day));
+        }
+
+        var (run, _) = await ProcessAsync();
+
+        // The whole sentence: a warning is cut at the 400 characters of its column.
+        var warning = Assert.Single(run.Warnings, text => text.Contains("no check-out", StringComparison.Ordinal));
+        Assert.EndsWith("2026-10-10 and 21 more day(s). Paid as worked; check the attendance before approving.", warning, StringComparison.Ordinal);
+    }
+
     // ---- Rules ----
 
     [Fact]

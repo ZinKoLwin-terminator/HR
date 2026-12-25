@@ -102,6 +102,24 @@ export function deductionWarnings(label: string, gross: number, deductions: numb
   return [];
 }
 
+/** The most dates a missing check-out warning names; the rest are counted (as the API). */
+const MAX_NAMED_DATES = 10;
+
+/**
+ * Says on which days an employee checked in but never out: they are paid as worked, whatever the
+ * time the employee left. Null when there are none.
+ */
+export function missingCheckOutWarning(
+  employeeCode: string,
+  dates: readonly string[],
+): string | null {
+  if (dates.length === 0) return null;
+  const named = [...dates].sort().slice(0, MAX_NAMED_DATES).join(', ');
+  const more =
+    dates.length > MAX_NAMED_DATES ? ` and ${dates.length - MAX_NAMED_DATES} more day(s)` : '';
+  return `${employeeCode}: no check-out on ${named}${more}. Paid as worked; check the attendance before approving.`;
+}
+
 /** Read-only payslips, created and removed by payroll processing. */
 @Injectable({ providedIn: 'root' })
 export class PayslipMockService
@@ -419,6 +437,14 @@ export class PayrollRunMockService
         );
       }
 
+      // Past days with a check-in but no check-out (today people are still at work; not on leave).
+      const missingCheckOuts = new Map<number, string[]>();
+      for (const r of this.attendance.records()) {
+        if (r.date < run.startDate || r.date > run.endDate || r.date >= today) continue;
+        if (!r.checkIn || r.checkOut || r.status === 'On Leave') continue;
+        missingCheckOuts.set(r.employeeId, [...(missingCheckOuts.get(r.employeeId) ?? []), r.date]);
+      }
+
       for (const e of this.employees.records()) {
         const holidaySet = holidayDates(e.companyId);
         if (e.joiningDate > run.endDate || (e.exitDate && e.exitDate < run.startDate)) {
@@ -485,6 +511,8 @@ export class PayrollRunMockService
         paidItems.add(e.id);
         warnings.push(...overtime.warnings);
         if (absence?.disputed) warnings.push(absence.disputed);
+        const noCheckOut = missingCheckOutWarning(e.employeeCode, missingCheckOuts.get(e.id) ?? []);
+        if (noCheckOut) warnings.push(noCheckOut);
         // Approved fines, within the limit of the month, come last.
         const fineLines = this.fines.charge(run, e, pay);
         const totalDeductions = round2(
