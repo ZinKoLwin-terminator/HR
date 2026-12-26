@@ -355,6 +355,24 @@ flutter test integration_test/read_only_test.dart -d emulator-5554 --no-uninstal
 - One test: add `--name MOB-RO-06`.
 - CI does not run these: they need the emulator, the API and its database.
 
+`integration_test/normal_flow_test.dart` **writes**: it does an employee's
+everyday work in the app and changes the local `HR` database. Back the database
+up first, then add `--dart-define=HRMS_E2E_ALLOW_WRITES=1` to the command above;
+without it every test fails before it sends anything.
+
+| Test | What it does | What stays |
+|---|---|---|
+| MOB-NF-01 | Check in, second check-in refused, check out | Today's punches. Skipped on a day off |
+| MOB-NF-02 | Leave request, overlap refused, withdraw | A cancelled request |
+| MOB-NF-03, 04 | Attendance correction, overtime; the same day again refused | A pending `TST-` request each, unless the role may delete |
+| MOB-NF-05 | Opens an unread notification | The notification is read |
+| MOB-NF-06 | Changes the contact details and puts them back | Nothing |
+| MOB-NF-07 | Grievance draft: save, edit, delete | Nothing |
+| MOB-NF-08 | Submits a grievance and sends a message | The submitted `TST-` case |
+
+Not covered here: a manager's decisions, announcements and KPI results, which
+need an account and data for them (the API integration tests cover the rules).
+
 ## Code quality
 
 ```bash
