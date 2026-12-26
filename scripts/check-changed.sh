@@ -224,7 +224,7 @@ else
   MOBILE=0; MOBILE_HOST=0
   for f in "${CHANGED[@]}"; do
     case "$f" in
-      mobile-api/*.md) ;;
+      mobile-api/*.md|mobile-api/tests/Apex.Hrms.MobileApi.IntegrationTests/*) ;;
       mobile-api/src/Apex.Hrms.MobileApi/*|mobile-api/tests/Apex.Hrms.MobileApi.Tests/*) MOBILE=1; MOBILE_HOST=1 ;;
       mobile-api/*) MOBILE=1 ;;
       api/src/Apex.Hrms.Domain/*|api/src/Apex.Hrms.Application/*|api/src/Apex.Hrms.Infrastructure/*) MOBILE=1 ;;
