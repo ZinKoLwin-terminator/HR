@@ -10,6 +10,7 @@ import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/device_info_service.dart';
 import 'package:hr_employee_app/core/storage/preferences_service.dart';
+import 'package:hr_employee_app/core/widgets/app_text_field.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,6 +22,9 @@ const String _localApi = 'http://10.0.2.2:5000/api/v1';
 const Duration _signInPatience = Duration(minutes: 8);
 
 const Duration _patience = Duration(seconds: 40);
+
+/// Set by hand for a run that changes the local database, after a backup.
+const bool writesAllowed = int.fromEnvironment('HRMS_E2E_ALLOW_WRITES') == 1;
 
 typedef Json = Map<String, dynamic>;
 
@@ -35,8 +39,11 @@ void prepareBinding() {
 /// Stops every request that could change data before it leaves the phone.
 ///
 /// Signing in and renewing the session are the only requests besides GET that
-/// pass.
+/// pass, unless the run is a write run (see [writesAllowed]).
 class ReadOnlyGuard extends Interceptor {
+  ReadOnlyGuard({required this.allowWrites});
+
+  final bool allowWrites;
   final List<String> blocked = <String>[];
 
   @override
@@ -45,7 +52,9 @@ class ReadOnlyGuard extends Interceptor {
       ApiEndpoints.login,
       ApiEndpoints.refreshToken,
     };
-    if (options.method == 'GET' || session.contains(options.path)) {
+    if (allowWrites ||
+        options.method == 'GET' ||
+        session.contains(options.path)) {
       handler.next(options);
       return;
     }
@@ -72,7 +81,19 @@ class E2eApp {
 
   /// Starts the app and brings it to the dashboard, waiting on the login
   /// screen for a person when no session is saved on the device.
-  static Future<E2eApp> open(WidgetTester tester) async {
+  ///
+  /// With [allowWrites] the app may change data, and only in a run started
+  /// with `--dart-define=HRMS_E2E_ALLOW_WRITES=1`.
+  static Future<E2eApp> open(
+    WidgetTester tester, {
+    bool allowWrites = false,
+  }) async {
+    if (allowWrites && !writesAllowed) {
+      fail(
+        'This test changes the local HR database. Back it up, then add '
+        '--dart-define=HRMS_E2E_ALLOW_WRITES=1.',
+      );
+    }
     final AppConfig built = AppConfig.fromDartDefine();
     if (built.useMockData || built.apiBaseUrl != _localApi) {
       fail(
@@ -106,7 +127,7 @@ class E2eApp {
         deviceInfoProvider.overrideWithValue(device),
       ],
     );
-    final ReadOnlyGuard guard = ReadOnlyGuard();
+    final ReadOnlyGuard guard = ReadOnlyGuard(allowWrites: allowWrites);
     container.read(dioProvider).interceptors.insert(0, guard);
 
     final E2eApp app = E2eApp._(tester, container, guard);
@@ -199,6 +220,19 @@ class E2eApp {
     return rows;
   }
 
+  /// Sends a request straight to the server and returns its status, for the
+  /// refusals the app does not offer and for cleaning up.
+  Future<int> send(String method, String path, [Object? body]) async {
+    final Response<Object?> response = await _container
+        .read(dioProvider)
+        .request<Object?>(
+          path,
+          data: body,
+          options: Options(method: method, validateStatus: (_) => true),
+        );
+    return response.statusCode ?? 0;
+  }
+
   // --- The screen --------------------------------------------------------
 
   /// Pumps until [ready]. `pumpAndSettle` would never return: the check-in
@@ -285,6 +319,113 @@ class E2eApp {
 
   Future<void> tapText(String text) => tap('"$text"', find.text(text));
 
+  /// Types into the field with [label] above it.
+  Future<void> typeInto(String label, String text) => typeAt(
+    label,
+    find.byWidgetPredicate((Widget w) => w is AppTextField && w.label == label),
+    text,
+  );
+
+  Future<void> typeAt(String what, Finder field, String text) async {
+    await waitFor(what, field);
+    await reveal(what, field);
+    await tester.enterText(
+      find.descendant(
+        of: field,
+        matching: find.byType(EditableText),
+        matchRoot: true,
+      ),
+      text,
+    );
+    // The keyboard would cover the buttons below the field.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle();
+  }
+
+  /// Fills the date picker that [opener] opens, by its text field.
+  Future<void> pickDate(String what, Finder opener, DateTime date) async {
+    await tap(what, opener);
+    final MaterialLocalizations l10n = await _pickerTexts();
+    await tap(
+      'the date as text',
+      find.byTooltip(l10n.inputDateModeButtonLabel),
+    );
+    await tester.enterText(_inPicker(), l10n.formatCompactDate(date));
+    await tester.pump();
+    await tap('OK', find.text(l10n.okButtonLabel));
+    await waitUntil('the picker to close', _noPicker);
+  }
+
+  /// Fills the time picker that [opener] opens, by its text fields.
+  Future<void> pickTime(String what, Finder opener, TimeOfDay time) async {
+    await tap(what, opener);
+    final MaterialLocalizations l10n = await _pickerTexts();
+    await tap(
+      'the time as text',
+      find.byTooltip(l10n.inputTimeModeButtonLabel),
+    );
+    final Finder half = find.text(
+      time.period == DayPeriod.am
+          ? l10n.anteMeridiemAbbreviation
+          : l10n.postMeridiemAbbreviation,
+    );
+    final bool isTwelveHour = half.evaluate().isNotEmpty;
+    final int hour = isTwelveHour ? time.hourOfPeriod : time.hour;
+    await tester.enterText(
+      _inPicker().at(0),
+      '${hour == 0 && isTwelveHour ? 12 : hour}',
+    );
+    await tester.enterText(
+      _inPicker().at(1),
+      time.minute.toString().padLeft(2, '0'),
+    );
+    if (isTwelveHour) {
+      await tap('the half of the day', half);
+    }
+    await tap('OK', find.text(l10n.okButtonLabel));
+    await waitUntil('the picker to close', _noPicker);
+  }
+
+  Finder _inPicker() => find.descendant(
+    of: find.byType(Dialog),
+    matching: find.byType(EditableText),
+  );
+
+  bool _noPicker() => find.byType(Dialog).evaluate().isEmpty;
+
+  Future<MaterialLocalizations> _pickerTexts() async {
+    await waitFor('the picker', find.byType(Dialog));
+    return MaterialLocalizations.of(tester.element(find.byType(Dialog).first));
+  }
+
+  /// Waits for the message at the foot of the screen. A refusal is named by
+  /// the message the app showed instead.
+  Future<void> waitForMessage(String part) async {
+    final Finder bar = find.descendant(
+      of: find.byType(SnackBar),
+      matching: find.byType(Text),
+    );
+    bool isShown() => find.textContaining(part).evaluate().isNotEmpty;
+    final Stopwatch clock = Stopwatch()..start();
+    while (!isShown()) {
+      if (clock.elapsed > _patience) {
+        fail('Waited for the message "$part".');
+      }
+      final Iterable<Element> shown = bar.evaluate();
+      if (shown.isNotEmpty) {
+        final String? text = (shown.first.widget as Text).data;
+        if (text != null && !text.contains(part)) {
+          // An older message may still be leaving.
+          await settle();
+          if (!isShown() && clock.elapsed > const Duration(seconds: 6)) {
+            fail('Expected "$part", the app says "$text".');
+          }
+        }
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   /// Opens one of the four tabs of the bottom bar.
   Future<void> openTab(String label) => tap(
     'the $label tab',
@@ -299,7 +440,12 @@ class E2eApp {
   /// Opens a page from the Services hub, as an employee does.
   Future<void> openService(String label) async {
     await tap('the Services button', find.byTooltip('Services'));
-    await waitFor('the Services page', find.text('Pay and requests'));
+    final Finder hub = find.text('Pay and requests');
+    if (hub.evaluate().isEmpty) {
+      // The tab opens on the page left there; a second tap goes to its start.
+      await tap('the Services button again', find.byTooltip('Services'));
+    }
+    await waitFor('the Services page', hub);
     await tapText(label);
   }
 
@@ -308,6 +454,12 @@ class E2eApp {
     _container.read(routerProvider).goNamed(RouteNames.dashboard);
     await settle();
     await waitFor('the dashboard', find.text('Leave left'));
+    // A message at the foot moves the buttons there while it comes and goes.
+    await waitUntil(
+      'the last message to go',
+      () => find.byType(SnackBar).evaluate().isEmpty,
+    );
+    await settle();
   }
 }
 
