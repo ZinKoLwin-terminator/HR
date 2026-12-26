@@ -10,13 +10,15 @@ import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/device_info_service.dart';
 import 'package:hr_employee_app/core/storage/preferences_service.dart';
+import 'package:hr_employee_app/core/storage/secure_storage_service.dart';
+import 'package:hr_employee_app/core/storage/token_storage.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The only server these tests may reach: the mobile API on this PC, as the
 /// Android emulator sees it.
-const String _localApi = 'http://10.0.2.2:5000/api/v1';
+const String localApi = 'http://10.0.2.2:5000/api/v1';
 
 /// How long the login screen waits for the person at the emulator.
 const Duration _signInPatience = Duration(minutes: 8);
@@ -82,12 +84,15 @@ class E2eApp {
   /// Starts the app and brings it to the dashboard, waiting on the login
   /// screen for a person when no session is saved on the device.
   ///
+  /// Without [needsSignIn] the login screen is a fine place to be.
+  ///
   /// With [allowWrites] the app may change data, and only in a run started
   /// with `--dart-define=HRMS_E2E_ALLOW_WRITES=1`.
   static Future<E2eApp> open(
     WidgetTester tester, {
     bool allowWrites = false,
     Duration signInPatience = _signInPatience,
+    bool needsSignIn = true,
   }) async {
     if (allowWrites && !writesAllowed) {
       fail(
@@ -96,10 +101,10 @@ class E2eApp {
       );
     }
     final AppConfig built = AppConfig.fromDartDefine();
-    if (built.useMockData || built.apiBaseUrl != _localApi) {
+    if (built.useMockData || built.apiBaseUrl != localApi) {
       fail(
         'Run against the local API only: --dart-define=USE_MOCK_DATA=false '
-        '--dart-define=API_BASE_URL=$_localApi',
+        '--dart-define=API_BASE_URL=$localApi',
       );
     }
     final AppConfig config = AppConfig(
@@ -146,10 +151,36 @@ class E2eApp {
       'the login screen or the dashboard',
       () => home.evaluate().isNotEmpty || login.evaluate().isNotEmpty,
     );
-    if (home.evaluate().isEmpty) {
+    if (needsSignIn && home.evaluate().isEmpty) {
       await app.waitForSignIn(signInPatience);
     }
     return app;
+  }
+
+  bool get isAtLogin => find.text('Welcome back').evaluate().isNotEmpty;
+
+  /// The device's own encrypted storage, where the session is kept.
+  SecureStorageService get storage =>
+      _container.read(secureStorageServiceProvider);
+
+  TokenStorage get tokens => _container.read(tokenStorageProvider);
+
+  String get deviceId => _container.read(deviceInfoProvider).deviceId;
+
+  /// Signs out as an employee does, from the profile.
+  Future<void> signOut() async {
+    await goHome();
+    await openTab('Profile');
+    await tapText('Sign out');
+    await waitFor('the question', find.text('Sign out?'));
+    await tap(
+      'the confirmation',
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Sign out'),
+      ),
+    );
+    await waitUntil('the login screen', () => isAtLogin);
   }
 
   /// Waits on the login screen for a person to sign in by hand.
@@ -328,7 +359,11 @@ class E2eApp {
   /// Types into the field with [label] above it.
   Future<void> typeInto(String label, String text) => typeAt(
     label,
-    find.byWidgetPredicate((Widget w) => w is AppTextField && w.label == label),
+    find.byWidgetPredicate(
+      (Widget w) =>
+          (w is AppTextField && w.label == label) ||
+          (w is AppPasswordField && w.label == label),
+    ),
     text,
   );
 
