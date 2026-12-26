@@ -379,6 +379,12 @@ overtime. It decides only requests whose reason starts with `TST-`, and never
 approves a correction or overtime, which would change attendance and pay. The
 approved leave is cancelled at the end; the rejected requests stay.
 
+`integration_test/sign_in_test.dart` (MOB-SI-01 to 06, same define) covers the
+session: a restart without a sign-in, renewing an expired token, a dead session,
+signing out, and a wrong sign-in (only on a code that does not exist, so no
+account is locked). It signs the emulator out, so stay to sign in by hand once
+at the end, within fifteen minutes. It changes sessions and nothing else.
+
 Not covered here: announcements and KPI results, which need data for the
 account (the API integration tests cover the rules).
 

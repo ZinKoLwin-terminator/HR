@@ -80,7 +80,7 @@ void main() {
     // The session of an earlier run may be the manager's.
     if ((await app.getObject(ApiEndpoints.teamSummary))['canApproveLeave'] ==
         true) {
-      await _signOut(app);
+      await app.signOut();
       debugPrint('E2E: first, sign in as the EMPLOYEE who asks.');
       await app.waitForSignIn(_signInPatience);
     }
@@ -130,7 +130,7 @@ void main() {
     });
 
     employeeCode = '${me['employeeId']}';
-    await _signOut(app);
+    await app.signOut();
     debugPrint('E2E: next, sign in as the MANAGER of that employee.');
   });
 
@@ -205,7 +205,7 @@ void main() {
       }
     }
     isDecided = true;
-    await _signOut(app);
+    await app.signOut();
     debugPrint('E2E: last, sign in as the EMPLOYEE again.');
   });
 
@@ -386,13 +386,4 @@ Future<void> _expectGone(E2eApp app, TeamRequestKind kind, Json row) async {
     ),
     409,
   );
-}
-
-Future<void> _signOut(E2eApp app) async {
-  await app.goHome();
-  await app.openTab('Profile');
-  await app.tapText('Sign out');
-  await app.waitFor('the question', find.text('Sign out?'));
-  await app.tap('the confirmation', _inDialog('Sign out'));
-  await app.waitFor('the login screen', find.text('Welcome back'));
 }
