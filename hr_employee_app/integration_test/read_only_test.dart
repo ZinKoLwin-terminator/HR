@@ -12,7 +12,8 @@ import 'support/e2e_app.dart';
 /// mobile API on this PC. Every screen is compared with what the server
 /// answers when asked directly.
 ///
-/// Nothing is written. Lists whose rows record a "read" when opened
+/// The app sends no write. The server itself records the first time a payslip
+/// is opened (`pay.PayslipView`), which MOB-RO-06 does. Lists whose rows record a "read" when opened
 /// (notifications, announcements, grievances) are checked without opening a
 /// row, and a guard refuses any other write.
 ///
