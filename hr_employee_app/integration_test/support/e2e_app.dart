@@ -87,6 +87,7 @@ class E2eApp {
   static Future<E2eApp> open(
     WidgetTester tester, {
     bool allowWrites = false,
+    Duration signInPatience = _signInPatience,
   }) async {
     if (allowWrites && !writesAllowed) {
       fail(
@@ -146,14 +147,19 @@ class E2eApp {
       () => home.evaluate().isNotEmpty || login.evaluate().isNotEmpty,
     );
     if (home.evaluate().isEmpty) {
-      debugPrint('E2E: sign in on the emulator. The test is waiting.');
-      await app.waitUntil(
-        'a sign-in on the emulator',
-        () => home.evaluate().isNotEmpty,
-        timeout: _signInPatience,
-      );
+      await app.waitForSignIn(signInPatience);
     }
     return app;
+  }
+
+  /// Waits on the login screen for a person to sign in by hand.
+  Future<void> waitForSignIn(Duration patience) async {
+    debugPrint('E2E: sign in on the emulator. The test is waiting.');
+    await waitUntil(
+      'a sign-in on the emulator',
+      () => find.text('Leave left').evaluate().isNotEmpty,
+      timeout: patience,
+    );
   }
 
   /// Ends a test: nothing tried to write and every screen showed live data.

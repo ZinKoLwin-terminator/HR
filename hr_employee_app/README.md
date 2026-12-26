@@ -370,8 +370,17 @@ without it every test fails before it sends anything.
 | MOB-NF-07 | Grievance draft: save, edit, delete | Nothing |
 | MOB-NF-08 | Submits a grievance and sends a message | The submitted `TST-` case |
 
-Not covered here: a manager's decisions, announcements and KPI results, which
-need an account and data for them (the API integration tests cover the rules).
+`integration_test/team_flow_test.dart` (MOB-TM-01 to 06, also **writes**, same
+define) covers a manager's decisions. Run the whole file and stay at the
+emulator: an employee asks and signs out, then you sign in as that employee's
+manager, and at the end as the employee again, each within fifteen minutes. The
+manager approves one leave request and rejects another, a correction and
+overtime. It decides only requests whose reason starts with `TST-`, and never
+approves a correction or overtime, which would change attendance and pay. The
+approved leave is cancelled at the end; the rejected requests stay.
+
+Not covered here: announcements and KPI results, which need data for the
+account (the API integration tests cover the rules).
 
 ## Code quality
 

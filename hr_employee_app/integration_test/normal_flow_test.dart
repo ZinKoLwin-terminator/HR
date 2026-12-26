@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/e2e_app.dart';
+import 'support/request_days.dart';
 
 /// Normal-flow tests that WRITE: an employee's everyday work in the app, on an
 /// Android emulator against the mobile API and the local `HR` database.
@@ -102,7 +103,7 @@ void main() {
       }
     }
     final List<Json> earlier = await app.getAll(ApiEndpoints.leaveRequests);
-    final DateTime? day = await _freeWorkingDay(app, earlier);
+    final DateTime? day = await freeWorkingDay(app, earlier);
     if (day == null) {
       markTestSkipped('No free working day is left this year.');
       return;
@@ -174,7 +175,7 @@ void main() {
     final List<Json> earlier = await app.getAll(
       ApiEndpoints.attendanceAdjustments,
     );
-    final DateTime? day = await _workedDay(app, taken: _dates(earlier));
+    final DateTime? day = await workedDay(app, taken: datesOf(earlier));
     if (day == null) {
       markTestSkipped('No worked day of this month is free for a correction.');
       return;
@@ -194,7 +195,7 @@ void main() {
 
   journey('MOB-NF-04 overtime request', (app) async {
     final List<Json> earlier = await app.getAll(ApiEndpoints.overtime);
-    final DateTime? day = await _workedDay(app, taken: _dates(earlier));
+    final DateTime? day = await workedDay(app, taken: datesOf(earlier));
     if (day == null) {
       markTestSkipped('No worked day of this month is free for overtime.');
       return;
@@ -421,66 +422,6 @@ void _same(Object? actual, Object? expected, String what) {
   }
 }
 
-String _date(DateTime day) => DateFormat('yyyy-MM-dd').format(day);
-
-Set<String> _dates(List<Json> rows) => <String>{
-  for (final Json row in rows) '${row['date']}',
-};
-
-/// The first working day after today, this year, without leave on it.
-Future<DateTime?> _freeWorkingDay(E2eApp app, List<Json> requests) async {
-  final DateTime now = DateTime.now();
-  for (int week = 0; week < 6; week++) {
-    final DateTime monday = DateTime(
-      now.year,
-      now.month,
-      now.day - (now.weekday - 1) + week * 7,
-    );
-    final Json schedule = await app.getObject(
-      ApiEndpoints.schedule,
-      <String, dynamic>{'weekStart': _date(monday)},
-    );
-    for (final Json row in asRows(schedule['days'])) {
-      final DateTime day = DateTime.parse('${row['date']}');
-      final bool isTaken = requests.any(
-        (Json r) =>
-            const <String>['Pending', 'Approved'].contains(r['status']) &&
-            !day.isBefore(DateTime.parse('${r['startDate']}')) &&
-            !day.isAfter(DateTime.parse('${r['endDate']}')),
-      );
-      if (row['kind'] == 'Shift' &&
-          day.isAfter(now) &&
-          day.year == now.year &&
-          !isTaken) {
-        return day;
-      }
-    }
-  }
-  return null;
-}
-
-/// A day of this month the employee came to work, not in [taken].
-Future<DateTime?> _workedDay(E2eApp app, {required Set<String> taken}) async {
-  final DateTime now = DateTime.now();
-  final List<Json> days = await app.getAll(
-    ApiEndpoints.attendanceHistory,
-    <String, dynamic>{
-      'fromDate': _date(DateTime(now.year, now.month)),
-      'toDate': _date(now),
-    },
-  );
-  for (final Json day in days) {
-    final String date = '${day['attendanceDate']}';
-    if (day['status'] == 'Present' &&
-        day['checkOutAt'] != null &&
-        date != _date(now) &&
-        !taken.contains(date)) {
-      return DateTime.parse(date);
-    }
-  }
-  return null;
-}
-
 /// Asks for a correction or overtime, then for the same day again, which the
 /// server refuses.
 Future<void> _askTwice(
@@ -515,7 +456,7 @@ Future<void> _askTwice(
   final Json sent = (await app.getAll(path))
       .singleWhere((Json r) => r['reason'] == reason);
   expect(sent['status'], 'Pending');
-  expect(sent['date'], _date(day));
+  expect(sent['date'], dateText(day));
   String wire(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   expect('${sent[fields.$1]}', startsWith(wire(from.$2)));
