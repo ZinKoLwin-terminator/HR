@@ -328,8 +328,12 @@ catch a problem inside one.
 
 `integration_test/read_only_test.dart` runs the real app on an Android
 emulator against the mobile API on the same PC, and compares each screen with
-the server's own answer. It changes no data: it opens and reads, a guard
-refuses every request that could write, and any other server is refused.
+the server's own answer. It only opens and reads: a guard refuses every request
+that could write, and any other server is refused.
+
+One thing is still recorded. The server notes the first time an employee opens
+a payslip (`pay.PayslipView`), and MOB-RO-06 opens the latest one, so payroll
+sees it as viewed. Leave that test out where this matters.
 
 ```bash
 flutter test integration_test/read_only_test.dart -d emulator-5554 --no-uninstall \
