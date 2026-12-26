@@ -324,6 +324,33 @@ This matters because `analysis_options.yaml` excludes generated
 `.freezed.dart` files from analysis, so `flutter analyze` alone would not
 catch a problem inside one.
 
+### End-to-end tests on the emulator
+
+`integration_test/read_only_test.dart` runs the real app on an Android
+emulator against the mobile API on the same PC, and compares each screen with
+the server's own answer. It changes no data: it opens and reads, a guard
+refuses every request that could write, and any other server is refused.
+
+```bash
+flutter test integration_test/read_only_test.dart -d emulator-5554 --no-uninstall \
+  --dart-define=APP_ENV=development --dart-define=USE_MOCK_DATA=false \
+  --dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
+```
+
+- Start the mobile API on port 5000 and the emulator first.
+- A session already saved on the emulator is used. Without one the test waits
+  on the login screen for eight minutes while you sign in by hand. Never put a
+  password in the command or the code.
+- `--no-uninstall` keeps the session for the next run. The test build replaces
+  the installed app; run `flutter run` afterwards to put the normal one back.
+- "Connection closed before full header was received" while loading: Flutter read
+  the address of an earlier run from the device log. Clear it with
+  `adb logcat -c` and run again.
+- `E2E: <path> rows=0` in the output means that screen had no data, so only its
+  empty message was checked.
+- One test: add `--name MOB-RO-06`.
+- CI does not run these: they need the emulator, the API and its database.
+
 ## Code quality
 
 ```bash
