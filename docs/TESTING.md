@@ -141,6 +141,10 @@ system**: the UI in API mode, the .NET API and a local SQL Server database. Its 
   up after itself where the app allows it. Known app bugs are marked `test.fail(...)` with an
   `APP BUG` comment; remove the marker once the bug is fixed.
 
+- `mobile-data.flow.spec.ts` is not a test of the web: it makes and finishes HR's data for the employee app's
+  emulator tests, and is skipped unless `HRMS_E2E_MOBILE_DATA` is set (see `hr_employee_app/README.md`,
+  "End-to-end tests on the emulator").
+
 **Before a run**
 
 1. The database is published from `HR DBPJ/` and seeded ([LOCAL-DEV-SETUP.md](LOCAL-DEV-SETUP.md)),

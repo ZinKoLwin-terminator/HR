@@ -385,8 +385,30 @@ signing out, and a wrong sign-in (only on a code that does not exist, so no
 account is locked). It signs the emulator out, so stay to sign in by hand once
 at the end, within fifteen minutes. It changes sessions and nothing else.
 
-Not covered here: announcements and KPI results, which need data for the
-account (the API integration tests cover the rules).
+`integration_test/announcement_kpi_test.dart` (MOB-AN-01, 02 and MOB-KP-01 to 03,
+also **writes**, same define) reads and confirms announcements, enters KPI
+results with evidence, submits them and shows the final result. HR's side is
+made first, from `ui/`, with the web API and UI running
+([docs/TESTING.md](../docs/TESTING.md)); sign in as HR in the browser it opens:
+
+```powershell
+$env:HRMS_E2E_ALLOW_WRITES = '1'
+$env:HRMS_E2E_MOBILE_EMPLOYEE = 'EMP005'   # the employee signed in on the emulator
+$env:HRMS_E2E_MOBILE_DATA = 'prepare'
+npx playwright test -c playwright.api.config.ts --project=real-system-write mobile-data --headed
+```
+
+1. `prepare`, then the app test: MOB-KP-03 is skipped, nothing is final yet.
+2. `$env:HRMS_E2E_MOBILE_DATA = 'finish'` and the same command: HR withdraws the
+   announcements, approves the scorecard and closes its period.
+3. The app test with `--name MOB-KP-03`: the final result and the feedback.
+
+`prepare` also finishes an earlier run first, so from the second time on all
+five tests have their data in one run. End with `finish`.
+
+The employee needs a manager and a role with `kpi:Create`. Everything is named
+`TST-MOB`; the withdrawn announcements and the closed period with its scorecard
+stay. Opening an attachment in another app is not covered.
 
 ## Code quality
 

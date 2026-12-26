@@ -9,10 +9,12 @@ import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/device_info_service.dart';
+import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/core/storage/preferences_service.dart';
 import 'package:hr_employee_app/core/storage/secure_storage_service.dart';
 import 'package:hr_employee_app/core/storage/token_storage.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
+import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -86,6 +88,8 @@ class E2eApp {
   ///
   /// Without [needsSignIn] the login screen is a fine place to be.
   ///
+  /// [filePicker] stands in for the phone's own, which a test cannot operate.
+  ///
   /// With [allowWrites] the app may change data, and only in a run started
   /// with `--dart-define=HRMS_E2E_ALLOW_WRITES=1`.
   static Future<E2eApp> open(
@@ -93,6 +97,7 @@ class E2eApp {
     bool allowWrites = false,
     Duration signInPatience = _signInPatience,
     bool needsSignIn = true,
+    FilePickerService? filePicker,
   }) async {
     if (allowWrites && !writesAllowed) {
       fail(
@@ -131,6 +136,8 @@ class E2eApp {
           InMemoryPreferencesService(),
         ),
         deviceInfoProvider.overrideWithValue(device),
+        if (filePicker != null)
+          filePickerServiceProvider.overrideWithValue(filePicker),
       ],
     );
     final ReadOnlyGuard guard = ReadOnlyGuard(allowWrites: allowWrites);
