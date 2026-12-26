@@ -4,7 +4,8 @@
 #   scripts/check-changed.sh             changes since the merge base with origin/integrate/all-features, plus uncommitted
 #                                        and untracked files
 #   scripts/check-changed.sh --base main the merge base with another branch
-#   scripts/check-changed.sh --full      every suite (UI lint, format, tests, build; API and mobile build and tests; SQL project)
+#   scripts/check-changed.sh --full      every suite (UI lint, format, tests, build; API and mobile build and tests; Flutter
+#                                        analyze and tests; SQL project)
 #   scripts/check-changed.sh --dry-run   prints the plan without running it
 #
 # What runs for what changed:
@@ -16,6 +17,8 @@
 #                                               the shared HRMS code). A file outside an area folder runs them unfiltered
 #   api/src/Apex.Hrms.Api/**                    also Apex.Hrms.Api.Tests
 #   mobile-api/**                               the mobile unit tests (and Apex.Hrms.MobileApi.Tests for the host)
+#   hr_employee_app/lib|test/features/<x>/**    Flutter analyze, and the tests of features/<x>
+#   hr_employee_app/** (anything else)          Flutter analyze, and every Flutter test
 #   HR DBPJ/**                                  builds the SQL project (no database is touched)
 # The UI production build, the E2E tests and the integration tests (need a local SQL Server) run only with --full or in CI.
 # Projects that build Apex.Hrms.Api (or Apex.Hrms.MobileApi) are skipped with a warning while that host is running, because it
@@ -75,6 +78,14 @@ running() { # running <image name>: true while that process runs (Windows; elsew
 API_RUNNING=0; running "Apex.Hrms.Api.exe" && API_RUNNING=1
 MOBILE_RUNNING=0; running "Apex.Hrms.MobileApi.exe" && MOBILE_RUNNING=1
 
+# The employee app. Flutter runs its own tests in parallel; the generated Dart files are not in git.
+FLUTTER_READY=1
+if ! command -v flutter >/dev/null 2>&1; then
+  FLUTTER_READY=0; FLUTTER_WHY="flutter is not on the PATH"
+elif [ ! -f hr_employee_app/lib/shared/models/submission_state.freezed.dart ]; then
+  FLUTTER_READY=0; FLUTTER_WHY="generate the code first: dart run build_runner build --delete-conflicting-outputs"
+fi
+
 # ---- Full run ----
 if [ "$FULL" = 1 ]; then
   echo "Full run: every suite."
@@ -95,6 +106,12 @@ if [ "$FULL" = 1 ]; then
     skip "Mobile solution (Apex.Hrms.MobileApi is running: stop it)"
   else
     run "Mobile tests" mobile-api dotnet test Apex.Hrms.MobileApi.slnx -nologo -v q
+  fi
+  if [ "$FLUTTER_READY" = 1 ]; then
+    run "Flutter analyze" hr_employee_app flutter analyze
+    run "Flutter tests" hr_employee_app flutter test
+  else
+    skip "Flutter analyze and tests ($FLUTTER_WHY)"
   fi
   run "SQL project build" . dotnet build "HR DBPJ/HR DBPJ.sqlproj" -nologo -v q
 else
@@ -219,6 +236,37 @@ else
     else
       run "Mobile unit tests" mobile-api dotnet test tests/Apex.Hrms.Mobile.UnitTests -nologo -v q
       [ "$MOBILE_HOST" = 1 ] && run "Apex.Hrms.MobileApi.Tests" mobile-api dotnet test tests/Apex.Hrms.MobileApi.Tests -nologo -v q
+    fi
+  fi
+
+  # ---- Employee app (Flutter) ----
+  APP=0; APP_ALL=0; APP_TESTS=()
+  for f in "${CHANGED[@]}"; do
+    case "$f" in
+      hr_employee_app/*.md|hr_employee_app/integration_test/*) ;;
+      hr_employee_app/lib/features/*|hr_employee_app/test/features/*)
+        APP=1
+        x="${f#hr_employee_app/*/features/}"; x="${x%%/*}"
+        # A feature without its own tests is covered by the router and screenshot tests: run them all.
+        if [ -n "$(find "hr_employee_app/test/features/$x" -name '*_test.dart' 2>/dev/null | head -1)" ]; then
+          APP_TESTS+=("test/features/$x")
+        else APP_ALL=1; fi ;;
+      hr_employee_app/lib/*|hr_employee_app/test/*|hr_employee_app/assets/*|hr_employee_app/pubspec.*|hr_employee_app/*.yaml)
+        APP=1; APP_ALL=1 ;;
+    esac
+  done
+  if [ "$APP" = 1 ]; then
+    if [ "$FLUTTER_READY" = 0 ]; then
+      skip "Flutter analyze and tests ($FLUTTER_WHY)"
+    else
+      run "Flutter analyze" hr_employee_app flutter analyze
+      if [ "$APP_ALL" = 1 ]; then
+        run "Flutter tests (all)" hr_employee_app flutter test
+      else
+        mapfile -t APP_TESTS < <(printf '%s\n' "${APP_TESTS[@]}" | sort -u)
+        # The router test compiles every screen, so a change that breaks another feature still shows.
+        run "Flutter tests (${APP_TESTS[*]})" hr_employee_app flutter test test/app_router_test.dart "${APP_TESTS[@]}"
+      fi
     fi
   fi
 

@@ -51,7 +51,7 @@ scripts/check-changed.sh --full      # every suite (UI build included)
 
 It runs ESLint and Prettier on the changed UI files and the unit tests of the changed feature. It runs every UI test when
 `core`, `shared` or `layout` changed. It runs the API tests filtered to the changed area (for example `Payroll`), the mobile
-tests when shared HRMS code changed, and the SQL project build. Use it while developing and before committing. Run `--full`
+tests when shared HRMS code changed, `flutter analyze` and the changed feature's tests for `hr_employee_app/`, and the SQL project build. Use it while developing and before committing. Run `--full`
 for changes that cross modules; CI covers the rest. A running `Apex.Hrms.Api` locks its DLLs. Stop it before a build, or
 the script skips the projects that build it and says so.
 
