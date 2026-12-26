@@ -403,10 +403,6 @@ class _Section {
                 _Fact('Name', contact.name),
                 _Fact('Relationship', _dash(contact.relationship)),
                 _Fact('Mobile', contact.mobileNumber),
-                if (contact.alternateNumber.isNotNullOrBlank)
-                  _Fact('Alternate', contact.alternateNumber!),
-                if (contact.address.isNotNullOrBlank)
-                  _Fact('Address', contact.address!, isLong: true),
               ],
       ),
     ];

@@ -12,8 +12,6 @@ abstract class EmergencyContactModel with _$EmergencyContactModel {
     required String name,
     @Default('') String mobileNumber,
     String? relationship,
-    String? alternateNumber,
-    String? address,
   }) = _EmergencyContactModel;
 
   const EmergencyContactModel._();
@@ -26,16 +24,12 @@ abstract class EmergencyContactModel with _$EmergencyContactModel {
         name: contact.name,
         mobileNumber: contact.mobileNumber,
         relationship: contact.relationship,
-        alternateNumber: contact.alternateNumber,
-        address: contact.address,
       );
 
   EmergencyContact toEntity() => EmergencyContact(
     name: name,
     mobileNumber: mobileNumber,
     relationship: relationship,
-    alternateNumber: alternateNumber,
-    address: address,
   );
 }
 

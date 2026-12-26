@@ -9,8 +9,6 @@ abstract class EmergencyContact with _$EmergencyContact {
     required String name,
     required String mobileNumber,
     String? relationship,
-    String? alternateNumber,
-    String? address,
   }) = _EmergencyContact;
 
   const EmergencyContact._();

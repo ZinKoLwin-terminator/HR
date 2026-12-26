@@ -184,17 +184,57 @@ void main() {
       expect(find.byType(EditProfileScreen), findsOneWidget);
     });
 
-    testWidgets('copies the home address to the emergency contact', (
+    testWidgets('asks only for what the server keeps of the contact', (
       WidgetTester tester,
     ) async {
       await pump(tester, edit: true);
-      await tap(tester, find.text('Lives at my address'));
-      expect(field('No. 1, Sample Street'), findsNWidgets(2));
+      await tap(tester, find.text('Other'));
+
+      // Mobile and home address, then the contact's name and mobile.
+      expect(find.byType(TextFormField), findsNWidgets(4));
+      expect(find.text('Alternate'), findsNothing);
+      expect(find.text('Lives at my address'), findsNothing);
+      expect(find.text('What is their relationship to you?'), findsNothing);
+
       await save(tester);
       expect(repository.calls, <String>['emergency']);
+      expect(repository.profile.emergencyContact?.relationship, 'Other');
+    });
+
+    testWidgets('keeps a relationship HR stored as Child', (
+      WidgetTester tester,
+    ) async {
+      repository.profile = sampleProfile.copyWith(
+        emergencyContact: sampleProfile.emergencyContact!.copyWith(
+          relationship: 'Child',
+        ),
+      );
+      await pump(tester, edit: true);
+      await tester.enterText(field('09 555 000 111'), '09 555 000 333');
+      await tester.pump();
+      await save(tester);
+      expect(repository.profile.emergencyContact?.relationship, 'Child');
       expect(
-        repository.profile.emergencyContact?.address,
-        'No. 1, Sample Street',
+        repository.profile.emergencyContact?.mobileNumber,
+        '09 555 000 333',
+      );
+    });
+
+    testWidgets('a relationship without a chip is no change by itself', (
+      WidgetTester tester,
+    ) async {
+      repository.profile = sampleProfile.copyWith(
+        emergencyContact: sampleProfile.emergencyContact!.copyWith(
+          relationship: 'Cousin',
+        ),
+      );
+      await pump(tester, edit: true);
+      expect(find.text('You have unsaved changes'), findsNothing);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Other'))
+            .selected,
+        isTrue,
       );
     });
 

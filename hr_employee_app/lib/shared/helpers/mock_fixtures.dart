@@ -690,7 +690,6 @@ class MockFixtures {
       name: 'Daw Khin Mar',
       relationship: 'Mother',
       mobileNumber: '+95 9 987 654 321',
-      address: 'No. 24, Bo Aung Kyaw Street, Kyauktada, Yangon',
     ),
   );
 
