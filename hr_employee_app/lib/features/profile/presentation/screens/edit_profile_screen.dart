@@ -27,13 +27,14 @@ import 'package:material_ui/material_ui.dart';
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
-  /// The relationships offered as chips. Anything else is "Other", with an
-  /// optional word for what it is.
+  /// The relationships offered as chips: the ones the server stores. Anything
+  /// else is "Other".
   static const List<String> relationships = <String>[
     'Mother',
     'Father',
     'Spouse',
     'Sibling',
+    'Child',
     'Friend',
     'Other',
   ];
@@ -48,23 +49,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final TextEditingController _mobileController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _contactNameController = TextEditingController();
-  final TextEditingController _otherRelationController =
-      TextEditingController();
   final TextEditingController _contactMobileController =
-      TextEditingController();
-  final TextEditingController _contactAlternateController =
-      TextEditingController();
-  final TextEditingController _contactAddressController =
       TextEditingController();
 
   late final List<TextEditingController> _controllers = <TextEditingController>[
     _mobileController,
     _addressController,
     _contactNameController,
-    _otherRelationController,
     _contactMobileController,
-    _contactAlternateController,
-    _contactAddressController,
   ];
 
   /// The profile the form was populated from, used to detect what changed.
@@ -72,10 +64,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   /// The chip picked, or null when none is.
   String? _relationship;
-
-  /// The emergency contact lives at the employee's address, so theirs is
-  /// copied over instead of typed twice.
-  bool _sharesMyAddress = false;
 
   /// Saved; the button says so for a moment before the screen closes.
   bool _isSaved = false;
@@ -96,12 +84,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   void _onEdited() {
-    if (_sharesMyAddress &&
-        _contactAddressController.text != _addressController.text) {
-      // Re-enters this listener once, after which the two agree.
-      _contactAddressController.text = _addressController.text;
-      return;
-    }
     if (mounted) {
       setState(() {});
     }
@@ -113,9 +95,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       return;
     }
     final EmergencyContact? contact = profile.emergencyContact;
-    final String relation = (contact?.relationship ?? '').trim();
-    final String ownAddress = (profile.address ?? '').trim();
-    final String contactAddress = (contact?.address ?? '').trim();
 
     setState(() {
       _original = profile;
@@ -123,20 +102,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _addressController.text = profile.address ?? '';
       _contactNameController.text = contact?.name ?? '';
       _contactMobileController.text = contact?.mobileNumber ?? '';
-      _contactAlternateController.text = contact?.alternateNumber ?? '';
-      _contactAddressController.text = contact?.address ?? '';
-
-      final String? known = EditProfileScreen.relationships
-          .where((String r) => r.toLowerCase() == relation.toLowerCase())
-          .firstOrNull;
-      if (known != null) {
-        _relationship = known;
-      } else if (relation.isNotEmpty) {
-        // A relationship from before the chips, kept under Other.
-        _relationship = 'Other';
-        _otherRelationController.text = relation;
-      }
-      _sharesMyAddress = ownAddress.isNotEmpty && ownAddress == contactAddress;
+      _relationship = _chipFor(contact?.relationship);
     });
   }
 
@@ -148,13 +114,17 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     super.dispose();
   }
 
-  /// The relationship as it will be saved.
-  String get _relationshipValue {
-    if (_relationship == 'Other') {
-      final String other = _otherRelationController.text.trim();
-      return other.isEmpty ? 'Other' : other;
+  /// The chip for a stored relationship: Other for one that has no chip, null
+  /// when there is none.
+  String? _chipFor(String? relationship) {
+    final String relation = (relationship ?? '').trim().toLowerCase();
+    if (relation.isEmpty) {
+      return null;
     }
-    return _relationship ?? '';
+    return EditProfileScreen.relationships.firstWhere(
+      (String r) => r.toLowerCase() == relation,
+      orElse: () => 'Other',
+    );
   }
 
   /// Whether anything in the emergency section has been filled in, which
@@ -209,9 +179,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     final String name = _contactNameController.text.trim();
     final String mobile = _contactMobileController.text.trim();
-    final String relationship = _relationshipValue;
-    final String alternate = _contactAlternateController.text.trim();
-    final String address = _contactAddressController.text.trim();
 
     if (name.isEmpty && mobile.isEmpty) {
       return null;
@@ -221,32 +188,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final bool changed =
         name != (existing?.name ?? '').trim() ||
         mobile != (existing?.mobileNumber ?? '').trim() ||
-        relationship != (existing?.relationship ?? '').trim() ||
-        alternate != (existing?.alternateNumber ?? '').trim() ||
-        address != (existing?.address ?? '').trim();
+        _relationship != _chipFor(existing?.relationship);
 
     return changed
         ? EmergencyContact(
             name: name,
             mobileNumber: mobile,
-            relationship: relationship.isEmpty ? null : relationship,
-            alternateNumber: alternate.isEmpty ? null : alternate,
-            address: address.isEmpty ? null : address,
+            relationship: _relationship,
           )
         : null;
   }
 
   bool get _isDirty =>
       !_isSaved && (_contactChanges() != null || _emergencyChanges() != null);
-
-  void _setSharesMyAddress(bool value) {
-    setState(() {
-      _sharesMyAddress = value;
-      if (value) {
-        _contactAddressController.text = _addressController.text;
-      }
-    });
-  }
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
@@ -399,98 +353,18 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         onSelected: (String? value) =>
                             setState(() => _relationship = value),
                       ),
-                      if (_relationship == 'Other') ...<Widget>[
-                        Gap.md,
-                        AppTextField(
-                          label: 'What is their relationship to you?',
-                          controller: _otherRelationController,
-                          isRequired: false,
-                          isEnabled: !isLocked,
-                          hint: 'Cousin, neighbour, guardian…',
-                          prefixIcon: Icons.diversity_3_outlined,
-                        ),
-                      ],
                       Gap.lg,
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(
-                            child: AppTextField(
-                              label: 'Mobile',
-                              controller: _contactMobileController,
-                              isRequired: true,
-                              isEnabled: !isLocked,
-                              keyboardType: TextInputType.phone,
-                              prefixIcon: Icons.phone_outlined,
-                              validator: (String? value) => Validators.phone(
-                                value,
-                                isRequired: _hasEmergencyContact,
-                              ),
-                            ),
-                          ),
-                          Gap.wMd,
-                          Expanded(
-                            child: AppTextField(
-                              label: 'Alternate',
-                              showOptional: true,
-                              controller: _contactAlternateController,
-                              isRequired: false,
-                              isEnabled: !isLocked,
-                              hint: 'Another number',
-                              keyboardType: TextInputType.phone,
-                              prefixIcon: Icons.phone_outlined,
-                              validator: (String? value) =>
-                                  Validators.phone(value, isRequired: false),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Gap.sm,
-                      Material(
-                        // The ink draws on its own Material, not the card's.
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          onTap: isLocked
-                              ? null
-                              : () => _setSharesMyAddress(!_sharesMyAddress),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: AppSpacing.xs,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                SizedBox.square(
-                                  dimension: 24,
-                                  child: Checkbox(
-                                    value: _sharesMyAddress,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    visualDensity: VisualDensity.compact,
-                                    onChanged: isLocked
-                                        ? null
-                                        : (bool? value) => _setSharesMyAddress(
-                                            value ?? false,
-                                          ),
-                                  ),
-                                ),
-                                Gap.wSm,
-                                Text(
-                                  'Lives at my address',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      Gap.sm,
-                      _OptionalField(
-                        label: 'Address',
-                        controller: _contactAddressController,
-                        // Mirrors the employee's own while ticked.
+                      AppTextField(
+                        label: 'Mobile',
+                        controller: _contactMobileController,
+                        isRequired: true,
                         isEnabled: !isLocked,
-                        isReadOnly: _sharesMyAddress,
+                        keyboardType: TextInputType.phone,
+                        prefixIcon: Icons.phone_outlined,
+                        validator: (String? value) => Validators.phone(
+                          value,
+                          isRequired: _hasEmergencyContact,
+                        ),
                       ),
                     ],
                   ),
@@ -649,14 +523,12 @@ class _OptionalField extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.isEnabled,
-    this.isReadOnly = false,
     this.errorText,
   });
 
   final String label;
   final TextEditingController controller;
   final bool isEnabled;
-  final bool isReadOnly;
   final String? errorText;
 
   @override
@@ -667,7 +539,6 @@ class _OptionalField extends StatelessWidget {
       controller: controller,
       isRequired: false,
       isEnabled: isEnabled,
-      isReadOnly: isReadOnly,
       maxLines: 3,
       minLines: 2,
       maxLength: ValidationRules.maxRemarkLength,

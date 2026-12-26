@@ -571,7 +571,9 @@ Header: `Content-Disposition: attachment; filename="payslip-2026-03.pdf"`.
 > (see `profilePhotoUrl` below). Both `PUT`s answer the updated profile. `bloodGroup` is
 > not kept (always null); `workLocation` is the branch; `confirmationDate` is the end of
 > probation. The emergency contact keeps name, relationship (an unknown one is stored as
-> Other) and phone; its `alternateNumber` and `address` are not stored. The HRMS keeps the
+> Other) and phone. The server still accepts `alternateNumber` and `address` from older
+> app versions but does not store them and answers null; the app no longer asks for them.
+> The relationships are Spouse, Father, Mother, Sibling, Child, Friend and Other. The HRMS keeps the
 > address in parts: a changed address text becomes line 1, and the city and country stay.
 
 ### GET `/employees/me`
@@ -600,9 +602,7 @@ Header: `Content-Disposition: attachment; filename="payslip-2026-03.pdf"`.
   "emergencyContact": {
     "name": "Daw Khin Mar",
     "relationship": "Mother",
-    "mobileNumber": "+95 9 987 654 321",
-    "alternateNumber": null,
-    "address": "No. 24, Bo Aung Kyaw St, Yangon"
+    "mobileNumber": "+95 9 987 654 321"
   }
 }
 ```
@@ -621,9 +621,7 @@ Only self-editable fields. Employment data is HR-controlled and read-only in the
 {
   "name": "...",
   "relationship": "...",
-  "mobileNumber": "...",
-  "alternateNumber": null,
-  "address": "..."
+  "mobileNumber": "..."
 }
 ```
 
