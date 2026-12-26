@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The mobile API over HTTP against the throwaway LocalDB database HR_IntegrationTests. The database fixture, the seeding helpers and
+    the cleanup are the web API's own files (linked), so both suites use one database, one tag rule and one cleanup. Never run the two
+    suites at the same time: they share that database.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Microsoft.Data.SqlClient does not support invariant globalization mode (set repo-wide in Directory.Build.props). -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.SqlServer.DacFx" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="..\..\src\Apex.Hrms.MobileApi\Apex.Hrms.MobileApi.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <!-- Everything but ApiFactory.cs, which hosts the web API. -->
+    <Compile Include="..\..\..\api\tests\Apex.Hrms.IntegrationTests\Support\*.cs"
+             Exclude="..\..\..\api\tests\Apex.Hrms.IntegrationTests\Support\ApiFactory.cs"
+             LinkBase="Support\Shared" />
+    <Compile Include="..\..\..\api\tests\Shared\EvidenceSamples.cs" Link="Support\Shared\EvidenceSamples.cs" />
+  </ItemGroup>
+
+</Project>

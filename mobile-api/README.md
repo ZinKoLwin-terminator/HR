@@ -142,12 +142,26 @@ so the web API's do not count here.
 ```bash
 cd mobile-api
 dotnet build Apex.Hrms.MobileApi.slnx    # zero warnings required
-dotnet test Apex.Hrms.MobileApi.slnx     # no database needed
+dotnet test Apex.Hrms.MobileApi.slnx --filter "Category!=Integration"   # no database needed
 dotnet run --project src/Apex.Hrms.MobileApi   # http://localhost:5000, Development
 ```
 
 Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1 --dart-define=USE_MOCK_DATA=false`
 (Android emulator). The employee signs in with an account linked to their employee record (`sec.AppUser.EmployeeId`).
+
+### Integration tests
+
+`tests/Apex.Hrms.MobileApi.IntegrationTests` calls the real host over HTTP against the throwaway LocalDB database
+`HR_IntegrationTests` (never `HR`: the host refuses to start on any other database). The fixture, the seeding helpers and the cleanup
+are the web API's own files, linked. Each test makes its own `TST-` rows and deletes them; the fixture fails the run when one is left.
+
+```bash
+dotnet build "../HR DBPJ/HR DBPJ.sqlproj"     # first: the fixture deploys this dacpac to HR_IntegrationTests
+dotnet test tests/Apex.Hrms.MobileApi.IntegrationTests -c Release
+```
+
+They are skipped where there is no LocalDB or no dacpac (Linux, CI). Do not run them together with
+`api/tests/Apex.Hrms.IntegrationTests`: both use the same database. `-c Release` keeps them clear of a running Debug host.
 
 ## Configuration
 
@@ -165,10 +179,7 @@ Point the app at it with `--dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
 
 ## Not done yet
 
-- No CI job builds or tests this solution, and no deployment exists for it.
+- CI builds and tests this solution without a database: the integration tests are skipped there.
 - Forgot/reset password, device (push) registration, grievance attachments and profile photo upload (HR uploads it on the web).
-- The database-backed self-service paths were checked by a manual read-only run against a local database, not by automated
-  integration tests (the test projects need no database). Punch, apply, cancel and the profile updates write through the
-  shared HRMS use cases and have not been run against a database from this host yet.
 - CORS is on in Development only, for the Flutter web preview (`Cors:AllowedOrigins`, port 5080 of this machine); a deployed
   web build would need it outside Development too.
