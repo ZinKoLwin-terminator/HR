@@ -427,6 +427,30 @@ complete day's check-out moves by one minute instead; the log says so. Not
 covered here: how payroll pays the overtime, and the payslip after it, which
 need HR on the web.
 
+`integration_test/more_modules_test.dart` (MOB-MM-01 to 07, also **writes**,
+same define) covers what the suites above leave out, for the employee signed in
+on the emulator. Nobody has to stay for it.
+
+| Test | What it does | What stays |
+|---|---|---|
+| MOB-MM-01 | Downloads the payslip PDF and hands it to a stand-in for the PDF app | The payslip counts as viewed |
+| MOB-MM-02 | Half a day of leave with a file, then withdrawn | A cancelled `TST-` request |
+| MOB-MM-03 | Marks every notification read | They are read. Skipped when none is unread |
+| MOB-MM-04 | Dark mode and Burmese, and back | Nothing |
+| MOB-MM-05 | The app lock, with a stand-in for the fingerprint question; takes a minute away from the app | Nothing |
+| MOB-MM-06 | The rules of a new password; nothing is sent | Nothing |
+| MOB-MM-07 | Forgot password, for an address nobody has | Nothing |
+
+`integration_test/kpi_review_test.dart` (MOB-KR-01 to 05, also **writes**, same
+define) is the manager's side of a scorecard: submitted, returned with a reason,
+submitted again, approved with a rating, and read by the employee. Run
+`prepare` first, as for the KPI tests above, then the whole file with the
+employee signed in. Sign in by hand once, as that employee's manager, within
+thirty minutes; the test then changes between the two sessions by itself. The
+finished scorecard stays; end with `finish`, which closes its period.
+MOB-KR-05 also runs alone (`--name MOB-KR-05`) and reads what an earlier run
+finished.
+
 ## Code quality
 
 ```bash

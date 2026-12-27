@@ -5,6 +5,7 @@ import 'package:hr_employee_app/app/app.dart';
 import 'package:hr_employee_app/app/config/app_config.dart';
 import 'package:hr_employee_app/app/router/app_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
+import 'package:hr_employee_app/core/constants/storage_keys.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
@@ -14,7 +15,11 @@ import 'package:hr_employee_app/core/storage/preferences_service.dart';
 import 'package:hr_employee_app/core/storage/secure_storage_service.dart';
 import 'package:hr_employee_app/core/storage/token_storage.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
+import 'package:hr_employee_app/features/app_lock/app_lock.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
+import 'package:hr_employee_app/features/payslip/data/datasources/payslip_document_store.dart';
+import 'package:hr_employee_app/features/payslip/data/repositories/payslip_repository_impl.dart';
+import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,6 +95,9 @@ class E2eApp {
   ///
   /// [filePicker] stands in for the phone's own, which a test cannot operate.
   ///
+  /// So do [deviceAuth], for the screen lock, and [payslipFiles], for the app
+  /// that shows a PDF.
+  ///
   /// With [allowWrites] the app may change data, and only in a run started
   /// with `--dart-define=HRMS_E2E_ALLOW_WRITES=1`.
   static Future<E2eApp> open(
@@ -98,6 +106,8 @@ class E2eApp {
     Duration signInPatience = _signInPatience,
     bool needsSignIn = true,
     FilePickerService? filePicker,
+    DeviceAuth? deviceAuth,
+    PayslipDocumentStore? payslipFiles,
   }) async {
     if (allowWrites && !writesAllowed) {
       fail(
@@ -138,6 +148,16 @@ class E2eApp {
         deviceInfoProvider.overrideWithValue(device),
         if (filePicker != null)
           filePickerServiceProvider.overrideWithValue(filePicker),
+        if (deviceAuth != null)
+          deviceAuthProvider.overrideWithValue(deviceAuth),
+        if (payslipFiles != null)
+          payslipRepositoryProvider.overrideWith(
+            (Ref ref) => PayslipRepositoryImpl(
+              remote: ref.watch(payslipRemoteDataSourceProvider),
+              logger: ref.watch(appLoggerProvider),
+              documentStore: payslipFiles,
+            ),
+          ),
       ],
     );
     final ReadOnlyGuard guard = ReadOnlyGuard(allowWrites: allowWrites);
@@ -167,12 +187,39 @@ class E2eApp {
   bool get isAtLogin => find.text('Welcome back').evaluate().isNotEmpty;
 
   /// The device's own encrypted storage, where the session is kept.
-  SecureStorageService get storage =>
-      _container.read(secureStorageServiceProvider);
+  /// Still usable when the test that opened the app is over.
+  late final SecureStorageService storage = _container.read(
+    secureStorageServiceProvider,
+  );
 
   TokenStorage get tokens => _container.read(tokenStorageProvider);
 
   String get deviceId => _container.read(deviceInfoProvider).deviceId;
+
+  /// What the phone keeps of the session. Never print it.
+  Future<Map<String, String>> readSession() async => <String, String>{
+    for (final String key in _sessionKeys) key: ?await storage.read(key),
+  };
+
+  /// Puts back what [readSession] gave, or with nothing leaves the phone
+  /// signed out. The session on the server stays as it is.
+  Future<void> writeSession(Map<String, String> session) async {
+    for (final String key in _sessionKeys) {
+      if (session[key] case final String value) {
+        await storage.write(key, value);
+      } else {
+        await storage.delete(key);
+      }
+    }
+  }
+
+  static const List<String> _sessionKeys = <String>[
+    SecureStorageKeys.accessToken,
+    SecureStorageKeys.refreshToken,
+    SecureStorageKeys.accessTokenExpiresAt,
+    SecureStorageKeys.refreshTokenExpiresAt,
+    SecureStorageKeys.cachedUser,
+  ];
 
   /// Signs out as an employee does, from the profile.
   Future<void> signOut() async {
@@ -377,6 +424,9 @@ class E2eApp {
   Future<void> typeAt(String what, Finder field, String text) async {
     await waitFor(what, field);
     await reveal(what, field);
+    // The binding opens the keyboard only for another field than last time, and
+    // it was closed below: without this a second text would get lost.
+    tester.binding.focusedEditable = null;
     await tester.enterText(
       find.descendant(
         of: field,

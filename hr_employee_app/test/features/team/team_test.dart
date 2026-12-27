@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,7 +8,9 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
+import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/features/performance/data/models/scorecard_models.dart';
+import 'package:hr_employee_app/features/performance/domain/entities/scorecard.dart';
 import 'package:hr_employee_app/features/team/data/team_repository_impl.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
@@ -174,6 +178,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('This request was already decided.'), findsOneWidget);
+  });
+
+  testWidgets('a review step shows the wait on its own button', (
+    WidgetTester tester,
+  ) async {
+    const TeamReviewDetail review = TeamReviewDetail(
+      employeeName: 'Ei Mon Kyaw',
+      card: Scorecard(
+        summary: ScorecardSummary(
+          id: 3,
+          periodName: 'Q4',
+          status: ScorecardStatus.submitted,
+          itemCount: 0,
+        ),
+        periodStatus: 'Active',
+        rowVersion: 'v1',
+        canEdit: false,
+        items: <ScorecardItem>[],
+        history: <ReviewAction>[],
+      ),
+    );
+    final Completer<Result<TeamReviewDetail>> answer =
+        Completer<Result<TeamReviewDetail>>();
+    when(
+      () => team.getReview(3),
+    ).thenAnswer((_) async => const Result<TeamReviewDetail>.success(review));
+    when(() => team.review(review, ReviewStep.start))
+        .thenAnswer((_) => answer.future);
+    await show(tester, const TeamReviewScreen(scorecardId: 3));
+
+    AppButton button(String label) => tester.widget<AppButton>(
+      find.byWidgetPredicate((Widget w) => w is AppButton && w.label == label),
+    );
+    await tester.tap(find.text('Start review'));
+    await tester.pump();
+    expect(button('Start review').isLoading, isTrue);
+    for (final String other in <String>['Approve', 'Return', 'Reject']) {
+      expect(button(other).isLoading, isFalse, reason: other);
+      expect(button(other).isEnabled, isFalse, reason: other);
+    }
+
+    answer.complete(const Result<TeamReviewDetail>.success(review));
+    await tester.pumpAndSettle();
+    expect(button('Approve').isEnabled, isTrue);
   });
 
   testWidgets('a manager sees only what they may do', (
