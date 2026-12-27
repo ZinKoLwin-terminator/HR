@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/features/app_lock/app_lock.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/leave_request_tile.dart';
-import 'package:hr_employee_app/features/payslip/data/datasources/payslip_document_store.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/e2e_app.dart';
 import 'support/one_pdf.dart';
+import 'support/payslip_files.dart';
 import 'support/request_days.dart';
 
 /// What the other suites leave out: the payslip PDF, half a day of leave with
@@ -24,7 +24,7 @@ void main() {
   prepareBinding();
 
   final String run = 'TST-${DateFormat('MMddHHmmss').format(DateTime.now())}';
-  final _PayslipFiles files = _PayslipFiles();
+  final PayslipFiles files = PayslipFiles();
   final _Owner owner = _Owner();
 
   void journey(String name, Future<void> Function(E2eApp app) body) {
@@ -306,30 +306,6 @@ void main() {
     expect(app.isAtLogin, isFalse, reason: 'The saved session was lost.');
     await app.close();
   }, timeout: const Timeout(Duration(minutes: 12)));
-}
-
-/// Stands in for the app that shows a PDF, which would cover this one.
-class _PayslipFiles implements PayslipDocumentStore {
-  final Map<String, Uint8List> saved = <String, Uint8List>{};
-  String? opened;
-
-  @override
-  Future<String> save({
-    required String fileName,
-    required Uint8List bytes,
-  }) async {
-    saved[fileName] = bytes;
-    return fileName;
-  }
-
-  @override
-  Future<PayslipOpenOutcome> open(String path) async {
-    opened = path;
-    return PayslipOpenOutcome.opened;
-  }
-
-  @override
-  Future<void> clear() async => saved.clear();
 }
 
 /// Stands in for the fingerprint or PIN question of the phone.

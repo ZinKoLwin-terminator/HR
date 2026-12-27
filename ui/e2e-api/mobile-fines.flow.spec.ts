@@ -1,6 +1,14 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { blockWebFonts, requireWrites, step } from './helpers';
-import { call, Versioned } from './payroll-support';
+import {
+  Fine,
+  findEmployee,
+  isoDate,
+  MARK,
+  ok,
+  removeTestFines,
+  testFineType,
+} from './mobile-support';
 
 /**
  * HR's side of the employee app's fine tests: not a test of the web, but the data that
@@ -16,7 +24,6 @@ import { call, Versioned } from './payroll-support';
  * can no longer be deleted. What stays is the activity log. All of it is named TST-MOB and fictional.
  */
 
-const MARK = 'TST-MOB';
 const phase = process.env['HRMS_E2E_MOBILE_FINES'];
 
 requireWrites();
@@ -27,68 +34,15 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 15_000 });
 });
 
-interface FineType extends Versioned {
-  name: string;
-}
-interface Fine extends Versioned {
-  reason: string;
-  state: string;
-}
-interface Employee {
-  id: number;
-  employeeCode: string;
-  managerId: number | null;
-}
-
-/** Calls the API and fails, with its answer, on any other status than `expected`. */
-async function ok<T>(page: Page, method: string, path: string, body?: unknown, expected = 200) {
-  const answer = await call<T>(page, method, path, body);
-  expect(answer.status, `${method} ${path}: ${answer.text}`).toBe(expected);
-  return answer.json;
-}
-
-async function finish(page: Page) {
-  await step('The test fines and their type are deleted', async () => {
-    const types = await ok<FineType[]>(page, 'GET', '/api/fine-types');
-    for (const type of types.filter((t) => t.name.startsWith(`${MARK} `))) {
-      const fines = await ok<{ items: Fine[] }>(
-        page,
-        'GET',
-        `/api/fines/query?fineTypeId=${type.id}&pageIndex=0&pageSize=200`,
-      );
-      for (const fine of fines.items) {
-        // Only a pending fine can be deleted.
-        const { rowVersion } =
-          fine.state === 'Pending'
-            ? fine
-            : await ok<Fine>(page, 'POST', `/api/fines/${fine.id}/reopen`, {
-                rowVersion: fine.rowVersion,
-              });
-        await ok(page, 'DELETE', `/api/fines/${fine.id}`, { rowVersion }, 204);
-      }
-      await ok(page, 'DELETE', `/api/fine-types/${type.id}`, { rowVersion: type.rowVersion }, 204);
-    }
-  });
-}
-
-const isoDate = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
 test('MOB-FINES prepare: a fine in every state for the emulator tests', async ({ page }) => {
   test.skip(phase !== 'prepare', 'Runs with HRMS_E2E_MOBILE_FINES=prepare.');
   const code = process.env['HRMS_E2E_MOBILE_EMPLOYEE'] ?? '';
   expect(code, 'HRMS_E2E_MOBILE_EMPLOYEE is the employee code on the emulator').not.toBe('');
   const id = Date.now().toString(36).toUpperCase();
 
-  await finish(page);
+  await removeTestFines(page);
 
-  const staff = await ok<{ items: Employee[] }>(
-    page,
-    'GET',
-    `/api/employees/query?pageIndex=0&pageSize=20&search=${encodeURIComponent(code)}`,
-  );
-  const employee = staff.items.find((e) => e.employeeCode === code);
-  if (!employee) throw new Error(`Employee ${code} was not found.`);
+  const employee = await findEmployee(page, code);
   expect(
     employee.managerId,
     `${code} needs a manager, who gets the fine of another`,
@@ -99,22 +53,7 @@ test('MOB-FINES prepare: a fine in every state for the emulator tests', async ({
   const lastMonth = isoDate(new Date(now.getFullYear(), now.getMonth() - 1, 15));
 
   await step('HR gives the fines and decides them', async () => {
-    const type = await ok<FineType>(
-      page,
-      'POST',
-      '/api/fine-types',
-      {
-        code: `TM-${id}`,
-        name: `${MARK} ${id} rule`,
-        defaultAmount: null,
-        carryOver: false,
-        approvalReference: `${MARK} approval`,
-        approvalDate: lastMonth,
-        description: 'Fictional, for the app tests.',
-        status: 'Active',
-      },
-      201,
-    );
+    const type = await testFineType(page, id, lastMonth);
     const give = (employeeId: number, date: string, amount: number, reason: string) =>
       ok<Fine>(
         page,
@@ -148,5 +87,5 @@ test('MOB-FINES prepare: a fine in every state for the emulator tests', async ({
 
 test('MOB-FINES finish: delete the fines and their type', async ({ page }) => {
   test.skip(phase !== 'finish', 'Runs with HRMS_E2E_MOBILE_FINES=finish.');
-  await finish(page);
+  await removeTestFines(page);
 });

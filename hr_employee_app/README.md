@@ -423,9 +423,8 @@ outcome, so stay to sign in by hand as the manager and then as the employee.
 
 The last two cannot be undone in the app and count in the next payroll run, so
 restore the backup if that matters. When no check-out is missing this month, a
-complete day's check-out moves by one minute instead; the log says so. Not
-covered here: how payroll pays the overtime, and the payslip after it, which
-need HR on the web.
+complete day's check-out moves by one minute instead; the log says so. How
+payroll pays the overtime is in `payday_test.dart`, below.
 
 `integration_test/more_modules_test.dart` (MOB-MM-01 to 07, also **writes**,
 same define) covers what the suites above leave out, for the employee signed in
@@ -464,8 +463,28 @@ and nobody signs in by hand. HR's side is made first, from `ui/` with the
 variables of the KPI tests above, but with
 `$env:HRMS_E2E_MOBILE_FINES = 'prepare'` and `mobile-fines` as the file. End with
 `'finish'`, which deletes the fines and their type again, and **before anybody
-processes payroll**: that would deduct the approved ones. The states "In payroll"
-and "Deducted" need a paid period and are covered by widget tests only.
+processes payroll**: that would deduct the approved ones. "In payroll" is in
+`payday_test.dart`; "Deducted" needs a paid period, which is final, and is
+covered by widget tests only.
+
+`integration_test/payday_test.dart` (MOB-PD-01 to 05, also **writes**, same
+define) follows overtime to the payslip. HR's payroll comes in between, so it is
+three runs, with this month's payroll period in Draft and the months before it
+paid:
+
+1. The app test with `--name "MOB-PD-0[12]"`: the employee asks for an hour of
+   overtime and the manager approves it. Stay to sign in by hand as the manager.
+2. From `ui/`, with the variables of the KPI tests above but
+   `$env:HRMS_E2E_MOBILE_PAYROLL = 'prepare'` and `mobile-payroll` as the file: HR
+   gives a fine of 5,000 and processes the period, and a second person approves it.
+   **Every employee of the local database then sees that payslip.**
+3. The app test with `--name "MOB-PD-0[345]"`: the payslip adds up and its PDF
+   opens (in a stand-in), the approved overtime is paid at the default policy's
+   rate and a waiting request is not, and the fine is "In payroll".
+
+End with `'finish'`: the period is a draft again and the fine is deleted. The
+period is never marked as paid. **The approved hour of overtime stays** and counts
+in the next payroll run, so restore the backup if that matters.
 
 ## Code quality
 

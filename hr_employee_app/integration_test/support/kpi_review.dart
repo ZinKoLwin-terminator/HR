@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'e2e_app.dart';
 import 'one_pdf.dart';
+import 'person.dart';
 import 'scorecards.dart';
 import 'team_requests.dart' show inDialog;
 
@@ -14,15 +15,15 @@ import 'team_requests.dart' show inDialog;
 /// once. After that each test takes the session of its own person, and every
 /// test leaves the employee's behind.
 class KpiJourney {
-  final KpiPerson employee = KpiPerson();
-  final KpiPerson manager = KpiPerson();
+  final Person employee = Person();
+  final Person manager = Person();
 
   /// Set by the first test, once the employee has submitted.
   int? cardId;
 
   void test(
     String name,
-    KpiPerson person,
+    Person person,
     Future<void> Function(E2eApp app, int id) body,
   ) {
     testWidgets(name, (WidgetTester tester) async {
@@ -67,23 +68,6 @@ class KpiJourney {
       }
     }, timeout: const Timeout(Duration(minutes: 40)));
   }
-}
-
-/// One of the two people, and the session they left on the phone.
-class KpiPerson {
-  String? code;
-  E2eApp? _app;
-  Map<String, String> _session = const <String, String>{};
-  static E2eApp? _phone;
-
-  Future<void> leavePhone(E2eApp app) async {
-    _phone = app;
-    _app = app;
-    _session = await app.readSession();
-  }
-
-  /// The login screen, for somebody who has not signed in yet.
-  Future<void> takePhone() async => (_app ?? _phone!).writeSession(_session);
 }
 
 /// Fills in the three KPIs that `prepare` plans; [tasks] of 100 were done.
