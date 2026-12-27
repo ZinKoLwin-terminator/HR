@@ -14,6 +14,7 @@ import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_
 import 'package:hr_employee_app/features/payslip/presentation/screens/payslip_detail_screen.dart';
 import 'package:hr_employee_app/features/payslip/presentation/screens/payslip_screen.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/test_doubles.dart';
@@ -111,6 +112,38 @@ void main() {
       await reveal(tester);
       expect(find.text('K 640,000'), findsOneWidget);
       expect(find.text('K 900,000'), findsOneWidget);
+    });
+
+    testWidgets('is not paid before the pay date', (WidgetTester tester) async {
+      final int next = DateTime.now().year + 1;
+      source
+        ..rows = <Map<String, dynamic>>[payslipSummaryJson(year: next)]
+        ..detail = <String, dynamic>{
+          ...payslipDetailJson(),
+          'payDate': '$next-11-28',
+        };
+      await pump(tester);
+
+      expect(find.text('Pay date 28 Nov $next'), findsOneWidget);
+      expect(find.textContaining('Paid'), findsNothing);
+
+      await tester.tap(find.text('View payslip'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Pay date 28 Nov $next'), findsOneWidget);
+      expect(find.textContaining('Paid 28'), findsNothing);
+    });
+
+    testWidgets('is paid from the pay date on', (WidgetTester tester) async {
+      final DateTime today = DateTime.now();
+      source.rows = <Map<String, dynamic>>[
+        <String, dynamic>{
+          ...payslipSummaryJson(),
+          'payDate': DateFormat('yyyy-MM-dd').format(today),
+        },
+      ];
+      await pump(tester);
+
+      expect(find.text('Paid'), findsOneWidget);
     });
 
     testWidgets('remembers that the amounts were shown', (

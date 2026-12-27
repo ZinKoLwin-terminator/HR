@@ -15,6 +15,7 @@ import 'package:hr_employee_app/core/widgets/wide_detail.dart';
 import 'package:hr_employee_app/features/payslip/domain/entities/payslip.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_controllers.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
+import 'package:hr_employee_app/features/payslip/presentation/widgets/pay_date.dart';
 import 'package:hr_employee_app/features/payslip/presentation/widgets/payslip_tile.dart';
 import 'package:hr_employee_app/features/payslip/presentation/widgets/salary_breakdown_section.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
@@ -377,7 +378,7 @@ class _LatestCard extends StatelessWidget {
                     ),
                     if (payslip.payDate != null)
                       Text(
-                        'Paid ${DateFormatter.dayMonthYear(payslip.payDate!)}',
+                        payDateLine(payslip.payDate!),
                         style: textStyles.bodySmall?.copyWith(
                           color: onBrand.withValues(alpha: 0.72),
                         ),
@@ -385,7 +386,7 @@ class _LatestCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (payslip.payDate != null)
+              if (payslip.payDate != null && isPayDateReached(payslip.payDate!))
                 Container(
                   padding: EdgeInsets.symmetric(
                     horizontal: AppSpacing.sm,
