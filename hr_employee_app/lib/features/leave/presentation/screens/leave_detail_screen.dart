@@ -252,9 +252,12 @@ Color _toneColour(BuildContext context, LeaveStatus status) {
 /// `Mon, 3 Nov`.
 String _shortDay(DateTime date) => DateFormatter.weekdayDayMonth(date);
 
-/// `Sun, 2 Nov 2026`.
-String _shortDayYear(DateTime date) =>
-    '${DateFormatter.weekdayDayMonth(date)} ${date.year}';
+/// `Sun, 2 Nov 2026`, the day of [instant] on this device. The server sends
+/// UTC, where a day here has not always begun yet.
+String _shortDayYear(DateTime instant) {
+  final DateTime local = instant.toLocal();
+  return '${DateFormatter.weekdayDayMonth(local)} ${local.year}';
+}
 
 /// White, softly raised card.
 class _Card extends StatelessWidget {

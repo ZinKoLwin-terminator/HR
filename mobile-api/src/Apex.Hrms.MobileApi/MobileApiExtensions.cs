@@ -12,6 +12,7 @@ internal static class MobileApiExtensions
     public static IServiceCollection AddMobileApi(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMobileApiDocumentation();
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new UtcDateTimeJsonConverter()));
 
         // Malformed requests throw, so the exception handler answers them in the envelope shape.
         services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);

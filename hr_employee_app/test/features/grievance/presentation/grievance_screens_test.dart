@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hr_employee_app/core/widgets/mock_data_banner.dart';
+import 'package:hr_employee_app/features/grievance/data/datasources/grievance_mock_datasource.dart';
 import 'package:hr_employee_app/features/grievance/data/datasources/grievance_mock_store.dart';
 import 'package:hr_employee_app/features/grievance/data/models/grievance_models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -218,6 +219,31 @@ void main() {
         );
       },
     );
+
+    testWidgets('saving a draft does not look like submitting it', (
+      WidgetTester tester,
+    ) async {
+      GrievanceMockStore.instance.reset();
+      await pumpGrievanceApp(
+        tester,
+        initialLocation: '/grievances/new',
+        dataSource: GrievanceMockDataSource(),
+      );
+      await chooseCategory(tester, 'Working conditions');
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('grievance-subject-field')),
+        'Broken chairs in the canteen',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('grievance-save-draft')),
+      );
+      await tester.pump();
+
+      expect(find.text('Saving…'), findsOneWidget);
+      expect(find.text('Submitting…'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Save draft'), findsOneWidget);
+    });
 
     testWidgets(
       'submit checks the minimums before asking for the declaration',
