@@ -451,6 +451,12 @@ finished scorecard stays; end with `finish`, which closes its period.
 MOB-KR-05 also runs alone (`--name MOB-KR-05`) and reads what an earlier run
 finished.
 
+`integration_test/kpi_reject_test.dart` (MOB-KJ-01 to 03, also **writes**) is the
+other ending: the manager rejects the scorecard with a reason, and it is final
+for both of them, on the screen and on the server. It runs the same way, but
+needs a scorecard of its own: run `prepare` again before it. MOB-KJ-03 also runs
+alone and reads what an earlier run rejected.
+
 ## Code quality
 
 ```bash
