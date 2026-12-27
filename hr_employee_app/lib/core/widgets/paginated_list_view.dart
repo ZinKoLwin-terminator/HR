@@ -111,7 +111,14 @@ class _PaginatedListViewState<T> extends State<PaginatedListView<T>> {
         onRefresh: widget.onRefresh,
         child: CustomScrollView(
           slivers: <Widget>[
-            if (widget.header != null) SliverToBoxAdapter(child: widget.header),
+            if (widget.header != null)
+              // Where it stands above rows, too.
+              SliverPadding(
+                padding: (widget.padding ?? AppSpacing.screenPadding)
+                    .resolve(Directionality.of(context))
+                    .copyWith(bottom: 0),
+                sliver: SliverToBoxAdapter(child: widget.header),
+              ),
             SliverFillRemaining(
               hasScrollBody: false,
               child: AppEmptyView(

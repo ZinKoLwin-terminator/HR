@@ -9,6 +9,7 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
+import 'package:hr_employee_app/core/widgets/app_card.dart';
 import 'package:hr_employee_app/features/fines/data/fines_repository_impl.dart';
 import 'package:hr_employee_app/features/fines/domain/my_fine.dart';
 import 'package:hr_employee_app/features/fines/presentation/fines_providers.dart';
@@ -213,6 +214,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This month fine'), findsOneWidget);
     expect(find.text('Last month fine'), findsOneWidget);
+  });
+
+  testWidgets('the figures stay in place in a month without fines', (
+    WidgetTester tester,
+  ) async {
+    final DateTime now = DateTime.now();
+    await pump(
+      tester,
+      _Repository(<MyFine>[
+        MyFine(
+          id: 1,
+          typeName: 'Uniform',
+          date: DateTime(now.year, now.month),
+          amount: 1000,
+          state: 'Pending',
+        ),
+      ], totals: totals),
+      showAll: false,
+    );
+    Rect figures() => tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Still to deduct'),
+            matching: find.byType(AppCard),
+          )
+          .first,
+    );
+    final Rect before = figures();
+
+    await tester.ensureVisible(find.text('Last month'));
+    await tester.tap(find.text('Last month'));
+    await tester.pumpAndSettle();
+    expect(find.text('No fines in this period.'), findsOneWidget);
+    expect(figures().topLeft, before.topLeft);
+    expect(figures().width, before.width);
   });
 
   testWidgets('opens a date range picker from Custom', (
