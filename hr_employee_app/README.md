@@ -486,6 +486,22 @@ End with `'finish'`: the period is a draft again and the fine is deleted. The
 period is never marked as paid. **The approved hour of overtime stays** and counts
 in the next payroll run, so restore the backup if that matters.
 
+`integration_test/leaver_test.dart` (MOB-LV-01) has the app open while HR records
+that the employee resigned: the open page stays until the next request, which
+ends on the login screen, and the right password no longer signs in. Start it
+from Git Bash, with the emulator running and port 5000 free:
+
+```bash
+tool/run-leaver-test.sh
+```
+
+It needs no backup and no sign-in by hand. The script makes a fictional employee
+in `HR_IntegrationTests`, runs the mobile API on that database, installs the app
+under a package name of its own and removes all of it at the end; the `HR`
+database and the app on the emulator stay as they are. It needs LocalDB and the
+Debug build of `HR DBPJ`, like the API integration tests, and shares their
+database: never run them at the same time.
+
 ## Code quality
 
 ```bash
