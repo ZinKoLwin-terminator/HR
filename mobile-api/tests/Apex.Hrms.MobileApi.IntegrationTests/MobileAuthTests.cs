@@ -1,4 +1,5 @@
 using System.Net;
+using Apex.Hrms.Application.Employees;
 using Apex.Hrms.IntegrationTests.Support;
 using Apex.Hrms.MobileApi.IntegrationTests.Support;
 
@@ -118,6 +119,39 @@ public sealed class MobileAuthTests : MobileApiTest
 
         await RefusedAsync(mia.Client, HttpMethod.Get, "/auth/me", HttpStatusCode.Unauthorized);
         await RefusedAsync(Anonymous(), HttpMethod.Post, "/auth/login", HttpStatusCode.Unauthorized, Login(mia.Employee.EmployeeCode, mia.Account.Password, "p"));
+    }
+
+    /// <summary>HR records the exit with the real command (as the web API does), while the leaver has the app open on two devices.</summary>
+    [IntegrationTheory]
+    [InlineData("Resigned")]
+    [InlineData("Terminated")]
+    public async Task Recording_an_exit_signs_the_leaver_out_of_every_phone_at_once(string status)
+    {
+        var org = await SeedOrganizationAsync();
+        var mia = await SignInAsync(await SeedEmployeeAsync(org));
+        var tokens = await SignInAgainAsync(mia);
+        var tablet = mia with { Client = Anonymous(), DeviceId = "tablet" };
+        await SignInAgainAsync(tablet);
+        var colleague = await SignInAsync(await HireAsync(org, "2", "noah"));
+        await GetAsync(mia, "/dashboard/summary");
+        await GetAsync(tablet, "/dashboard/summary");
+
+        var today = DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime);
+        var exited = Succeeded(await RunCommand<ExitEmployeeCommand, EmployeeDto>(
+            new ExitEmployeeCommand(mia.Id, Requests.Version(mia.Employee.RowVersion), today, status)));
+        Assert.Equal(status, exited.EmploymentStatus);
+
+        // The access tokens have not expired (the clock did not move): the exit alone ends them, for reading and for punching.
+        await RefusedAsync(mia.Client, HttpMethod.Get, "/dashboard/summary", HttpStatusCode.Unauthorized);
+        await RefusedAsync(mia.Client, HttpMethod.Post, "/attendance/check-in", HttpStatusCode.Unauthorized, new { });
+        await RefusedAsync(tablet.Client, HttpMethod.Get, "/dashboard/summary", HttpStatusCode.Unauthorized);
+
+        // Neither the refresh token nor the password opens a new session.
+        await RefusedAsync(Anonymous(), HttpMethod.Post, "/auth/refresh", HttpStatusCode.Unauthorized, new { refreshToken = tokens.Text("refreshToken"), deviceId = mia.DeviceId });
+        await RefusedAsync(Anonymous(), HttpMethod.Post, "/auth/login", HttpStatusCode.Unauthorized, Login(mia.Employee.EmployeeCode, mia.Account.Password, "p"));
+        Assert.Equal(1, await CountAsync("sec.AppUser WHERE Status = 'Inactive' AND Id = @id", mia.Account.AccountId));
+
+        await GetAsync(colleague, "/dashboard/summary");
     }
 
     [IntegrationFact]
