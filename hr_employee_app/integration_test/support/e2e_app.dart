@@ -454,6 +454,26 @@ class E2eApp {
     await waitUntil('the picker to close', _noPicker);
   }
 
+  /// Like [pickDate], for a picker of a first and a last day.
+  Future<void> pickDateRange(
+    String what,
+    Finder opener,
+    DateTime from,
+    DateTime to,
+  ) async {
+    await tap(what, opener);
+    final MaterialLocalizations l10n = await _pickerTexts();
+    await tap(
+      'the dates as text',
+      find.byTooltip(l10n.inputDateModeButtonLabel),
+    );
+    await tester.enterText(_inPicker().at(0), l10n.formatCompactDate(from));
+    await tester.enterText(_inPicker().at(1), l10n.formatCompactDate(to));
+    await tester.pump();
+    await tap('OK', find.text(l10n.okButtonLabel));
+    await waitUntil('the picker to close', _noPicker);
+  }
+
   /// Fills the time picker that [opener] opens, by its text fields.
   Future<void> pickTime(String what, Finder opener, TimeOfDay time) async {
     await tap(what, opener);

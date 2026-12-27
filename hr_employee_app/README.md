@@ -457,6 +457,16 @@ for both of them, on the screen and on the server. It runs the same way, but
 needs a scorecard of its own: run `prepare` again before it. MOB-KJ-03 also runs
 alone and reads what an earlier run rejected.
 
+`integration_test/fines_test.dart` (MOB-FN-01 to 03) reads the employee's own
+fines: this month, last month, chosen dates and all months, with what they add up
+to; a rejected fine and one of somebody else never show. The app changes nothing
+and nobody signs in by hand. HR's side is made first, from `ui/` with the
+variables of the KPI tests above, but with
+`$env:HRMS_E2E_MOBILE_FINES = 'prepare'` and `mobile-fines` as the file. End with
+`'finish'`, which deletes the fines and their type again, and **before anybody
+processes payroll**: that would deduct the approved ones. The states "In payroll"
+and "Deducted" need a paid period and are covered by widget tests only.
+
 ## Code quality
 
 ```bash
