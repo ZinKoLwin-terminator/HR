@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/e2e_app.dart';
 import 'support/request_days.dart';
+import 'support/request_forms.dart';
 
 /// Normal-flow tests that WRITE: an employee's everyday work in the app, on an
 /// Android emulator against the mobile API and the local `HR` database.
@@ -111,26 +112,7 @@ void main() {
     final [num pending, num remaining] = await balance();
     final String reason = '$run family matter';
 
-    Future<void> apply() async {
-      await app.goHome();
-      await app.tapText('Apply leave');
-      await app.tapText('Select a leave type');
-      await app.tap('casual leave', find.text('${type['name']}'));
-      await app.pickDate('the start date', find.text('Select date'), day);
-      await app.typeAt(
-        'the reason',
-        find.byWidgetPredicate(
-          (Widget w) =>
-              w is TextField &&
-              w.decoration?.hintText ==
-                  'Give your manager enough context to decide.',
-        ),
-        reason,
-      );
-      await app.tapText('Submit request');
-    }
-
-    await apply();
+    await applyForLeave(app, type: type, day: day, reason: reason);
     await app.waitForMessage('Leave request submitted.');
     final Json sent = (await app.getAll(ApiEndpoints.leaveRequests))
         .singleWhere((Json r) => r['reason'] == reason);
@@ -139,7 +121,7 @@ void main() {
     expect(await balance(), <num>[pending + 1, remaining - 1]);
 
     // The same day again: the server refuses, and nothing is stored.
-    await apply();
+    await applyForLeave(app, type: type, day: day, reason: reason);
     await app.waitForMessage('verlap');
     expect(
       await app.getAll(ApiEndpoints.leaveRequests),
@@ -435,23 +417,13 @@ Future<void> _askTwice(
   required (String, String) fields,
   required int before,
 }) async {
-  Future<void> ask() async {
-    await app.tap('the new request button', find.byType(FloatingActionButton));
-    await app.waitFor('the form', _key('request-reason'));
-    await app.pickDate('the date', find.text('Date'), day);
-    await app.pickTime(from.$1, find.text(from.$1), from.$2);
-    await app.pickTime(to.$1, find.text(to.$1), to.$2);
-    await app.typeAt('the reason', _key('request-reason'), reason);
-    await app.tapText('Submit');
-  }
-
   await app.openService('Requests');
   if (open == 'Request overtime') {
     await app.tapText('Overtime');
   }
   await app.waitFor('the button "$open"', find.text(open));
 
-  await ask();
+  await fillWorkRequest(app, day: day, from: from, to: to, reason: reason);
   await app.waitForMessage('Request sent.');
   final Json sent = (await app.getAll(path))
       .singleWhere((Json r) => r['reason'] == reason);
@@ -463,7 +435,7 @@ Future<void> _askTwice(
   expect('${sent[fields.$2]}', startsWith(wire(to.$2)));
   await app.shows('the new request', reason);
 
-  await ask();
+  await fillWorkRequest(app, day: day, from: from, to: to, reason: reason);
   await app.waitFor(
     'the refusal of a second request',
     find.textContaining('already'),

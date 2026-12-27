@@ -410,6 +410,23 @@ The employee needs a manager and a role with `kpi:Create`. Everything is named
 `TST-MOB`; the withdrawn announcements and the closed period with its scorecard
 stay. Opening an attachment in another app is not covered.
 
+`integration_test/real_world_test.dart` (MOB-RW-01 to 07, also **writes**, same
+define) follows three stories past the manager's yes. Run the whole file: an
+employee asks, that employee's manager approves, and the employee reads the
+outcome, so stay to sign in by hand as the manager and then as the employee.
+
+| Story | What is followed | What stays |
+|---|---|---|
+| `leave` | Day asked for, approved, in the balance, the schedule and the team's leave; then given back | A cancelled request |
+| `forgot` | Missing check-out asked for, approved, in the employee's day and the team's attendance | **The corrected attendance record** |
+| `overtime` | An evening asked for and approved, 20:00 to 21:00 | **One approved hour of overtime** |
+
+The last two cannot be undone in the app and count in the next payroll run, so
+restore the backup if that matters. When no check-out is missing this month, a
+complete day's check-out moves by one minute instead; the log says so. Not
+covered here: how payroll pays the overtime, and the payslip after it, which
+need HR on the web.
+
 ## Code quality
 
 ```bash

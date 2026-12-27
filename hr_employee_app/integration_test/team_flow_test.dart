@@ -1,15 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
-import 'package:hr_employee_app/core/utils/date_formatter.dart';
-import 'package:hr_employee_app/core/widgets/app_card.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/leave_request_tile.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
-import 'package:hr_employee_app/features/team/presentation/team_request_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/e2e_app.dart';
 import 'support/request_days.dart';
+import 'support/team_requests.dart';
 
 /// A manager's decisions, on the emulator against the local `HR` database.
 /// These tests WRITE: back up first, then run the whole file with
@@ -88,7 +86,7 @@ void main() {
     if (me['reportingManagerName'] == null) {
       fail('The signed-in employee has no manager. Use another employee.');
     }
-    await _withdrawOldRequests(app);
+    await withdrawOldRequests(app);
 
     final Json type = (await app.getList(ApiEndpoints.leaveTypes))
         .firstWhere((Json t) => t['code'] == 'CL');
@@ -144,7 +142,7 @@ void main() {
           summary['canApproveAttendance'] != true) {
         fail('The person signed in may not approve leave and attendance.');
       }
-      final List<Json> waiting = await _waiting(app, TeamRequestKind.leave);
+      final List<Json> waiting = await waitingFor(app, TeamRequestKind.leave);
       for (final Json sent in <Json>[toApprove!, toReject!]) {
         if (!waiting.any((Json r) => '${r['id']}' == '${sent['id']}')) {
           fail('The person signed in is not the manager of that employee.');
@@ -152,7 +150,7 @@ void main() {
       }
       expect(summary['pendingLeave'], waiting.length);
       for (final TeamRequestKind kind in TeamRequestKind.values) {
-        final bool hasOwn = (await _waiting(
+        final bool hasOwn = (await waitingFor(
           app,
           kind,
         )).any((Json r) => r['employeeCode'] == me['employeeId']);
@@ -169,21 +167,26 @@ void main() {
   journey('MOB-TM-03 the manager approves a leave request', needs: manager, (
     app,
   ) async {
-    final Json row = await _open(app, TeamRequestKind.leave, toApprove!['id']);
+    final Json row = await openTeamRequest(
+      app,
+      TeamRequestKind.leave,
+      toApprove!['id'],
+    );
     await app.shows('the reason', approvedReason);
-    await app.tapText('Approve');
-    await app.waitFor('the question', find.text('Approve this request?'));
-    await app.tap('the confirmation', _inDialog('Approve'));
-    await app.waitForMessage('Approved.');
-    await _expectGone(app, TeamRequestKind.leave, row);
+    await approveOpenRequest(app);
+    await expectDecided(app, TeamRequestKind.leave, row);
   });
 
   journey('MOB-TM-04 the manager rejects one, with a reason', needs: manager, (
     app,
   ) async {
-    final Json row = await _open(app, TeamRequestKind.leave, toReject!['id']);
+    final Json row = await openTeamRequest(
+      app,
+      TeamRequestKind.leave,
+      toReject!['id'],
+    );
     await _reject(app, remarks, checkReason: true);
-    await _expectGone(app, TeamRequestKind.leave, row);
+    await expectDecided(app, TeamRequestKind.leave, row);
   });
 
   journey('MOB-TM-05 a correction and overtime are rejected', needs: manager, (
@@ -194,14 +197,14 @@ void main() {
       TeamRequestKind.overtime,
     ]) {
       final List<Json> ours = <Json>[
-        for (final Json r in await _waiting(app, kind))
-          if (r['employeeCode'] == employeeCode && _isTest(r)) r,
+        for (final Json r in await waitingFor(app, kind))
+          if (r['employeeCode'] == employeeCode && isTest(r)) r,
       ];
       expect(ours, isNotEmpty, reason: 'No TST- ${kind.wire} is waiting.');
       for (final Json r in ours) {
-        final Json row = await _open(app, kind, r['id']);
+        final Json row = await openTeamRequest(app, kind, r['id']);
         await _reject(app, remarks);
-        await _expectGone(app, kind, row);
+        await expectDecided(app, kind, row);
       }
     }
     isDecided = true;
@@ -265,29 +268,10 @@ void main() {
 
 const Duration _signInPatience = Duration(minutes: 15);
 
-bool _isTest(Json request) => '${request['reason']}'.startsWith('TST-');
-
-Future<List<Json>> _waiting(E2eApp app, TeamRequestKind kind) =>
-    app.getList(ApiEndpoints.teamRequests(kind.wire));
-
-/// Withdraws what an earlier, broken run left waiting or approved.
-Future<void> _withdrawOldRequests(E2eApp app) async {
-  for (final Json r in await app.getAll(ApiEndpoints.leaveRequests)) {
-    if (_isTest(r) &&
-        const <String>['Pending', 'Approved'].contains(r['status'])) {
-      final int status = await app.send(
-        'POST',
-        ApiEndpoints.cancelLeaveRequest('${r['id']}'),
-      );
-      debugPrint('E2E: old TST- leave request withdrawn: $status');
-    }
-  }
-}
-
 /// Asks for a worked day of this month, unless a `TST-` request waits already.
 Future<void> _askOnce(E2eApp app, String path, Json body) async {
   final List<Json> earlier = await app.getAll(path);
-  if (earlier.any((Json r) => _isTest(r) && r['status'] == 'Pending')) {
+  if (earlier.any((Json r) => isTest(r) && r['status'] == 'Pending')) {
     return;
   }
   final DateTime? day = await workedDay(app, taken: datesOf(earlier));
@@ -303,50 +287,6 @@ Future<void> _askOnce(E2eApp app, String path, Json body) async {
   );
 }
 
-/// Opens one waiting request from the Services page, as a manager does, and
-/// makes sure it is the right one before anything is decided.
-Future<Json> _open(E2eApp app, TeamRequestKind kind, Object? id) async {
-  final Json row = (await _waiting(
-    app,
-    kind,
-  )).firstWhere((Json r) => '${r['id']}' == '$id');
-  if (!_isTest(row)) {
-    fail('Not a test request.');
-  }
-  await app.goHome();
-  await app.openService(switch (kind) {
-    TeamRequestKind.leave => 'Leave requests',
-    TeamRequestKind.adjustment => 'Attendance corrections',
-    TeamRequestKind.overtime => 'Overtime requests',
-  });
-
-  final String day = DateFormatter.weekdayDayMonth(
-    DateTime.parse('${row['startDate']}'),
-  );
-  final Finder card = find.byWidgetPredicate((Widget w) => w is AppCard);
-  final Finder ofEmployee = find.ancestor(
-    of: find.text('${row['employeeName']}'),
-    matching: card,
-  );
-  await app.waitFor('the waiting requests', ofEmployee);
-  await app.tap(
-    'the request',
-    find.descendant(of: ofEmployee, matching: find.textContaining(day)),
-  );
-  final Finder screen = find.byType(TeamRequestScreen);
-  await app.waitFor('the request in full', screen);
-  final TeamRequest shown = app.tester
-      .widget<TeamRequestScreen>(screen)
-      .request;
-  if ('${shown.id}' != '$id') {
-    fail('Another request opened. Nothing was decided.');
-  }
-  return row;
-}
-
-Finder _inDialog(String text) =>
-    find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
-
 Future<void> _reject(
   E2eApp app,
   String remarks, {
@@ -355,7 +295,7 @@ Future<void> _reject(
   await app.tapText('Reject');
   await app.waitFor('the question', find.text('Reject this request?'));
   if (checkReason) {
-    await app.tap('the confirmation', _inDialog('Reject'));
+    await app.tap('the confirmation', inDialog('Reject'));
     await app.waitFor('the refusal', find.text('A reason is required.'));
   }
   await app.typeAt(
@@ -363,27 +303,6 @@ Future<void> _reject(
     find.byKey(const ValueKey<String>('decision-remarks')),
     remarks,
   );
-  await app.tap('the confirmation', _inDialog('Reject'));
+  await app.tap('the confirmation', inDialog('Reject'));
   await app.waitForMessage('Rejected.');
-}
-
-/// A decided request leaves the list, and cannot be decided again.
-Future<void> _expectGone(E2eApp app, TeamRequestKind kind, Json row) async {
-  final bool isWaiting = (await _waiting(
-    app,
-    kind,
-  )).any((Json r) => r['id'] == row['id']);
-  expect(isWaiting, isFalse);
-  expect(
-    await app.send(
-      'POST',
-      ApiEndpoints.teamDecision(
-        kind.wire,
-        (row['id'] as num).toInt(),
-        'approve',
-      ),
-      <String, dynamic>{'rowVersion': row['rowVersion']},
-    ),
-    409,
-  );
 }
