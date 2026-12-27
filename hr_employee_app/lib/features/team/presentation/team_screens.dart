@@ -1016,7 +1016,11 @@ class TeamReviewScreen extends ConsumerStatefulWidget {
 
 class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
   final TextEditingController _rating = TextEditingController();
-  bool _isBusy = false;
+
+  /// The step on its way to the server; its button shows the wait.
+  ReviewStep? _step;
+
+  bool get _isBusy => _step != null;
 
   @override
   void dispose() {
@@ -1050,7 +1054,7 @@ class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
         return;
       }
     }
-    setState(() => _isBusy = true);
+    setState(() => _step = step);
     final Failure? failure = await ref
         .read(teamReviewProvider(widget.scorecardId).notifier)
         .take(
@@ -1061,7 +1065,7 @@ class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
     if (!mounted) {
       return;
     }
-    setState(() => _isBusy = false);
+    setState(() => _step = null);
     if (failure == null) {
       AppSnackBar.success(context, context.tr('Done.'));
     } else {
@@ -1130,6 +1134,7 @@ class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
     if (review.card.status != ScorecardStatus.underReview) ...<Widget>[
       AppButton.secondary(
         label: context.tr('Start review'),
+        isLoading: _step == ReviewStep.start,
         isEnabled: !_isBusy,
         onPressed: () => _take(ReviewStep.start),
       ),
@@ -1147,7 +1152,8 @@ class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
     Gap.md,
     AppButton(
       label: context.tr('Approve'),
-      isLoading: _isBusy,
+      isLoading: _step == ReviewStep.approve,
+      isEnabled: !_isBusy,
       onPressed: () => _take(ReviewStep.approve),
     ),
     Gap.sm,
@@ -1156,6 +1162,7 @@ class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
         Expanded(
           child: AppButton.secondary(
             label: context.tr('Return'),
+            isLoading: _step == ReviewStep.giveBack,
             isEnabled: !_isBusy,
             onPressed: () => _take(ReviewStep.giveBack),
           ),
@@ -1164,6 +1171,7 @@ class _TeamReviewScreenState extends ConsumerState<TeamReviewScreen> {
         Expanded(
           child: AppButton.danger(
             label: context.tr('Reject'),
+            isLoading: _step == ReviewStep.reject,
             isEnabled: !_isBusy,
             onPressed: () => _take(ReviewStep.reject),
           ),

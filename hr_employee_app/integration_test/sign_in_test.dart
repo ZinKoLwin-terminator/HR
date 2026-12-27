@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hr_employee_app/core/constants/storage_keys.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/storage/token_storage.dart';
 import 'package:material_ui/material_ui.dart';
@@ -86,7 +85,7 @@ void main() {
     tester,
   ) async {
     final E2eApp app = await _open(tester);
-    final Map<String, String> saved = await _sessionOf(app);
+    final Map<String, String> saved = await app.readSession();
     await app.close();
     try {
       await app.tokens.save(
@@ -105,9 +104,7 @@ void main() {
       _isTrue(await dead.tokens.read() == null, 'no session on the phone');
       await tester.pumpWidget(const SizedBox());
     } finally {
-      for (final MapEntry<String, String> entry in saved.entries) {
-        await app.storage.write(entry.key, entry.value);
-      }
+      await app.writeSession(saved);
     }
 
     final E2eApp back = await _open(tester, needsSignIn: false);
@@ -124,7 +121,7 @@ void main() {
 
     await app.signOut();
     isSignedOut = true;
-    _isTrue((await _sessionOf(app)).isEmpty, 'nothing kept on the phone');
+    _isTrue((await app.readSession()).isEmpty, 'nothing kept on the phone');
     expect(await _profile(tokens.accessToken), 401);
     expect(
       await _status('POST', ApiEndpoints.refreshToken, <String, dynamic>{
@@ -184,18 +181,6 @@ void _isTrue(bool isTrue, String what) {
     fail('Expected $what.');
   }
 }
-
-/// What the phone keeps of a session.
-Future<Map<String, String>> _sessionOf(E2eApp app) async => <String, String>{
-  for (final String key in <String>[
-    SecureStorageKeys.accessToken,
-    SecureStorageKeys.refreshToken,
-    SecureStorageKeys.accessTokenExpiresAt,
-    SecureStorageKeys.refreshTokenExpiresAt,
-    SecureStorageKeys.cachedUser,
-  ])
-    key: ?await app.storage.read(key),
-};
 
 Future<int> _profile(String accessToken) =>
     _status('GET', ApiEndpoints.myProfile, null, accessToken);
