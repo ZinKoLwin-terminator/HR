@@ -220,7 +220,11 @@ abstract final class AppTheme {
 
       chipTheme: ChipThemeData(
         backgroundColor: palette.surfaceMuted,
-        labelStyle: AppTextStyles.labelSmall,
+        // Without a colour of its own the label is painted white, unread on
+        // the light chip.
+        labelStyle: textTheme.labelSmall?.copyWith(
+          color: colorScheme.onSurface,
+        ),
         side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.chip),
         padding: EdgeInsets.symmetric(
