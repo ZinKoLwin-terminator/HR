@@ -48,6 +48,7 @@ public sealed class MobileGrievanceTests : MobileApiTest
         var submitted = await PostAsync(sam, $"{path}/submit", new { rowVersion = edited.Text("rowVersion"), declarationAccepted = true });
         Assert.Equal("Submitted", submitted.Text("status"));
         Assert.Matches("^GRV-[0-9]{4}-[0-9]{5,}$", submitted.Text("caseNo"));
+        Assert.EndsWith("Z", submitted.Text("submittedAtUtc"), StringComparison.Ordinal); // else the app reads it as local time
 
         var answered = await PostAsync(sam, $"{path}/messages", new { rowVersion = submitted.Text("rowVersion"), body = "It happened again today." });
         Assert.Contains("It happened again today.", answered.ToString(), StringComparison.Ordinal);

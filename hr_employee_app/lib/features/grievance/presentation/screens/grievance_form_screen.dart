@@ -156,17 +156,22 @@ class _GrievanceFormScreenState extends ConsumerState<GrievanceFormScreen> {
     AppSnackBar.failure(context, failure);
   }
 
+  /// Which of the two buttons shows the progress while the form is busy.
+  bool _isSavingDraft = false;
+
   Future<void> _saveDraft(GrievanceCategory? category) async {
     FocusScope.of(context).unfocus();
     if (!_check(category, forSubmission: false)) {
       return;
     }
+    setState(() => _isSavingDraft = true);
     final GrievanceDetail? saved = await ref
         .read(grievanceFormControllerProvider.notifier)
         .saveDraft(_input(category), category: category);
     if (!mounted) {
       return;
     }
+    setState(() => _isSavingDraft = false);
     if (saved != null) {
       AppSnackBar.success(
         context,
@@ -565,6 +570,7 @@ class _GrievanceFormScreenState extends ConsumerState<GrievanceFormScreen> {
         ),
         _ActionBar(
           isBusy: isBusy,
+          isSavingDraft: _isSavingDraft,
           onSaveDraft: () => _saveDraft(category),
           onSubmit: () => _submit(category),
         ),
@@ -757,11 +763,13 @@ class _PrivacyNote extends StatelessWidget {
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.isBusy,
+    required this.isSavingDraft,
     required this.onSaveDraft,
     required this.onSubmit,
   });
 
   final bool isBusy;
+  final bool isSavingDraft;
   final VoidCallback onSaveDraft;
   final VoidCallback onSubmit;
 
@@ -781,6 +789,8 @@ class _ActionBar extends StatelessWidget {
               child: AppButton.secondary(
                 key: const ValueKey<String>('grievance-save-draft'),
                 label: 'Save draft',
+                loadingLabel: 'Saving…',
+                isLoading: isSavingDraft,
                 isEnabled: !isBusy,
                 onPressed: onSaveDraft,
               ),
@@ -792,7 +802,8 @@ class _ActionBar extends StatelessWidget {
                 label: 'Submit to HR',
                 loadingLabel: 'Submitting…',
                 trailingIcon: Icons.send_rounded,
-                isLoading: isBusy,
+                isLoading: isBusy && !isSavingDraft,
+                isEnabled: !isBusy,
                 onPressed: onSubmit,
               ),
             ),

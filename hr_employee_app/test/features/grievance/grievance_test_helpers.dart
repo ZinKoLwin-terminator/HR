@@ -117,6 +117,7 @@ Future<ProviderContainer> pumpGrievanceApp(
   WidgetTester tester, {
   String initialLocation = '/grievances',
   AppConfig config = testConfig,
+  GrievanceMockDataSource? dataSource,
 }) async {
   tester.view
     ..physicalSize = const Size(390 * 3, 844 * 3)
@@ -127,7 +128,7 @@ Future<ProviderContainer> pumpGrievanceApp(
     overrides: [
       appConfigProvider.overrideWithValue(config),
       grievanceRemoteDataSourceProvider.overrideWithValue(
-        freshMockDataSource(),
+        dataSource ?? freshMockDataSource(),
       ),
     ],
   );
