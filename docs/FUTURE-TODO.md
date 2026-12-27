@@ -104,6 +104,36 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
       scanning, size and type limits, and access checks.
 - [ ] **P3** Manager scope covers **direct reports only** (not indirect reports). Revisit if needed.
 
+### Resignation with a notice period (planned 2026-12-27, not started)
+Today an exit takes effect at once, even with a future exit date: the employee cannot sign in or punch and leaves the
+lists. Until this is built, HR keeps the employee Active and records the exit after the last working day.
+
+Design: the employment status does not change during the notice (a "Leaving <date>" badge shows it), and
+`hr.Employee.ExitDate` stays empty until the last working day has passed, because sign-in, announcements, KPI and
+grievances treat any exit date as "has left". An immediate exit and Terminated keep the current exit command.
+Pending → Completed (after the last working day) or Withdrawn.
+
+Phase 1 (HR records it):
+- [ ] **P2** Schema (needs approval; publish before the API): `hr.EmployeeResignation` with employee, submitted on, last
+      working date, reason, status, row version, audit and history columns; at most one Pending row per employee.
+- [ ] **P2** API: record, change the date, withdraw, read. `employees:Edit`; the reason needs `employees:ViewSensitive`. The last
+      working date is today or later; nobody records their own. A direct exit closes the Pending row.
+- [ ] **P2** Background job, as `ShiftAssignmentActivator`: completes due resignations with the logic of
+      `ExitEmployeeHandler` (account off, sessions ended, scheduled shifts cancelled), split out so both use it. The last
+      active HR Administrator is not exited: the row stays Pending and HR is notified.
+- [ ] **P2** Payroll uses the Pending last working date for salary, overtime, fines and attendance bonus; otherwise a run
+      before that day pays the full month. After a withdrawal, a Draft run is processed again.
+- [ ] **P2** Web and mock: actions on the profile's Employment tab, list badge, dashboard "leaving within 30 days"; the
+      employee form points here when Resigned is chosen with a future date.
+- [ ] **P2** Tests: unit, integration, UI, and one real-world story from the resignation to the final payslip.
+
+Watch for: an overnight last shift (do not end access before the shift ends); a leaver who manages others (warn); leave
+after the last working date (warn, do not delete).
+
+Phase 2:
+- [ ] **P3** The employee submits in the mobile app, the manager approves, HR completes; exit checklist (assets, unused
+      leave).
+
 ### Payroll
 - [ ] **P1 before real payroll** Replace the demonstration rules with real, signed-off rules for the jurisdiction
       (tax, social security, rounding). Today the figures are demonstrations only. Overtime rates are configuration now
@@ -138,6 +168,7 @@ Priority: **P1** = before real use, **P2** = next features, **P3** = nice to hav
       weekend" or "Worked on a holiday"), although an overtime policy can pay such a day. Display only: pay comes from
       approved requests (proposed priority).
 - [ ] **P3** A future exit date ends access immediately (product decision: keep or change to "on the exit date").
+      Planned solution: "Resignation with a notice period" above.
 - [x] **P2** Location check-in and check-out (geofencing): record whether the employee punched **Onsite** or
       **Offsite** (added 2026-11-28). Built in the API: see `docs/modules/geofence.md` (branch setting Off, Monitor or
       Enforce; the demo build never reads a position). The bullets below are the original proposal; the guide
