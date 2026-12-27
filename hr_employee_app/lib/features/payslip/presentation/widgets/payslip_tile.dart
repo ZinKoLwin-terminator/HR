@@ -2,6 +2,7 @@ import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/payslip/domain/entities/payslip.dart';
+import 'package:hr_employee_app/features/payslip/presentation/widgets/pay_date.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -62,7 +63,7 @@ class PayslipTile extends StatelessWidget {
                   Text(
                     payslip.payDate == null
                         ? 'Pay date not published'
-                        : 'Paid ${DateFormatter.dayMonthYear(payslip.payDate!)}',
+                        : payDateLine(payslip.payDate!),
                     style: textStyles.bodySmall?.copyWith(
                       color: palette.textTertiary,
                     ),

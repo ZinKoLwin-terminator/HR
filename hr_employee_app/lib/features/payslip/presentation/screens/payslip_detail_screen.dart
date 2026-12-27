@@ -14,6 +14,7 @@ import 'package:hr_employee_app/features/auth/presentation/providers/auth_contro
 import 'package:hr_employee_app/features/payslip/domain/entities/payslip.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_controllers.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
+import 'package:hr_employee_app/features/payslip/presentation/widgets/pay_date.dart';
 import 'package:hr_employee_app/features/payslip/presentation/widgets/salary_breakdown_section.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -185,8 +186,7 @@ class _Header extends StatelessWidget {
     final TextTheme textStyles = Theme.of(context).textTheme;
 
     final List<String> meta = <String>[
-      if (detail.payDate != null)
-        'Paid ${DateFormatter.dayMonthYear(detail.payDate!)}',
+      if (detail.payDate != null) payDateLine(detail.payDate!),
       if (detail.paidDays != null)
         '${DayCountFormatter.formatNumber(detail.paidDays!)} paid days',
     ];

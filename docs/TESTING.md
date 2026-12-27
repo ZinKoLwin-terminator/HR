@@ -145,6 +145,8 @@ system**: the UI in API mode, the .NET API and a local SQL Server database. Its 
   emulator tests, and is skipped unless `HRMS_E2E_MOBILE_DATA` is set (see `hr_employee_app/README.md`,
   "End-to-end tests on the emulator").
 - `mobile-fines.flow.spec.ts` does the same for the fines of that employee, with `HRMS_E2E_MOBILE_FINES`.
+- `mobile-payroll.flow.spec.ts` processes and approves this month's payroll for the payday tests, and returns it to
+  Draft, with `HRMS_E2E_MOBILE_PAYROLL`. It never marks a period as paid.
 
 **Before a run**
 
