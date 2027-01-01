@@ -190,7 +190,16 @@
                 <td><app-status-badge [status]="r.status" /></td>
                 <td [class.late]="r.lateMinutes > 0">{{ r.checkIn ?? '—' }}</td>
                 <td>{{ r.checkOut ?? '—' }}</td>
-                <td class="num">{{ duration(r.workedMinutes) }}</td>
+                <td class="num">
+                  {{ duration(r.workedMinutes) }}
+                  @if (missingOvertime().get(r.id); as s) {
+                    <button type="button" class="request-overtime" (click)="requestOvertime(s)">
+                      Request {{ duration(s.minutes) }} overtime<span class="cdk-visually-hidden">
+                        for {{ r.date | date: 'd MMM' }}</span
+                      >
+                    </button>
+                  }
+                </td>
               </tr>
             }
           </tbody>

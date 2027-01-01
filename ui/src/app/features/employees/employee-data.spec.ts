@@ -246,9 +246,9 @@ describe('employee data', () => {
       )
     ).items;
 
-    // The sample maternity leave started 60 days ago: it counts in the balance of the year it started in.
-    const matYear = Number(addDays(todayIso(), -60).slice(0, 4));
-    const female = computeLeaveBalances(types, apps, 'Female', matYear);
+    // The sample maternity leave started 60 days ago: last year's balance in January and February.
+    const year = Number(addDays(todayIso(), -60).slice(0, 4));
+    const female = computeLeaveBalances(types, apps, 'Female', year);
     const male = computeLeaveBalances(types, [], 'Male', new Date().getFullYear());
     expect(female.map((b) => b.code)).toContain('MAT');
     expect(female.map((b) => b.code)).not.toContain('PAT');

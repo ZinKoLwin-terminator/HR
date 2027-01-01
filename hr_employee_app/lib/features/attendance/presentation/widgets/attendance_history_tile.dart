@@ -1,5 +1,6 @@
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_record.dart';
@@ -18,10 +19,14 @@ class AttendanceHistoryTile extends StatelessWidget {
     required this.record,
     required this.onTap,
     super.key,
+    this.isOvertimeUnrequested = false,
   });
 
   final AttendanceRecord record;
   final VoidCallback onTap;
+
+  /// The day shows overtime nobody requested yet.
+  final bool isOvertimeUnrequested;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +88,12 @@ class AttendanceHistoryTile extends StatelessWidget {
                             const StatusChip(
                               label: 'Early out',
                               tone: StatusTone.warning,
+                              isCompact: true,
+                            ),
+                          if (isOvertimeUnrequested)
+                            StatusChip(
+                              label: context.tr('OT not requested'),
+                              tone: StatusTone.info,
                               isCompact: true,
                             ),
                         ],

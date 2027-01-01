@@ -32,7 +32,7 @@ import { OvertimeLimits } from '../../../core/models/overtime-policy.models';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { FieldOption } from '../../../shared/components/crud/crud.models';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
-import { todayIso } from '../../../shared/utilities/date.util';
+import { formatDuration, todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
 import {
   DEFAULT_OVERTIME_LIMITS,
@@ -42,10 +42,21 @@ import {
   overtimeMinutes,
 } from './overtime-utils';
 
+/** Overtime an attendance record shows, as the request it would be. */
+export interface OvertimeSuggestion {
+  employeeId: number;
+  date: string;
+  startTime: string;
+  endTime: string;
+  minutes: number;
+}
+
 export interface OvertimeFormData {
   employees: readonly FieldOption[];
   /** The employee's shift, when the role can see it. */
   shiftOf: (employeeId: number) => ShiftRef | null;
+  /** Fills the form from recorded overtime; everything can still be changed. */
+  suggested?: OvertimeSuggestion;
 }
 
 const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
@@ -70,8 +81,16 @@ const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
     <header class="head head--ruled">
       <span class="tile" aria-hidden="true"><mat-icon>add</mat-icon></span>
       <div class="head__text">
-        <h2 mat-dialog-title>Add overtime entry</h2>
-        <p>Time worked after the scheduled shift</p>
+        @if (data.suggested; as s) {
+          <h2 mat-dialog-title>Request overtime?</h2>
+          <p>
+            {{ duration(s.minutes) }} worked past the shift end. Overtime is paid only when
+            approved.
+          </p>
+        } @else {
+          <h2 mat-dialog-title>Add overtime entry</h2>
+          <p>Time worked after the scheduled shift</p>
+        }
       </div>
       <button mat-icon-button type="button" aria-label="Close" mat-dialog-close>
         <mat-icon>close</mat-icon>
@@ -219,13 +238,15 @@ const outOfRange = (minutes: number, limits: OvertimeLimits): boolean =>
         <span class="foot__note">Fields marked * are required</span>
         <span class="spacer"></span>
         <button mat-stroked-button type="button" mat-dialog-close [disabled]="saving()">
-          Cancel
+          {{ data.suggested ? 'Not now' : 'Cancel' }}
         </button>
         <button mat-flat-button type="submit" [disabled]="saving()">
           @if (saving()) {
             <mat-spinner diameter="18" aria-hidden="true" />
           }
-          <span>{{ saving() ? 'Saving…' : 'Add overtime entry' }}</span>
+          <span>{{
+            saving() ? 'Saving…' : data.suggested ? 'Request overtime' : 'Add overtime entry'
+          }}</span>
         </button>
       </mat-dialog-actions>
     </form>
@@ -293,6 +314,7 @@ export class OvertimeFormDialogComponent {
 
   protected readonly today = todayIso();
   protected readonly reasons = OVERTIME_REASONS;
+  protected readonly duration = formatDuration;
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
 
@@ -304,12 +326,15 @@ export class OvertimeFormDialogComponent {
       this.data.employees.length === 1 ? Number(this.data.employees[0].value) : null,
       { validators: [Validators.required] },
     ),
-    date: new FormControl(this.today, {
+    date: new FormControl(this.data.suggested?.date ?? this.today, {
       nonNullable: true,
       validators: [Validators.required, HrmsValidators.notInFuture],
     }),
-    startTime: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    endTime: new FormControl('', {
+    startTime: new FormControl(this.data.suggested?.startTime ?? '', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+    endTime: new FormControl(this.data.suggested?.endTime ?? '', {
       nonNullable: true,
       validators: [Validators.required, (control) => this.durationRule(control)],
     }),
@@ -358,7 +383,7 @@ export class OvertimeFormDialogComponent {
       const shift = id == null ? null : this.data.shiftOf(id);
       if (shift && !startTime.value) startTime.setValue(shift.endTime);
     });
-    if (employeeId.value != null) {
+    if (employeeId.value != null && !startTime.value) {
       const shift = this.data.shiftOf(employeeId.value);
       if (shift) startTime.setValue(shift.endTime);
     }

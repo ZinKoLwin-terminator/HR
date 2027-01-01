@@ -179,7 +179,12 @@ const SEEDS: CardSeed[] = [
 
 const today = todayIso();
 const clamp = (date: string): string => (date > today ? today : date);
-const at = (date: string): string => `${clamp(date)}T09:00:00.000Z`;
+const now = new Date().toISOString();
+/** 09:00 UTC of the date, but never later than now: nothing in the samples was done in the future. */
+const at = (date: string): string => {
+  const time = `${clamp(date)}T09:00:00.000Z`;
+  return time > now ? now : time;
+};
 
 const employeeName = (id: number): string => {
   const employee = MOCK_EMPLOYEES.find((e) => e.id === id);

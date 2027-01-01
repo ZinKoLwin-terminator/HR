@@ -26,6 +26,18 @@ const SEED: HolidaySeed[] = [
   // Company-specific days (appended so the ids above stay stable): one date, two companies.
   ['2026-12-24', 'Logistics Family Day', 'Company', 2],
   ['2026-12-24', 'Technologies Team Day', 'Company', 1],
+  // The rest of 2027.
+  ['2027-04-13', 'Water Festival', 'Public'],
+  ['2027-04-14', 'Water Festival', 'Public'],
+  ['2027-04-15', 'Water Festival', 'Public'],
+  ['2027-04-16', 'Water Festival', 'Public'],
+  ['2027-04-17', 'New Year Holiday', 'Public'],
+  ['2027-05-01', 'Labour Day', 'Public'],
+  ['2027-10-23', 'Festival of Lights', 'Public'],
+  ['2027-11-20', 'Company Foundation Day', 'Company'],
+  ['2027-11-23', 'Full Moon Festival', 'Public'],
+  ['2027-12-25', 'Christmas Day', 'Public'],
+  ['2027-12-31', 'Year-End Holiday', 'Company'],
 ];
 
 export const MOCK_HOLIDAYS: Holiday[] = SEED.map(([date, name, type, companyId], index) => ({

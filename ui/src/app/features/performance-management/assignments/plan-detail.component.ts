@@ -195,7 +195,7 @@ export function addedWeight(template: Pick<KpiTemplate, 'defaultWeight'>, total:
     RouterLink,
   ],
   templateUrl: './plan-detail.component.html',
-  styleUrl: './plan-detail.component.scss',
+  styleUrls: ['./plan-detail.component.scss', './plan-detail-responsive.component.scss'],
 })
 export class PlanDetailComponent {
   /** `:id` route parameter. */

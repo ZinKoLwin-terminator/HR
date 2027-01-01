@@ -326,14 +326,11 @@ describe('fines in the demo', () => {
     await add(9000, false);
 
     const processed = await process();
-    // The lines follow the dates of the fines, which follow the calendar: compare them by type.
-    const byCode = fineLines()
-      .map((l) => [l.code, l.amount, l.basis] as const)
-      .sort(([a], [b]) => a.localeCompare(b));
-    expect(byCode).toEqual([
-      ['FINE-LATE', 2000, '1 fine(s)'],
-      ['FINE-UNIFORM', 7000, '2 fine(s)'],
-    ]);
+    // Lines follow the fine dates, which depend on whether the month starts on a working day.
+    const lines = fineLines().map((l) => [l.code, l.amount, l.basis]);
+    expect(lines).toHaveLength(2);
+    expect(lines).toContainEqual(['FINE-LATE', 2000, '1 fine(s)']);
+    expect(lines).toContainEqual(['FINE-UNIFORM', 7000, '2 fine(s)']);
     expect(slip().netSalary).toBe(round2(slip().grossSalary - slip().totalDeductions));
     expect(processed.totalNet).toBe(
       round2(

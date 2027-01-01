@@ -29,6 +29,7 @@ import {
   templateFitsDepartment,
   validateAssignmentRows,
 } from '../shared/assignment-rows';
+import { MOCK_EVALUATION_PERIODS } from '../../../mock-data/kpi/evaluation-periods.mock';
 import {
   AssignKpisDialogComponent,
   AssignMode,
@@ -572,6 +573,7 @@ describe('Assign KPIs dialog', () => {
     const { fixture, dialog, addKpi, typeIn } = await open(3);
     const cards = TestBed.inject(ScorecardDataService);
     const finalize = vi.spyOn(cards, 'finalizePlan');
+    const periodName = MOCK_EVALUATION_PERIODS.find((p) => p.id === 3)!.name;
     dialog.employee.set(ENGINEER);
     await settle(fixture, 2);
     await addKpi(8);
@@ -585,7 +587,8 @@ describe('Assign KPIs dialog', () => {
     // The sample's third period is the half-year after the current one, so its name follows the calendar.
     const period = await firstValueFrom(TestBed.inject(EvaluationPeriodDataService).getById(3));
     expect(outcome).toEqual({
-      message: `Scorecard created for EMP046 (${period.name}) with 2 KPIs. The plan is finalized.`,
+      // The sample period 3 is the half-year after this one.
+      message: `Scorecard created for EMP046 (${periodName}) with 2 KPIs. The plan is finalized.`,
       periodId: 3,
     });
   });
