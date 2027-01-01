@@ -6,6 +6,7 @@ import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/leave/domain/repositories/leave_repository.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
@@ -86,5 +87,23 @@ class LeaveRepositoryImpl with RepositoryGuard implements LeaveRepository {
       final LeaveRequestModel model = await _remote.cancelRequest(id);
       return model.toEntity();
     });
+  }
+
+  @override
+  Future<Result<List<UnpaidDayForecast>>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  }) {
+    return guard(
+      operation: 'previewUnpaidDays',
+      () => _remote.previewUnpaidDays(
+        leaveTypeId: leaveTypeId,
+        startDate: startDate,
+        endDate: endDate,
+        dayPortion: dayPortion,
+      ),
+    );
   }
 }

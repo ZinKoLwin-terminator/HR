@@ -5,6 +5,8 @@ import 'package:hr_employee_app/core/network/api_client.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/features/leave/data/models/unpaid_day_models.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/performance/data/datasources/evidence_file_store.dart';
 import 'package:hr_employee_app/features/performance/data/models/scorecard_models.dart';
 import 'package:hr_employee_app/features/performance/domain/entities/scorecard.dart';
@@ -44,6 +46,16 @@ class TeamRepositoryImpl with RepositoryGuard implements TeamRepository {
           Decode.objectList(data).map(requestFromJson).toList(),
     ),
   );
+
+  @override
+  Future<Result<List<UnpaidDayForecast>>> getUnpaidDays(int leaveRequestId) =>
+      guard(
+        operation: 'getTeamUnpaidDays',
+        () => _client.get<List<UnpaidDayForecast>>(
+          ApiEndpoints.teamUnpaidDays(leaveRequestId),
+          decode: UnpaidDayModels.forecasts,
+        ),
+      );
 
   @override
   Future<Result<void>> decide(
@@ -112,6 +124,7 @@ class TeamRepositoryImpl with RepositoryGuard implements TeamRepository {
             actionedByName: json['actionedByName'] as String?,
             actionedOn: DateFormatter.parseApiDate('${json['actionedOn']}'),
             approverRemarks: json['approverRemarks'] as String?,
+            unpaidDays: UnpaidDayModels.days(json['unpaidDays']),
           ),
       ],
     ),
@@ -261,6 +274,13 @@ class MockTeamRepository implements TeamRepository {
   @override
   Future<Result<List<TeamRequest>>> getRequests(TeamRequestKind kind) async =>
       Result<List<TeamRequest>>.success(List<TeamRequest>.of(_requests[kind]!));
+
+  /// The sandwich rule is off by default, here as on the server.
+  @override
+  Future<Result<List<UnpaidDayForecast>>> getUnpaidDays(
+    int leaveRequestId,
+  ) async =>
+      const Result<List<UnpaidDayForecast>>.success(<UnpaidDayForecast>[]);
 
   @override
   Future<Result<void>> decide(

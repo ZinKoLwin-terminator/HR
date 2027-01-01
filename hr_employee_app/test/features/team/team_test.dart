@@ -9,10 +9,12 @@ import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/performance/data/models/scorecard_models.dart';
 import 'package:hr_employee_app/features/performance/domain/entities/scorecard.dart';
 import 'package:hr_employee_app/features/team/data/team_repository_impl.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
+import 'package:hr_employee_app/features/team/presentation/team_leave_detail_screen.dart';
 import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
 import 'package:hr_employee_app/features/team/presentation/team_request_screen.dart';
 import 'package:hr_employee_app/features/team/presentation/team_screens.dart';
@@ -51,6 +53,10 @@ void main() {
     when(
       () => team.getSummary(),
     ).thenAnswer((_) async => const Result<TeamSummary>.success(TeamSummary()));
+    when(() => team.getUnpaidDays(any())).thenAnswer(
+      (_) async =>
+          const Result<List<UnpaidDayForecast>>.success(<UnpaidDayForecast>[]),
+    );
     when(
       () => team.decide(
         any(),
@@ -89,6 +95,75 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the manager sees which days an approval makes unpaid', (
+    WidgetTester tester,
+  ) async {
+    const String warning = 'Will become unpaid when you approve';
+    final TeamRequestScreen screen = TeamRequestScreen(
+      kind: TeamRequestKind.leave,
+      request: _request,
+    );
+    await show(tester, screen);
+    expect(find.text(warning), findsNothing);
+
+    when(() => team.getUnpaidDays(7)).thenAnswer(
+      (_) async => Result<List<UnpaidDayForecast>>.success(<UnpaidDayForecast>[
+        UnpaidDayForecast(date: DateTime(2026, 6, 10)),
+      ]),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(tester, screen);
+    expect(find.text(warning), findsOneWidget);
+
+    when(() => team.getUnpaidDays(7)).thenAnswer(
+      (_) async =>
+          const Result<List<UnpaidDayForecast>>.failure(UnexpectedFailure()),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(tester, screen);
+    expect(
+      find.text('Could not check whether days become unpaid.'),
+      findsOneWidget,
+    );
+    expect(find.text('Approve'), findsOneWidget);
+  });
+
+  testWidgets('only leave is asked for unpaid days', (
+    WidgetTester tester,
+  ) async {
+    await show(
+      tester,
+      TeamRequestScreen(kind: TeamRequestKind.overtime, request: _request),
+    );
+    verifyNever(() => team.getUnpaidDays(any()));
+  });
+
+  testWidgets('the leave of the team shows its unpaid days, in Burmese too', (
+    WidgetTester tester,
+  ) async {
+    await show(
+      tester,
+      TeamLeaveDetailScreen(
+        leave: TeamLeave(
+          employeeName: 'Test Employee',
+          leaveType: 'Annual Leave',
+          status: 'Approved',
+          start: DateTime(2027, 1, 8),
+          end: DateTime(2027, 1, 8),
+          isHalfDay: false,
+          unpaidDays: <UnpaidDay>[
+            UnpaidDay(
+              date: DateTime(2027, 1, 8),
+              outcome: UnpaidDayOutcome.unpaid,
+            ),
+          ],
+        ),
+      ),
+      language: AppLanguage.myanmar,
+    );
+    expect(find.text('လစာမရ'), findsOneWidget);
+  });
 
   testWidgets('rejecting needs a reason', (WidgetTester tester) async {
     await show(

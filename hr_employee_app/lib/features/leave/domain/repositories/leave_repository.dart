@@ -2,6 +2,7 @@ import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
 /// Reads leave entitlements and manages applications.
@@ -32,4 +33,13 @@ abstract interface class LeaveRepository {
 
   /// Withdraws a request that is still pending.
   Future<Result<LeaveRequest>> cancelRequest(String id);
+
+  /// The days that may become unpaid because of a request that is not sent
+  /// yet: leave on both sides of a holiday or weekend.
+  Future<Result<List<UnpaidDayForecast>>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  });
 }

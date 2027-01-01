@@ -19,9 +19,11 @@ import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.da
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_controllers.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/attachment_picker.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -320,6 +322,21 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
           ).estimatedDays
         : null;
 
+    final List<UnpaidDayForecast> unpaidDays =
+        _leaveType == null || _startDate == null || _endDate == null
+        ? const <UnpaidDayForecast>[]
+        : ref
+                  .watch(
+                    unpaidDaysPreviewProvider((
+                      leaveTypeId: _leaveType!.id,
+                      startDate: _startDate!,
+                      endDate: _endDate!,
+                      dayPortion: _dayPortion,
+                    )),
+                  )
+                  .value ??
+              const <UnpaidDayForecast>[];
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -396,6 +413,13 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
                                   type: _leaveType,
                                   balance: selectedBalance,
                                 ),
+                                if (unpaidDays.isNotEmpty) ...<Widget>[
+                                  Gap.md,
+                                  UnpaidDaysNotice(
+                                    days: unpaidDays,
+                                    isPossible: true,
+                                  ),
+                                ],
                               ],
                             ),
                             SizedBox(height: AppSpacing.md),

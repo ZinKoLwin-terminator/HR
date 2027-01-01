@@ -8,6 +8,8 @@ import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/features/team/presentation/decision_dialog.dart';
 import 'package:hr_employee_app/features/team/presentation/team_providers.dart';
@@ -82,6 +84,7 @@ class _TeamRequestScreenState extends ConsumerState<TeamRequestScreen> {
     // Also after a refusal: the request may have been decided elsewhere.
     ref.invalidate(teamRequestsProvider(widget.kind));
     ref.invalidate(teamSummaryProvider);
+    ref.invalidate(teamUnpaidDaysProvider);
     final Failure? failure = result.failureOrNull;
     if (failure == null) {
       AppSnackBar.success(
@@ -117,6 +120,8 @@ class _TeamRequestScreenState extends ConsumerState<TeamRequestScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     _SummaryCard(kind: widget.kind, request: widget.request),
+                    if (widget.kind == TeamRequestKind.leave)
+                      _UnpaidDays(requestId: widget.request.id),
                     SizedBox(height: AppSpacing.md),
                     _ProgressCard(request: widget.request),
                     SizedBox(height: AppSpacing.xl),
@@ -398,6 +403,37 @@ class _SummaryCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// What approving does to the pay, under the request.
+class _UnpaidDays extends ConsumerWidget {
+  const _UnpaidDays({required this.requestId});
+
+  final int requestId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<UnpaidDayForecast>?> value = ref.watch(
+      teamUnpaidDaysProvider(requestId),
+    );
+    if (value.isLoading) {
+      return const SizedBox.shrink();
+    }
+    final List<UnpaidDayForecast>? days = value.value;
+    if (days != null && days.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: EdgeInsets.only(top: AppSpacing.md),
+      child: days == null
+          ? Text(
+              context.tr('Could not check whether days become unpaid.'),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.palette.textSecondary),
+            )
+          : UnpaidDaysNotice(days: days, isPossible: false),
     );
   }
 }

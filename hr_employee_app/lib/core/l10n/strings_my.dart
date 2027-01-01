@@ -70,6 +70,22 @@ const Map<String, String> stringsMy = <String, String>{
   'No decision details were recorded.': 'ဆုံးဖြတ်ချက် အသေးစိတ် မှတ်တမ်းမရှိပါ။',
   'Awaiting your decision': 'သင့်ဆုံးဖြတ်ချက် စောင့်နေသည်',
   'With you': 'သင့်ထံတွင်',
+  'May become unpaid if this is approved':
+      'ခွင့်ပြုလျှင် လစာမရသောရက် ဖြစ်နိုင်သည်',
+  'Will become unpaid when you approve': 'သင်ခွင့်ပြုလျှင် လစာမရသောရက် ဖြစ်မည်',
+  'There is leave on both sides of a holiday or weekend.':
+      'ရုံးပိတ်ရက် (သို့) စနေ၊ တနင်္ဂနွေ၏ ရှေ့ရောနောက်ပါ ခွင့်ယူထားသည်။',
+  '{0} stays paid: the payroll of that month is finished.':
+      '{0} ကို လစာရမည်။ ထိုလ၏ လစာတွက်ချက်မှု ပြီးသွားပါပြီ။',
+  'Leave around days off': 'ပိတ်ရက်ဘေးက ခွင့်ရက်များ',
+  'Unpaid': 'လစာမရ',
+  'Kept paid': 'လစာရအောင် ထားသည်',
+  'Kept paid: {0}': 'လစာရအောင် ထားသည်: {0}',
+  'Paid: the payroll of that month was finished':
+      'လစာရသည်။ ထိုလ၏ လစာတွက်ချက်မှု ပြီးသွားပြီဖြစ်သည်',
+  'Ask HR about this day': 'ဤရက်အတွက် HR ကို မေးပါ',
+  'Could not check whether days become unpaid.':
+      'လစာမရသောရက် ရှိမရှိ စစ်၍မရပါ။',
   'Close': 'ပိတ်ရန်',
 
   // Check-in

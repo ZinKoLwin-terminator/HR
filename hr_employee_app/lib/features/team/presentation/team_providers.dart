@@ -3,6 +3,7 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/providers/paginated_list_notifier.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/team/data/team_repository_impl.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
@@ -31,6 +32,17 @@ final teamRequestsProvider = FutureProvider.autoDispose
       (Ref ref, TeamRequestKind kind) async =>
           (await ref.watch(teamRepositoryProvider).getRequests(kind))
               .valueOrThrow(),
+    );
+
+/// The days that become unpaid when a leave request is approved now, or null
+/// when the server gave no answer: the manager is then told so.
+final teamUnpaidDaysProvider = FutureProvider.autoDispose
+    .family<List<UnpaidDayForecast>?, int>(
+      (Ref ref, int leaveRequestId) async =>
+          (await ref
+                  .watch(teamRepositoryProvider)
+                  .getUnpaidDays(leaveRequestId))
+              .valueOrNull,
     );
 
 final teamAttendanceProvider = FutureProvider.autoDispose

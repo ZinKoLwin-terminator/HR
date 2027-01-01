@@ -6,6 +6,7 @@ import 'package:hr_employee_app/core/widgets/app_avatar.dart';
 import 'package:hr_employee_app/core/widgets/app_card.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/grievance/presentation/widgets/grievance_header.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -242,6 +243,10 @@ class TeamLeaveDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (leave.unpaidDays.isNotEmpty) ...<Widget>[
+            Gap.md,
+            AppCard(child: UnpaidDaysList(days: leave.unpaidDays)),
+          ],
         ],
       ),
     );

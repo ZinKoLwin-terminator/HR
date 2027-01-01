@@ -47,6 +47,7 @@ abstract final class ApiEndpoints {
   static const String leaveTypes = '/leave/types';
   static const String leaveBalances = '/leave/balances';
   static const String leaveRequests = '/leave/requests';
+  static const String leaveUnpaidDays = '/leave/unpaid-days';
 
   static String leaveRequestById(String id) => '/leave/requests/$id';
 
@@ -110,6 +111,9 @@ abstract final class ApiEndpoints {
   static const String teamReviews = '/team/reviews';
 
   static String teamRequests(String kind) => '/team/requests/$kind';
+
+  static String teamUnpaidDays(int id) =>
+      '/team/requests/leave/$id/unpaid-days';
 
   static String teamDecision(String kind, int id, String decision) =>
       '/team/requests/$kind/$id/$decision';

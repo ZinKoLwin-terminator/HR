@@ -447,6 +447,19 @@ Paginated `LeaveRequest`. `status` is optional.
 
 Single `LeaveRequest`.
 
+### GET `/leave/unpaid-days?leaveTypeId=1&startDate=2026-04-03&endDate=2026-04-06&dayPortion=FullDay`
+
+The days that may become unpaid because of a request that is not sent yet (the HRMS "sandwich"
+rule: leave on both sides of a holiday or weekend). The employee's undecided requests count too.
+Empty while the rule is off, which is the default.
+
+```json
+[{ "date": "2026-04-03", "applicationNo": null, "monthClosed": false }]
+```
+
+`applicationNo` is set for a day of other leave of the employee. With `monthClosed` the day stays
+paid, because the payroll of its month is finished.
+
 ### POST `/leave/requests/{id}/cancel`
 
 Returns the updated `LeaveRequest`. Allowed only while the status is `Pending`.
@@ -478,9 +491,14 @@ Returns the updated `LeaveRequest`. Allowed only while the status is `Pending`.
       "sizeBytes": 148221,
       "downloadUrl": "https://.../leave/attachments/at-1"
     }
-  ]
+  ],
+  "unpaidDays": [{ "date": "2026-04-03", "outcome": "Unpaid", "reason": null }]
 }
 ```
+
+`unpaidDays` is empty until the leave is approved. `outcome`: `Unpaid` (payroll deducts it) ·
+`Waived` (an approver kept it paid, with the `reason`) · `MonthClosed` (paid, its payroll was
+finished). Waiving is done on the web.
 
 ---
 
@@ -882,9 +900,10 @@ the limits of §11) and GET `/grievances/my/attachments/{id}`.
 |---|---|---|
 | GET `/team/summary` | | `{ directReports, canApproveLeave, canApproveAttendance, canReviewKpi, pendingLeave, pendingAdjustments, pendingOvertime, pendingReviews }` |
 | GET `/team/requests/{leave\|adjustment\|overtime}` | | `[{ kind, id, employeeName, employeeCode, title, detail, startDate, endDate, reason, requestedOn, rowVersion }]` |
+| GET `/team/requests/leave/{id}/unpaid-days` | | the days that become unpaid when the request is approved now, as in `/leave/unpaid-days` (§5) |
 | POST `/team/requests/{kind}/{id}/{approve\|reject}` | `{ rowVersion, remarks }` | 204; `remarks` is required to reject |
 | GET `/team/attendance?date` | | `[{ employeeId, employeeName, employeeCode, status, checkIn, checkOut, lateMinutes }]` |
-| GET `/team/leave?from&to` | | submitted, approved, rejected and cancelled leave, at most 62 days |
+| GET `/team/leave?from&to` | | submitted, approved, rejected and cancelled leave, at most 62 days; with `unpaidDays` (§5) |
 | GET `/team/reviews?pageNumber&pageSize` | | page of `ScorecardDto` waiting for the caller |
 | GET `/team/reviews/{id}` | | `ScorecardDetailDto` |
 | POST `/team/reviews/{id}/{save\|start\|approve\|return\|reject}` | `{ rowVersion, comment, managerRating, managerComment }` | `ScorecardDetailDto`; `comment` is required to return or reject |

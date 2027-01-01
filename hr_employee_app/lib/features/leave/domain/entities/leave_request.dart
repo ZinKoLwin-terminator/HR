@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 
 part 'leave_request.freezed.dart';
 
@@ -64,6 +65,9 @@ abstract class LeaveRequest with _$LeaveRequest {
     String? approverName,
     String? decisionRemark,
     @Default(<LeaveAttachment>[]) List<LeaveAttachment> attachments,
+
+    /// The days the sandwich rule found, once approved.
+    @Default(<UnpaidDay>[]) List<UnpaidDay> unpaidDays,
   }) = _LeaveRequest;
 
   const LeaveRequest._();

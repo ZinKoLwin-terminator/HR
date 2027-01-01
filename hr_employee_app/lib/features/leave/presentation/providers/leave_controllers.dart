@@ -3,7 +3,9 @@ import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/features/dashboard/presentation/providers/dashboard_controller.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_overview.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
@@ -77,6 +79,32 @@ final leaveRequestDetailProvider = FutureProvider.family<LeaveRequest, String>((
   )(id);
   return result.valueOrThrow();
 });
+
+/// The type and dates of a request that is being filled in.
+typedef UnpaidDaysQuery = ({
+  String leaveTypeId,
+  DateTime startDate,
+  DateTime endDate,
+  LeaveDayPortion dayPortion,
+});
+
+/// The days that may become unpaid because of the request. Only a warning on
+/// the form, so none when the server gives no answer: the request can be sent
+/// all the same.
+final unpaidDaysPreviewProvider = FutureProvider.autoDispose
+    .family<List<UnpaidDayForecast>, UnpaidDaysQuery>(
+      (Ref ref, UnpaidDaysQuery query) async =>
+          (await ref
+                  .watch(leaveRepositoryProvider)
+                  .previewUnpaidDays(
+                    leaveTypeId: query.leaveTypeId,
+                    startDate: query.startDate,
+                    endDate: query.endDate,
+                    dayPortion: query.dayPortion,
+                  ))
+              .valueOrNull ??
+          const <UnpaidDayForecast>[],
+    );
 
 /// Submits a leave application.
 ///

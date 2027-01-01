@@ -4,8 +4,10 @@ import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
+import 'package:hr_employee_app/features/leave/data/models/unpaid_day_models.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
 /// Reads leave data and submits applications.
@@ -27,6 +29,13 @@ abstract interface class LeaveRemoteDataSource {
   Future<LeaveRequestModel> getRequestById(String id);
 
   Future<LeaveRequestModel> cancelRequest(String id);
+
+  Future<List<UnpaidDayForecast>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  });
 }
 
 /// Calls the real API.
@@ -135,6 +144,25 @@ class LeaveRemoteDataSourceImpl implements LeaveRemoteDataSource {
     return _client.post<LeaveRequestModel>(
       ApiEndpoints.cancelLeaveRequest(id),
       decode: (Object? data) => LeaveRequestModel.fromJson(Decode.object(data)),
+    );
+  }
+
+  @override
+  Future<List<UnpaidDayForecast>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  }) {
+    return _client.get<List<UnpaidDayForecast>>(
+      ApiEndpoints.leaveUnpaidDays,
+      queryParameters: <String, dynamic>{
+        'leaveTypeId': leaveTypeId,
+        'startDate': DateFormatter.toApiDate(startDate),
+        'endDate': DateFormatter.toApiDate(endDate),
+        'dayPortion': LeaveDayPortionMapper.toApi(dayPortion),
+      },
+      decode: UnpaidDayModels.forecasts,
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
+import 'package:hr_employee_app/features/leave/data/models/unpaid_day_models.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 
 part 'leave_models.freezed.dart';
 part 'leave_models.g.dart';
@@ -128,6 +130,9 @@ abstract class LeaveRequestModel with _$LeaveRequestModel {
     String? approverName,
     String? decisionRemark,
     @Default(<LeaveAttachmentModel>[]) List<LeaveAttachmentModel> attachments,
+    @JsonKey(fromJson: UnpaidDayModels.days, includeToJson: false)
+    @Default(<UnpaidDay>[])
+    List<UnpaidDay> unpaidDays,
   }) = _LeaveRequestModel;
 
   const LeaveRequestModel._();
@@ -158,5 +163,6 @@ abstract class LeaveRequestModel with _$LeaveRequestModel {
     attachments: attachments
         .map((LeaveAttachmentModel model) => model.toEntity())
         .toList(growable: false),
+    unpaidDays: unpaidDays,
   );
 }

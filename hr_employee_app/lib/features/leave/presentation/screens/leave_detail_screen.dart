@@ -16,6 +16,7 @@ import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dar
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_controllers.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/leave_status_chip.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,6 +109,10 @@ class LeaveDetailScreen extends ConsumerWidget {
                         _SummaryCard(request: data),
                         SizedBox(height: AppSpacing.md),
                         _ProgressCard(request: data),
+                        if (data.unpaidDays.isNotEmpty) ...<Widget>[
+                          SizedBox(height: AppSpacing.md),
+                          _Card(child: UnpaidDaysList(days: data.unpaidDays)),
+                        ],
                         if (data.hasAttachments) ...<Widget>[
                           SizedBox(height: AppSpacing.md),
                           _AttachmentsCard(request: data),

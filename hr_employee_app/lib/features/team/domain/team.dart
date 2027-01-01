@@ -1,4 +1,5 @@
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/performance/domain/entities/scorecard.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
 
@@ -100,6 +101,7 @@ class TeamLeave {
     this.actionedByName,
     this.actionedOn,
     this.approverRemarks,
+    this.unpaidDays = const <UnpaidDay>[],
   });
 
   final String employeeName;
@@ -122,6 +124,9 @@ class TeamLeave {
   final String? actionedByName;
   final DateTime? actionedOn;
   final String? approverRemarks;
+
+  /// The days the sandwich rule found, once approved.
+  final List<UnpaidDay> unpaidDays;
 }
 
 /// A scorecard waiting for review.
@@ -163,6 +168,9 @@ abstract interface class TeamRepository {
   Future<Result<TeamSummary>> getSummary();
 
   Future<Result<List<TeamRequest>>> getRequests(TeamRequestKind kind);
+
+  /// The days that become unpaid when this leave request is approved now.
+  Future<Result<List<UnpaidDayForecast>>> getUnpaidDays(int leaveRequestId);
 
   Future<Result<void>> decide(
     TeamRequestKind kind,

@@ -4,6 +4,7 @@ import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.da
 import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/shared/helpers/mock_fixtures.dart';
 import 'package:hr_employee_app/shared/helpers/mock_support.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
@@ -152,4 +153,13 @@ class LeaveMockDataSource implements LeaveRemoteDataSource {
     }
     return cancelled;
   }
+
+  /// The sandwich rule is off by default, here as on the server.
+  @override
+  Future<List<UnpaidDayForecast>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  }) async => const <UnpaidDayForecast>[];
 }
