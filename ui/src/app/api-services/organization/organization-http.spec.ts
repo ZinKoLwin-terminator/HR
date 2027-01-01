@@ -275,6 +275,54 @@ describe('organization HTTP adapter', () => {
     });
   });
 
+  describe('company logo', () => {
+    const picture = () =>
+      new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' });
+
+    it('uploads the file as multipart with the newest rowVersion and answers the company', async () => {
+      const { http, companies } = setup();
+      const result = firstValueFrom(companies.uploadLogo(7, picture()));
+      http.expectOne('/api/companies/7').flush(company); // the version is learned first
+      const req = http.expectOne('/api/companies/7/logo');
+      expect(req.request.method).toBe('POST');
+      const body = req.request.body as FormData;
+      expect(body.get('rowVersion')).toBe('AAAAAAAB');
+      expect((body.get('file') as File).name).toBe('logo.png');
+      req.flush({ ...company, logoUrl: '/api/companies/7/logo/abc', rowVersion: 'AAAAAAAC' });
+      expect((await result).logoUrl).toBe('/api/companies/7/logo/abc');
+    });
+
+    it('removes the logo with the rowVersion of the last answer', async () => {
+      const { http, companies } = setup();
+      const first = firstValueFrom(companies.uploadLogo(7, picture()));
+      http.expectOne('/api/companies/7').flush(company);
+      http
+        .expectOne('/api/companies/7/logo')
+        .flush({ ...company, logoUrl: '/api/companies/7/logo/abc', rowVersion: 'AAAAAAAC' });
+      await first;
+
+      const result = firstValueFrom(companies.removeLogo(7));
+      const req = http.expectOne('/api/companies/7/logo');
+      expect(req.request.method).toBe('DELETE');
+      expect(req.request.body).toEqual({ rowVersion: 'AAAAAAAC' });
+      req.flush({ ...company, logoUrl: null, rowVersion: 'AAAAAAAD' });
+      expect((await result).logoUrl).toBeNull();
+    });
+
+    it('maps a refusal to an AppError', async () => {
+      const { http, companies } = setup();
+      const result = rejection(firstValueFrom(companies.uploadLogo(7, picture())));
+      http.expectOne('/api/companies/7').flush(company);
+      http
+        .expectOne('/api/companies/7/logo')
+        .flush(
+          { title: 'Bad', status: 400, errors: { file: ['Choose a PNG or JPG image.'] } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      expect((await result).code).toBe('Validation');
+    });
+  });
+
   describe('errors', () => {
     it('maps a 400 problem to Validation with field errors and trace id', async () => {
       const { http, companies } = setup();

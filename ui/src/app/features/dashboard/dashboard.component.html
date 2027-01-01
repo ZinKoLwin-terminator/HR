@@ -1,35 +1,37 @@
-<header class="head">
-  <div class="head__text">
-    <h1 class="head__title">{{ greeting() }}</h1>
-    <p class="head__date">
-      <span>{{ today | date: 'fullDate' }}</span>
-      @if (dayTag(); as tag) {
-        <span class="day-tag">{{ tag }}</span>
+<header class="hero">
+  <div class="hero__top">
+    <div class="head__text">
+      <p class="hero__eyebrow">Dashboard</p>
+      <h1 class="head__title">{{ greeting() }}</h1>
+      <p class="head__date">
+        <mat-icon aria-hidden="true">calendar_today</mat-icon>
+        <span>{{ today | date: 'fullDate' }}</span>
+        @if (dayTag(); as tag) {
+          <span class="day-tag">{{ tag }}</span>
+        }
+      </p>
+    </div>
+    <div class="head__actions">
+      <app-refresh-button
+        label="Refresh dashboard"
+        [loading]="summary.isLoading()"
+        (refresh)="summary.reload()"
+      />
+      <button
+        mat-stroked-button
+        type="button"
+        (click)="downloadReport()"
+        [disabled]="!summary.hasValue()"
+      >
+        <mat-icon>download</mat-icon>Download report
+      </button>
+      @if (permissions.can('employees:Create')) {
+        <a mat-flat-button routerLink="/employees/new"><mat-icon>add</mat-icon>Add employee</a>
       }
-    </p>
+    </div>
   </div>
-  <div class="head__actions">
-    <app-refresh-button
-      label="Refresh dashboard"
-      [loading]="summary.isLoading()"
-      (refresh)="summary.reload()"
-    />
-    <button
-      mat-stroked-button
-      type="button"
-      (click)="downloadReport()"
-      [disabled]="!summary.hasValue()"
-    >
-      <mat-icon>download</mat-icon>Download report
-    </button>
-    @if (permissions.can('employees:Create')) {
-      <a mat-flat-button routerLink="/employees/new"><mat-icon>add</mat-icon>Add employee</a>
-    }
-  </div>
+  <app-quick-access-card class="hero__quick" />
 </header>
-
-<app-quick-access-card class="quick" />
-<app-announcements-card class="quick" />
 
 @if (summary.error()) {
   <app-empty-state icon="error" title="Dashboard could not be loaded" [message]="errorText()">
@@ -44,18 +46,22 @@
     [class.refreshing]="summary.isLoading()"
     [attr.aria-busy]="summary.isLoading()"
   >
-    <section class="card kpis" aria-label="Key figures">
+    <section class="kpis" aria-label="Key figures">
       <a class="kpi" [routerLink]="linkIf('/employees/list', 'employees:View')">
-        <span class="kpi__label"><span class="dot dot--primary"></span>Employees</span>
+        <span class="kpi__icon kpi__icon--primary" aria-hidden="true"
+          ><mat-icon>groups</mat-icon></span
+        >
+        <span class="kpi__label">Employees</span>
         <span class="kpi__value">{{ s.headcount.total }}</span>
         <span class="kpi__hint"
           >{{ s.headcount.active }} active · {{ s.headcount.probation }} probation</span
         >
       </a>
       <a class="kpi" [routerLink]="linkIf('/attendance/overview', 'attendance:View')">
-        <span class="kpi__label"
-          ><span class="dot dot--success"></span>Present, {{ dayLabel }}</span
+        <span class="kpi__icon kpi__icon--success" aria-hidden="true"
+          ><mat-icon>how_to_reg</mat-icon></span
         >
+        <span class="kpi__label">Present, {{ dayLabel }}</span>
         <span class="kpi__value"
           >{{ a.present + a.late + a.halfDay }}<small> / {{ a.scheduled }} due</small></span
         >
@@ -64,21 +70,28 @@
         >
       </a>
       <a class="kpi" [routerLink]="linkIf('/leave/calendar', 'leave:View')">
-        <span class="kpi__label"
-          ><span class="dot dot--violet"></span>On leave, {{ dayLabel }}</span
+        <span class="kpi__icon kpi__icon--violet" aria-hidden="true"
+          ><mat-icon>beach_access</mat-icon></span
         >
+        <span class="kpi__label">On leave, {{ dayLabel }}</span>
         <span class="kpi__value">{{ a.onLeave }}</span>
         <span class="kpi__hint">Approved leave</span>
       </a>
       <a class="kpi" [routerLink]="linkIf('/attendance/records', 'attendance:View')">
-        <span class="kpi__label"><span class="dot dot--danger"></span>Absent, {{ dayLabel }}</span>
+        <span class="kpi__icon kpi__icon--danger" aria-hidden="true"
+          ><mat-icon>person_off</mat-icon></span
+        >
+        <span class="kpi__label">Absent, {{ dayLabel }}</span>
         <span class="kpi__value">{{ a.absent }}</span>
         <span class="kpi__hint" [class.kpi__hint--danger]="a.absent > 0"
           >No check-in and no leave</span
         >
       </a>
       <div class="kpi">
-        <span class="kpi__label"><span class="dot dot--teal"></span>New joiners</span>
+        <span class="kpi__icon kpi__icon--teal" aria-hidden="true"
+          ><mat-icon>person_add</mat-icon></span
+        >
+        <span class="kpi__label">New joiners</span>
         <span class="kpi__value">{{ s.headcount.newThisMonth }}</span>
         <span class="kpi__hint"
           >Last 30 days · {{ s.headcount.exitsThisMonth }} exit{{
@@ -88,9 +101,8 @@
       </div>
     </section>
 
-    <app-modules-grid [summary]="s" />
-
-    <div class="grid">
+    <h2 class="section">Today</h2>
+    <div class="grid grid--today">
       <app-attention-card [items]="attention()" />
       <app-attendance-card [day]="a" [trend]="s.attendanceTrend" [today]="today" />
       @if (permissions.can('payroll:View')) {
@@ -98,6 +110,7 @@
       }
     </div>
 
+    <h2 class="section">Approvals and trends</h2>
     <div class="grid">
       <app-pending-leaves-card
         [items]="s.pendingLeaves"
@@ -109,7 +122,9 @@
       <app-upcoming-events-card [events]="s.upcomingEvents" [today]="today" />
     </div>
 
-    <div class="grid">
+    <h2 class="section">People and activity</h2>
+    <div class="grid grid--auto">
+      <app-announcements-card />
       <app-department-chart [departments]="s.departmentDistribution" />
       @if (s.recruitment; as recruitment) {
         <app-recruitment-summary-card [recruitment]="recruitment" />
@@ -118,6 +133,8 @@
         <app-activity-feed-card [activities]="s.recentActivities" />
       }
     </div>
+
+    <app-modules-grid [summary]="s" />
   </div>
 } @else {
   <div class="loading" role="status">

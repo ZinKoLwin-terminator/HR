@@ -191,6 +191,11 @@ export class PayslipMockService
     return this.downloadPdf();
   }
 
+  /** The demo holds no full account numbers: the review screen builds a masked sample instead. */
+  downloadBankTransfer(): Observable<ExcelFile> {
+    return this.downloadPdf();
+  }
+
   /** Replaces all payslips of a run with new ones. */
   replaceForRun(runId: number, drafts: PayslipDraft[]): void {
     let next = this.nextId();

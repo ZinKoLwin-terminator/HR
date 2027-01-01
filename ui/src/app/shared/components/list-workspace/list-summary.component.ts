@@ -68,56 +68,43 @@ export interface ListSummaryItem {
       display: inline-flex;
       align-items: center;
       flex-wrap: wrap;
+      gap: 2px;
       min-height: 32px;
-      padding: 0 4px;
+      padding: 2px;
       border: 1px solid var(--apex-line);
-      border-radius: 8px;
+      border-radius: 999px;
       background: var(--apex-surface);
       box-sizing: border-box;
     }
     .summary__item {
       display: flex;
-      align-items: baseline;
-      gap: 6px;
-      padding: 0 10px;
+      align-items: center;
+      gap: 8px;
+      padding: 0 6px 0 12px;
+      border-radius: 999px;
       white-space: nowrap;
       font-size: 12.1px;
-      line-height: 30px;
-    }
-    .summary__item + .summary__item {
-      border-left: 1px solid var(--apex-line);
+      line-height: 26px;
     }
     .summary__item--filter {
       margin: 0;
-      border-top: 0;
-      border-right: 0;
-      border-bottom: 0;
-      border-radius: 0;
+      border: 0;
       background: transparent;
       font: inherit;
       font-size: 12.1px;
-      line-height: 30px;
+      line-height: 26px;
       color: inherit;
       cursor: pointer;
-    }
-    /* Marks the counts that filter apart from the plain ones, without hovering. */
-    .summary__item--filter .summary__label {
-      text-decoration: underline dotted var(--apex-muted);
-      text-underline-offset: 3px;
-    }
-    .summary__item--filter:first-child {
-      border-left: 0;
     }
     .summary__item--filter:hover {
       background: var(--apex-hover);
     }
     .summary__item--filter.is-on {
       background: var(--apex-tint);
-      box-shadow: inset 0 -2px 0 var(--count-fg);
     }
     .summary__item--filter:focus-visible {
       outline: 2px solid var(--mat-sys-primary);
-      outline-offset: -2px;
+      outline-offset: 1px;
     }
     .summary__item[data-tone='primary'] {
       --count-fg: var(--apex-active-ink);
@@ -142,9 +129,20 @@ export interface ListSummaryItem {
       color: var(--apex-side-ink);
     }
     .summary__value {
+      display: inline-grid;
+      place-items: center;
+      box-sizing: border-box;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-size: 11.5px;
       font-weight: 650;
+      line-height: 1;
       color: var(--count-fg);
+      background: color-mix(in srgb, var(--count-fg) 14%, transparent);
       font-variant-numeric: tabular-nums;
+      align-self: center;
     }
     @media (max-width: 719.98px) {
       :host,

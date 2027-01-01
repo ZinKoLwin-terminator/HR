@@ -144,10 +144,10 @@ describe('employee form', () => {
   it('pre-fills and locks the code when editing', async () => {
     const { instance } = await openForm('1');
     const form = internals(instance).form;
-    expect(form.getRawValue()['firstName']).toBe('Thura');
+    expect(form.getRawValue()['fullName']).toContain('Thura');
     expect(form.controls['employeeCode'].disabled).toBe(true);
     expect(internals(instance).hasUnsavedChanges()).toBe(false);
-    form.controls['firstName'].markAsDirty();
+    form.controls['fullName'].markAsDirty();
     expect(internals(instance).hasUnsavedChanges()).toBe(true);
   });
 
@@ -367,8 +367,7 @@ describe('employee form: user account', () => {
 /** Fills every required field of the add form with fictional values. */
 function fillValid(form: import('@angular/forms').FormGroup): void {
   form.patchValue({
-    firstName: 'Nilar',
-    lastName: 'Htay',
+    fullName: 'Nilar Htay',
     gender: 'Female',
     dateOfBirth: '1996-04-12',
     maritalStatus: 'Single',

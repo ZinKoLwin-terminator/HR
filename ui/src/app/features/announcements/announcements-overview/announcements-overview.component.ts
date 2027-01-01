@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -13,6 +13,9 @@ import {
 } from '../../../core/utilities/announcements';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { safeValue } from '../../../shared/utilities/resource-value';
+import { ModuleGuideComponent } from '../../module-overview/module-guide.component';
+import { ModuleGuidePanelComponent } from '../../module-overview/module-guide-panel.component';
+import { MODULE_GUIDES } from '../../module-overview/module-guides';
 
 /** Rows shown in each panel. */
 const PANEL_SIZE = 5;
@@ -67,7 +70,15 @@ interface PanelData {
  */
 @Component({
   selector: 'app-announcements-overview',
-  imports: [DatePipe, DecimalPipe, RouterLink, MatIconModule, StatusBadgeComponent],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    RouterLink,
+    MatIconModule,
+    StatusBadgeComponent,
+    ModuleGuideComponent,
+    ModuleGuidePanelComponent,
+  ],
   templateUrl: './announcements-overview.component.html',
   styleUrl: './announcements-overview.component.scss',
 })
@@ -150,6 +161,14 @@ export class AnnouncementsOverviewComponent {
       main: !this.canCreate(),
     },
   ]);
+
+  protected readonly guide = MODULE_GUIDES['announcements'];
+  protected readonly guideOpen = signal(false);
+  protected readonly guideSteps = this.guide.sections.reduce((n, sec) => n + sec.steps.length, 0);
+  /** Pages the user may open, for the guide's links. */
+  protected readonly guideRoutes = computed(
+    () => new Set(['/announcements', ...(this.canCreate() ? ['/announcements/new'] : [])]),
+  );
 
   protected reload(): void {
     this.load.reload();

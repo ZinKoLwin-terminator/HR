@@ -2,6 +2,8 @@ import { DecimalPipe } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -9,7 +11,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -53,6 +55,7 @@ import {
 } from '../../../core/services/data/kpi-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
 import { PrintService } from '../../../core/services/print.service';
+import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import {
   UiNotificationService,
   errorMessage,
@@ -200,6 +203,7 @@ function savedValues(card: ScorecardDetail | null): string {
 @Component({
   selector: 'app-my-scorecard',
   imports: [
+    AppDatePipe,
     DecimalPipe,
     EmptyStateComponent,
     MatButtonModule,
@@ -223,6 +227,7 @@ export class MyScorecardComponent {
   private readonly toast = inject(UiNotificationService);
   private readonly permissions = inject(PermissionService);
   private readonly printer = inject(PrintService);
+  private readonly injector = inject(Injector);
   private readonly bandsApi = inject(RatingBandDataService);
   protected readonly viewer = injectScorecardViewer();
 
@@ -414,6 +419,7 @@ export class MyScorecardComponent {
   protected readonly acceptTypes = EVIDENCE_ALLOWED_EXTENSIONS.join(',');
 
   constructor() {
+    this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printing.set(false));
     effect((onCleanup) => {
       const sub = this.form().group.valueChanges.subscribe(() =>
         this.formTick.update((n) => n + 1),
@@ -425,8 +431,14 @@ export class MyScorecardComponent {
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
+  /** True while the print sheet is shown (between Print and the end of the browser dialog). */
+  protected readonly printing = signal(false);
+  protected readonly printedOn = new Date();
+
+  /** Lays out the designed print sheet, then opens the browser's print dialog. */
   protected print(): void {
-    this.printer.print();
+    this.printing.set(true);
+    afterNextRender(() => this.printer.print(), { injector: this.injector });
   }
 
   protected controls(item: ScorecardItem): ResultControls | undefined {

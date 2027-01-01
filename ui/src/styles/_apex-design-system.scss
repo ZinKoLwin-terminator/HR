@@ -293,19 +293,31 @@ html {
     --mat-slide-toggle-selected-handle-color: #fff;
     --mat-slide-toggle-selected-hover-handle-color: #fff;
     --mat-slide-toggle-selected-focus-handle-color: #fff;
-    --mat-slide-toggle-selected-icon-color: var(--apex-on-gold);
+    --mat-slide-toggle-selected-icon-color: #ac7400;
     // Compact switch: the Material default (52x32) is oversized next to 13px form text.
-    --mat-slide-toggle-track-width: 36px;
-    --mat-slide-toggle-track-height: 20px;
-    --mat-slide-toggle-unselected-handle-size: 12px;
-    --mat-slide-toggle-selected-handle-size: 14px;
-    --mat-slide-toggle-pressed-handle-size: 16px;
-    --mat-slide-toggle-with-icon-handle-size: 14px;
-    --mat-slide-toggle-selected-icon-size: 10px;
-    --mat-slide-toggle-unselected-icon-size: 10px;
-    --mat-slide-toggle-state-layer-size: 32px;
-    --mat-slide-toggle-touch-target-size: 32px;
+    --mat-slide-toggle-track-width: 40px;
+    --mat-slide-toggle-track-height: 22px;
+    --mat-slide-toggle-unselected-handle-size: 14px;
+    --mat-slide-toggle-selected-handle-size: 16px;
+    --mat-slide-toggle-pressed-handle-size: 18px;
+    --mat-slide-toggle-with-icon-handle-size: 16px;
+    --mat-slide-toggle-selected-icon-size: 12px;
+    --mat-slide-toggle-unselected-icon-size: 12px;
+    // Keep the hover / focus halo inside the switch so it never covers the label.
+    --mat-slide-toggle-state-layer-size: 26px;
+    --mat-slide-toggle-touch-target-size: 26px;
     --mat-slide-toggle-label-text-size: 13px;
+
+    .mdc-label {
+      padding-left: 10px;
+    }
+    .mdc-switch__icons {
+      opacity: 1;
+    }
+    .mdc-switch__icon--on {
+      stroke: #ac7400;
+      stroke-width: 1.2px;
+    }
   }
 
   // ---- Dropdowns (select / autocomplete / menu panels) -----------------------------

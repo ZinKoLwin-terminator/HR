@@ -288,6 +288,12 @@ internal static class PayrollEndpoints
         group.MapGet("/zip", async (int runId, string? ids, IPayslipDocumentsHandler handler, CancellationToken cancellationToken) =>
             (await handler.ZipAsync(runId, ParseIds(ids), cancellationToken)).ToFile())
             .RequireAuthorization(view);
+
+        // Full account numbers: payroll:View AND employees:ViewBank (both policies must pass; the handler checks the second again).
+        group.MapGet("/bank-transfer", async (int runId, IPayslipDocumentsHandler handler, CancellationToken cancellationToken) =>
+            (await handler.BankTransferAsync(runId, cancellationToken)).ToFile())
+            .RequireAuthorization(view)
+            .RequireAuthorization(PermissionModule.Employees.PolicyName(Permission.ViewBank));
     }
 
     /// <summary>"1,2,3" → [1, 2, 3]; anything that is not a positive number is skipped. Null when there are none.</summary>

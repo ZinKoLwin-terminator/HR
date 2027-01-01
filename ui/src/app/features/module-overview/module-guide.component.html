@@ -1,0 +1,24 @@
+<button
+  type="button"
+  class="guide"
+  [class.guide--on]="active()"
+  [attr.aria-expanded]="active()"
+  (click)="toggled.emit()"
+>
+  <span class="guide__icon" aria-hidden="true"
+    ><mat-icon>{{ active() ? 'close' : 'menu_book' }}</mat-icon></span
+  >
+  <span class="guide__text">
+    <span class="guide__label">{{ active() ? 'Close user guide' : 'User guide' }}</span>
+    <span class="guide__hint">
+      {{
+        active()
+          ? 'Back to the overview menus'
+          : 'How ' + moduleLabel() + ' works, step by step · ' + stepCount() + ' steps'
+      }}
+    </span>
+  </span>
+  <mat-icon class="guide__go" aria-hidden="true">{{
+    active() ? 'arrow_back' : 'arrow_forward'
+  }}</mat-icon>
+</button>

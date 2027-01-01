@@ -277,8 +277,7 @@ describe('employee form background: create-mode save failures', () => {
 /** Fills every required field of the add form with fictional values. */
 function fillValid(form: FormGroup): void {
   form.patchValue({
-    firstName: 'Nilar',
-    lastName: 'Htay',
+    fullName: 'Nilar Htay',
     gender: 'Female',
     dateOfBirth: '1996-04-12',
     maritalStatus: 'Single',

@@ -5,7 +5,7 @@ using Apex.Hrms.Domain.Organization;
 namespace Apex.Hrms.Application.Organization;
 
 /// <summary>A company as a name source: id, code, name and status, and nothing else (no legal, tax or contact data).</summary>
-public sealed record CompanyLookupDto(int Id, string Code, string Name, string Status);
+public sealed record CompanyLookupDto(int Id, string Code, string Name, string Status, string? LogoUrl);
 
 /// <summary>A branch as a name source: no contact data, address or manager.</summary>
 public sealed record BranchLookupDto(int Id, int CompanyId, string Code, string Name, string Status);
@@ -42,7 +42,7 @@ public interface IOrganizationLookupHandler
 
 /// <summary>
 /// Deliberately unscoped: the host lets any signed-in user call it, so it returns only non-personal reference data (ids, codes,
-/// names, parent ids, job grade level and status). One untracked projection per record type: no employee ids, contact data,
+/// names, parent ids, job grade level, status and the address of a company logo). One untracked projection per record type: no employee ids, contact data,
 /// cost centre, legal or tax data, salary bands or row versions leave the database.
 /// </summary>
 internal sealed class OrganizationLookupHandler(IReadModel read) : IOrganizationLookupHandler
@@ -52,7 +52,7 @@ internal sealed class OrganizationLookupHandler(IReadModel read) : IOrganization
         var companies = await read.ToListAsync(
             read.Query<Company>()
                 .OrderBy(company => company.Name).ThenBy(company => company.Id)
-                .Select(company => new { company.Id, company.Code, company.Name, company.Status }),
+                .Select(company => new { company.Id, company.Code, company.Name, company.Status, company.LogoUrl }),
             cancellationToken);
         var branches = await read.ToListAsync(
             read.Query<Branch>()
@@ -82,7 +82,7 @@ internal sealed class OrganizationLookupHandler(IReadModel read) : IOrganization
 
         // The status text is the enum name, as in the resource DTOs ("Active" / "Inactive"); converted here, after the query.
         return Result.Success(new OrganizationLookupDto(
-            [.. companies.Select(row => new CompanyLookupDto(row.Id, row.Code, row.Name, row.Status.ToString()))],
+            [.. companies.Select(row => new CompanyLookupDto(row.Id, row.Code, row.Name, row.Status.ToString(), row.LogoUrl))],
             [.. branches.Select(row => new BranchLookupDto(row.Id, row.CompanyId, row.Code, row.Name, row.Status.ToString()))],
             [.. departments.Select(row => new DepartmentLookupDto(row.Id, row.CompanyId, row.BranchId, row.Code, row.Name, row.Status.ToString()))],
             [.. sections.Select(row => new SectionLookupDto(row.Id, row.DepartmentId, row.Code, row.Name, row.Status.ToString()))],

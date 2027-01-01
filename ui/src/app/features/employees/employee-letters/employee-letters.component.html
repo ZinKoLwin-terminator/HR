@@ -33,6 +33,14 @@
       aria-label="Letter details"
       (submit)="$event.preventDefault()"
     >
+      <div class="company">
+        <img class="company__logo" [src]="logoSrc()" alt="" (error)="onLogoError()" />
+        <div>
+          <p class="company__label">Letterhead</p>
+          <p class="company__name">{{ organizationName() }}</p>
+        </div>
+      </div>
+
       <mat-form-field>
         <mat-label>Letter</mat-label>
         <mat-select [value]="kind()" (selectionChange)="setKind($event.value)">
@@ -110,12 +118,15 @@
             <mat-icon aria-hidden="true">info</mat-icon>{{ r.error }}
           </p>
         } @else if (r.letter; as letter) {
-          <article class="letter print-page" aria-label="Letter preview">
+          <article class="letter print-page print-clean" aria-label="Letter preview">
             <header class="letter__head">
-              <p class="letter__org">{{ organizationName() }}</p>
+              <div class="letter__brand">
+                <img class="letter__logo" [src]="logoSrc()" alt="" (error)="onLogoError()" />
+                <p class="letter__org">{{ organizationName() }}</p>
+              </div>
               <p class="letter__meta">
-                Ref: {{ referenceNo() || '—' }}<br />
-                Date: {{ dateText() }}
+                <span><b>Ref</b> {{ referenceNo() || '—' }}</span>
+                <span><b>Date</b> {{ dateText() }}</span>
               </p>
             </header>
             <h2 class="letter__subject">{{ letter.subject }}</h2>

@@ -166,7 +166,7 @@ test('GRV-E2E-44: the report prints its filtered rows', async ({ page }) => {
     .poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls))
     .toBe(1);
   const printed = page.getByTestId('grievance-report-print');
-  await expect(printed.locator('table.print-table tbody tr')).toHaveCount(3);
+  await expect(printed.locator('table.grv-print__table tbody tr')).toHaveCount(3);
   await expect(printed).toContainText('Grievance case report');
   await expect(printed).toContainText('Workplace Safety');
 });

@@ -65,7 +65,7 @@ public sealed class OrganizationLookupHttpTests(WebApplicationFactory<Program> f
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(["companies", "branches", "departments", "sections", "positions", "jobGrades"], PropertiesOf(body));
-        Assert.Equal(["id", "code", "name", "status"], PropertiesOf(body.GetProperty("companies")[0]));
+        Assert.Equal(["id", "code", "name", "status", "logoUrl"], PropertiesOf(body.GetProperty("companies")[0]));
         Assert.Equal(["id", "companyId", "code", "name", "status"], PropertiesOf(body.GetProperty("branches")[0]));
         Assert.Equal(["id", "companyId", "branchId", "code", "name", "status"], PropertiesOf(body.GetProperty("departments")[0]));
         Assert.Equal(["id", "departmentId", "code", "name", "status"], PropertiesOf(body.GetProperty("sections")[0]));
@@ -213,7 +213,7 @@ public sealed class OrganizationLookupHttpTests(WebApplicationFactory<Program> f
     {
         public Task<Result<OrganizationLookupDto>> HandleAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Result.Success(new OrganizationLookupDto(
-                [new CompanyLookupDto(1, "TST", "TST- Test Company", "Active")],
+                [new CompanyLookupDto(1, "TST", "TST- Test Company", "Active", null)],
                 [new BranchLookupDto(1, 1, "TBR", "TST- Test Branch", "Active")],
                 [new DepartmentLookupDto(2, 1, 1, "TDP", "TST- Test Department", "Inactive")],
                 [new SectionLookupDto(1, 2, "TSC", "TST- Test Section", "Active")],

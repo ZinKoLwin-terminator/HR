@@ -84,6 +84,9 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     private static bool IsAnnouncementRoute(RouteEndpoint endpoint) =>
         endpoint.RoutePattern.RawText!.StartsWith("/api/announcements", StringComparison.Ordinal);
 
+    private static bool IsCompanyLogoRoute(RouteEndpoint endpoint) =>
+        endpoint.RoutePattern.RawText!.StartsWith("/api/companies/{id:int}/logo", StringComparison.Ordinal);
+
     private static bool IsKpiRoute(RouteEndpoint endpoint) =>
         endpoint.RoutePattern.RawText!.StartsWith("/api/kpi", StringComparison.Ordinal);
 
@@ -404,10 +407,25 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     public void Six_organization_resources_map_eight_endpoints_each()
     {
         var endpoints = ApiEndpoints()
-            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint) && !IsFineRoute(endpoint) && !IsAnnouncementRoute(endpoint))
+            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint) && !IsFineRoute(endpoint) && !IsAnnouncementRoute(endpoint) && !IsCompanyLogoRoute(endpoint))
             .ToList();
 
         Assert.Equal(48, endpoints.Count);
+    }
+
+    [Fact]
+    public void The_company_logo_has_an_upload_a_remove_and_a_read_with_their_own_policies()
+    {
+        var policies = ApiEndpoints().Where(IsCompanyLogoRoute)
+            .ToDictionary(
+                endpoint => $"{endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single()} {endpoint.RoutePattern.RawText}",
+                endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
+
+        Assert.Equal(3, policies.Count);
+        Assert.Equal("organization:Edit", policies["POST /api/companies/{id:int}/logo"]);
+        Assert.Equal("organization:Edit", policies["DELETE /api/companies/{id:int}/logo"]);
+        // The letterhead of a printed profile or letter: any signed-in user, like the organization lookup.
+        Assert.Equal("signed-in", policies["GET /api/companies/{id:int}/logo/{key:regex(^(?-i)[0-9a-f]{{32}}$)}"]);
     }
 
     [Fact]
@@ -509,6 +527,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
 
         Assert.Equal(
             [
+                "GET /api/companies/{id:int}/logo/{key:regex(^(?-i)[0-9a-f]{{32}}$)}",
                 "GET /api/me/announcements/",
                 "GET /api/me/announcements/files/{fileId:int}",
                 "GET /api/me/announcements/{id:int}",
@@ -584,7 +603,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     public void The_policy_of_each_endpoint_matches_its_http_method()
     {
         foreach (var endpoint in ApiEndpoints()
-            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint) && !IsFineRoute(endpoint) && !IsAnnouncementRoute(endpoint)))
+            .Where(endpoint => !IsEmployeeRoute(endpoint) && !IsEmployeeDocumentRoute(endpoint) && !IsLeaveRoute(endpoint) && !IsAttendanceRoute(endpoint) && !IsPayrollRoute(endpoint) && !IsRecruitmentRoute(endpoint) && !IsActivityRoute(endpoint) && !IsSettingsRoute(endpoint) && !IsExcelRoute(endpoint) && !IsBlacklistRoute(endpoint) && !IsSelfServiceRoute(endpoint) && !IsOrganizationLookupRoute(endpoint) && !IsKpiRoute(endpoint) && !IsGrievanceRoute(endpoint) && !IsFineRoute(endpoint) && !IsAnnouncementRoute(endpoint) && !IsCompanyLogoRoute(endpoint)))
         {
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single();
             var isCommand = method == HttpMethods.Post && endpoint.RoutePattern.RawText!.Contains("/{id:int}/", StringComparison.Ordinal);

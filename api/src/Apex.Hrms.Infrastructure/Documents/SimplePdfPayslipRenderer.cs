@@ -26,108 +26,162 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
 
     private static readonly Encoding Latin1 = Encoding.Latin1;
 
+    // The payslip palette (the same colours as the printed payslip screen), as PDF "r g b" operands.
+    private static readonly string Ink = Rgb(0x1A1408);
+    private static readonly string Muted = Rgb(0x7A6A45);
+    private static readonly string Gold = Rgb(0xC79A3B);
+    private static readonly string GoldText = Rgb(0x7A5A14);
+    private static readonly string Cream = Rgb(0xFAF5E8);
+    private static readonly string HeaderFill = Rgb(0xEAD8A6);
+    private static readonly string RowLine = Rgb(0xE6D8B0);
+    private static readonly string Green = Rgb(0x17683A);
+    private static readonly string GreenFill = Rgb(0xE8F3EC);
+    private static readonly string Red = Rgb(0xB3261E);
+    private static readonly string RedFill = Rgb(0xFBE9E7);
+
+    private static string Rgb(int hex) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{((hex >> 16) & 0xFF) / 255.0:0.###} {((hex >> 8) & 0xFF) / 255.0:0.###} {(hex & 0xFF) / 255.0:0.###}");
+
     public byte[] RenderPdf(PayslipDocumentModel payslip)
     {
         ArgumentNullException.ThrowIfNull(payslip);
         var page = new PageWriter($"Payslip No. {payslip.PayslipNumber}, {payslip.PeriodLabel} (continued)", payslip.Footer);
         var y = Top;
 
-        page.Text(Left, y, 9, bold: false, "SAMPLE PAYSLIP - demonstration figures, not real tax or statutory calculations.");
-        y -= 26;
+        page.Text(Left, y, 8, bold: false, "SAMPLE PAYSLIP - demonstration figures, not real tax or statutory calculations.", Muted);
+        y -= 28;
 
-        page.Text(Left, y, 16, bold: true, payslip.CompanyName.Length > 0 ? payslip.CompanyName : "Payslip");
-        page.TextRight(Right, y, 9, bold: true, "PAYSLIP");
+        page.Text(Left, y, 16, bold: true, payslip.CompanyName.Length > 0 ? payslip.CompanyName : "Payslip", Ink);
+        page.TextRight(Right, y, 9, bold: true, "PAYSLIP", GoldText);
         y -= 16;
         if (!string.IsNullOrWhiteSpace(payslip.CompanyAddress))
         {
-            page.Text(Left, y, 9, bold: false, payslip.CompanyAddress);
+            page.Text(Left, y, 9, bold: false, payslip.CompanyAddress, Muted);
         }
 
-        page.TextRight(Right, y - 2, 14, bold: true, payslip.PeriodLabel);
+        page.TextRight(Right, y - 2, 14, bold: true, payslip.PeriodLabel, Ink);
         y -= 18;
         page.TextRight(
             Right,
             y,
             9,
             bold: false,
-            $"Pay date {payslip.PayDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  No. {payslip.PayslipNumber}");
+            $"Pay date {payslip.PayDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  No. {payslip.PayslipNumber}",
+            Muted);
         y -= 10;
-        page.Line(Left, y, Right, y, 1.2);
-        y -= 20;
+        page.Line(Left, y, Right, y, 2, Gold);
+        y -= 14;
 
+        // The employee card: three columns, two rows, on a cream panel.
         var details = new[]
         {
             ("Employee", payslip.EmployeeName),
             ("Employee code", payslip.EmployeeCode),
             ("Department", payslip.DepartmentName),
             ("Position", payslip.PositionTitle),
-            ("Salary structure", string.IsNullOrWhiteSpace(payslip.SalaryStructureName) ? "-" : payslip.SalaryStructureName),
             payslip.IsCash ? ("Payment", "Cash") : ("Bank account", $"{payslip.BankName} {payslip.AccountMasked}".Trim()),
+            ("Salary structure", string.IsNullOrWhiteSpace(payslip.SalaryStructureName) ? "-" : payslip.SalaryStructureName),
         };
-        for (var index = 0; index < details.Length; index += 2)
+        page.Fill(Left, y - 64, Right - Left, 64, Cream);
+        var column = (Right - Left - 20) / 3;
+        for (var index = 0; index < details.Length; index++)
         {
-            Detail(page, Left, y, details[index]);
-            Detail(page, Middle, y, details[index + 1]);
-            y -= 26;
+            Detail(page, Left + 10 + (column * (index % 3)), y - 14 - (30 * (index / 3)), details[index]);
         }
 
-        page.Text(
-            Left,
-            y,
-            9,
-            bold: false,
-            $"Days paid {payslip.PaidDays} / {payslip.PaidDaysOf}    Unpaid leave {payslip.UnpaidLeaveDays.ToString("0.#", CultureInfo.InvariantCulture)} day(s)    Currency {payslip.CurrencyCode}");
-        y -= 22;
+        y -= 64 + 14;
 
-        y = Section(page, y, "EARNINGS", payslip.Earnings, "Gross pay", payslip.GrossEarnings, minus: false);
-        y -= 8;
-        y = Section(page, y, "DEDUCTIONS", payslip.Deductions, "Total deductions", payslip.TotalDeductions, minus: true);
-        y = page.EnsureRoom(y - 10, 4);
-        page.Line(Left, y + 12, Right, y + 12, 1.2);
-        page.Text(Left, y - 4, 13, bold: true, "Net pay");
-        page.TextRight(Right, y - 4, 13, bold: true, $"{payslip.CurrencyCode} {Amount(payslip.NetPay)}");
+        // One table: earnings, gross pay, deductions, total deductions.
+        y = page.EnsureRoom(y, 24);
+        page.Fill(Left, y - 20, Right - Left, 20, HeaderFill);
+        page.Text(Left + 8, y - 14, 8, bold: true, "DESCRIPTION", Ink);
+        page.TextRight(Right - 8, y - 14, 8, bold: true, "AMOUNT", Ink);
+        y -= 20;
+        foreach (var line in payslip.Earnings)
+        {
+            y = Row(page, y, line.Label, line.Basis, Amount(line.Amount), bold: false, Ink, fill: null);
+        }
+
+        y = Row(page, y, "Gross pay", null, Amount(payslip.GrossEarnings), bold: true, Green, GreenFill);
+        if (payslip.Deductions.Count > 0)
+        {
+            foreach (var line in payslip.Deductions)
+            {
+                y = Row(page, y, line.Label, line.Basis, "- " + Amount(line.Amount), bold: false, Red, fill: null);
+            }
+
+            y = Row(page, y, "Total deductions", null, "- " + Amount(payslip.TotalDeductions), bold: true, Red, RedFill);
+        }
+
+        // Net pay: a framed box under the table.
+        y = page.EnsureRoom(y - 16, 46);
+        page.Fill(Left, y - 46, Right - Left, 46, Cream);
+        page.Frame(Left, y - 46, Right - Left, 46, 1.5, Gold);
+        page.Text(Left + 14, y - 27, 12, bold: true, "Net pay", GoldText);
+        page.TextRight(Right - 14, y - 30, 20, bold: true, $"{payslip.CurrencyCode} {Amount(payslip.NetPay)}", Ink);
+        y -= 46 + 12;
+
+        // Days paid, unpaid leave and currency, on a cream strip.
+        y = page.EnsureRoom(y, 36);
+        page.Fill(Left, y - 34, Right - Left, 34, Cream);
+        var strip = new[]
+        {
+            ("Days paid", $"{payslip.PaidDays} / {payslip.PaidDaysOf}"),
+            ("Unpaid leave", $"{payslip.UnpaidLeaveDays.ToString("0.#", CultureInfo.InvariantCulture)} day(s)"),
+            ("Currency", payslip.CurrencyCode),
+        };
+        for (var index = 0; index < strip.Length; index++)
+        {
+            var x = Left + 10 + (column * index);
+            page.Text(x, y - 13, 8, bold: false, strip[index].Item1, Muted);
+            page.Text(x, y - 26, 10, bold: true, strip[index].Item2, Ink);
+        }
 
         return page.ToPdf();
     }
 
     private static void Detail(PageWriter page, int x, int y, (string Label, string Value) detail)
     {
-        page.Text(x, y, 8, bold: false, detail.Label.ToUpperInvariant());
-        page.Text(x, y - 11, 10, bold: true, detail.Value);
+        page.Text(x, y, 8, bold: false, detail.Label.ToUpperInvariant(), GoldText);
+        page.Text(x, y - 11, 10, bold: true, detail.Value, Ink);
     }
 
-    private static int Section(PageWriter page, int y, string title, IReadOnlyList<PayslipDocumentLine> lines, string totalLabel, decimal total, bool minus)
+    /// <summary>
+    /// One table row at <paramref name="y"/> (its top), with the basis after the label in small grey type, or under it when it does not fit. Returns
+    /// the top of the next row.
+    /// </summary>
+    private static int Row(PageWriter page, int y, string label, string? basis, string amount, bool bold, string color, string? fill)
     {
-        // The title stays with its first line.
-        y = page.EnsureRoom(y, 19 + 11);
-        page.Text(Left, y, 10, bold: true, title);
-        y -= 5;
-        page.Line(Left, y, Right, y, 0.6);
-        y -= 14;
-        foreach (var line in lines)
+        var hasBasis = !string.IsNullOrWhiteSpace(basis);
+        var labelWidth = (int)Math.Ceiling(label.Length * 10 * (bold ? 0.58 : 0.53));
+        var amountLeft = Right - 8 - (int)Math.Ceiling(amount.Length * 10 * (bold ? 0.58 : 0.53));
+        var basisX = Left + 8 + labelWidth + 8;
+        var inline = hasBasis && basisX + (int)Math.Ceiling(basis!.Length * 8 * 0.53) < amountLeft - 8;
+        var height = hasBasis && !inline ? 32 : 20;
+
+        y = page.EnsureRoom(y, height);
+        if (fill is not null)
         {
-            y = page.EnsureRoom(y, 11);
-            page.Text(Left, y, 10, bold: false, line.Label);
-            page.TextRight(Right, y, 10, bold: false, (minus ? "- " : string.Empty) + Amount(line.Amount));
-            if (!string.IsNullOrWhiteSpace(line.Basis))
+            page.Fill(Left, y - height, Right - Left, height, fill);
+        }
+
+        page.Text(Left + 8, y - 14, 10, bold, label, color);
+        page.TextRight(Right - 8, y - 14, 10, bold, amount, color);
+        if (hasBasis)
+        {
+            if (inline)
             {
-                y -= 11;
-                page.Text(Left, y, 8, bold: false, line.Basis);
+                page.Text(basisX, y - 14, 8, bold: false, basis!, Muted);
             }
-
-            y -= LineHeight;
+            else
+            {
+                page.Text(Left + 8, y - 25, 8, bold: false, basis!, Muted);
+            }
         }
 
-        if (lines.Count == 0)
-        {
-            page.Text(Left, y, 10, bold: false, "None");
-            y -= LineHeight;
-        }
-
-        y = page.EnsureRoom(y, 0);
-        page.Text(Left, y, 10, bold: true, totalLabel);
-        page.TextRight(Right, y, 10, bold: true, (minus ? "- " : string.Empty) + Amount(total));
-        return y - LineHeight;
+        page.Line(Left, y - height, Right, y - height, 0.5, RowLine);
+        return y - height;
     }
 
     /// <summary>Whole units when there is no fraction, else two decimals, as on the payslip screen.</summary>
@@ -157,26 +211,32 @@ public sealed class SimplePdfPayslipRenderer : IPayslipDocumentRenderer
             }
 
             Finish();
-            Text(Left, Top, 9, bold: false, continuedTitle);
+            Text(Left, Top, 9, bold: false, continuedTitle, Muted);
             return Top - 26;
         }
 
-        public void Text(int x, int y, int size, bool bold, string text) =>
-            content.Append(CultureInfo.InvariantCulture, $"BT /{(bold ? "F2" : "F1")} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n");
+        public void Text(int x, int y, int size, bool bold, string text, string color) =>
+            content.Append(CultureInfo.InvariantCulture, $"{color} rg BT /{(bold ? "F2" : "F1")} {size} Tf {x} {y} Td ({Escape(text)}) Tj ET\n");
+
+        public void Fill(int x, int y, int width, int height, string color) =>
+            content.Append(CultureInfo.InvariantCulture, $"{color} rg {x} {y} {width} {height} re f\n");
+
+        public void Frame(int x, int y, int width, int height, double lineWidth, string color) =>
+            content.Append(CultureInfo.InvariantCulture, $"{color} RG {lineWidth} w {x} {y} {width} {height} re S\n");
 
         /// <summary>Right-aligned text; the width is an estimate from the average Helvetica glyph width.</summary>
-        public void TextRight(int right, int y, int size, bool bold, string text)
+        public void TextRight(int right, int y, int size, bool bold, string text, string color)
         {
             var width = (int)Math.Ceiling(text.Length * size * (bold ? 0.58 : 0.53));
-            Text(Math.Max(Left, right - width), y, size, bold, text);
+            Text(Math.Max(Left, right - width), y, size, bold, text, color);
         }
 
-        public void Line(int x1, int y1, int x2, int y2, double width) =>
-            content.Append(CultureInfo.InvariantCulture, $"{width} w {x1} {y1} m {x2} {y2} l S\n");
+        public void Line(int x1, int y1, int x2, int y2, double width, string color) =>
+            content.Append(CultureInfo.InvariantCulture, $"{color} RG {width} w {x1} {y1} m {x2} {y2} l S\n");
 
         private void Finish()
         {
-            Text(Left, FooterY, 8, bold: false, footer);
+            Text(Left, FooterY, 8, bold: false, footer, Muted);
             finished.Add(content.ToString());
             content = new StringBuilder();
         }

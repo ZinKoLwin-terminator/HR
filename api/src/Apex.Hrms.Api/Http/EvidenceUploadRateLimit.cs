@@ -130,3 +130,26 @@ internal static class EmployeePhotoUploadRateLimit
     public static void Add(RateLimiterOptions options, IConfiguration configuration) =>
         PerAccountUploadLimit.Add(options, Policy, PermitsPerMinute(configuration));
 }
+
+/// <summary>
+/// The rate limit of the company logo upload (<c>POST /api/companies/{id}/logo</c>): the same rule as the employee photo upload, with
+/// its own counter and setting <see cref="PermitsPerMinuteKey"/>.
+/// </summary>
+internal static class CompanyLogoUploadRateLimit
+{
+    public const string Policy = "company-logo-upload";
+
+    public const int DefaultPermitsPerMinute = 10;
+
+    public const string PermitsPerMinuteKey = "Company:LogoUploadsPerMinute";
+
+    public const string RejectedMessage = "Too many logo uploads. Wait a minute and try again.";
+
+    public static int PermitsPerMinute(IConfiguration configuration) =>
+        int.TryParse(configuration[PermitsPerMinuteKey], NumberStyles.None, CultureInfo.InvariantCulture, out var configured) && configured > 0
+            ? configured
+            : DefaultPermitsPerMinute;
+
+    public static void Add(RateLimiterOptions options, IConfiguration configuration) =>
+        PerAccountUploadLimit.Add(options, Policy, PermitsPerMinute(configuration));
+}

@@ -23,6 +23,7 @@ import {
   PayslipDataService,
 } from '../../../core/services/data/payroll-data.services';
 import { PermissionService } from '../../../core/services/permission.service';
+import { downloadFile } from '../../../core/utilities/file-download';
 import { PrintService } from '../../../core/services/print.service';
 import {
   UiNotificationService,
@@ -468,10 +469,21 @@ export class PayrollReviewComponent {
   }
 
   /**
-   * Sample bank file (CSV) for the payslips: masked accounts only, so it can never be sent to a
-   * bank. Cash payslips are left out: they are paid in cash.
+   * The bank transfer file (CSV). With the API it is built on the server with the full account
+   * numbers (payroll:View + employees:ViewBank). The browser-only demo builds a sample from the
+   * payslips instead: masked accounts only, so it can never be sent to a bank. Cash payslips are
+   * left out either way: they are paid in cash.
    */
   protected downloadBankFile(run: PayrollRun): void {
+    if (this.payslipsApi.canDownload) {
+      // The API builds the file with the full account numbers (payroll:View + employees:ViewBank).
+      this.payslipsApi.downloadBankTransfer(run.id).subscribe({
+        next: (file) => downloadFile(file),
+        error: (e) => this.toast.error(e),
+      });
+      return;
+    }
+
     const quote = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const lines = bankTransferRows(this.payslipList(), run.payDate).map((row) =>
       row.map(quote).join(','),

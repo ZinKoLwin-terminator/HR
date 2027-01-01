@@ -36,11 +36,12 @@ export class OrganizationLookupMockService implements OrganizationLookupDataServ
   getLookup(): Observable<OrganizationLookup> {
     return mockResponse(
       () => ({
-        companies: byName(this.companies.records()).map(({ id, code, name, status }) => ({
+        companies: byName(this.companies.records()).map(({ id, code, name, status, logoUrl }) => ({
           id,
           code,
           name,
           status,
+          logoUrl: logoUrl ?? null,
         })),
         branches: byName(this.branches.records()).map(({ id, companyId, code, name, status }) => ({
           id,

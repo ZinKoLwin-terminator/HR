@@ -7,7 +7,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, filter, forkJoin, map, of } from 'rxjs';
+import { catchError, filter, finalize, forkJoin, map, of } from 'rxjs';
 import { Branch, Company } from '../../../core/models/organization.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import {
@@ -26,6 +26,7 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
+import { logoFileProblem } from '../../../shared/utilities/logo-file.util';
 import { readAllPages } from '../../../shared/utilities/paged-query';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import {
@@ -252,6 +253,61 @@ export class CompanyDetailComponent {
           error: (error: unknown) => this.toast.error(error),
         }),
       );
+  }
+
+  // ---- Logo ---------------------------------------------------------------------
+
+  /** True while a logo is being uploaded or removed. */
+  protected readonly logoBusy = signal(false);
+
+  protected onLogoPicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // the same file can be picked again
+    const c = this.companyValue();
+    if (!file || !c) return;
+    const problem = logoFileProblem(file);
+    if (problem) {
+      this.toast.error(problem);
+      return;
+    }
+    this.logoBusy.set(true);
+    this.companies
+      .uploadLogo(c.id, file)
+      .pipe(finalize(() => this.logoBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.toast.success(`Logo of "${c.name}" saved.`);
+          this.company.reload();
+        },
+        error: (error: unknown) => this.toast.error(error),
+      });
+  }
+
+  protected removeLogo(): void {
+    const c = this.companyValue();
+    if (!c) return;
+    this.confirm
+      .confirm({
+        title: 'Remove logo?',
+        message: `The logo of "${c.name}" will no longer appear on printed profiles and letters.`,
+        confirmText: 'Remove',
+        destructive: true,
+      })
+      .pipe(filter(Boolean))
+      .subscribe(() => {
+        this.logoBusy.set(true);
+        this.companies
+          .removeLogo(c.id)
+          .pipe(finalize(() => this.logoBusy.set(false)))
+          .subscribe({
+            next: () => {
+              this.toast.success(`Logo of "${c.name}" removed.`);
+              this.company.reload();
+            },
+            error: (error: unknown) => this.toast.error(error),
+          });
+      });
   }
 
   // ---- Branch actions -------------------------------------------------------

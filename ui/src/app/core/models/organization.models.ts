@@ -15,6 +15,8 @@ export interface Company extends Entity {
   country: string;
   foundedDate: string;
   status: RecordStatus;
+  /** Address of the uploaded logo (API path, or a data URL in the mock); null or absent without one. Set only by the logo upload. */
+  logoUrl?: string | null;
   /** Concurrency token (base64) issued by the API. The mock leaves it undefined. */
   rowVersion?: string;
 }
@@ -110,6 +112,8 @@ export interface CompanyRef extends Entity {
   code: string;
   name: string;
   status: RecordStatus;
+  /** Address of the company logo, shown on printed profiles and letters. */
+  logoUrl?: string | null;
 }
 
 export interface BranchRef extends Entity {

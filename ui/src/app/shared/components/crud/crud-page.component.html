@@ -69,17 +69,6 @@
 <ng-template #printMenu let-iconOnly>
   @if (canPrint()) {
     @if (iconOnly) {
-      <button
-        mat-icon-button
-        type="button"
-        class="ws-tools__btn"
-        matTooltip="Print"
-        [matMenuTriggerFor]="printOptions"
-        [disabled]="!result()?.items?.length"
-        [attr.aria-label]="'Print ' + cfg.title"
-      >
-        <mat-icon>print</mat-icon>
-      </button>
     } @else {
       <button
         mat-stroked-button

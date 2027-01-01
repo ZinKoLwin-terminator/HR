@@ -116,7 +116,8 @@ export class EmployeeProfileComponent {
     const position = nameMap(org.positions, (p) => p.title)(employee.positionId);
     const department = nameMap(org.departments, (x) => x.name)(employee.departmentId);
     const branch = nameMap(org.branches, (b) => b.name)(employee.branchId);
-    const company = org.companies.find((c) => c.id === employee.companyId)?.name ?? '';
+    const companyRef = org.companies.find((c) => c.id === employee.companyId);
+    const company = companyRef?.name ?? '';
     const name = fullName(employee);
     return {
       employee,
@@ -130,12 +131,16 @@ export class EmployeeProfileComponent {
         .join(''),
       active: employee.employmentStatus === 'Active',
       company,
+      companyLogo: companyRef?.logoUrl ?? null,
       position,
       department,
       branch,
       tenure: formatTenure(employee.joiningDate, employee.exitDate ?? todayIso()),
     };
   });
+
+  /** The company logo URL that failed to load: no logo shows then. */
+  protected readonly brokenLogo = signal<string | null>(null);
 
   /** The photo URL that failed to load (gone, or not served to this user): the initials show instead. */
   protected readonly brokenPhoto = signal<string | null>(null);

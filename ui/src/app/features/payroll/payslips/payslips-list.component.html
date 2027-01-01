@@ -142,18 +142,6 @@
               <mat-icon>table_view</mat-icon>
             </button>
           }
-          @if (canDownload) {
-            <button
-              mat-icon-button
-              type="button"
-              [matTooltip]="downloadLabel()"
-              [attr.aria-label]="downloadLabel()"
-              [disabled]="downloading() || !r.employeeCount"
-              (click)="download()"
-            >
-              <mat-icon>download</mat-icon>
-            </button>
-          }
           <button
             mat-icon-button
             type="button"

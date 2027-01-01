@@ -106,6 +106,12 @@ public static class ActivityMessages
     /// <summary>The profile photo was removed: <c>Employee "EMP001" photo removed</c>.</summary>
     public static string PhotoRemoved(string label, string subject) => $"{label} \"{subject}\" photo removed";
 
+    /// <summary>A company logo was uploaded: <c>Company "YN Group" logo changed</c>. Nothing about the file.</summary>
+    public static string LogoChanged(string label, string subject) => $"{label} \"{subject}\" logo changed";
+
+    /// <summary>A company logo was removed: <c>Company "YN Group" logo removed</c>.</summary>
+    public static string LogoRemoved(string label, string subject) => $"{label} \"{subject}\" logo removed";
+
     /// <summary>
     /// How an employee's salary is paid changed: <c>Payment method of "EMP038" changed to Cash</c>. The employee code and the new
     /// method only, never anything about the bank account.

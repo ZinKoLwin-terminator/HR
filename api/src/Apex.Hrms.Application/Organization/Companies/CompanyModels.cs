@@ -21,6 +21,7 @@ public sealed record CompanyDto(
     string Country,
     DateOnly FoundedDate,
     string Status,
+    string? LogoUrl,
     byte[] RowVersion) : IIdentified;
 
 /// <summary>The fields a company has on create and update.</summary>

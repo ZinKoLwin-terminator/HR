@@ -70,6 +70,35 @@ public sealed class PayslipDocumentAndViewTests : IDisposable
     }
 
     [Fact]
+    public async Task The_bank_transfer_file_has_the_full_account_number_and_leaves_out_cash_payslips()
+    {
+        var (seed, first, _) = await ProcessedAsync();
+        var cashier = await host.CreatePayrollEmployeeAsync(seed.Org, "cash.bank.test@example.test", withBank: false);
+        ResultAssert.Succeeded(await host.CreateAssignment(PayrollFixtures.NewAssignment(cashier.Id, seed.Structure.Id)));
+        var run = await host.ProcessedAsync(ResultAssert.Succeeded(await host.ReturnToDraft(first)));
+
+        var file = ResultAssert.Succeeded(await host.Get<IPayslipDocumentsHandler>().BankTransferAsync(run.Id, default));
+
+        Assert.Equal("text/csv", file.ContentType);
+        Assert.Equal("bank-transfer-2026-11.csv", file.FileName);
+        var text = System.Text.Encoding.UTF8.GetString(file.Content);
+        Assert.Contains("\"1234567890\"", text, StringComparison.Ordinal); // the whole number, not ****7890
+        Assert.DoesNotContain("****", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(cashier.EmployeeCode, text, StringComparison.Ordinal);
+        Assert.Equal(2, text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length); // header + the one bank payslip
+        ResultAssert.Failed(await host.Get<IPayslipDocumentsHandler>().BankTransferAsync(9999, default), ErrorType.NotFound);
+    }
+
+    [Fact]
+    public async Task The_bank_transfer_file_needs_the_bank_permission()
+    {
+        var (_, run, _) = await ProcessedAsync();
+        host.Permissions.Only("payroll:View");
+
+        ResultAssert.Failed(await host.Get<IPayslipDocumentsHandler>().BankTransferAsync(run.Id, default), ErrorType.Forbidden);
+    }
+
+    [Fact]
     public async Task A_run_downloads_as_a_zip_of_all_or_the_chosen_payslips()
     {
         var (seed, first, _) = await ProcessedAsync();

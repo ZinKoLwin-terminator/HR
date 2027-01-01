@@ -62,16 +62,6 @@
           [loading]="data.isLoading()"
           (refresh)="data.reload()"
         />
-        <button
-          mat-icon-button
-          type="button"
-          matTooltip="Print"
-          aria-label="Print KPI categories"
-          [disabled]="visible().length === 0"
-          (click)="print()"
-        >
-          <mat-icon>print</mat-icon>
-        </button>
       </ng-container>
     </app-list-toolbar>
 

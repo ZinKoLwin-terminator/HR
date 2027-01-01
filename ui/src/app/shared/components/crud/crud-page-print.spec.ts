@@ -69,14 +69,13 @@ const printButton = (fixture: ComponentFixture<unknown>) =>
 describe('CrudPageComponent print action', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('offers Print by default', async () => {
-    const fixture = await render();
-    expect(printButton(fixture)?.textContent).toContain('Print');
+  it('hides Print by default', async () => {
+    expect(printButton(await render())).toBeNull();
   });
 
-  it('hides Print when the screen is not printable', async () => {
-    const fixture = await render({ printable: false });
-    expect(printButton(fixture)).toBeNull();
+  it('offers Print when the screen is printable', async () => {
+    const fixture = await render({ printable: true });
+    expect(printButton(fixture)?.textContent).toContain('Print');
   });
 
   it('does not offer Print inside an embedded list unless asked', async () => {
@@ -87,7 +86,7 @@ describe('CrudPageComponent print action', () => {
 
   it('lays out a plain table of the rows and opens the print dialog', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    const fixture = await render();
+    const fixture = await render({ printable: true });
     (fixture.componentInstance as unknown as { printCurrent(): void }).printCurrent();
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
@@ -103,7 +102,7 @@ describe('CrudPageComponent print action', () => {
 
   it('removes the print layout after the print dialog closes', async () => {
     vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    const fixture = await render();
+    const fixture = await render({ printable: true });
     (fixture.componentInstance as unknown as { printCurrent(): void }).printCurrent();
     await settle(fixture);
     window.dispatchEvent(new Event('afterprint'));

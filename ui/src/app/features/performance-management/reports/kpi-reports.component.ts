@@ -47,7 +47,6 @@ import {
   FilterChipsComponent,
 } from '../../../shared/components/filter-chips/filter-chips.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
@@ -155,7 +154,6 @@ interface ReportParams {
     MatIconModule,
     MatSelectModule,
     PageHeaderComponent,
-    PrintHeaderComponent,
     RefreshButtonComponent,
     SearchFieldComponent,
   ],
@@ -407,6 +405,9 @@ export class KpiReportsComponent {
 
   /** True while the print layout is shown (between Print and the end of the browser dialog). */
   protected readonly printing = signal(false);
+
+  /** Date printed in the report header. */
+  protected readonly printedOn = new Date();
 
   constructor() {
     this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printing.set(false));

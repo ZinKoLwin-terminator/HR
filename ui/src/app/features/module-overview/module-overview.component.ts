@@ -14,6 +14,9 @@ import {
   MenuCardItem,
 } from '../../shared/components/menu-card/menu-card.component';
 import { safeValue } from '../../shared/utilities/resource-value';
+import { ModuleGuideComponent } from './module-guide.component';
+import { ModuleGuidePanelComponent } from './module-guide-panel.component';
+import { MODULE_GUIDES } from './module-guides';
 import { PayrollHighlightsComponent } from './payroll-highlights.component';
 
 interface HeaderAction {
@@ -204,7 +207,15 @@ const CATEGORY_ICONS: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-module-overview',
-  imports: [DecimalPipe, RouterLink, MatIconModule, PayrollHighlightsComponent, MenuCardComponent],
+  imports: [
+    DecimalPipe,
+    RouterLink,
+    MatIconModule,
+    ModuleGuideComponent,
+    ModuleGuidePanelComponent,
+    PayrollHighlightsComponent,
+    MenuCardComponent,
+  ],
   host: { '(document:keydown)': 'onDocumentKeydown($event)' },
   templateUrl: './module-overview.component.html',
   styleUrl: './module-overview.component.scss',
@@ -236,7 +247,7 @@ export class ModuleOverviewComponent {
     () => CONFIG[this.moduleId()] ?? { description: this.module()?.summary ?? '' },
   );
 
-  private readonly pageRoutes = computed(
+  protected readonly pageRoutes = computed(
     () => new Set((this.module()?.pages ?? []).map((p) => p.route)),
   );
 
@@ -249,6 +260,14 @@ export class ModuleOverviewComponent {
       ? action
       : null;
   }
+
+  /** The module's step-by-step user guide, when one is written. */
+  protected readonly guide = computed(() => MODULE_GUIDES[this.moduleId()] ?? null);
+  /** The guide replaces the menus while open. */
+  protected readonly guideOpen = signal(false);
+  protected readonly guideSteps = computed(
+    () => this.guide()?.sections.reduce((n, sec) => n + sec.steps.length, 0) ?? 0,
+  );
 
   protected readonly primary = computed(() => this.allowed(this.config().primary));
   protected readonly secondary = computed(() => this.allowed(this.config().secondary));

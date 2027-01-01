@@ -1,17 +1,52 @@
-// ---- Header -------------------------------------------------------------------------------
-.head {
+// ---- Hero ---------------------------------------------------------------------------------
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 16px;
+  padding: 22px 26px 20px;
+  overflow: hidden;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background:
+    radial-gradient(
+      120% 160% at 100% 0%,
+      color-mix(in srgb, var(--app-color-primary) 14%, transparent),
+      transparent 60%
+    ),
+    var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--app-color-primary);
+  }
+}
+
+.hero__top {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px 16px;
-  margin-bottom: 14px;
+  gap: 14px 16px;
+}
+
+.hero__eyebrow {
+  margin: 0 0 4px;
+  font: var(--mat-sys-label-medium);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--app-color-primary);
 }
 
 .head__title {
   margin: 0;
-  font-size: 26px;
-  line-height: 1.2;
+  font-size: 28px;
+  line-height: 1.15;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--mat-sys-on-surface);
@@ -22,14 +57,20 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font: var(--mat-sys-body-large);
   color: var(--mat-sys-on-surface-variant);
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
 }
 
 .day-tag {
   padding: 2px 10px;
-  border-radius: 6px;
+  border-radius: 999px;
   font: var(--mat-sys-label-large);
   background: var(--app-warning-container);
   color: var(--app-on-warning-container);
@@ -41,8 +82,9 @@
   gap: 8px;
 }
 
-.quick {
-  margin-bottom: 16px;
+.hero__quick {
+  padding-top: 16px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
 }
 
 // ---- Body ---------------------------------------------------------------------------------
@@ -57,44 +99,94 @@
   }
 }
 
-// Five figures in one card, split by hairlines.
+.section {
+  margin: 8px 0 -4px;
+  font: var(--mat-sys-label-large);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Five separate figure tiles.
 .kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: 0;
-  overflow: hidden;
+  gap: 16px;
 }
 
 .kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px 20px;
-  border-left: 1px solid var(--mat-sys-outline-variant);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'icon label'
+    'value value'
+    'hint hint';
+  align-items: center;
+  gap: 4px 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
+  border-radius: var(--app-radius-lg);
+  background: var(--app-card-bg);
+  box-shadow: var(--app-shadow-sm);
   color: inherit;
   text-decoration: none;
-
-  &:first-child {
-    border-left: 0;
-  }
+  transition:
+    border-color var(--app-transition),
+    box-shadow var(--app-transition),
+    transform var(--app-transition);
 }
 
 a.kpi[href]:hover,
 a.kpi[href]:focus-visible {
   outline: 0;
-  background: color-mix(in srgb, var(--app-color-primary) 4%, transparent);
+  border-color: color-mix(in srgb, var(--app-color-primary) 45%, transparent);
+  box-shadow: var(--app-shadow-md);
+  transform: translateY(-1px);
+}
+
+.kpi__icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+
+  mat-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+  }
+
+  &--primary {
+    --tone: var(--app-color-primary);
+  }
+  &--success {
+    --tone: var(--app-color-success);
+  }
+  &--violet {
+    --tone: #8b5cf6;
+  }
+  &--danger {
+    --tone: var(--app-color-error);
+  }
+  &--teal {
+    --tone: var(--app-color-secondary);
+  }
 }
 
 .kpi__label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  grid-area: label;
   font: var(--mat-sys-body-medium);
   color: var(--mat-sys-on-surface-variant);
 }
 
 .kpi__value {
-  font-size: 28px;
+  grid-area: value;
+  margin-top: 6px;
+  font-size: 32px;
   line-height: 1.1;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -110,35 +202,13 @@ a.kpi[href]:focus-visible {
 }
 
 .kpi__hint {
+  grid-area: hint;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
 }
 
 .kpi__hint--danger {
   color: var(--mat-sys-error);
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-
-  &--primary {
-    background: var(--app-color-primary);
-  }
-  &--success {
-    background: var(--app-color-success);
-  }
-  &--violet {
-    background: #8b5cf6;
-  }
-  &--danger {
-    background: var(--app-color-error);
-  }
-  &--teal {
-    background: var(--app-color-primary);
-  }
 }
 
 // Three cards per row, all as tall as the tallest (each card fills its cell and grows its content).
@@ -154,6 +224,11 @@ a.kpi[href]:focus-visible {
   }
 }
 
+// Row whose cards share the width evenly, whatever number are shown (announcements can be empty).
+.grid--auto {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
 .loading {
   display: flex;
   flex-direction: column;
@@ -167,38 +242,27 @@ a.kpi[href]:focus-visible {
   .kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .kpi:nth-child(4) {
-    border-left: 0;
-  }
-  .kpi:nth-child(n + 4) {
-    border-top: 1px solid var(--mat-sys-outline-variant);
-  }
-  .grid {
+  .grid:not(.grid--auto) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 719.98px) {
+  .hero {
+    padding: 18px 18px 16px;
+  }
   .head__title {
     font-size: 22px;
   }
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
   .kpi {
     padding: 12px 14px;
   }
-  .kpi:nth-child(n) {
-    border-left: 0;
-    border-top: 1px solid var(--mat-sys-outline-variant);
-  }
-  .kpi:nth-child(-n + 2) {
-    border-top: 0;
-  }
-  .kpi:nth-child(even) {
-    border-left: 1px solid var(--mat-sys-outline-variant);
-  }
-  .grid {
+  .grid,
+  .grid--auto {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -69,6 +69,15 @@
   letter-spacing: 0.02em;
 }
 
+// An uploaded company logo in place of the initials: the whole picture, on white.
+.head__logo {
+  object-fit: contain;
+  padding: 4px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
 // The name, with the code and status on the line below it.
 .head__main {
   display: flex;

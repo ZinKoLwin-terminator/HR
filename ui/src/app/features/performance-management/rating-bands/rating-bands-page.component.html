@@ -188,16 +188,6 @@
           [loading]="data.isLoading()"
           (refresh)="data.reload()"
         />
-        <button
-          mat-icon-button
-          type="button"
-          matTooltip="Print"
-          aria-label="Print rating bands"
-          [disabled]="!loaded()"
-          (click)="print()"
-        >
-          <mat-icon>print</mat-icon>
-        </button>
       </ng-container>
     </app-list-toolbar>
 

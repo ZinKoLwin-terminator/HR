@@ -32,6 +32,7 @@ internal sealed class CompanyMapping(IClock clock) :
         entity.Country,
         entity.FoundedDate,
         entity.Status.ToString(),
+        entity.LogoUrl,
         entity.RowVersion);
 
     public Result Validate(CompanyDetails details, Company? existing) => Company.Validate(details, clock.Today);

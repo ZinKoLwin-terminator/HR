@@ -39,6 +39,15 @@
   font-weight: 700;
 }
 
+.org__logo {
+  display: block;
+  flex: none;
+  width: auto;
+  max-width: 120px;
+  height: 44px;
+  object-fit: contain;
+}
+
 .org__name {
   margin: 0;
   font: var(--mat-sys-title-medium);
@@ -153,6 +162,10 @@
   }
 }
 
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .basis {
   display: block;
   font: var(--mat-sys-body-small);
@@ -186,6 +199,13 @@
     margin: 0;
     font: var(--mat-sys-title-small);
   }
+}
+
+// The single earnings-and-deductions table and its attendance strip are for paper only (see the
+// print styles). After `.attendance`, so they win over its `display: grid`.
+.sheet,
+.attendance.print-attendance {
+  display: none;
 }
 
 .net {
@@ -284,32 +304,180 @@
 }
 
 @media print {
-  // The `payslip` page has no margin, so the browser has no room to print its own header and
-  // footer (date, title, URL, page number). The page spacing is padding on the payslip instead.
+  // The `payslip` page name is set on the root in styles.scss: on an inner element it forces a
+  // page break before it, which left an empty first page.
+  // Colours are forced so the design prints even with "Background graphics" off.
+  .payslip,
+  .payslip * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   .payslip {
-    page: payslip;
     margin: 0 12mm;
-    padding: 12mm 28px 24px;
+    padding: 0 0 24px;
     border: 0;
+    border-top: 0;
+    padding-top: 9mm;
     border-radius: 0;
     background: #fff;
-    color: #000;
+    color: #1a1408;
+    overflow: visible;
   }
   .head {
-    border-bottom-color: #000;
+    margin: 0;
+    padding: 0 0 10px;
+    border-bottom: 3px solid #c79a3b;
   }
   .org__mark {
-    border: 1px solid #000;
-    background: #fff;
-    color: #000;
+    width: 40px;
+    height: 40px;
+    border: 2px solid #c79a3b;
+    border-radius: 50%;
+    background: #faf5e8;
+    color: #8a6210;
+    font-size: 18px;
+  }
+  .org__name {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .title__kicker {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #f6ecd2;
+    color: #7a5a14;
+    font-weight: 700;
+  }
+  .title__period {
+    margin: 2px 0 0;
+    font-size: 20px;
+    line-height: 1.2;
+  }
+  .org__logo {
+    height: 40px;
+  }
+  .org {
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+  }
+  .title {
+    flex: none;
+  }
+  .title__meta {
+    font-size: 10px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .person {
+    margin: 12px 0 0;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: #faf5e8;
+    dt {
+      color: #7a5a14;
+    }
+    dd {
+      font-weight: 600;
+    }
+  }
+  // One table with thin light lines; the totals are bold text.
+  .columns {
+    display: none;
+  }
+  .sheet {
+    display: table;
+    width: 100%;
+    margin-top: 20px;
+    border: 0;
+    border-collapse: collapse;
+    th,
+    td {
+      text-align: left;
+      font: var(--mat-sys-body-large);
+      font-weight: 400;
+      padding: 7px 12px;
+      border: 0;
+      border-bottom: 1px solid #e6d8b0;
+      vertical-align: middle;
+    }
+    thead th {
+      background: #ead8a6;
+      color: #1a1408;
+      font: var(--mat-sys-label-large);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      line-height: 1.4;
+      border-bottom: 0;
+    }
+    .num {
+      width: 34%;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .basis {
+      display: inline;
+      margin-left: 6px;
+    }
+    .total th,
+    .total td {
+      font-weight: 700;
+    }
+    .total.earn th,
+    .total.earn td {
+      background: #e8f3ec;
+      color: #17683a;
+    }
+    .total.ded th,
+    .total.ded td {
+      background: #fbe9e7;
+      color: #b3261e;
+    }
+  }
+  .attendance.print-attendance {
+    display: grid;
+  }
+  .attendance {
+    margin: 10px 0 0;
+    border-color: #e6d8b0;
+    background: #faf5e8;
   }
   .net {
-    border: 2px solid #000;
-    background: #fff;
-    color: #000;
+    margin-top: 26px;
+    padding: 18px 24px;
+    border: 2px solid #c79a3b;
+    border-radius: 12px;
+    background: #faf5e8;
+    color: #1a1408;
+  }
+  .net__label {
+    color: #7a5a14;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .net__words {
+    opacity: 1;
   }
   .net__amount {
-    color: #000;
+    color: #1a1408;
+    font-size: 32px;
+  }
+  .ytd {
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: #faf5e8;
+  }
+  .ytd__note {
+    margin-top: 6px;
+  }
+  .disclaimer {
+    padding-top: 8px;
+    border-top: 1px dashed #d9c79a;
   }
   .printed {
     margin: 8px 0 0;

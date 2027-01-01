@@ -1,4 +1,5 @@
 <app-page-header
+  class="no-print"
   title="Work schedules"
   description="Weekly roster from each employee's shift, holidays and approved leave."
 >
@@ -36,19 +37,45 @@
 
 @if (printing()) {
   <div class="print-only">
-    <app-print-header
-      title="Work schedule"
-      [subtitle]="
-        (weekStart() | date: 'd MMM') +
-        ' – ' +
-        (weekEnd() | date: 'd MMM yyyy') +
-        (filterSummary() ? ' · ' + filterSummary() : '')
-      "
-    />
+    <header class="sheet-head">
+      <div class="sheet-head__top">
+        <div class="sheet-head__id">
+          <p class="sheet-head__kicker">Weekly roster</p>
+          <p class="sheet-head__title">Work schedule</p>
+          @if (filterSummary()) {
+            <p class="sheet-head__filter">{{ filterSummary() }}</p>
+          }
+        </div>
+        <div class="sheet-head__meta">
+          <p class="sheet-head__week">
+            {{ weekStart() | date: 'd MMM' }} – {{ weekEnd() | date: 'd MMM yyyy' }}
+          </p>
+          <p>Printed on {{ today | date: 'd MMM yyyy' }}</p>
+        </div>
+      </div>
+      <dl class="sheet-stats">
+        <div class="sheet-stats__item" data-tone="shift">
+          <dt>Shifts</dt>
+          <dd>{{ stats().shifts }}</dd>
+        </div>
+        <div class="sheet-stats__item" data-tone="holiday">
+          <dt>Holiday days</dt>
+          <dd>{{ stats().holidays }}</dd>
+        </div>
+        <div class="sheet-stats__item" data-tone="leave">
+          <dt>Leave days</dt>
+          <dd>{{ stats().leave }}</dd>
+        </div>
+        <div class="sheet-stats__item" data-tone="multi">
+          <dt>On 2+ shifts</dt>
+          <dd>{{ stats().multi }}</dd>
+        </div>
+      </dl>
+    </header>
   </div>
 }
 
-<section class="stats" aria-label="This week">
+<section class="stats no-print" aria-label="This week">
   <div class="stat" data-tone="shift">
     <span class="stat__value">{{ stats().shifts }}</span>
     <span class="stat__label">Shifts this week</span>
@@ -151,7 +178,7 @@
     <button mat-flat-button type="button" (click)="schedule.reload()">Try again</button>
   </app-empty-state>
 } @else if (data(); as d) {
-  <div class="card grid-card" [class.refreshing]="schedule.isLoading()">
+  <div class="card grid-card print-landscape" [class.refreshing]="schedule.isLoading()">
     <div class="scroll" role="region" aria-label="Weekly schedule" tabindex="0">
       <table class="schedule">
         <caption class="cdk-visually-hidden">

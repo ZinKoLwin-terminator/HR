@@ -32,7 +32,7 @@ export const MAX_SEARCH_LENGTH = 100;
  * overwriting. When it has never seen the record it fetches it first.
  */
 export abstract class HttpCrudService<T extends ApiEntity> implements CrudDataService<T> {
-  private readonly http = inject(HttpClient);
+  protected readonly http = inject(HttpClient);
   private readonly baseUrl = inject(API_BASE_URL);
   private readonly rowVersions = new Map<number, string>();
 
@@ -43,7 +43,7 @@ export abstract class HttpCrudService<T extends ApiEntity> implements CrudDataSe
   /** When set, only these sort keys are sent (the API rejects unknown keys); others are dropped. */
   protected readonly sortKeys?: readonly string[];
 
-  private get url(): string {
+  protected get url(): string {
     return `${this.baseUrl}/${this.resource}`;
   }
 
@@ -138,7 +138,7 @@ export abstract class HttpCrudService<T extends ApiEntity> implements CrudDataSe
   }
 
   /** Explicit version, else the last one seen, else fetch the record to learn it. */
-  private versionFor(id: number, explicit?: string): Observable<string> {
+  protected versionFor(id: number, explicit?: string): Observable<string> {
     const known = explicit ?? this.rowVersions.get(id);
     if (known) {
       return of(known);
@@ -149,7 +149,7 @@ export abstract class HttpCrudService<T extends ApiEntity> implements CrudDataSe
     );
   }
 
-  private remember(item: T): void {
+  protected remember(item: T): void {
     if (item.rowVersion) {
       this.rowVersions.set(item.id, item.rowVersion);
     }
@@ -183,7 +183,7 @@ export abstract class HttpCrudService<T extends ApiEntity> implements CrudDataSe
     return params;
   }
 
-  private fail(error: unknown): Observable<never> {
+  protected fail(error: unknown): Observable<never> {
     return throwError(() => mapHttpError(error));
   }
 }

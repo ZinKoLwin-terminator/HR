@@ -102,6 +102,7 @@ for d in keys kpi-evidence grievance-files announcement-files excel-uploads; do
 done
 # Employee profile photos are personal data: only the service user can read them.
 install -d -o hrms -g hrms -m 700 /var/lib/hrms/employee-photos
+install -d -o hrms -g hrms -m 700 /var/lib/hrms/company-logos
 ENV_CHANGED=0
 if [ ! -f /etc/hrms/hrms.env ]; then
   (
@@ -118,6 +119,7 @@ Grievance__FileFolder=/var/lib/hrms/grievance-files
 Announcement__FileFolder=/var/lib/hrms/announcement-files
 Excel__StorageFolder=/var/lib/hrms/excel-uploads
 Employee__PhotoFolder=/var/lib/hrms/employee-photos
+Company__LogoFolder=/var/lib/hrms/company-logos
 # Moving data from another server? Replace this with that server's key, or anonymous grievances lose their submitter.
 Grievance__PseudonymKey=$(openssl rand -base64 48 | tr -d '\n')
 OpenApi__Enabled=false
@@ -142,6 +144,7 @@ add_env() {
   fi
 }
 add_env Employee__PhotoFolder /var/lib/hrms/employee-photos
+add_env Company__LogoFolder /var/lib/hrms/company-logos
 if [ ! -f /etc/hrms/hrms-mobile.env ]; then
   ( umask 077; printf 'MobileAuth__SigningKey=%s\n' "$(openssl rand -base64 48 | tr -d '\n')" > /etc/hrms/hrms-mobile.env )
   echo "Created /etc/hrms/hrms-mobile.env (new token signing key)."

@@ -16,7 +16,11 @@
     >
       <mat-icon>arrow_back</mat-icon>
     </a>
-    <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    @if (c.logoUrl) {
+      <img class="head__tile head__logo" [src]="c.logoUrl" [alt]="c.name + ' logo'" />
+    } @else {
+      <span class="head__tile" aria-hidden="true">{{ initials() }}</span>
+    }
     <div class="head__main">
       <h1>{{ c.name }}</h1>
       <div class="head__tags">
@@ -36,6 +40,11 @@
           <mat-icon>more_vert</mat-icon>
         </button>
         <mat-menu #more="matMenu" xPosition="before">
+          @if (canEdit() && c.logoUrl) {
+            <button mat-menu-item type="button" [disabled]="logoBusy()" (click)="removeLogo()">
+              <mat-icon>hide_image</mat-icon><span>Remove logo</span>
+            </button>
+          }
           @if (canEdit()) {
             @if (c.status === 'Active') {
               <button mat-menu-item type="button" (click)="setCompanyStatus('Inactive')">
@@ -55,6 +64,22 @@
         </mat-menu>
       }
       @if (canEdit()) {
+        <input
+          #logoInput
+          type="file"
+          hidden
+          accept="image/png,image/jpeg"
+          aria-label="Company logo file"
+          (change)="onLogoPicked($event)"
+        />
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="logoBusy()"
+          (click)="logoInput.click()"
+        >
+          <mat-icon>add_photo_alternate</mat-icon>{{ c.logoUrl ? 'Change logo' : 'Upload logo' }}
+        </button>
         <a mat-flat-button [routerLink]="['/organization/companies', c.id, 'edit']">
           <mat-icon>edit</mat-icon>Edit company
         </a>

@@ -29,7 +29,6 @@ import { AvatarComponent } from '../../../shared/components/avatar/avatar.compon
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
-import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { SearchFieldComponent } from '../../../shared/components/search-field/search-field.component';
 import { addDays, dayOfWeek, todayIso } from '../../../shared/utilities/date.util';
 import { safeValue } from '../../../shared/utilities/resource-value';
@@ -87,7 +86,6 @@ export function groupScheduleRows(rows: ScheduleRow[], by: ScheduleGrouping): Sc
     MatTooltipModule,
     PageHeaderComponent,
     RefreshButtonComponent,
-    PrintHeaderComponent,
     RouterLink,
     SearchFieldComponent,
   ],

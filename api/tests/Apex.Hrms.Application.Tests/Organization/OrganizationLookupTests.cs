@@ -67,9 +67,9 @@ public sealed class OrganizationLookupTests : IDisposable
 
         Assert.Equal(
             [
-                new CompanyLookupDto(alpha.Id, "ALP", "Alpha Co", "Active"),
-                new CompanyLookupDto(bravo.Id, "BRA", "Bravo Co", "Inactive"),
-                new CompanyLookupDto(charlie.Id, "CHA", "Charlie Co", "Active"),
+                new CompanyLookupDto(alpha.Id, "ALP", "Alpha Co", "Active", null),
+                new CompanyLookupDto(bravo.Id, "BRA", "Bravo Co", "Inactive", null),
+                new CompanyLookupDto(charlie.Id, "CHA", "Charlie Co", "Active", null),
             ],
             lookup.Companies);
         Assert.Equal(
@@ -110,7 +110,7 @@ public sealed class OrganizationLookupTests : IDisposable
     public void The_lookup_rows_carry_only_the_contract_fields()
     {
         Assert.Equal(["Companies", "Branches", "Departments", "Sections", "Positions", "JobGrades"], PropertiesOf<OrganizationLookupDto>());
-        Assert.Equal(["Id", "Code", "Name", "Status"], PropertiesOf<CompanyLookupDto>());
+        Assert.Equal(["Id", "Code", "Name", "Status", "LogoUrl"], PropertiesOf<CompanyLookupDto>());
         Assert.Equal(["Id", "CompanyId", "Code", "Name", "Status"], PropertiesOf<BranchLookupDto>());
         Assert.Equal(["Id", "CompanyId", "BranchId", "Code", "Name", "Status"], PropertiesOf<DepartmentLookupDto>());
         Assert.Equal(["Id", "DepartmentId", "Code", "Name", "Status"], PropertiesOf<SectionLookupDto>());

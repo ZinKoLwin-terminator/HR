@@ -112,6 +112,7 @@ internal static class AuthenticationSetup
             GrievanceUploadRateLimit.Add(options, configuration);
             AnnouncementUploadRateLimit.Add(options, configuration);
             EmployeePhotoUploadRateLimit.Add(options, configuration);
+            CompanyLogoUploadRateLimit.Add(options, configuration);
 
             options.OnRejected = async (context, cancellationToken) =>
             {
@@ -131,6 +132,7 @@ internal static class AuthenticationSetup
                         GrievanceUploadRateLimit.Policy => GrievanceUploadRateLimit.RejectedMessage,
                         AnnouncementUploadRateLimit.Policy => AnnouncementUploadRateLimit.RejectedMessage,
                         EmployeePhotoUploadRateLimit.Policy => EmployeePhotoUploadRateLimit.RejectedMessage,
+                        CompanyLogoUploadRateLimit.Policy => CompanyLogoUploadRateLimit.RejectedMessage,
                         _ => "Too many attempts. Wait a minute and try again.",
                     },
                 };

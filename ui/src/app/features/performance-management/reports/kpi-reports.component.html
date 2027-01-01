@@ -433,14 +433,33 @@
 }
 
 @if (printing() && result(); as view) {
-  <div class="print-only" data-testid="report-print">
-    <app-print-header [title]="definition().title" [subtitle]="filterSummary().join(' · ')" />
-    @if (view.facts.length) {
-      <p class="print-note">
-        @for (fact of view.facts; track fact.label; let last = $last) {
-          {{ fact.label }}: {{ fact.value }}{{ last ? '' : ' · ' }}
+  <div class="print-only print-landscape kpi-print" data-testid="report-print">
+    <header class="kpi-print__head">
+      <div>
+        <p class="kpi-print__kicker">KPI report</p>
+        <p class="kpi-print__title">{{ definition().title }}</p>
+        @if (filterSummary().length) {
+          <p class="kpi-print__filters">
+            @for (line of filterSummary(); track line) {
+              <span class="kpi-print__chip">{{ line }}</span>
+            }
+          </p>
         }
+      </div>
+      <p class="kpi-print__date">
+        <span>Printed on</span>
+        {{ printedOn | appDate }}
       </p>
+    </header>
+    @if (view.facts.length) {
+      <dl class="kpi-print__facts">
+        @for (fact of view.facts; track fact.label) {
+          <div class="kpi-print__fact">
+            <dt>{{ fact.label }}</dt>
+            <dd>{{ fact.value }}</dd>
+          </div>
+        }
+      </dl>
     }
     <table class="print-table">
       <caption class="cdk-visually-hidden">
@@ -456,6 +475,13 @@
         </tr>
       </thead>
       <tbody>
+        @if (!view.rows.length) {
+          <tr>
+            <td class="print-empty" [attr.colspan]="definition().columns.length">
+              No records match the selected filters.
+            </td>
+          </tr>
+        }
         @for (row of view.rows; track row.id) {
           <tr>
             @for (column of definition().columns; track column.key) {
@@ -516,10 +542,12 @@
         </tbody>
       </table>
     }
-    <p class="print-note">
-      Rows {{ view.rows.length ? view.pageIndex * view.pageSize + 1 : 0 }} to
-      {{ view.pageIndex * view.pageSize + view.rows.length }} of {{ view.total }} (the page shown on
-      screen). Figures are the server's.
-    </p>
+    @if (view.rows.length) {
+      <p class="print-note print-note--footer">
+        Rows {{ view.pageIndex * view.pageSize + 1 }} to
+        {{ view.pageIndex * view.pageSize + view.rows.length }} of {{ view.total }} (the page shown
+        on screen). Figures are the server's.
+      </p>
+    }
   </div>
 }

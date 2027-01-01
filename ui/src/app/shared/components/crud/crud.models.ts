@@ -71,8 +71,11 @@ export interface FieldConfig {
   nullable?: boolean;
   /** `select` only: the text of the empty entry instead of "None" (e.g. "Any place"). */
   nullLabel?: string;
-  /** `select` only: show the (few) options as a row of toggle buttons instead of a dropdown. */
-  display?: 'segmented';
+  /**
+   * `select` only: show the (few) options as a row of toggle buttons (`segmented`) or radio
+   * buttons (`radio`) instead of a dropdown.
+   */
+  display?: 'segmented' | 'radio';
   /** `select` only: placeholder while there are no options (e.g. "Choose a company first"). */
   emptyPlaceholder?: string;
   /** Spans both columns of the form grid. */
@@ -168,7 +171,7 @@ export interface CrudPageConfig<T extends Entity> {
   permissionKeys?: Partial<Record<string, string>>;
   /**
    * Shows a Print action (browser print of the current view, or of every matching row). Default
-   * true, except for an embedded list (a profile tab), which is printed with its host screen.
+   * false: list pages do not offer printing.
    */
   printable?: boolean;
   /** Note shown at the top of the create/edit form (`null` for a new record); null hides it. */

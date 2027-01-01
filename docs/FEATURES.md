@@ -15,7 +15,7 @@ button (refreshing there could throw away what is being typed); the payroll peri
 its status is changed by other people.
 
 Most list pages show their counts beside the title (the summary bar). Where a count matches a filter of the page it is
-also a **filter shortcut** (dotted underline): choosing it applies the matching filter, choosing it again clears it, and
+also a **filter shortcut**: choosing it applies the matching filter, choosing it again clears it, and
 the chosen count is highlighted while its filter applies. Total clears that filter only; the search and the other filters
 stay. On most pages the counts cover the whole list, so with a search the list can show fewer rows than the count.
 The Filter drawer stays the main control and the two always agree. Counts that are not shortcuts stay plain text.

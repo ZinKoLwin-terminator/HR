@@ -15,6 +15,37 @@
   padding: 16px;
 }
 
+.company {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--app-radius-md);
+
+  p {
+    margin: 0;
+  }
+}
+
+.company__logo {
+  flex: none;
+  width: auto;
+  max-width: 96px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.company__label {
+  font: var(--mat-sys-label-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.company__name {
+  font: var(--mat-sys-title-small);
+}
+
 .hint {
   margin: 0;
   font: var(--mat-sys-body-small);
@@ -51,28 +82,60 @@
 
 .letter__head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 28px;
-  padding-bottom: 12px;
-  border-bottom: 2px solid #000;
+  margin-bottom: 32px;
+  padding-bottom: 14px;
+  border-bottom: 3px solid #edb436;
+}
+
+.letter__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.letter__logo {
+  width: auto;
+  max-width: 130px;
+  height: 46px;
+  object-fit: contain;
 }
 
 .letter__org {
+  margin: 0;
   font-size: 18px;
   font-weight: 700;
+  color: #302101;
 }
 
 .letter__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
   text-align: right;
   font-size: 12px;
+  color: #4a463f;
+
+  b {
+    margin-right: 6px;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #c18812;
+  }
 }
 
 .letter__subject {
-  margin: 0 0 16px;
-  font-size: 16px;
+  margin: 0 0 20px;
+  padding-left: 12px;
+  border-left: 4px solid #edb436;
+  font-size: 17px;
   font-weight: 700;
-  text-decoration: underline;
+  letter-spacing: 0.02em;
+  color: #302101;
 }
 
 .letter__sign {
@@ -84,13 +147,19 @@
   display: inline-block;
   min-width: 220px;
   padding-top: 6px;
-  border-top: 1px solid #000;
-  font-size: 12px;
+  border-top: 2px solid #edb436;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b665d;
 }
 
 .letter__note {
-  margin-top: 40px;
+  margin-top: 48px;
+  padding-top: 8px;
+  border-top: 1px solid #ecd9a6;
   font-size: 10px;
+  color: #8a8376;
 }
 
 @media (max-width: 899.98px) {
@@ -110,5 +179,7 @@
     max-width: none;
     padding: 0;
     border: 0;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }

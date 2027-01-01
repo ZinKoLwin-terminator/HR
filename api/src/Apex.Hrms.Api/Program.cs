@@ -28,6 +28,7 @@ builder.Services
     .AddGrievanceFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
     .AddAnnouncementFileStorage(builder.Configuration, builder.Environment.ContentRootPath)
     .AddEmployeePhotoStorage(builder.Configuration, builder.Environment.ContentRootPath)
+    .AddCompanyLogoStorage(builder.Configuration, builder.Environment.ContentRootPath)
     .AddGrievancePseudonyms(builder.Configuration)
     .AddHrmsDataProtection(builder.Configuration, builder.Environment.ContentRootPath)
     .AddHrmsForwardedHeaders(builder.Configuration)

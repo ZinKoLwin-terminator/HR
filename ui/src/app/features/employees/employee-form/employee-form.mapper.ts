@@ -6,6 +6,7 @@ import {
   Gender,
   MaritalStatus,
   PaymentMethod,
+  fullName,
 } from '../../../core/models/employee.models';
 import {
   DEFAULT_ATTENDANCE_LOCATION,
@@ -33,8 +34,7 @@ export function toFormValues(employee: Employee | null, suggestedCode: string | 
     };
   }
   return {
-    firstName: employee.firstName,
-    lastName: employee.lastName,
+    fullName: fullName(employee),
     gender: employee.gender,
     dateOfBirth: employee.dateOfBirth,
     maritalStatus: employee.maritalStatus,
@@ -82,12 +82,21 @@ const id = (value: unknown): number => Number(value);
 const optionalId = (value: unknown): number | null =>
   value === null || value === undefined || value === '' ? null : Number(value);
 
+/**
+ * The form asks for one Full name; the record keeps first and last name. The last word is the last
+ * name, the rest the first name. A single word is the first name and the last name stays empty.
+ */
+export function splitFullName(name: string): { firstName: string; lastName: string } {
+  const cut = name.lastIndexOf(' ');
+  if (cut < 0) return { firstName: name, lastName: '' };
+  return { firstName: name.slice(0, cut).trim(), lastName: name.slice(cut + 1) };
+}
+
 /** Flat form values → employee model. */
 export function toEmployeeModel(v: FormValues, photoUrl: string | null): CreateModel<Employee> {
   return {
     employeeCode: text(v['employeeCode']),
-    firstName: text(v['firstName']),
-    lastName: text(v['lastName']),
+    ...splitFullName(text(v['fullName'])),
     gender: v['gender'] as Gender,
     dateOfBirth: text(v['dateOfBirth']),
     maritalStatus: v['maritalStatus'] as MaritalStatus,

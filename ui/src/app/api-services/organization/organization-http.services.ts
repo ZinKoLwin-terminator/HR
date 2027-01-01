@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, catchError, switchMap, tap } from 'rxjs';
 import { CreateModel, UpdateModel } from '../../core/models/common.models';
 import {
   Branch,
@@ -25,6 +25,34 @@ import { HttpCrudService } from '../http-crud.service';
 export class CompanyHttpService extends HttpCrudService<Company> implements CompanyDataService {
   protected readonly resource = 'companies';
   protected readonly filterKeys = ['status'] as const;
+
+  /**
+   * POST /{id}/logo as multipart (`rowVersion`, `file`) with the company's newest rowVersion. The
+   * answer is the whole company with its new `logoUrl` and rowVersion.
+   */
+  uploadLogo(id: number, file: File): Observable<Company> {
+    return this.versionFor(id).pipe(
+      switchMap((rowVersion) => {
+        const body = new FormData();
+        body.append('rowVersion', rowVersion);
+        body.append('file', file, file.name);
+        // No Content-Type header: the browser sets it with the multipart boundary.
+        return this.http.post<Company>(`${this.url}/${id}/logo`, body);
+      }),
+      tap((company) => this.remember(company)),
+      catchError((e) => this.fail(e)),
+    );
+  }
+
+  removeLogo(id: number): Observable<Company> {
+    return this.versionFor(id).pipe(
+      switchMap((rowVersion) =>
+        this.http.delete<Company>(`${this.url}/${id}/logo`, { body: { rowVersion } }),
+      ),
+      tap((company) => this.remember(company)),
+      catchError((e) => this.fail(e)),
+    );
+  }
 }
 
 @Injectable({ providedIn: 'root' })

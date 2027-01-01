@@ -1,6 +1,14 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import {
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -39,7 +47,7 @@ import {
 } from '../../../shared/components/crud/crud.models';
 import { EntityFormDialogComponent } from '../../../shared/components/crud/entity-form-dialog.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
-import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
+import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { safeValue } from '../../../shared/utilities/resource-value';
 import { OrganizationLookupService } from '../../organization/organization-lookups';
 import { RatingBandScaleComponent } from '../rating-bands/rating-band-scale.component';
@@ -175,6 +183,7 @@ export function addedWeight(template: Pick<KpiTemplate, 'defaultWeight'>, total:
 @Component({
   selector: 'app-plan-detail',
   imports: [
+    AppDatePipe,
     AvatarComponent,
     DecimalPipe,
     EmptyStateComponent,
@@ -182,7 +191,6 @@ export function addedWeight(template: Pick<KpiTemplate, 'defaultWeight'>, total:
     MatIconModule,
     MatProgressBarModule,
     MatTooltipModule,
-    PrintHeaderComponent,
     RatingBandScaleComponent,
     RouterLink,
   ],
@@ -204,6 +212,7 @@ export class PlanDetailComponent {
   private readonly router = inject(Router);
   private readonly permissions = inject(PermissionService);
   private readonly printer = inject(PrintService);
+  private readonly injector = inject(Injector);
 
   /** UX only (the server enforces): add needs Create, edit/remove/finalize Edit, delete Delete. */
   protected readonly canCreate = computed(() => this.permissions.can('kpi-setup:Create'));
@@ -342,8 +351,18 @@ export class PlanDetailComponent {
     this.detail.reload();
   }
 
+  /** True while the print sheet is shown (between Print and the end of the browser dialog). */
+  protected readonly printing = signal(false);
+  protected readonly printedOn = new Date();
+
+  /** Lays out the designed print sheet, then opens the browser's print dialog. */
+  constructor() {
+    this.printer.afterPrint$.pipe(takeUntilDestroyed()).subscribe(() => this.printing.set(false));
+  }
+
   protected print(): void {
-    this.printer.print();
+    this.printing.set(true);
+    afterNextRender(() => this.printer.print(), { injector: this.injector });
   }
 
   /** Runs one write; the actions stay disabled until it answers. */

@@ -1,5 +1,7 @@
 import { Injectable, Injector, Signal, Type, inject } from '@angular/core';
+import { Observable, from, switchMap } from 'rxjs';
 import { Entity } from '../../core/models/common.models';
+import { logoFileProblem, readAsDataUrl } from '../../shared/utilities/logo-file.util';
 import {
   Branch,
   Company,
@@ -56,6 +58,21 @@ export class CompanyMockService extends InMemoryCrudService<Company> implements 
 
   protected override describe(entity: Company): string {
     return entity.name;
+  }
+
+  /** The demo keeps the picture in the browser as a data URL. Same rules as the API: PNG or JPG, at most 1 MB. */
+  uploadLogo(id: number, file: File): Observable<Company> {
+    const problem = logoFileProblem(file);
+    if (problem) {
+      return this.respond(() => this.validationError(problem, { file: problem }));
+    }
+    return from(readAsDataUrl(file)).pipe(
+      switchMap((logoUrl) => this.respond(() => this.updateNow(id, { logoUrl }))),
+    );
+  }
+
+  removeLogo(id: number): Observable<Company> {
+    return this.respond(() => this.updateNow(id, { logoUrl: null }));
   }
 
   protected override validate(candidate: Company): void {

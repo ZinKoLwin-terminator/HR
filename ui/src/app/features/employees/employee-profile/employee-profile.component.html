@@ -38,6 +38,15 @@
           }
         </p>
       </div>
+      @if (v.companyLogo && v.companyLogo !== brokenLogo()) {
+        <img
+          class="hero__company"
+          [src]="v.companyLogo"
+          [alt]="v.company + ' logo'"
+          [title]="v.company"
+          (error)="brokenLogo.set(v.companyLogo)"
+        />
+      }
       <div class="hero__actions">
         <a mat-stroked-button routerLink="/employees/list" aria-label="Back to employee list">
           <mat-icon>arrow_back</mat-icon>Back
@@ -235,7 +244,7 @@
 
   @if (printing()) {
     <app-profile-print
-      class="print-only"
+      class="print-only print-clean"
       [employee]="v.employee"
       [org]="v.org"
       (ready)="onPrintReady()"

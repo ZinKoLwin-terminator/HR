@@ -1050,15 +1050,57 @@ a {
 }
 
 @media print {
+  html:has(.payslip) {
+    page: payslip;
+  }
+}
+
+// Wide grids (work schedule roster) print on landscape paper. No page margin, so the browser prints no
+// header or footer (URL, date); the spacing is padding on the screen's host element.
+@page landscape {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  html:has(.print-landscape) {
+    page: landscape;
+  }
+}
+
+// Documents that print on their own (profile, letters): no page margin, so the browser has no room
+// for its own header and footer (date, title, URL, page number). The spacing is padding on the
+// `.print-clean` element instead.
+@page clean {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
   .print-only {
     display: block !important;
+  }
+
+  // The page name goes on the root: a named page on an inner element forces a break before it, which
+  // left an empty first page (with the browser header and footer) ahead of the document.
+  html:has(.print-clean) {
+    page: clean;
+  }
+
+  .print-clean {
+    box-sizing: border-box;
+    padding: 15mm 12mm !important;
   }
 
   // Shell: sidebar, top bar, footer, breadcrumbs, toasts and menus; controls that mean nothing on paper.
   mat-sidenav,
   app-header,
+  app-module-navigation,
+  app-context-sidebar,
+  app-command-palette,
   app-footer,
   app-breadcrumbs,
+  .drawer-backdrop,
   .skip-link,
   .cdk-overlay-container,
   .no-print,
@@ -1100,6 +1142,20 @@ a {
 
   .shell__main {
     padding: 0 !important;
+  }
+
+  // Current shell (app-main-layout): the body reserves room for the floating sidebar and the
+  // main area has screen padding; paper uses the full width.
+  .app,
+  .shell-body,
+  .shell-main {
+    display: block !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
   }
 
   * {

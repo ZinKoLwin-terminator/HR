@@ -10,7 +10,12 @@ import {
 } from '../../models/organization.models';
 import { CrudDataService } from './crud-data.service';
 
-export abstract class CompanyDataService extends CrudDataService<Company> {}
+export abstract class CompanyDataService extends CrudDataService<Company> {
+  /** Uploads (or replaces) the company logo: a PNG or JPG of at most 1 MB. Answers the company with its new `logoUrl`. */
+  abstract uploadLogo(id: number, file: File): Observable<Company>;
+  /** Removes the logo. A company without one is returned unchanged. */
+  abstract removeLogo(id: number): Observable<Company>;
+}
 export abstract class BranchDataService extends CrudDataService<Branch> {}
 export abstract class DepartmentDataService extends CrudDataService<Department> {}
 export abstract class SectionDataService extends CrudDataService<Section> {}

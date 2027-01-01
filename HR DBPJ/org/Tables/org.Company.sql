@@ -20,6 +20,9 @@ CREATE TABLE [org].[Company]
     [ModifiedAtUtc]      datetime2(3)   NOT NULL CONSTRAINT [DF_Company_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()),
     [ModifiedByUserId]   int            NULL,
     [RowVersion]         rowversion     NOT NULL,
+    -- Added last so existing databases get a plain ALTER TABLE ADD (no table rebuild).
+    -- Address of the uploaded logo (/api/companies/{id}/logo/{key}); the image bytes are in file storage, not in this table.
+    [LogoUrl]            nvarchar(400)  NULL,
     CONSTRAINT [PK_Company] PRIMARY KEY CLUSTERED ([Id]),
     CONSTRAINT [UQ_Company_Code] UNIQUE ([Code]),
     CONSTRAINT [UQ_Company_Name] UNIQUE ([Name]),

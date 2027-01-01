@@ -3,7 +3,11 @@
 <article class="payslip" [attr.aria-label]="'Payslip, ' + p.employeeName + ', ' + p.periodName">
   <header class="head">
     <div class="org">
-      <span class="org__mark" aria-hidden="true">{{ p.companyName.charAt(0) }}</span>
+      @if (logoUrl(); as logo) {
+        <img class="org__logo" [src]="logo" alt="" (error)="onLogoError()" />
+      } @else {
+        <span class="org__mark" aria-hidden="true">{{ p.companyName.charAt(0) }}</span>
+      }
       <div>
         <p class="org__name">{{ p.companyName }}</p>
         @if (p.companyAddress) {
@@ -75,21 +79,7 @@
           Earnings
         </caption>
         <tbody>
-          <tr>
-            <th scope="row">
-              Basic salary
-              @let days = paidDays();
-              <span class="basis">{{
-                p.basicNote
-                  ? p.basicNote
-                  : days.prorated
-                    ? 'Prorated, ' + days.paid + ' of ' + days.of + ' days'
-                    : 'Monthly'
-              }}</span>
-            </th>
-            <td class="num">{{ p.basicSalary | money: digits() }}</td>
-          </tr>
-          @for (line of p.earnings; track $index) {
+          @for (line of earningLines(); track $index) {
             <tr>
               <th scope="row">
                 {{ line.name }} <span class="basis">{{ line.basis }}</span>
@@ -152,6 +142,47 @@
     </section>
   </div>
 
+  <!-- Paper only: earnings and deductions as one table (hidden on screen). -->
+  <table class="sheet">
+    <caption class="cdk-visually-hidden">
+      Earnings and deductions
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">Description</th>
+        <th scope="col" class="num">Amount ({{ currency() }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (line of earningLines(); track $index) {
+        <tr class="earn">
+          <th scope="row">
+            {{ line.name }} <span class="basis">{{ line.basis }}</span>
+          </th>
+          <td class="num">{{ line.amount | number: amountFormat() }}</td>
+        </tr>
+      }
+      <tr class="earn total">
+        <th scope="row">Gross pay</th>
+        <td class="num">{{ p.grossSalary | number: amountFormat() }}</td>
+      </tr>
+      @if (p.deductions.length > 0) {
+        @for (line of p.deductions; track $index) {
+          <tr class="ded">
+            <th scope="row">
+              {{ line.name }} <span class="basis">{{ line.basis }}</span>
+            </th>
+            <td class="num minus">− {{ line.amount | number: amountFormat() }}</td>
+          </tr>
+        }
+        <tr class="ded total">
+          <th scope="row">Total deductions</th>
+          <td class="num minus">− {{ p.totalDeductions | number: amountFormat() }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+
   <section class="net" aria-label="Net pay">
     <div>
       <p class="net__label">Net pay</p>
@@ -159,6 +190,25 @@
     </div>
     <strong class="net__amount">{{ p.netSalary | money: digits() }}</strong>
   </section>
+
+  <dl class="attendance print-attendance" aria-label="Attendance this period">
+    <div>
+      <dt>Days paid</dt>
+      <dd>{{ paidDays().paid }} / {{ paidDays().of }}</dd>
+    </div>
+    <div>
+      <dt>Working days</dt>
+      <dd>{{ p.workingDays }}</dd>
+    </div>
+    <div>
+      <dt>Overtime</dt>
+      <dd>{{ p.overtimeMinutes ? overtime() : '—' }}</dd>
+    </div>
+    <div>
+      <dt>Unpaid leave</dt>
+      <dd>{{ p.unpaidLeaveDays ? p.unpaidLeaveDays + ' d' : '—' }}</dd>
+    </div>
+  </dl>
 
   @if (ytd(); as y) {
     <dl class="ytd" [attr.aria-label]="'Year to date, ' + y.count + ' payslips since ' + y.since">

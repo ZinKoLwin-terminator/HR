@@ -1,0 +1,83 @@
+<article class="dlg" aria-label="{{ moduleLabel() }} user guide">
+  <header class="dlg__head">
+    <h2 class="dlg__title" tabindex="-1" #title>{{ moduleLabel() }} user guide</h2>
+    <div class="dlg__tools">
+      <div class="lang" role="group" aria-label="Language">
+        <button
+          type="button"
+          class="lang__option"
+          [class.lang__option--on]="lang() === 'en'"
+          [attr.aria-pressed]="lang() === 'en'"
+          (click)="lang.set('en')"
+        >
+          English
+        </button>
+        <button
+          type="button"
+          class="lang__option"
+          [class.lang__option--on]="lang() === 'my'"
+          [attr.aria-pressed]="lang() === 'my'"
+          (click)="lang.set('my')"
+        >
+          မြန်မာ
+        </button>
+      </div>
+      <button mat-stroked-button type="button" (click)="closed.emit()">
+        <mat-icon>arrow_back</mat-icon>
+        {{ lang() === 'my' ? 'Overview သို့ ပြန်သွားမည်' : 'Back to overview' }}
+      </button>
+    </div>
+  </header>
+
+  <div class="dlg__body">
+    <p class="dlg__intro">{{ text(guide().intro) }}</p>
+
+    @for (section of guide().sections; track section.title.en) {
+      <section class="sec">
+        <div class="sec__head">
+          <h3>{{ text(section.title) }}</h3>
+          <span class="sec__who">{{ text(section.who) }}</span>
+        </div>
+        <ol class="steps">
+          @for (step of section.steps; track step.title.en) {
+            <li class="step">
+              <div class="step__main">
+                <strong>{{ text(step.title) }}</strong>
+                <p>{{ text(step.text) }}</p>
+                @if (canOpen(step.route)) {
+                  <a
+                    class="step__go"
+                    [routerLink]="step.route"
+                    [attr.aria-label]="'Open ' + step.routeLabel"
+                  >
+                    {{ lang() === 'my' ? '' : 'Open ' }}{{ step.routeLabel
+                    }}{{ lang() === 'my' ? ' သို့သွားမည်' : ''
+                    }}<mat-icon aria-hidden="true">arrow_forward</mat-icon>
+                  </a>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+
+    @if (guide().tips?.length) {
+      <section class="tips">
+        <h3>{{ lang() === 'my' ? 'အကြံပြုချက်များ' : 'Good to know' }}</h3>
+        <ul>
+          @for (tip of guide().tips; track tip.en) {
+            <li>{{ text(tip) }}</li>
+          }
+        </ul>
+      </section>
+    }
+
+    <div class="dlg__actions">
+      <button mat-stroked-button type="button" (click)="closed.emit()">
+        <mat-icon>arrow_back</mat-icon>
+        {{ lang() === 'my' ? 'Overview သို့ ပြန်သွားမည်' : 'Back to overview' }}
+      </button>
+    </div>
+  </div>
+</article>

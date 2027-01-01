@@ -37,7 +37,9 @@ import { safeValue } from '../../../shared/utilities/resource-value';
       display: block;
     }
     .card {
-      padding: 14px 18px;
+      height: 100%;
+      box-sizing: border-box;
+      padding: 20px 22px 22px;
       border: 1px solid var(--app-card-border, var(--mat-sys-outline-variant));
       border-radius: var(--app-radius-lg);
       background: var(--app-card-bg);
@@ -47,13 +49,17 @@ import { safeValue } from '../../../shared/utilities/resource-value';
       display: flex;
       align-items: center;
       justify-content: space-between;
+      margin-bottom: 8px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
     }
     h2 {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin: 0 0 6px;
-      font-size: 16px;
+      margin: 0;
+      font: var(--mat-sys-title-medium);
+      font-weight: 650;
     }
     a {
       color: var(--app-color-primary);
@@ -68,16 +74,13 @@ import { safeValue } from '../../../shared/utilities/resource-value';
     li {
       display: flex;
       flex-direction: column;
-      padding: 6px 0;
+      padding: 10px 0;
       border-bottom: 1px solid var(--mat-sys-outline-variant);
     }
     li:last-child {
       border-bottom: 0;
     }
     li span {
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
       color: var(--mat-sys-on-surface-variant);
       font-size: 12.5px;
     }

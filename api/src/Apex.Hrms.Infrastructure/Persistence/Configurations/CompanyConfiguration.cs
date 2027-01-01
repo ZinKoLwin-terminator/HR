@@ -21,5 +21,6 @@ internal sealed class CompanyConfiguration() : CodedRecordConfiguration<Company>
         builder.Property(c => c.City).HasMaxLength(60);
         builder.Property(c => c.Country).HasMaxLength(60);
         builder.Property(c => c.FoundedDate).HasColumnType("date");
+        builder.Property(c => c.LogoUrl).HasMaxLength(Company.LogoUrlMaxLength);
     }
 }

@@ -244,7 +244,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
   /** Whether the Print action is offered (see {@link CrudPageConfig.printable}). */
   protected readonly canPrint = computed(() => {
     const cfg = this.config();
-    return cfg.printable ?? !cfg.embedded;
+    return cfg.printable ?? false;
   });
 
   /** Rows laid out for printing; null when nothing is being printed. */

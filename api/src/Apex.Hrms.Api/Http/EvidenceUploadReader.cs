@@ -270,5 +270,8 @@ internal sealed record UploadLimits(long MaxFileBytes, string TooLargeMessage)
     /// <summary>An employee profile photo: 1 MB, so the request is at most 2 MB.</summary>
     public static UploadLimits EmployeePhoto { get; } = new(Domain.Employees.EmployeePhoto.MaxBytes, Domain.Employees.EmployeePhoto.TooLargeMessage);
 
+    /// <summary>A company logo: 1 MB, so the request is at most 2 MB.</summary>
+    public static UploadLimits CompanyLogo { get; } = new(Domain.Organization.CompanyLogo.MaxBytes, Domain.Organization.CompanyLogo.TooLargeMessage);
+
     public long MaxRequestBytes => MaxFileBytes + FramingBytes;
 }

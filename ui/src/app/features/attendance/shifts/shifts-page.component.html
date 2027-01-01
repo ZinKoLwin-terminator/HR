@@ -73,15 +73,6 @@
       </app-filter-popup>
       <ng-container listTools>
         <app-refresh-button label="Refresh shifts" [loading]="refreshing()" (refresh)="refresh()" />
-        <button
-          mat-icon-button
-          type="button"
-          matTooltip="Print"
-          aria-label="Print shifts"
-          (click)="print()"
-        >
-          <mat-icon>print</mat-icon>
-        </button>
       </ng-container>
     </app-list-toolbar>
 

@@ -122,6 +122,7 @@ internal sealed class TestHost : IDisposable
         services.AddSingleton<FakeAnnouncementFileStorage>();
         services.AddSingleton<IAnnouncementFileStorage>(sp => sp.GetRequiredService<FakeAnnouncementFileStorage>());
         services.AddSingleton<IEmployeePhotoStorage>(Photos);
+        services.AddSingleton<ICompanyLogoStorage>(Logos);
         services.AddSingleton<INotificationRecipients, FakeNotificationRecipients>();
         services.AddSingleton<FakeNotificationWriter>();
         services.AddSingleton<INotificationWriter>(sp => sp.GetRequiredService<FakeNotificationWriter>());
@@ -147,6 +148,9 @@ internal sealed class TestHost : IDisposable
 
     /// <summary>Where employee photos are kept (in memory).</summary>
     public FakeEmployeePhotoStorage Photos { get; } = new();
+
+    /// <summary>Where company logos are kept (in memory).</summary>
+    public FakeCompanyLogoStorage Logos { get; } = new();
 
     /// <summary>Where evidence files are kept (in memory).</summary>
     public FakeEvidenceStorage EvidenceStorage { get; } = new();

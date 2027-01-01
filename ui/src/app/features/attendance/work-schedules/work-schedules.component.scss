@@ -621,18 +621,264 @@
 // ---- Paper ---------------------------------------------------------------------------------------
 
 @media print {
+  :host {
+    box-sizing: border-box;
+    // Repeated on every sheet (clone), standing in for the page margin.
+    padding: 10mm;
+    font-size: 10px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  // Keep the colours of shifts, holidays and leave on paper.
+  .legend,
+  .schedule {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .sheet-head {
+    margin: 0 0 10px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .sheet-head__top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 2px 0 2px 12px;
+    border-left: 6px solid var(--app-color-primary);
+  }
+
+  .sheet-head__kicker {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #555;
+  }
+
+  .sheet-head__title {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .sheet-head__filter {
+    margin-top: 2px;
+    font-size: 10px;
+    color: #444;
+  }
+
+  .sheet-head__meta {
+    text-align: right;
+    font-size: 10px;
+    color: #555;
+  }
+
+  .sheet-head__week {
+    margin-bottom: 2px;
+    padding: 3px 10px;
+    border: 1.5px solid var(--app-color-primary);
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #000;
+  }
+
+  // Four totals in one ruled strip under the title.
+  .sheet-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin: 10px 0 0;
+    border-top: 1px solid #bbb;
+    border-bottom: 1px solid #bbb;
+  }
+
+  .sheet-stats__item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 5px 12px;
+    border-left: 3px solid var(--tone);
+    border-right: 1px solid #ddd;
+
+    &:last-child {
+      border-right: 0;
+    }
+
+    &[data-tone='shift'] {
+      --tone: var(--app-color-primary);
+    }
+    &[data-tone='holiday'] {
+      --tone: #6d4fe0;
+    }
+    &[data-tone='leave'] {
+      --tone: #e08a00;
+    }
+    &[data-tone='multi'] {
+      --tone: #7c3aed;
+    }
+
+    dt {
+      font-size: 9.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #555;
+    }
+
+    dd {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .legend {
+    margin: 0 0 6px;
+    padding: 4px 0;
+    border-bottom: 1px solid #ccc;
+    gap: 2px 14px;
+    font-size: 9.5px;
+    color: #000;
+  }
+
+  // The card must flow across pages; the table repeats its heading and keeps rows whole.
+  .grid-card {
+    break-inside: auto !important;
+    border: 0;
+    background: #fff;
+  }
+
   .scroll {
     overflow: visible;
   }
 
   .schedule {
     min-width: 0;
+    width: 100%;
+
+    .col-who {
+      width: 42mm;
+    }
+
+    th,
+    td {
+      padding: 1px;
+    }
 
     thead th,
     .who,
     .group-row th {
       position: static;
+      background: #fff;
     }
+
+    thead {
+      display: table-header-group;
+    }
+
+    tfoot {
+      display: table-row-group;
+    }
+
+    thead th {
+      padding: 4px 2px;
+      border-bottom: 1.5px solid #000;
+    }
+
+    .who {
+      padding: 2px 4px;
+    }
+
+    tr {
+      break-inside: avoid;
+    }
+  }
+
+  .day__num {
+    margin: 0 auto;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .day__name,
+  .day__note {
+    font-size: 8.5px;
+    white-space: normal;
+    color: #000;
+  }
+
+  .group-row th {
+    padding: 6px 4px 2px;
+    border-bottom: 1px solid #999;
+    font-size: 11px;
+    break-after: avoid;
+  }
+
+  .who__inner {
+    gap: 0;
+  }
+
+  // Initials avatar and the "n shifts" pill are screen decoration.
+  .who__inner > app-avatar,
+  .multi__dots {
+    display: none;
+  }
+
+  .who__name {
+    font-size: 10px;
+  }
+
+  .who__meta {
+    font-size: 8.5px;
+    color: #444;
+  }
+
+  // Cells show their full text on paper: wrap instead of "08:0…" / "YN Da…".
+  .cell {
+    min-height: 0;
+    padding: 2px 4px;
+    border-radius: 3px;
+  }
+
+  .cell__main,
+  .cell__sub {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.25;
+  }
+
+  .cell__main {
+    font-size: 9.5px;
+  }
+
+  .cell__sub {
+    font-size: 8px;
+  }
+
+  .cell__link {
+    color: inherit;
+  }
+
+  .working-row td {
+    padding: 3px 4px;
+  }
+
+  .working__bar {
+    display: none;
   }
 
   .grid-card {

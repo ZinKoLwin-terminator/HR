@@ -12,7 +12,7 @@ internal abstract class EmployeeFieldsValidator<TRequest> : RequestValidator<TRe
     protected EmployeeFieldsValidator()
     {
         RuleForText(x => x.FirstName, "First name").RequiredText(60);
-        RuleForText(x => x.LastName, "Last name").RequiredText(60);
+        RuleForText(x => x.LastName, "Last name").OptionalText(60);
         RuleForText(x => x.Gender, "Gender")
             .NotEmpty().WithMessage("Gender is required.")
             .Must(text => GenderText.TryParse(text?.Trim(), out _))

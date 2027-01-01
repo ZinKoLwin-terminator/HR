@@ -72,16 +72,6 @@
           [loading]="refreshing()"
           (refresh)="refresh()"
         />
-        <button
-          mat-icon-button
-          type="button"
-          matTooltip="Print"
-          aria-label="Print leave types"
-          [disabled]="!rows().length"
-          (click)="print()"
-        >
-          <mat-icon>print</mat-icon>
-        </button>
       </ng-container>
     </app-list-toolbar>
 

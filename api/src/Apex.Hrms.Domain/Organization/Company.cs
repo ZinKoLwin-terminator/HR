@@ -38,6 +38,9 @@ public sealed record CompanyDetails(
 
 public sealed class Company : CodedRecord
 {
+    /// <summary>The longest logo address (org.Company.LogoUrl is nvarchar(400)).</summary>
+    public const int LogoUrlMaxLength = 400;
+
     private Company()
     {
     }
@@ -65,6 +68,9 @@ public sealed class Company : CodedRecord
     public string Country { get; private set; } = string.Empty;
 
     public DateOnly FoundedDate { get; private set; }
+
+    /// <summary>Address of the uploaded logo, or null. Server-managed: it changes only through <see cref="ChangeLogo"/>.</summary>
+    public string? LogoUrl { get; private set; }
 
     public static Result<Company> Create(CompanyDetails details, RecordStatus status, DateOnly today)
     {
@@ -120,6 +126,25 @@ public sealed class Company : CodedRecord
         City = normalized.City;
         Country = normalized.Country;
         FoundedDate = normalized.FoundedDate;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Sets the logo to the address of an uploaded picture, or removes it (null or blank). Only the logo changes; the address is at
+    /// most <see cref="LogoUrlMaxLength"/> characters (the org.Company.LogoUrl column). Create and Update never touch it.
+    /// </summary>
+    public Result ChangeLogo(string? logoUrl)
+    {
+        var cleaned = TextNormalization.CleanOptional(logoUrl);
+        if (cleaned is { Length: > LogoUrlMaxLength })
+        {
+            return Result.Failure(AppError.Validation(
+                $"Logo must be at most {LogoUrlMaxLength} characters.",
+                "logoUrl",
+                $"Logo must be at most {LogoUrlMaxLength} characters."));
+        }
+
+        LogoUrl = cleaned;
         return Result.Success();
     }
 }

@@ -49,17 +49,6 @@
           </button>
         </nav>
       }
-      @if (canDownload) {
-        <button
-          mat-stroked-button
-          type="button"
-          [disabled]="downloading()"
-          [attr.aria-label]="'Download PDF of the payslip for ' + p.employeeName"
-          (click)="download(p.id)"
-        >
-          <mat-icon>download</mat-icon>Download PDF
-        </button>
-      }
       <button
         mat-flat-button
         type="button"

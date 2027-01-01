@@ -63,7 +63,6 @@ import {
 } from '../../../shared/components/list-workspace/list-summary.component';
 import { ListToolbarComponent } from '../../../shared/components/list-workspace/list-toolbar.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
-import { PrintHeaderComponent } from '../../../shared/components/print/print-header.component';
 import { RefreshButtonComponent } from '../../../shared/components/refresh-button/refresh-button.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import { ListQuery } from '../../../shared/utilities/list-query';
@@ -174,7 +173,6 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
     MatSelectModule,
     MatTooltipModule,
     PageHeaderComponent,
-    PrintHeaderComponent,
     RefreshButtonComponent,
     RouterLink,
   ],
@@ -322,23 +320,51 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
     }
 
     @if (printing() && result(); as view) {
-      <div class="print-only" data-testid="grievance-report-print">
-        <app-print-header title="Grievance case report" [subtitle]="filterSummary().join(' · ')" />
-        @if (summary.hasValue() ? summary.value() : undefined; as s) {
-          <p class="print-note">
-            Cases: {{ s.total }} · Open: {{ s.open }} · Overdue: {{ s.overdue }} · Resolution rate:
-            {{ percent(s.resolutionRatePct) }} · Average resolution:
-            {{ days(s.averageResolutionDays) }}
+      <div class="print-only print-landscape grv-print" data-testid="grievance-report-print">
+        <header class="grv-print__head">
+          <div>
+            <!-- Not an h1: the screen's own title is the page's one h1. -->
+            <p class="grv-print__title">Grievance case report</p>
+            @if (filterSummary().length) {
+              <div class="grv-print__filters">
+                @for (f of filterSummary(); track f) {
+                  <span class="grv-print__chip">{{ f }}</span>
+                }
+              </div>
+            }
+          </div>
+          <p class="grv-print__date">
+            <span>Printed on</span>
+            {{ today | appDate }}
           </p>
+        </header>
+        @if (summary.hasValue() ? summary.value() : undefined; as s) {
+          <div class="grv-print__facts">
+            <div class="grv-print__fact">
+              <span>Cases</span><strong>{{ s.total }}</strong>
+            </div>
+            <div class="grv-print__fact">
+              <span>Open</span><strong>{{ s.open }}</strong>
+            </div>
+            <div class="grv-print__fact" [class.grv-print__fact--alert]="s.overdue > 0">
+              <span>Overdue</span><strong>{{ s.overdue }}</strong>
+            </div>
+            <div class="grv-print__fact">
+              <span>Resolution rate</span><strong>{{ percent(s.resolutionRatePct) }}</strong>
+            </div>
+            <div class="grv-print__fact">
+              <span>Average resolution</span><strong>{{ days(s.averageResolutionDays) }}</strong>
+            </div>
+          </div>
         }
-        <table class="print-table">
+        <table class="grv-print__table">
           <caption class="cdk-visually-hidden">
             Grievance case report
           </caption>
           <thead>
             <tr>
               @for (c of columns; track c.key) {
-                <th scope="col">{{ c.header }}</th>
+                <th scope="col" [class.num]="c.type === 'number'">{{ c.header }}</th>
               }
             </tr>
           </thead>
@@ -346,7 +372,11 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
             @for (row of view.items; track row.id) {
               <tr>
                 @for (c of columns; track c.key) {
-                  <td>
+                  <td
+                    [class.num]="c.type === 'number'"
+                    [class.case]="c.key === 'caseNo'"
+                    [class.alert]="c.key === 'isOverdue' && row.isOverdue"
+                  >
                     @let value = cell(c, row);
                     @if (c.type === 'date') {
                       {{ value ? ($any(value) | appDate) : '—' }}
@@ -359,10 +389,136 @@ export const GRIEVANCE_REPORT_COLUMNS: TableColumn<GrievanceReportTableRow>[] = 
             }
           </tbody>
         </table>
+        <p class="grv-print__foot">
+          {{ view.items.length }} of {{ view.total }} cases · Case numbers only: subjects,
+          descriptions and submitters are never listed · Confidential
+        </p>
       </div>
     }
   `,
   styles: `
+    .grv-print {
+      box-sizing: border-box;
+      padding: 12mm 10mm;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      color: #1c1c1c;
+      font-size: 10.5px;
+    }
+    .grv-print p {
+      margin: 0;
+    }
+    .grv-print__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      padding: 0 0 12px 16px;
+      margin-bottom: 14px;
+      border-left: 6px solid #b8860b;
+      border-bottom: 1px solid #d9d2c0;
+    }
+    .grv-print__title {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .grv-print__filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .grv-print__chip {
+      padding: 2px 10px;
+      border: 1px solid #d9c98f;
+      border-radius: 999px;
+      background: #fbf5e0;
+      font-size: 11px;
+      color: #5c4606;
+    }
+    .grv-print__date {
+      text-align: right;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .grv-print__date span {
+      display: block;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #6b6b6b;
+    }
+    .grv-print__facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 0 0 14px;
+    }
+    .grv-print__fact {
+      min-width: 110px;
+      padding: 8px 14px;
+      border: 1px solid #e3dcc7;
+      border-top: 3px solid #b8860b;
+      border-radius: 4px;
+      background: #fdfaf0;
+    }
+    .grv-print__fact--alert {
+      border-top-color: #c62828;
+      background: #fdf0f0;
+    }
+    .grv-print__fact span {
+      display: block;
+      font-size: 9.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #6b6b6b;
+    }
+    .grv-print__fact strong {
+      font-size: 18px;
+    }
+    .grv-print__table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .grv-print__table th {
+      padding: 6px 7px;
+      text-align: left;
+      font-size: 9.5px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #fff;
+      background: #8a6508;
+    }
+    .grv-print__table td {
+      padding: 5px 7px;
+      vertical-align: top;
+      border-bottom: 1px solid #e6e0cd;
+    }
+    .grv-print__table tbody tr:nth-child(even) td {
+      background: #faf7ee;
+    }
+    .grv-print__table .num {
+      text-align: right;
+    }
+    .grv-print__table .case {
+      font-weight: 700;
+      white-space: nowrap;
+      color: #5c4606;
+    }
+    .grv-print__table .alert {
+      font-weight: 700;
+      color: #c62828;
+    }
+    .grv-print__foot {
+      margin-top: 10px !important;
+      padding-top: 6px;
+      border-top: 1px solid #d9d2c0;
+      font-size: 9px;
+      color: #6b6b6b;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -389,6 +545,8 @@ export class GrievanceReportsComponent {
   private readonly user = inject(CurrentUserService);
   /** HR Administrators also get the module-wide access log. */
   protected readonly isAdmin = computed(() => this.user.current().roles.includes(ADMIN_ROLE_NAME));
+
+  protected readonly today = new Date();
 
   protected readonly exportModule = GRIEVANCE_CASES_EXPORT_MODULE;
   protected readonly columns = GRIEVANCE_REPORT_COLUMNS;

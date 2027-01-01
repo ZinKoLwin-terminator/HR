@@ -1,5 +1,6 @@
 using Apex.Hrms.Application.Organization.Branches;
 using Apex.Hrms.Application.Organization.Companies;
+using Apex.Hrms.Application.Organization.Companies.Logos;
 using Apex.Hrms.Application.Organization.Departments;
 using Apex.Hrms.Application.Organization.JobGrades;
 using Apex.Hrms.Application.Organization.Positions;
@@ -8,6 +9,7 @@ using Apex.Hrms.Application.References;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Organization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Apex.Hrms.Application.Organization;
 
@@ -20,8 +22,21 @@ internal static class OrganizationServiceCollectionExtensions
         .AddCrudResource<Section, SectionDetails, SectionCreateRequest, SectionUpdateRequest, SectionDto, SectionFilter, SectionMapping, SectionRules, SectionQuerySpecification>()
         .AddCrudResource<JobGrade, JobGradeDetails, JobGradeCreateRequest, JobGradeUpdateRequest, JobGradeDto, JobGradeFilter, JobGradeMapping, JobGradeRules, JobGradeQuerySpecification>()
         .AddCrudResource<Position, PositionDetails, PositionCreateRequest, PositionUpdateRequest, PositionDto, PositionFilter, PositionMapping, PositionRules, PositionQuerySpecification>()
+        .AddCompanyLogos()
         .AddScoped<IOrganizationLookupHandler, OrganizationLookupHandler>()
         .AddOrganizationReferences();
+
+    /// <summary>
+    /// The company logo (the host also provides <see cref="Abstractions.ICompanyLogoStorage"/>). The delete removes the logo file
+    /// after its commit, so it replaces the generic delete handler the company resource registered.
+    /// </summary>
+    private static IServiceCollection AddCompanyLogos(this IServiceCollection services)
+    {
+        services.AddScoped<CompanyLogoFiles>();
+        services.AddScoped<ICompanyLogoHandler, CompanyLogoHandler>();
+        services.TryAddScoped<DeleteHandler<Company, CompanyDto>>();
+        return services.AddScoped<IDeleteHandler<CompanyDto>, CompanyDeleteHandler>();
+    }
 
     /// <summary>
     /// Which records point at which, and what that blocks. Delete: the record cannot be removed while they exist.

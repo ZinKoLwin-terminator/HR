@@ -13,6 +13,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { map, of, startWith, switchMap } from 'rxjs';
@@ -37,6 +38,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
     MatInputModule,
     MatSelectModule,
     MatSlideToggleModule,
+    MatRadioModule,
     MatDatepickerModule,
     MatButtonModule,
     MatIconModule,
@@ -54,7 +56,9 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
           <p class="toggle__hint">{{ hint() }}</p>
         }
       </div>
-    } @else if (field().type === 'select' && field().display === 'segmented') {
+    } @else if (
+      field().type === 'select' && (field().display === 'segmented' || field().display === 'radio')
+    ) {
       <div class="segmented-field">
         <span class="above" [id]="inputId + '-label'">
           {{ field().label }}
@@ -64,29 +68,45 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
             <span class="above__opt">(optional)</span>
           }
         </span>
-        <div
-          class="segmented"
-          role="radiogroup"
-          [attr.aria-labelledby]="inputId + '-label'"
-          [attr.aria-required]="required() ? 'true' : null"
-          [attr.aria-invalid]="showError() ? 'true' : null"
-          [attr.aria-describedby]="showError() ? inputId + '-error' : null"
-          [class.segmented--invalid]="showError()"
-        >
-          @for (option of options(); track option.value) {
-            <button
-              type="button"
-              role="radio"
-              class="segmented__option"
-              [class.is-selected]="ctl().value === option.value"
-              [attr.aria-checked]="ctl().value === option.value"
-              [disabled]="ctl().disabled"
-              (click)="choose(option.value)"
-            >
-              {{ option.label }}
-            </button>
-          }
-        </div>
+        @if (field().display === 'radio') {
+          <mat-radio-group
+            class="radio-row"
+            [formControl]="ctl()"
+            [attr.aria-labelledby]="inputId + '-label'"
+            [attr.aria-required]="required() ? 'true' : null"
+            [attr.aria-invalid]="showError() ? 'true' : null"
+            [attr.aria-describedby]="showError() ? inputId + '-error' : null"
+            [class.segmented--invalid]="showError()"
+          >
+            @for (option of options(); track option.value) {
+              <mat-radio-button [value]="option.value">{{ option.label }}</mat-radio-button>
+            }
+          </mat-radio-group>
+        } @else {
+          <div
+            class="segmented"
+            role="radiogroup"
+            [attr.aria-labelledby]="inputId + '-label'"
+            [attr.aria-required]="required() ? 'true' : null"
+            [attr.aria-invalid]="showError() ? 'true' : null"
+            [attr.aria-describedby]="showError() ? inputId + '-error' : null"
+            [class.segmented--invalid]="showError()"
+          >
+            @for (option of options(); track option.value) {
+              <button
+                type="button"
+                role="radio"
+                class="segmented__option"
+                [class.is-selected]="ctl().value === option.value"
+                [attr.aria-checked]="ctl().value === option.value"
+                [disabled]="ctl().disabled"
+                (click)="choose(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+        }
         @if (showError()) {
           <p class="segmented__error" [id]="inputId + '-error'">
             <app-field-error [control]="ctl()" [label]="field().label" />
@@ -300,6 +320,14 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
     /* Segmented choice (a select with a few options shown as buttons). */
     .segmented-field {
       padding-bottom: 22px;
+    }
+    .radio-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 20px;
+    }
+    .radio-row.segmented--invalid {
+      --mat-radio-unselected-icon-color: var(--mat-sys-error);
     }
     .segmented {
       display: flex;

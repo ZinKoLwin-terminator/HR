@@ -99,8 +99,7 @@ function bankErrors(form: FormGroup): Record<string, unknown> {
 /** Fills every required non-bank field of the add form with fictional values. */
 function fillValidExceptBank(form: FormGroup): void {
   form.patchValue({
-    firstName: 'Sample',
-    lastName: 'Cashier',
+    fullName: 'Sample Cashier',
     gender: 'Female',
     dateOfBirth: '1998-02-03',
     maritalStatus: 'Single',
@@ -336,11 +335,11 @@ describe('employee form: salary payment', () => {
       // The usual Cash hint makes way for the reason.
       expect(text).not.toContain(CASH_KEEPS_ACCOUNT_HINT);
       // The rest of the record can still be changed.
-      expect(form.controls['lastName'].enabled).toBe(true);
+      expect(form.controls['fullName'].enabled).toBe(true);
       expect(form.valid).toBe(true);
 
       const update = vi.spyOn(TestBed.inject(EmployeeDataService), 'update');
-      form.patchValue({ lastName: 'Renamed' });
+      form.patchValue({ fullName: 'Bo Renamed' });
       internals.submit();
       await settle(fixture);
       expect(update).toHaveBeenCalledTimes(1);

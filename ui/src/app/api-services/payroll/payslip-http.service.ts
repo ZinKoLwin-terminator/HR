@@ -26,7 +26,7 @@ const FILTER_KEYS: readonly (keyof PayslipFilter)[] = ['runId', 'employeeId', 'd
 /**
  * HTTP implementation of the read-only payslip contract. Payslips are personal data: there is no
  * "get all" and no write. The API sends the masked account only (`accountMasked`), which is passed
- * through as it is; no screen can show a full account number.
+ * through as it is; no screen can show a full account number. The one exception is the bank transfer file, which the API builds server-side for callers with the bank permission.
  */
 @Injectable({ providedIn: 'root' })
 export class PayslipHttpService implements PayslipDataService {
@@ -72,6 +72,17 @@ export class PayslipHttpService implements PayslipDataService {
     return this.file(
       this.http.get(`${this.url}/zip`, { params, observe: 'response', responseType: 'blob' }),
       `payslips-${runId}.zip`,
+    );
+  }
+
+  downloadBankTransfer(runId: number): Observable<ExcelFile> {
+    return this.file(
+      this.http.get(`${this.url}/bank-transfer`, {
+        params: new HttpParams().set('runId', runId),
+        observe: 'response',
+        responseType: 'blob',
+      }),
+      `bank-transfer-${runId}.csv`,
     );
   }
 

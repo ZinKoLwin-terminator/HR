@@ -1,0 +1,72 @@
+:host {
+  display: block;
+}
+
+// The tile under "Frequent tasks": a quiet outlined row, so it reads as help, not as a task.
+.guide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--apex-ink);
+  cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--apex-gold) 55%, var(--apex-line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--apex-gold) 7%, transparent);
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+
+  &:hover,
+  &:focus-visible,
+  &.guide--on {
+    border-style: solid;
+    border-color: var(--apex-gold);
+    background: color-mix(in srgb, var(--apex-gold) 13%, transparent);
+  }
+}
+
+.guide__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--apex-gold) 20%, transparent);
+  color: var(--apex-ink);
+
+  mat-icon {
+    font-size: 19px;
+    width: 19px;
+    height: 19px;
+  }
+}
+
+.guide__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.guide__label {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.guide__hint {
+  font-size: 12px;
+  color: var(--apex-muted);
+}
+
+.guide__go {
+  flex: none;
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--apex-muted);
+}

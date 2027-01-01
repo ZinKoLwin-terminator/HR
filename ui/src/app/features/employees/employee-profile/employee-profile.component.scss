@@ -105,6 +105,15 @@
   }
 }
 
+// The employee's company logo, on the right of the name.
+.hero__company {
+  flex: none;
+  width: auto;
+  max-width: 130px;
+  height: 44px;
+  object-fit: contain;
+}
+
 // Compact header buttons.
 .hero__actions {
   display: flex;

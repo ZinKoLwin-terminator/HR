@@ -15,10 +15,16 @@ app-page-header ::ng-deep .page-header {
   margin-bottom: 0;
 }
 
+// Export: the filled primary button. Set through the button's own tokens, so the outlined button's
+// state layer and label colour cannot hide it (it only showed on hover before).
 .export ::ng-deep button {
-  border-color: transparent;
-  background: var(--app-color-primary, var(--mat-sys-primary));
-  color: var(--mat-sys-on-primary);
+  --mat-button-outlined-container-shape: var(--mat-button-filled-container-shape, 8px);
+  --mat-button-outlined-label-text-color: var(--mat-sys-on-primary);
+  --mat-button-outlined-outline-color: transparent;
+  --mat-button-outlined-state-layer-color: var(--mat-sys-on-primary);
+  background-color: var(--mat-sys-primary) !important;
+  color: var(--mat-sys-on-primary) !important;
+  border-color: transparent !important;
 }
 
 // ---- Report tabs: underlined, like a document's sections ------------------------------------
@@ -659,6 +665,151 @@ app-page-header ::ng-deep .page-header {
 }
 
 @media print {
+  // Landscape page with no browser margin (so no URL/date/page-number header or footer); the
+  // spacing is padding here.
+  .kpi-print {
+    box-sizing: border-box;
+    padding: 12mm 10mm;
+
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+
+    p {
+      margin: 0;
+    }
+
+    .kpi-print__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      padding: 0 0 12px 16px;
+      margin-bottom: 14px;
+      border-left: 6px solid #b8860b;
+      border-bottom: 1px solid #d9d2c0;
+    }
+
+    .kpi-print__kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #8a6508;
+    }
+
+    .kpi-print__title {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #1c1c1c;
+    }
+
+    .kpi-print__filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .kpi-print__chip {
+      padding: 2px 10px;
+      border: 1px solid #d9c98f;
+      border-radius: 999px;
+      background: #fbf5e0;
+      font-size: 11px;
+      color: #5c4606;
+    }
+
+    .kpi-print__date {
+      text-align: right;
+      font-size: 12px;
+      font-weight: 600;
+      color: #1c1c1c;
+      white-space: nowrap;
+
+      span {
+        display: block;
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #777;
+      }
+    }
+
+    .kpi-print__facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 0 0 14px;
+    }
+
+    .kpi-print__fact {
+      min-width: 110px;
+      padding: 8px 14px;
+      border: 1px solid #e3dcc7;
+      border-top: 3px solid #b8860b;
+      border-radius: 4px;
+      background: #fdfbf4;
+      break-inside: avoid;
+
+      dt {
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #777;
+      }
+
+      dd {
+        margin: 2px 0 0;
+        font-size: 17px;
+        font-weight: 700;
+        color: #1c1c1c;
+      }
+    }
+
+    .print-table {
+      font-size: 12px;
+      table-layout: auto;
+      border: 1px solid #d9d2c0;
+
+      th,
+      td {
+        padding: 7px 10px;
+        border: 0;
+        border-bottom: 1px solid #e6e0cf;
+      }
+
+      th {
+        background: #f5e9c4 !important;
+        color: #4a3605;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        border-bottom: 2px solid #b8860b;
+      }
+
+      tbody tr:nth-child(even) td {
+        background: #faf8f1;
+      }
+    }
+
+    .print-note {
+      font-size: 12px;
+      margin: 8px 0;
+    }
+
+    .print-note--footer {
+      margin-top: 12px;
+    }
+
+    .print-empty {
+      text-align: center;
+      padding: 18px 8px;
+      font-style: italic;
+    }
+  }
+
   .print-table + .print-table {
     margin-top: 10px;
   }

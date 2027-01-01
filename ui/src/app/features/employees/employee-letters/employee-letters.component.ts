@@ -31,6 +31,9 @@ import { todayIso } from '../../../shared/utilities/date.util';
 import { OrganizationLookupService, nameMap } from '../../organization/organization-lookups';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
+/** The mark on a letter when the company has no logo of its own. */
+const DEFAULT_LOGO = 'brand/apex-core-logo-light.svg';
+
 /**
  * Letters and certificates for one employee, printed from the browser. The wording lives in
  * `core/utilities/letter-templates`; this screen collects the typed details and shows the preview.
@@ -126,7 +129,7 @@ export class EmployeeLettersComponent {
     const { employee, org } = d;
     const choice = this.leaveChoices().find((c) => c.application.id === this.leaveId());
     return {
-      organizationName: this.printer.organizationName(),
+      organizationName: this.organizationName(),
       date: this.letterDate(),
       referenceNo: this.referenceNo().trim(),
       signatoryName: this.signatoryName().trim(),
@@ -157,11 +160,26 @@ export class EmployeeLettersComponent {
     return data ? buildLetter(this.kind(), data) : null;
   });
   protected readonly dateText = computed(() => formatLetterDate(this.letterDate()));
-  protected readonly organizationName = this.printer.organizationName;
+  /** The employee's company: its name and logo head the letter (the organization name from the settings when it is unknown). */
+  private readonly company = computed(() => {
+    const d = safeValue(this.data);
+    return d?.org.companies.find((c) => c.id === d.employee.companyId);
+  });
+  protected readonly organizationName = computed(
+    () => this.company()?.name ?? this.printer.organizationName(),
+  );
+  private readonly logoFailed = signal(false);
+  protected readonly logoSrc = computed(() =>
+    this.logoFailed() ? DEFAULT_LOGO : (this.company()?.logoUrl ?? DEFAULT_LOGO),
+  );
   protected readonly missingDetails = computed(
     () => !this.referenceNo().trim() || !this.signatoryName().trim(),
   );
   protected readonly canPrint = computed(() => !!this.result()?.letter && !this.missingDetails());
+
+  protected onLogoError(): void {
+    this.logoFailed.set(true);
+  }
 
   protected setKind(kind: LetterKind): void {
     this.kind.set(kind);

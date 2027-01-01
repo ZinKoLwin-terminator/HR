@@ -37,78 +37,95 @@
         </a>
       }
     </nav>
+    <app-module-guide
+      moduleLabel="Announcements"
+      [stepCount]="guideSteps"
+      [active]="guideOpen()"
+      (toggled)="guideOpen.set(!guideOpen())"
+    />
   </aside>
 
   <!-- Right: the newest announcements of each stage. -->
-  <section class="panels" aria-label="Latest announcements">
-    @if (failed()) {
-      <div class="notice" role="alert">
-        <mat-icon aria-hidden="true">error</mat-icon>
-        <span>Announcements could not be loaded.</span>
-        <button type="button" (click)="reload()">Try again</button>
-      </div>
-    }
+  @if (guideOpen()) {
+    <section class="panels" aria-label="User guide">
+      <app-module-guide-panel
+        [guide]="guide"
+        moduleLabel="Announcements"
+        [allowedRoutes]="guideRoutes()"
+        (closed)="guideOpen.set(false)"
+      />
+    </section>
+  } @else {
+    <section class="panels" aria-label="Latest announcements">
+      @if (failed()) {
+        <div class="notice" role="alert">
+          <mat-icon aria-hidden="true">error</mat-icon>
+          <span>Announcements could not be loaded.</span>
+          <button type="button" (click)="reload()">Try again</button>
+        </div>
+      }
 
-    @for (p of panels(); track p.panel.key; let pi = $index) {
-      <section class="panel" [style.--p]="pi" [attr.aria-label]="p.panel.title">
-        <header class="panel__head">
-          <span class="panel__icon" aria-hidden="true"
-            ><mat-icon>{{ p.panel.icon }}</mat-icon></span
-          >
-          <h2 class="panel__title">{{ p.panel.title }}</h2>
-          <span class="panel__count">{{ p.total | number }}</span>
-          @if (p.total > p.rows.length) {
-            <a class="panel__all" routerLink="/announcements">See all</a>
-          }
-        </header>
-
-        @if (p.rows.length) {
-          <ul class="rows">
-            @for (a of p.rows; track a.id) {
-              <li>
-                <a class="row" [routerLink]="['/announcements', a.id]">
-                  <span class="row__main">
-                    <span class="row__title">
-                      @if (a.isPinned) {
-                        <mat-icon class="row__pin" role="img" aria-label="Pinned"
-                          >push_pin</mat-icon
-                        >
-                      }
-                      {{ a.title }}
-                    </span>
-                    <span class="row__sub">
-                      {{ a.category }}
-                      @if (a.priority !== 'Normal') {
-                        ·
-                        <app-status-badge
-                          [status]="a.priority"
-                          [tone]="priorityTones[a.priority]"
-                        />
-                      }
-                      · {{ a.appliesToAll ? 'Everybody' : a.targetCount + ' group(s)' }}
-                    </span>
-                  </span>
-                  <span class="row__meta">
-                    @if (p.panel.state === 'Published') {
-                      <span class="row__read">
-                        {{ a.readCount }} read
-                        @if (a.requiresAck) {
-                          · {{ a.acknowledgedCount }} confirmed
-                        }
-                      </span>
-                    }
-                    @if (a.publishAt) {
-                      <span class="row__date">{{ a.publishAt | date: 'd MMM y, HH:mm' }}</span>
-                    }
-                  </span>
-                </a>
-              </li>
+      @for (p of panels(); track p.panel.key; let pi = $index) {
+        <section class="panel" [style.--p]="pi" [attr.aria-label]="p.panel.title">
+          <header class="panel__head">
+            <span class="panel__icon" aria-hidden="true"
+              ><mat-icon>{{ p.panel.icon }}</mat-icon></span
+            >
+            <h2 class="panel__title">{{ p.panel.title }}</h2>
+            <span class="panel__count">{{ p.total | number }}</span>
+            @if (p.total > p.rows.length) {
+              <a class="panel__all" routerLink="/announcements">See all</a>
             }
-          </ul>
-        } @else {
-          <p class="panel__empty">{{ ready() ? p.panel.empty : 'Loading…' }}</p>
-        }
-      </section>
-    }
-  </section>
+          </header>
+
+          @if (p.rows.length) {
+            <ul class="rows">
+              @for (a of p.rows; track a.id) {
+                <li>
+                  <a class="row" [routerLink]="['/announcements', a.id]">
+                    <span class="row__main">
+                      <span class="row__title">
+                        @if (a.isPinned) {
+                          <mat-icon class="row__pin" role="img" aria-label="Pinned"
+                            >push_pin</mat-icon
+                          >
+                        }
+                        {{ a.title }}
+                      </span>
+                      <span class="row__sub">
+                        {{ a.category }}
+                        @if (a.priority !== 'Normal') {
+                          ·
+                          <app-status-badge
+                            [status]="a.priority"
+                            [tone]="priorityTones[a.priority]"
+                          />
+                        }
+                        · {{ a.appliesToAll ? 'Everybody' : a.targetCount + ' group(s)' }}
+                      </span>
+                    </span>
+                    <span class="row__meta">
+                      @if (p.panel.state === 'Published') {
+                        <span class="row__read">
+                          {{ a.readCount }} read
+                          @if (a.requiresAck) {
+                            · {{ a.acknowledgedCount }} confirmed
+                          }
+                        </span>
+                      }
+                      @if (a.publishAt) {
+                        <span class="row__date">{{ a.publishAt | date: 'd MMM y, HH:mm' }}</span>
+                      }
+                    </span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="panel__empty">{{ ready() ? p.panel.empty : 'Loading…' }}</p>
+          }
+        </section>
+      }
+    </section>
+  }
 </section>
