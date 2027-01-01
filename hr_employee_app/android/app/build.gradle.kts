@@ -27,10 +27,11 @@ android {
     defaultConfig {
         // Registered in Firebase (project apex-hrms-9862d) for App Distribution. The Kotlin namespace above is separate.
         applicationId = "com.apexcore.hr_employee_app"
-        // Only tool/run-leaver-test.sh sets this, to install its test build beside the app instead of over it.
-        applicationIdSuffix = providers.gradleProperty("appIdSuffix").orNull
-        // Launcher name: CI sets ORG_GRADLE_PROJECT_appLabel ("Apex HRMS UAT") so UAT and production builds can sit side by side.
-        manifestPlaceholders["appLabel"] = providers.gradleProperty("appLabel").orNull ?: "Apex HRMS"
+        // tool/run-leaver-test.sh and the production APK workflow set this, to install beside the UAT app instead of over it.
+        // Upper case: Flutter on Windows passes the names of environment variables on in upper case.
+        applicationIdSuffix = providers.environmentVariable("HRMS_APP_ID_SUFFIX").orNull
+        // Launcher name: CI sets HRMS_APP_LABEL ("Apex HRMS UAT") so UAT and production builds can sit side by side.
+        manifestPlaceholders["appLabel"] = providers.environmentVariable("HRMS_APP_LABEL").orNull ?: "Apex HRMS"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

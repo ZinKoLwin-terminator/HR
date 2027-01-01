@@ -20,8 +20,8 @@ concurrency:
 
 env:
   API_BASE_URL: https://prod-mobile-api.apexcorehr.com/api/v1
-  ORG_GRADLE_PROJECT_appIdSuffix: .prod
-  ORG_GRADLE_PROJECT_appLabel: Apex HRMS
+  HRMS_APP_ID_SUFFIX: .prod
+  HRMS_APP_LABEL: Apex HRMS
 
 defaults:
   run:
