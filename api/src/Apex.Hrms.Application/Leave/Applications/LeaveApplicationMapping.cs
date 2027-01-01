@@ -31,5 +31,9 @@ internal sealed class LeaveApplicationMapping :
         entity.ActionedByName,
         entity.ActionedOn,
         entity.ApproverRemarks,
+        [
+            .. entity.UnpaidDays.OrderBy(day => day.Date).Select(day => new LeaveUnpaidDayDto(
+                day.Date, LeaveUnpaidOutcomeText.ToText(day.Outcome), day.Reason, day.WaivedByName, day.WaivedOn)),
+        ],
         entity.RowVersion);
 }

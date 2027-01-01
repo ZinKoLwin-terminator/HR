@@ -64,6 +64,8 @@ internal sealed class TestHost : IDisposable
         AddCounter<LeaveType>(services);
         AddCounter<LeavePolicy>(services);
         AddCounter<LeaveApplication>(services);
+        AddCounter<SandwichLeaveRule>(services);
+        AddCounter<LeaveUnpaidDay>(services);
         AddCounter<Shift>(services);
         AddCounter<RotationPattern>(services);
         AddCounter<EmployeeShiftAssignment>(services);

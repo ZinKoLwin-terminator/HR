@@ -64,6 +64,9 @@ public sealed class LeaveUnpaidDay : AuditedEntity
         Outcome = monthClosed ? LeaveUnpaidOutcome.MonthClosed : LeaveUnpaidOutcome.Unpaid,
     };
 
+    /// <summary>MonthClosed to Unpaid: the payroll of the month went back to draft.</summary>
+    internal void Reopen() => Outcome = LeaveUnpaidOutcome.Unpaid;
+
     /// <summary>
     /// Unpaid to Waived: the day is paid after all. It needs a reason, and nobody waives a day of their own leave
     /// (<paramref name="applicantEmployeeId"/>). Whether the payroll of the month is finished is the caller's rule.

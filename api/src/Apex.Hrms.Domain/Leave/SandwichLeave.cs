@@ -36,19 +36,7 @@ public static class SandwichLeave
 
         bool IsOff(DateOnly day) => weekendDays.Contains(day.DayOfWeek) || holidays.Contains(day);
 
-        // The working days of whole-day leave. A half day is no side: the employee worked next to the days off.
-        var applicationByDay = new SortedDictionary<DateOnly, int>();
-        foreach (var leave in leaves.Where(leave => !leave.HalfDay))
-        {
-            for (var day = leave.StartDate; day <= leave.EndDate; day = day.AddDays(1))
-            {
-                if (!IsOff(day))
-                {
-                    applicationByDay[day] = leave.ApplicationId;
-                }
-            }
-        }
-
+        var applicationByDay = ApplicationByDay(leaves, IsOff);
         var unpaid = new SortedSet<DateOnly>();
         foreach (var run in RunsOf([.. applicationByDay.Keys], IsOff))
         {
@@ -75,6 +63,45 @@ public static class SandwichLeave
         }
 
         return [.. unpaid.Select(day => new SandwichDay(applicationByDay[day], day))];
+    }
+
+    /// <summary>
+    /// The applications in a row with <paramref name="target"/>: only days off lie between them, directly or through other leave.
+    /// Approving or cancelling the target can change the unpaid days of these and of no others.
+    /// </summary>
+    public static IReadOnlySet<int> ConnectedTo(
+        SandwichLeaveSpan target,
+        IEnumerable<SandwichLeaveSpan> others,
+        IReadOnlySet<DayOfWeek> weekendDays,
+        IReadOnlySet<DateOnly> holidays)
+    {
+        bool IsOff(DateOnly day) => weekendDays.Contains(day.DayOfWeek) || holidays.Contains(day);
+
+        var applicationByDay = ApplicationByDay([.. others, target], IsOff);
+        return RunsOf([.. applicationByDay.Keys], IsOff)
+            .Select(run => run.Select(day => applicationByDay[day]).ToHashSet())
+            .Where(ids => ids.Contains(target.ApplicationId))
+            .SelectMany(ids => ids)
+            .Where(id => id != target.ApplicationId)
+            .ToHashSet();
+    }
+
+    /// <summary>The working days of whole-day leave. A half day is no side: the employee worked next to the days off.</summary>
+    private static SortedDictionary<DateOnly, int> ApplicationByDay(IEnumerable<SandwichLeaveSpan> leaves, Func<DateOnly, bool> isOff)
+    {
+        var applicationByDay = new SortedDictionary<DateOnly, int>();
+        foreach (var leave in leaves.Where(leave => !leave.HalfDay))
+        {
+            for (var day = leave.StartDate; day <= leave.EndDate; day = day.AddDays(1))
+            {
+                if (!isOff(day))
+                {
+                    applicationByDay[day] = leave.ApplicationId;
+                }
+            }
+        }
+
+        return applicationByDay;
     }
 
     /// <summary>Splits days of leave into runs with only days off between them.</summary>

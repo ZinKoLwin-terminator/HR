@@ -9,7 +9,7 @@ namespace Apex.Hrms.Domain.Leave;
 /// <param name="Name">The type's name.</param>
 /// <param name="Color">The type's display colour.</param>
 /// <param name="Entitled">Days granted for the year (after policy, accrual and service rules), including the days carried in.</param>
-/// <param name="Taken">Days of approved leave that starts in the year.</param>
+/// <param name="Taken">Days of approved leave that starts in the year, without the days the sandwich rule made unpaid.</param>
 /// <param name="Pending">Days of submitted leave, not yet decided.</param>
 /// <param name="Available">Entitled minus taken minus pending, never below zero.</param>
 /// <param name="CarriedForward">The part of <paramref name="Entitled"/> that came over from earlier years (0 without carry forward).</param>
@@ -110,5 +110,5 @@ public static class LeaveBalances
     }
 
     private static decimal Sum(IEnumerable<LeaveApplication> applications, LeaveStatus status) =>
-        applications.Where(application => application.Status == status).Sum(application => application.Days);
+        applications.Where(application => application.Status == status).Sum(application => application.BalanceDays);
 }

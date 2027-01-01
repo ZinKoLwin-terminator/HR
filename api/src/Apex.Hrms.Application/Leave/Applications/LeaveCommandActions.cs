@@ -1,6 +1,7 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Activity;
 using Apex.Hrms.Application.Attendance;
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
@@ -15,8 +16,8 @@ internal interface ILeaveCommandAction<in TCommand>
 }
 
 /// <summary>
-/// Command flow for leave: load inside the access scope and against the row version, run the action, save, and return
-/// the application with its new row version.
+/// Command flow for leave: load inside the access scope and against the row version, lock the leave of the employee, run the
+/// action, save, and return the application with its new row version.
 /// </summary>
 internal sealed class LeaveCommandHandler<TCommand>(
     EntityLoader<LeaveApplication> loader,
@@ -34,6 +35,13 @@ internal sealed class LeaveCommandHandler<TCommand>(
             return Result.Failure<LeaveApplicationDto>(loaded.Error);
         }
 
+        var begun = await unitOfWork.BeginTransactionAsync(LeaveLock.For(loaded.Value.EmployeeId), cancellationToken);
+        if (begun.IsFailure)
+        {
+            return Result.Failure<LeaveApplicationDto>(begun.Error);
+        }
+
+        await using var transaction = begun.Value;
         var executed = await action.ExecuteAsync(loaded.Value, command, cancellationToken);
         if (executed.IsFailure)
         {
@@ -43,9 +51,13 @@ internal sealed class LeaveCommandHandler<TCommand>(
         activity.Record(mapper.ActivityCategory, LeaveActivity.Describe(loaded.Value.ApplicationNo, command));
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
-        return saved.IsFailure
-            ? Result.Failure<LeaveApplicationDto>(saved.Error)
-            : Result.Success(mapper.ToDto(loaded.Value));
+        if (saved.IsFailure)
+        {
+            return Result.Failure<LeaveApplicationDto>(saved.Error);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Result.Success(mapper.ToDto(loaded.Value));
     }
 }
 
@@ -58,6 +70,7 @@ internal static class LeaveActivity
         ApproveLeaveCommand => ActivityMessages.LeaveDecided(applicationNo, "Approved"),
         RejectLeaveCommand => ActivityMessages.LeaveDecided(applicationNo, "Rejected"),
         CancelLeaveCommand => ActivityMessages.LeaveCancelled(applicationNo),
+        WaiveUnpaidDaysCommand => ActivityMessages.LeaveUnpaidDaysWaived(applicationNo),
         _ => ActivityMessages.Updated("Leave application", applicationNo),
     };
 }
@@ -80,13 +93,14 @@ internal sealed class SubmitLeaveAction(LeaveApplicationRules rules, IClock cloc
 
 /// <summary>
 /// Submitted to Approved. Nobody approves their own request; the built-in administrator may. Half-day leave approved after the
-/// employee punched works the late minutes of that day out again.
+/// employee punched works the late minutes of that day out again. Leave around days off can make days unpaid (the sandwich rule).
 /// </summary>
 internal sealed class ApproveLeaveAction(
     ICurrentUser user,
     IClock clock,
     AttendanceLookup attendance,
-    IRepository<Employee> employees) : ILeaveCommandAction<ApproveLeaveCommand>
+    IRepository<Employee> employees,
+    UnpaidLeaveDayService unpaidDays) : ILeaveCommandAction<ApproveLeaveCommand>
 {
     public async Task<Result> ExecuteAsync(LeaveApplication application, ApproveLeaveCommand command, CancellationToken cancellationToken)
     {
@@ -94,6 +108,11 @@ internal sealed class ApproveLeaveAction(
         if (decided.IsSuccess && application is { HalfDay: true, StartDate: { } date })
         {
             await RederiveAsync(application, date, cancellationToken);
+        }
+
+        if (decided.IsSuccess)
+        {
+            await unpaidDays.RefreshAsync(application, cancellationToken);
         }
 
         return decided;
@@ -120,19 +139,75 @@ internal sealed class RejectLeaveAction(ICurrentUser user, IClock clock) : ILeav
         Task.FromResult(LeaveActions.Decide(application, LeaveDecision.Reject, command.Remarks, user, clock));
 }
 
-/// <summary>Submitted, or approved leave that has not started, to Cancelled.</summary>
-internal sealed class CancelLeaveAction(ICurrentUser user, IClock clock) : ILeaveCommandAction<CancelLeaveCommand>
+/// <summary>Submitted, or approved leave that has not started, to Cancelled. Days it made unpaid in leave next to it are paid again.</summary>
+internal sealed class CancelLeaveAction(ICurrentUser user, IClock clock, UnpaidLeaveDayService unpaidDays) : ILeaveCommandAction<CancelLeaveCommand>
 {
-    public Task<Result> ExecuteAsync(LeaveApplication application, CancelLeaveCommand command, CancellationToken cancellationToken)
+    public async Task<Result> ExecuteAsync(LeaveApplication application, CancelLeaveCommand command, CancellationToken cancellationToken)
     {
         var actor = LeaveActions.ActorOf(user);
         if (actor.IsFailure)
         {
-            return Task.FromResult<Result>(actor);
+            return actor;
         }
 
         var remarks = LeaveActions.CheckRemarks(command.Remarks);
-        return Task.FromResult(remarks.IsFailure ? remarks : application.Cancel(actor.Value, command.Remarks, clock.Today));
+        if (remarks.IsFailure)
+        {
+            return remarks;
+        }
+
+        var wasApproved = application.Status == LeaveStatus.Approved;
+        var cancelled = application.Cancel(actor.Value, command.Remarks, clock.Today);
+        if (cancelled.IsSuccess && wasApproved)
+        {
+            await unpaidDays.RefreshAsync(application, cancellationToken);
+        }
+
+        return cancelled;
+    }
+}
+
+/// <summary>
+/// Keeps unpaid days of approved leave paid, with a reason. The days then use the balance again, so it must have them left. Nobody
+/// does it for their own leave.
+/// </summary>
+internal sealed class WaiveUnpaidDaysAction(
+    ICurrentUser user,
+    IClock clock,
+    IRepository<LeaveApplication> applications,
+    IRepository<Employee> employees,
+    LeaveBalanceService balances,
+    UnpaidLeaveDayService unpaidDays) : ILeaveCommandAction<WaiveUnpaidDaysCommand>
+{
+    public async Task<Result> ExecuteAsync(LeaveApplication application, WaiveUnpaidDaysCommand command, CancellationToken cancellationToken)
+    {
+        var actor = LeaveActions.ActorOf(user);
+        if (actor.IsFailure)
+        {
+            return actor;
+        }
+
+        if (application is not { StartDate: { } start, EndDate: { } end }
+            || await employees.FindAsync(application.EmployeeId, cancellationToken) is not { } employee)
+        {
+            return Result.Failure(AppError.Conflict("Only approved leave has unpaid days to waive."));
+        }
+
+        // The balance of the year the leave starts in; it does not count the unpaid days yet.
+        var lines = await balances.ForEmployeeAsync(employee, start.Year, cancellationToken);
+        var waived = application.WaiveUnpaidDays(
+            actor.Value,
+            command.Dates,
+            command.Reason,
+            clock.Today,
+            lines.FirstOrDefault(line => line.LeaveTypeId == application.LeaveTypeId)?.Available,
+            await unpaidDays.ClosedMonthsAsync(start, end, cancellationToken));
+        if (waived.IsSuccess)
+        {
+            applications.MarkModified(application);
+        }
+
+        return waived;
     }
 }
 

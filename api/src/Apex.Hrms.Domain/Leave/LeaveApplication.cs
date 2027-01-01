@@ -55,6 +55,8 @@ public sealed class LeaveApplication : AuditedEntity
 {
     public const decimal HalfDayDays = 0.5m;
 
+    private readonly List<LeaveUnpaidDay> unpaidDays = [];
+
     private LeaveApplication()
     {
     }
@@ -101,6 +103,12 @@ public sealed class LeaveApplication : AuditedEntity
     public DateOnly? ActionedOn { get; private set; }
 
     public string? ApproverRemarks { get; private set; }
+
+    /// <summary>The days the sandwich rule found (see <see cref="SandwichLeave"/>), the waived ones included.</summary>
+    public IReadOnlyList<LeaveUnpaidDay> UnpaidDays => unpaidDays;
+
+    /// <summary>The days that use the balance: an unpaid day costs pay, so it does not cost a day of leave too.</summary>
+    public decimal BalanceDays => Days - unpaidDays.Count(day => day.Outcome == LeaveUnpaidOutcome.Unpaid);
 
     /// <summary>Open leave that still blocks other requests and counts against the balance: Submitted or Approved.</summary>
     public bool IsCommitted => Status is LeaveStatus.Submitted or LeaveStatus.Approved;
@@ -279,6 +287,81 @@ public sealed class LeaveApplication : AuditedEntity
 
         Status = LeaveStatus.Cancelled;
         RecordAction(actor, today, TextNormalization.CleanOptional(remarks));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Replaces the unpaid days with the ones the sandwich rule finds now. A waived day that is still found stays waived. Days of a
+    /// month whose payroll is finished (<paramref name="isClosed"/>) keep what they are, and a new one there stays paid.
+    /// </summary>
+    /// <returns>Whether anything changed.</returns>
+    public bool SetUnpaidDays(IReadOnlyCollection<DateOnly> found, Func<DateOnly, bool> isClosed)
+    {
+        var changed = unpaidDays.RemoveAll(day => !found.Contains(day.Date) && !isClosed(day.Date)) > 0;
+        foreach (var day in unpaidDays.Where(day => day.Outcome == LeaveUnpaidOutcome.MonthClosed && !isClosed(day.Date)))
+        {
+            day.Reopen();
+            changed = true;
+        }
+
+        foreach (var date in found.Where(date => unpaidDays.TrueForAll(day => day.Date != date)))
+        {
+            unpaidDays.Add(LeaveUnpaidDay.Create(new SandwichDay(Id, date), isClosed(date)));
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Keeps unpaid days paid after all: the given <paramref name="dates"/>, or every unpaid day without any. All of them or none.
+    /// Nobody does it for their own leave, and not for a month whose payroll is finished (<paramref name="isClosed"/>). The days use
+    /// the balance again, so <paramref name="available"/> must hold them (null: the type has no balance to check).
+    /// </summary>
+    public Result WaiveUnpaidDays(
+        LeaveActor actor,
+        IReadOnlyCollection<DateOnly>? dates,
+        string? reason,
+        DateOnly today,
+        decimal? available,
+        Func<DateOnly, bool> isClosed)
+    {
+        if (Status != LeaveStatus.Approved)
+        {
+            return Result.Failure(AppError.Conflict(
+                $"Only approved leave has unpaid days to waive (this one is {LeaveStatusText.ToText(Status)})."));
+        }
+
+        var unpaid = unpaidDays.Where(day => day.Outcome == LeaveUnpaidOutcome.Unpaid).ToList();
+        var chosen = dates is null ? unpaid : unpaid.Where(day => dates.Contains(day.Date)).ToList();
+        if (chosen.Count == 0 || (dates is not null && chosen.Count != dates.Distinct().Count()))
+        {
+            return Result.Failure(AppError.Validation(
+                "Choose unpaid days of this leave.", "dates", "Choose unpaid days of this leave."));
+        }
+
+        if (chosen.Exists(day => isClosed(day.Date)))
+        {
+            return Result.Failure(AppError.Conflict("The payroll of that month is finished, so its unpaid days can no longer be waived."));
+        }
+
+        if (chosen.Count > available)
+        {
+            return Result.Failure(AppError.Conflict(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Insufficient balance to keep the leave paid: {chosen.Count} day(s) needed, {available:0.#} available.")));
+        }
+
+        // The reason and the actor are the same for every day, so the first refusal comes before anything changed.
+        foreach (var day in chosen)
+        {
+            var waived = day.Waive(actor, EmployeeId, reason, today);
+            if (waived.IsFailure)
+            {
+                return waived;
+            }
+        }
+
         return Result.Success();
     }
 

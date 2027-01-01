@@ -20,6 +20,7 @@ public sealed record LeaveTypeDto(
     string Color,
     string? EligibleGender,
     string Status,
+    bool SandwichRule,
     byte[] RowVersion) : IIdentified;
 
 /// <summary>The fields a leave type has on create and update.</summary>
@@ -47,6 +48,9 @@ internal interface ILeaveTypeFields
 
     /// <summary>Male, Female or Other; null or blank for every employee.</summary>
     string? EligibleGender { get; }
+
+    /// <summary>Leave of this type on both sides of days off can become unpaid (paid types only).</summary>
+    bool SandwichRule { get; }
 }
 
 /// <summary>POST body. Status is the status the new leave type starts with.</summary>
@@ -62,7 +66,8 @@ public sealed record LeaveTypeCreateRequest(
     decimal MaxCarryForwardDays,
     string Color,
     string? EligibleGender,
-    string Status) : ILeaveTypeFields, ICreateRequest<LeaveTypeDetails>
+    string Status,
+    bool SandwichRule = false) : ILeaveTypeFields, ICreateRequest<LeaveTypeDetails>
 {
     public LeaveTypeDetails ToDetails() => LeaveTypeDetailsFactory.From(this);
 
@@ -82,7 +87,8 @@ public sealed record LeaveTypeUpdateRequest(
     decimal MaxCarryForwardDays,
     string Color,
     string? EligibleGender,
-    string? RowVersion) : ILeaveTypeFields, IDetailsRequest<LeaveTypeDetails>, IVersionedRequest
+    string? RowVersion,
+    bool SandwichRule = false) : ILeaveTypeFields, IDetailsRequest<LeaveTypeDetails>, IVersionedRequest
 {
     public LeaveTypeDetails ToDetails() => LeaveTypeDetailsFactory.From(this);
 }
@@ -100,7 +106,8 @@ internal static class LeaveTypeDetailsFactory
         fields.CarryForward,
         fields.MaxCarryForwardDays,
         fields.Color,
-        string.IsNullOrWhiteSpace(fields.EligibleGender) ? null : GenderText.Parse(fields.EligibleGender.Trim())).Normalized();
+        string.IsNullOrWhiteSpace(fields.EligibleGender) ? null : GenderText.Parse(fields.EligibleGender.Trim()),
+        fields.SandwichRule).Normalized();
 }
 
 public sealed record LeaveTypeFilter(string? Status = null);

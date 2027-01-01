@@ -113,6 +113,13 @@ internal sealed class LeaveApplicationConfiguration : IEntityTypeConfiguration<L
             .HasConstraintName("FK_LeaveApplication_Employee_ApproverEmployeeId")
             .OnDelete(DeleteBehavior.NoAction);
 
+        // The database does not cascade (only drafts are deleted, and they have none); EF deletes the days taken out of the list.
+        builder.HasMany(application => application.UnpaidDays).WithOne()
+            .HasForeignKey(day => day.LeaveApplicationId)
+            .HasConstraintName("FK_LeaveUnpaidDay_LeaveApplication")
+            .OnDelete(DeleteBehavior.ClientCascade);
+        builder.Navigation(application => application.UnpaidDays).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+
         // Indexes of the SSDT project that serve the balance, overlap and calendar queries.
         builder.HasIndex(application => new { application.EmployeeId, application.StartDate }).HasDatabaseName("IX_LeaveApplication_EmployeeId_StartDate");
         builder.HasIndex(application => new { application.Status, application.StartDate }).HasDatabaseName("IX_LeaveApplication_Status_StartDate");
@@ -159,10 +166,6 @@ internal sealed class LeaveUnpaidDayConfiguration : IEntityTypeConfiguration<Lea
 
         builder.HasIndex(day => new { day.LeaveApplicationId, day.Date }).IsUnique().HasDatabaseName("UQ_LeaveUnpaidDay_LeaveApplicationId_Date");
         builder.HasIndex(day => day.Date).HasDatabaseName("IX_LeaveUnpaidDay_Date");
-        builder.HasOne<LeaveApplication>().WithMany()
-            .HasForeignKey(day => day.LeaveApplicationId)
-            .HasConstraintName("FK_LeaveUnpaidDay_LeaveApplication")
-            .OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<Employee>().WithMany()
             .HasForeignKey(day => day.WaivedByEmployeeId)
             .HasConstraintName("FK_LeaveUnpaidDay_Employee_WaivedByEmployeeId")

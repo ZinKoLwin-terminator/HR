@@ -5,6 +5,7 @@ using Apex.Hrms.Application.Leave.Balances;
 using Apex.Hrms.Application.Leave.Calendar;
 using Apex.Hrms.Application.Leave.LeavePolicies;
 using Apex.Hrms.Application.Leave.LeaveTypes;
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.UseCases;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,9 +33,32 @@ internal static class LeaveEndpoints
             .WithTags(Tag)
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
 
+        MapSandwichRules(app);
         MapApplications(app);
         MapBalancesAndCalendar(app);
         return app;
+    }
+
+    /// <summary>
+    /// The sandwich leave rules (one for every company, one per company that has its own; only a company's own rule can be deleted).
+    /// Every employee has leave:Create for their own requests, so each change of a rule needs leave:Edit.
+    /// </summary>
+    private static void MapSandwichRules(IEndpointRouteBuilder app)
+    {
+        var edit = Module.PolicyName(Permission.Edit);
+        var group = app.MapGroup("/api/sandwich-leave-rules").WithTags(Tag);
+        group.MapGet("/", async (ISandwichLeaveRuleHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ListAsync(cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+        group.MapPost("/", async (SandwichLeaveRuleRequest request, ISandwichLeaveRuleHandler handler, CancellationToken cancellationToken) =>
+            (await handler.CreateAsync(request, cancellationToken)).ToCreated(dto => $"/api/sandwich-leave-rules/{dto.Id}"))
+            .RequireAuthorization(edit);
+        group.MapPut("/{id:int}", async (int id, SandwichLeaveRuleRequest request, ISandwichLeaveRuleHandler handler, CancellationToken cancellationToken) =>
+            (await handler.UpdateAsync(id, request, cancellationToken)).ToOk())
+            .RequireAuthorization(edit);
+        group.MapDelete("/{id:int}", async (int id, [FromBody] VersionedBody? body, ISandwichLeaveRuleHandler handler, CancellationToken cancellationToken) =>
+            (await handler.DeleteAsync(id, body?.RowVersion, cancellationToken)).ToNoContent())
+            .RequireAuthorization(edit);
     }
 
     /// <summary>
@@ -66,6 +90,14 @@ internal static class LeaveEndpoints
             (await handler.HandleAsync(id, cancellationToken)).ToOk())
             .RequireAuthorization(view);
 
+        // What the sandwich rule would make unpaid: for the request form, and for the approver of a submitted application.
+        group.MapGet("/unpaid-days", async ([AsParameters] UnpaidLeavePreviewRequest request, IUnpaidLeavePreviewHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ForRequestAsync(request, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+        group.MapGet("/{id:int}/unpaid-days", async (int id, IUnpaidLeavePreviewHandler handler, CancellationToken cancellationToken) =>
+            (await handler.ForApplicationAsync(id, cancellationToken)).ToOk())
+            .RequireAuthorization(view);
+
         MapApplicationCommands(group);
     }
 
@@ -85,7 +117,12 @@ internal static class LeaveEndpoints
             "cancel",
             Module,
             (id, body) => new CancelLeaveCommand(id, body?.RowVersion, body?.Remarks),
-            Permission.Create);
+            Permission.Create)
+        .MapCommand<LeaveApplicationDto, WaiveBody, WaiveUnpaidDaysCommand>(
+            "waive-unpaid-days",
+            Module,
+            (id, body) => new WaiveUnpaidDaysCommand(id, body?.RowVersion, body?.Dates, body?.Reason),
+            Permission.Approve);
 
     private static void MapBalancesAndCalendar(IEndpointRouteBuilder app)
     {
@@ -108,4 +145,7 @@ internal static class LeaveEndpoints
 
     /// <summary>Body of approve, reject and cancel: <c>{ "rowVersion": "...", "remarks": "..." }</c>. Remarks are required to reject.</summary>
     private sealed record RemarksBody(string? RowVersion, string? Remarks);
+
+    /// <summary>Body of waive-unpaid-days: <c>{ "rowVersion": "...", "dates": ["2027-01-08"], "reason": "..." }</c>. Without dates: every unpaid day.</summary>
+    private sealed record WaiveBody(string? RowVersion, IReadOnlyList<DateOnly>? Dates, string? Reason);
 }

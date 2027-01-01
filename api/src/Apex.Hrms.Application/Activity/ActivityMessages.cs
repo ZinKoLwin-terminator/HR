@@ -32,6 +32,8 @@ public static class ActivityMessages
 
     public static string LeaveCancelled(string applicationNo) => $"{applicationNo} cancelled";
 
+    public static string LeaveUnpaidDaysWaived(string applicationNo) => $"{applicationNo} unpaid days kept paid";
+
     /// <summary>A punch: <c>EMP-0007 checked in at 09:02</c> (the mock names the employee; the API uses the code).</summary>
     public static string Punch(string employeeCode, bool checkIn, TimeOnly time) =>
         $"{employeeCode} checked {(checkIn ? "in" : "out")} at {time.ToString("HH:mm", CultureInfo.InvariantCulture)}";

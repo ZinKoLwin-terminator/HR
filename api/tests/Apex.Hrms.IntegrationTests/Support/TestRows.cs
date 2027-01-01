@@ -88,6 +88,7 @@ internal static partial class TestRows
         await CountPayrollInto(counts, connection, pattern);
         await CountGrievancesInto(counts, connection, pattern);
         await CountInto(counts, connection, "lve.LeaveApplication", $"EmployeeId IN ({TaggedEmployees})", pattern);
+        await CountInto(counts, connection, "lve.SandwichLeaveRule", "CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)", pattern);
         await CountInto(counts, connection, "lve.LeavePolicy", "Name LIKE @pattern", pattern);
         await CountInto(counts, connection, "lve.LeaveType", "Code LIKE @pattern", pattern);
         await CountInto(counts, connection, "att.Holiday", "Name LIKE @pattern", pattern);
@@ -179,6 +180,11 @@ internal static partial class TestRows
     private static async Task DeleteLeaveAsync(SqlConnection connection, string pattern)
     {
         const string TaggedTypes = "SELECT Id FROM lve.LeaveType WHERE Code LIKE @pattern";
+        await ExecuteAsync(
+            connection,
+            pattern,
+            $"DELETE FROM lve.LeaveUnpaidDay WHERE WaivedByEmployeeId IN ({TaggedEmployees}) OR LeaveApplicationId IN (SELECT Id FROM lve.LeaveApplication WHERE EmployeeId IN ({TaggedEmployees}) OR ApproverEmployeeId IN ({TaggedEmployees}) OR LeaveTypeId IN ({TaggedTypes}))");
+        await ExecuteAsync(connection, pattern, "DELETE FROM lve.SandwichLeaveRule WHERE CompanyId IN (SELECT Id FROM org.Company WHERE Code LIKE @pattern)");
         await ExecuteAsync(
             connection,
             pattern,

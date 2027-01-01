@@ -26,7 +26,14 @@ public sealed record LeaveApplicationDto(
     string? ActionedByName,
     DateOnly? ActionedOn,
     string? ApproverRemarks,
+    IReadOnlyList<LeaveUnpaidDayDto> UnpaidDays,
     byte[] RowVersion) : IIdentified;
+
+/// <summary>
+/// A day of approved leave the sandwich rule found. <c>outcome</c> is Unpaid (payroll deducts it), Waived (an approver kept it paid,
+/// with the reason) or MonthClosed (paid, because the payroll of its month was finished).
+/// </summary>
+public sealed record LeaveUnpaidDayDto(DateOnly Date, string Outcome, string? Reason, string? WaivedByName, DateOnly? WaivedOn);
 
 /// <summary>
 /// POST body. The application starts as a Draft with a server-made number; the days are worked out by the server
@@ -118,3 +125,6 @@ public sealed record RejectLeaveCommand(int Id, string? RowVersion, string? Rema
 
 /// <summary>Submitted, or approved leave that has not started, to Cancelled. The remarks are optional.</summary>
 public sealed record CancelLeaveCommand(int Id, string? RowVersion, string? Remarks) : IEntityCommand;
+
+/// <summary>Keeps unpaid days of approved leave paid: the given dates, or all of them without any. The reason is required.</summary>
+public sealed record WaiveUnpaidDaysCommand(int Id, string? RowVersion, IReadOnlyList<DateOnly>? Dates, string? Reason) : IEntityCommand;

@@ -3,6 +3,7 @@ using Apex.Hrms.Application.Leave.Balances;
 using Apex.Hrms.Application.Leave.Calendar;
 using Apex.Hrms.Application.Leave.LeavePolicies;
 using Apex.Hrms.Application.Leave.LeaveTypes;
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.References;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Employees;
@@ -23,6 +24,9 @@ internal static class LeaveServiceCollectionExtensions
         services.AddScoped<LeaveApplicationNumberGenerator>();
         services.AddScoped<ILeaveBalanceHandler, LeaveBalanceHandler>();
         services.AddScoped<ILeaveCalendarHandler, LeaveCalendarHandler>();
+        services.AddScoped<UnpaidLeaveDayService>();
+        services.AddScoped<ISandwichLeaveRuleHandler, SandwichLeaveRuleHandler>();
+        services.AddScoped<IUnpaidLeavePreviewHandler, UnpaidLeavePreviewHandler>();
 
         return services
             .AddLeaveTypes()
@@ -75,7 +79,8 @@ internal static class LeaveServiceCollectionExtensions
             .AddLeaveCommand<SubmitLeaveCommand, SubmitLeaveAction>()
             .AddLeaveCommand<ApproveLeaveCommand, ApproveLeaveAction>()
             .AddLeaveCommand<RejectLeaveCommand, RejectLeaveAction>()
-            .AddLeaveCommand<CancelLeaveCommand, CancelLeaveAction>();
+            .AddLeaveCommand<CancelLeaveCommand, CancelLeaveAction>()
+            .AddLeaveCommand<WaiveUnpaidDaysCommand, WaiveUnpaidDaysAction>();
     }
 
     private static IServiceCollection AddLeaveCommand<TCommand, TAction>(this IServiceCollection services)
@@ -87,11 +92,13 @@ internal static class LeaveServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>What leave records block: deleting a leave type, an employee or a job grade that they point at.</summary>
+    /// <summary>What leave records block: deleting a leave type, an employee, a job grade or a company that they point at.</summary>
     private static IServiceCollection AddLeaveReferences(this IServiceCollection services) => services
         .AddReference<LeaveType, LeaveApplication>("application(s)", ReferenceUse.Delete, ownerId => application => application.LeaveTypeId == ownerId)
         .AddReference<LeaveType, LeavePolicy>("policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.LeaveTypeId == ownerId)
         .AddReference<JobGrade, LeavePolicy>("leave policy(ies)", ReferenceUse.Delete, ownerId => policy => policy.JobGradeId == ownerId)
+        .AddReference<Company, SandwichLeaveRule>("sandwich leave rule(s)", ReferenceUse.Delete, ownerId => rule => rule.CompanyId == ownerId)
+        .AddReference<Employee, LeaveUnpaidDay>("waived leave day(s)", ReferenceUse.Delete, ownerId => day => day.WaivedByEmployeeId == ownerId)
         .AddReference<Employee, LeaveApplication>(
             "leave application(s)",
             ReferenceUse.Delete,

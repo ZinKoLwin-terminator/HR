@@ -258,6 +258,16 @@ the range (the same rule as the Excel export's dateFrom / dateTo). Users with
 on all dates. All dates shows every application, undated drafts included, and an application saved
 outside the range switches to All dates so it stays in view. The approvals queue has no date filter.
 
+**Sandwich rule (API only so far; payroll does not deduct the days yet).** With a rule switched on
+(`/api/sandwich-leave-rules`, changes need `leave:Edit`; one rule for every company plus one per company that differs),
+whole-day leave on both sides of a weekend or holiday makes the two days next to it unpaid. Only leave types with
+`sandwichRule` count, and leave of `exemptFromDays` working days in a row or more stays paid. The days are worked out when
+leave is approved or cancelled, also in leave next to it; a change of the rule does not touch leave approved before. An unpaid
+day does not use the balance. Days of a month whose payroll has left Draft never change, and work on the days off keeps the
+leave paid. `GET /api/leave-applications/unpaid-days` and `/{id}/unpaid-days` show the days before submitting and approving;
+`POST /{id}/waive-unpaid-days` (`leave:Approve`, never for your own leave) keeps days paid with a reason. Both switches are off by
+default. This is a sample rule, not legal advice: check the law before switching it on.
+
 ## Payroll (sample figures only)
 
 - **Salary components** (earning/deduction; fixed, % of basic or % of gross), **salary structures**

@@ -30,6 +30,7 @@ internal sealed class LeaveTypeMapping :
         entity.Color,
         entity.EligibleGender is { } gender ? GenderText.ToText(gender) : null,
         entity.Status.ToString(),
+        entity.SandwichRule,
         entity.RowVersion);
 
     public Result Validate(LeaveTypeDetails details, LeaveType? existing) => LeaveType.Validate(details);
