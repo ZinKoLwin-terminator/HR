@@ -282,7 +282,7 @@ public sealed class LeaveHttpTests : DatabaseTest, IDisposable
         Assert.Equal((15m, 3m, 2m, 10m), (line.Entitled, line.Taken, line.Pending, line.Available));
         var raw = await ReadAsync(await client.GetAsync($"/api/leave/balances?employeeId={employee.Id}&year={start.Year}"));
         var names = raw.EnumerateArray().First(element => element.GetProperty("leaveTypeId").GetInt32() == type.Id).EnumerateObject().Select(property => property.Name).ToList();
-        Assert.Equal(["leaveTypeId", "code", "name", "color", "entitled", "taken", "pending", "available"], names);
+        Assert.Equal(["leaveTypeId", "code", "name", "color", "entitled", "taken", "pending", "available", "carriedForward"], names);
     }
 
     [IntegrationFact]
