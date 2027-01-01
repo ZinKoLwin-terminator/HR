@@ -7,6 +7,8 @@ export interface LeaveType extends Entity {
   description: string;
   defaultDaysPerYear: number;
   isPaid: boolean;
+  /** Paid leave only: days around a weekend or holiday may become unpaid (see SandwichLeaveRule). */
+  sandwichRule?: boolean;
   requiresDocument: boolean;
   maxConsecutiveDays: number;
   carryForward: boolean;
@@ -85,6 +87,58 @@ export interface LeaveApplication extends Entity {
    * the employee's own name on a cancelled request, the employee cancelled it.
    */
   actionedByName?: string | null;
+  /** Days of approved leave the sandwich rule found, and what became of them. */
+  unpaidDays?: LeaveUnpaidDay[];
+}
+
+/**
+ * Unpaid: payroll deducts the day. Waived: an approver kept it paid. MonthClosed: it stayed paid,
+ * because the payroll of its month was finished.
+ */
+export type LeaveUnpaidOutcome = 'Unpaid' | 'Waived' | 'MonthClosed';
+
+export interface LeaveUnpaidDay {
+  date: string;
+  outcome: LeaveUnpaidOutcome;
+  reason: string | null;
+  waivedByName: string | null;
+  waivedOn: string | null;
+}
+
+/** A day that becomes unpaid because of a request. */
+export interface UnpaidLeavePreview {
+  date: string;
+  /** Set when the day belongs to other leave of the employee. */
+  applicationNo: string | null;
+  /** It stays paid, because the payroll of its month is finished. */
+  monthClosed: boolean;
+}
+
+/** The request form as it stands, for the preview. */
+export interface UnpaidLeaveRequest {
+  employeeId: number;
+  leaveTypeId: number;
+  startDate: string;
+  endDate: string;
+  halfDay: boolean;
+  /** The draft being edited, which is then not counted twice. */
+  applicationId: number | null;
+}
+
+/**
+ * When leave on both sides of days off becomes unpaid, for one company or for every company without
+ * its own rule (`companyId` null), at `/api/sandwich-leave-rules`. Off with both switches off.
+ */
+export interface SandwichLeaveRule extends Entity {
+  companyId: number | null;
+  /** Days off with a holiday; a weekend that touches the holiday belongs to them. */
+  holidayEnabled: boolean;
+  /** A weekend without a holiday. */
+  weekendEnabled: boolean;
+  /** Leave of this many working days in a row, or more, stays paid; null exempts none. */
+  exemptFromDays: number | null;
+  /** Days off that start before this date do not count. */
+  effectiveFrom: string;
 }
 
 /** A leave application with its dates: every application except a draft saved without them. */

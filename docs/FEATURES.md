@@ -258,15 +258,18 @@ the range (the same rule as the Excel export's dateFrom / dateTo). Users with
 on all dates. All dates shows every application, undated drafts included, and an application saved
 outside the range switches to All dates so it stays in view. The approvals queue has no date filter.
 
-**Sandwich rule (API only so far; payroll does not deduct the days yet).** With a rule switched on
+**Sandwich rule (web; the mobile app does not show it yet).** With a rule switched on at Leave → Sandwich Leave
 (`/api/sandwich-leave-rules`, changes need `leave:Edit`; one rule for every company plus one per company that differs),
 whole-day leave on both sides of a weekend or holiday makes the two days next to it unpaid. Only leave types with
 `sandwichRule` count, and leave of `exemptFromDays` working days in a row or more stays paid. The days are worked out when
 leave is approved or cancelled, also in leave next to it; a change of the rule does not touch leave approved before. An unpaid
 day does not use the balance. Days of a month whose payroll has left Draft never change, and work on the days off keeps the
 leave paid. `GET /api/leave-applications/unpaid-days` and `/{id}/unpaid-days` show the days before submitting and approving;
-`POST /{id}/waive-unpaid-days` (`leave:Approve`, never for your own leave) keeps days paid with a reason. Both switches are off by
-default. This is a sample rule, not legal advice: check the law before switching it on.
+`POST /{id}/waive-unpaid-days` (`leave:Approve`, never for your own leave) keeps days paid with a reason, and
+`POST /{id}/refresh-unpaid-days` (the same permission) works them out again. Payroll deducts the unpaid days of its month on
+the `UL` line and warns when the rule would decide differently now. Both switches are off by default. This is a sample rule, not legal advice:
+check the law before switching it on. On the web the request form and the approval screen name the days first; the details of
+approved leave list them, where an approver keeps a day paid or works the days out again. The Excel export has Unpaid Days.
 
 ## Payroll (sample figures only)
 

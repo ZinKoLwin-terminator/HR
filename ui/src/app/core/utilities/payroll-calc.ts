@@ -414,7 +414,10 @@ export function payItemLines(
   return { earnings, deductions };
 }
 
-/** Approved unpaid-leave days of one employee inside a period. */
+/**
+ * Approved unpaid-leave days of one employee inside a period, with the days of paid leave the
+ * sandwich rule made unpaid.
+ */
 export function collectUnpaidLeaveDays(
   employeeId: number,
   periodStart: string,
@@ -427,13 +430,13 @@ export function collectUnpaidLeaveDays(
   const unpaidTypes = new Set(leaveTypes.filter((t) => !t.isPaid).map((t) => t.id));
   let unpaidLeaveDays = 0;
   for (const l of leaves) {
-    if (
-      l.employeeId !== employeeId ||
-      l.status !== 'Approved' ||
-      !unpaidTypes.has(l.leaveTypeId) ||
-      !hasDates(l)
-    )
+    if (l.employeeId !== employeeId || l.status !== 'Approved' || !hasDates(l)) continue;
+    if (!unpaidTypes.has(l.leaveTypeId)) {
+      unpaidLeaveDays += (l.unpaidDays ?? []).filter(
+        (d) => d.outcome === 'Unpaid' && d.date >= periodStart && d.date <= periodEnd,
+      ).length;
       continue;
+    }
     const start = l.startDate > periodStart ? l.startDate : periodStart;
     const end = l.endDate < periodEnd ? l.endDate : periodEnd;
     if (start <= end) {

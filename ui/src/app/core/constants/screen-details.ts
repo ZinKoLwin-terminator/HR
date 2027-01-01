@@ -399,6 +399,24 @@ export const SCREEN_DETAILS: Readonly<Record<string, readonly Bilingual[]>> = {
       'အတိကျဆုံး သင့်တော်သော Policy ကို အသုံးပြုသည် (Grade ကိုက်လျှင် ယေဘုယျထက်သာ)။ လစဉ်စုဆောင်းနိုင်သည် (ရက် × လ ÷ ၁၂)။',
     ),
   ],
+  '/leave/sandwich': [
+    b(
+      'When an employee takes leave on the last working day before a holiday or weekend and on the first working day after it, those two days become unpaid. Holidays and weekends have their own switch; both are off at first.',
+      'ပိတ်ရက် သို့မဟုတ် စနေ/တနင်္ဂနွေ မတိုင်မီ နောက်ဆုံးအလုပ်ရက်နှင့် ပြီးနောက် ပထမအလုပ်ရက် နှစ်ရက်လုံး ခွင့်ယူလျှင် ထိုနှစ်ရက်သည် လစာမဲ့ ဖြစ်သည်။ ပိတ်ရက်နှင့် စနေ/တနင်္ဂနွေအတွက် ခလုတ်သီးခြားစီရှိပြီး အစတွင် နှစ်ခုလုံး ပိတ်ထားသည်။',
+    ),
+    b(
+      'Only leave types with “Sandwich rule” on are affected (Leave Types). Long leave stays paid from the number of working days you set. Two separate requests count together; a half day does not count as a side.',
+      'Leave Types တွင် “Sandwich rule” ဖွင့်ထားသော ခွင့်အမျိုးအစားများသာ သက်ဆိုင်သည်။ သတ်မှတ်ထားသော အလုပ်ရက်အရေအတွက်နှင့်အထက် ခွင့်ရှည်သည် လစာရသည်။ သီးခြားတင်ထားသော ခွင့်နှစ်ခုကို ပေါင်း၍ တွက်သည်။ တစ်ဝက်ခွင့်ကို မရေတွက်ပါ။',
+    ),
+    b(
+      'The request form and the approval screen show the days before they become unpaid. An approver can keep a day paid with a reason, in the details of the approved leave, but never for their own leave.',
+      'လစာမဲ့ဖြစ်မည့်ရက်များကို ခွင့်တင်သည့် Form နှင့် Approval မျက်နှာပြင်တွင် ကြိုပြသည်။ ခွင့်ပြုပြီးသော ခွင့်၏ Details တွင် Approver က အကြောင်းပြချက်ဖြင့် လစာပေးနိုင်သည် (မိမိကိုယ်ပိုင်ခွင့် မရပါ)။',
+    ),
+    b(
+      'Payroll deducts the unpaid days and they do not use the leave balance. Sample rule, not legal advice: check the law on paid leave before turning it on.',
+      'လစာမဲ့ရက်များကို Payroll က နုတ်ပြီး ခွင့်လက်ကျန်မှ မနုတ်ပါ။ နမူနာစည်းမျဉ်းသာဖြစ်ပြီး ဥပဒေအကြံဉာဏ် မဟုတ်ပါ — မဖွင့်မီ ခွင့်ဆိုင်ရာဥပဒေကို စစ်ပါ။',
+    ),
+  ],
   '/leave/balances': [
     b(
       'Shows each employee’s entitled, used, pending and available days per leave type for the year.',

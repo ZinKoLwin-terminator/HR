@@ -10,6 +10,7 @@ import {
   LeaveCalendarDataService,
   LeavePolicyDataService,
   LeaveTypeDataService,
+  SandwichLeaveRuleDataService,
 } from '../../core/services/data/leave-data.services';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import { provideApiDataServices } from '../provide-api-data-services';
@@ -557,5 +558,67 @@ describe('Leave HTTP adapters', () => {
       expect(month.days.find((d) => d.date === '2026-12-25')!.holiday).toBe('Holiday');
       expect(month.days[34].date).toBe('2027-01-03');
     });
+  });
+});
+
+describe('sandwich rule over HTTP', () => {
+  it('previews with the form values and sends the chosen dates with the row version', async () => {
+    const { http, apps } = setup();
+    const preview = firstValueFrom(
+      apps.previewUnpaidDays({
+        employeeId: 5,
+        leaveTypeId: 2,
+        startDate: '2026-11-20',
+        endDate: '2026-11-23',
+        halfDay: false,
+        applicationId: null,
+      }),
+    );
+    const read = http.expectOne((r) => r.url === `${APPS}/unpaid-days`);
+    expect(read.request.params.get('startDate')).toBe('2026-11-20');
+    expect(read.request.params.has('applicationId')).toBe(false);
+    read.flush([{ date: '2026-11-20', applicationNo: null, monthClosed: false }]);
+    expect(await preview).toHaveLength(1);
+
+    const waived = firstValueFrom(apps.waiveUnpaidDays(4, ['2026-11-20'], ' Funeral '));
+    http.expectOne(`${APPS}/4`).flush(application);
+    await Promise.resolve();
+    const post = http.expectOne(`${APPS}/4/waive-unpaid-days`);
+    expect(post.request.body).toEqual({
+      rowVersion: 'AAAAV1',
+      dates: ['2026-11-20'],
+      reason: 'Funeral',
+    });
+    post.flush(application);
+    await waived;
+  });
+
+  it('updates a rule with the row version last seen', async () => {
+    const { http } = setup();
+    const rules = TestBed.inject(SandwichLeaveRuleDataService);
+    const rule = {
+      id: 1,
+      companyId: null,
+      holidayEnabled: false,
+      weekendEnabled: false,
+      exemptFromDays: 5,
+      effectiveFrom: '2026-11-01',
+    };
+    const list = firstValueFrom(rules.getAll());
+    http.expectOne('/api/sandwich-leave-rules').flush([{ ...rule, rowVersion: 'R1' }]);
+    expect(await list).toEqual([rule]);
+
+    const saved = firstValueFrom(rules.update(1, { ...rule, weekendEnabled: true }));
+    const put = http.expectOne('/api/sandwich-leave-rules/1');
+    expect(put.request.body).toEqual({
+      companyId: null,
+      holidayEnabled: false,
+      weekendEnabled: true,
+      exemptFromDays: 5,
+      effectiveFrom: '2026-11-01',
+      rowVersion: 'R1',
+    });
+    put.flush({ ...rule, weekendEnabled: true, rowVersion: 'R2' });
+    await saved;
   });
 });

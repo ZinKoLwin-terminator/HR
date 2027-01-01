@@ -326,6 +326,14 @@ export const MODULE_GUIDE: readonly GuideModule[] = [
         },
       },
       {
+        label: 'Sandwich Leave',
+        route: '/leave/sandwich',
+        text: {
+          en: 'Leave on both sides of a holiday or weekend becomes unpaid. Off until HR turns it on.',
+          my: 'ပိတ်ရက် သို့မဟုတ် စနေ/တနင်္ဂနွေ၏ ရှေ့နှင့်နောက် နှစ်ဖက်လုံး ခွင့်ယူလျှင် လစာမဲ့ ဖြစ်သည် — HR က မဖွင့်မချင်း ပိတ်ထားသည်။',
+        },
+      },
+      {
         label: 'Leave Balances',
         route: '/leave/balances',
         text: { en: 'Remaining days per employee.', my: 'ဝန်ထမ်းအလိုက် လက်ကျန်ခွင့်ရက်။' },

@@ -18,6 +18,8 @@ import {
   LeaveApplication,
   LeaveBalance,
   LeaveType,
+  UnpaidLeavePreview,
+  UnpaidLeaveRequest,
 } from '../../../core/models/leave.models';
 import {
   LeaveApplicationDataService,
@@ -33,6 +35,7 @@ import { EmployeeRef, employeeLabel } from '../../organization/organization-look
 import { compareLeaveTypes } from '../leave-types/leave-type-utils';
 import { daysText, leaveDays } from './leave-application-utils';
 import { LeaveDayCellsComponent } from './leave-day-cells.component';
+import { UnpaidDaysNoticeComponent } from './unpaid-days-notice.component';
 
 export interface LeaveApplicationFormData {
   /** The draft to edit, or null to apply. */
@@ -90,6 +93,7 @@ const DAY_PARTS: readonly { value: DayPart; label: string }[] = [
     MatSelectModule,
     FieldErrorComponent,
     LeaveDayCellsComponent,
+    UnpaidDaysNoticeComponent,
   ],
   templateUrl: './leave-application-form-dialog.component.html',
   styleUrl: './leave-application-form-dialog.component.scss',
@@ -244,6 +248,33 @@ export class LeaveApplicationFormDialogComponent {
     if (!option || option.left === null || !count || count <= option.left) return '';
     return `Only ${daysText(option.left)} of ${option.type.name} left. Shorten the dates or choose another leave type.`;
   });
+
+  /** What the sandwich rule is asked about; empty while the dates or the leave type rule it out. */
+  private readonly unpaidKey = computed(() => {
+    const v = this.values();
+    const type = this.selectedType()?.type;
+    if (!v.employeeId || !type?.sandwichRule || !type.isPaid) return '';
+    if (!v.startDate || !v.endDate || v.dayPart !== 'Full' || this.dateError()) return '';
+    return JSON.stringify({
+      employeeId: v.employeeId,
+      leaveTypeId: type.id,
+      startDate: v.startDate,
+      endDate: v.endDate,
+      halfDay: false,
+      applicationId: this.data.application?.id ?? null,
+    } satisfies UnpaidLeaveRequest);
+  });
+  private readonly unpaidRes = rxResource({
+    params: () => this.unpaidKey() || undefined,
+    stream: ({ params }) =>
+      this.applications
+        .previewUnpaidDays(JSON.parse(params) as UnpaidLeaveRequest)
+        .pipe(catchError(() => of([] as UnpaidLeavePreview[]))),
+  });
+  /** Days that may become unpaid. A hint only: the server decides when the leave is approved. */
+  protected readonly unpaidDays = computed(() =>
+    this.unpaidRes.hasValue() ? this.unpaidRes.value() : [],
+  );
 
   /** What "Submit request" still needs that a draft may leave out. */
   protected readonly missing = computed(() => {

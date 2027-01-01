@@ -75,6 +75,7 @@ import {
   LeaveCalendarDataService,
   LeavePolicyDataService,
   LeaveTypeDataService,
+  SandwichLeaveRuleDataService,
 } from '../core/services/data/leave-data.services';
 import {
   BranchDataService,
@@ -212,6 +213,7 @@ import {
   SalaryStructureSummaryMockService,
 } from './payroll/payroll-setup-mock.services';
 import { PunchLocationMockService } from './attendance/punch-location-mock.service';
+import { SandwichLeaveRuleMockService } from './leave/sandwich-leave-rule-mock.service';
 
 export interface MockDataOptions {
   /** Start every list empty (except roles, permissions, settings and one admin user). */
@@ -267,6 +269,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(LeaveTypeDataService, LeaveTypeMockService),
     bind(LeaveApplicationDataService, LeaveApplicationMockService),
     bind(LeavePolicyDataService, LeavePolicyMockService),
+    bind(SandwichLeaveRuleDataService, SandwichLeaveRuleMockService),
     bind(LeaveBalanceDataService, LeaveBalanceMockService),
     bind(LeaveCalendarDataService, LeaveCalendarMockService),
     bind(KpiCategoryDataService, KpiCategoryMockService),

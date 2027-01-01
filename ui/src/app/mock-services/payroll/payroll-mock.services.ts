@@ -518,6 +518,7 @@ export class PayrollRunMockService
         if (absence?.disputed) warnings.push(absence.disputed);
         const noCheckOut = missingCheckOutWarning(e.employeeCode, missingCheckOuts.get(e.id) ?? []);
         if (noCheckOut) warnings.push(noCheckOut);
+        warnings.push(...this.leaves.sandwichWarnings(e, run.startDate, run.endDate));
         // Approved fines, within the limit of the month, come last.
         const fineLines = this.fines.charge(run, e, pay);
         const totalDeductions = round2(

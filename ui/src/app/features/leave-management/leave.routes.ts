@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { permissionGuard } from '../../core/guards/permission.guard';
+import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 
 export const LEAVE_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'applications' },
@@ -24,6 +25,17 @@ export const LEAVE_ROUTES: Routes = [
     loadComponent: () =>
       import('./leave-policies/leave-policies-page.component').then(
         (m) => m.LeavePoliciesPageComponent,
+      ),
+  },
+  {
+    path: 'sandwich',
+    title: 'Sandwich Leave',
+    data: { breadcrumb: 'Sandwich Leave', permission: 'leave:Edit' },
+    canActivate: [permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./sandwich-leave/sandwich-leave-page.component').then(
+        (m) => m.SandwichLeavePageComponent,
       ),
   },
   {

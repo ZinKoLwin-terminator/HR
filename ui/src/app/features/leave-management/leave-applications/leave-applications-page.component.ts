@@ -414,6 +414,7 @@ export class LeaveApplicationsPageComponent {
       canSubmit: this.canCreate(),
       canWithdraw: this.canCreate(),
       canCancel: this.canCreate() && canCancelApproved(a, today),
+      unpaidDaysChanged: () => this.refresh(),
     };
     this.dialog
       .open<

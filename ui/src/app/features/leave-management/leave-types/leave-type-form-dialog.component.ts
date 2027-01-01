@@ -263,6 +263,18 @@ function withoutId(type: LeaveType): Omit<LeaveType, 'id'> {
               </div>
               <mat-slide-toggle formControlName="isPaid" aria-labelledby="lt-paid" />
             </div>
+            @if (values().isPaid) {
+              <div class="card">
+                <div class="card__text">
+                  <span class="card__title" id="lt-sandwich">Sandwich rule</span>
+                  <span class="card__hint"
+                    >Days around a holiday or weekend can become unpaid, when the rule is on in
+                    Sandwich Leave</span
+                  >
+                </div>
+                <mat-slide-toggle formControlName="sandwichRule" aria-labelledby="lt-sandwich" />
+              </div>
+            }
             <div class="card">
               <div class="card__text">
                 <span class="card__title" id="lt-doc">Supporting document</span>
@@ -750,6 +762,7 @@ export class LeaveTypeFormDialogComponent {
         validators: [Validators.required, HrmsValidators.numberBetween(1, 365)],
       }),
       isPaid: new FormControl(this.data.type?.isPaid ?? true, { nonNullable: true }),
+      sandwichRule: new FormControl(this.data.type?.sandwichRule ?? false, { nonNullable: true }),
       requiresDocument: new FormControl(this.data.type?.requiresDocument ?? false, {
         nonNullable: true,
       }),
@@ -847,6 +860,7 @@ export class LeaveTypeFormDialogComponent {
       defaultDaysPerYear: Number(v.defaultDaysPerYear),
       maxConsecutiveDays: Number(v.maxConsecutiveDays),
       isPaid: v.isPaid,
+      sandwichRule: v.isPaid && v.sandwichRule,
       requiresDocument: v.requiresDocument,
       carryForward: v.carryForward,
       maxCarryForwardDays: v.carryForward ? Number(v.maxCarryForwardDays) : 0,

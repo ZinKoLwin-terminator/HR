@@ -358,6 +358,16 @@ export class LeaveTypeDetailsDialogComponent {
             hint: 'No salary for these days',
             tone: 'plain',
           },
+      ...(t.isPaid && t.sandwichRule
+        ? [
+            {
+              icon: 'event_busy',
+              title: 'Follows the sandwich rule',
+              hint: 'Days around a holiday or weekend can become unpaid',
+              tone: 'warn' as const,
+            },
+          ]
+        : []),
       t.requiresDocument
         ? {
             icon: 'attach_file',

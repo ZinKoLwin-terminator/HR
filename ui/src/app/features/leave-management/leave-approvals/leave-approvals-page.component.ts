@@ -26,6 +26,7 @@ import {
   LeaveBalance,
   LeaveStatus,
   LeaveType,
+  UnpaidLeavePreview,
   hasDates,
 } from '../../../core/models/leave.models';
 import { AuthService } from '../../../core/services/auth.service';
@@ -89,6 +90,7 @@ import {
   statusLabel,
 } from '../leave-applications/leave-application-utils';
 import { LeaveDayCellsComponent } from '../leave-applications/leave-day-cells.component';
+import { UnpaidDaysNoticeComponent } from '../leave-applications/unpaid-days-notice.component';
 import {
   BalanceView,
   Countdown,
@@ -189,6 +191,7 @@ interface HistoryRow {
     PageHeaderComponent,
     RefreshButtonComponent,
     SearchFieldComponent,
+    UnpaidDaysNoticeComponent,
   ],
   templateUrl: './leave-approvals-page.component.html',
   styleUrl: './leave-approvals-page.component.scss',
@@ -434,6 +437,19 @@ export class LeaveApprovalsPageComponent {
       row.person.companyId,
     );
   });
+
+  /** The days an approval makes unpaid (sandwich rule); asked only for leave types it covers. */
+  private readonly unpaidRes = rxResource({
+    params: () => {
+      const row = this.selected();
+      return row?.type?.sandwichRule ? row.app.id : undefined;
+    },
+    stream: ({ params }) =>
+      this.applicationsApi
+        .unpaidDaysOnApproval(params)
+        .pipe(catchError(() => of([] as UnpaidLeavePreview[]))),
+  });
+  protected readonly unpaidDays = computed(() => safeValue(this.unpaidRes) ?? []);
 
   protected readonly selectedDepartment = computed(() => {
     const id = this.selected()?.person.departmentId;
@@ -682,6 +698,7 @@ export class LeaveApprovalsPageComponent {
           next: (saved) => {
             this.replace(saved);
             this.release(id);
+            this.reloadNeighbours(row.type);
             this.drafts.update((m) => {
               const rest = new Map(m);
               rest.delete(id);
@@ -701,6 +718,13 @@ export class LeaveApprovalsPageComponent {
     if (this.applications.hasValue()) {
       this.applications.value.update((list) => list.map((a) => (a.id === saved.id ? saved : a)));
     }
+  }
+
+  /** The sandwich rule can change other leave of the employee too: read it all again. */
+  private reloadNeighbours(type: LeaveType | undefined): void {
+    if (!type?.sandwichRule) return;
+    this.refreshData();
+    this.unpaidRes.reload();
   }
 
   private release(id: number): void {
@@ -734,6 +758,7 @@ export class LeaveApprovalsPageComponent {
       canSubmit: false,
       canWithdraw: false,
       canCancel: this.permissions.can('leave:Create') && canCancelApproved(a, todayIso()),
+      unpaidDaysChanged: () => this.refreshData(),
     };
     this.dialog
       .open<
@@ -766,6 +791,7 @@ export class LeaveApprovalsPageComponent {
       .subscribe({
         next: (saved) => {
           this.replace(saved);
+          this.reloadNeighbours(row.type);
           this.toast.success(`${a.applicationNo} cancelled.`);
         },
         error: (error: unknown) => this.toast.error(error),

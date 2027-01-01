@@ -14,6 +14,7 @@ import {
   LeaveCalendarDataService,
   LeavePolicyDataService,
   LeaveTypeDataService,
+  SandwichLeaveRuleDataService,
 } from '../../core/services/data/leave-data.services';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import { addDays, dayOfWeek, todayIso } from '../../shared/utilities/date.util';
@@ -601,5 +602,121 @@ describe('leave data', () => {
       );
       expect(entries(engineering).length).toBeLessThanOrEqual(entries(full).length);
     });
+  });
+});
+
+describe('sandwich rule', () => {
+  let apps: LeaveApplicationDataService;
+  let rules: SandwichLeaveRuleDataService;
+  let friday: string;
+  let monday: string;
+
+  /** The second week from `from` with no holiday from Friday to Monday. */
+  const quietFriday = async (from: string) => {
+    const holidays = new Set(
+      (await firstValueFrom(TestBed.inject(HolidayDataService).getAll())).map((h) => h.date),
+    );
+    let day = from;
+    while (dayOfWeek(day) !== 5 || [0, 1, 2, 3].some((n) => holidays.has(addDays(day, n)))) {
+      day = addDays(day, 1);
+    }
+    return day;
+  };
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideMockDataServices(),
+        { provide: APP_CONFIG, useValue: { ...DEFAULT_APP_CONFIG, mockLatencyMs: 0 } },
+      ],
+    });
+    apps = TestBed.inject(LeaveApplicationDataService);
+    rules = TestBed.inject(SandwichLeaveRuleDataService);
+    friday = await quietFriday(addDays(todayIso(), 45));
+    monday = addDays(friday, 3);
+  });
+
+  const turnOn = async () => {
+    const [rule] = await firstValueFrom(rules.getAll());
+    await firstValueFrom(
+      rules.update(rule.id, { ...rule, holidayEnabled: true, weekendEnabled: true }),
+    );
+  };
+  const submitted = async (startDate: string, endDate = startDate) => {
+    const draft = await firstValueFrom(
+      apps.create({
+        employeeId: 15,
+        leaveTypeId: 1,
+        startDate,
+        endDate,
+        halfDay: false,
+        halfDayPeriod: null,
+        reason: 'Family trip',
+        documentName: null,
+      } as NewApplication),
+    );
+    return firstValueFrom(apps.submit(draft.id));
+  };
+  const approve = (a: LeaveApplication) => firstValueFrom(apps.decide(a.id, 'Approved', ''));
+  const unpaid = async (id: number) =>
+    ((await firstValueFrom(apps.getById(id))).unpaidDays ?? []).map((d) => [d.date, d.outcome]);
+
+  it('changes nothing while it is off, as it is at first', async () => {
+    const leave = await submitted(friday, monday);
+    expect(await firstValueFrom(apps.unpaidDaysOnApproval(leave.id))).toEqual([]);
+    await approve(leave);
+    expect(await unpaid(leave.id)).toEqual([]);
+  });
+
+  it('makes both sides unpaid, in other leave too, and pays them again after a cancellation', async () => {
+    await turnOn();
+    const first = await submitted(friday);
+    await approve(first);
+    expect(await unpaid(first.id)).toEqual([]);
+
+    const second = await submitted(monday);
+    expect(await firstValueFrom(apps.unpaidDaysOnApproval(second.id))).toEqual([
+      { date: friday, applicationNo: first.applicationNo, monthClosed: false },
+      { date: monday, applicationNo: null, monthClosed: false },
+    ]);
+    await approve(second);
+    expect(await unpaid(first.id)).toEqual([[friday, 'Unpaid']]);
+    expect(await unpaid(second.id)).toEqual([[monday, 'Unpaid']]);
+
+    await firstValueFrom(apps.cancel(second.id, ''));
+    expect(await unpaid(first.id)).toEqual([]);
+  });
+
+  it('keeps a day paid with a reason, and the day uses the balance again', async () => {
+    await turnOn();
+    const balances = TestBed.inject(LeaveBalanceDataService);
+    const taken = async () =>
+      (await firstValueFrom(balances.getForEmployee(15, Number(friday.slice(0, 4))))).find(
+        (b) => b.leaveTypeId === 1,
+      )!.taken;
+    const before = await taken();
+    const leave = await approve(await submitted(friday, monday));
+    expect(await taken()).toBe(before);
+
+    await expectError(firstValueFrom(apps.waiveUnpaidDays(leave.id, [friday], ' ')), 'Validation');
+    await firstValueFrom(apps.waiveUnpaidDays(leave.id, [friday], 'Funeral'));
+    expect(await unpaid(leave.id)).toEqual([
+      [friday, 'Waived'],
+      [monday, 'Unpaid'],
+    ]);
+    expect(await taken()).toBe(before + 1);
+
+    await firstValueFrom(apps.refreshUnpaidDays(leave.id));
+    expect(await unpaid(leave.id)).toEqual([
+      [friday, 'Waived'],
+      [monday, 'Unpaid'],
+    ]);
+  });
+
+  it('refuses a second rule for a scope and deleting the rule of every company', async () => {
+    const [rule] = await firstValueFrom(rules.getAll());
+    const { id, ...model } = rule;
+    await expectError(firstValueFrom(rules.create(model)), 'Validation');
+    await expectError(firstValueFrom(rules.delete(id)), 'Conflict');
   });
 });

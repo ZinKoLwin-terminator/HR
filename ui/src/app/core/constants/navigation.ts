@@ -196,6 +196,13 @@ export const NAVIGATION: NavItem[] = [
       { label: 'Leave Types', icon: 'category', route: '/leave/types', group: 'Setup' },
       { label: 'Leave Policies', icon: 'policy', route: '/leave/policies', group: 'Setup' },
       {
+        label: 'Sandwich Leave',
+        icon: 'event_busy',
+        route: '/leave/sandwich',
+        permission: 'leave:Edit',
+        group: 'Setup',
+      },
+      {
         label: 'Leave Applications',
         icon: 'note_add',
         route: '/leave/applications',

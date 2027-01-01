@@ -1,5 +1,6 @@
 import { Employee, Gender } from '../models/employee.models';
 import { LeaveApplication, LeaveBalance, LeavePolicy, LeaveType } from '../models/leave.models';
+import { balanceDays } from './sandwich-leave';
 
 export type { LeaveBalance } from '../models/leave.models';
 
@@ -56,7 +57,7 @@ function carriedInto(
           !!a.startDate?.startsWith(String(earlier)) &&
           (a.status === 'Approved' || a.status === 'Submitted'),
       )
-      .reduce((total, a) => total + a.days, 0);
+      .reduce((total, a) => total + balanceDays(a), 0);
     const left = Math.max(0, rule.entitlementOfYear(type, earlier) + carried - used);
     carried = Math.min(type.maxCarryForwardDays, left);
   }
@@ -85,7 +86,7 @@ export function computeLeaveBalances(
         (a) => a.leaveTypeId === type.id && !!a.startDate?.startsWith(prefix),
       );
       const sum = (status: LeaveApplication['status']) =>
-        mine.filter((a) => a.status === status).reduce((total, a) => total + a.days, 0);
+        mine.filter((a) => a.status === status).reduce((total, a) => total + balanceDays(a), 0);
       const taken = sum('Approved');
       const pending = sum('Submitted');
       const carriedForward = carry ? carriedInto(type, applications, year, carry) : 0;

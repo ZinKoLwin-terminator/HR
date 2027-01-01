@@ -20,6 +20,7 @@ import {
   statusTitle,
 } from './leave-application-utils';
 import { LeaveDayCellsComponent } from './leave-day-cells.component';
+import { UnpaidDaysPanelComponent } from './unpaid-days-panel.component';
 
 export interface LeaveApplicationDetailsData {
   application: LeaveApplication;
@@ -35,6 +36,8 @@ export interface LeaveApplicationDetailsData {
   canWithdraw: boolean;
   /** Cancel approved leave that has not started. */
   canCancel: boolean;
+  /** Its unpaid days were changed in the dialog: the list should read the leave again. */
+  unpaidDaysChanged?: () => void;
 }
 
 /** What the user chose; the page asks for confirmation and runs it. */
@@ -56,6 +59,7 @@ interface Step {
     MatIconModule,
     AvatarComponent,
     LeaveDayCellsComponent,
+    UnpaidDaysPanelComponent,
   ],
   templateUrl: './leave-application-details-dialog.component.html',
   styleUrl: './leave-application-details-dialog.component.scss',

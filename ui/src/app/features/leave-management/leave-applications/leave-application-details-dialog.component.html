@@ -51,6 +51,12 @@
     }
   </section>
 
+  <app-unpaid-days-panel
+    [application]="a"
+    [covered]="!!data.type?.sandwichRule"
+    (changed)="data.unpaidDaysChanged?.()"
+  />
+
   <section aria-labelledby="la-reason">
     <p class="label" id="la-reason">Reason</p>
     @if (a.reason) {

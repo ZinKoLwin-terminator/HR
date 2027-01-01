@@ -1,5 +1,5 @@
 import { Observable } from 'rxjs';
-import { PagedResult } from '../../models/common.models';
+import { CreateModel, PagedResult, UpdateModel } from '../../models/common.models';
 import {
   EmployeeLeaveBalances,
   LeaveApplication,
@@ -10,6 +10,9 @@ import {
   LeavePolicy,
   LeavePolicyUsage,
   LeaveType,
+  SandwichLeaveRule,
+  UnpaidLeavePreview,
+  UnpaidLeaveRequest,
 } from '../../models/leave.models';
 import { CrudDataService } from './crud-data.service';
 
@@ -36,6 +39,33 @@ export abstract class LeaveApplicationDataService extends CrudDataService<LeaveA
   ): Observable<LeaveApplication>;
   /** Submitted / future Approved → Cancelled. */
   abstract cancel(id: number, remarks: string): Observable<LeaveApplication>;
+  /** The days the sandwich rule could make unpaid, for a request that may not be saved yet. */
+  abstract previewUnpaidDays(request: UnpaidLeaveRequest): Observable<UnpaidLeavePreview[]>;
+  /** The days that become unpaid when this submitted application is approved now. */
+  abstract unpaidDaysOnApproval(id: number): Observable<UnpaidLeavePreview[]>;
+  /** Keeps unpaid days of approved leave paid, with a reason; never for your own leave. */
+  abstract waiveUnpaidDays(
+    id: number,
+    dates: readonly string[],
+    reason: string,
+  ): Observable<LeaveApplication>;
+  /** Works the unpaid days out again after a holiday, the attendance or the rule changed. */
+  abstract refreshUnpaidDays(id: number): Observable<LeaveApplication>;
+}
+
+/**
+ * Sandwich leave rules: one for every company, plus one per company that has its own. Needs
+ * `leave:View` to read and `leave:Edit` to change.
+ */
+export abstract class SandwichLeaveRuleDataService {
+  abstract getAll(): Observable<SandwichLeaveRule[]>;
+  abstract create(model: CreateModel<SandwichLeaveRule>): Observable<SandwichLeaveRule>;
+  abstract update(
+    id: number,
+    changes: UpdateModel<SandwichLeaveRule>,
+  ): Observable<SandwichLeaveRule>;
+  /** Only a company's own rule: it then follows the one for every company again. */
+  abstract delete(id: number): Observable<void>;
 }
 
 export abstract class LeaveBalanceDataService {

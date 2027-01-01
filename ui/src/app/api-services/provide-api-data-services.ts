@@ -80,6 +80,7 @@ import {
   LeaveCalendarDataService,
   LeavePolicyDataService,
   LeaveTypeDataService,
+  SandwichLeaveRuleDataService,
 } from '../core/services/data/leave-data.services';
 import {
   ApplicationDataService,
@@ -198,6 +199,7 @@ import {
 } from './organization/organization-http.services';
 import { OrganizationLookupHttpService } from './organization/organization-lookup-http.service';
 import { PunchLocationHttpService } from './attendance/punch-location-http.service';
+import { SandwichLeaveRuleHttpService } from './leave/sandwich-leave-rule-http.service';
 
 export interface ApiDataOptions {
   /** Master switch. When false nothing is registered and the mocks stay in charge. */
@@ -251,6 +253,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     // Leave: types, policies, applications (with the submit/approve/reject/cancel commands), balances, calendar.
     bind(LeaveTypeDataService, LeaveTypeHttpService),
     bind(LeavePolicyDataService, LeavePolicyHttpService),
+    bind(SandwichLeaveRuleDataService, SandwichLeaveRuleHttpService),
     bind(LeaveApplicationDataService, LeaveApplicationHttpService),
     bind(LeaveBalanceDataService, LeaveBalanceHttpService),
     bind(LeaveCalendarDataService, LeaveCalendarHttpService),

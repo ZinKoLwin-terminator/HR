@@ -192,6 +192,7 @@ export const PAGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'Who reports to whom, from each company down to every employee.',
   '/leave/types': 'Annual, casual, medical and the other kinds of leave.',
   '/leave/policies': 'Who gets how many days, and the rules for taking them.',
+  '/leave/sandwich': 'When leave around a holiday or weekend becomes unpaid.',
   '/leave/applications': 'Apply for leave and follow each request.',
   '/leave/approvals': 'Requests waiting for your decision.',
   '/leave/balances': 'Days taken and left, per employee and leave type.',

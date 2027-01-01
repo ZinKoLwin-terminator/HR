@@ -15,6 +15,9 @@ import {
   LeavePolicy,
   LeavePolicyUsage,
   LeaveType,
+  LeaveUnpaidDay,
+  UnpaidLeavePreview,
+  UnpaidLeaveRequest,
   hasDates,
 } from '../../core/models/leave.models';
 import { CurrentUserService } from '../../core/services/current-user.service';
@@ -35,6 +38,15 @@ import {
   monthsBetween,
   resolveEntitlement,
 } from '../../core/utilities/leave-balance';
+import {
+  SandwichDaysOff,
+  SandwichSpan,
+  sandwichConnected,
+  sandwichRuleIsOn,
+  sandwichSpan,
+  sandwichSpans,
+  sandwichUnpaidDays,
+} from '../../core/utilities/sandwich-leave';
 import { MOCK_LEAVE_APPLICATIONS } from '../../mock-data/leave/leave-applications.mock';
 import { MOCK_LEAVE_POLICIES } from '../../mock-data/leave/leave-policies.mock';
 import { MOCK_LEAVE_TYPES } from '../../mock-data/leave/leave-types.mock';
@@ -53,10 +65,12 @@ import {
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { mockError, mockResponse } from '../mock-response';
+import { PayrollRunMockService } from '../payroll/payroll-mock.services';
 import {
   BranchMockService,
   DepartmentMockService,
 } from '../organization/organization-mock.services';
+import { SandwichLeaveRuleMockService } from './sandwich-leave-rule-mock.service';
 
 const DAY_STATUSES_TO_REPLACE = new Set(['Present', 'Late', 'Absent', 'Half Day']);
 
@@ -98,6 +112,12 @@ export class LeaveTypeMockService
     if (candidate.carryForward && candidate.maxCarryForwardDays > candidate.defaultDaysPerYear) {
       this.validationError('Carry-forward days cannot exceed the yearly entitlement.', {
         maxCarryForwardDays: 'Must not exceed the yearly entitlement.',
+      });
+    }
+    // Only paid leave can become unpaid (the API refuses the switch on unpaid leave).
+    if (candidate.sandwichRule && !candidate.isPaid) {
+      this.validationError('Unpaid leave cannot follow the sandwich rule.', {
+        sandwichRule: 'Only for paid leave.',
       });
     }
     if (candidate.maxConsecutiveDays < 1) {
@@ -204,6 +224,9 @@ export class LeaveApplicationMockService
   private readonly holidays = inject(HolidayMockService);
   private readonly attendance = inject(AttendanceRecordMockService);
   private readonly user = inject(CurrentUserService);
+  private readonly sandwichRules = inject(SandwichLeaveRuleMockService);
+  /** Payroll runs read leave, so they are looked up only when needed. */
+  private readonly injector = inject(Injector);
   private readonly weekendDays = inject(APP_CONFIG).weekendDays;
 
   protected readonly entityLabel = 'Leave application';
@@ -261,6 +284,7 @@ export class LeaveApplicationMockService
       candidate.approverId = null;
       candidate.actionedOn = null;
       candidate.approverRemarks = null;
+      candidate.unpaidDays = [];
     }
   }
 
@@ -456,9 +480,10 @@ export class LeaveApplicationMockService
       });
       if (decision === 'Approved') {
         this.markAttendanceOnLeave(decided);
+        this.workOutUnpaidDays(id);
       }
       this.activity.record('leave', `${application.applicationNo} ${decision.toLowerCase()}`);
-      return decided;
+      return this.require(id);
     });
   }
 
@@ -477,15 +502,258 @@ export class LeaveApplicationMockService
       ) {
         this.conflictError('Leave that has already started cannot be cancelled.');
       }
-      const cancelled = this.change(id, {
+      this.change(id, {
         status: 'Cancelled',
         actionedOn: todayIso(),
         approverRemarks: remarks.trim() || null,
         actionedByName: this.user.current().displayName,
       });
+      this.workOutUnpaidDays(id);
       this.activity.record('leave', `${application.applicationNo} cancelled`);
-      return cancelled;
+      return this.require(id);
     });
+  }
+
+  // ---- Sandwich rule (the same as the API's UnpaidLeaveDayService) ------------------------------
+
+  previewUnpaidDays(request: UnpaidLeaveRequest): Observable<UnpaidLeavePreview[]> {
+    return this.respond(() => this.forecast(request, true));
+  }
+
+  unpaidDaysOnApproval(id: number): Observable<UnpaidLeavePreview[]> {
+    return this.respond(() => {
+      const a = this.require(id);
+      return a.status === 'Submitted' && hasDates(a)
+        ? this.forecast({ ...a, applicationId: a.id }, false)
+        : [];
+    });
+  }
+
+  waiveUnpaidDays(
+    id: number,
+    dates: readonly string[],
+    reason: string,
+  ): Observable<LeaveApplication> {
+    return this.respond(() => {
+      const application = this.requireApprovedOfOthers(id);
+      const days = application.unpaidDays ?? [];
+      const chosen = days.filter((d) => d.outcome === 'Unpaid' && dates.includes(d.date));
+      if (chosen.length === 0 || chosen.length !== new Set(dates).size) {
+        this.validationError('Choose unpaid days of this leave.', {
+          dates: 'Choose unpaid days of this leave.',
+        });
+      }
+      if (!reason.trim()) {
+        this.validationError('Give a reason for keeping the day paid.', {
+          reason: 'A reason is required.',
+        });
+      }
+      if (chosen.some((d) => this.monthClosed(d.date))) {
+        this.conflictError(
+          'The payroll of that month is finished, so its unpaid days can no longer be waived.',
+        );
+      }
+      const employee = this.employees.findById(application.employeeId)!;
+      const type = this.types.findById(application.leaveTypeId)!;
+      const year = Number(application.startDate!.slice(0, 4));
+      const available = this.availableDays(employee, type, 0, year);
+      if (chosen.length > available) {
+        this.conflictError(
+          `Insufficient balance to keep the leave paid: ${chosen.length} day(s) needed, ${available} available.`,
+        );
+      }
+      const waivedByName = this.user.current().displayName;
+      const changed = this.change(id, {
+        unpaidDays: days.map((d) =>
+          chosen.includes(d)
+            ? {
+                ...d,
+                outcome: 'Waived',
+                reason: reason.trim(),
+                waivedByName,
+                waivedOn: todayIso(),
+              }
+            : d,
+        ),
+      });
+      this.activity.record('leave', `${application.applicationNo} unpaid days kept paid`);
+      return changed;
+    });
+  }
+
+  refreshUnpaidDays(id: number): Observable<LeaveApplication> {
+    return this.respond(() => {
+      const application = this.requireApprovedOfOthers(id);
+      this.workOutUnpaidDays(id, true);
+      this.activity.record('leave', `${application.applicationNo} unpaid days worked out again`);
+      return this.require(id);
+    });
+  }
+
+  /** What a payroll run says about the rule: days it would decide differently now (as the API). */
+  sandwichWarnings(employee: Employee, start: string, end: string): string[] {
+    const mine = this.store().filter(
+      (a) => a.employeeId === employee.id && a.status === 'Approved',
+    );
+    const found = new Set(
+      sandwichUnpaidDays(
+        this.sandwichRules.forCompany(employee.companyId),
+        sandwichSpans(mine, this.types.records()),
+        this.daysOff(employee.id),
+      ).map((d) => d.date),
+    );
+    const stored = new Map(
+      mine.flatMap((a) => (a.unpaidDays ?? []).map((d) => [d.date, d.outcome] as const)),
+    );
+    const dates = [...new Set([...found, ...stored.keys()])].sort();
+    const deducted = (d: string) => stored.get(d) === 'Unpaid';
+    const paid = (d: string) => !deducted(d) && stored.get(d) !== 'Waived';
+    const before = addDays(start, -1).slice(0, 7);
+    const inRun = (d: string) => d >= start && d <= end;
+    const finished = (d: string) => d.slice(0, 7) === before && this.monthClosed(d);
+    const warnings: string[] = [];
+    const warn = (wanted: (d: string) => boolean, text: string) => {
+      const days = dates.filter(wanted);
+      if (!days.length) return;
+      const more = days.length > 10 ? ` and ${days.length - 10} more day(s)` : '';
+      warnings.push(
+        `${employee.employeeCode}: leave on ${days.slice(0, 10).join(', ')}${more} ${text}`,
+      );
+    };
+    warn(
+      (d) => inRun(d) && deducted(d) && !found.has(d),
+      'is deducted as unpaid, but the sandwich rule no longer finds it. Work the unpaid days of the leave out again before approving.',
+    );
+    warn(
+      (d) => inRun(d) && paid(d) && found.has(d),
+      'is paid, but the sandwich rule finds it unpaid now. Work the unpaid days of the leave out again before approving.',
+    );
+    warn(
+      (d) => finished(d) && deducted(d) && !found.has(d),
+      'was deducted in a finished payroll, but the sandwich rule no longer finds it. Pay it back with a pay item if needed.',
+    );
+    warn(
+      (d) => finished(d) && paid(d) && found.has(d),
+      'stayed paid, because its payroll was finished when the sandwich rule found it. Deduct it with a pay item if needed.',
+    );
+    return warnings;
+  }
+
+  private requireApprovedOfOthers(id: number): LeaveApplication {
+    const application = this.require(id);
+    if (this.user.current().employeeId === application.employeeId) {
+      this.conflictError('You cannot change the unpaid days of your own leave.');
+    }
+    if (application.status !== 'Approved') {
+      this.conflictError(
+        `Only approved leave has unpaid days (this one is ${application.status}).`,
+      );
+    }
+    return application;
+  }
+
+  private daysOff(employeeId: number): SandwichDaysOff {
+    return {
+      weekendDays: this.weekendDays,
+      holidays: holidayDatesFor(
+        this.holidays.records(),
+        this.employees.findById(employeeId)?.companyId,
+      ),
+      workedDays: new Set(
+        this.attendance
+          .records()
+          .filter((r) => r.employeeId === employeeId && r.checkIn)
+          .map((r) => r.date),
+      ),
+    };
+  }
+
+  /** The payroll of the month of a day has left Draft, so its payslips no longer change. */
+  private monthClosed(date: string): boolean {
+    return this.injector
+      .get(PayrollRunMockService)
+      .records()
+      .some((r) => r.status !== 'Draft' && r.startDate <= date && date <= r.endDate);
+  }
+
+  private forecast(request: UnpaidLeaveRequest, includeSubmitted: boolean): UnpaidLeavePreview[] {
+    const rule = this.sandwichRules.forCompany(
+      this.employees.findById(request.employeeId)?.companyId,
+    );
+    const type = this.types.findById(request.leaveTypeId);
+    if (!sandwichRuleIsOn(rule) || !type?.sandwichRule || !type.isPaid) return [];
+    const id = request.applicationId ?? 0;
+    const others = sandwichSpans(
+      this.store().filter(
+        (a) =>
+          a.employeeId === request.employeeId &&
+          a.id !== id &&
+          (a.status === 'Approved' || (includeSubmitted && a.status === 'Submitted')),
+      ),
+      this.types.records(),
+    );
+    const off = this.daysOff(request.employeeId);
+    const find = (spans: SandwichSpan[]) => sandwichUnpaidDays(rule, spans, off);
+    const already = new Set(find(others).map((d) => d.date));
+    return find([...others, sandwichSpan({ ...request, id })])
+      .filter((d) => !already.has(d.date))
+      .map((d) => ({
+        date: d.date,
+        applicationNo: d.applicationId === id ? null : this.require(d.applicationId).applicationNo,
+        monthClosed: this.monthClosed(d.date),
+      }));
+  }
+
+  /**
+   * Stores the unpaid days of this leave and of the leave in a row with it. Waived days stay waived
+   * and days of a finished payroll month do not change. A rule that is off changes nothing, except
+   * with `always`.
+   */
+  private workOutUnpaidDays(id: number, always = false): void {
+    const target = this.require(id);
+    if (!hasDates(target)) return;
+    const rule = this.sandwichRules.forCompany(
+      this.employees.findById(target.employeeId)?.companyId,
+    );
+    if (
+      !always &&
+      !sandwichRuleIsOn(rule) &&
+      (target.status === 'Approved' || !target.unpaidDays?.length)
+    ) {
+      return;
+    }
+    const approved = this.store().filter(
+      (a) => a.employeeId === target.employeeId && a.status === 'Approved',
+    );
+    const off = this.daysOff(target.employeeId);
+    const changing = sandwichConnected(
+      sandwichSpan(target),
+      approved.filter((a) => a.id !== id && hasDates(a)).map((a) => sandwichSpan(a as never)),
+      off,
+    ).add(id);
+    const found = sandwichUnpaidDays(rule, sandwichSpans(approved, this.types.records()), off);
+    for (const applicationId of changing) {
+      const dates = found.filter((d) => d.applicationId === applicationId).map((d) => d.date);
+      const kept = (this.require(applicationId).unpaidDays ?? [])
+        .filter((d) => dates.includes(d.date) || this.monthClosed(d.date))
+        .map((d) =>
+          d.outcome === 'MonthClosed' && !this.monthClosed(d.date)
+            ? { ...d, outcome: 'Unpaid' as const }
+            : d,
+        );
+      const added = dates
+        .filter((date) => !kept.some((d) => d.date === date))
+        .map<LeaveUnpaidDay>((date) => ({
+          date,
+          outcome: this.monthClosed(date) ? 'MonthClosed' : 'Unpaid',
+          reason: null,
+          waivedByName: null,
+          waivedOn: null,
+        }));
+      this.change(applicationId, {
+        unpaidDays: [...kept, ...added].sort((a, b) => a.date.localeCompare(b.date)),
+      });
+    }
   }
 
   /**

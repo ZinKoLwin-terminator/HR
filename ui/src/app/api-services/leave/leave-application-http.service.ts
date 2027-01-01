@@ -9,7 +9,11 @@ import {
   UpdateModel,
   isAppError,
 } from '../../core/models/common.models';
-import { LeaveApplication } from '../../core/models/leave.models';
+import {
+  LeaveApplication,
+  UnpaidLeavePreview,
+  UnpaidLeaveRequest,
+} from '../../core/models/leave.models';
 import {
   LeaveApplicationDataService,
   LeaveDecision,
@@ -139,23 +143,57 @@ export class LeaveApplicationHttpService implements LeaveApplicationDataService 
   decide(id: number, decision: LeaveDecision, remarks: string): Observable<LeaveApplication> {
     const text = remarks.trim();
     if (decision === 'Rejected') {
-      return text ? this.command(id, 'reject', text) : throwError(() => remarksRequired());
+      return text
+        ? this.command(id, 'reject', { remarks: text })
+        : throwError(() => remarksRequired());
     }
-    return this.command(id, 'approve', text || undefined);
+    return this.command(id, 'approve', text ? { remarks: text } : {});
   }
 
   cancel(id: number, remarks: string): Observable<LeaveApplication> {
-    return this.command(id, 'cancel', remarks.trim() || undefined);
+    const text = remarks.trim();
+    return this.command(id, 'cancel', text ? { remarks: text } : {});
+  }
+
+  previewUnpaidDays(request: UnpaidLeaveRequest): Observable<UnpaidLeavePreview[]> {
+    let params = new HttpParams()
+      .set('employeeId', request.employeeId)
+      .set('leaveTypeId', request.leaveTypeId)
+      .set('startDate', request.startDate)
+      .set('endDate', request.endDate)
+      .set('halfDay', request.halfDay);
+    if (request.applicationId !== null) params = params.set('applicationId', request.applicationId);
+    return this.http
+      .get<UnpaidLeavePreview[]>(`${this.url}/unpaid-days`, { params })
+      .pipe(catchError((e) => this.fail(e)));
+  }
+
+  unpaidDaysOnApproval(id: number): Observable<UnpaidLeavePreview[]> {
+    return this.http
+      .get<UnpaidLeavePreview[]>(`${this.url}/${id}/unpaid-days`)
+      .pipe(catchError((e) => this.fail(e)));
+  }
+
+  waiveUnpaidDays(
+    id: number,
+    dates: readonly string[],
+    reason: string,
+  ): Observable<LeaveApplication> {
+    return this.command(id, 'waive-unpaid-days', { dates, reason: reason.trim() });
+  }
+
+  refreshUnpaidDays(id: number): Observable<LeaveApplication> {
+    return this.command(id, 'refresh-unpaid-days');
   }
 
   // ---- Helpers ------------------------------------------------------------------------------
 
-  private command(id: number, name: string, remarks?: string): Observable<LeaveApplication> {
+  private command(id: number, name: string, body: object = {}): Observable<LeaveApplication> {
     return this.versionFor(id).pipe(
       switchMap((rowVersion) =>
         this.http.post<ApplicationApi>(`${this.url}/${id}/${name}`, {
           rowVersion,
-          ...(remarks === undefined ? {} : { remarks }),
+          ...body,
         }),
       ),
       tap((item) => this.remember(item)),
