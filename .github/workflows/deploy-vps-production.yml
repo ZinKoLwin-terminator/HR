@@ -1,0 +1,129 @@
+name: Deploy PRODUCTION
+
+# Production (https://apexcorehr.com, database HR_Prod) on the z.com VPS. NO approval step: it deploys as soon as it starts.
+#   - Start it from ANY branch: Actions > "Deploy PRODUCTION" > Run workflow > "Use workflow from" = the branch
+#     (pick what to deploy: all, ui, api or mobile-api), or push to the production-deploy branch (deploys everything).
+#   - Each component is built and tested from that exact commit, then sent over SSH as prod-api / prod-mobile-api /
+#     prod-ui. The server (hrms-deploy) keeps production's own settings (/etc/hrms-prod), waits for /health/ready = 200
+#     and puts the previous release back if it does not come up.
+# The database schema is NOT published by CI (HR DBPJ): publish it to HR_Prod first when a commit changes it
+# (deploy/vps/README.md, run-prod.sh). Secrets are the same repository secrets as the UAT deploy workflows.
+on:
+  push:
+    branches: [production-deploy]
+  workflow_dispatch:
+    inputs:
+      components:
+        description: What to deploy to production
+        type: choice
+        default: all
+        options: [all, ui, api, mobile-api]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps-production
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  api:
+    if: github.event.inputs.components == null || github.event.inputs.components == 'all' || github.event.inputs.components == 'api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.1xx'
+      - name: Build (zero warnings)
+        run: dotnet build Apex.Hrms.slnx -c Release -warnaserror
+      - name: Test
+        run: dotnet test Apex.Hrms.slnx -c Release --no-build
+      - name: Publish and package
+        run: |
+          dotnet publish src/Apex.Hrms.Api -c Release -o "$RUNNER_TEMP/publish" --no-self-contained
+          rm -f "$RUNNER_TEMP/publish/appsettings.Development.json" "$RUNNER_TEMP"/publish/*.pdb
+          tar -czf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/publish" .
+      - name: Deploy prod-api
+        uses: ./.github/actions/vps-ssh-deploy
+        with:
+          component: prod-api
+          archive: ${{ runner.temp }}/release.tar.gz
+          vps-host: ${{ secrets.VPS_HOST }}
+          vps-port: ${{ secrets.VPS_PORT }}
+          vps-ssh-key: ${{ secrets.VPS_SSH_KEY }}
+          vps-known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+      - run: echo "Production web API ${GITHUB_SHA::7} deployed; /health/ready = 200." >> "$GITHUB_STEP_SUMMARY"
+
+  mobile-api:
+    if: github.event.inputs.components == null || github.event.inputs.components == 'all' || github.event.inputs.components == 'mobile-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile-api
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.1xx'
+      - name: Build (zero warnings)
+        run: dotnet build Apex.Hrms.MobileApi.slnx -c Release -warnaserror
+      - name: Test
+        run: dotnet test Apex.Hrms.MobileApi.slnx -c Release --no-build
+      - name: Publish and package
+        run: |
+          dotnet publish src/Apex.Hrms.MobileApi -c Release -o "$RUNNER_TEMP/publish" --no-self-contained
+          rm -f "$RUNNER_TEMP/publish/appsettings.Development.json" "$RUNNER_TEMP"/publish/*.pdb
+          tar -czf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/publish" .
+      - name: Deploy prod-mobile-api
+        uses: ./.github/actions/vps-ssh-deploy
+        with:
+          component: prod-mobile-api
+          archive: ${{ runner.temp }}/release.tar.gz
+          vps-host: ${{ secrets.VPS_HOST }}
+          vps-port: ${{ secrets.VPS_PORT }}
+          vps-ssh-key: ${{ secrets.VPS_SSH_KEY }}
+          vps-known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+      - run: echo "Production mobile API ${GITHUB_SHA::7} deployed; /health/ready = 200." >> "$GITHUB_STEP_SUMMARY"
+
+  ui:
+    if: github.event.inputs.components == null || github.event.inputs.components == 'all' || github.event.inputs.components == 'ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run test:ci
+      # API mode (baseUrl /api, same origin as the production nginx), optimised.
+      - run: npx ng build --configuration production,api --optimization --no-source-map --extract-licenses
+      - name: Package
+        run: tar -czf "$RUNNER_TEMP/release.tar.gz" -C dist/hrms/browser .
+      - name: Deploy prod-ui
+        uses: ./.github/actions/vps-ssh-deploy
+        with:
+          component: prod-ui
+          archive: ${{ runner.temp }}/release.tar.gz
+          vps-host: ${{ secrets.VPS_HOST }}
+          vps-port: ${{ secrets.VPS_PORT }}
+          vps-ssh-key: ${{ secrets.VPS_SSH_KEY }}
+          vps-known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+      - run: echo "Production UI ${GITHUB_SHA::7} deployed." >> "$GITHUB_STEP_SUMMARY"

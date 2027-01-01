@@ -1,0 +1,49 @@
+name: VPS SSH deploy
+description: Sends release.tar.gz to the z.com VPS through the CI key's forced command (hrms-ci-gate -> hrms-deploy).
+
+inputs:
+  component:
+    description: api, mobile-api, ui (UAT) or prod-api, prod-mobile-api, prod-ui (production)
+    required: true
+  archive:
+    description: Path of the release tarball
+    required: true
+  vps-host:
+    required: true
+  vps-port:
+    required: false
+    default: '22'
+  vps-ssh-key:
+    required: true
+  vps-known-hosts:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+        ARCHIVE: ${{ inputs.archive }}
+        VPS_HOST: ${{ inputs.vps-host }}
+        VPS_PORT: ${{ inputs.vps-port }}
+        VPS_SSH_KEY: ${{ inputs.vps-ssh-key }}
+        VPS_KNOWN_HOSTS: ${{ inputs.vps-known-hosts }}
+      run: |
+        for name in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+          [ -n "${!name}" ] || { echo "::error::Repository secret $name is missing or empty (Settings > Secrets and variables > Actions)."; exit 1; }
+        done
+        install -d -m 700 ~/.ssh
+        # The key may be pasted as the file itself or as one base64 line.
+        if printf '%s' "$VPS_SSH_KEY" | grep -q 'BEGIN OPENSSH PRIVATE KEY'; then
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+        else
+          printf '%s' "$VPS_SSH_KEY" | tr -d '[:space:]' | base64 -d > ~/.ssh/deploy_key 2>/dev/null || true
+        fi
+        chmod 600 ~/.ssh/deploy_key
+        ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY is not a valid private key without a passphrase."; exit 1; }
+        printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+        VPS_HOST=$(printf '%s' "$VPS_HOST" | tr -d '[:space:]')
+        sha=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
+        ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+          "deploy@$VPS_HOST" "$COMPONENT $sha $GITHUB_SHA" < "$ARCHIVE"

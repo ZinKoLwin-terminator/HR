@@ -5,7 +5,7 @@
 #
 # api / mobile-api: the server keeps its own configuration (/etc/hrms/*.env, appsettings.Production.json); the release
 # counts as deployed only when /health/ready answers 200 (database reachable), otherwise the previous one is put back.
-# ui: each release goes to /var/www/hrms/releases/<commit>; /var/www/hrms/current is switched atomically; the last
+# ui: each release goes to $UIROOT/releases/<commit>; $UIROOT/current is switched atomically; the last
 # 5 releases are kept.
 # apk: stdin is the employee app APK itself (not a tarball); it replaces /var/www/hrms-downloads/apex-hrms.apk, which
 # nginx serves at /downloads/apex-hrms.apk (the login page's QR code and link).
@@ -18,8 +18,15 @@ COMPONENT="${1:-}"; SHA="${2:-}"; COMMIT="${3:-}"
 case "$COMPONENT" in
   api)        APP=/opt/hrms/api;        DLL=Apex.Hrms.Api.dll;       SERVICE=hrms-api;        PORT=5000 ;;
   mobile-api) APP=/opt/hrms/mobile-api; DLL=Apex.Hrms.MobileApi.dll; SERVICE=hrms-mobile-api; PORT=5001 ;;
-  ui|apk)     ;;
-  *) echo "Invalid component (api, mobile-api, ui or apk)."; exit 2 ;;
+  prod-api)        APP=/opt/hrms-prod/api;        DLL=Apex.Hrms.Api.dll;       SERVICE=hrms-prod-api;        PORT=5100 ;;
+  prod-mobile-api) APP=/opt/hrms-prod/mobile-api; DLL=Apex.Hrms.MobileApi.dll; SERVICE=hrms-prod-mobile-api; PORT=5101 ;;
+  ui|prod-ui|apk)  ;;
+  *) echo "Invalid component (api, mobile-api, ui, apk, or prod-api, prod-mobile-api, prod-ui)."; exit 2 ;;
+esac
+# Production (prod-*) is a second copy of the stack: own settings, database, folders, services and UI root.
+case "$COMPONENT" in
+  prod-*) ENVF=/etc/hrms-prod/hrms.env; UIROOT=/var/www/hrms-prod ;;
+  *)      ENVF=/etc/hrms/hrms.env;      UIROOT=/var/www/hrms ;;
 esac
 
 exec 9>"/run/hrms-deploy-$COMPONENT.lock"
@@ -48,28 +55,28 @@ fi
 mkdir "$work/app"
 tar -xzf "$work/release.tar.gz" -C "$work/app" --no-same-owner
 stamp="commit: $COMMIT (deployed $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions)"
-HOST=$(grep -m1 '^AllowedHosts=' /etc/hrms/hrms.env | cut -d= -f2- | tr -d "'\"" | cut -d';' -f1)
+HOST=$(grep -m1 '^AllowedHosts=' "$ENVF" | cut -d= -f2- | tr -d "'\"" | cut -d';' -f1)
 
 # ---- UI ------------------------------------------------------------------------------------------------------------
-if [ "$COMPONENT" = ui ]; then
+if [ "$COMPONENT" = ui ] || [ "$COMPONENT" = prod-ui ]; then
   [ -f "$work/app/index.html" ] || { echo "The release has no index.html."; exit 4; }
   echo "$stamp" > "$work/app/DEPLOYED_COMMIT.txt"
-  releases=/var/www/hrms/releases
+  releases=$UIROOT/releases
   rel="$releases/$COMMIT-$(date +%s)"
   cp -a "$work/app" "$rel"
   chown -R root:root "$rel"
   find "$rel" -type d -exec chmod 755 {} +
   find "$rel" -type f -exec chmod 644 {} +
-  previous=$(readlink -f /var/www/hrms/current || true)
-  ln -sfn "$rel" /var/www/hrms/current.new && mv -T /var/www/hrms/current.new /var/www/hrms/current
+  previous=$(readlink -f $UIROOT/current || true)
+  ln -sfn "$rel" $UIROOT/current.new && mv -T $UIROOT/current.new $UIROOT/current
   code=$(curl -s -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/" || true)
   if [ "$code" != 200 ]; then
     echo "The site answered $code after the switch: putting the previous release back."
-    [ -n "$previous" ] && ln -sfn "$previous" /var/www/hrms/current.new && mv -T /var/www/hrms/current.new /var/www/hrms/current
+    [ -n "$previous" ] && ln -sfn "$previous" $UIROOT/current.new && mv -T $UIROOT/current.new $UIROOT/current
     exit 1
   fi
   # Keep the 5 newest releases (and whatever is live).
-  live=$(readlink -f /var/www/hrms/current)
+  live=$(readlink -f $UIROOT/current)
   ls -1dt "$releases"/*/ | sed 's:/$::' | tail -n +6 | while read -r old; do
     [ "$old" = "$live" ] || rm -rf -- "$old"
   done
@@ -81,7 +88,7 @@ fi
 [ -f "$work/app/$DLL" ] || { echo "The release has no $DLL."; exit 4; }
 rm -f "$work/app/appsettings.Development.json" "$work/app/appsettings.Production.json"
 echo "$stamp" > "$work/app/DEPLOYED_COMMIT"
-grep -q '^ConnectionStrings__Hrms=' /etc/hrms/hrms.env || { echo "No connection string yet: run hrms-create-db-login on the server."; exit 5; }
+grep -q '^ConnectionStrings__Hrms=' "$ENVF" || { echo "No connection string yet: run hrms-create-db-login on the server."; exit 5; }
 
 ready() {
   local code
