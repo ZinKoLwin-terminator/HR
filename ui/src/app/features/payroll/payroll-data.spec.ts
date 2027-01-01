@@ -17,12 +17,10 @@ import {
 } from '../../core/services/data/payroll-data.services';
 import { HolidayDataService } from '../../core/services/data/attendance-data.services';
 import { DashboardDataService } from '../../core/services/data/dashboard-data.service';
-import { MOCK_HOLIDAYS } from '../../mock-data/attendance/holidays.mock';
 import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import {
   countWorkingDays,
-  addMonths,
   endOfMonth,
   startOfMonth,
   todayIso,
@@ -408,7 +406,7 @@ describe('payroll data', () => {
       );
       expect(dup.fieldErrors?.['month']).toBeTruthy();
       await expectError(firstValueFrom(runs.create(period(year + 1, 1))), 'Validation'); // future
-      await expectError(firstValueFrom(runs.create(period(target.year, 13))), 'Validation');
+      await expectError(firstValueFrom(runs.create(period(first.year, 13))), 'Validation');
       await expectError(
         firstValueFrom(
           runs.create(period(second.year, second.month, { payDate: `${second.year - 1}-01-01` })),
@@ -638,7 +636,6 @@ describe('payroll data', () => {
         (await firstValueFrom(TestBed.inject(HolidayDataService).getAll())).map((h) => h.date),
       );
       let start = monthStart;
-      const holidays = new Set(MOCK_HOLIDAYS.map((h) => h.date));
       while ([0, 6].includes(dayOfWeek(start)) || holidays.has(start)) start = addDays(start, 1);
       const end = addDays(start, 1);
       const unpaidId = 15;
