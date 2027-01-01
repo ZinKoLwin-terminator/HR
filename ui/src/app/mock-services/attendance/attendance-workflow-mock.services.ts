@@ -530,6 +530,18 @@ export class OvertimeMockService
     super(MOCK_OVERTIME_RECORDS, 'overtime_records');
   }
 
+  /** `dateFrom` / `dateTo` are a range, as in the API; the other filters are exact. */
+  protected override matchesFilters(
+    item: OvertimeRecord,
+    { dateFrom, dateTo, ...exact }: Record<string, unknown>,
+  ): boolean {
+    return (
+      (!dateFrom || item.date >= String(dateFrom)) &&
+      (!dateTo || item.date <= String(dateTo)) &&
+      super.matchesFilters(item, exact)
+    );
+  }
+
   protected override describe(entity: OvertimeRecord): string {
     return `OT-${String(entity.id).padStart(4, '0')}`;
   }

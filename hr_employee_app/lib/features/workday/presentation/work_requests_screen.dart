@@ -193,17 +193,34 @@ class RequestStatusChip extends StatelessWidget {
 
 /// The form of a new request, in a bottom sheet. Closes with true once sent.
 class WorkRequestForm extends ConsumerStatefulWidget {
-  const WorkRequestForm({required this.kind, super.key, this.date});
+  const WorkRequestForm({
+    required this.kind,
+    super.key,
+    this.date,
+    this.from,
+    this.to,
+    this.note,
+  });
 
   final WorkRequestKind kind;
 
   /// The day to start from.
   final DateTime? date;
 
+  /// The times to start from, `HH:mm`.
+  final String? from;
+  final String? to;
+
+  /// Why the form opened, when the employee did not ask for it.
+  final String? note;
+
   static Future<void> show(
     BuildContext context,
     WorkRequestKind kind, {
     DateTime? date,
+    String? from,
+    String? to,
+    String? note,
   }) async {
     final bool? sent = await showModalBottomSheet<bool>(
       context: context,
@@ -211,7 +228,13 @@ class WorkRequestForm extends ConsumerStatefulWidget {
       useSafeArea: true,
       showDragHandle: true,
       useRootNavigator: true,
-      builder: (_) => WorkRequestForm(kind: kind, date: date),
+      builder: (_) => WorkRequestForm(
+        kind: kind,
+        date: date,
+        from: from,
+        to: to,
+        note: note,
+      ),
     );
     if ((sent ?? false) && context.mounted) {
       AppSnackBar.success(context, context.tr('Request sent.'));
@@ -225,8 +248,8 @@ class WorkRequestForm extends ConsumerStatefulWidget {
 class _WorkRequestFormState extends ConsumerState<WorkRequestForm> {
   final TextEditingController _reason = TextEditingController();
   late DateTime? _date = widget.date;
-  String? _from;
-  String? _to;
+  late String? _from = widget.from;
+  late String? _to = widget.to;
   String? _error;
   bool _isBusy = false;
 
@@ -331,6 +354,8 @@ class _WorkRequestFormState extends ConsumerState<WorkRequestForm> {
             ),
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          if (widget.note case final String note)
+            Text(note, style: Theme.of(context).textTheme.bodySmall),
           if (_isCorrection)
             Text(
               context.tr(
@@ -388,6 +413,11 @@ class _WorkRequestFormState extends ConsumerState<WorkRequestForm> {
             isLoading: _isBusy,
             onPressed: _submit,
           ),
+          if (widget.note != null)
+            TextButton(
+              onPressed: _isBusy ? null : () => Navigator.of(context).pop(),
+              child: Text(context.tr('Not now')),
+            ),
         ],
       ),
     );

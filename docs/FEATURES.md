@@ -127,6 +127,13 @@ holiday and no rest day). When the policy pays no overtime to the employee, the 
 filed. The overtime minutes a check-out leaves on a record start after the policy's punch threshold (30 in the Default
 policy); they are shown, never paid.
 
+**Request overtime after a check-out.** When a check-out leaves overtime minutes on the record, Check in / out (and the
+employee app) opens the overtime request filled in from the shift end to the check-out; the employee adds a reason and sends
+it, or chooses **Not now**. A day whose overtime has no request yet keeps a **Request overtime** action in Recent attendance
+and in the record details (in the app: an **OT not requested** chip in the history and a button on the day). Nothing is filed
+on its own. Overtime after an overnight shift is dated the next day. The web offers nothing when the policy pays the employee
+no overtime or needs more minutes; the app does not know the policy, so there the server decides.
+
 **Attendance adjustments.** A request corrects one employee's day and is applied to the record when approved (each time
 it sets gets the source Manual, and the record is marked adjusted). A day with no punch at all can be corrected too: the
 request needs both times and may not fall on approved whole-day leave, and approval opens the day's record with the shift

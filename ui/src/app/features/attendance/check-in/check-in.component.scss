@@ -530,6 +530,23 @@
   }
 }
 
+.request-overtime {
+  display: block;
+  margin: 4px 0 0 auto;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mat-sys-primary);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .nowrap {
   white-space: nowrap;
 }
