@@ -348,7 +348,7 @@ describe('fines in the demo', () => {
     expect(await get(second.id)).toMatchObject({ state: 'Approved', charged: 0 });
     await firstValueFrom(fines.waive(second.id, 'Agreed'));
     await process();
-    expect(fineLines()[1].amount).toBe(3000);
+    expect(fineLines().find((l) => l.code === 'FINE-UNIFORM')!.amount).toBe(3000);
   });
 
   it('does not deduct a type without an approval and says so', async () => {

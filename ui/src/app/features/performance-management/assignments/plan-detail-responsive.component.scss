@@ -1,9 +1,12 @@
 // Loaded after plan-detail.component.scss: its container queries and the print sheet.
-/---- Narrower: one summary strip above the table --------------------------------------------- // Wide (the table and a 320px side panel fit): unchanged. Below that the summary moves above the
-  // KPIs as one strip: the score card (score and scale side by side, no tick numbers) next to the
-  // three facts that matter most (period, reviewer, results due); the others are in the banner and
-  // the table's Total row.
-  @container plan (max-width: 1009px) {
+
+// ---- Narrower: one summary strip above the table ---------------------------------------------
+// Wide (the table and a 320px side panel fit): unchanged. Below that the summary moves above the
+// KPIs as one strip: the score card (score and scale side by side, no tick numbers) next to the
+// three facts that matter most (period, reviewer, results due); the others are in the banner and
+// the table's Total row.
+
+@container plan (max-width: 1009px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
