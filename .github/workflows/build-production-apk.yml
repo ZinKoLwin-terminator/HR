@@ -1,0 +1,164 @@
+name: Build PRODUCTION APK
+
+# Builds the employee app as a release APK for PRODUCTION (https://prod-mobile-api.apexcorehr.com/api/v1, no mock data) and
+# publishes it to the production download link (https://apexcorehr.com/downloads/apex-hrms.apk, the login page's QR code).
+# No approval step. Start it by pushing a tag that starts with apk-prod- (git tag apk-prod-1 && git push origin apk-prod-1)
+# or from Actions > Run workflow (choose the branch). The APK is also the run's artifact "hr-employee-app-production".
+# It installs beside the UAT app: package com.apexcore.hr_employee_app.prod, launcher name "Apex HRMS". Signing uses the same
+# ANDROID_KEYSTORE_* secrets as the UAT build. No Firebase distribution for production. Secrets: deploy/vps/README.md.
+on:
+  push:
+    tags: ['apk-prod-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-production-apk
+  cancel-in-progress: true
+
+env:
+  API_BASE_URL: https://prod-mobile-api.apexcorehr.com/api/v1
+  ORG_GRADLE_PROJECT_appIdSuffix: .prod
+  ORG_GRADLE_PROJECT_appLabel: Apex HRMS
+
+defaults:
+  run:
+    working-directory: hr_employee_app
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # Android Gradle Plugin 9 and Gradle 9 need JDK 21 or newer.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Caches Gradle's downloads between runs, so Maven Central is asked less often (it answers 429 when rate limited).
+      - uses: gradle/actions/setup-gradle@v5
+
+      # The same Flutter as the developers' machines (3.50, Dart 3.14 or newer as pubspec.yaml requires).
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # The freezed and json_serializable outputs are not committed (.gitignore): generate them.
+      - name: Generate code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Analyse
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      # Maven Central answers 429 (rate limit) to shared runners. Google's Maven Central mirror is asked first, for every
+      # build (the app, the plugins and Flutter's own Gradle plugin build); Maven Central stays as the fallback.
+      - name: Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              // Declaring any repository drops the implicit Plugin Portal, which Flutter's own Gradle build relies on.
+              settings.pluginManagement.repositories { maven { url = mirror }; gradlePluginPortal() }
+          }
+          allprojects {
+              buildscript.repositories { maven { url = mirror } }
+              // A build that forbids project repositories (FAIL_ON_PROJECT_REPOS) keeps its own.
+              try { repositories { maven { url = mirror } } } catch (Exception ignored) { }
+          }
+          EOF
+
+      # The release key, from secrets, into android/key.properties (git-ignored). Skipped when the secrets are not set.
+      - name: Release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set: the APK is signed with a throwaway debug key and will not install over an earlier build."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > android/key.properties
+
+      # The run number is the build number (versionCode), so every build is newer than the last and installs over it.
+      - name: Build the release APK
+        run: |
+          set -o pipefail
+          # Maven Central sometimes answers 429 (rate limit) to shared runners: try up to 3 times, a minute apart.
+          # On final failure the key lines become an annotation, readable without opening the log.
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --dart-define=APP_ENV=production \
+              --dart-define=USE_MOCK_DATA=false \
+              --dart-define=API_BASE_URL="$API_BASE_URL" \
+              --build-number="$GITHUB_RUN_NUMBER" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              lines=$(grep -E -A6 "What went wrong|FAILURE|Error:|error:|Exception|BUILD FAILED" "$RUNNER_TEMP/build.log" \
+                | head -40 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=flutter build apk::$lines"
+              exit 1
+            fi
+            echo "::warning::flutter build apk attempt $attempt failed; retrying in 60 seconds."
+            sleep 60
+          done
+          cp build/app/outputs/flutter-apk/app-release.apk "hr-employee-app-production-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: hr-employee-app-production
+          path: hr_employee_app/hr-employee-app-production-*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      # The production login page's QR code and link (https://apexcorehr.com/downloads/apex-hrms.apk) serve this APK from now on.
+      # Same SSH secrets as the deploy-vps-*.yml workflows; the CI key can only run hrms-deploy (component "prod-apk").
+      - name: Publish to the VPS download link
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          for name in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || { echo "::error::Repository secret $name is missing or empty."; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          if printf '%s' "$VPS_SSH_KEY" | grep -q 'BEGIN OPENSSH PRIVATE KEY'; then
+            printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          else
+            printf '%s' "$VPS_SSH_KEY" | tr -d '[:space:]' | base64 -d > ~/.ssh/deploy_key 2>/dev/null || true
+          fi
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY is not a valid private key."; exit 1; }
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          VPS_HOST=$(printf '%s' "$VPS_HOST" | tr -d '[:space:]')
+          apk="hr-employee-app-production-${GITHUB_SHA::7}.apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "deploy@$VPS_HOST" "prod-apk $sha $GITHUB_SHA" < "$apk"
+
+      - name: Summary
+        run: |
+          echo "APK build #$GITHUB_RUN_NUMBER for ${GITHUB_SHA::7} (API $API_BASE_URL) is the artifact hr-employee-app-production of this run." >> "$GITHUB_STEP_SUMMARY"

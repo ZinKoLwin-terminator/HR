@@ -29,6 +29,8 @@ android {
         applicationId = "com.apexcore.hr_employee_app"
         // Only tool/run-leaver-test.sh sets this, to install its test build beside the app instead of over it.
         applicationIdSuffix = providers.gradleProperty("appIdSuffix").orNull
+        // Launcher name: CI sets ORG_GRADLE_PROJECT_appLabel ("Apex HRMS UAT") so UAT and production builds can sit side by side.
+        manifestPlaceholders["appLabel"] = providers.gradleProperty("appLabel").orNull ?: "Apex HRMS"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
