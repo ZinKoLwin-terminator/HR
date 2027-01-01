@@ -15,11 +15,13 @@ import {
   SalaryStructureDataService,
   SalaryStructureSummaryDataService,
 } from '../../core/services/data/payroll-data.services';
+import { HolidayDataService } from '../../core/services/data/attendance-data.services';
 import { DashboardDataService } from '../../core/services/data/dashboard-data.service';
 import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
 import {
   countWorkingDays,
+  addMonths,
   endOfMonth,
   startOfMonth,
   todayIso,
@@ -187,7 +189,16 @@ describe('payroll data', () => {
       ...overrides,
     });
 
+    // The seeded annual revision starts on 1 January: on that day a new assignment dated today would clash with it.
+    const freeStartDate = async (): Promise<void> => {
+      const all = await firstValueFrom(assignments.getAll());
+      for (const a of all.filter((x) => x.employeeId === 15 && x.effectiveFrom === today)) {
+        await firstValueFrom(assignments.delete(a.id));
+      }
+    };
+
     it('enforces the grade band, joining date and one assignment per start date', async () => {
+      await freeStartDate();
       const band = await expectError(
         firstValueFrom(assignments.create(model({ basicSalary: 5_000_000 }))),
         'Validation',
@@ -231,6 +242,7 @@ describe('payroll data', () => {
     });
 
     it('drives the salary summary shown on the employee profile', async () => {
+      await freeStartDate();
       const summary = TestBed.inject(EmployeeSalaryDataService);
       const before = await firstValueFrom(summary.getSummary(15));
       await firstValueFrom(assignments.create(model({ basicSalary: 1_400_000 })));
@@ -343,6 +355,19 @@ describe('payroll data', () => {
         ...overrides,
       }) as Omit<PayrollRun, 'id'>;
 
+    // The seeded runs are the current month and the six before it, so a free month is further back.
+    const freeMonth = (monthsBack: number) => {
+      const first = addMonths(monthStart, -monthsBack);
+      const year = Number(first.slice(0, 4));
+      const month = Number(first.slice(5, 7));
+      return {
+        year,
+        month,
+        first,
+        name: `${new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'long' })} ${year}`,
+      };
+    };
+
     it('seeds six paid periods with payslips and one draft', async () => {
       const all = await firstValueFrom(runs.getAll());
       expect(all).toHaveLength(7);
@@ -355,27 +380,36 @@ describe('payroll data', () => {
     });
 
     it('creates a period from a year and month, rejecting future, duplicate and invalid ones', async () => {
-      const year = new Date().getFullYear();
-      const created = await firstValueFrom(runs.create(period(year, 1)));
+      const target = freeMonth(8);
+      const other = freeMonth(9);
+      const year = Number(today.slice(0, 4));
+      const created = await firstValueFrom(runs.create(period(target.year, target.month)));
       expect(created).toMatchObject({
-        periodName: `January ${year}`,
-        startDate: `${year}-01-01`,
-        endDate: `${year}-01-31`,
-        payDate: `${year}-01-31`,
+        periodName: target.name,
+        startDate: target.first,
+        endDate: endOfMonth(target.first),
+        payDate: endOfMonth(target.first),
         status: 'Draft',
       });
 
-      const dup = await expectError(firstValueFrom(runs.create(period(year, 1))), 'Validation');
+      const dup = await expectError(
+        firstValueFrom(runs.create(period(target.year, target.month))),
+        'Validation',
+      );
       expect(dup.fieldErrors?.['month']).toBeTruthy();
       await expectError(firstValueFrom(runs.create(period(year + 1, 1))), 'Validation'); // future
-      await expectError(firstValueFrom(runs.create(period(year, 13))), 'Validation');
+      await expectError(firstValueFrom(runs.create(period(target.year, 13))), 'Validation');
       await expectError(
-        firstValueFrom(runs.create(period(year, 2, { payDate: `${year - 1}-01-01` }))),
+        firstValueFrom(
+          runs.create(period(other.year, other.month, { payDate: `${other.year - 1}-01-01` })),
+        ),
         'Validation',
       );
 
-      const edited = await firstValueFrom(runs.update(created.id, { month: 2, year, payDate: '' }));
-      expect(edited.periodName).toBe(`February ${year}`);
+      const edited = await firstValueFrom(
+        runs.update(created.id, { month: other.month, year: other.year, payDate: '' }),
+      );
+      expect(edited.periodName).toBe(other.name);
       await firstValueFrom(runs.delete(created.id));
     });
 
@@ -478,11 +512,11 @@ describe('payroll data', () => {
     });
 
     it('makes earlier periods finish first', async () => {
-      const year = new Date().getFullYear();
-      const early = await firstValueFrom(runs.create(period(year, 1)));
+      const target = freeMonth(8);
+      const early = await firstValueFrom(runs.create(period(target.year, target.month)));
       const draft = await currentDraft();
       const blocked = await expectError(firstValueFrom(runs.process(draft.id)), 'Conflict');
-      expect(blocked.message).toContain(`Finish January ${year} (Draft)`);
+      expect(blocked.message).toContain(`Finish ${target.name} (Draft)`);
       await firstValueFrom(runs.delete(early.id));
       await firstValueFrom(runs.process(draft.id));
     });
@@ -590,8 +624,11 @@ describe('payroll data', () => {
       await firstValueFrom(overtime.decide(ot.id, 'Approved', ''));
 
       // Unpaid leave (type 6) on the first working day(s) of the month for another employee
+      const holidays = new Set(
+        (await firstValueFrom(TestBed.inject(HolidayDataService).getAll())).map((h) => h.date),
+      );
       let start = monthStart;
-      while ([0, 6].includes(dayOfWeek(start))) start = addDays(start, 1);
+      while ([0, 6].includes(dayOfWeek(start)) || holidays.has(start)) start = addDays(start, 1);
       const end = addDays(start, 1);
       const unpaidId = 15;
       const application = await firstValueFrom(
@@ -615,7 +652,7 @@ describe('payroll data', () => {
       );
       await firstValueFrom(leave.submit(application.id));
       await firstValueFrom(leave.decide(application.id, 'Approved', ''));
-      const expectedDays = countWorkingDays(start, end, [0, 6], new Set());
+      const expectedDays = countWorkingDays(start, end, [0, 6], holidays);
 
       const draft = await currentDraft();
       await firstValueFrom(runs.process(draft.id));

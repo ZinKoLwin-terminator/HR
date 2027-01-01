@@ -17,7 +17,10 @@ import {
 } from '../../../core/models/kpi.models';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
-import { ScorecardDataService } from '../../../core/services/data/kpi-data.services';
+import {
+  EvaluationPeriodDataService,
+  ScorecardDataService,
+} from '../../../core/services/data/kpi-data.services';
 import { HR_ADMIN } from '../../../mock-services/kpi/kpi-test-support';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import {
@@ -579,8 +582,10 @@ describe('Assign KPIs dialog', () => {
     expect(finalize).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
     const outcome = close.mock.calls[0][0] as AssignOutcome;
+    // The sample's third period is the half-year after the current one, so its name follows the calendar.
+    const period = await firstValueFrom(TestBed.inject(EvaluationPeriodDataService).getById(3));
     expect(outcome).toEqual({
-      message: 'Scorecard created for EMP046 (2027 H1) with 2 KPIs. The plan is finalized.',
+      message: `Scorecard created for EMP046 (${period.name}) with 2 KPIs. The plan is finalized.`,
       periodId: 3,
     });
   });

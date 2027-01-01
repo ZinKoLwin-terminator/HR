@@ -51,6 +51,9 @@ describe('HolidaysPageComponent', () => {
   it('lists the year by month, grouping a multi-day holiday into one row', async () => {
     const fixture = setup();
     await settle(fixture);
+    // The sample calendar is of 2026 (and the first days of 2027): look at 2026 whatever the year it is now.
+    (fixture.componentInstance as unknown as { year: { set(y: number): void } }).year.set(2026);
+    await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Holiday calendar');
     expect(el.textContent).toContain("aren't counted as leave days or payable working days");

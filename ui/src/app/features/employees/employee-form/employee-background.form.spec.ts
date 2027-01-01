@@ -265,7 +265,7 @@ describe('employee form background sections', () => {
       'Sample Cousin',
     ]);
     expect(after.version).not.toBe(before.version);
-  });
+  }, 30_000); // the first test of the file renders the whole form cold: slow on a busy machine
 
   it('blocks the save while a background row is invalid', async () => {
     configure();

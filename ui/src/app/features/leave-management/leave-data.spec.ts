@@ -319,6 +319,9 @@ describe('leave data', () => {
           (b) => b.code === 'AL',
         )!;
       expect((await annual(thisYear)).available).toBe(0);
+      // Next year's entitlement follows the service the newcomer will have by then (15 days below a year of service, more after).
+      const entitled = (await annual(nextYear)).entitled;
+      expect(entitled).toBeGreaterThan(0);
 
       const created = await firstValueFrom(
         apps.create(
@@ -332,16 +335,16 @@ describe('leave data', () => {
       const submitted = await firstValueFrom(apps.submit(created.id));
       expect(submitted.status).toBe('Submitted');
       expect(await annual(nextYear)).toMatchObject({
-        entitled: 15,
+        entitled,
         pending: submitted.days,
-        available: 15 - submitted.days,
+        available: entitled - submitted.days,
       });
 
       await firstValueFrom(apps.decide(created.id, 'Approved', 'OK'));
       expect(await annual(nextYear)).toMatchObject({
         taken: submitted.days,
         pending: 0,
-        available: 15 - submitted.days,
+        available: entitled - submitted.days,
       });
       // This year's balance does not change.
       expect(await annual(thisYear)).toMatchObject({ taken: 0, pending: 0, available: 0 });
@@ -465,9 +468,11 @@ describe('leave data', () => {
     });
 
     it('subtracts approved and pending leave', async () => {
-      const mat = (
-        await firstValueFrom(balances.getForEmployee(35, new Date().getFullYear()))
-      ).find((b) => b.code === 'MAT')!;
+      // The sample maternity leave started 60 days ago: it counts in the balance of the year it started in.
+      const matYear = Number(addDays(todayIso(), -60).slice(0, 4));
+      const mat = (await firstValueFrom(balances.getForEmployee(35, matYear))).find(
+        (b) => b.code === 'MAT',
+      )!;
       expect(mat.taken).toBeGreaterThan(0);
       expect(mat.available).toBe(Math.max(0, mat.entitled - mat.taken - mat.pending));
 
