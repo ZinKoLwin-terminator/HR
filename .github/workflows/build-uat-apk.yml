@@ -27,7 +27,6 @@ concurrency:
 env:
   API_BASE_URL: https://uat-mobile-api.apexcorehr.com/api/v1
   FIREBASE_TESTER_GROUPS: uat-testers
-  HRMS_APPLICATION_ID: com.apexcore.hr_uat
   HRMS_APP_LABEL: Apex HRMS UAT
 
 defaults:

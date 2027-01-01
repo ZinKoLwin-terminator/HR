@@ -26,7 +26,7 @@ android {
 
     defaultConfig {
         // Registered in Firebase (project apex-hrms-9862d) for App Distribution. The Kotlin namespace above is separate.
-        // CI sets HRMS_APPLICATION_ID: UAT = com.apexcore.hr_uat, production = com.apexcore.hr. Local builds keep this default.
+        // UAT and local builds keep this id (Firebase app). The production APK workflow sets HRMS_APPLICATION_ID=com.apexcore.hr.
         applicationId = providers.environmentVariable("HRMS_APPLICATION_ID").orNull ?: "com.apexcore.hr_employee_app"
         // Only tool/run-leaver-test.sh sets this, to install its test build beside the app instead of over it.
         // Upper case: Flutter on Windows passes the names of environment variables on in upper case.
