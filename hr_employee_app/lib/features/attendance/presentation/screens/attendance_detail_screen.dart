@@ -8,6 +8,7 @@ import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
 import 'package:hr_employee_app/core/widgets/pull_to_refresh.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
@@ -19,8 +20,11 @@ import 'package:hr_employee_app/features/attendance/domain/entities/attendance_t
 import 'package:hr_employee_app/features/attendance/domain/entities/geo_location.dart';
 import 'package:hr_employee_app/features/attendance/presentation/providers/attendance_controllers.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/attendance_status_chip.dart';
+import 'package:hr_employee_app/features/workday/domain/overtime_suggestion.dart';
 import 'package:hr_employee_app/features/workday/domain/workday.dart';
+import 'package:hr_employee_app/features/workday/presentation/overtime_prompt.dart';
 import 'package:hr_employee_app/features/workday/presentation/work_requests_screen.dart';
+import 'package:hr_employee_app/features/workday/presentation/workday_providers.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,6 +97,19 @@ class AttendanceDetailScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
+                        ),
+                        Gap.md,
+                      ],
+                      if (OvertimePrompt.missing(
+                            data,
+                            ref.watch(requestedOvertimeDatesProvider).value,
+                          )
+                          case final OvertimeSuggestion suggestion) ...<Widget>[
+                        AppButton(
+                          label: context.tr('Request overtime'),
+                          icon: Icons.more_time_rounded,
+                          onPressed: () =>
+                              OvertimePrompt.show(context, suggestion),
                         ),
                         Gap.md,
                       ],

@@ -98,6 +98,9 @@ const Map<String, String> stringsMy = <String, String>{
   'A correction can only be asked for a day of the current month.':
       'ပြင်ဆင်ရန် တောင်းဆိုခွင့်မှာ ယခုလအတွင်း ရက်များအတွက်သာ ဖြစ်သည်။',
   'Request overtime': 'OT တောင်းဆိုမည်',
+  'OT not requested': 'OT မတင်ရသေး',
+  'Not now': 'နောက်မှ',
+  'You worked {0} past the shift end. Overtime is paid only when approved.': 'Shift ပြီးချိန်ထက် {0} ပိုလုပ်ထားပါသည်။ ခွင့်ပြုချက်ရမှသာ OT ငွေ ရပါမည်။',
   'Correct check-in': 'မှန်ကန်သော Check-in',
   'Correct check-out': 'မှန်ကန်သော Check-out',
   'Start time': 'စချိန်',

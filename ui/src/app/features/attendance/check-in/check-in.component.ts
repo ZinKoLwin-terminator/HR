@@ -1,12 +1,17 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, from, of, switchMap } from 'rxjs';
-import { PunchKind, PunchPosition, Shift } from '../../../core/models/attendance.models';
+import {
+  AttendanceRecord,
+  PunchKind,
+  PunchPosition,
+  Shift,
+} from '../../../core/models/attendance.models';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { CurrentUserService } from '../../../core/services/current-user.service';
 import { GeolocationService } from '../../../core/services/geolocation.service';
@@ -39,6 +44,8 @@ import {
   OrganizationLookupService,
   employeeOptions,
 } from '../../organization/organization-lookups';
+import { OvertimeSuggestion } from '../overtime/overtime-form-dialog.component';
+import { OvertimePromptService } from '../overtime/overtime-prompt';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
 type DayState = 'idle' | 'working' | 'done' | 'leave';
@@ -137,6 +144,8 @@ export class CheckInComponent {
   private readonly user = inject(CurrentUserService);
   private readonly settings = inject(AppSettingsService);
   private readonly geolocation = inject(GeolocationService);
+  private readonly overtimePrompt = inject(OvertimePromptService);
+  private readonly destroyRef = inject(DestroyRef);
 
   // ---- Live clock, in the organization's time zone (Asia/Yangon by default) ----
   protected readonly now = signal(new Date());
@@ -248,6 +257,14 @@ export class CheckInComponent {
       }),
   });
   protected readonly history = computed(() => safeValue(this.recent)?.items ?? []);
+  /** Recorded overtime without a request, by record id: the "Request overtime" buttons. */
+  private readonly overtime = rxResource({
+    params: () => this.history(),
+    stream: ({ params }) => this.overtimePrompt.missing(params),
+  });
+  protected readonly missingOvertime = computed<ReadonlyMap<number, OvertimeSuggestion>>(
+    () => safeValue(this.overtime) ?? new Map(),
+  );
   /** Recent attendance could not be read: say so instead of an empty, idle-looking table. */
   protected readonly recentError = computed(() =>
     this.recent.error() ? errorMessage(this.recent.error()) : '',
@@ -531,7 +548,7 @@ export class CheckInComponent {
 
   constructor() {
     const timer = setInterval(() => this.now.set(new Date()), 1000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    this.destroyRef.onDestroy(() => clearInterval(timer));
   }
 
   protected selectEmployee(id: number): void {
@@ -566,11 +583,38 @@ export class CheckInComponent {
           );
           this.recent.reload();
           this.month.reload();
+          if (kind === 'out') this.offerOvertime(record);
         },
         error: (error: unknown) => {
           this.busy.set(false);
           this.toast.error(error);
         },
+      });
+  }
+
+  /** Right after a check-out past the shift end: offers the request, filled in. */
+  private offerOvertime(record: AttendanceRecord): void {
+    const shift = safeValue(this.people)?.shifts.find((s) => s.id === record.shiftId);
+    this.overtimePrompt
+      .missing([
+        { ...record, shiftStart: shift?.startTime ?? null, shiftEnd: shift?.endTime ?? null },
+      ])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((missing) => {
+        const suggestion = missing.get(record.id);
+        if (suggestion) this.requestOvertime(suggestion);
+      });
+  }
+
+  protected requestOvertime(suggestion: OvertimeSuggestion): void {
+    const name = this.employee()?.displayName ?? 'Employee';
+    this.overtimePrompt
+      .request(suggestion, name, this.shift())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.toast.success(`Overtime of ${formatDuration(saved.minutes)} requested.`);
+        this.overtime.reload();
       });
   }
 

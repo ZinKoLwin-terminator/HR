@@ -3,6 +3,7 @@ import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/providers/paginated_list_notifier.dart';
+import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/workday/data/workday_repository_impl.dart';
 import 'package:hr_employee_app/features/workday/domain/workday.dart';
 import 'package:hr_employee_app/shared/models/paginated_response.dart';
@@ -36,6 +37,9 @@ class WorkRequestsController extends PaginatedListNotifier<WorkRequest> {
         .read(workdayRepositoryProvider)
         .create(kind, input);
     if (result.isSuccess && ref.mounted) {
+      if (kind == WorkRequestKind.overtime) {
+        ref.invalidate(requestedOvertimeDatesProvider);
+      }
       ref.invalidateSelf();
     }
     return result.failureOrNull;
@@ -48,6 +52,33 @@ final workRequestsProvider = AsyncNotifierProvider.autoDispose
       PaginatedState<WorkRequest>,
       WorkRequestKind
     >(WorkRequestsController.new);
+
+/// The days (`yyyy-MM-dd`) of the employee's newest overtime requests, whatever
+/// their status: the server takes one request a day.
+final requestedOvertimeDatesProvider = FutureProvider.autoDispose<Set<String>>(
+  (Ref ref) async =>
+      (await readRequestedOvertimeDates(ref.watch(workdayRepositoryProvider)))
+          .valueOrThrow(),
+);
+
+/// A direct read, for a caller that shows nothing while it waits.
+Future<Result<Set<String>>> readRequestedOvertimeDates(
+  WorkdayRepository repository,
+) async {
+  final Result<PaginatedResponse<WorkRequest>> result = await repository
+      .getRequests(
+        WorkRequestKind.overtime,
+        page: const PageRequest(pageSize: 100),
+      );
+  return result.fold(
+    onSuccess: (PaginatedResponse<WorkRequest> page) =>
+        Result<Set<String>>.success(<String>{
+          for (final WorkRequest request in page.items)
+            DateFormatter.toApiDate(request.date),
+        }),
+    onFailure: Result<Set<String>>.failure,
+  );
+}
 
 final scheduleProvider = FutureProvider.autoDispose
     .family<List<ScheduleDay>, DateTime>(

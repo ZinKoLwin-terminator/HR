@@ -24,6 +24,7 @@ import 'package:hr_employee_app/features/dashboard/presentation/widgets/dashboar
 import 'package:hr_employee_app/features/dashboard/presentation/widgets/quick_actions_grid.dart';
 import 'package:hr_employee_app/features/dashboard/presentation/widgets/recent_notifications_list.dart';
 import 'package:hr_employee_app/features/notifications/domain/entities/app_notification.dart';
+import 'package:hr_employee_app/features/workday/presentation/overtime_prompt.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The home screen.
@@ -94,6 +95,9 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody> {
         context,
         direction == PunchDirection.checkIn ? 'Checked in.' : 'Checked out.',
       );
+      if (direction == PunchDirection.checkOut) {
+        await OvertimePrompt.afterCheckOut(context, ref);
+      }
       return;
     }
 
