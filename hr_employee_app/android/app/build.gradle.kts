@@ -28,7 +28,8 @@ android {
         // Registered in Firebase (project apex-hrms-9862d) for App Distribution. The Kotlin namespace above is separate.
         applicationId = "com.apexcore.hr_employee_app"
         // Only tool/run-leaver-test.sh sets this, to install its test build beside the app instead of over it.
-        applicationIdSuffix = providers.gradleProperty("appIdSuffix").orNull
+        // Upper case: Flutter on Windows passes the names of environment variables on in upper case.
+        applicationIdSuffix = providers.environmentVariable("HRMS_APP_ID_SUFFIX").orNull
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

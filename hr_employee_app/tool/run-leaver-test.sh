@@ -54,8 +54,21 @@ ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5000 \
   ./Apex.Hrms.MobileApi.exe > "$DIR/api.txt" 2>&1 & API=$!
 
 cd "$ROOT/hr_employee_app" || exit 1
+export HRMS_APP_ID_SUFFIX=.leavertest
+# Built and checked before anything is installed: under the ordinary name it would replace the app and end its session.
+# Only for this device's processor: the other ones need engine files that may have to be downloaded.
+case $("$ADB" -s "$DEVICE" shell getprop ro.product.cpu.abi | tr -d '\r') in
+  x86_64) PLATFORM=android-x64 ;;
+  arm64-v8a) PLATFORM=android-arm64 ;;
+  *) PLATFORM=android-arm ;;
+esac
+flutter build apk --debug --target-platform "$PLATFORM" --target integration_test/leaver_test.dart \
+  --dart-define-from-file="$DIR/defines.json" > "$DIR/build.txt" 2>&1 \
+  || { echo "The app did not build:"; tail -20 "$DIR/build.txt"; exit 1; }
+grep -q '"applicationId": "com.apexcore.hr_employee_app.leavertest"' build/app/outputs/apk/debug/output-metadata.json \
+  || { echo "The test build does not have its own package name; nothing was installed."; exit 1; }
 "$ADB" -s "$DEVICE" logcat -c
-ORG_GRADLE_PROJECT_appIdSuffix=.leavertest flutter test integration_test/leaver_test.dart -d "$DEVICE" --no-uninstall \
+flutter test integration_test/leaver_test.dart -d "$DEVICE" --no-uninstall \
   --dart-define-from-file="$DIR/defines.json" > "$DIR/app.txt" 2>&1 & APP=$!
 
 while kill -0 "$APP" 2>/dev/null; do

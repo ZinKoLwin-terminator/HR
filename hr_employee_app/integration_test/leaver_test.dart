@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'support/e2e_app.dart';
 
@@ -21,6 +22,12 @@ void main() {
   ) async {
     if (_code.isEmpty || _password.isEmpty) {
       fail('Start this test with tool/run-leaver-test.sh.');
+    }
+    // Before the app opens: with the ordinary name this would be somebody's
+    // own session.
+    final PackageInfo package = await PackageInfo.fromPlatform();
+    if (!package.packageName.endsWith('.leavertest')) {
+      fail('This build replaced the ordinary app. Its session is untouched.');
     }
 
     Future<void> hold(int seconds) async {
