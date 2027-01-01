@@ -318,7 +318,9 @@ describe('attendance screens', () => {
     expect(el.querySelector('.clock__hm')?.textContent).toMatch(/^\d{2}:\d{2}$/);
     expect(el.querySelector('.clock__sec')?.textContent).toMatch(/^\d{2}$/);
     expect(el.textContent).toContain('General Shift');
-    expect(fixture.debugElement.queryAll(By.css('.recent tbody tr'))).toHaveLength(8);
+    expect(
+      fixture.debugElement.queryAll(By.css('.recent tbody tr:not(.overtime-row)')),
+    ).toHaveLength(8);
     // One action button whose label follows the day: Check in → Check out → Done for today.
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('button.big'));
     expect(buttons).toHaveLength(1);
