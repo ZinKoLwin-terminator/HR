@@ -25,6 +25,8 @@ public sealed class LeaveSchemaMappingTests : IDisposable
     [InlineData(typeof(LeaveType), "lve", "LeaveType")]
     [InlineData(typeof(LeavePolicy), "lve", "LeavePolicy")]
     [InlineData(typeof(LeaveApplication), "lve", "LeaveApplication")]
+    [InlineData(typeof(SandwichLeaveRule), "lve", "SandwichLeaveRule")]
+    [InlineData(typeof(LeaveUnpaidDay), "lve", "LeaveUnpaidDay")]
     [InlineData(typeof(Holiday), "att", "Holiday")]
     public void Tables_map_to_the_ssdt_schema_and_name(Type entity, string schema, string table)
     {
@@ -37,7 +39,7 @@ public sealed class LeaveSchemaMappingTests : IDisposable
     [Fact]
     public void Every_leave_table_has_an_identity_key_and_a_rowversion_concurrency_token()
     {
-        foreach (var type in new[] { Entity<LeaveType>(), Entity<LeavePolicy>(), Entity<LeaveApplication>(), Entity<Holiday>() })
+        foreach (var type in new[] { Entity<LeaveType>(), Entity<LeavePolicy>(), Entity<LeaveApplication>(), Entity<SandwichLeaveRule>(), Entity<LeaveUnpaidDay>(), Entity<Holiday>() })
         {
             var rowVersion = type.FindProperty("RowVersion")!;
             Assert.True(rowVersion.IsConcurrencyToken, type.Name);
@@ -99,6 +101,27 @@ public sealed class LeaveSchemaMappingTests : IDisposable
         Assert.All(
             Entity<LeaveApplication>().GetForeignKeys().Concat(Entity<LeavePolicy>().GetForeignKeys()),
             key => Assert.Equal(DeleteBehavior.NoAction, key.DeleteBehavior));
+    }
+
+    [Fact]
+    public void The_sandwich_rule_tables_use_the_ssdt_types_and_names()
+    {
+        var rule = Entity<SandwichLeaveRule>();
+        Assert.Equal(("tinyint", true), (rule.FindProperty("ExemptFromDays")!.GetColumnType(), rule.FindProperty("ExemptFromDays")!.IsNullable));
+        Assert.Equal("date", rule.FindProperty("EffectiveFrom")!.GetColumnType());
+        Assert.Contains(rule.GetIndexes(), index => index.GetDatabaseName() == "UQ_SandwichLeaveRule_CompanyId" && index.IsUnique && index.GetFilter() is null);
+        Assert.Equal(["FK_SandwichLeaveRule_Company"], rule.GetForeignKeys().Select(key => key.GetConstraintName()));
+
+        var day = Entity<LeaveUnpaidDay>();
+        Assert.Equal("varchar(30)", day.FindProperty("Outcome")!.GetColumnType());
+        Assert.Equal("MonthClosed", day.FindProperty("Outcome")!.GetValueConverter()!.ConvertToProvider(LeaveUnpaidOutcome.MonthClosed));
+        Assert.Equal(250, day.FindProperty("Reason")!.GetMaxLength());
+        Assert.Equal(130, day.FindProperty("WaivedByName")!.GetMaxLength());
+        Assert.Contains(day.GetIndexes(), index => index.GetDatabaseName() == "UQ_LeaveUnpaidDay_LeaveApplicationId_Date" && index.IsUnique);
+        Assert.Equal(
+            ["FK_LeaveUnpaidDay_Employee_WaivedByEmployeeId", "FK_LeaveUnpaidDay_LeaveApplication"],
+            day.GetForeignKeys().Select(key => key.GetConstraintName()).Order(StringComparer.Ordinal));
+        Assert.Null(day.FindProperty("ValidFromUtc"));
     }
 
     [Fact]

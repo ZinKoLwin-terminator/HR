@@ -19,6 +19,8 @@ CREATE TABLE [lve].[LeaveType]
     [ModifiedAtUtc]       datetime2(3)   NOT NULL CONSTRAINT [DF_LeaveType_ModifiedAtUtc] DEFAULT (SYSUTCDATETIME()),
     [ModifiedByUserId]    int            NULL,
     [RowVersion]          rowversion     NOT NULL,
+    -- 1: leave of this type on both sides of days off can become unpaid (lve.SandwichLeaveRule). Last, so adding it needs no table rebuild.
+    [SandwichRule]        bit            NOT NULL CONSTRAINT [DF_LeaveType_SandwichRule] DEFAULT (0),
     CONSTRAINT [PK_LeaveType] PRIMARY KEY CLUSTERED ([Id]),
     CONSTRAINT [UQ_LeaveType_Code] UNIQUE ([Code]),
     CONSTRAINT [CK_LeaveType_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2),
@@ -27,5 +29,7 @@ CREATE TABLE [lve].[LeaveType]
     CONSTRAINT [CK_LeaveType_MaxCarryForwardDays] CHECK ([MaxCarryForwardDays] >= 0 AND ([CarryForward] = 0 OR [MaxCarryForwardDays] <= [DefaultDaysPerYear])),
     CONSTRAINT [CK_LeaveType_Color] CHECK ([Color] LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2),
     CONSTRAINT [CK_LeaveType_EligibleGender] CHECK ([EligibleGender] IN ('Male', 'Female', 'Other')),
+    -- Unpaid leave is deducted already.
+    CONSTRAINT [CK_LeaveType_SandwichRule] CHECK ([SandwichRule] = 0 OR [IsPaid] = 1),
     CONSTRAINT [CK_LeaveType_Status] CHECK ([Status] IN ('Active', 'Inactive'))
 );

@@ -119,6 +119,57 @@ internal sealed class LeaveApplicationConfiguration : IEntityTypeConfiguration<L
     }
 }
 
+/// <summary>Maps lve.SandwichLeaveRule: one rule per company and one for every company.</summary>
+internal sealed class SandwichLeaveRuleConfiguration : IEntityTypeConfiguration<SandwichLeaveRule>
+{
+    public void Configure(EntityTypeBuilder<SandwichLeaveRule> builder)
+    {
+        builder.ToTable("SandwichLeaveRule", "lve");
+        builder.HasKey(rule => rule.Id).HasName("PK_SandwichLeaveRule");
+        builder.Property(rule => rule.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(rule => rule.ExemptFromDays).HasColumnType("tinyint").HasConversion<byte?>();
+        builder.Property(rule => rule.EffectiveFrom).HasColumnType("date");
+
+        // The database constraint also allows only one NULL; a filtered index (EF's default for a nullable column) would not.
+        builder.HasIndex(rule => rule.CompanyId).IsUnique().HasFilter(null).HasDatabaseName("UQ_SandwichLeaveRule_CompanyId");
+        builder.HasOne<Company>().WithMany()
+            .HasForeignKey(rule => rule.CompanyId)
+            .HasConstraintName("FK_SandwichLeaveRule_Company")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+/// <summary>Maps lve.LeaveUnpaidDay. Temporal like lve.LeaveApplication: the history table and the period columns are not mapped.</summary>
+internal sealed class LeaveUnpaidDayConfiguration : IEntityTypeConfiguration<LeaveUnpaidDay>
+{
+    public void Configure(EntityTypeBuilder<LeaveUnpaidDay> builder)
+    {
+        builder.ToTable("LeaveUnpaidDay", "lve");
+        builder.HasKey(day => day.Id).HasName("PK_LeaveUnpaidDay");
+        builder.Property(day => day.Id).UseIdentityColumn();
+        builder.ConfigureAudit();
+
+        builder.Property(day => day.Date).HasColumnType("date");
+        builder.Property(day => day.Outcome).HasTextConversion(LeaveUnpaidOutcomeText.Map);
+        builder.Property(day => day.Reason).HasMaxLength(LeaveUnpaidDay.ReasonMaxLength);
+        builder.Property(day => day.WaivedByName).HasMaxLength(130);
+        builder.Property(day => day.WaivedOn).HasColumnType("date");
+
+        builder.HasIndex(day => new { day.LeaveApplicationId, day.Date }).IsUnique().HasDatabaseName("UQ_LeaveUnpaidDay_LeaveApplicationId_Date");
+        builder.HasIndex(day => day.Date).HasDatabaseName("IX_LeaveUnpaidDay_Date");
+        builder.HasOne<LeaveApplication>().WithMany()
+            .HasForeignKey(day => day.LeaveApplicationId)
+            .HasConstraintName("FK_LeaveUnpaidDay_LeaveApplication")
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<Employee>().WithMany()
+            .HasForeignKey(day => day.WaivedByEmployeeId)
+            .HasConstraintName("FK_LeaveUnpaidDay_Employee_WaivedByEmployeeId")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
 /// <summary>
 /// Maps att.Holiday. Attendance writes it; the leave module reads it to count working days and show its calendar.
 /// CompanyId null means every company; CK_Holiday_CompanyScope (SSDT) keeps it null on public holidays.

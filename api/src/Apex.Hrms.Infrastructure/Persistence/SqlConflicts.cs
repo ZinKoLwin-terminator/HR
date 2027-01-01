@@ -132,6 +132,12 @@ internal static partial class SqlConflicts
             "A proration rule already exists for this scope.",
             "companyId",
             "A rule already exists."),
+        ["UQ_SandwichLeaveRule_CompanyId"] = AppError.Validation(
+            "A sandwich leave rule already exists for this scope.",
+            "companyId",
+            "A rule already exists."),
+        ["UQ_LeaveUnpaidDay_LeaveApplicationId_Date"] = AppError.Conflict(
+            "The unpaid days of this leave were just worked out. Reload and try again."),
         ["UQ_Fine_EmployeeId_Date_Attendance"] = AppError.Conflict("Attendance fines were just generated. Reload and try again."),
         ["CK_PayrollRun_ApproverNotProcessor"] = AppError.Conflict(
             "You processed this payroll period, so you cannot approve it. Another approver must do it."),

@@ -18,7 +18,8 @@ public sealed record LeaveTypeDetails(
     bool CarryForward,
     decimal MaxCarryForwardDays,
     string Color,
-    Gender? EligibleGender)
+    Gender? EligibleGender,
+    bool SandwichRule = false)
 {
     /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public LeaveTypeDetails Normalized() => this with
@@ -61,6 +62,11 @@ public sealed class LeaveType : CodedRecord
     /// <summary>When set, only employees of this gender are eligible (for example maternity leave).</summary>
     public Gender? EligibleGender { get; private set; }
 
+    /// <summary>
+    /// Leave of this type on both sides of days off can become unpaid (see <see cref="SandwichLeaveRule"/>). Only a paid type has it.
+    /// </summary>
+    public bool SandwichRule { get; private set; }
+
     /// <summary>True when the colour is "#" followed by six hexadecimal digits (as CK_LeaveType_Color).</summary>
     public static bool IsValidColor(string? color) =>
         color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);
@@ -98,6 +104,11 @@ public sealed class LeaveType : CodedRecord
                 "maxCarryForwardDays",
                 "Must not exceed the yearly entitlement.",
                 "Carry-forward days cannot exceed the yearly entitlement.")
+            .AddIf(
+                normalized.SandwichRule && !normalized.IsPaid,
+                "sandwichRule",
+                "Only for paid leave.",
+                "Unpaid leave is deducted already, so the sandwich rule does not apply to it.")
             .AddIf(!IsValidColor(normalized.Color), "color", InvalidColorMessage);
         return violations.ToResult();
     }
@@ -123,6 +134,7 @@ public sealed class LeaveType : CodedRecord
         MaxCarryForwardDays = normalized.MaxCarryForwardDays;
         Color = normalized.Color;
         EligibleGender = normalized.EligibleGender;
+        SandwichRule = normalized.SandwichRule;
         return Result.Success();
     }
 }
