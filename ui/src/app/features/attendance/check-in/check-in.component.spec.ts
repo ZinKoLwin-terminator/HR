@@ -121,6 +121,7 @@ describe('CheckInComponent', () => {
     expect(button(screen)?.textContent).toContain('Check out');
     button(screen)!.click();
     expect(request).toHaveBeenCalledWith(suggestion, expect.any(String), expect.anything());
+    expect(screen.querySelector('.overtime')?.textContent).toContain('not requested yet');
     screen.querySelector<HTMLButtonElement>('.request-overtime')!.click();
     expect(request).toHaveBeenCalledTimes(2);
   });

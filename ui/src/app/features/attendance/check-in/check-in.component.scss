@@ -530,21 +530,45 @@
   }
 }
 
-.request-overtime {
-  display: block;
-  margin: 4px 0 0 auto;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mat-sys-primary);
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline;
+// Overtime nobody requested: a line of its own under the day it belongs to.
+.simple-table tr.has-overtime {
+  th,
+  td {
+    border-bottom: 0;
   }
+}
+
+.simple-table .overtime-row td {
+  padding: 0 18px 12px;
+}
+
+.overtime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--app-radius-sm);
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.overtime__text {
+  flex: 1 1 150px;
+}
+
+.request-overtime {
+  --mat-button-outlined-container-height: 32px;
+
+  flex: none;
+  background: var(--app-card-bg);
 }
 
 .nowrap {

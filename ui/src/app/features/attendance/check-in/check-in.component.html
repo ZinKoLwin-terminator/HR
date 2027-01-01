@@ -185,22 +185,38 @@
           </thead>
           <tbody>
             @for (r of history(); track r.id) {
-              <tr [class.dim]="r.status === 'Weekend' || r.status === 'Holiday'">
+              <tr
+                [class.dim]="r.status === 'Weekend' || r.status === 'Holiday'"
+                [class.has-overtime]="missingOvertime().has(r.id)"
+              >
                 <th scope="row" class="nowrap">{{ r.date | date: 'EEE, d MMM' }}</th>
                 <td><app-status-badge [status]="r.status" /></td>
                 <td [class.late]="r.lateMinutes > 0">{{ r.checkIn ?? '—' }}</td>
                 <td>{{ r.checkOut ?? '—' }}</td>
-                <td class="num">
-                  {{ duration(r.workedMinutes) }}
-                  @if (missingOvertime().get(r.id); as s) {
-                    <button type="button" class="request-overtime" (click)="requestOvertime(s)">
-                      Request {{ duration(s.minutes) }} overtime<span class="cdk-visually-hidden">
-                        for {{ r.date | date: 'd MMM' }}</span
-                      >
-                    </button>
-                  }
-                </td>
+                <td class="num">{{ duration(r.workedMinutes) }}</td>
               </tr>
+              @if (missingOvertime().get(r.id); as s) {
+                <tr class="overtime-row">
+                  <td colspan="5">
+                    <div class="overtime">
+                      <mat-icon aria-hidden="true">more_time</mat-icon>
+                      <span class="overtime__text">
+                        <strong>{{ duration(s.minutes) }} overtime</strong> not requested yet
+                      </span>
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        class="request-overtime"
+                        (click)="requestOvertime(s)"
+                      >
+                        Request overtime<span class="cdk-visually-hidden">
+                          for {{ r.date | date: 'd MMM' }}</span
+                        >
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>
