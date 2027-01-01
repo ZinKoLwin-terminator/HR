@@ -565,7 +565,7 @@ was scheduled.
 
 ## HTTP contract (leave module)
 
-Three resources, two reads and four workflow commands. Policies: `leave:View`, `leave:Create`, `leave:Edit`,
+Four resources, four reads and six commands. Policies: `leave:View`, `leave:Create`, `leave:Edit`,
 `leave:Delete`, `leave:Approve` (checked against the role's grants, see "Permission check"). Balances are never stored (the
 schema has no balance table): they are worked out from the leave applications on every request.
 
@@ -582,16 +582,23 @@ schema has no balance table): they are worked out from the leave applications on
 | `POST /api/leave-applications/{id}/approve` | `leave:Approve` | `{ rowVersion, remarks? }` | Submitted to Approved; remarks optional (default `Approved.`) |
 | `POST /api/leave-applications/{id}/reject` | `leave:Approve` | `{ rowVersion, remarks }` | Submitted to Rejected; remarks required (`400` on `remarks`) |
 | `POST /api/leave-applications/{id}/cancel` | `leave:Create` | `{ rowVersion, remarks? }` | Submitted, or Approved leave that has not started, to Cancelled (default remarks `Cancelled.`) |
+| `GET /api/leave-applications/unpaid-days?employeeId&leaveTypeId&startDate&endDate&halfDay?&applicationId?` | `leave:View` | none | `[{ date, applicationNo, monthClosed }]`: the days a request may make unpaid (sandwich rule), undecided requests included. `applicationNo` is set for a day of other leave; `applicationId` is the draft being edited |
+| `GET /api/leave-applications/{id}/unpaid-days` | `leave:View` | none | the same, for approving this Submitted application now; empty for any other status |
+| `POST /api/leave-applications/{id}/waive-unpaid-days` | `leave:Approve` | `{ rowVersion, dates?, reason }` | `LeaveApplicationDto`; keeps the unpaid days paid (without `dates`: all of them). `400` without a reason; refused for your own leave, a finished payroll, or when the balance has too few days left |
+| `POST /api/leave-applications/{id}/refresh-unpaid-days` | `leave:Approve` | `{ rowVersion }` | `LeaveApplicationDto`; works the unpaid days of approved leave out again |
+| `GET/POST /api/sandwich-leave-rules`, `PUT/DELETE /{id}` | View / Edit / Edit / Edit | `{ companyId, holidayEnabled, weekendEnabled, exemptFromDays, effectiveFrom }` + `rowVersion` | `SandwichLeaveRuleDto`. One rule per company and one for all (`companyId` null), which cannot be deleted (`409`); `PUT` keeps the company |
 | `GET /api/leave-policies/usage` | `leave:Edit` | employees outside the caller's tier are not counted | `LeavePolicyUsageDto[]` (`leavePolicyId, employees`), one line per policy: the current employees (not Resigned or Terminated) the policy decides leave for today (`LeaveEntitlement.DecidingPolicy`: most specific active policy whose minimum service is reached; a type for one gender counts only that gender). Inactive policies are `0`. Counts only, no names |
 | `GET /api/leave/balances?employeeId&year?` | `leave:View` | none | `LeaveBalanceDto[]` (`leaveTypeId, code, name, color, entitled, taken, pending, available`); `year` defaults to the current year; `404` unknown employee, `400` year outside 2000-2100 |
 | `GET /api/leave/calendar?from&to&departmentId?&leaveTypeId?&includePending?` | `leave:View` | none | `{ from, to, days: [{ date, isWeekend, holiday (names joined with ", "; with `departmentId` only those that apply to the department's company), entries: [{ applicationId, employeeId, employeeName, leaveTypeId, leaveTypeName, color, status, halfDay }] }] }`; at most 366 days; `includePending` defaults to true |
 
 `LeaveApplicationDto`: `id, applicationNo, employeeId, leaveTypeId, startDate, endDate, days, halfDay, halfDayPeriod, reason,
-documentName, status, appliedOn, approverId, actionedByName, actionedOn, approverRemarks, rowVersion`. Dates are
+documentName, status, appliedOn, approverId, actionedByName, actionedOn, approverRemarks, unpaidDays, rowVersion`. Dates are
 `yyyy-MM-dd`. `approverId` is the employee who approved or rejected and is null for the built-in administrator;
 `actionedByName` is the display name kept at the time of the approval, rejection or cancellation. `startDate`, `endDate`
 and `reason` are null only for a draft saved without them (then `days` is 0); `halfDayPeriod` is null for a full day and
-for a half day recorded without its half.
+for a half day recorded without its half. `unpaidDays` is `[{ date, outcome, reason, waivedByName, waivedOn }]` with the outcome
+`Unpaid`, `Waived` or `MonthClosed` (reference: `docs/modules/sandwich-leave.md`); `LeaveTypeDto.sandwichRule` says whether a
+type follows the rule.
 
 * **No unpaged application list:** `GET /api/leave-applications` answers `405` (applications carry reasons, sometimes
   medical). Leave types and policies keep the plain list like the organization resources.

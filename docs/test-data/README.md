@@ -15,6 +15,7 @@ transaction: an error rolls the whole script back. The header of each script lis
 | 3 (optional) | `seed-fines.sql` | Written by hand; only adds. 5 staff fine types (one without an approval number, one inactive), a sample approval number for the attendance type `LATE` when it has none, the rule of APEX Logistics (On from the 1st of last month, 1 free late day, staff fine limit 10%), 12 staff fines in every state, and last month's late fines of APEX Logistics. The rule for every company is not touched. Needs an active user account |
 | 4 (optional) | `seed-announcements.sql`, `seed-announcements-mm.sql` | Written by hand; only add. 10 announcements in English and 6 in Myanmar (run the second one with `-f 65001`). Need an active user account |
 | 5 (optional) | `seed-overtime-reminders.sql` | Written by hand; only adds. A demo company (`OTDEMO`) with its own shift (09:00 to 17:00), 2 overtime policies and 6 employees (OTX-001 to 006), one for each answer of the overtime **Request reminders**: offered, already requested, rejected, too short, no overtime, not paid by the policy. Its last result lists what the screens should offer. Set `@remove` to 1 in the script to take it out again. Needs a job grade and an active user account |
+| 6 (optional) | `seed-sandwich-leave.sql` | Written by hand; only adds. A demo company (`SWDEMO`) with its own sandwich rule (both switches on) and holiday, 2 leave types (`SW-AL`, `SW-ML`; every employee can choose them until they are removed) and 6 employees (SWX-001 to 006), one for each answer of the [sandwich rule](../modules/sandwich-leave.md): unpaid, one left to approve, kept paid, long leave, half day, a type without the rule. Set `@remove` to 1 in the script to take it out again. Needs a job grade and an active user account. The days are checked against the API by `SandwichLeaveSeedTests` |
 
 What `seed-modules.sql` loads (generated 2026-12-16; the attendance count changes with the day and time of generation):
 
@@ -66,7 +67,7 @@ Generate the scripts on the day you run them (dates are relative to today), then
    ```sql
    -- Every trigger enabled: is_disabled = 0 on every row.
    SELECT OBJECT_SCHEMA_NAME(parent_id) AS s, name, is_disabled FROM sys.triggers WHERE parent_class = 1;
-   -- 14 system-versioned tables, each with its history table.
+   -- 18 system-versioned tables, each with its history table.
    SELECT SCHEMA_NAME(schema_id) AS s, name, OBJECT_NAME(history_table_id) AS h FROM sys.tables WHERE temporal_type = 2;
    -- No disabled or untrusted foreign key: no rows.
    SELECT name FROM sys.foreign_keys WHERE is_disabled = 1 OR is_not_trusted = 1;
@@ -95,6 +96,11 @@ The scripts neither load nor delete overtime policies: the `Default` policy come
 payslips they load have no overtime details (`pay.PayslipOvertime`), so no policy shows as in use after a seed. Overtime
 policies of a **company or job grade** must be deleted first (or moved to everyone by revising the Default): script 1
 deletes companies and job grades, and a policy that points at one makes it fail and roll back.
+
+### Sandwich leave and these scripts
+
+Both scripts delete the unpaid days together with the leave. Script 1 also deletes the sandwich rule of each **company** (the
+companies are replaced); the rule for every company and the switch on the leave types stay.
 
 ### Where the database differs from the demo
 

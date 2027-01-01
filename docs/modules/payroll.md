@@ -159,7 +159,7 @@ SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheet
 
 ### Unpaid days of the sandwich rule
 
-SAMPLE rule, not legal advice; off until HR switches it on (see "Sandwich rule" in `docs/FEATURES.md`).
+SAMPLE rule, not legal advice; off until HR switches it on (see [sandwich-leave.md](sandwich-leave.md)).
 
 - The days are decided when leave is approved or cancelled and stored with the leave. Payroll deducts the stored `Unpaid` days of
   its month on the `UL` line, at `basic ÷ working days` of the salary of that day. Days kept paid (`Waived`) and days whose

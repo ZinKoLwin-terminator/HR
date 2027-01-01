@@ -247,6 +247,15 @@ Reference shift: GEN 09:00–18:00, break 60, grace 15, Mon–Fri.
 | LV-34 | − | Delete Annual Leave (used by applications and policies) | Conflict |
 | LV-35 | − | Leave type carry-forward max > yearly days; max consecutive < 1; duplicate code | Rejected |
 | LV-36 | − | Create a second active Annual Leave policy with no grade or employment type (the standard policy already exists) | "An active policy already exists ..." |
+| LV-37 | + | Sandwich rule (LV-37 to LV-45: Leave → Sandwich Leave, All companies, both switches on, from `01/11/2026`, long leave from 5 days; Annual Leave has **Sandwich rule** on). EMP056: Annual Leave Fri `13/11/2026` – Mon `16/11/2026`, submit, then approve as Su Myat Noe | The form says 2 days may become unpaid, the approver sees them too; after approval Fri 13 and Mon 16 are unpaid and the balance is not used |
+| LV-38 | + | The same two days as two requests; approve Friday, then Monday | Friday stays paid until Monday is approved, then both are unpaid |
+| LV-39 | + | Thu `19/11/2026` – Tue `24/11/2026` (holidays on Fri 20 and Mon 23); again with **Holidays** off | Thu 19 and Tue 24 are unpaid / none |
+| LV-40 | B | Wed `11/11/2026` – Tue `17/11/2026` (5 working days) / Thu 12 – Tue 17 (4) | All paid / Fri 13 and Mon 16 unpaid |
+| LV-41 | + | Friday whole day, Monday half day; or Monday with a leave type that has the Sandwich rule off | All paid |
+| LV-42 | X | After LV-38, cancel Monday (before it starts) | Friday is paid again and uses the balance again |
+| LV-43 | + | Details of approved leave: **Keep paid** with a reason / without one | The day is paid, with the name and the reason / a reason is required |
+| LV-44 | − | Keep a day of your own leave paid (details of your own approved leave) | No buttons; the API answers 409 "You cannot waive an unpaid day of your own leave." |
+| LV-45 | X | After LV-37, process the payroll of November 2026 (Draft) | 2 days on the `UL` line. Change the rule or add a holiday and process again: a warning, the days stay until **Work out again** |
 | BAL-01 | + | EMP050 Rahul Sharma (service under 3 months), Annual Leave | Entitled 0 |
 | BAL-02 | + | EMP056 Sai Htoo Aung (joined 12/01/2026), Annual Leave | Entitled 15 |
 | BAL-03 | + | EMP005 Daniel Carter (Engineering Manager, G6) | Entitled 23: 18 (grade policy beats default) and 5 carried forward |
@@ -824,6 +833,15 @@ grievance screens and pass since (2026-11-18 run: 35 passed, 17 skipped on mobil
 | LV-34 | − | Annual Leave (application နှင့် policy သုံးနေ) ကို delete | Conflict |
 | LV-35 | − | Carry-forward max > yearly days; max consecutive < 1; code ထပ် | ငြင်း |
 | LV-36 | − | Grade/employment type မပါသော ဒုတိယ active Annual Leave policy ဖန်တီး (standard policy ရှိပြီးသား) | "An active policy already exists ..." |
+| LV-37 | + | Sandwich rule (LV-37 မှ LV-45 အထိ: Leave → Sandwich Leave၊ All companies၊ switch နှစ်ခုလုံး On၊ `01/11/2026` မှစ၊ ခွင့်ရှည် ၅ ရက်မှစ၊ Annual Leave တွင် **Sandwich rule** On)။ EMP056: Annual Leave သောကြာ `13/11/2026` – တနင်္လာ `16/11/2026` submit ပြီး Su Myat Noe အဖြစ် approve | Form က ၂ ရက် လစာမရနိုင်ကြောင်းပြ၊ ခွင့်ပြုသူလည်းမြင်ရ; approve ပြီးလျှင် ၁၃ နှင့် ၁၆ လစာမရ၊ balance မသုံး |
+| LV-38 | + | ထို ၂ ရက်ကို request ၂ ခုခွဲတင်; သောကြာကို approve ပြီးမှ တနင်္လာ | တနင်္လာ approve မလုပ်မချင်း သောကြာ လစာရ၊ ပြီးလျှင် ၂ ရက်လုံး လစာမရ |
+| LV-39 | + | ကြာသပတေး `19/11/2026` – အင်္ဂါ `24/11/2026` (သောကြာ ၂၀၊ တနင်္လာ ၂၃ holiday); **Holidays** ပိတ်ပြီး ထပ်စမ်း | ၁၉ နှင့် ၂၄ လစာမရ / မရှိ |
+| LV-40 | B | ဗုဒ္ဓဟူး `11/11/2026` – အင်္ဂါ `17/11/2026` (အလုပ်ရက် ၅) / ကြာသပတေး ၁၂ – အင်္ဂါ ၁၇ (၄) | အားလုံးလစာရ / ၁၃ နှင့် ၁၆ လစာမရ |
+| LV-41 | + | သောကြာ တစ်ရက်လုံး၊ တနင်္လာ တစ်ဝက်; သို့မဟုတ် တနင်္လာကို Sandwich rule ပိတ်ထားသောအမျိုးအစားဖြင့် | အားလုံးလစာရ |
+| LV-42 | X | LV-38 ပြီးနောက် တနင်္လာကို (မစမီ) cancel | သောကြာ လစာပြန်ရပြီး balance ပြန်သုံး |
+| LV-43 | + | Approved ခွင့်၏ အသေးစိတ်: အကြောင်းပြချက်ဖြင့် / မပါဘဲ **Keep paid** | ထိုရက်လစာရ၊ အမည်နှင့်အကြောင်းပြချက်ပြ / အကြောင်းပြချက်လို |
+| LV-44 | − | မိမိ၏ approved ခွင့်ကို မိမိ Keep paid | ခလုတ်မပေါ်; API က 409 "You cannot waive an unpaid day of your own leave." |
+| LV-45 | X | LV-37 ပြီးနောက် နိုဝင်ဘာ ၂၀၂၆ payroll (Draft) ကို process | `UL` line တွင် ၂ ရက်။ Rule ပြောင်း သို့မဟုတ် holiday ထည့်ပြီး ထပ် process: warning ပြ၊ **Work out again** မနှိပ်မချင်း ရက်များမပြောင်း |
 | BAL-01 | + | EMP050 Rahul Sharma (service ၃ လမပြည့်)၊ Annual Leave | Entitled 0 |
 | BAL-02 | + | EMP056 Sai Htoo Aung (၁၂/၀၁/၂၀၂၆ ဝင်)၊ Annual Leave | Entitled 15 |
 | BAL-03 | + | EMP005 Daniel Carter (Engineering Manager, G6) | Entitled 23: 18 (grade policy က default ကိုနိုင်) + ရွှေ့လာသော ၅ ရက် |

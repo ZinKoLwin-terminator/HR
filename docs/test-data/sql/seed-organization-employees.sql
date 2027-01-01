@@ -103,6 +103,7 @@ BEGIN TRY
 
     -- ---- Temporal tables: versioning off while their rows and history are deleted -------------------
     ALTER TABLE [lve].[LeaveApplication]   SET (SYSTEM_VERSIONING = OFF);
+    ALTER TABLE [lve].[LeaveUnpaidDay]     SET (SYSTEM_VERSIONING = OFF);
     ALTER TABLE [pay].[PayrollRun]         SET (SYSTEM_VERSIONING = OFF);
     ALTER TABLE [pay].[SalaryAssignment]   SET (SYSTEM_VERSIONING = OFF);
     ALTER TABLE [kpi].[EvaluationPeriod]   SET (SYSTEM_VERSIONING = OFF);
@@ -155,6 +156,7 @@ BEGIN TRY
     DELETE FROM [pay].[PayrollRun];
     DELETE FROM [pay].[SalaryAssignment];
 
+    DELETE FROM [lve].[LeaveUnpaidDay];
     DELETE FROM [lve].[LeaveApplication];
 
     DELETE FROM [att].[AttendanceAdjustment];
@@ -163,6 +165,7 @@ BEGIN TRY
 
     -- History of the temporal tables (dynamic SQL: it runs only once versioning is off).
     EXEC (N'DELETE FROM [lve].[LeaveApplicationHistory];
+            DELETE FROM [lve].[LeaveUnpaidDayHistory];
             DELETE FROM [pay].[PayrollRunHistory];
             DELETE FROM [pay].[SalaryAssignmentHistory];
             DELETE FROM [kpi].[EvaluationPeriodHistory];
@@ -171,6 +174,7 @@ BEGIN TRY
             DELETE FROM [pay].[PayItemHistory];');
 
     ALTER TABLE [lve].[LeaveApplication]   SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [lve].[LeaveApplicationHistory], DATA_CONSISTENCY_CHECK = ON));
+    ALTER TABLE [lve].[LeaveUnpaidDay]     SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [lve].[LeaveUnpaidDayHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [pay].[PayrollRun]         SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [pay].[PayrollRunHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [pay].[SalaryAssignment]   SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [pay].[SalaryAssignmentHistory], DATA_CONSISTENCY_CHECK = ON));
     ALTER TABLE [kpi].[EvaluationPeriod]   SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [kpi].[EvaluationPeriodHistory], DATA_CONSISTENCY_CHECK = ON));
@@ -207,6 +211,7 @@ BEGIN TRY
     DELETE FROM [pay].[AttendanceBonusPolicyExcludedGrade];
     DELETE FROM [pay].[FinePolicy] WHERE [CompanyId] IS NOT NULL;
     DELETE FROM [pay].[ProrationPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [lve].[SandwichLeaveRule] WHERE [CompanyId] IS NOT NULL;
 
     DELETE FROM [org].[Position];
     DELETE FROM [org].[Section];
@@ -263,6 +268,7 @@ BEGIN TRY
     (N'att', N'AttendanceAdjustment'),
     (N'att', N'OvertimeRecord'),
     (N'lve', N'LeaveApplication'),
+    (N'lve', N'LeaveUnpaidDay'),
     (N'pay', N'PayrollRun'),
     (N'pay', N'PayrollRunWarning'),
     (N'pay', N'Payslip'),

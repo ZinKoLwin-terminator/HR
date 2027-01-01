@@ -13,6 +13,10 @@ Generated on 2026-12-03 from `HR DBPJ/<schema>/Tables/*.sql` on branch `integrat
 > were updated for the three background tables (`hr.EmployeeFamilyMember`, `hr.EmployeeWorkExperience`,
 > `hr.EmployeeQualification`) and the `PaymentMethod` column of `hr.Employee`. The totals in the first line still need a
 > regeneration.
+>
+> **Hand edit, 2027-01-02 (branch `feature/leave-sandwich-rule`):** the Leave section, its counts in the module diagram and the
+> references to it were updated for `lve.LeaveUnpaidDay`, `lve.SandwichLeaveRule` and `lve.LeaveType.SandwichRule`. The totals
+> in the first line still need a regeneration.
 
 ## How to read the diagrams
 
@@ -55,7 +59,7 @@ flowchart LR
   org["Organization<br/><code>org</code> · 6 tables"]
   hr["Employees<br/><code>hr</code> · 8 tables"]
   att["Attendance<br/><code>att</code> · 10 tables"]
-  lve["Leave<br/><code>lve</code> · 3 tables"]
+  lve["Leave<br/><code>lve</code> · 5 tables"]
   pay["Payroll and fines<br/><code>pay</code> · 18 tables"]
   rec["Recruitment<br/><code>rec</code> · 4 tables"]
   kpi["Performance (KPI)<br/><code>kpi</code> · 8 tables"]
@@ -77,8 +81,8 @@ flowchart LR
   hr -->|5| org
   kpi -->|3| hr
   kpi -->|5| org
-  lve -->|2| hr
-  lve -->|1| org
+  lve -->|3| hr
+  lve -->|2| org
   org -->|3| hr
   pay -->|1| att
   pay -->|3| hr
@@ -96,7 +100,7 @@ Companies, branches, departments, sections, positions and job grades. Almost eve
 | Table | Columns | Notes |
 | --- | ---: | --- |
 | [`org.Branch`](../HR%20DBPJ/org/Tables/org.Branch.sql) | 22 | referenced by 5 table(s) in other modules |
-| [`org.Company`](../HR%20DBPJ/org/Tables/org.Company.sql) | 20 | referenced by 5 table(s) in other modules |
+| [`org.Company`](../HR%20DBPJ/org/Tables/org.Company.sql) | 20 | referenced by 6 table(s) in other modules |
 | [`org.Department`](../HR%20DBPJ/org/Tables/org.Department.sql) | 14 | referenced by 6 table(s) in other modules |
 | [`org.JobGrade`](../HR%20DBPJ/org/Tables/org.JobGrade.sql) | 13 | referenced by 3 table(s) in other modules |
 | [`org.Position`](../HR%20DBPJ/org/Tables/org.Position.sql) | 15 | referenced by 3 table(s) in other modules |
@@ -158,7 +162,7 @@ erDiagram
 <details><summary>Tables in other modules that point here</summary>
 
 - `org.Branch` ← `ann.Audience`, `att.PunchLocation`, `grv.Case`, `hr.Employee`, `kpi.Scorecard`
-- `org.Company` ← `ann.Audience`, `att.Holiday`, `kpi.EvaluationPeriod`, `pay.FinePolicy`, `pay.OvertimePolicy`
+- `org.Company` ← `ann.Audience`, `att.Holiday`, `kpi.EvaluationPeriod`, `lve.SandwichLeaveRule`, `pay.FinePolicy`, `pay.OvertimePolicy`
 - `org.Department` ← `ann.Audience`, `grv.Case`, `hr.Employee`, `kpi.Scorecard`, `kpi.Template`, `rec.JobOpening`
 - `org.JobGrade` ← `hr.Employee`, `lve.LeavePolicy`, `pay.OvertimePolicy`
 - `org.Position` ← `grv.Case`, `hr.Employee`, `kpi.Scorecard`
@@ -173,7 +177,7 @@ history and blacklist.
 
 | Table | Columns | Notes |
 | --- | ---: | --- |
-| [`hr.Employee`](../HR%20DBPJ/hr/Tables/hr.Employee.sql) | 42 | temporal; referenced by 24 table(s) in other modules |
+| [`hr.Employee`](../HR%20DBPJ/hr/Tables/hr.Employee.sql) | 42 | temporal; referenced by 25 table(s) in other modules |
 | [`hr.EmployeeBankAccount`](../HR%20DBPJ/hr/Tables/hr.EmployeeBankAccount.sql) | 11 | temporal |
 | [`hr.EmployeeBlacklist`](../HR%20DBPJ/hr/Tables/hr.EmployeeBlacklist.sql) | 15 | temporal |
 | [`hr.EmployeeDocument`](../HR%20DBPJ/hr/Tables/hr.EmployeeDocument.sql) | 12 |  |
@@ -273,7 +277,7 @@ Employee notes (not shown by the diagram):
 
 <details><summary>Tables in other modules that point here</summary>
 
-- `hr.Employee` ← `ann.Audience`, `att.AttendanceAdjustment`, `att.AttendanceRecord`, `att.EmployeeShiftAssignment`, `att.OvertimeRecord`, `att.PunchLocation`, `grv.Assignment`, `grv.Case`, `grv.CaseSubmitter`, `grv.Communication`, `grv.InvestigationNote`, `grv.ResolutionProposal`, `grv.StatusHistory`, `kpi.ReviewAction`, `kpi.Scorecard`, `lve.LeaveApplication`, `org.Branch`, `org.Department`, `org.Section`, `pay.Fine`, `pay.Payslip`, `pay.SalaryAssignment`, `rec.Interview`, `rec.JobOpening`, `sec.AppUser`
+- `hr.Employee` ← `ann.Audience`, `att.AttendanceAdjustment`, `att.AttendanceRecord`, `att.EmployeeShiftAssignment`, `att.OvertimeRecord`, `att.PunchLocation`, `grv.Assignment`, `grv.Case`, `grv.CaseSubmitter`, `grv.Communication`, `grv.InvestigationNote`, `grv.ResolutionProposal`, `grv.StatusHistory`, `kpi.ReviewAction`, `kpi.Scorecard`, `lve.LeaveApplication`, `lve.LeaveUnpaidDay`, `org.Branch`, `org.Department`, `org.Section`, `pay.Fine`, `pay.Payslip`, `pay.SalaryAssignment`, `rec.Interview`, `rec.JobOpening`, `sec.AppUser`
 
 </details>
 
@@ -395,13 +399,15 @@ Rotation notes (not shown by the diagram):
 
 ## Leave (`lve`)
 
-Leave types, leave policies and leave applications.
+Leave types, leave policies, leave applications, and the sandwich rule with the days it made unpaid.
 
 | Table | Columns | Notes |
 | --- | ---: | --- |
 | [`lve.LeaveApplication`](../HR%20DBPJ/lve/Tables/lve.LeaveApplication.sql) | 23 | temporal |
 | [`lve.LeavePolicy`](../HR%20DBPJ/lve/Tables/lve.LeavePolicy.sql) | 14 |  |
-| [`lve.LeaveType`](../HR%20DBPJ/lve/Tables/lve.LeaveType.sql) | 18 |  |
+| [`lve.LeaveType`](../HR%20DBPJ/lve/Tables/lve.LeaveType.sql) | 19 |  |
+| [`lve.LeaveUnpaidDay`](../HR%20DBPJ/lve/Tables/lve.LeaveUnpaidDay.sql) | 14 | temporal |
+| [`lve.SandwichLeaveRule`](../HR%20DBPJ/lve/Tables/lve.SandwichLeaveRule.sql) | 11 |  |
 
 ```mermaid
 erDiagram
@@ -422,6 +428,19 @@ erDiagram
     int Id PK
     nvarchar(20) Code UK
   }
+  LeaveUnpaidDay {
+    int Id PK
+    int LeaveApplicationId FK, UK
+    date Date UK
+    int WaivedByEmployeeId FK "nullable"
+  }
+  SandwichLeaveRule {
+    int Id PK
+    int CompanyId FK, UK "nullable"
+  }
+  org_Company {
+    int Id PK
+  }
   hr_Employee {
     int Id PK
   }
@@ -433,6 +452,9 @@ erDiagram
   hr_Employee |o--o{ LeaveApplication : "ApproverEmployeeId"
   LeaveType ||--o{ LeavePolicy : "LeaveTypeId"
   org_JobGrade |o--o{ LeavePolicy : "JobGradeId"
+  LeaveApplication ||--o{ LeaveUnpaidDay : "LeaveApplicationId"
+  hr_Employee |o--o{ LeaveUnpaidDay : "WaivedByEmployeeId"
+  org_Company |o--o| SandwichLeaveRule : "CompanyId"
 ```
 
 ## Payroll and fines (`pay`)

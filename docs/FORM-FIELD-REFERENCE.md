@@ -616,12 +616,25 @@ Permission: application တင်/ပြင်/submit/cancel `leave:Create`၊ a
 | Eligibility | Women only / Men only | | အလွတ် = everyone |
 | Calendar colour | calendar အရောင် | | `#rrggbb` |
 | Paid leave | လစာရလား | | **ပိတ်ထားရင် Payroll မှာ UL အဖြစ် နှုတ်** |
+| Sandwich rule | အားလပ်ရက်ရဲ့ နှစ်ဖက်လုံး ခွင့်ယူရင် လစာမဲ့ ဖြစ်မလား | | Default ပိတ်။ **Paid leave ဖွင့်ထားမှ** အကျုံးဝင်။ ဘယ်ရက်တွေဆိုတာ `/leave/sandwich` က ဆုံးဖြတ် |
 | Supporting document required | စာရွက်လိုလား | | Submit မလုပ်ခင် လို |
 | Unused days carry forward | နောက်နှစ်ရွှေ့မလား | | မသုံးရသေးတဲ့ရက်ကို အောက်က အများဆုံးရက်အထိ နောက်နှစ် balance ထဲ ပေါင်း |
 | Maximum carry-forward days | ရွှေ့လို့ရတဲ့ အများဆုံး | * | 0–365၊ **တစ်နှစ်ရက်ထက် မကျော်ရ**: `"Carry-forward days cannot exceed the yearly entitlement."` |
 | Status | | * | Inactive type ကို application မှာ ရွေးမရ |
 
 "Half day allowed" flag မရှိပါ။ Type တိုင်း half day ယူလို့ရပါတယ်။
+
+### Sandwich leave (`/leave/sandwich`၊ ပြင်ဖို့ `leave:Edit`)
+
+| Field | ဆိုလိုတာ | * | စည်းမျဉ်း |
+|---|---|---|---|
+| Applies to / Select company | ဘယ်ကုမ္ပဏီအတွက် | * | **All companies** ဒါမှမဟုတ် ကုမ္ပဏီတစ်ခု။ ကုမ္ပဏီတစ်ခုမှာ rule တစ်ခုပဲ၊ ကိုယ်ပိုင် rule က (ပိတ်ထားရင်တောင်) အနိုင် |
+| From date | ဘယ်ရက်ကစ | * | ဒီရက်မတိုင်ခင် စတဲ့ holiday / weekend ကို မရေတွက် |
+| Long leave stays paid from | ဘယ်နှရက်ကစ ခွင့်ရှည်အဖြစ် လစာရမလဲ | | 3–60 အလုပ်ရက်၊ default 5။ အလွတ် = ကင်းလွတ်ခွင့် မရှိ |
+| Holidays (and a weekend that touches one) | Holiday ပါတဲ့ အားလပ်ရက်တွဲ | | switch၊ default ပိတ် |
+| Weekends without a holiday | Holiday မပါတဲ့ weekend | | switch၊ default ပိတ် |
+
+**Remove own rule** နှိပ်ရင် ကုမ္ပဏီက All companies rule ကို ပြန်လိုက်တယ်။ All companies rule ကိုတော့ ဖျက်မရ၊ ပိတ်လို့ပဲ ရတယ်။ Rule ပြောင်းလည်း ခွင့်ပြုပြီးသား ခွင့်တွေ မပြောင်းပါ။ အသေးစိတ်: [modules/sandwich-leave.md](modules/sandwich-leave.md)။
 
 ### Leave policy (`/leave/policies`)
 

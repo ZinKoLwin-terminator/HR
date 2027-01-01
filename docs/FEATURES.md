@@ -258,7 +258,7 @@ the range (the same rule as the Excel export's dateFrom / dateTo). Users with
 on all dates. All dates shows every application, undated drafts included, and an application saved
 outside the range switches to All dates so it stays in view. The approvals queue has no date filter.
 
-**Sandwich rule (web; the mobile app does not show it yet).** With a rule switched on at Leave → Sandwich Leave
+**Sandwich rule (web and mobile app).** With a rule switched on at Leave → Sandwich Leave
 (`/api/sandwich-leave-rules`, changes need `leave:Edit`; one rule for every company plus one per company that differs),
 whole-day leave on both sides of a weekend or holiday makes the two days next to it unpaid. Only leave types with
 `sandwichRule` count, and leave of `exemptFromDays` working days in a row or more stays paid. The days are worked out when
@@ -269,7 +269,9 @@ leave paid. `GET /api/leave-applications/unpaid-days` and `/{id}/unpaid-days` sh
 `POST /{id}/refresh-unpaid-days` (the same permission) works them out again. Payroll deducts the unpaid days of its month on
 the `UL` line and warns when the rule would decide differently now. Both switches are off by default. This is a sample rule, not legal advice:
 check the law before switching it on. On the web the request form and the approval screen name the days first; the details of
-approved leave list them, where an approver keeps a day paid or works the days out again. The Excel export has Unpaid Days.
+approved leave list them, where an approver keeps a day paid or works the days out again. The mobile app shows the same days to
+the employee and the manager; changing them is on the web only. The Excel export has Unpaid Days. Reference:
+[modules/sandwich-leave.md](modules/sandwich-leave.md).
 
 ## Payroll (sample figures only)
 

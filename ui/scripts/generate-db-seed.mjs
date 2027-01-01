@@ -437,6 +437,7 @@ ${deleteModuleData('1. Data of the other modules')}
     DELETE FROM [pay].[AttendanceBonusPolicyExcludedGrade];
     DELETE FROM [pay].[FinePolicy] WHERE [CompanyId] IS NOT NULL;
     DELETE FROM [pay].[ProrationPolicy] WHERE [CompanyId] IS NOT NULL;
+    DELETE FROM [lve].[SandwichLeaveRule] WHERE [CompanyId] IS NOT NULL;
 
     DELETE FROM [org].[Position];
     DELETE FROM [org].[Section];
@@ -987,6 +988,7 @@ const MODULE_IDENTITY_TABLES = [
   'att.AttendanceAdjustment',
   'att.OvertimeRecord',
   'lve.LeaveApplication',
+  'lve.LeaveUnpaidDay',
   'pay.PayrollRun',
   'pay.PayrollRunWarning',
   'pay.Payslip',
@@ -1073,6 +1075,7 @@ ${rows(tables.map((x) => x.split('.').map((part) => `N'${part}'`)))}
 /** The temporal tables of the module data (current table, history table). */
 const MODULE_TEMPORAL = [
   ['[lve].[LeaveApplication]', '[lve].[LeaveApplicationHistory]'],
+  ['[lve].[LeaveUnpaidDay]', '[lve].[LeaveUnpaidDayHistory]'],
   ['[pay].[PayrollRun]', '[pay].[PayrollRunHistory]'],
   ['[pay].[SalaryAssignment]', '[pay].[SalaryAssignmentHistory]'],
   ['[kpi].[EvaluationPeriod]', '[kpi].[EvaluationPeriodHistory]'],
@@ -1151,6 +1154,7 @@ ${MODULE_TEMPORAL.map(([t]) => `    ALTER TABLE ${t.padEnd(26)} SET (SYSTEM_VERS
     DELETE FROM [pay].[PayrollRun];
     DELETE FROM [pay].[SalaryAssignment];
 
+    DELETE FROM [lve].[LeaveUnpaidDay];
     DELETE FROM [lve].[LeaveApplication];
 
     DELETE FROM [att].[AttendanceAdjustment];
