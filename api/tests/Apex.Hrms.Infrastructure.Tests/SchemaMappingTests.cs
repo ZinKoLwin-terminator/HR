@@ -213,7 +213,10 @@ public sealed class SchemaMappingTests : IDisposable
                     // A location check outlives the branch it was closest to (ON DELETE SET NULL).
                     : type.ClrType == typeof(Apex.Hrms.Domain.Attendance.PunchLocation)
                         ? DeleteBehavior.SetNull
-                        : DeleteBehavior.NoAction,
+                        // The database does not cascade the unpaid days of leave; EF deletes the ones taken out of the list itself.
+                        : type.ClrType == typeof(Apex.Hrms.Domain.Leave.LeaveUnpaidDay) && key.PrincipalEntityType.ClrType == typeof(Apex.Hrms.Domain.Leave.LeaveApplication)
+                            ? DeleteBehavior.ClientCascade
+                            : DeleteBehavior.NoAction,
                 key.DeleteBehavior));
         }
     }

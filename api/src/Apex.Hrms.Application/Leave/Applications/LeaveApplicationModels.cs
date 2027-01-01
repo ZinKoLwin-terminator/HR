@@ -128,3 +128,9 @@ public sealed record CancelLeaveCommand(int Id, string? RowVersion, string? Rema
 
 /// <summary>Keeps unpaid days of approved leave paid: the given dates, or all of them without any. The reason is required.</summary>
 public sealed record WaiveUnpaidDaysCommand(int Id, string? RowVersion, IReadOnlyList<DateOnly>? Dates, string? Reason) : IEntityCommand;
+
+/// <summary>Works the unpaid days of approved leave out again, after a holiday, the attendance or the sandwich rule changed.</summary>
+public sealed record RefreshUnpaidDaysCommand(int Id, string? RowVersion) : IEntityCommand<RefreshUnpaidDaysCommand>
+{
+    public static RefreshUnpaidDaysCommand From(int id, string? rowVersion) => new(id, rowVersion);
+}

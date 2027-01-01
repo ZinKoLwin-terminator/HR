@@ -118,6 +118,7 @@ internal static class LeaveEndpoints
             Module,
             (id, body) => new CancelLeaveCommand(id, body?.RowVersion, body?.Remarks),
             Permission.Create)
+        .MapCommand<LeaveApplicationDto, RefreshUnpaidDaysCommand>("refresh-unpaid-days", Module, Permission.Approve)
         .MapCommand<LeaveApplicationDto, WaiveBody, WaiveUnpaidDaysCommand>(
             "waive-unpaid-days",
             Module,

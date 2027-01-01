@@ -80,7 +80,8 @@ internal static class LeaveServiceCollectionExtensions
             .AddLeaveCommand<ApproveLeaveCommand, ApproveLeaveAction>()
             .AddLeaveCommand<RejectLeaveCommand, RejectLeaveAction>()
             .AddLeaveCommand<CancelLeaveCommand, CancelLeaveAction>()
-            .AddLeaveCommand<WaiveUnpaidDaysCommand, WaiveUnpaidDaysAction>();
+            .AddLeaveCommand<WaiveUnpaidDaysCommand, WaiveUnpaidDaysAction>()
+            .AddLeaveCommand<RefreshUnpaidDaysCommand, RefreshUnpaidDaysAction>();
     }
 
     private static IServiceCollection AddLeaveCommand<TCommand, TAction>(this IServiceCollection services)

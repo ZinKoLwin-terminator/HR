@@ -1,5 +1,6 @@
 using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.Payroll.Bonuses;
 using Apex.Hrms.Application.Payroll.Fines;
 using Apex.Hrms.Application.Payroll.Items;
@@ -32,7 +33,8 @@ internal sealed record ProcessedPayroll(IReadOnlyList<Payslip> Payslips, IReadOn
 /// prorated on the fixed month of the proration rule of the employee's company when one applies (see <see cref="ProrationPolicy"/>),
 /// otherwise by calendar days. A payslip whose
 /// deductions pass half of gross, or whose net is negative, gets a warning (never a refusal), and so does an employee with a check-in
-/// but no check-out on a past day of the period (the day is paid as worked). An employee without an assignment, or
+/// but no check-out on a past day of the period (the day is paid as worked). The days of paid leave the sandwich rule made unpaid are
+/// deducted with the unpaid leave; where the rule would decide differently now, the run only warns (see <see cref="UnpaidLeaveDayService"/>). An employee without an assignment, or
 /// without a bank account to show on the payslip (the table requires one), is skipped with a note.
 /// The full bank account number is read only to mask it: it is not kept, logged or returned.
 /// </summary>
@@ -54,6 +56,7 @@ internal sealed class PayrollProcessor(
     AttendanceBonusCollector attendanceCollector,
     DueFines dueFines,
     DuePayItems duePayItems,
+    UnpaidLeaveDayService unpaidLeaveDays,
     IBusinessWeek week,
     IClock clock)
 {
@@ -90,14 +93,12 @@ internal sealed class PayrollProcessor(
         var unpaidTypeIds = (await leaveTypes.ListAsync(type => !type.IsPaid, cancellationToken))
             .Select(type => type.Id)
             .ToHashSet();
-        var unpaidLeave = unpaidTypeIds.Count == 0
-            ? []
-            : await leaves.ListAsync(
-                leave => leave.Status == LeaveStatus.Approved
-                    && leave.StartDate <= end
-                    && leave.EndDate >= start
-                    && unpaidTypeIds.Contains(leave.LeaveTypeId),
-                cancellationToken);
+        var unpaidLeave = await leaves.ListAsync(
+            leave => leave.Status == LeaveStatus.Approved
+                && leave.StartDate <= end
+                && leave.EndDate >= start
+                && (unpaidTypeIds.Contains(leave.LeaveTypeId) || leave.UnpaidDays.Any(day => day.Outcome == LeaveUnpaidOutcome.Unpaid)),
+            cancellationToken);
 
         var staff = await employees.ListAsync(
             employee => employee.JoiningDate <= end && (employee.ExitDate == null || employee.ExitDate >= start),
@@ -158,6 +159,7 @@ internal sealed class PayrollProcessor(
         var warnings = new List<string>(fines.Warnings);
         var absences = await LoadAbsencesAsync(start, end, today, warnings, cancellationToken);
         var missingCheckOuts = await LoadMissingCheckOutsAsync(start, end, today, cancellationToken);
+        var sandwichWarnings = await unpaidLeaveDays.PayrollWarningsAsync(staff, start, end, cancellationToken);
         var prorationRules = await prorationPolicies.ListAsync(Predicates.Always<ProrationPolicy>(), cancellationToken);
 
         List<SalaryComponent> ComponentsOf(SalaryStructure structure) =>
@@ -261,6 +263,7 @@ internal sealed class PayrollProcessor(
                 warnings.Add(noCheckOut);
             }
 
+            warnings.AddRange(sandwichWarnings[employee.Id]);
             if (DeductionWarning(label, final) is { } heavy)
             {
                 warnings.Add(heavy);
@@ -341,11 +344,17 @@ internal sealed class PayrollProcessor(
             return null;
         }
 
+        return $"{label}: no check-out on {NamedDates(ordered)}. Paid as worked; check the attendance before approving.";
+    }
+
+    /// <summary>At most <see cref="MaxNamedDates"/> dates by name and how many more there are, so a warning fits its column.</summary>
+    internal static string NamedDates(IReadOnlyList<DateOnly> ordered)
+    {
         var named = string.Join(", ", ordered.Take(MaxNamedDates).Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         var more = ordered.Count > MaxNamedDates
             ? $" and {(ordered.Count - MaxNamedDates).ToString(CultureInfo.InvariantCulture)} more day(s)"
             : string.Empty;
-        return $"{label}: no check-out on {named}{more}. Paid as worked; check the attendance before approving.";
+        return named + more;
     }
 
     /// <summary>

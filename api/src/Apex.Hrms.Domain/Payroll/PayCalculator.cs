@@ -294,7 +294,8 @@ public sealed record PayrollAdjustments(decimal UnpaidLeaveDays)
 {
     /// <summary>
     /// Only approved leave of an unpaid type counts, clamped to the period: a half day is 0.5, otherwise the working days
-    /// between the clamped dates (weekends and holidays left out).
+    /// between the clamped dates (weekends and holidays left out). Approved leave of a paid type adds the days the sandwich rule made
+    /// unpaid (<see cref="LeaveApplication.UnpaidDays"/>); waived days are paid.
     /// </summary>
     public static PayrollAdjustments Collect(
         int employeeId,
@@ -310,10 +311,16 @@ public sealed record PayrollAdjustments(decimal UnpaidLeaveDays)
         {
             if (leave.EmployeeId != employeeId
                 || leave.Status != LeaveStatus.Approved
-                || !unpaidLeaveTypeIds.Contains(leave.LeaveTypeId)
                 || leave.StartDate is not { } leaveStart
                 || leave.EndDate is not { } leaveEnd)
             {
+                continue;
+            }
+
+            if (!unpaidLeaveTypeIds.Contains(leave.LeaveTypeId))
+            {
+                unpaidLeaveDays += leave.UnpaidDays.Count(day =>
+                    day.Outcome == LeaveUnpaidOutcome.Unpaid && day.Date >= periodStart && day.Date <= periodEnd);
                 continue;
             }
 

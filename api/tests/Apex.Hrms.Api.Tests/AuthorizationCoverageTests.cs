@@ -325,7 +325,8 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     private static bool IsLeaveRoute(RouteEndpoint endpoint) =>
-        endpoint.RoutePattern.RawText!.StartsWith("/api/leave", StringComparison.Ordinal);
+        endpoint.RoutePattern.RawText!.StartsWith("/api/leave", StringComparison.Ordinal)
+        || endpoint.RoutePattern.RawText!.StartsWith("/api/sandwich-leave-rules", StringComparison.Ordinal);
 
     private static readonly string[] AttendancePrefixes = ["/api/shifts", "/api/rotation-patterns", "/api/holidays", "/api/attendance", "/api/overtime-records"];
 
@@ -845,11 +846,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Leave_maps_twenty_eight_endpoints_and_no_unpaged_application_list()
+    public void Leave_maps_thirty_six_endpoints_and_no_unpaged_application_list()
     {
         var policies = LeavePolicies();
 
-        Assert.Equal(28, policies.Count);
+        Assert.Equal(36, policies.Count);
         Assert.DoesNotContain("GET /api/leave-applications/", policies.Keys);
         Assert.Contains("GET /api/leave-types/", policies.Keys);
         Assert.Contains("GET /api/leave-policies/", policies.Keys);
@@ -875,6 +876,14 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("leave:Edit", policies["POST /api/leave-types/{id:int}/activate"]);
         Assert.Equal("leave:Edit", policies["POST /api/leave-policies/{id:int}/deactivate"]);
         Assert.Equal("leave:Delete", policies["DELETE /api/leave-types/{id:int}"]);
+        Assert.Equal("leave:View", policies["GET /api/leave-applications/unpaid-days"]);
+        Assert.Equal("leave:View", policies["GET /api/leave-applications/{id:int}/unpaid-days"]);
+        Assert.Equal("leave:Approve", policies["POST /api/leave-applications/{id:int}/waive-unpaid-days"]);
+        Assert.Equal("leave:Approve", policies["POST /api/leave-applications/{id:int}/refresh-unpaid-days"]);
+        Assert.Equal("leave:View", policies["GET /api/sandwich-leave-rules/"]);
+        Assert.Equal("leave:Edit", policies["POST /api/sandwich-leave-rules/"]);
+        Assert.Equal("leave:Edit", policies["PUT /api/sandwich-leave-rules/{id:int}"]);
+        Assert.Equal("leave:Edit", policies["DELETE /api/sandwich-leave-rules/{id:int}"]);
     }
 
     private Dictionary<string, string?> AttendancePolicies() => ApiEndpoints().Where(IsAttendanceRoute)

@@ -212,6 +212,15 @@ public sealed class PayCalculatorTests
     }
 
     [Fact]
+    public void The_unpaid_days_of_paid_leave_count_in_their_own_period_unless_they_stayed_paid()
+    {
+        var leave = Leave(typeId: 1, start: "2026-10-30", end: "2026-11-09");
+        leave.SetUnpaidDays([Day("2026-10-30"), Day("2026-11-02"), Day("2026-11-06")], date => date == Day("2026-11-06")); // that month is closed
+
+        Assert.Equal(1m, Collect([leave]).UnpaidLeaveDays);
+    }
+
+    [Fact]
     public void Unpaid_leave_is_clamped_to_the_period_and_leaves_out_weekends_and_holidays()
     {
         // 26 Oct to 4 Nov: only 2, 3 and 4 Nov fall in the period (Monday to Wednesday).

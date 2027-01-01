@@ -71,6 +71,7 @@ internal static class LeaveActivity
         RejectLeaveCommand => ActivityMessages.LeaveDecided(applicationNo, "Rejected"),
         CancelLeaveCommand => ActivityMessages.LeaveCancelled(applicationNo),
         WaiveUnpaidDaysCommand => ActivityMessages.LeaveUnpaidDaysWaived(applicationNo),
+        RefreshUnpaidDaysCommand => ActivityMessages.LeaveUnpaidDaysRefreshed(applicationNo),
         _ => ActivityMessages.Updated("Leave application", applicationNo),
     };
 }
@@ -244,5 +245,35 @@ internal static class LeaveActions
         return checkedRemarks.IsFailure
             ? checkedRemarks
             : application.Decide(decision, actor.Value, remarks, clock.Today);
+    }
+}
+
+/// <summary>
+/// Works the unpaid days of approved leave, and of the leave in a row with it, out again with the rule, the holidays and the
+/// attendance of now. Waived days stay waived and finished payroll months stay as they are. Nobody does it for their own leave.
+/// </summary>
+internal sealed class RefreshUnpaidDaysAction(ICurrentUser user, UnpaidLeaveDayService unpaidDays) : ILeaveCommandAction<RefreshUnpaidDaysCommand>
+{
+    public async Task<Result> ExecuteAsync(LeaveApplication application, RefreshUnpaidDaysCommand command, CancellationToken cancellationToken)
+    {
+        var actor = LeaveActions.ActorOf(user);
+        if (actor.IsFailure)
+        {
+            return actor;
+        }
+
+        if (actor.Value.EmployeeId == application.EmployeeId)
+        {
+            return Result.Failure(AppError.Conflict("You cannot change the unpaid days of your own leave."));
+        }
+
+        if (application.Status != LeaveStatus.Approved)
+        {
+            return Result.Failure(AppError.Conflict(
+                $"Only approved leave has unpaid days (this one is {LeaveStatusText.ToText(application.Status)})."));
+        }
+
+        await unpaidDays.RefreshAsync(application, cancellationToken, always: true);
+        return Result.Success();
     }
 }

@@ -145,7 +145,7 @@ SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheet
 - **Absent days** are the absent days of the attendance bonus count (same code, `AttendanceBonusDays`): a scheduled day without
   approved leave and without a check-in counts 1; status Absent counts 1; an approved half-day leave without a check-in counts
   0.5. Days before joining or after exit are not absences (basic is already prorated). Approved leave, paid or unpaid, is never an
-  absence (unpaid leave keeps its own `UL` line). Lateness never counts (fines do).
+  absence (unpaid leave keeps its own `UL` line, which also holds the days of paid leave the sandwich rule made unpaid). Lateness never counts (fines do).
 - **Payslip line** `ABS` "Absence" = days × basic ÷ divisor (rounded to 2 decimals), basis "3 day(s) × 15000", after `UL` and
   before the deduction pay items; never more than the prorated basic. No line when there are no absent days.
 - **Warnings:** a run for a month that is not over counts attendance up to yesterday ("… is not over: absences are counted up to
@@ -156,6 +156,20 @@ SAMPLE rule, confirmed for demonstration; not legal advice. The customer's sheet
   worked; check the attendance before approving." (at most 10 dates, then "and N more day(s)"). To correct one, return the period
   to draft, approve an attendance adjustment with the check-out and process again.
 - The salary preview (sample month of pay) does not deduct absences.
+
+### Unpaid days of the sandwich rule
+
+SAMPLE rule, not legal advice; off until HR switches it on (see "Sandwich rule" in `docs/FEATURES.md`).
+
+- The days are decided when leave is approved or cancelled and stored with the leave. Payroll deducts the stored `Unpaid` days of
+  its month on the `UL` line, at `basic ÷ working days` of the salary of that day. Days kept paid (`Waived`) and days whose
+  payroll was finished (`MonthClosed`) are not deducted.
+- **Payroll never changes the days, it warns** ("CODE: leave on 2026-11-20 …") when the rule would decide differently now, for
+  example after a new holiday or a late attendance correction:
+  - a day of this month is deducted but no longer found, or paid but found now: return the run to draft, call
+    `POST /api/leave-applications/{id}/refresh-unpaid-days` (`leave:Approve`, never for your own leave) and process again. A rule
+    that changed after the approval gives this warning too; leave the days as they are when the change should not reach them.
+  - a day of the month before, whose payroll is finished, was deducted or stayed paid against the rule: settle it with a pay item.
 
 ### Salary proration (လမပြည့်သော လစာ အချိုးချခြင်း)
 
