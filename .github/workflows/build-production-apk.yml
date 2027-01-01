@@ -4,7 +4,7 @@ name: Build PRODUCTION APK
 # publishes it to the production download link (https://apexcorehr.com/downloads/apex-hrms.apk, the login page's QR code).
 # No approval step. Start it by pushing a tag that starts with apk-prod- (git tag apk-prod-1 && git push origin apk-prod-1)
 # or from Actions > Run workflow (choose the branch). The APK is also the run's artifact "hr-employee-app-production".
-# It installs beside the UAT app: package com.apexcore.hr_employee_app.prod, launcher name "Apex HRMS". Signing uses the same
+# It installs beside the UAT app: package com.apexcore.hr, launcher name "Apex HRMS". Signing uses the same
 # ANDROID_KEYSTORE_* secrets as the UAT build. No Firebase distribution for production. Secrets: deploy/vps/README.md.
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 env:
   API_BASE_URL: https://prod-mobile-api.apexcorehr.com/api/v1
-  HRMS_APP_ID_SUFFIX: .prod
+  HRMS_APPLICATION_ID: com.apexcore.hr
   HRMS_APP_LABEL: Apex HRMS
 
 defaults:
