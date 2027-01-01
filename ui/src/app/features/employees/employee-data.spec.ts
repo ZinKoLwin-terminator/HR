@@ -15,7 +15,7 @@ import {
 import { computeLeaveBalances } from '../../core/utilities/leave-balance';
 import { MOCK_EMPLOYEES } from '../../mock-data/employees/employees.mock';
 import { provideMockDataServices } from '../../mock-services/provide-mock-data-services';
-import { formatTenure } from '../../shared/utilities/date.util';
+import { addDays, formatTenure, todayIso } from '../../shared/utilities/date.util';
 import { toEmployeeModel, toFormValues } from './employee-form/employee-form.mapper';
 
 async function expectError(promise: Promise<unknown>, code: AppError['code']): Promise<AppError> {
@@ -246,7 +246,9 @@ describe('employee data', () => {
       )
     ).items;
 
-    const female = computeLeaveBalances(types, apps, 'Female', new Date().getFullYear());
+    // The sample maternity leave started 60 days ago: last year's balance in January and February.
+    const year = Number(addDays(todayIso(), -60).slice(0, 4));
+    const female = computeLeaveBalances(types, apps, 'Female', year);
     const male = computeLeaveBalances(types, [], 'Male', new Date().getFullYear());
     expect(female.map((b) => b.code)).toContain('MAT');
     expect(female.map((b) => b.code)).not.toContain('PAT');
