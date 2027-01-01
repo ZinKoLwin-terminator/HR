@@ -93,7 +93,9 @@ public sealed class OvertimeTranslationTests : IDisposable
         Assert.Contains("FROM [att].[OvertimeRecord]", paidElsewhere, StringComparison.Ordinal);
         Assert.Contains("<> @", paidElsewhere, StringComparison.Ordinal);
         Assert.Single(statements, sql => sql.Contains("FROM [pay].[OvertimePolicy]", StringComparison.Ordinal));
-        Assert.DoesNotContain(statements, sql => sql.Contains("FROM [att].[AttendanceRecord]", StringComparison.Ordinal)); // no policy counts punches
+        // Attendance is read once, for the open-check-out guard of the period; no policy counts punches for overtime.
+        var attendance = Assert.Single(statements, sql => sql.Contains("FROM [att].[AttendanceRecord]", StringComparison.Ordinal));
+        Assert.Contains("[CheckOut] IS NULL", attendance, StringComparison.Ordinal);
     }
 
     [Fact]

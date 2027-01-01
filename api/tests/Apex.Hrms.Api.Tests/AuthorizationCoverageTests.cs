@@ -629,17 +629,28 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
 
     private static readonly string[] SeededPayrollPolicies = ["payroll:View", "payroll:Create", "payroll:Edit", "payroll:Approve"];
 
+    // The payroll policy of a route is its first; a route may add a second (the bank transfer also needs employees:ViewBank).
     private Dictionary<string, string?> PayrollPolicies() => ApiEndpoints().Where(IsPayrollRoute)
         .ToDictionary(
             endpoint => $"{endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single()} {endpoint.RoutePattern.RawText}",
-            endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.Policy is not null).Policy);
+            endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().First(data => data.Policy is not null).Policy);
 
     [Fact]
-    public void Payroll_maps_sixty_seven_endpoints_and_no_unpaged_salary_pay_item_or_payslip_list()
+    public void The_bank_transfer_file_needs_payroll_view_and_the_bank_permission()
+    {
+        var endpoint = ApiEndpoints().Single(candidate => candidate.RoutePattern.RawText!.TrimEnd('/').EndsWith("/bank-transfer", StringComparison.Ordinal) && IsPayrollRoute(candidate));
+
+        Assert.Equal(
+            ["payroll:View", "employees:ViewBank"],
+            endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Where(data => data.Policy is not null).Select(data => data.Policy!));
+    }
+
+    [Fact]
+    public void Payroll_maps_sixty_eight_endpoints_and_no_unpaged_salary_pay_item_or_payslip_list()
     {
         var policies = PayrollPolicies();
 
-        Assert.Equal(67, policies.Count);
+        Assert.Equal(68, policies.Count);
         Assert.DoesNotContain("GET /api/salary-assignments/", policies.Keys);
         Assert.DoesNotContain("GET /api/pay-items/", policies.Keys);
         Assert.DoesNotContain("GET /api/payslips/", policies.Keys);
