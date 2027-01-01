@@ -23,6 +23,9 @@ export const DEFAULT_OVERTIME_LIMITS: OvertimeLimits = {
   minMinutes: OVERTIME_MIN_MINUTES,
   maxMinutes: OVERTIME_MAX_MINUTES,
   isEligible: true,
+  promptAfterCheckOut: true,
+  showMissingRequest: true,
+  promptMinMinutes: OVERTIME_MIN_MINUTES,
 };
 
 /** Same wording as the server's message on `endTime`. */

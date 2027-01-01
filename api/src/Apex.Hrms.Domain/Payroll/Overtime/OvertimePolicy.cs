@@ -43,6 +43,9 @@ public sealed record OvertimePolicyTerms(
     decimal? NightRateValue,
     OvertimeLateApproval LateApproval,
     int PunchThresholdMinutes,
+    bool PromptAfterCheckOut,
+    bool ShowMissingRequest,
+    int PromptMinMinutes,
     IReadOnlyList<OvertimeRateDetails> Rates)
 {
     /// <summary>
@@ -219,6 +222,15 @@ public sealed class OvertimePolicy : AuditedEntity
 
     /// <summary>Minutes after the shift end before a punch shows overtime on the attendance record (never paid by itself).</summary>
     public int PunchThresholdMinutes { get; private set; }
+
+    /// <summary>Whether the overtime request opens right after a check-out past the shift end.</summary>
+    public bool PromptAfterCheckOut { get; private set; }
+
+    /// <summary>Whether a day with overtime nobody requested keeps a "Request overtime" action.</summary>
+    public bool ShowMissingRequest { get; private set; }
+
+    /// <summary>Overtime on the punches below this is not offered as a request.</summary>
+    public int PromptMinMinutes { get; private set; }
 
     public IReadOnlyCollection<OvertimePolicyRate> Rates => rates;
 
@@ -411,6 +423,9 @@ public sealed class OvertimePolicy : AuditedEntity
         NightRateValue = terms.NightRateValue;
         LateApproval = terms.LateApproval;
         PunchThresholdMinutes = terms.PunchThresholdMinutes;
+        PromptAfterCheckOut = terms.PromptAfterCheckOut;
+        ShowMissingRequest = terms.ShowMissingRequest;
+        PromptMinMinutes = terms.PromptMinMinutes;
 
         components.RemoveAll(component => !terms.ComponentIds.Contains(component.SalaryComponentId));
         foreach (var id in terms.ComponentIds.Where(id => components.All(component => component.SalaryComponentId != id)))
@@ -457,7 +472,8 @@ public sealed class OvertimePolicy : AuditedEntity
             .AddIf(terms.DailyCapMinutes <= 0, "dailyCapMinutes", "Must be greater than 0.")
             .AddIf(terms.WeeklyCapMinutes <= 0, "weeklyCapMinutes", "Must be greater than 0.")
             .AddIf(terms.MonthlyCapMinutes <= 0, "monthlyCapMinutes", "Must be greater than 0.")
-            .AddIf(terms.PunchThresholdMinutes is < 0 or > max, "punchThresholdMinutes", $"Enter 0 to {max} minutes.");
+            .AddIf(terms.PunchThresholdMinutes is < 0 or > max, "punchThresholdMinutes", $"Enter 0 to {max} minutes.")
+            .AddIf(terms.PromptMinMinutes is < min or > max, "promptMinMinutes", $"Enter {min} to {max} minutes.");
         CheckComponents(violations, terms);
         CheckDivisor(violations, terms);
         CheckNight(violations, terms);

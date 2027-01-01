@@ -6,6 +6,7 @@ import {
   OvertimeRecord,
   ShiftRef,
 } from '../../../core/models/attendance.models';
+import { OvertimeLimits } from '../../../core/models/overtime-policy.models';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { addDays, minutesToTime, timeToMinutes } from '../../../shared/utilities/date.util';
 import {
@@ -13,7 +14,6 @@ import {
   OvertimeFormDialogComponent,
   OvertimeSuggestion,
 } from './overtime-form-dialog.component';
-import { DEFAULT_OVERTIME_LIMITS } from './overtime-utils';
 
 /** What a suggestion needs of an attendance record: its times and those of its shift. */
 export type WorkedDay = Pick<
@@ -26,6 +26,12 @@ export type WorkedDay = Pick<
   | 'overtimeMinutes'
   | 'shiftStart'
   | 'shiftEnd'
+>;
+
+/** The switch of the overtime policy that allows a suggestion: where it is going to be shown. */
+export type OvertimePromptSwitch = keyof Pick<
+  OvertimeLimits,
+  'promptAfterCheckOut' | 'showMissingRequest'
 >;
 
 const DAY = 1440;
@@ -65,9 +71,13 @@ export class OvertimePromptService {
   /**
    * The suggestions of one employee's days, by attendance record id, without the days that already
    * have a request (whatever its status: the server takes one a day) and those whose overtime policy
-   * pays nothing or asks for more minutes. Only a hint, so a failed read gives no suggestions.
+   * pays nothing, asks for more minutes or has the switch off. Only a hint, so a failed read gives no
+   * suggestions.
    */
-  missing(days: readonly WorkedDay[]): Observable<ReadonlyMap<number, OvertimeSuggestion>> {
+  missing(
+    days: readonly WorkedDay[],
+    allowedBy: OvertimePromptSwitch,
+  ): Observable<ReadonlyMap<number, OvertimeSuggestion>> {
     const none: ReadonlyMap<number, OvertimeSuggestion> = new Map();
     const found = days.flatMap((day) => {
       const suggestion = suggestOvertime(day);
@@ -93,12 +103,14 @@ export class OvertimePromptService {
           return forkJoin(
             open.map(({ id, suggestion }) =>
               this.overtime.limits(suggestion.employeeId, suggestion.date).pipe(
-                catchError(() => of(DEFAULT_OVERTIME_LIMITS)),
                 map((limits) =>
-                  limits.isEligible && suggestion.minutes >= limits.minMinutes
+                  limits.isEligible &&
+                  limits[allowedBy] &&
+                  suggestion.minutes >= limits.promptMinMinutes
                     ? ([id, suggestion] as const)
                     : null,
                 ),
+                catchError(() => of(null)),
               ),
             ),
           ).pipe(map((entries) => new Map(entries.filter((entry) => entry !== null))));

@@ -861,6 +861,7 @@ uploadedAtUtc }`. `actor` is "You", "HR team" or "System", never a name.
 | GET `/attendance-adjustments?pageNumber&pageSize` | | page of `{ id, date, requestedCheckIn, requestedCheckOut, reason, status, decidedBy, remarks }` |
 | POST `/attendance-adjustments` (201) | `{ date, requestedCheckIn, requestedCheckOut, reason }` | the request; needs `attendance:Create` |
 | GET `/overtime?pageNumber&pageSize` | | page of `{ id, date, startTime, endTime, reason, status, ... }` |
+| GET `/overtime/limits?date` | | `{ minMinutes, maxMinutes, isEligible, promptAfterCheckOut, showMissingRequest, promptMinMinutes }` of the caller's overtime policy of the date (today when left out) |
 | POST `/overtime` (201) | `{ date, startTime, endTime, reason }` | the request; needs `attendance:Create` |
 | DELETE `/attendance-adjustments/{id}`, `/overtime/{id}` | `{ rowVersion }` | needs `attendance:Delete`, which the Employee role does not have, so the app does not offer it |
 | GET `/holidays?year` | | `[{ date, name, type }]` |

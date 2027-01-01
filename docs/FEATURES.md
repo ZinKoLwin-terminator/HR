@@ -131,8 +131,10 @@ policy); they are shown, never paid.
 employee app) opens the overtime request filled in from the shift end to the check-out; the employee adds a reason and sends
 it, or chooses **Not now**. A day whose overtime has no request yet keeps a **Request overtime** action in Recent attendance
 and in the record details (in the app: an **OT not requested** chip in the history and a button on the day). Nothing is filed
-on its own. Overtime after an overnight shift is dated the next day. The web offers nothing when the policy pays the employee
-no overtime or needs more minutes; the app does not know the policy, so there the server decides.
+on its own. Overtime after an overnight shift is dated the next day. The employee's overtime policy
+of that date decides when it is offered, on the web and in the app alike (**Request reminders** in the policy form): ask right
+after check-out (on), show the button (on), and from how much overtime (15 minutes). Nothing is offered when the policy pays
+the employee no overtime or cannot be read.
 
 **Attendance adjustments.** A request corrects one employee's day and is applied to the record when approved (each time
 it sets gets the source Manual, and the record is marked adjusted). A day with no punch at all can be corrected too: the

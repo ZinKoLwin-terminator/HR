@@ -24,7 +24,6 @@ import 'package:hr_employee_app/features/workday/domain/overtime_suggestion.dart
 import 'package:hr_employee_app/features/workday/domain/workday.dart';
 import 'package:hr_employee_app/features/workday/presentation/overtime_prompt.dart';
 import 'package:hr_employee_app/features/workday/presentation/work_requests_screen.dart';
-import 'package:hr_employee_app/features/workday/presentation/workday_providers.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -100,10 +99,7 @@ class AttendanceDetailScreen extends ConsumerWidget {
                         ),
                         Gap.md,
                       ],
-                      if (OvertimePrompt.missing(
-                            data,
-                            ref.watch(requestedOvertimeDatesProvider).value,
-                          )
+                      if (OvertimePrompt.watchMissing(ref, data)
                           case final OvertimeSuggestion suggestion) ...<Widget>[
                         AppButton(
                           label: context.tr('Request overtime'),

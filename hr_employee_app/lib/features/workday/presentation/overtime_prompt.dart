@@ -28,8 +28,42 @@ abstract final class OvertimePrompt {
         : suggestion;
   }
 
+  /// Whether the policy pays [suggestion] and finds it long enough to offer.
+  static bool _isWorthOffering(
+    OvertimeSuggestion suggestion,
+    OvertimeRules rules,
+  ) => rules.isEligible && suggestion.minutes >= rules.promptMinMinutes;
+
+  /// The suggestion behind a "Request overtime" action on [record], or null.
+  /// Call it while building: it watches the requests and the policy of the day,
+  /// and reads the policy only for days that have unrequested overtime.
+  static OvertimeSuggestion? watchMissing(
+    WidgetRef ref,
+    AttendanceRecord record,
+  ) {
+    if (OvertimeSuggestion.of(record) == null) {
+      return null;
+    }
+    final OvertimeSuggestion? suggestion = missing(
+      record,
+      ref.watch(requestedOvertimeDatesProvider).value,
+    );
+    if (suggestion == null) {
+      return null;
+    }
+    final OvertimeRules? rules = ref
+        .watch(overtimeRulesProvider(suggestion.date))
+        .value;
+    return rules != null &&
+            rules.showMissingRequest &&
+            _isWorthOffering(suggestion, rules)
+        ? suggestion
+        : null;
+  }
+
   /// Right after a check-out: opens the request, filled in, when the day ran
-  /// past the shift end. Silent when the requests cannot be read.
+  /// past the shift end and the policy asks for it. Silent when the requests or
+  /// the policy cannot be read.
   static Future<void> afterCheckOut(BuildContext context, WidgetRef ref) async {
     final AttendanceRecord? record = ref
         .read(todayAttendanceControllerProvider)
@@ -37,11 +71,21 @@ abstract final class OvertimePrompt {
     if (record == null || OvertimeSuggestion.of(record) == null) {
       return;
     }
+    final WorkdayRepository repository = ref.read(workdayRepositoryProvider);
     final Set<String>? requested = (await readRequestedOvertimeDates(
-      ref.read(workdayRepositoryProvider),
+      repository,
     )).valueOrNull;
     final OvertimeSuggestion? suggestion = missing(record, requested);
-    if (suggestion != null && context.mounted) {
+    if (suggestion == null) {
+      return;
+    }
+    final OvertimeRules? rules = (await repository.getOvertimeRules(
+      suggestion.date,
+    )).valueOrNull;
+    if (rules != null &&
+        rules.promptAfterCheckOut &&
+        _isWorthOffering(suggestion, rules) &&
+        context.mounted) {
       await show(context, suggestion);
     }
   }

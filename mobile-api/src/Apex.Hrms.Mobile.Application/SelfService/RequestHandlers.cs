@@ -22,6 +22,9 @@ public sealed record CreateMyAdjustmentCommand(MobileAdjustmentBody Body);
 
 public sealed record GetMyOvertimeQuery(MobilePageRequest Page);
 
+/// <summary>What the caller's overtime policy of a date (today when left out) allows and offers.</summary>
+public sealed record GetMyOvertimeLimitsQuery(DateOnly? Date);
+
 public sealed record CreateMyOvertimeCommand(MobileOvertimeBody Body);
 
 public sealed record GetMyHolidaysQuery(int? Year);
@@ -80,6 +83,18 @@ internal sealed class GetMyOvertimeHandler(MobileSelf self, IQueryHandler<Overti
         return own.IsFailure
             ? Result.Failure<MobilePage<OvertimeDto>>(own.Error)
             : MobileLists.Page(request.Page, await query.HandleAsync(MobileLists.Newest(request.Page, new OvertimeFilter(own.Value)), cancellationToken));
+    }
+}
+
+internal sealed class GetMyOvertimeLimitsHandler(MobileSelf self, IOvertimeLimitsHandler limits, IClock clock)
+    : IUseCase<GetMyOvertimeLimitsQuery, OvertimeLimitsDto>
+{
+    public async Task<Result<OvertimeLimitsDto>> HandleAsync(GetMyOvertimeLimitsQuery request, CancellationToken cancellationToken)
+    {
+        var own = self.EmployeeId();
+        return own.IsFailure
+            ? Result.Failure<OvertimeLimitsDto>(own.Error)
+            : await limits.HandleAsync(own.Value, request.Date ?? clock.Today, cancellationToken);
     }
 }
 

@@ -58,6 +58,9 @@ export const DEFAULT_OVERTIME_POLICY: StoredOvertimePolicy = {
   nightRateValue: null,
   lateApproval: 'Exclude',
   punchThresholdMinutes: 30,
+  promptAfterCheckOut: true,
+  showMissingRequest: true,
+  promptMinMinutes: 15,
   rates: everyDay('Multiplier', 1.5),
 };
 

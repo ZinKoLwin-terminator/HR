@@ -48,6 +48,29 @@ class WorkRequestInput {
   final String? to;
 }
 
+/// What the employee's overtime policy of a date says about offering to request
+/// overtime. HR sets it per policy; the app holds no rules of its own.
+class OvertimeRules {
+  const OvertimeRules({
+    required this.isEligible,
+    required this.promptAfterCheckOut,
+    required this.showMissingRequest,
+    required this.promptMinMinutes,
+  });
+
+  /// False when the policy pays the employee no overtime.
+  final bool isEligible;
+
+  /// Open the request right after a check-out past the shift end.
+  final bool promptAfterCheckOut;
+
+  /// Keep a "Request overtime" action on days nobody requested.
+  final bool showMissingRequest;
+
+  /// The least recorded overtime to offer a request for.
+  final int promptMinMinutes;
+}
+
 /// One day of the roster. [kind] is `Shift`, `Off`, `Holiday`, `Leave` or
 /// `NoShift`.
 class ScheduleDay {
@@ -94,6 +117,9 @@ abstract interface class WorkdayRepository {
   });
 
   Future<Result<void>> create(WorkRequestKind kind, WorkRequestInput input);
+
+  /// The rules of the overtime policy in force on [date].
+  Future<Result<OvertimeRules>> getOvertimeRules(DateTime date);
 
   /// The week holding [day], from its Monday.
   Future<Result<List<ScheduleDay>>> getSchedule(DateTime day);

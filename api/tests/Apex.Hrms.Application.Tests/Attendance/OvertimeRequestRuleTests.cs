@@ -55,7 +55,7 @@ public sealed class OvertimeRequestRuleTests : IDisposable
 
         ResultAssert.FailedOnField(await host.CreateOvertime(employee.Id, At(18, 0), At(18, 14)), "endTime", "Overtime must be between 15 minutes and 12 hours.");
         ResultAssert.Succeeded(await host.CreateOvertime(employee.Id, At(18, 0), At(18, 15)));
-        Assert.Equal(new OvertimeLimitsDto(15, 720, true), ResultAssert.Succeeded(await Limits(employee.Id)));
+        Assert.Equal(new OvertimeLimitsDto(15, 720, true, true, true, 15), ResultAssert.Succeeded(await Limits(employee.Id)));
     }
 
     [Fact]
@@ -65,8 +65,26 @@ public sealed class OvertimeRequestRuleTests : IDisposable
         var employee = await host.CreateWorkerAsync(org, "ada.test@example.test");
         await host.CreatePolicyAsync(NewPolicy(org.Company.Id) with { IsEligible = false, MinMinutes = 60, MaxMinutes = 120 });
 
-        Assert.Equal(new OvertimeLimitsDto(60, 120, false), ResultAssert.Succeeded(await Limits(employee.Id)));
+        Assert.Equal(new OvertimeLimitsDto(60, 120, false, true, true, 60), ResultAssert.Succeeded(await Limits(employee.Id)));
         ResultAssert.Succeeded(await host.CreateOvertime(employee.Id, At(18, 0), At(19, 0)));
+    }
+
+    [Theory]
+    [InlineData(15, 45, 45)]
+    [InlineData(60, 45, 60)] // never below the shortest request
+    public async Task The_limits_carry_when_to_offer_a_request(int minMinutes, int promptMinutes, int expected)
+    {
+        var org = await host.SeedOrgAsync();
+        var employee = await host.CreateWorkerAsync(org, "ada.test@example.test");
+        await host.CreatePolicyAsync(NewPolicy(org.Company.Id) with
+        {
+            MinMinutes = minMinutes,
+            PromptAfterCheckOut = false,
+            ShowMissingRequest = true,
+            PromptMinMinutes = promptMinutes,
+        });
+
+        Assert.Equal(new OvertimeLimitsDto(minMinutes, 720, true, false, true, expected), ResultAssert.Succeeded(await Limits(employee.Id)));
     }
 
     [Fact]
@@ -80,7 +98,7 @@ public sealed class OvertimeRequestRuleTests : IDisposable
 
         Assert.True(limits.IsEligible);
         Assert.Equal(
-            ["IsEligible", "MaxMinutes", "MinMinutes"],
+            ["IsEligible", "MaxMinutes", "MinMinutes", "PromptAfterCheckOut", "PromptMinMinutes", "ShowMissingRequest"],
             JsonSerializer.SerializeToElement(limits).EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 

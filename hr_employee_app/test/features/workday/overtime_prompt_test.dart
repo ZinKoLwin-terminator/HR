@@ -55,8 +55,8 @@ void main() {
       );
     });
 
-    test('is nothing for too little overtime or an open day', () {
-      expect(OvertimeSuggestion.of(record(overtime: 14)), isNull);
+    test('is nothing without overtime or for an open day', () {
+      expect(OvertimeSuggestion.of(record(overtime: 0)), isNull);
       expect(
         OvertimeSuggestion.of(record().copyWith(checkOutAt: null)),
         isNull,
@@ -76,15 +76,38 @@ void main() {
     );
   });
 
-  group('after a check-out', () {
+  OvertimeRules rules({
+    bool isEligible = true,
+    bool promptAfterCheckOut = true,
+    bool showMissingRequest = true,
+    int promptMinMinutes = 15,
+  }) => OvertimeRules(
+    isEligible: isEligible,
+    promptAfterCheckOut: promptAfterCheckOut,
+    showMissingRequest: showMissingRequest,
+    promptMinMinutes: promptMinMinutes,
+  );
+
+  group('with the overtime policy', () {
     late _Workday workday;
+
+    void policy(OvertimeRules? value) =>
+        when(() => workday.getOvertimeRules(any())).thenAnswer(
+          (_) async => value == null
+              ? const Result<OvertimeRules>.failure(NetworkFailure())
+              : Result<OvertimeRules>.success(value),
+        );
 
     setUpAll(() {
       registerFallbackValue(WorkRequestKind.overtime);
       registerFallbackValue(const PageRequest());
       registerFallbackValue(WorkRequestInput(date: day, reason: ''));
+      registerFallbackValue(day);
     });
-    setUp(() => workday = _Workday());
+    setUp(() {
+      workday = _Workday();
+      policy(rules());
+    });
 
     void requests(Result<PaginatedResponse<WorkRequest>> result) =>
         when(() => workday.getRequests(any(), page: any(named: 'page')))
@@ -121,10 +144,16 @@ void main() {
                 body: Consumer(
                   builder: (BuildContext context, WidgetRef ref, _) {
                     ref.watch(todayAttendanceControllerProvider);
-                    return TextButton(
-                      onPressed: () =>
-                          OvertimePrompt.afterCheckOut(context, ref),
-                      child: const Text('go'),
+                    return Column(
+                      children: <Widget>[
+                        TextButton(
+                          onPressed: () =>
+                              OvertimePrompt.afterCheckOut(context, ref),
+                          child: const Text('go'),
+                        ),
+                        if (OvertimePrompt.watchMissing(ref, record()) != null)
+                          const Text('button'),
+                      ],
                     );
                   },
                 ),
@@ -164,6 +193,30 @@ void main() {
       expect((sent.date, sent.from, sent.to), (day, '17:00', '21:00'));
       expect(find.text('Submit'), findsNothing);
     });
+
+    for (final (String name, OvertimeRules? value, bool opens, bool button)
+        in <(String, OvertimeRules?, bool, bool)>[
+          ('everything on', rules(), true, true),
+          ('no prompt', rules(promptAfterCheckOut: false), false, true),
+          ('no button', rules(showMissingRequest: false), true, false),
+          ('not eligible', rules(isEligible: false), false, false),
+          ('exactly enough', rules(promptMinMinutes: 240), true, true),
+          ('too short', rules(promptMinMinutes: 241), false, false),
+          ('policy unreadable', null, false, false),
+        ]) {
+      testWidgets('the policy decides what is offered: $name', (
+        WidgetTester tester,
+      ) async {
+        requests(page(<WorkRequest>[]));
+        policy(value);
+        await checkOut(tester);
+        expect(find.text('Submit'), opens ? findsOneWidget : findsNothing);
+        expect(
+          find.text('button', skipOffstage: false),
+          button ? findsOneWidget : findsNothing,
+        );
+      });
+    }
 
     testWidgets('nothing opens when the day already has a request', (
       WidgetTester tester,

@@ -52,6 +52,14 @@ CREATE TABLE [pay].[OvertimePolicy]
     [RowVersion]            rowversion      NOT NULL,
     [ValidFromUtc]          datetime2(7)    GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
     [ValidToUtc]            datetime2(7)    GENERATED ALWAYS AS ROW END HIDDEN NOT NULL,
+    -- When the web and the employee app offer to request overtime the punches show. Appended after the period columns so
+    -- publishing uses ALTER TABLE, not a rebuild (publish with GenerateSmartDefaults, docs/DEPLOYMENT.md).
+    -- 1: the request form opens right after a check-out past the shift end.
+    [PromptAfterCheckOut]   bit             NOT NULL CONSTRAINT [DF_OvertimePolicy_PromptAfterCheckOut] DEFAULT (1),
+    -- 1: a day with overtime nobody requested keeps a "Request overtime" action.
+    [ShowMissingRequest]    bit             NOT NULL CONSTRAINT [DF_OvertimePolicy_ShowMissingRequest] DEFAULT (1),
+    -- Overtime on the punches below this is not offered (nor below MinMinutes: that request would be refused).
+    [PromptMinMinutes]      smallint        NOT NULL CONSTRAINT [DF_OvertimePolicy_PromptMinMinutes] DEFAULT (15),
     PERIOD FOR SYSTEM_TIME ([ValidFromUtc], [ValidToUtc]),
     CONSTRAINT [PK_OvertimePolicy] PRIMARY KEY CLUSTERED ([Id]),
     -- One version per group and start date (a unique constraint treats NULLs as equal). The API checks that versions of a group do not overlap.
@@ -89,7 +97,8 @@ CREATE TABLE [pay].[OvertimePolicy]
          AND [NightRateType] IS NOT NULL AND [NightRateType] IN ('Multiplier', 'FixedPerHour')
          AND [NightRateValue] IS NOT NULL AND [NightRateValue] > 0)),
     CONSTRAINT [CK_OvertimePolicy_LateApproval] CHECK ([LateApproval] IN ('Exclude', 'NextPeriod')),
-    CONSTRAINT [CK_OvertimePolicy_PunchThresholdMinutes] CHECK ([PunchThresholdMinutes] BETWEEN 0 AND 720)
+    CONSTRAINT [CK_OvertimePolicy_PunchThresholdMinutes] CHECK ([PunchThresholdMinutes] BETWEEN 0 AND 720),
+    CONSTRAINT [CK_OvertimePolicy_PromptMinMinutes] CHECK ([PromptMinMinutes] BETWEEN 15 AND 720)
 )
 WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [pay].[OvertimePolicyHistory], DATA_CONSISTENCY_CHECK = ON));
 GO

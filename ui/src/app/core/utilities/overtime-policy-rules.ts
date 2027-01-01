@@ -274,6 +274,7 @@ export function overtimeRuleViolations(
     'punchThresholdMinutes',
     'Enter 0 to 720 minutes.',
   );
+  v.addIf(outside(rules.promptMinMinutes, 15, 720), 'promptMinMinutes', 'Enter 15 to 720 minutes.');
   if (rules.baseType === 'BasicPlusComponents') {
     const ids = rules.componentIds;
     v.addIf(!ids.length, 'componentIds', 'Choose at least one component.');
@@ -355,6 +356,9 @@ export function overtimePolicyInput(policy: OvertimePolicyInput): OvertimePolicy
     nightRateValue: policy.nightRateValue,
     lateApproval: policy.lateApproval,
     punchThresholdMinutes: policy.punchThresholdMinutes,
+    promptAfterCheckOut: policy.promptAfterCheckOut,
+    showMissingRequest: policy.showMissingRequest,
+    promptMinMinutes: policy.promptMinMinutes,
     rates: policy.rates.map(({ dayType, fromMinutes, toMinutes, rateType, value }) => ({
       dayType,
       fromMinutes,

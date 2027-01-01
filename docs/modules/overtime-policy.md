@@ -164,7 +164,7 @@ Permission: read `payroll:View`; create `payroll:Create`; edit, delete, revise, 
 | `POST /api/overtime-policies/{id}/revise` | Body: create body without the group fields, plus `rowVersion`. Returns the new version |
 | `POST /api/overtime-policies/{id}/end` | `{ effectiveTo, rowVersion }` |
 | `POST /api/overtime-policies/preview` | `{ policy, basicSalary, workingDays, dayType, startTime, endTime, shiftHours? }`; saves nothing (`payroll:View`). Every selected component counts as in the structure; `LowerOfApprovedAndActual` counts as `Approved` |
-| `GET /api/overtime-records/limits?employeeId&date` | `attendance:View`, scoped like overtime: `{ minMinutes, maxMinutes, isEligible }`. **No rates or pay figures** |
+| `GET /api/overtime-records/limits?employeeId&date` | `attendance:View`, scoped like overtime: `{ minMinutes, maxMinutes, isEligible, promptAfterCheckOut, showMissingRequest, promptMinMinutes }` (the last one never below `minMinutes`). The employee app reads the same from `GET /api/v1/overtime/limits?date`. **No rates or pay figures** |
 | `GET /api/payslips/{id}/overtime` | `payroll:View`, payslip scope |
 | `GET /api/me/payslips/{id}/overtime` | Own payslips of the periods the employee may already see |
 
@@ -172,7 +172,8 @@ Policy JSON (camelCase; times `HH:mm`; dates `yyyy-MM-dd`):
 `id, name, companyId, jobGradeId, employmentType, effectiveFrom, effectiveTo, isEligible, maxBasicSalary, baseType, componentIds[],
 divisorMethod, divisorValue, hoursMethod, hoursPerDay, minutesSource, minMinutes, maxMinutes, thresholdMinutes, thresholdMode,
 roundingMode, roundingMinutes, dailyCapMinutes, weeklyCapMinutes, monthlyCapMinutes, splitAtMidnight, nightStart, nightEnd,
-nightRateType, nightRateValue, lateApproval, punchThresholdMinutes, rates[{ dayType, fromMinutes, toMinutes, rateType, value }]`
+nightRateType, nightRateValue, lateApproval, punchThresholdMinutes, promptAfterCheckOut, showMissingRequest,
+promptMinMinutes, rates[{ dayType, fromMinutes, toMinutes, rateType, value }]`
 and read only `isDefault` (group for everyone), `isUsed`, `lastUsedOn` (last overtime date on any payslip, or null),
 `status` (`Upcoming`, `Current`, `Ended` by today), `rowVersion`.
 
@@ -199,3 +200,8 @@ hourlyRate, amount, note }`.
   after, each only when that day is `Normal`): `Overtime cannot overlap the shift ({HH:mm} to {HH:mm}).` on `startTime`.
 - **Punches**: the attendance record's own overtime minutes start after `PunchThresholdMinutes` of the policy of the date.
   They are shown, never paid.
+- **Request reminders**: the web and the employee app offer to request recorded overtime that has no request yet. The policy
+  of the overtime date decides: `PromptAfterCheckOut` opens the form right after a check-out, `ShowMissingRequest` keeps a
+  **Request overtime** action on the day, both only from `PromptMinMinutes` (15 to 720, and never below `MinMinutes`) and only
+  when the policy pays overtime (`IsEligible`). Nothing is offered when the policy cannot be read. Without any policy both are
+  on, from 15 minutes. A policy used by a payslip is revised to change them, like every other rule.

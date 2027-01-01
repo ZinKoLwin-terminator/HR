@@ -431,11 +431,15 @@ export class OvertimeContextMockService {
   limits(employeeId: number, date: string): OvertimeLimits {
     const employee = this.injector.get(EmployeeMockService).findById(employeeId);
     const policy = employee ? this.policyOn(employee, date) : null;
+    const minMinutes = policy?.minMinutes ?? OVERTIME_MIN_MINUTES;
     return {
-      minMinutes: policy?.minMinutes ?? OVERTIME_MIN_MINUTES,
+      minMinutes,
       maxMinutes: policy?.maxMinutes ?? OVERTIME_MAX_MINUTES,
       // Not the salary limit: the answer must not say anything about a salary.
       isEligible: policy?.isEligible ?? true,
+      promptAfterCheckOut: policy?.promptAfterCheckOut ?? true,
+      showMissingRequest: policy?.showMissingRequest ?? true,
+      promptMinMinutes: Math.max(minMinutes, policy?.promptMinMinutes ?? minMinutes),
     };
   }
 

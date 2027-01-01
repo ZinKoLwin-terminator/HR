@@ -44,6 +44,8 @@ describe('overtimePolicyErrors', () => {
     ['dailyCapMinutes', { dailyCapMinutes: 0 }],
     ['weeklyCapMinutes', { weeklyCapMinutes: 1.5 }],
     ['punchThresholdMinutes', { punchThresholdMinutes: -1 }],
+    ['promptMinMinutes', { promptMinMinutes: 14 }],
+    ['promptMinMinutes', { promptMinMinutes: 721 }],
     ['maxBasicSalary', { maxBasicSalary: 1_000_000_001 }],
     [
       'componentIds',

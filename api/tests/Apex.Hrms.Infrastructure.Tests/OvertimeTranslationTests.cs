@@ -44,7 +44,7 @@ public sealed class OvertimeTranslationTests : IDisposable
             null,
             new OvertimePolicyTerms(
                 "Default", true, null, OvertimeBaseType.Basic, [], OvertimeDivisorMethod.ActualWorkingDays, null, OvertimeHoursMethod.Fixed, 8m, OvertimeMinutesSource.Approved,
-                15, 720, 0, OvertimeThresholdMode.CountAll, OvertimeRoundingMode.None, 1, null, null, null, false, null, null, null, null, OvertimeLateApproval.Exclude, 30,
+                15, 720, 0, OvertimeThresholdMode.CountAll, OvertimeRoundingMode.None, 1, null, null, null, false, null, null, null, null, OvertimeLateApproval.Exclude, 30, true, true, 15,
                 [.. Enum.GetValues<OvertimeDayType>().Select(dayType => new OvertimeRateDetails(dayType, 0, null, OvertimeRateType.Multiplier, 1.5m))]))).Value;
         var date = new DateOnly(2026, 11, 3);
         canned[typeof(OvertimeRecord)] = OvertimeRecord.Create(new OvertimeDetails(5, date, new TimeOnly(18, 0), new TimeOnly(20, 0), "Month end close"), date).Value;

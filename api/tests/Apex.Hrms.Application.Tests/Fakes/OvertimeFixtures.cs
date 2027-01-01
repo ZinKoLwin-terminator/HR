@@ -62,6 +62,9 @@ internal static class OvertimeFixtures
             null,
             OvertimeLateApproval.Exclude,
             30,
+            true,
+            true,
+            15,
             [.. Enum.GetValues<OvertimeDayType>().Select(dayType => new OvertimeRateDetails(dayType, 0, null, OvertimeRateType.Multiplier, 1.5m))]))).Value;
 
     public static OvertimeRateDto[] Rates(string type = "Multiplier", decimal value = 1.5m) =>

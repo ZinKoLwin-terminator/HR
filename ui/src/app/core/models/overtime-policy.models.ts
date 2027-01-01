@@ -83,6 +83,12 @@ export interface OvertimeRules {
   nightRateValue: number | null;
   lateApproval: OvertimeLateApproval;
   punchThresholdMinutes: number;
+  /** Open the overtime request right after a check-out past the shift end. */
+  promptAfterCheckOut: boolean;
+  /** Keep a "Request overtime" action on days with overtime nobody requested. */
+  showMissingRequest: boolean;
+  /** Overtime on the punches below this is not offered as a request. */
+  promptMinMinutes: number;
   rates: OvertimePolicyRate[];
 }
 
@@ -156,4 +162,8 @@ export interface OvertimeLimits {
   maxMinutes: number;
   /** False: the request may be filed, but it will not be paid. */
   isEligible: boolean;
+  promptAfterCheckOut: boolean;
+  showMissingRequest: boolean;
+  /** Never below `minMinutes`: a shorter request would be refused. */
+  promptMinMinutes: number;
 }

@@ -58,7 +58,15 @@ function render(
         provide: OvertimeDataService,
         useValue: {
           query: () => of({ items: requested, total: requested.length }),
-          limits: () => of({ minMinutes: 15, maxMinutes: 720, isEligible: true }),
+          limits: () =>
+            of({
+              minMinutes: 15,
+              maxMinutes: 720,
+              isEligible: true,
+              promptAfterCheckOut: true,
+              showMissingRequest: true,
+              promptMinMinutes: 15,
+            }),
         },
       },
       { provide: PermissionService, useValue: { can: (key: string) => allowed.includes(key) } },

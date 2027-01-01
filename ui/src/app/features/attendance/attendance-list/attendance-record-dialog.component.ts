@@ -239,7 +239,7 @@ export class AttendanceRecordDialogComponent {
   /** The overtime of this day, when it was recorded and nobody requested it. */
   private readonly suggestions = rxResource({
     params: () => (this.canAdjust() ? this.r : undefined),
-    stream: ({ params }) => this.overtimePrompt.missing([params]),
+    stream: ({ params }) => this.overtimePrompt.missing([params], 'showMissingRequest'),
   });
   protected readonly missingOvertime = computed(() => safeValue(this.suggestions)?.get(this.r.id));
 

@@ -45,6 +45,7 @@ internal sealed class OvertimePolicyConfiguration : IEntityTypeConfiguration<Ove
         builder.Property(policy => policy.NightRateValue).HasColumnType("decimal(18,4)");
         builder.Property(policy => policy.LateApproval).HasTextConversion(OvertimeLateApprovalText.Map);
         builder.Property(policy => policy.PunchThresholdMinutes).HasColumnType("smallint");
+        builder.Property(policy => policy.PromptMinMinutes).HasColumnType("smallint");
 
         builder.Ignore(policy => policy.ComponentIds);
         builder.Ignore(policy => policy.Group);

@@ -75,6 +75,21 @@ public sealed class MobileWorkRequestTests : MobileApiTest
     }
 
     [IntegrationFact]
+    public async Task The_limits_say_when_to_offer_an_overtime_request()
+    {
+        var (mia, _) = await PeopleAsync();
+
+        foreach (var path in new[] { "/overtime/limits?date=2026-11-06", "/overtime/limits" })
+        {
+            var limits = await GetAsync(mia, path);
+            Assert.Equal((15, 720, 15), (limits.Int("minMinutes"), limits.Int("maxMinutes"), limits.Int("promptMinMinutes")));
+            Assert.True(limits.GetProperty("isEligible").GetBoolean());
+            Assert.True(limits.GetProperty("promptAfterCheckOut").GetBoolean());
+            Assert.True(limits.GetProperty("showMissingRequest").GetBoolean());
+        }
+    }
+
+    [IntegrationFact]
     public async Task Asking_and_deleting_need_their_grants()
     {
         var shift = await SeedDayShiftAsync();

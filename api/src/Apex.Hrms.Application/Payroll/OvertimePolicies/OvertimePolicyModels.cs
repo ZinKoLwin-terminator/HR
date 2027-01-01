@@ -48,6 +48,9 @@ public sealed record OvertimePolicyDto(
     decimal? NightRateValue,
     string LateApproval,
     int PunchThresholdMinutes,
+    bool PromptAfterCheckOut,
+    bool ShowMissingRequest,
+    int PromptMinMinutes,
     IReadOnlyList<OvertimeRateDto> Rates,
     bool IsDefault,
     bool IsUsed,
@@ -110,6 +113,12 @@ public abstract record OvertimePolicyTermsRequest
 
     public int PunchThresholdMinutes { get; init; } = AttendanceRules.OvertimeThresholdMinutes;
 
+    public bool PromptAfterCheckOut { get; init; } = true;
+
+    public bool ShowMissingRequest { get; init; } = true;
+
+    public int PromptMinMinutes { get; init; } = AttendanceRules.OvertimeMinMinutes;
+
     public IReadOnlyList<OvertimeRateDto>? Rates { get; init; } = [];
 
     /// <summary>The normalized rules. Call only after the request validator passed.</summary>
@@ -140,6 +149,9 @@ public abstract record OvertimePolicyTermsRequest
         NightRateValue,
         OvertimeLateApprovalText.Parse(LateApproval),
         PunchThresholdMinutes,
+        PromptAfterCheckOut,
+        ShowMissingRequest,
+        PromptMinMinutes,
         [.. (Rates ?? []).Select(rate => new OvertimeRateDetails(
             OvertimeDayTypeText.Parse(rate.DayType),
             rate.FromMinutes,

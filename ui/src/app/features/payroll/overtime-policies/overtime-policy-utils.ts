@@ -122,6 +122,22 @@ export interface PolicyFact {
   text: string;
 }
 
+/** When employees are offered to request the overtime their punches show. */
+export function remindersText(
+  p: Pick<
+    OvertimeRules,
+    'promptAfterCheckOut' | 'showMissingRequest' | 'promptMinMinutes' | 'minMinutes'
+  >,
+): string {
+  const when = [
+    p.promptAfterCheckOut ? 'after check-out' : '',
+    p.showMissingRequest ? 'on days without a request' : '',
+  ].filter(Boolean);
+  if (!when.length) return 'Off';
+  const text = `${when.join(' and ')}, from ${minutesText(Math.max(p.minMinutes, p.promptMinMinutes))} of overtime`;
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 /** Every rule of a policy in plain words, for the details dialog. */
 export function policyFacts(p: OvertimeRules, componentName: (id: number) => string): PolicyFact[] {
   const facts: PolicyFact[] = [];
@@ -189,6 +205,7 @@ export function policyFacts(p: OvertimeRules, componentName: (id: number) => str
     p.lateApproval === 'Exclude' ? 'Not paid (a warning is shown)' : 'Paid in the next payroll',
   );
   add('Punches', `Show overtime after ${minutesText(p.punchThresholdMinutes)} past the shift end`);
+  add('Request reminders', remindersText(p));
   return facts;
 }
 
@@ -362,6 +379,9 @@ export function newPolicyInput(effectiveFrom: string): OvertimePolicyInput {
     nightRateValue: null,
     lateApproval: 'Exclude',
     punchThresholdMinutes: 30,
+    promptAfterCheckOut: true,
+    showMissingRequest: true,
+    promptMinMinutes: 15,
     rates: OVERTIME_DAY_TYPES.map((dayType) => ({
       dayType,
       fromMinutes: 0,
