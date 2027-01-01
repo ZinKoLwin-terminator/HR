@@ -99,6 +99,10 @@ export function createPolicyForm(p: OvertimePolicyInput) {
     lateApproval: choice<OvertimeLateApproval>(p.lateApproval),
     minutesSource: choice<OvertimeMinutesSource>(p.minutesSource),
     punchThresholdMinutes: number(p.punchThresholdMinutes),
+    // Request reminders
+    promptAfterCheckOut: flag(p.promptAfterCheckOut),
+    showMissingRequest: flag(p.showMissingRequest),
+    promptMinMinutes: number(p.promptMinMinutes),
   });
 }
 
@@ -178,6 +182,10 @@ export function policyFromForm(form: PolicyForm): OvertimePolicyInput {
     nightRateValue: v.hasNight ? numberOrNaN(v.nightRateValue) : null,
     lateApproval: v.lateApproval,
     punchThresholdMinutes: numberOrNaN(v.punchThresholdMinutes),
+    promptAfterCheckOut: v.promptAfterCheckOut,
+    showMissingRequest: v.showMissingRequest,
+    promptMinMinutes:
+      v.promptAfterCheckOut || v.showMissingRequest ? numberOrNaN(v.promptMinMinutes) : 15,
     rates: OVERTIME_DAY_TYPES.flatMap((t) => rateRows(form, v.sameEveryDay ? 'Normal' : t, t)),
   };
 }

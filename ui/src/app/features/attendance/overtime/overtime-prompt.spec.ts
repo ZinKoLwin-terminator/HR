@@ -3,6 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { OvertimePromptService, WorkedDay, suggestOvertime } from './overtime-prompt';
+import { DEFAULT_OVERTIME_LIMITS } from './overtime-utils';
 
 const day: WorkedDay = {
   id: 7,
@@ -58,7 +59,7 @@ describe('suggestOvertime', () => {
 });
 
 describe('OvertimePromptService', () => {
-  const limits = { minMinutes: 15, maxMinutes: 720, isEligible: true };
+  const limits = DEFAULT_OVERTIME_LIMITS;
 
   function setup(entries: { date: string }[], allowed = limits) {
     const api = {
@@ -77,7 +78,7 @@ describe('OvertimePromptService', () => {
   it('keeps only the days without a request', async () => {
     const { api, service } = setup([{ date: '2026-11-24' }]);
     const other = { ...day, id: 8, date: '2026-11-25' };
-    const missing = await firstValueFrom(service.missing([other, day]));
+    const missing = await firstValueFrom(service.missing([other, day], 'showMissingRequest'));
     expect([...missing.keys()]).toEqual([8]);
     expect(api.query).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -88,21 +89,50 @@ describe('OvertimePromptService', () => {
 
   it('asks nothing of the server when no day has overtime', async () => {
     const { api, service } = setup([]);
-    expect((await firstValueFrom(service.missing([{ ...day, overtimeMinutes: 0 }]))).size).toBe(0);
+    expect(
+      (
+        await firstValueFrom(
+          service.missing([{ ...day, overtimeMinutes: 0 }], 'showMissingRequest'),
+        )
+      ).size,
+    ).toBe(0);
     expect(api.query).not.toHaveBeenCalled();
   });
 
   it('leaves out overtime the policy does not pay or finds too short', async () => {
     const unpaid = setup([], { ...limits, isEligible: false });
-    expect((await firstValueFrom(unpaid.service.missing([day]))).size).toBe(0);
+    expect((await firstValueFrom(unpaid.service.missing([day], 'showMissingRequest'))).size).toBe(
+      0,
+    );
     TestBed.resetTestingModule();
-    const short = setup([], { ...limits, minMinutes: 300 });
-    expect((await firstValueFrom(short.service.missing([day]))).size).toBe(0);
+    const short = setup([], { ...limits, promptMinMinutes: 241 });
+    expect((await firstValueFrom(short.service.missing([day], 'showMissingRequest'))).size).toBe(0);
+  });
+
+  it('follows the switch of the place it is shown in', async () => {
+    const { service } = setup([], { ...limits, promptAfterCheckOut: false });
+    expect((await firstValueFrom(service.missing([day], 'promptAfterCheckOut'))).size).toBe(0);
+    expect((await firstValueFrom(service.missing([day], 'showMissingRequest'))).size).toBe(1);
+    TestBed.resetTestingModule();
+    const noButton = setup([], { ...limits, showMissingRequest: false }).service;
+    expect((await firstValueFrom(noButton.missing([day], 'promptAfterCheckOut'))).size).toBe(1);
+    expect((await firstValueFrom(noButton.missing([day], 'showMissingRequest'))).size).toBe(0);
+  });
+
+  it('offers from exactly the minutes of the policy', async () => {
+    const { service } = setup([], { ...limits, promptMinMinutes: 240 });
+    expect((await firstValueFrom(service.missing([day], 'showMissingRequest'))).size).toBe(1);
+  });
+
+  it('leaves out a day whose policy cannot be read', async () => {
+    const { api, service } = setup([]);
+    api.limits.mockReturnValue(throwError(() => ({ code: 'Network', message: 'x' })));
+    expect((await firstValueFrom(service.missing([day], 'showMissingRequest'))).size).toBe(0);
   });
 
   it('suggests nothing when the requests cannot be read', async () => {
     const { api, service } = setup([]);
     api.query.mockReturnValue(throwError(() => ({ code: 'Network', message: 'x' })));
-    expect((await firstValueFrom(service.missing([day]))).size).toBe(0);
+    expect((await firstValueFrom(service.missing([day], 'showMissingRequest'))).size).toBe(0);
   });
 });

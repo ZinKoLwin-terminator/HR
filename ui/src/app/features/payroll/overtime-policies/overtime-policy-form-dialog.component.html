@@ -404,6 +404,29 @@
           /></mat-error>
         </mat-form-field>
       </section>
+
+      <section class="section" aria-labelledby="op-reminders">
+        <h3 id="op-reminders">Request reminders</h3>
+        <div class="row">
+          <mat-slide-toggle formControlName="promptAfterCheckOut"
+            >Ask right after check-out</mat-slide-toggle
+          >
+          <mat-slide-toggle formControlName="showMissingRequest"
+            >Show a button on days without a request</mat-slide-toggle
+          >
+        </div>
+        @if (v.promptAfterCheckOut || v.showMissingRequest) {
+          <mat-form-field class="half">
+            <mat-label>Only from this much overtime</mat-label>
+            <input matInput type="number" min="15" step="1" formControlName="promptMinMinutes" />
+            <span matTextSuffix class="unit">min</span>
+            <mat-hint>Never less than the shortest request.</mat-hint>
+            <mat-error
+              ><app-field-error [control]="c.promptMinMinutes" label="Overtime to remind from"
+            /></mat-error>
+          </mat-form-field>
+        }
+      </section>
     </div>
 
     <aside class="preview" aria-labelledby="op-preview">

@@ -260,7 +260,7 @@ export class CheckInComponent {
   /** Recorded overtime without a request, by record id: the "Request overtime" buttons. */
   private readonly overtime = rxResource({
     params: () => this.history(),
-    stream: ({ params }) => this.overtimePrompt.missing(params),
+    stream: ({ params }) => this.overtimePrompt.missing(params, 'showMissingRequest'),
   });
   protected readonly missingOvertime = computed<ReadonlyMap<number, OvertimeSuggestion>>(
     () => safeValue(this.overtime) ?? new Map(),
@@ -596,9 +596,10 @@ export class CheckInComponent {
   private offerOvertime(record: AttendanceRecord): void {
     const shift = safeValue(this.people)?.shifts.find((s) => s.id === record.shiftId);
     this.overtimePrompt
-      .missing([
-        { ...record, shiftStart: shift?.startTime ?? null, shiftEnd: shift?.endTime ?? null },
-      ])
+      .missing(
+        [{ ...record, shiftStart: shift?.startTime ?? null, shiftEnd: shift?.endTime ?? null }],
+        'promptAfterCheckOut',
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((missing) => {
         const suggestion = missing.get(record.id);

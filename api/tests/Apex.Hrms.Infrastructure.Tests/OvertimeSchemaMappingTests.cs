@@ -47,7 +47,7 @@ public sealed class OvertimeSchemaMappingTests : IDisposable
                 "BaseType", "CompanyId", "CreatedAtUtc", "CreatedByUserId", "DailyCapMinutes", "DivisorMethod", "DivisorValue", "EffectiveFrom", "EffectiveTo",
                 "EmploymentType", "HoursMethod", "HoursPerDay", "Id", "IsEligible", "JobGradeId", "LateApproval", "MaxBasicSalary", "MaxMinutes", "MinMinutes",
                 "MinutesSource", "ModifiedAtUtc", "ModifiedByUserId", "MonthlyCapMinutes", "Name", "NightEnd", "NightRateType", "NightRateValue", "NightStart",
-                "PunchThresholdMinutes", "RoundingMinutes", "RoundingMode", "RowVersion", "SplitAtMidnight", "ThresholdMinutes", "ThresholdMode", "WeeklyCapMinutes",
+                "PromptAfterCheckOut", "PromptMinMinutes", "PunchThresholdMinutes", "RoundingMinutes", "RoundingMode", "RowVersion", "ShowMissingRequest", "SplitAtMidnight", "ThresholdMinutes", "ThresholdMode", "WeeklyCapMinutes",
             ],
             policy.GetProperties().Select(property => property.GetColumnName()).Order(StringComparer.Ordinal));
         Assert.Equal("nvarchar(100)", ColumnType(policy, "Name"));
@@ -65,7 +65,7 @@ public sealed class OvertimeSchemaMappingTests : IDisposable
             Assert.Equal("varchar(30)", ColumnType(policy, text));
         }
 
-        foreach (var small in new[] { "MinMinutes", "MaxMinutes", "ThresholdMinutes", "RoundingMinutes", "PunchThresholdMinutes" })
+        foreach (var small in new[] { "MinMinutes", "MaxMinutes", "ThresholdMinutes", "RoundingMinutes", "PunchThresholdMinutes", "PromptMinMinutes" })
         {
             Assert.Equal("smallint", ColumnType(policy, small));
         }
@@ -231,7 +231,7 @@ public sealed class OvertimeSchemaMappingTests : IDisposable
         null,
         new OvertimePolicyTerms(
             "Test", true, null, OvertimeBaseType.Basic, [], OvertimeDivisorMethod.ActualWorkingDays, null, OvertimeHoursMethod.Fixed, 8m, OvertimeMinutesSource.Approved,
-            15, 720, 0, OvertimeThresholdMode.CountAll, OvertimeRoundingMode.None, 1, null, null, null, false, null, null, null, null, OvertimeLateApproval.Exclude, 30, rates));
+            15, 720, 0, OvertimeThresholdMode.CountAll, OvertimeRoundingMode.None, 1, null, null, null, false, null, null, null, null, OvertimeLateApproval.Exclude, 30, true, true, 15, rates));
 
     private static void Set(object entity, string property, object value)
     {

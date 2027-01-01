@@ -148,7 +148,12 @@ export function shiftHours(shift: Pick<Shift, 'startTime' | 'endTime' | 'breakMi
 /** The rules the calculator reads. Names, groups and dates are the caller's business. */
 export type OvertimeCalcRules = Omit<
   OvertimeRules,
-  'lateApproval' | 'punchThresholdMinutes' | 'maxMinutes'
+  | 'lateApproval'
+  | 'punchThresholdMinutes'
+  | 'promptAfterCheckOut'
+  | 'showMissingRequest'
+  | 'promptMinMinutes'
+  | 'maxMinutes'
 >;
 
 export interface OvertimeEntry {

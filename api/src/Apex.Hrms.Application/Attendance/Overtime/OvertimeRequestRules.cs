@@ -57,7 +57,16 @@ internal sealed class OvertimeShiftOverlap(
 
 /// <summary>What the request form of an employee and date needs to know. No rates and no pay figures.</summary>
 /// <param name="IsEligible">Whether the policy pays overtime at all. It says nothing about a salary limit.</param>
-public sealed record OvertimeLimitsDto(int MinMinutes, int MaxMinutes, bool IsEligible);
+/// <param name="PromptAfterCheckOut">Whether to open the request right after a check-out past the shift end.</param>
+/// <param name="ShowMissingRequest">Whether a day with overtime nobody requested keeps a "Request overtime" action.</param>
+/// <param name="PromptMinMinutes">The least overtime on the punches to offer a request for; never below <c>MinMinutes</c>.</param>
+public sealed record OvertimeLimitsDto(
+    int MinMinutes,
+    int MaxMinutes,
+    bool IsEligible,
+    bool PromptAfterCheckOut,
+    bool ShowMissingRequest,
+    int PromptMinMinutes);
 
 /// <summary>The limits of an overtime request, for whoever may file one for the employee.</summary>
 public interface IOvertimeLimitsHandler
@@ -86,6 +95,12 @@ internal sealed class OvertimeLimitsHandler(
 
         var policy = await policies.FindAsync(employee, overtimeDate, cancellationToken);
         var limits = OvertimePolicyLookup.LimitsOf(policy);
-        return Result.Success(new OvertimeLimitsDto(limits.MinMinutes, limits.MaxMinutes, policy?.IsEligible ?? true));
+        return Result.Success(new OvertimeLimitsDto(
+            limits.MinMinutes,
+            limits.MaxMinutes,
+            policy?.IsEligible ?? true,
+            policy?.PromptAfterCheckOut ?? true,
+            policy?.ShowMissingRequest ?? true,
+            Math.Max(limits.MinMinutes, policy?.PromptMinMinutes ?? limits.MinMinutes)));
     }
 }

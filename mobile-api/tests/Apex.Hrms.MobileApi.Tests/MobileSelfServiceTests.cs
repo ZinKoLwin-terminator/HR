@@ -28,6 +28,7 @@ public sealed class MobileSelfServiceTests
     [InlineData("POST", "/api/v1/attendance-adjustments")]
     [InlineData("GET", "/api/v1/overtime")]
     [InlineData("POST", "/api/v1/overtime")]
+    [InlineData("GET", "/api/v1/overtime/limits")]
     [InlineData("GET", "/api/v1/holidays")]
     [InlineData("GET", "/api/v1/schedule")]
     [InlineData("GET", "/api/v1/employees/me/documents")]

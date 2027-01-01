@@ -29,6 +29,7 @@ import {
   policyFacts,
   previewFormula,
   ratesSummary,
+  remindersText,
   suggestedName,
 } from './overtime-policy-utils';
 import { SalaryComponent } from '../../../core/models/payroll.models';
@@ -190,10 +191,34 @@ describe('overtime policy texts', () => {
     expect(text['Rounding']).toBe('Down to 15 min');
     expect(text['Caps']).toBe('4 h per entry');
     expect(text['Threshold']).toBe('Paid only when longer than 30 min');
+    expect(text['Request reminders']).toBe(
+      'After check-out and on days without a request, from 15 min of overtime',
+    );
+  });
+
+  it('says when employees are reminded to request overtime', () => {
+    const off = { promptAfterCheckOut: false, showMissingRequest: false };
+    expect(remindersText(policy(off))).toBe('Off');
+    expect(remindersText(policy({ promptAfterCheckOut: false, minMinutes: 60 }))).toBe(
+      'On days without a request, from 1 h of overtime',
+    );
   });
 });
 
 describe('overtime policy form values', () => {
+  it('sends the reminders, and the usual minutes while both are off', () => {
+    const form = createPolicyForm(policy({ promptMinMinutes: 45 }));
+    form.controls.promptAfterCheckOut.setValue(false);
+    expect(policyFromForm(form)).toMatchObject({
+      promptAfterCheckOut: false,
+      showMissingRequest: true,
+      promptMinMinutes: 45,
+    });
+    form.controls.showMissingRequest.setValue(false);
+    form.controls.promptMinMinutes.setValue(null);
+    expect(policyFromForm(form).promptMinMinutes).toBe(15);
+  });
+
   it('sends back a policy unchanged', () => {
     const input: OvertimePolicyInput = {
       ...newPolicyInput('2026-11-01'),

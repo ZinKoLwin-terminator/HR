@@ -92,6 +92,7 @@ abstract final class ApiEndpoints {
   // --- Requests, roster and documents (api_contracts.md §12) ------------
   static const String attendanceAdjustments = '/attendance-adjustments';
   static const String overtime = '/overtime';
+  static const String overtimeLimits = '/overtime/limits';
   static const String schedule = '/schedule';
   static const String holidays = '/holidays';
   static const String myDocuments = '/employees/me/documents';

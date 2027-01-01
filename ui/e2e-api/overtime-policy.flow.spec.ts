@@ -756,12 +756,18 @@ test(
         minMinutes: 30,
         maxMinutes: 240,
         isEligible: true,
+        promptAfterCheckOut: true,
+        showMissingRequest: true,
+        promptMinMinutes: 30,
       });
       // June is not covered: the policy for everyone applies.
       expect(await limitsOn(page, '2024-06-12')).toEqual({
         minMinutes: 15,
         maxMinutes: 720,
         isEligible: true,
+        promptAfterCheckOut: expect.any(Boolean),
+        showMissingRequest: expect.any(Boolean),
+        promptMinMinutes: expect.any(Number),
       });
     });
 

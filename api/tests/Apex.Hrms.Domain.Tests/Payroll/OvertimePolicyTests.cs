@@ -39,6 +39,9 @@ public sealed class OvertimePolicyTests
         null,
         OvertimeLateApproval.Exclude,
         30,
+        PromptAfterCheckOut: true,
+        ShowMissingRequest: true,
+        PromptMinMinutes: 15,
         SameRates());
 
     internal static OvertimePolicyDetails Details(OvertimePolicyTerms? terms = null, OvertimeGroup? group = null, DateOnly? from = null, DateOnly? to = null) =>
@@ -110,6 +113,9 @@ public sealed class OvertimePolicyTests
         Fails(terms with { PunchThresholdMinutes = -1 }, "punchThresholdMinutes");
         Fails(terms with { PunchThresholdMinutes = 721 }, "punchThresholdMinutes");
         Passes(terms with { PunchThresholdMinutes = 0 });
+        Fails(terms with { PromptMinMinutes = 14 }, "promptMinMinutes");
+        Fails(terms with { PromptMinMinutes = 721 }, "promptMinMinutes");
+        Passes(terms with { PromptMinMinutes = 720, PromptAfterCheckOut = false, ShowMissingRequest = false });
     }
 
     [Theory]

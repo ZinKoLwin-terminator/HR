@@ -356,6 +356,9 @@ describe('overtime policies (demo data)', () => {
         minMinutes: 15,
         maxMinutes: 720,
         isEligible: true,
+        promptAfterCheckOut: true,
+        showMissingRequest: true,
+        promptMinMinutes: 15,
       });
       const shift = context().shiftOn(employee(), date)!;
       const usual = await refused(file(date, shift.endTime, plus(shift.endTime, 10)), 'Validation');
@@ -371,12 +374,16 @@ describe('overtime policies (demo data)', () => {
           minMinutes: 30,
           maxMinutes: 240,
           isEligible: false,
+          promptAfterCheckOut: false,
         }),
       );
       expect(await firstValueFrom(overtime.limits(employeeId, date))).toEqual({
         minMinutes: 30,
         maxMinutes: 240,
         isEligible: false,
+        promptAfterCheckOut: false,
+        showMissingRequest: true,
+        promptMinMinutes: 30,
       });
       const strict = await refused(
         file(date, shift.endTime, plus(shift.endTime, 20)),

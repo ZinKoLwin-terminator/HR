@@ -48,6 +48,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetMyAdjustmentsQuery, MobilePage<AdjustmentDto>>, GetMyAdjustmentsHandler>()
             .AddScoped<IUseCase<CreateMyAdjustmentCommand, AdjustmentDto>, CreateMyAdjustmentHandler>()
             .AddScoped<IUseCase<GetMyOvertimeQuery, MobilePage<OvertimeDto>>, GetMyOvertimeHandler>()
+            .AddScoped<IUseCase<GetMyOvertimeLimitsQuery, OvertimeLimitsDto>, GetMyOvertimeLimitsHandler>()
             .AddScoped<IUseCase<CreateMyOvertimeCommand, OvertimeDto>, CreateMyOvertimeHandler>()
             .AddScoped<IUseCase<GetMyHolidaysQuery, IReadOnlyList<MobileHolidayDto>>, GetMyHolidaysHandler>()
             .AddScoped<IUseCase<GetMyScheduleQuery, MobileScheduleDto>, GetMyScheduleHandler>()

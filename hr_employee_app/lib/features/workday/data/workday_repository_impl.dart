@@ -48,6 +48,16 @@ class WorkdayRepositoryImpl with RepositoryGuard implements WorkdayRepository {
       );
 
   @override
+  Future<Result<OvertimeRules>> getOvertimeRules(DateTime date) => guard(
+    operation: 'getOvertimeRules',
+    () => _client.get<OvertimeRules>(
+      ApiEndpoints.overtimeLimits,
+      queryParameters: <String, dynamic>{'date': DateFormatter.toApiDate(date)},
+      decode: (Object? data) => overtimeRulesFromJson(Decode.object(data)),
+    ),
+  );
+
+  @override
   Future<Result<List<ScheduleDay>>> getSchedule(DateTime day) => guard(
     operation: 'getSchedule',
     () => _client.get<List<ScheduleDay>>(
@@ -121,6 +131,14 @@ class WorkdayRepositoryImpl with RepositoryGuard implements WorkdayRepository {
       remarks: json['remarks'] as String?,
     );
   }
+
+  static OvertimeRules overtimeRulesFromJson(Map<String, dynamic> json) =>
+      OvertimeRules(
+        isEligible: json['isEligible'] as bool,
+        promptAfterCheckOut: json['promptAfterCheckOut'] as bool,
+        showMissingRequest: json['showMissingRequest'] as bool,
+        promptMinMinutes: (json['promptMinMinutes'] as num).toInt(),
+      );
 
   static Map<String, dynamic> requestBody(
     WorkRequestKind kind,
@@ -215,6 +233,19 @@ class MockWorkdayRepository implements WorkdayRepository {
       ),
     );
     return const Result<void>.success(null);
+  }
+
+  @override
+  Future<Result<OvertimeRules>> getOvertimeRules(DateTime date) async {
+    await MockSupport.delay();
+    return const Result<OvertimeRules>.success(
+      OvertimeRules(
+        isEligible: true,
+        promptAfterCheckOut: true,
+        showMissingRequest: true,
+        promptMinMinutes: 15,
+      ),
+    );
   }
 
   @override

@@ -111,6 +111,9 @@ public sealed class OvertimePolicyTests : PayrollTestBase
             NightRateValue = 500.1234m,
             LateApproval = "NextPeriod",
             PunchThresholdMinutes = 0,
+            PromptAfterCheckOut = false,
+            ShowMissingRequest = false,
+            PromptMinMinutes = 45,
             Rates = [.. Rates("FixedPerDay", 5000m).Where(rate => rate.DayType != "Normal"), new("Normal", 0, 120, "Multiplier", 1.2345m), new("Normal", 120, null, "FixedPerHour", 1700m)],
         }));
         var read = Succeeded(await Get<OvertimePolicyDto>(created.Id));
@@ -120,6 +123,7 @@ public sealed class OvertimePolicyTests : PayrollTestBase
             JsonSerializer.SerializeToElement(created with { RowVersion = [] }),
             JsonSerializer.SerializeToElement(read with { RowVersion = [] })));
         Assert.Equal(173.3333m, read.DivisorValue);
+        Assert.Equal((false, false, 45), (read.PromptAfterCheckOut, read.ShowMissingRequest, read.PromptMinMinutes));
         Assert.Equal(new TimeOnly(5, 30), read.NightEnd);
         Assert.Equal([housing.Id], read.ComponentIds);
         Assert.Equal((0, (int?)120, "Multiplier", 1.2345m), (read.Rates[0].FromMinutes, read.Rates[0].ToMinutes, read.Rates[0].RateType, read.Rates[0].Value));
@@ -356,13 +360,13 @@ public sealed class OvertimePolicyTests : PayrollTestBase
                 "id", "name", "companyId", "jobGradeId", "employmentType", "effectiveFrom", "effectiveTo", "isEligible", "maxBasicSalary", "baseType", "componentIds",
                 "divisorMethod", "divisorValue", "hoursMethod", "hoursPerDay", "minutesSource", "minMinutes", "maxMinutes", "thresholdMinutes", "thresholdMode",
                 "roundingMode", "roundingMinutes", "dailyCapMinutes", "weeklyCapMinutes", "monthlyCapMinutes", "splitAtMidnight", "nightStart", "nightEnd",
-                "nightRateType", "nightRateValue", "lateApproval", "punchThresholdMinutes", "rates", "isDefault", "isUsed", "lastUsedOn", "status", "rowVersion",
+                "nightRateType", "nightRateValue", "lateApproval", "punchThresholdMinutes", "promptAfterCheckOut", "showMissingRequest", "promptMinMinutes", "rates", "isDefault", "isUsed", "lastUsedOn", "status", "rowVersion",
             ],
             policy.EnumerateObject().Select(property => property.Name));
         Assert.Equal(("22:00", "1998-01-01", "Current"), (policy.GetProperty("nightStart").GetString(), policy.GetProperty("effectiveFrom").GetString(), policy.GetProperty("status").GetString()));
 
         var limits = await client.GetFromJsonAsync<JsonElement>($"/api/overtime-records/limits?employeeId={world.Employee.Id}&date=1999-01-12");
-        Assert.Equal("""{"minMinutes":30,"maxMinutes":240,"isEligible":true}""", limits.GetRawText());
+        Assert.Equal("""{"minMinutes":30,"maxMinutes":240,"isEligible":true,"promptAfterCheckOut":true,"showMissingRequest":true,"promptMinMinutes":30}""", limits.GetRawText());
 
         var preview = await client.PostAsJsonAsync("/api/overtime-policies/preview", new
         {

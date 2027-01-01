@@ -6,6 +6,7 @@ import { FormGroup } from '@angular/forms';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
 import { OvertimeFormData, OvertimeFormDialogComponent } from './overtime-form-dialog.component';
+import { DEFAULT_OVERTIME_LIMITS } from './overtime-utils';
 
 async function render(
   limits: ReturnType<OvertimeDataService['limits']>,
@@ -43,15 +44,18 @@ async function render(
 
 describe('OvertimeFormDialogComponent with recorded overtime', () => {
   it('is filled in, and needs only a reason', async () => {
-    const { el, form } = await render(of({ minMinutes: 15, maxMinutes: 720, isEligible: true }), {
-      suggested: {
-        employeeId: 5,
-        date: '2026-11-24',
-        startTime: '17:00',
-        endTime: '21:00',
-        minutes: 240,
+    const { el, form } = await render(
+      of({ ...DEFAULT_OVERTIME_LIMITS, minMinutes: 15, maxMinutes: 720, isEligible: true }),
+      {
+        suggested: {
+          employeeId: 5,
+          date: '2026-11-24',
+          startTime: '17:00',
+          endTime: '21:00',
+          minutes: 240,
+        },
       },
-    });
+    );
     expect(el.querySelector('h2')?.textContent).toContain('Request overtime?');
     expect(el.textContent).toContain('Not now');
     expect(form.value).toMatchObject({
@@ -69,7 +73,7 @@ describe('OvertimeFormDialogComponent with recorded overtime', () => {
 describe('OvertimeFormDialogComponent limits', () => {
   it('asks for the limits of the employee and the date and enforces them', async () => {
     const { el, form, times, spy } = await render(
-      of({ minMinutes: 30, maxMinutes: 240, isEligible: true }),
+      of({ ...DEFAULT_OVERTIME_LIMITS, minMinutes: 30, maxMinutes: 240, isEligible: true }),
     );
     expect(spy).toHaveBeenCalledWith(5, form.value.date);
     await times('18:00', '18:20');
@@ -84,7 +88,7 @@ describe('OvertimeFormDialogComponent limits', () => {
 
   it('says when the employee is not paid overtime, without blocking', async () => {
     const { el, form, times } = await render(
-      of({ minMinutes: 15, maxMinutes: 720, isEligible: false }),
+      of({ ...DEFAULT_OVERTIME_LIMITS, minMinutes: 15, maxMinutes: 720, isEligible: false }),
     );
     expect(el.querySelector('.not-paid')?.textContent).toContain('will not be paid');
     await times('18:00', '18:05');

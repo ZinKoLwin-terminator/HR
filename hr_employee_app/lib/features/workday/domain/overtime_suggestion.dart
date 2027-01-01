@@ -11,19 +11,17 @@ class OvertimeSuggestion {
     required this.minutes,
   });
 
-  /// The shortest request any overtime policy takes.
-  static const int minMinutes = 15;
-
   /// The day the overtime started: the next day after an overnight shift.
   final DateTime date;
   final String from;
   final String to;
   final int minutes;
 
-  /// Null when the day is open or shows too little overtime.
+  /// Null when the day is open or shows no overtime. Whether to offer it is up to
+  /// the overtime policy (`OvertimeRules`).
   static OvertimeSuggestion? of(AttendanceRecord record) {
     final DateTime? out = record.checkOutAt?.toLocal();
-    if (out == null || record.overtimeMinutes < minMinutes) {
+    if (out == null || record.overtimeMinutes <= 0) {
       return null;
     }
     final DateTime start = out.subtract(

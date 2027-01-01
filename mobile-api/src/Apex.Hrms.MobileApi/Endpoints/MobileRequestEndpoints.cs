@@ -49,6 +49,8 @@ internal static class MobileRequestEndpoints
         var group = api.MapGroup("/overtime").WithTags("Attendance");
         group.MapGet(string.Empty, async (int? pageNumber, int? pageSize, IUseCase<GetMyOvertimeQuery, MobilePage<OvertimeDto>> list, CancellationToken cancellationToken) =>
             (await list.HandleAsync(new GetMyOvertimeQuery(MobilePageRequest.From(pageNumber, pageSize)), cancellationToken)).ToEnvelope());
+        group.MapGet("/limits", async (DateOnly? date, IUseCase<GetMyOvertimeLimitsQuery, OvertimeLimitsDto> limits, CancellationToken cancellationToken) =>
+            (await limits.HandleAsync(new GetMyOvertimeLimitsQuery(date), cancellationToken)).ToEnvelope());
         group.MapPost(string.Empty, async (MobileOvertimeBody body, IUseCase<CreateMyOvertimeCommand, OvertimeDto> create, CancellationToken cancellationToken) =>
                 (await create.HandleAsync(new CreateMyOvertimeCommand(body), cancellationToken)).ToCreated())
             .RequireMobilePermission(Attendance, "Create");

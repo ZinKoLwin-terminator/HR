@@ -223,6 +223,9 @@ public sealed class OvertimeGoldenTests
             Number(item, "nightRateValue"),
             OvertimeLateApproval.Exclude,
             30,
+            true,
+            true,
+            15,
             [.. item.GetProperty("rates").EnumerateArray().Select(rate => new OvertimeRateDetails(
                 OvertimeDayTypeText.Parse(Text(rate, "dayType")),
                 Integer(rate, "fromMinutes")!.Value,

@@ -95,6 +95,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     ref.invalidate(attendanceSummaryProvider);
     ref.invalidate(attendanceLocationRulesProvider);
     ref.invalidate(requestedOvertimeDatesProvider);
+    ref.invalidate(overtimeRulesProvider);
     await ref.read(attendanceHistoryControllerProvider.notifier).refresh();
   }
 
@@ -104,9 +105,6 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       attendanceHistoryControllerProvider,
     );
     final AttendancePeriod period = ref.watch(attendancePeriodProvider);
-    final Set<String>? requestedOvertime = ref
-        .watch(requestedOvertimeDatesProvider)
-        .value;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -169,18 +167,19 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     int index,
                   ) => Padding(
                     padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                    child: AttendanceHistoryTile(
-                      record: record,
-                      isOvertimeUnrequested:
-                          OvertimePrompt.missing(record, requestedOvertime) !=
-                          null,
-                      onTap: () => openListDetail(
-                        context,
-                        branch: 1,
-                        routeName: RouteNames.attendanceDetail,
-                        params: <String, String>{
-                          RouteParams.attendanceId: record.id,
-                        },
+                    child: Consumer(
+                      builder: (_, WidgetRef ref, _) => AttendanceHistoryTile(
+                        record: record,
+                        isOvertimeUnrequested:
+                            OvertimePrompt.watchMissing(ref, record) != null,
+                        onTap: () => openListDetail(
+                          context,
+                          branch: 1,
+                          routeName: RouteNames.attendanceDetail,
+                          params: <String, String>{
+                            RouteParams.attendanceId: record.id,
+                          },
+                        ),
                       ),
                     ),
                   ),

@@ -80,6 +80,14 @@ Future<Result<Set<String>>> readRequestedOvertimeDates(
   );
 }
 
+/// The overtime rules in force on a date (without a time).
+final overtimeRulesProvider = FutureProvider.autoDispose
+    .family<OvertimeRules, DateTime>(
+      (Ref ref, DateTime date) async =>
+          (await ref.watch(workdayRepositoryProvider).getOvertimeRules(date))
+              .valueOrThrow(),
+    );
+
 final scheduleProvider = FutureProvider.autoDispose
     .family<List<ScheduleDay>, DateTime>(
       (Ref ref, DateTime day) async =>

@@ -56,6 +56,9 @@ internal sealed class OvertimePolicyMapping(IClock clock) : IEntityDescriptor<Ov
         entity.NightRateValue,
         OvertimeLateApprovalText.ToText(entity.LateApproval),
         entity.PunchThresholdMinutes,
+        entity.PromptAfterCheckOut,
+        entity.ShowMissingRequest,
+        entity.PromptMinMinutes,
         [.. entity.Rates
             .OrderBy(rate => rate.DayType)
             .ThenBy(rate => rate.FromMinutes)
