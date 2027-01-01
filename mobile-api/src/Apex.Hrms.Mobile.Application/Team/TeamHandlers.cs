@@ -4,6 +4,7 @@ using Apex.Hrms.Application.Attendance.Adjustments;
 using Apex.Hrms.Application.Attendance.Approvals;
 using Apex.Hrms.Application.Attendance.Overtime;
 using Apex.Hrms.Application.Leave.Applications;
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.Performance.Scorecards;
 using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.UseCases;
@@ -93,6 +94,9 @@ public sealed record GetTeamRequestsQuery(string Kind);
 
 public sealed record DecideTeamRequestCommand(string Kind, int Id, bool Approve, string? RowVersion, string? Remarks);
 
+/// <summary>The days that become unpaid when this waiting leave request is approved now (the sandwich rule).</summary>
+public sealed record GetTeamUnpaidDaysQuery(int Id);
+
 public sealed record GetTeamAttendanceQuery(DateOnly? Date);
 
 /// <summary><c>Status</c> is the record's status, or "On Leave", or "No record" (nobody punched).</summary>
@@ -116,7 +120,8 @@ public sealed record TeamLeaveDto(
     DateOnly AppliedOn,
     string? ActionedByName,
     DateOnly? ActionedOn,
-    string? ApproverRemarks);
+    string? ApproverRemarks,
+    IReadOnlyList<MobileUnpaidDayDto> UnpaidDays);
 
 public sealed record GetTeamReviewsQuery(MobilePageRequest Page);
 
@@ -372,6 +377,27 @@ internal sealed class DecideTeamRequestHandler(
     private static Result<Done> Missing() => Result.Failure<Done>(MobileIds.NotFound("request"));
 }
 
+/// <summary>Leave of anybody but a direct report looks like a missing one, as for the decision itself.</summary>
+internal sealed class GetTeamUnpaidDaysHandler(MobileTeam team, IReadModel read, IUnpaidLeavePreviewHandler preview)
+    : IUseCase<GetTeamUnpaidDaysQuery, IReadOnlyList<UnpaidLeavePreviewDto>>
+{
+    public async Task<Result<IReadOnlyList<UnpaidLeavePreviewDto>>> HandleAsync(GetTeamUnpaidDaysQuery request, CancellationToken cancellationToken)
+    {
+        var opened = await team.OpenAsync(MobileTeam.Leave, cancellationToken);
+        if (opened.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<UnpaidLeavePreviewDto>>(opened.Error);
+        }
+
+        var reports = opened.Value;
+        var found = await read.CountAsync(
+            read.Query<LeaveApplication>().Where(a => a.Id == request.Id && a.Status != LeaveStatus.Draft && reports.Contains(a.EmployeeId)), cancellationToken);
+        return found == 0
+            ? Result.Failure<IReadOnlyList<UnpaidLeavePreviewDto>>(MobileIds.NotFound("request"))
+            : await preview.ForApplicationAsync(request.Id, cancellationToken);
+    }
+}
+
 internal sealed class GetTeamAttendanceHandler(MobileTeam team, IReadModel read, IClock clock) : IUseCase<GetTeamAttendanceQuery, IReadOnlyList<TeamAttendanceDto>>
 {
     public async Task<Result<IReadOnlyList<TeamAttendanceDto>>> HandleAsync(GetTeamAttendanceQuery request, CancellationToken cancellationToken)
@@ -435,11 +461,12 @@ internal sealed class GetTeamLeaveHandler(MobileTeam team, IReadModel read) : IU
             join e in read.Query<Employee>() on a.EmployeeId equals e.Id
             join t in read.Query<LeaveType>() on a.LeaveTypeId equals t.Id
             orderby a.StartDate, a.Id
-            select new { e.FirstName, e.LastName, e.EmployeeCode, TypeName = t.Name, t.Color, a.Status, a.StartDate, a.EndDate, a.HalfDay, a.ApplicationNo, a.Days, a.Reason, a.AppliedOn, a.ActionedByName, a.ActionedOn, a.ApproverRemarks },
+            select new { e.FirstName, e.LastName, e.EmployeeCode, TypeName = t.Name, t.Color, a.Status, a.StartDate, a.EndDate, a.HalfDay, a.ApplicationNo, a.Days, a.Reason, a.AppliedOn, a.ActionedByName, a.ActionedOn, a.ApproverRemarks, UnpaidDays = a.UnpaidDays.ToList() },
             cancellationToken);
         return Result.Success<IReadOnlyList<TeamLeaveDto>>([.. rows.Select(r => new TeamLeaveDto(
             TeamRequestReader.Name(r.FirstName, r.LastName), r.TypeName, r.Color, r.Status.ToString(), r.StartDate!.Value, r.EndDate!.Value, r.HalfDay,
-            r.ApplicationNo, r.EmployeeCode, r.Days, r.Reason, r.AppliedOn, r.ActionedByName, r.ActionedOn, r.ApproverRemarks))]);
+            r.ApplicationNo, r.EmployeeCode, r.Days, r.Reason, r.AppliedOn, r.ActionedByName, r.ActionedOn, r.ApproverRemarks,
+            MobileLeaveReader.UnpaidDays(r.UnpaidDays)))]);
     }
 }
 

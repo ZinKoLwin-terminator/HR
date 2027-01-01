@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application;
 using Apex.Hrms.Application.Attendance.Adjustments;
 using Apex.Hrms.Application.Attendance.Overtime;
@@ -71,6 +72,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetLeaveTypesQuery, IReadOnlyList<MobileLeaveTypeDto>>, GetLeaveTypesHandler>()
             .AddScoped<IUseCase<GetLeaveBalancesQuery, IReadOnlyList<MobileLeaveBalanceDto>>, GetLeaveBalancesHandler>()
             .AddScoped<IUseCase<ApplyLeaveCommand, MobileLeaveRequestDto>, ApplyLeaveHandler>()
+            .AddScoped<IUseCase<GetUnpaidDaysPreviewQuery, IReadOnlyList<UnpaidLeavePreviewDto>>, GetUnpaidDaysPreviewHandler>()
             .AddScoped<IUseCase<GetLeaveRequestsQuery, MobilePage<MobileLeaveRequestDto>>, GetLeaveRequestsHandler>()
             .AddScoped<IUseCase<GetLeaveRequestQuery, MobileLeaveRequestDto>, GetLeaveRequestHandler>()
             .AddScoped<IUseCase<CancelLeaveRequestCommand, MobileLeaveRequestDto>, CancelLeaveRequestHandler>()
@@ -96,6 +98,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetTeamSummaryQuery, TeamSummaryDto>, GetTeamSummaryHandler>()
             .AddScoped<IUseCase<GetTeamRequestsQuery, IReadOnlyList<TeamRequestDto>>, GetTeamRequestsHandler>()
             .AddScoped<IUseCase<DecideTeamRequestCommand, Done>, DecideTeamRequestHandler>()
+            .AddScoped<IUseCase<GetTeamUnpaidDaysQuery, IReadOnlyList<UnpaidLeavePreviewDto>>, GetTeamUnpaidDaysHandler>()
             .AddScoped<IUseCase<GetTeamAttendanceQuery, IReadOnlyList<TeamAttendanceDto>>, GetTeamAttendanceHandler>()
             .AddScoped<IUseCase<GetTeamLeaveQuery, IReadOnlyList<TeamLeaveDto>>, GetTeamLeaveHandler>()
             .AddScoped<IUseCase<GetTeamReviewsQuery, MobilePage<ScorecardDto>>, GetTeamReviewsHandler>()

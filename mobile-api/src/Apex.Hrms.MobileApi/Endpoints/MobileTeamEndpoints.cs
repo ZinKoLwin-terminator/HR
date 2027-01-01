@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.Performance.Scorecards;
 using Apex.Hrms.Mobile.Application.Auth;
 using Apex.Hrms.Mobile.Application.SelfService;
@@ -30,6 +31,9 @@ internal static class MobileTeamEndpoints
             DecideAsync(decide, new DecideTeamRequestCommand(kind, id, true, body?.RowVersion, body?.Remarks), cancellationToken));
         group.MapPost("/requests/{kind}/{id:int}/reject", (string kind, int id, [FromBody] DecisionBody? body, IUseCase<DecideTeamRequestCommand, Done> decide, CancellationToken cancellationToken) =>
             DecideAsync(decide, new DecideTeamRequestCommand(kind, id, false, body?.RowVersion, body?.Remarks), cancellationToken));
+
+        group.MapGet("/requests/leave/{id:int}/unpaid-days", async (int id, IUseCase<GetTeamUnpaidDaysQuery, IReadOnlyList<UnpaidLeavePreviewDto>> unpaidDays, CancellationToken cancellationToken) =>
+            (await unpaidDays.HandleAsync(new GetTeamUnpaidDaysQuery(id), cancellationToken)).ToEnvelope());
 
         group.MapGet("/attendance", async (DateOnly? date, IUseCase<GetTeamAttendanceQuery, IReadOnlyList<TeamAttendanceDto>> attendance, CancellationToken cancellationToken) =>
             (await attendance.HandleAsync(new GetTeamAttendanceQuery(date), cancellationToken)).ToEnvelope());

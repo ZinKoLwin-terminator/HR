@@ -1,6 +1,7 @@
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Leave.Applications;
 using Apex.Hrms.Application.Leave.Balances;
+using Apex.Hrms.Application.Leave.SandwichRules;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
@@ -91,6 +92,7 @@ internal sealed class MobileLeaveReader(IReadModel read, IClock clock)
             ActionedByName = application.ActionedByName,
             ActionedOn = application.ActionedOn,
             ApproverRemarks = application.ApproverRemarks,
+            UnpaidDays = application.UnpaidDays.ToList(),
             RowVersion = application.RowVersion,
         };
 
@@ -113,8 +115,12 @@ internal sealed class MobileLeaveReader(IReadModel read, IClock clock)
             decided && row.ActionedOn is { } on ? MobileTime.Utc(clock.StartOfDayUtc(on)) : null,
             decided ? row.ActionedByName : null,
             decided ? row.ApproverRemarks : null,
-            Attachments(row.DocumentName));
+            Attachments(row.DocumentName),
+            UnpaidDays(row.UnpaidDays));
     }
+
+    public static IReadOnlyList<MobileUnpaidDayDto> UnpaidDays(IEnumerable<LeaveUnpaidDay> days) =>
+        [.. days.OrderBy(day => day.Date).Select(day => new MobileUnpaidDayDto(day.Date, LeaveUnpaidOutcomeText.ToText(day.Outcome), day.Reason))];
 
     /// <summary>FullDay, FirstHalf (morning), SecondHalf (afternoon), or HalfDay for a half day recorded without its half.</summary>
     private static string DayPortion(LeaveRow row) => !row.HalfDay
@@ -184,6 +190,8 @@ internal sealed class LeaveRow
     public DateOnly? ActionedOn { get; init; }
 
     public string? ApproverRemarks { get; init; }
+
+    public IReadOnlyList<LeaveUnpaidDay> UnpaidDays { get; init; } = [];
 
     public byte[] RowVersion { get; init; } = [];
 }
@@ -410,6 +418,29 @@ internal sealed class ApplyLeaveHandler(
         }
 
         return errors.Count == 0 ? null : AppError.Validation("The leave request is not valid.", errors);
+    }
+}
+
+/// <summary>The days that may become unpaid because of a request that is not sent yet; the caller's undecided requests count too.</summary>
+internal sealed class GetUnpaidDaysPreviewHandler(MobileSelf self, IUnpaidLeavePreviewHandler preview) : IUseCase<GetUnpaidDaysPreviewQuery, IReadOnlyList<UnpaidLeavePreviewDto>>
+{
+    public async Task<Result<IReadOnlyList<UnpaidLeavePreviewDto>>> HandleAsync(GetUnpaidDaysPreviewQuery request, CancellationToken cancellationToken)
+    {
+        var own = self.EmployeeId();
+        if (own.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<UnpaidLeavePreviewDto>>(own.Error);
+        }
+
+        if (!MobileIds.TryParse(request.LeaveTypeId, out var leaveTypeId))
+        {
+            return Result.Failure<IReadOnlyList<UnpaidLeavePreviewDto>>(MobileErrors.Validation("leaveTypeId", "Choose a leave type."));
+        }
+
+        var halfDay = !string.IsNullOrWhiteSpace(request.DayPortion) && !string.Equals(request.DayPortion.Trim(), "FullDay", StringComparison.OrdinalIgnoreCase);
+        return await preview.ForRequestAsync(
+            new UnpaidLeavePreviewRequest(own.Value, leaveTypeId, request.StartDate, request.EndDate, halfDay),
+            cancellationToken);
     }
 }
 

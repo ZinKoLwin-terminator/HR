@@ -48,7 +48,8 @@ are under [Team](#team-13)): no request carries an employee id. The host never f
 | `GET /api/v1/leave/balances?year` | | the HRMS balances |
 | `POST /api/v1/leave/requests` (multipart or JSON) | leave:Create | 201 with the request, created **and submitted** in one step; a refused submit removes the draft again |
 | `GET /api/v1/leave/requests?pageNumber&pageSize&status` | | a page of requests (drafts left out) |
-| `GET /api/v1/leave/requests/{id}` | | one request |
+| `GET /api/v1/leave/requests/{id}` | | one request, with the unpaid days of the sandwich rule |
+| `GET /api/v1/leave/unpaid-days?leaveTypeId&startDate&endDate&dayPortion` | | the days that may become unpaid because of a request that is not sent yet |
 | `POST /api/v1/leave/requests/{id}/cancel` | leave:Create | the request, by the HRMS cancel rule |
 | `GET /api/v1/payslips?pageNumber&pageSize&year` | | a page of payslips of Approved or Paid runs |
 | `GET /api/v1/payslips/{id}` | | one payslip with its lines (basic salary as the first earning) |
@@ -109,6 +110,7 @@ direct reports, and nothing else of the role: HR's wider reach stays on the web,
 | --- | --- | --- |
 | `GET /api/v1/team/summary` | | what the caller may do and how much waits |
 | `GET /api/v1/team/requests/{kind}`, `POST .../{id}/approve\|reject` | leave:Approve or attendance:Approve | requests waiting; 204 |
+| `GET /api/v1/team/requests/leave/{id}/unpaid-days` | leave:Approve | the days that become unpaid when the request is approved now |
 | `GET /api/v1/team/attendance?date` | attendance:Approve | who came in |
 | `GET /api/v1/team/leave?from&to` | leave:Approve | submitted, approved, rejected and cancelled leave, at most 62 days |
 | `GET /api/v1/team/reviews[/{id}]`, `POST .../{id}/{step}`, `GET .../attachments/{id}` | kpi:Approve | the manager stage of a KPI review |

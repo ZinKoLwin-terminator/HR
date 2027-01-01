@@ -156,7 +156,8 @@ public sealed record MobileLeaveAttachmentDto(string Id, string FileName, string
 
 /// <summary>
 /// A leave request. <c>Status</c>: Pending (submitted), Approved, Rejected or Cancelled. <c>DayPortion</c> is FullDay or HalfDay
-/// (the HRMS does not record which half). <c>ApproverName</c> is whoever decided or cancelled it.
+/// (the HRMS does not record which half). <c>ApproverName</c> is whoever decided or cancelled it. <c>UnpaidDays</c> are the days the
+/// sandwich rule found, once approved.
 /// </summary>
 public sealed record MobileLeaveRequestDto(
     string Id,
@@ -174,7 +175,17 @@ public sealed record MobileLeaveRequestDto(
     DateTime? DecidedAt,
     string? ApproverName,
     string? DecisionRemark,
-    IReadOnlyList<MobileLeaveAttachmentDto> Attachments);
+    IReadOnlyList<MobileLeaveAttachmentDto> Attachments,
+    IReadOnlyList<MobileUnpaidDayDto> UnpaidDays);
+
+/// <summary>
+/// A day of approved leave on both sides of a holiday or weekend. <c>Outcome</c> is Unpaid (payroll deducts it), Waived (an approver
+/// kept it paid, with the reason) or MonthClosed (paid, because the payroll of its month was finished).
+/// </summary>
+public sealed record MobileUnpaidDayDto(DateOnly Date, string Outcome, string? Reason);
+
+/// <summary>A request that is not sent yet; the fields of <see cref="ApplyLeaveCommand"/>.</summary>
+public sealed record GetUnpaidDaysPreviewQuery(string? LeaveTypeId, DateOnly? StartDate, DateOnly? EndDate, string? DayPortion);
 
 // ---- Payslips (§6) ----
 

@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Leave.SandwichRules;
 using System.Text.Json;
 using Apex.Hrms.Application.Employees.Photos;
 using Apex.Hrms.Application.Payroll.Fines;
@@ -88,6 +89,9 @@ internal static class MobileSelfServiceEndpoints
                     ? (await apply.HandleAsync(command, cancellationToken)).ToCreated()
                     : MobileResults.Error(AppError.Validation(MobileResults.MessageFor(StatusCodes.Status415UnsupportedMediaType)), StatusCodes.Status415UnsupportedMediaType))
             .RequireMobilePermission("leave", "Create");
+
+        group.MapGet("/unpaid-days", async (string? leaveTypeId, string? startDate, string? endDate, string? dayPortion, IUseCase<GetUnpaidDaysPreviewQuery, IReadOnlyList<UnpaidLeavePreviewDto>> preview, CancellationToken cancellationToken) =>
+            (await preview.HandleAsync(new GetUnpaidDaysPreviewQuery(leaveTypeId, Date(startDate), Date(endDate), dayPortion), cancellationToken)).ToEnvelope());
 
         group.MapGet("/requests", async (int? pageNumber, int? pageSize, string? status, IUseCase<GetLeaveRequestsQuery, MobilePage<MobileLeaveRequestDto>> requests, CancellationToken cancellationToken) =>
             (await requests.HandleAsync(new GetLeaveRequestsQuery(MobilePageRequest.From(pageNumber, pageSize), status), cancellationToken)).ToEnvelope());
