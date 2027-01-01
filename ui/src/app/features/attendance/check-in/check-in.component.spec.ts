@@ -89,7 +89,8 @@ describe('CheckInComponent', () => {
   });
 
   it('offers the overtime request after a late check-out, and keeps a button for it', async () => {
-    await renderOn('2026-11-24T21:00:00'); // Tuesday, past the 18:00 shift end
+    // 21:00 in the app's zone (Asia/Yangon, +06:30), not in the machine's: on a UTC CI machine 21:00 is already the 25th there.
+    await renderOn('2026-11-24T21:00:00+06:30'); // Tuesday, past the 18:00 shift end
     const attendance = TestBed.inject(AttendanceRecordDataService);
     const record = {
       ...(await firstValueFrom(attendance.getAll()))[0],
@@ -114,12 +115,8 @@ describe('CheckInComponent', () => {
       }),
     );
     const fixture = TestBed.createComponent(CheckInComponent);
-    // The records arrive after a tick of their own: wait for them as the other screen specs do, so a slow machine does not race.
-    for (let i = 0; i < 4; i++) {
-      await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 15));
-      fixture.detectChanges();
-    }
+    await fixture.whenStable();
+    fixture.detectChanges();
     const screen = fixture.nativeElement as HTMLElement;
     expect(button(screen)?.textContent).toContain('Check out');
     button(screen)!.click();
