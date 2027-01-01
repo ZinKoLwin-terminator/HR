@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, firstValueFrom, of } from 'rxjs';
 import { PunchLocationPolicy } from '../../../core/models/attendance.models';
 import { AttendanceRecordDataService } from '../../../core/services/data/attendance-data.services';
 import { GeolocationService } from '../../../core/services/geolocation.service';
 import { APP_CONFIG, DEFAULT_APP_CONFIG } from '../../../core/configuration/app-config';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
+import { OvertimePromptService, suggestOvertime } from '../overtime/overtime-prompt';
 import { CheckInComponent, describeWorkDays } from './check-in.component';
 
 /** Renders the screen for Su Myat Noe (General Shift, Monday–Friday) on a fixed date. */
@@ -85,6 +86,42 @@ describe('CheckInComponent', () => {
     });
     expect(button(el)?.disabled).toBe(true);
     expect(hint(el)).toContain('needs the mobile app');
+  });
+
+  it('offers the overtime request after a late check-out, and keeps a button for it', async () => {
+    await renderOn('2026-11-24T21:00:00'); // Tuesday, past the 18:00 shift end
+    const attendance = TestBed.inject(AttendanceRecordDataService);
+    const record = {
+      ...(await firstValueFrom(attendance.getAll()))[0],
+      employeeId: 2,
+      date: '2026-11-24',
+      shiftId: 1,
+      checkIn: '09:00',
+      checkOut: '21:00',
+      overtimeMinutes: 180,
+    };
+    const prompt = TestBed.inject(OvertimePromptService);
+    const suggestion = suggestOvertime({ ...record, shiftStart: '09:00', shiftEnd: '18:00' })!;
+    vi.spyOn(prompt, 'missing').mockReturnValue(of(new Map([[record.id, suggestion]])));
+    const request = vi.spyOn(prompt, 'request').mockReturnValue(EMPTY);
+    vi.spyOn(attendance, 'punch').mockReturnValue(of(record));
+    vi.spyOn(attendance, 'query').mockReturnValue(
+      of({
+        items: [{ ...record, checkOut: null } as never],
+        total: 1,
+        pageIndex: 0,
+        pageSize: 8,
+      }),
+    );
+    const fixture = TestBed.createComponent(CheckInComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const screen = fixture.nativeElement as HTMLElement;
+    expect(button(screen)?.textContent).toContain('Check out');
+    button(screen)!.click();
+    expect(request).toHaveBeenCalledWith(suggestion, expect.any(String), expect.anything());
+    screen.querySelector<HTMLButtonElement>('.request-overtime')!.click();
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('shows the four steps of the day', async () => {

@@ -5,9 +5,12 @@ import { of, throwError } from 'rxjs';
 import { FormGroup } from '@angular/forms';
 import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
 import { provideMockDataServices } from '../../../mock-services/provide-mock-data-services';
-import { OvertimeFormDialogComponent } from './overtime-form-dialog.component';
+import { OvertimeFormData, OvertimeFormDialogComponent } from './overtime-form-dialog.component';
 
-async function render(limits: ReturnType<OvertimeDataService['limits']>) {
+async function render(
+  limits: ReturnType<OvertimeDataService['limits']>,
+  extra: Partial<OvertimeFormData> = {},
+) {
   TestBed.configureTestingModule({
     imports: [MatDialogModule],
     providers: [
@@ -15,7 +18,11 @@ async function render(limits: ReturnType<OvertimeDataService['limits']>) {
       { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       {
         provide: MAT_DIALOG_DATA,
-        useValue: { employees: [{ value: 5, label: 'Fictional Person' }], shiftOf: () => null },
+        useValue: {
+          employees: [{ value: 5, label: 'Fictional Person' }],
+          shiftOf: () => null,
+          ...extra,
+        },
       },
       { provide: MatDialogRef, useValue: { close: vi.fn() } },
     ],
@@ -33,6 +40,31 @@ async function render(limits: ReturnType<OvertimeDataService['limits']>) {
   };
   return { el: fixture.nativeElement as HTMLElement, form, times, spy };
 }
+
+describe('OvertimeFormDialogComponent with recorded overtime', () => {
+  it('is filled in, and needs only a reason', async () => {
+    const { el, form } = await render(of({ minMinutes: 15, maxMinutes: 720, isEligible: true }), {
+      suggested: {
+        employeeId: 5,
+        date: '2026-11-24',
+        startTime: '17:00',
+        endTime: '21:00',
+        minutes: 240,
+      },
+    });
+    expect(el.querySelector('h2')?.textContent).toContain('Request overtime?');
+    expect(el.textContent).toContain('Not now');
+    expect(form.value).toMatchObject({
+      employeeId: 5,
+      date: '2026-11-24',
+      startTime: '17:00',
+      endTime: '21:00',
+    });
+    expect(form.valid).toBe(false);
+    form.patchValue({ reason: 'Month-end processing' });
+    expect(form.valid).toBe(true);
+  });
+});
 
 describe('OvertimeFormDialogComponent limits', () => {
   it('asks for the limits of the employee and the date and enforces them', async () => {

@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
+import { EMPTY, of } from 'rxjs';
+import { OvertimeDataService } from '../../../core/services/data/attendance-data.services';
+import { OvertimePromptService } from '../overtime/overtime-prompt';
 import { AttendanceListItem } from '../../../core/models/attendance.models';
 import { PermissionService } from '../../../core/services/permission.service';
 import {
@@ -43,6 +46,7 @@ const record: AttendanceListItem = {
 function render(
   item: AttendanceListItem,
   allowed: string[] = ['attendance:Create', 'employees:View'],
+  requested: { date: string }[] = [],
 ) {
   const close = vi.fn();
   TestBed.configureTestingModule({
@@ -50,6 +54,13 @@ function render(
       provideRouter([]),
       { provide: MAT_DIALOG_DATA, useValue: { record: item } },
       { provide: MatDialogRef, useValue: { close } },
+      {
+        provide: OvertimeDataService,
+        useValue: {
+          query: () => of({ items: requested, total: requested.length }),
+          limits: () => of({ minMinutes: 15, maxMinutes: 720, isEligible: true }),
+        },
+      },
       { provide: PermissionService, useValue: { can: (key: string) => allowed.includes(key) } },
     ],
   });
@@ -98,6 +109,32 @@ describe('AttendanceRecordDialogComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/attendance/adjustments'], {
       queryParams: { employeeId: 3, date: '2026-11-19' },
     });
+  });
+
+  it('offers to request recorded overtime that has no request yet', () => {
+    const late = { ...record, checkOut: '21:00', overtimeMinutes: 180 };
+    const { button, close } = render(late);
+    TestBed.tick();
+    const request = vi
+      .spyOn(TestBed.inject(OvertimePromptService), 'request')
+      .mockReturnValue(EMPTY);
+    button('Request overtime')!.click();
+    expect(close).toHaveBeenCalled();
+    expect(request).toHaveBeenCalledWith(
+      { employeeId: 3, date: '2026-11-19', startTime: '18:00', endTime: '21:00', minutes: 180 },
+      'Kyaw Zin Htet',
+    );
+  });
+
+  it('does not offer it when there is a request, no overtime or no permission', () => {
+    const late = { ...record, checkOut: '21:00', overtimeMinutes: 180 };
+    expect(render(late, undefined, [{ date: record.date }]).button('Request overtime')).toBe(
+      undefined,
+    );
+    TestBed.resetTestingModule();
+    expect(render(record).button('Request overtime')).toBeUndefined();
+    TestBed.resetTestingModule();
+    expect(render(late, []).button('Request overtime')).toBeUndefined();
   });
 
   it('hides the links the role may not use, and shows dashes for a day without times', () => {

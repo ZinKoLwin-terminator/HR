@@ -326,10 +326,11 @@ describe('fines in the demo', () => {
     await add(9000, false);
 
     const processed = await process();
-    expect(fineLines().map((l) => [l.code, l.amount, l.basis])).toEqual([
-      ['FINE-LATE', 2000, '1 fine(s)'],
-      ['FINE-UNIFORM', 7000, '2 fine(s)'],
-    ]);
+    // Lines follow the fine dates, which depend on whether the month starts on a working day.
+    const lines = fineLines().map((l) => [l.code, l.amount, l.basis]);
+    expect(lines).toHaveLength(2);
+    expect(lines).toContainEqual(['FINE-LATE', 2000, '1 fine(s)']);
+    expect(lines).toContainEqual(['FINE-UNIFORM', 7000, '2 fine(s)']);
     expect(slip().netSalary).toBe(round2(slip().grossSalary - slip().totalDeductions));
     expect(processed.totalNet).toBe(
       round2(
@@ -347,7 +348,7 @@ describe('fines in the demo', () => {
     expect(await get(second.id)).toMatchObject({ state: 'Approved', charged: 0 });
     await firstValueFrom(fines.waive(second.id, 'Agreed'));
     await process();
-    expect(fineLines()[1].amount).toBe(3000);
+    expect(fineLines().find((l) => l.code === 'FINE-UNIFORM')!.amount).toBe(3000);
   });
 
   it('does not deduct a type without an approval and says so', async () => {

@@ -216,7 +216,11 @@ function savedValues(card: ScorecardDetail | null): string {
     LateChipComponent,
   ],
   templateUrl: './my-scorecard.component.html',
-  styleUrls: ['./my-scorecard.component.scss', './my-scorecard-history.component.scss'],
+  styleUrls: [
+    './my-scorecard.component.scss',
+    './my-scorecard-print.component.scss',
+    './my-scorecard-history.component.scss',
+  ],
 })
 export class MyScorecardComponent {
   /** `:id` route parameter. */

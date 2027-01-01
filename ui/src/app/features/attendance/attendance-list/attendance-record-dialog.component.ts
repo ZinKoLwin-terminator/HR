@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -11,8 +12,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { AttendanceListItem } from '../../../core/models/attendance.models';
 import { PermissionService } from '../../../core/services/permission.service';
+import { UiNotificationService } from '../../../core/services/ui-notification.service';
 import { AvatarComponent } from '../../../shared/components/avatar/avatar.component';
 import { parseIsoDate } from '../../../shared/utilities/date.util';
+import { safeValue } from '../../../shared/utilities/resource-value';
+import { OvertimePromptService } from '../overtime/overtime-prompt';
 import {
   dayTimeline,
   lateAfter,
@@ -171,6 +175,11 @@ export function openAttendanceRecord(dialog: MatDialog, record: AttendanceListIt
           Request an adjustment
         </button>
       }
+      @if (missingOvertime()) {
+        <button mat-button type="button" class="foot__link" (click)="requestOvertime()">
+          Request overtime
+        </button>
+      }
       <span class="foot__spacer"></span>
       @if (canSeeEmployee()) {
         <button mat-stroked-button type="button" class="foot__history" (click)="openHistory()">
@@ -188,6 +197,8 @@ export class AttendanceRecordDialogComponent {
   private readonly router = inject(Router);
   private readonly permissions = inject(PermissionService);
   private readonly locale = inject(LOCALE_ID);
+  private readonly overtimePrompt = inject(OvertimePromptService);
+  private readonly toast = inject(UiNotificationService);
 
   protected readonly titleId = TITLE_ID;
   protected readonly r = this.data.record;
@@ -224,6 +235,26 @@ export class AttendanceRecordDialogComponent {
   // UX only; the server enforces.
   protected readonly canAdjust = computed(() => this.permissions.can('attendance:Create'));
   protected readonly canSeeEmployee = computed(() => this.permissions.can('employees:View'));
+
+  /** The overtime of this day, when it was recorded and nobody requested it. */
+  private readonly suggestions = rxResource({
+    params: () => (this.canAdjust() ? this.r : undefined),
+    stream: ({ params }) => this.overtimePrompt.missing([params]),
+  });
+  protected readonly missingOvertime = computed(() => safeValue(this.suggestions)?.get(this.r.id));
+
+  protected requestOvertime(): void {
+    const suggestion = this.missingOvertime();
+    if (!suggestion) return;
+    this.dialogRef.close();
+    this.overtimePrompt.request(suggestion, this.r.employeeName).subscribe((saved) => {
+      if (saved) {
+        this.toast.success(
+          `Overtime of ${shortDuration(saved.minutes)} requested for ${this.r.employeeName}.`,
+        );
+      }
+    });
+  }
 
   protected openHistory(): void {
     this.dialogRef.close();

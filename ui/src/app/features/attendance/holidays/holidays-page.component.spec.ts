@@ -48,6 +48,13 @@ async function settle(fixture: { detectChanges(): void; whenStable(): Promise<un
 }
 
 describe('HolidaysPageComponent', () => {
+  // The sample calendar has fixed dates, so the year shown must not follow the real clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-24T12:00:00'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('lists the year by month, grouping a multi-day holiday into one row', async () => {
     const fixture = setup();
     await settle(fixture);

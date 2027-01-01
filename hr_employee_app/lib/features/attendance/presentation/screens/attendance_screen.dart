@@ -19,6 +19,8 @@ import 'package:hr_employee_app/features/attendance/presentation/widgets/locatio
 import 'package:hr_employee_app/features/attendance/presentation/widgets/monthly_summary_card.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/place_choice_sheet.dart';
 import 'package:hr_employee_app/features/attendance/presentation/widgets/punch_problem_dialog.dart';
+import 'package:hr_employee_app/features/workday/presentation/overtime_prompt.dart';
+import 'package:hr_employee_app/features/workday/presentation/workday_providers.dart';
 import 'package:hr_employee_app/shared/models/paginated_state.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +69,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
             ? 'Checked in. Have a good day.'
             : 'Checked out. See you tomorrow.',
       );
+      if (direction == PunchDirection.checkOut) {
+        await OvertimePrompt.afterCheckOut(context, ref);
+      }
       return;
     }
 
@@ -89,6 +94,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     ref.invalidate(todayAttendanceControllerProvider);
     ref.invalidate(attendanceSummaryProvider);
     ref.invalidate(attendanceLocationRulesProvider);
+    ref.invalidate(requestedOvertimeDatesProvider);
     await ref.read(attendanceHistoryControllerProvider.notifier).refresh();
   }
 
@@ -98,6 +104,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       attendanceHistoryControllerProvider,
     );
     final AttendancePeriod period = ref.watch(attendancePeriodProvider);
+    final Set<String>? requestedOvertime = ref
+        .watch(requestedOvertimeDatesProvider)
+        .value;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -154,23 +163,27 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 onCheckOut: () => _punch(PunchDirection.checkOut),
               ),
               itemBuilder:
-                  (BuildContext context, AttendanceRecord record, int index) =>
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: AttendanceHistoryTile(
-                          record: record,
-                          onTap: () => openListDetail(
-                            context,
-                            branch: 1,
-                            routeName: RouteNames.attendanceDetail,
-                            params: <String, String>{
-                              RouteParams.attendanceId: record.id,
-                            },
-                          ),
-                        ),
+                  (
+                    BuildContext context,
+                    AttendanceRecord record,
+                    int index,
+                  ) => Padding(
+                    padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    child: AttendanceHistoryTile(
+                      record: record,
+                      isOvertimeUnrequested:
+                          OvertimePrompt.missing(record, requestedOvertime) !=
+                          null,
+                      onTap: () => openListDetail(
+                        context,
+                        branch: 1,
+                        routeName: RouteNames.attendanceDetail,
+                        params: <String, String>{
+                          RouteParams.attendanceId: record.id,
+                        },
                       ),
+                    ),
+                  ),
             );
           },
         ),
