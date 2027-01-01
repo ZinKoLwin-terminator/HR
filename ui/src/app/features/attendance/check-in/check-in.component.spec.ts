@@ -114,8 +114,12 @@ describe('CheckInComponent', () => {
       }),
     );
     const fixture = TestBed.createComponent(CheckInComponent);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    // The records arrive after a tick of their own: wait for them as the other screen specs do, so a slow machine does not race.
+    for (let i = 0; i < 4; i++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      fixture.detectChanges();
+    }
     const screen = fixture.nativeElement as HTMLElement;
     expect(button(screen)?.textContent).toContain('Check out');
     button(screen)!.click();
