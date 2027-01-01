@@ -83,7 +83,7 @@ public sealed partial class LookupQueryTranslationTests : IDisposable
         }
 
         Assert.Equal(6, capture.Statements.Count);
-        AssertColumns(capture.Statements[0], new() { ["[org].[Company]"] = ["Id", "Code", "Name", "Status"] });
+        AssertColumns(capture.Statements[0], new() { ["[org].[Company]"] = ["Id", "Code", "Name", "Status", "LogoUrl"] });
         AssertColumns(capture.Statements[1], new() { ["[org].[Branch]"] = ["Id", "CompanyId", "Code", "Name", "Status"] });
         AssertColumns(capture.Statements[2], new() { ["[org].[Department]"] = ["Id", "CompanyId", "BranchId", "Code", "Name", "Status"] });
         AssertColumns(capture.Statements[3], new() { ["[org].[Section]"] = ["Id", "DepartmentId", "Code", "Name", "Status"] });
