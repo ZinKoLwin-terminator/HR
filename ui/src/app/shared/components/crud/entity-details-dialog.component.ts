@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { HelpDrawerComponent, HelpItem, helpItemsOf } from '../help-drawer/help-drawer.component';
 import { StatusBadgeComponent } from '../status-badge/status-badge.component';
 import { EntityDetailsDialogData, FieldConfig, FormValues } from './crud.models';
 
@@ -15,7 +16,13 @@ interface DetailRow {
 /** Read-only view of a record. Closes with `'edit'` when the user chooses Edit. */
 @Component({
   selector: 'app-entity-details-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, StatusBadgeComponent],
+  imports: [
+    MatDialogModule,
+    MatButtonModule,
+    MatIconModule,
+    StatusBadgeComponent,
+    HelpDrawerComponent,
+  ],
   template: `
     <div class="dialog-head">
       <span class="dialog-head__icon" aria-hidden="true"><mat-icon>badge</mat-icon></span>
@@ -23,6 +30,14 @@ interface DetailRow {
         <h2 mat-dialog-title>{{ data.title }}</h2>
         <p class="subtitle">{{ data.subtitle }}</p>
       </div>
+      @if (helpItems.length > 0 || data.helpIntro) {
+        <app-help-drawer
+          [title]="data.subtitle + ' — help'"
+          [intro]="data.helpIntro ?? ''"
+          [introMy]="data.helpIntroMy ?? ''"
+          [items]="helpItems"
+        />
+      }
       <button mat-icon-button type="button" class="close-btn" mat-dialog-close aria-label="Close">
         <mat-icon>close</mat-icon>
       </button>
@@ -174,6 +189,8 @@ export class EntityDetailsDialogComponent {
     badge: field.key === 'status',
     wide: field.type === 'textarea' || field.fullWidth === true,
   }));
+
+  protected readonly helpItems: HelpItem[] = helpItemsOf(this.data.fields);
 
   private display(field: FieldConfig, row: FormValues): string {
     const value = row[field.key];

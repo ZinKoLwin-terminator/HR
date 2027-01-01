@@ -122,23 +122,39 @@ export function teamThreadMessages(
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .thread {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      margin: 0 0 12px;
+      gap: 12px;
+      margin: 0 0 20px;
       padding: 0;
       list-style: none;
     }
+    /* A bubble: the other side on the left, the viewer's own on the right. */
     .message {
-      max-width: 80%;
-      padding: 8px 12px;
-      border-radius: var(--app-radius-md);
-      background: var(--mat-sys-surface-container);
+      align-self: flex-start;
+      max-width: min(640px, 82%);
+      padding: 10px 14px 12px;
+      border: 1px solid var(--app-card-border);
+      border-radius: 4px 14px 14px 14px;
+      background: var(--app-card-bg, var(--mat-sys-surface));
     }
     .message.mine {
       align-self: flex-end;
-      background: var(--mat-sys-secondary-container);
+      border-color: color-mix(
+        in srgb,
+        var(--app-color-primary, var(--mat-sys-primary)) 28%,
+        transparent
+      );
+      border-radius: 14px 4px 14px 14px;
+      background: color-mix(
+        in srgb,
+        var(--app-color-primary, var(--mat-sys-primary)) 10%,
+        transparent
+      );
     }
     .message[data-kind='InfoRequest'] {
       box-shadow: inset 3px 0 0 var(--app-color-warning);
@@ -150,29 +166,49 @@ export function teamThreadMessages(
     .head {
       display: flex;
       flex-wrap: wrap;
-      align-items: baseline;
-      gap: 8px;
+      align-items: center;
+      gap: 4px 8px;
       font: var(--mat-sys-body-small);
       color: var(--mat-sys-on-surface-variant);
     }
     .head strong {
       color: var(--mat-sys-on-surface);
+      font-weight: 600;
+    }
+    .head time {
+      margin-left: auto;
     }
     .kind {
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--app-warning-container);
+      color: var(--app-on-warning-container);
+      font: var(--mat-sys-label-small);
       font-weight: 600;
     }
     .body {
-      margin-top: 2px;
+      margin-top: 6px;
+      font: var(--mat-sys-body-medium);
+      line-height: 22px;
       white-space: pre-line;
       overflow-wrap: anywhere;
     }
     .muted {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 0 20px;
+      padding: 20px 16px;
+      border: 1px dashed var(--app-card-border);
+      border-radius: var(--app-radius-md);
       color: var(--mat-sys-on-surface-variant);
     }
     .reply {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
+      padding-top: 16px;
+      border-top: 1px solid var(--app-card-border);
     }
     .request {
       display: flex;
@@ -190,6 +226,10 @@ export function teamThreadMessages(
     .actions {
       display: flex;
       justify-content: flex-end;
+    }
+    .actions [mat-flat-button] {
+      min-width: 120px;
+      border-radius: 10px;
     }
   `,
 })

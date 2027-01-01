@@ -1,4 +1,14 @@
-<h2 mat-dialog-title>{{ data.title }}</h2>
+<div class="dialog-head">
+  <h2 mat-dialog-title>{{ data.title }}</h2>
+  @if (helpItems().length > 0 || data.helpIntro) {
+    <app-help-drawer
+      [title]="data.title + ' — help'"
+      [intro]="data.helpIntro ?? ''"
+      [introMy]="data.helpIntroMy ?? ''"
+      [items]="helpItems()"
+    />
+  }
+</div>
 
 <form class="entity-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
   <mat-dialog-content>

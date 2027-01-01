@@ -759,6 +759,8 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
       id: row?.id ?? null,
       submitLabel: isEdit ? 'Save changes' : `Create ${cfg.entityLabel.toLowerCase()}`,
       notice: cfg.formNotice?.(row ? (row as unknown as FormValues) : null) ?? null,
+      helpIntro: cfg.formHelp ?? null,
+      helpIntroMy: cfg.formHelpMy ?? null,
       save: (formValues) => {
         const values = { ...formValues, ...cfg.fixedValues };
         return row
@@ -801,6 +803,8 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
             row: row as unknown as FormValues,
             id: row.id,
             readonly: !this.canEditRow(row),
+            helpIntro: cfg.formHelp ?? null,
+            helpIntroMy: cfg.formHelpMy ?? null,
           },
           width: '640px',
           maxWidth: '96vw',

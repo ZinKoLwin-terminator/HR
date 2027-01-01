@@ -15,6 +15,7 @@ import {
   wireDependentFields,
 } from '../../forms/form-builder';
 import { FormFieldComponent } from '../form-field/form-field.component';
+import { HelpDrawerComponent, HelpItem, helpItemsOf } from '../help-drawer/help-drawer.component';
 import { EntityFormDialogData, FieldConfig, FieldOption, FormValues } from './crud.models';
 
 /** Schema-driven create/edit dialog (reactive form, dependent dropdowns, server-error mapping). */
@@ -27,6 +28,7 @@ import { EntityFormDialogData, FieldConfig, FieldOption, FormValues } from './cr
     MatIconModule,
     MatProgressSpinnerModule,
     FormFieldComponent,
+    HelpDrawerComponent,
   ],
   templateUrl: './entity-form-dialog.component.html',
   styleUrl: './entity-form-dialog.component.scss',
@@ -113,6 +115,9 @@ export class EntityFormDialogComponent {
       .filter((f) => !f.visibleWhen || f.visibleWhen(raw))
       .map((f) => (f.hintFor ? { ...f, hint: f.hintFor(raw) ?? f.hint } : f));
   });
+
+  /** Entries of the Help drawer: every field that explains itself with `help`, in form order. */
+  protected readonly helpItems = computed<HelpItem[]>(() => helpItemsOf(this.data.fields));
 
   protected optionsFor(field: FieldConfig): FieldOption[] {
     this.values(); // re-evaluate when any value changes

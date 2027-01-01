@@ -2,13 +2,21 @@
   display: block;
 }
 
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 28px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
 h2[mat-dialog-title] {
   margin: 0;
   padding: 22px 28px 16px;
   font: var(--mat-sys-title-large);
   font-weight: 700;
   letter-spacing: -0.01em;
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
 
   &::before {
     display: none;

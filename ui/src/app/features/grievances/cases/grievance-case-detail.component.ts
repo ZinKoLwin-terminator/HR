@@ -14,6 +14,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
@@ -48,6 +49,7 @@ import {
   isGrievanceOpen,
 } from '../../../core/utilities/grievance-workflow';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { HelpDrawerComponent } from '../../../shared/components/help-drawer/help-drawer.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
 import {
@@ -87,6 +89,12 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
   review: { link: '/grievances/reviews', label: 'Reviews' },
 };
 
+import {
+  GRIEVANCE_CASE_HELP_INTRO,
+  GRIEVANCE_CASE_HELP_INTRO_MY,
+  GRIEVANCE_CASE_HELP_ITEMS,
+} from './grievance-case-help';
+
 /**
  * One grievance case for the case team, in three workspaces chosen by the route:
  *  - management (`/grievances/cases/:id`): every section, triage, assignment, corrective actions,
@@ -112,12 +120,14 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
     GrievanceStatusBadgeComponent,
     GrievanceTimelineComponent,
     GrievanceTriagePanelComponent,
+    HelpDrawerComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
     MatTabsModule,
+    MatPaginatorModule,
     PageHeaderComponent,
     RouterLink,
   ],
@@ -129,6 +139,13 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
       </app-empty-state>
     } @else if (grievance(); as g) {
       <app-page-header [title]="g.caseNo" [description]="g.subject">
+        <app-help-drawer
+          pageActions
+          title="Grievance case — help"
+          [intro]="helpIntro"
+          [introMy]="helpIntroMy"
+          [items]="helpItems"
+        />
         <a pageActions mat-stroked-button [routerLink]="back().link">
           <mat-icon>arrow_back</mat-icon>{{ back().label }}
         </a>
@@ -461,6 +478,16 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
                         </tbody>
                       </table>
                     }
+                    <mat-paginator
+                      class="audit-paginator"
+                      [length]="log.total"
+                      [pageIndex]="auditPage()"
+                      [pageSize]="auditSize()"
+                      [pageSizeOptions]="[10, 25, 50]"
+                      showFirstLastButtons
+                      aria-label="Access log pages"
+                      (page)="onAuditPage($event)"
+                    />
                   } @else if (audit.error()) {
                     <p class="hint">The access log could not be loaded.</p>
                   }
@@ -513,11 +540,14 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
     }
     .card {
       padding: 16px 20px;
+      border: 1px solid var(--app-card-border);
       border-radius: var(--app-radius-lg, 12px);
-      background: var(--mat-sys-surface-container-low);
+      background: var(--app-card-bg, var(--mat-sys-surface-container-low));
     }
     h2 {
-      margin: 0 0 12px;
+      margin: 0 0 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
       font: var(--mat-sys-title-medium);
     }
     h3 {
@@ -526,8 +556,18 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
     }
     .facts {
       display: grid;
-      gap: 6px;
       margin: 0;
+    }
+    .facts > div {
+      display: grid;
+      grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.2fr);
+      align-items: baseline;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+    }
+    .facts > div:last-child {
+      border-bottom: 0;
     }
     .facts dt {
       color: var(--mat-sys-on-surface-variant);
@@ -535,6 +575,9 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
     }
     .facts dd {
       margin: 0;
+      font: var(--mat-sys-body-medium);
+      font-weight: 500;
+      text-align: end;
       overflow-wrap: anywhere;
     }
     .text {
@@ -562,12 +605,23 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
     .assignments .ended {
       color: var(--mat-sys-on-surface-variant);
     }
+    /* The tabs form one card of their own: header strip on top, content below. */
     .tabs {
+      overflow: hidden;
+      border: 1px solid var(--app-card-border);
       border-radius: var(--app-radius-lg, 12px);
-      background: var(--mat-sys-surface-container-low);
+      background: var(--app-card-bg, var(--mat-sys-surface-container-low));
+    }
+    .tabs ::ng-deep .mat-mdc-tab-header {
+      border-bottom: 1px solid var(--app-card-border);
+      background: color-mix(in srgb, var(--mat-sys-on-surface) 3%, transparent);
+    }
+    .tabs ::ng-deep .mdc-tab {
+      min-width: 0;
+      padding-inline: 20px;
     }
     .tab {
-      padding: 16px 20px;
+      padding: 20px 24px 24px;
     }
     .visibility {
       width: 280px;
@@ -580,9 +634,17 @@ const BACK: Record<GrievanceWorkspace, { link: string; label: string }> = {
     }
     .audit th,
     .audit td {
-      padding: 4px 8px;
+      padding: 8px 12px;
       text-align: start;
       border-bottom: 1px solid var(--mat-sys-outline-variant);
+    }
+    .audit th {
+      color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-label-large);
+    }
+    .audit-paginator {
+      margin-top: 8px;
+      background: transparent;
     }
   `,
 })
@@ -601,6 +663,9 @@ export class GrievanceCaseDetailComponent {
   private readonly notesPanel = viewChild(GrievanceNotesComponent);
   private readonly actionsPanel = viewChild(GrievanceCorrectiveActionsComponent);
 
+  protected readonly helpIntro = GRIEVANCE_CASE_HELP_INTRO;
+  protected readonly helpIntroMy = GRIEVANCE_CASE_HELP_INTRO_MY;
+  protected readonly helpItems = GRIEVANCE_CASE_HELP_ITEMS;
   protected readonly visibilityLabels = GRIEVANCE_ATTACHMENT_VISIBILITY_LABELS;
   protected readonly notDisclosed = GRIEVANCE_NOT_DISCLOSED_LABEL.toLowerCase();
   protected readonly back = computed(() => BACK[this.workspace()]);
@@ -630,9 +695,23 @@ export class GrievanceCaseDetailComponent {
   );
   protected readonly audit = rxResource({
     params: () =>
-      this.showAudit() ? { id: this.grievance()!.id, v: this.grievance()!.rowVersion } : undefined,
-    stream: ({ params }) => this.cases.audit(params.id, { pageIndex: 0, pageSize: 100 }),
+      this.showAudit()
+        ? {
+            id: this.grievance()!.id,
+            v: this.grievance()!.rowVersion,
+            page: this.auditPage(),
+            size: this.auditSize(),
+          }
+        : undefined,
+    stream: ({ params }) =>
+      this.cases.audit(params.id, { pageIndex: params.page, pageSize: params.size }),
   });
+  protected readonly auditPage = signal(0);
+  protected readonly auditSize = signal(10);
+  protected onAuditPage(e: PageEvent): void {
+    this.auditSize.set(e.pageSize);
+    this.auditPage.set(e.pageIndex);
+  }
   /** Departments for triage (from the grievance options every role may read). */
   private readonly options = rxResource({
     params: () => (this.workspace() === 'management' ? {} : undefined),

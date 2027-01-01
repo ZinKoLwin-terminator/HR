@@ -30,6 +30,15 @@ export const routes: Routes = [
       ),
   },
   {
+    // Public: the App Store and Google Play listings link to this page.
+    path: 'privacy-policy',
+    title: 'Privacy Policy',
+    loadComponent: () =>
+      import('./features/legal/privacy-policy/privacy-policy.component').then(
+        (m) => m.PrivacyPolicyComponent,
+      ),
+  },
+  {
     path: '',
     component: MainLayoutComponent,
     canActivate: [authGuard],

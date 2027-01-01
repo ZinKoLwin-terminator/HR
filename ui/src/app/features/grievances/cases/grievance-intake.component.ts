@@ -41,9 +41,15 @@ import {
 } from '../../../core/services/ui-notification.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { FieldErrorComponent } from '../../../shared/components/field-error/field-error.component';
+import { HelpDrawerComponent } from '../../../shared/components/help-drawer/help-drawer.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { todayIso } from '../../../shared/utilities/date.util';
 import { HrmsValidators } from '../../../shared/validators/hrms-validators';
+import {
+  GRIEVANCE_INTAKE_HELP_INTRO,
+  GRIEVANCE_INTAKE_HELP_INTRO_MY,
+  GRIEVANCE_INTAKE_HELP_ITEMS,
+} from './grievance-intake-help';
 import { safeValue } from '../../../shared/utilities/resource-value';
 
 /** The employee picker holds the typed text until an employee is chosen from the list. */
@@ -98,6 +104,7 @@ const SERVER_FIELDS: Record<string, keyof GrievanceIntakeForm['controls']> = {
   imports: [
     EmptyStateComponent,
     FieldErrorComponent,
+    HelpDrawerComponent,
     MatAutocompleteModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -116,6 +123,13 @@ const SERVER_FIELDS: Record<string, keyof GrievanceIntakeForm['controls']> = {
       title="Record grievance"
       description="File a grievance an employee raised with HR in person, by phone, email or letter."
     >
+      <app-help-drawer
+        pageActions
+        title="Record grievance — help"
+        [intro]="helpIntro"
+        [introMy]="helpIntroMy"
+        [items]="helpItems"
+      />
       <a pageActions mat-stroked-button routerLink="/grievances/cases">
         <mat-icon>arrow_back</mat-icon>Back
       </a>
@@ -183,31 +197,33 @@ const SERVER_FIELDS: Record<string, keyof GrievanceIntakeForm['controls']> = {
 
         <section class="card" aria-labelledby="what-title">
           <h2 id="what-title">What happened</h2>
-          <mat-form-field class="full">
-            <mat-label>Category</mat-label>
-            <mat-select formControlName="categoryId" required>
-              @for (c of data.categories; track c.id) {
-                <mat-option [value]="c.id">{{ c.name }}</mat-option>
+          <div class="row">
+            <mat-form-field>
+              <mat-label>Category</mat-label>
+              <mat-select formControlName="categoryId" required>
+                @for (c of data.categories; track c.id) {
+                  <mat-option [value]="c.id">{{ c.name }}</mat-option>
+                }
+              </mat-select>
+              @if (category(); as c) {
+                <mat-hint>{{ c.description }}</mat-hint>
               }
-            </mat-select>
-            @if (category(); as c) {
-              <mat-hint>{{ c.description }}</mat-hint>
-            }
-            <mat-error
-              ><app-field-error [control]="form.controls.categoryId" label="Category"
-            /></mat-error>
-          </mat-form-field>
+              <mat-error
+                ><app-field-error [control]="form.controls.categoryId" label="Category"
+              /></mat-error>
+            </mat-form-field>
 
-          <mat-form-field class="full">
-            <mat-label>Subject</mat-label>
-            <input matInput formControlName="subject" required [maxlength]="limits.subjectMax" />
-            <mat-hint align="end"
-              >{{ form.controls.subject.value.length }} / {{ limits.subjectMax }}</mat-hint
-            >
-            <mat-error
-              ><app-field-error [control]="form.controls.subject" label="Subject"
-            /></mat-error>
-          </mat-form-field>
+            <mat-form-field>
+              <mat-label>Subject</mat-label>
+              <input matInput formControlName="subject" required [maxlength]="limits.subjectMax" />
+              <mat-hint align="end"
+                >{{ form.controls.subject.value.length }} / {{ limits.subjectMax }}</mat-hint
+              >
+              <mat-error
+                ><app-field-error [control]="form.controls.subject" label="Subject"
+              /></mat-error>
+            </mat-form-field>
+          </div>
 
           <mat-form-field class="full">
             <mat-label>Description</mat-label>
@@ -341,7 +357,7 @@ const SERVER_FIELDS: Record<string, keyof GrievanceIntakeForm['controls']> = {
       display: flex;
       flex-direction: column;
       gap: 16px;
-      max-width: 880px;
+      width: 100%;
     }
     .card {
       padding: 16px 20px;
@@ -355,17 +371,22 @@ const SERVER_FIELDS: Record<string, keyof GrievanceIntakeForm['controls']> = {
     .full {
       width: 100%;
     }
+    /* Fields keep a clear gap below their hint line (hints sit under the box). */
+    .card mat-form-field {
+      margin-bottom: 14px;
+    }
     .row {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 0 16px;
+      align-items: start;
     }
     .hint,
     .muted {
       color: var(--mat-sys-on-surface-variant);
     }
     .hint {
-      margin: 4px 0 0;
+      margin: 6px 0 0;
       font: var(--mat-sys-body-small);
     }
     .error {
@@ -391,6 +412,9 @@ export class GrievanceIntakeComponent implements HasUnsavedChanges {
   private readonly toast = inject(UiNotificationService);
   protected readonly apiMode = inject(SERVER_SESSION);
 
+  protected readonly helpIntro = GRIEVANCE_INTAKE_HELP_INTRO;
+  protected readonly helpIntroMy = GRIEVANCE_INTAKE_HELP_INTRO_MY;
+  protected readonly helpItems = GRIEVANCE_INTAKE_HELP_ITEMS;
   protected readonly limits = GRIEVANCE_LIMITS;
   protected readonly today = todayIso();
   protected readonly channels = GRIEVANCE_INTAKE_CHANNELS;

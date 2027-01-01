@@ -55,6 +55,13 @@ export interface FieldConfig {
   /** Date of birth: person must be at least this many years old. */
   minAge?: number;
   hint?: string;
+  /**
+   * Longer explanation of the field and how it works, listed in the form's Help drawer (the Help
+   * button in the dialog header). Use `hint` for the one-line rule shown under the field itself.
+   */
+  help?: string;
+  /** Burmese version of `help`; the Help drawer then offers an English / မြန်မာ switch. */
+  helpMy?: string;
   placeholder?: string;
   /** Options for `select`, derived from the current form values (enables dependent dropdowns). */
   options?: (values: FormValues, context: FieldContext) => FieldOption[];
@@ -166,6 +173,10 @@ export interface CrudPageConfig<T extends Entity> {
   printable?: boolean;
   /** Note shown at the top of the create/edit form (`null` for a new record); null hides it. */
   formNotice?: (row: FormValues | null) => string | null;
+  /** Opening paragraph of the create/edit form's Help drawer (see `FieldConfig.help` for the fields). */
+  formHelp?: string;
+  /** Burmese version of `formHelp`. */
+  formHelpMy?: string;
   /** Shows Export (and Import) buttons for this list, backed by the Excel module with this code. */
   excel?: { moduleCode: string; import?: boolean };
   /**
@@ -244,6 +255,13 @@ export interface EntityFormDialogData<T extends Entity = Entity> {
   submitLabel: string;
   /** Note shown above the fields (for example why some are read-only). */
   notice?: string | null;
+  /**
+   * Opening paragraph of the form's Help drawer. The drawer (a Help button in the dialog header)
+   * appears when this is set or any field has `help`.
+   */
+  helpIntro?: string | null;
+  /** Burmese version of `helpIntro`. */
+  helpIntroMy?: string | null;
   save: (values: FormValues) => Observable<T>;
 }
 
@@ -255,4 +273,7 @@ export interface EntityDetailsDialogData {
   id: number;
   /** Hide the Edit button (view-only records). */
   readonly?: boolean;
+  /** Opening paragraph of the Help drawer (English and Burmese); see `FieldConfig.help`. */
+  helpIntro?: string | null;
+  helpIntroMy?: string | null;
 }
