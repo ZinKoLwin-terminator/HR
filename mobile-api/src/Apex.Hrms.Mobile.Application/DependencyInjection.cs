@@ -72,6 +72,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<GetLeaveTypesQuery, IReadOnlyList<MobileLeaveTypeDto>>, GetLeaveTypesHandler>()
             .AddScoped<IUseCase<GetLeaveBalancesQuery, IReadOnlyList<MobileLeaveBalanceDto>>, GetLeaveBalancesHandler>()
             .AddScoped<IUseCase<ApplyLeaveCommand, MobileLeaveRequestDto>, ApplyLeaveHandler>()
+            .AddScoped<IUseCase<GetLeaveDeadlineQuery, MobileLeaveDeadlineDto>, GetLeaveDeadlineHandler>()
             .AddScoped<IUseCase<GetUnpaidDaysPreviewQuery, IReadOnlyList<UnpaidLeavePreviewDto>>, GetUnpaidDaysPreviewHandler>()
             .AddScoped<IUseCase<GetLeaveRequestsQuery, MobilePage<MobileLeaveRequestDto>>, GetLeaveRequestsHandler>()
             .AddScoped<IUseCase<GetLeaveRequestQuery, MobileLeaveRequestDto>, GetLeaveRequestHandler>()

@@ -50,6 +50,7 @@ are under [Team](#team-13)): no request carries an employee id. The host never f
 | `GET /api/v1/leave/requests?pageNumber&pageSize&status` | | a page of requests (drafts left out) |
 | `GET /api/v1/leave/requests/{id}` | | one request, with the unpaid days of the sandwich rule |
 | `GET /api/v1/leave/unpaid-days?leaveTypeId&startDate&endDate&dayPortion` | | the days that may become unpaid because of a request that is not sent yet |
+| `GET /api/v1/leave/apply-deadline?leaveTypeId&startDate&endDate&dayPortion` | | until when a request that is not sent yet may be sent (apply cutoff of the leave type) |
 | `POST /api/v1/leave/requests/{id}/cancel` | leave:Create | the request, by the HRMS cancel rule |
 | `GET /api/v1/payslips?pageNumber&pageSize&year` | | a page of payslips of Approved or Paid runs |
 | `GET /api/v1/payslips/{id}` | | one payslip with its lines (basic salary as the first earning) |

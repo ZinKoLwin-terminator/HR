@@ -29,27 +29,35 @@ internal sealed class LeaveCutoffRule(
     {
         if (application is not { StartDate: { } start, EndDate: { } end }
             || (self.TierOf("leave") == AccessTier.All && user.EmployeeId != application.EmployeeId)
-            || await types.FindAsync(application.LeaveTypeId, cancellationToken) is not { ApplyCutoffMinutes: { } minutes } type
-            || await employees.FindAsync(application.EmployeeId, cancellationToken) is not { } employee)
+            || await FindAsync(application.EmployeeId, application.LeaveTypeId, start, end, application.HalfDayPeriod, cancellationToken)
+                is not { IsPast: true } found)
         {
             return Result.Success();
+        }
+
+        var until = found.Deadline.ToString("HH:mm 'on' dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return Result.Failure(AppError.Validation(
+            $"{found.TypeName} must be requested before {until}.", "startDate", $"Too late: apply before {until}."));
+    }
+
+    /// <summary>Until when (business time) the leave may be submitted; null when the type has no cutoff or the day has no shift.</summary>
+    public async Task<LeaveDeadline?> FindAsync(
+        int employeeId, int leaveTypeId, DateOnly start, DateOnly end, HalfDayPeriod? half, CancellationToken cancellationToken)
+    {
+        if (await types.FindAsync(leaveTypeId, cancellationToken) is not { ApplyCutoffMinutes: { } minutes } type
+            || await employees.FindAsync(employeeId, cancellationToken) is not { } employee)
+        {
+            return null;
         }
 
         var day = await FirstWorkingDayAsync(employee, start, end, cancellationToken);
         if (await attendance.ShiftOnAsync(employee, day, cancellationToken) is not { } shift)
         {
-            return Result.Success();
+            return null;
         }
 
-        var deadline = LeaveCutoff.Deadline(day, shift.Rules, application.HalfDayPeriod, minutes);
-        if (clock.Today.ToDateTime(clock.TimeNow) < deadline)
-        {
-            return Result.Success();
-        }
-
-        var until = deadline.ToString("HH:mm 'on' dd/MM/yyyy", CultureInfo.InvariantCulture);
-        return Result.Failure(AppError.Validation(
-            $"{type.Name} must be requested before {until}.", "startDate", $"Too late: apply before {until}."));
+        var deadline = LeaveCutoff.Deadline(day, shift.Rules, half, minutes);
+        return new LeaveDeadline(type.Name, deadline, clock.Today.ToDateTime(clock.TimeNow) >= deadline);
     }
 
     /// <summary>
@@ -82,3 +90,6 @@ internal sealed class LeaveCutoffRule(
         return counted ?? start;
     }
 }
+
+/// <summary>The moment from which leave of the type is too late, and whether it has passed.</summary>
+internal sealed record LeaveDeadline(string TypeName, DateTime Deadline, bool IsPast);

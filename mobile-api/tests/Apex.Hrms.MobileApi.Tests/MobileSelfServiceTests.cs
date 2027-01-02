@@ -46,6 +46,7 @@ public sealed class MobileSelfServiceTests
     [InlineData("GET", "/api/v1/attendance/history")]
     [InlineData("GET", "/api/v1/leave/balances")]
     [InlineData("GET", "/api/v1/leave/unpaid-days")]
+    [InlineData("GET", "/api/v1/leave/apply-deadline")]
     [InlineData("GET", "/api/v1/team/requests/leave/1/unpaid-days")]
     [InlineData("POST", "/api/v1/leave/requests")]
     [InlineData("GET", "/api/v1/payslips")]

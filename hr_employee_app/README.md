@@ -519,8 +519,8 @@ tool/run-sandwich-test.sh
 leave type on the real clock: with "7 days before the shift starts" the next
 working day is refused and the message names the deadline, HR changes the cutoff to
 "until the shift starts" while the form is open and the same form is accepted, and
-a working day whose shift has already started is refused. A refused request leaves
-nothing behind. Same conditions again:
+a working day whose shift has already started is refused. The form names the
+deadline before anything is sent, and a refused request leaves nothing behind. Same conditions again:
 
 ```bash
 tool/run-cutoff-test.sh

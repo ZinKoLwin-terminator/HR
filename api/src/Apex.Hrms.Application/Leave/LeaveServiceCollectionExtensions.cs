@@ -28,6 +28,7 @@ internal static class LeaveServiceCollectionExtensions
         services.AddScoped<UnpaidLeaveDayService>();
         services.AddScoped<ISandwichLeaveRuleHandler, SandwichLeaveRuleHandler>();
         services.AddScoped<IUnpaidLeavePreviewHandler, UnpaidLeavePreviewHandler>();
+        services.AddScoped<ILeaveDeadlinePreviewHandler, LeaveDeadlinePreviewHandler>();
 
         return services
             .AddLeaveTypes()

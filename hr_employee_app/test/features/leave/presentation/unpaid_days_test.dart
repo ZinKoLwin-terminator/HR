@@ -8,6 +8,7 @@ import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
 import 'package:hr_employee_app/features/leave/data/models/unpaid_day_models.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
@@ -54,6 +55,17 @@ void main() {
       (_) async => const Result<List<LeaveBalance>>.success(<LeaveBalance>[]),
     );
   });
+
+  setUp(
+    () => when(
+      () => repository.getApplyDeadline(
+        leaveTypeId: any(named: 'leaveTypeId'),
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
+        dayPortion: any(named: 'dayPortion'),
+      ),
+    ).thenAnswer((_) async => const Result<ApplyDeadline?>.success(null)),
+  );
 
   void answer(Result<List<UnpaidDayForecast>> result) => when(
     () => repository.previewUnpaidDays(

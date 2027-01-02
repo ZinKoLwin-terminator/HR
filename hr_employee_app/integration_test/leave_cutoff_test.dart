@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
+import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -79,9 +81,25 @@ void main() {
       '${DateFormat('dd/MM/yyyy').format(day)}.',
     );
 
+    /// The form itself names the deadline, before anything is sent.
+    Future<void> hint(DateTime day, {required bool late}) => app.waitFor(
+      'the deadline on the form',
+      find.text(
+        translate(
+          AppLanguage.english,
+          late
+              ? 'Too late to apply: the deadline was {0}, {1}.'
+              : 'Apply before {0}, {1}.',
+          <Object>[DateFormatter.weekdayDayMonth(day), '9:00 AM'],
+        ),
+      ),
+    );
+
     // --- Seven days ahead is the rule: the next working day is too late. ---
     const String reason = 'TST- cutoff coming day';
-    await applyForLeave(app, type: type, day: coming, reason: reason);
+    await fillLeaveForm(app, type: type, day: coming, reason: reason);
+    await hint(DateTime(coming.year, coming.month, coming.day - 7), late: true);
+    await app.tapText('Submit request');
     await refusedBefore(DateTime(coming.year, coming.month, coming.day - 7));
     await mark('too-late');
     expect(await app.getAll(ApiEndpoints.leaveRequests), isEmpty);
@@ -105,13 +123,28 @@ void main() {
     await app.waitForMessage('Leave request submitted.');
     await mark('accepted');
 
+    // --- Later leave is in time, which the form says in both languages. ---
+    final DateTime later = DateTime(coming.year, coming.month, coming.day + 7);
+    await fillLeaveForm(app, type: type, day: later, reason: 'TST- not sent');
+    await hint(later, late: false);
+    await mark('in-time');
+    await app.useLanguage(AppLanguage.myanmar);
+    await app.waitFor(
+      'the Burmese hint',
+      find.textContaining('မတိုင်မီ တင်ရပါမည်'),
+    );
+    await mark('in-time-my');
+    await app.useLanguage(AppLanguage.english);
+
     // --- A working day whose shift has started is refused. ---
-    await applyForLeave(
+    await fillLeaveForm(
       app,
       type: type,
       day: past,
       reason: 'TST- cutoff past day',
     );
+    await hint(past, late: true);
+    await app.tapText('Submit request');
     await refusedBefore(past);
     await mark('past-day');
 

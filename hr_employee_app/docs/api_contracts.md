@@ -460,6 +460,18 @@ Empty while the rule is off, which is the default.
 `applicationNo` is set for a day of other leave of the employee. With `monthClosed` the day stays
 paid, because the payroll of its month is finished.
 
+### GET `/leave/apply-deadline?leaveTypeId=1&startDate=2026-04-03&endDate=2026-04-06&dayPortion=FullDay`
+
+Until when a request that is not sent yet may be sent: the apply cutoff of the leave type, counted
+from the shift of the first working day (from its second half for `SecondHalf`).
+
+```json
+{ "date": "2026-04-03", "time": "09:00", "isTooLate": false }
+```
+
+`date` and `time` are the workplace's, not the phone's, and both `null` when there is no cutoff.
+POST `/leave/requests` checks the same rule and refuses a late request with `400` on `startDate`.
+
 ### POST `/leave/requests/{id}/cancel`
 
 Returns the updated `LeaveRequest`. Allowed only while the status is `Pending`.

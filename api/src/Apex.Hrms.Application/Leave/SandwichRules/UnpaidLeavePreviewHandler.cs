@@ -35,9 +35,6 @@ internal sealed class UnpaidLeavePreviewHandler(
     EntityLoader<LeaveApplication> loader,
     UnpaidLeaveDayService unpaidDays) : IUnpaidLeavePreviewHandler
 {
-    /// <summary>The longest range worked out; no leave type allows nearly as much.</summary>
-    private const int MaxRangeDays = 366;
-
     public async Task<Result<IReadOnlyList<UnpaidLeavePreviewDto>>> ForRequestAsync(UnpaidLeavePreviewRequest request, CancellationToken cancellationToken)
     {
         var own = self.EnsureCanActFor("leave", request.EmployeeId);
@@ -46,15 +43,7 @@ internal sealed class UnpaidLeavePreviewHandler(
             return Result.Failure<IReadOnlyList<UnpaidLeavePreviewDto>>(own.Error);
         }
 
-        var valid = new Violations()
-            .AddIf(request.StartDate is null, "startDate", "Choose the first day.")
-            .AddIf(request.EndDate is null, "endDate", "Choose the last day.")
-            .AddIf(request.EndDate < request.StartDate, "endDate", "Must be on or after the start date.")
-            .AddIf(
-                request is { StartDate: { } first, EndDate: { } last } && last.DayNumber - first.DayNumber >= MaxRangeDays,
-                "endDate",
-                $"At most {MaxRangeDays} days at a time.")
-            .ToResult();
+        var valid = LeavePreviewRange.Check(request.StartDate, request.EndDate);
         if (valid.IsFailure)
         {
             return Result.Failure<IReadOnlyList<UnpaidLeavePreviewDto>>(valid.Error);

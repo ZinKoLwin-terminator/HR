@@ -265,6 +265,8 @@ leave counts from the second half, and grace minutes do not count. Once the mome
 earlier day is refused when it is submitted, by the server's clock; approving later is fine, and a draft saved in time does not
 help. HR staff (`leave:Approve` with `employees:Edit`) may submit late for someone else, not for themselves; managers may not.
 Without a cutoff, the default, past leave is accepted.
+The leave form of the mobile app names the deadline, or says that it is too late, before the request is sent
+(`GET /api/v1/leave/apply-deadline`).
 
 **Sandwich rule (web and mobile app).** With a rule switched on at Leave → Sandwich Leave
 (`/api/sandwich-leave-rules`, changes need `leave:Edit`; one rule for every company plus one per company that differs),

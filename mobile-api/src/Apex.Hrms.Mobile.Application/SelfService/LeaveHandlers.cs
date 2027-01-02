@@ -1,3 +1,4 @@
+using System.Globalization;
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Leave.Applications;
 using Apex.Hrms.Application.Leave.Balances;
@@ -441,6 +442,37 @@ internal sealed class GetUnpaidDaysPreviewHandler(MobileSelf self, IUnpaidLeaveP
         return await preview.ForRequestAsync(
             new UnpaidLeavePreviewRequest(own.Value, leaveTypeId, request.StartDate, request.EndDate, halfDay),
             cancellationToken);
+    }
+}
+
+/// <summary>Until when a request that is not sent yet may be sent, by the rule that the submit checks.</summary>
+internal sealed class GetLeaveDeadlineHandler(MobileSelf self, ILeaveDeadlinePreviewHandler preview) : IUseCase<GetLeaveDeadlineQuery, MobileLeaveDeadlineDto>
+{
+    public async Task<Result<MobileLeaveDeadlineDto>> HandleAsync(GetLeaveDeadlineQuery request, CancellationToken cancellationToken)
+    {
+        var own = self.EmployeeId();
+        if (own.IsFailure)
+        {
+            return Result.Failure<MobileLeaveDeadlineDto>(own.Error);
+        }
+
+        if (!MobileIds.TryParse(request.LeaveTypeId, out var leaveTypeId))
+        {
+            return Result.Failure<MobileLeaveDeadlineDto>(MobileErrors.Validation("leaveTypeId", "Choose a leave type."));
+        }
+
+        // Only the second half starts later than the day.
+        HalfDayPeriod? half = string.Equals(request.DayPortion?.Trim(), "SecondHalf", StringComparison.OrdinalIgnoreCase) ? HalfDayPeriod.Afternoon : null;
+        var found = await preview.HandleAsync(
+            new LeaveDeadlinePreviewRequest(own.Value, leaveTypeId, request.StartDate, request.EndDate, half), cancellationToken);
+        if (found.IsFailure)
+        {
+            return Result.Failure<MobileLeaveDeadlineDto>(found.Error);
+        }
+
+        return Result.Success(found.Value.ApplyBefore is { } before
+            ? new MobileLeaveDeadlineDto(DateOnly.FromDateTime(before), before.ToString("HH:mm", CultureInfo.InvariantCulture), found.Value.IsTooLate)
+            : new MobileLeaveDeadlineDto(null, null, false));
     }
 }
 

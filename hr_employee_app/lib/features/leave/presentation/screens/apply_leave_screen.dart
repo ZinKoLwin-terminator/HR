@@ -17,12 +17,14 @@ import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
 import 'package:hr_employee_app/core/widgets/mock_data_banner.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_controllers.dart';
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/apply_deadline_hint.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/attachment_picker.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/shared/helpers/currency_formatter.dart';
@@ -285,6 +287,8 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
         .submission
         .failureOrNull;
     if (failure != null) {
+      // The deadline may have passed, or changed, while the form was open.
+      ref.invalidate(applyDeadlineProvider);
       AppSnackBar.failure(context, failure);
     }
   }
@@ -323,20 +327,22 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
           ).estimatedDays
         : null;
 
-    final List<UnpaidDayForecast> unpaidDays =
+    final LeaveDraftQuery? draft =
         _leaveType == null || _startDate == null || _endDate == null
+        ? null
+        : (
+            leaveTypeId: _leaveType!.id,
+            startDate: _startDate!,
+            endDate: _endDate!,
+            dayPortion: _dayPortion,
+          );
+    final List<UnpaidDayForecast> unpaidDays = draft == null
         ? const <UnpaidDayForecast>[]
-        : ref
-                  .watch(
-                    unpaidDaysPreviewProvider((
-                      leaveTypeId: _leaveType!.id,
-                      startDate: _startDate!,
-                      endDate: _endDate!,
-                      dayPortion: _dayPortion,
-                    )),
-                  )
-                  .value ??
+        : ref.watch(unpaidDaysPreviewProvider(draft)).value ??
               const <UnpaidDayForecast>[];
+    final ApplyDeadline? deadline = draft == null
+        ? null
+        : ref.watch(applyDeadlineProvider(draft)).value;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -407,6 +413,10 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
                                           color: context.palette.danger,
                                         ),
                                   ),
+                                ],
+                                if (deadline != null) ...<Widget>[
+                                  Gap.md,
+                                  ApplyDeadlineHint(deadline: deadline),
                                 ],
                                 Gap.lg,
                                 _DaysPreview(

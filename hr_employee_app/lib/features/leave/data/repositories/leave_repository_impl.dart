@@ -3,6 +3,7 @@ import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/utils/app_logger.dart';
 import 'package:hr_employee_app/features/leave/data/datasources/leave_remote_datasource.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
@@ -99,6 +100,24 @@ class LeaveRepositoryImpl with RepositoryGuard implements LeaveRepository {
     return guard(
       operation: 'previewUnpaidDays',
       () => _remote.previewUnpaidDays(
+        leaveTypeId: leaveTypeId,
+        startDate: startDate,
+        endDate: endDate,
+        dayPortion: dayPortion,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ApplyDeadline?>> getApplyDeadline({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  }) {
+    return guard(
+      operation: 'getApplyDeadline',
+      () => _remote.getApplyDeadline(
         leaveTypeId: leaveTypeId,
         startDate: startDate,
         endDate: endDate,
