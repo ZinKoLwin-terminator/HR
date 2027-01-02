@@ -29,6 +29,7 @@ public sealed class EmulatorLeaverHost : MobileApiTest
             ["USE_MOCK_DATA"] = "false",
             ["API_BASE_URL"] = EmulatorFiles.ApiBaseUrl,
             ["HRMS_E2E_PORT"] = EmulatorFiles.ApiPort,
+            ["HRMS_E2E_PHONE"] = EmulatorFiles.IsPhone,
             ["LEAVER_CODE"] = employee.EmployeeCode,
             ["LEAVER_PASSWORD"] = account.Password,
         }));
@@ -54,8 +55,11 @@ internal static class EmulatorFiles
     /// <summary>The port the script starts the mobile API on: 5000 unless it is in use and the run names another one.</summary>
     public static string ApiPort => Environment.GetEnvironmentVariable("HRMS_E2E_PORT") is { Length: > 0 } port ? port : "5000";
 
-    /// <summary>The mobile API of the script, as the emulator sees it.</summary>
-    public static string ApiBaseUrl => $"http://10.0.2.2:{ApiPort}/api/v1";
+    /// <summary>"true" for a phone on the USB cable, which reaches this PC through <c>adb reverse</c>.</summary>
+    public static string IsPhone => Environment.GetEnvironmentVariable("HRMS_E2E_PHONE") == "true" ? "true" : "false";
+
+    /// <summary>The mobile API of the script, as the emulator or the phone sees it.</summary>
+    public static string ApiBaseUrl => $"http://{(IsPhone == "true" ? "127.0.0.1" : "10.0.2.2")}:{ApiPort}/api/v1";
 
     /// <summary>Written under another name first, so the script never reads half a file.</summary>
     public static async Task WriteAsync(string name, string text)

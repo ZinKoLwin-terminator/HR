@@ -39,6 +39,7 @@ public sealed class EmulatorCutoffHost : MobileApiTest
             ["USE_MOCK_DATA"] = "false",
             ["API_BASE_URL"] = EmulatorFiles.ApiBaseUrl,
             ["HRMS_E2E_PORT"] = EmulatorFiles.ApiPort,
+            ["HRMS_E2E_PHONE"] = EmulatorFiles.IsPhone,
             ["HRMS_E2E_ALLOW_WRITES"] = "1",
             ["CUTOFF_EMPLOYEE"] = mia.EmployeeCode,
             ["CUTOFF_EMPLOYEE_PASSWORD"] = account.Password,

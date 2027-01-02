@@ -2,6 +2,9 @@
 # The emulator test integration_test/leaver_test.dart: HR records an exit while the employee has the app open.
 # Run in Git Bash on Windows, with the emulator started and port 5000 free:  hr_employee_app/tool/run-leaver-test.sh
 # When your own mobile API holds port 5000, leave it running and name another port:  HRMS_E2E_PORT=5010 hr_employee_app/tool/...
+# On a phone with USB debugging, unlocked: name it as adb devices does, hr_employee_app/tool/run-leaver-test.sh <serial>. The screen
+# is kept on during the run. The pictures show the whole screen, so switch notifications off. HRMS_E2E_32BIT=1 installs a 32-bit app, for a PC without the
+# 64-bit engine files (a download of 190 MB).
 #
 # Everything is fictional and thrown away. The mobile API runs on HR_IntegrationTests (LocalDB), never on HR, so do not run the
 # integration tests of api/ or mobile-api/ at the same time. The app is installed under a package name of its own, so the app and
@@ -18,12 +21,13 @@ esac
 
 DEVICE=${1:-emulator-5554}
 export HRMS_E2E_PORT=${HRMS_E2E_PORT:-5000}
+case $DEVICE in emulator-*) export HRMS_E2E_PHONE=false ;; *) export HRMS_E2E_PHONE=true ;; esac
 ROOT=$(cd "$(dirname "$0")/../.." && pwd) || exit 1
 TESTS=tests/Apex.Hrms.MobileApi.IntegrationTests
 ADB="${LOCALAPPDATA:-}/Android/Sdk/platform-tools/adb.exe"
 command -v adb >/dev/null 2>&1 && ADB=adb
 
-"$ADB" -s "$DEVICE" get-state >/dev/null 2>&1 || { echo "No emulator '$DEVICE': start it first."; exit 1; }
+"$ADB" -s "$DEVICE" get-state >/dev/null 2>&1 || { echo "No device '$DEVICE': start the emulator or connect the phone first."; exit 1; }
 if netstat -ano | grep LISTENING | grep -q ":$HRMS_E2E_PORT "; then echo "Port $HRMS_E2E_PORT is in use: stop the mobile API or set HRMS_E2E_PORT."; exit 1; fi
 
 DIR=$(cygpath -m "$(mktemp -d)") || exit 1
@@ -32,6 +36,7 @@ export HRMS_LEAVER_DIR="$DIR"
 HOST=""
 API=""
 APP=""
+STAY_ON=""
 
 finish() {
   trap - EXIT
@@ -41,9 +46,20 @@ finish() {
   [ -n "$HOST" ] && wait "$HOST"
   : > "$DIR/defines.json"
   "$ADB" -s "$DEVICE" uninstall com.apexcore.hr_employee_app.leavertest >/dev/null 2>&1
+  if [ -n "$STAY_ON" ]; then
+    "$ADB" -s "$DEVICE" shell settings put global stay_on_while_plugged_in "$STAY_ON"
+    "$ADB" -s "$DEVICE" reverse --remove "tcp:$HRMS_E2E_PORT" >/dev/null 2>&1
+  fi
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
+
+if [ "$HRMS_E2E_PHONE" = true ]; then
+  "$ADB" -s "$DEVICE" reverse "tcp:$HRMS_E2E_PORT" "tcp:$HRMS_E2E_PORT" >/dev/null || exit 1
+  STAY_ON=$("$ADB" -s "$DEVICE" shell settings get global stay_on_while_plugged_in | tr -d '\r')
+  case $STAY_ON in ''|*[!0-9]*) STAY_ON=0 ;; esac
+  "$ADB" -s "$DEVICE" shell svc power stayon usb
+fi
 
 cd "$ROOT/mobile-api" || exit 1
 dotnet build $TESTS -c Release -nologo -v q || exit 1
@@ -72,14 +88,22 @@ case $("$ADB" -s "$DEVICE" shell getprop ro.product.cpu.abi | tr -d '\r') in
   arm64-v8a) PLATFORM=android-arm64 ;;
   *) PLATFORM=android-arm ;;
 esac
-flutter build apk --debug --target-platform "$PLATFORM" --target integration_test/$TEST.dart \
+# flutter test always builds for the processor of the device itself, so the 32-bit app is started by flutter drive.
+SPLIT=""
+if [ -n "${HRMS_E2E_32BIT:-}" ]; then PLATFORM=android-arm SPLIT=--split-per-abi; fi
+flutter build apk --debug --target-platform "$PLATFORM" $SPLIT --target integration_test/$TEST.dart \
   --dart-define-from-file="$DIR/defines.json" > "$DIR/build.txt" 2>&1 \
   || { echo "The app did not build:"; tail -20 "$DIR/build.txt"; exit 1; }
 grep -q '"applicationId": "com.apexcore.hr_employee_app.leavertest"' build/app/outputs/apk/debug/output-metadata.json \
   || { echo "The test build does not have its own package name; nothing was installed."; exit 1; }
 "$ADB" -s "$DEVICE" logcat -c
-flutter test integration_test/$TEST.dart -d "$DEVICE" --no-uninstall \
-  --dart-define-from-file="$DIR/defines.json" > "$DIR/app.txt" 2>&1 & APP=$!
+if [ -n "$SPLIT" ]; then
+  flutter drive -d "$DEVICE" --driver=test_driver/integration_test.dart --target=integration_test/$TEST.dart \
+    --use-application-binary=build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk > "$DIR/app.txt" 2>&1 & APP=$!
+else
+  flutter test integration_test/$TEST.dart -d "$DEVICE" --no-uninstall \
+    --dart-define-from-file="$DIR/defines.json" > "$DIR/app.txt" 2>&1 & APP=$!
+fi
 
 while kill -0 "$APP" 2>/dev/null; do
   for mark in $MARKS; do

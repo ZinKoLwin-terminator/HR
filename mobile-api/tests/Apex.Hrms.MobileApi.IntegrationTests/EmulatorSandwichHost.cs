@@ -41,6 +41,7 @@ public sealed class EmulatorSandwichHost : MobileApiTest
             ["USE_MOCK_DATA"] = "false",
             ["API_BASE_URL"] = EmulatorFiles.ApiBaseUrl,
             ["HRMS_E2E_PORT"] = EmulatorFiles.ApiPort,
+            ["HRMS_E2E_PHONE"] = EmulatorFiles.IsPhone,
             ["HRMS_E2E_ALLOW_WRITES"] = "1",
             ["SANDWICH_EMPLOYEE"] = ben.EmployeeCode,
             ["SANDWICH_EMPLOYEE_PASSWORD"] = employee.Password,

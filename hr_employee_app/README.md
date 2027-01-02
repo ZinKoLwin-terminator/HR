@@ -529,6 +529,12 @@ tool/run-cutoff-test.sh
 If your own mobile API holds port 5000, leave it running and give the script
 another port: `HRMS_E2E_PORT=5010 tool/run-cutoff-test.sh`.
 
+The three scripts also run on a phone with USB debugging: give its serial from
+`adb devices`, as in `tool/run-cutoff-test.sh <serial>`, and leave it unlocked. The
+phone reaches the API through the cable, its screen stays on until the end, and its
+own app is not touched. `HRMS_E2E_32BIT=1` installs a 32-bit app instead, when the
+64-bit engine (190 MB) is not on this PC yet. The pictures show the whole screen, notifications included.
+
 ## Code quality
 
 ```bash
