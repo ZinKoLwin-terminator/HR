@@ -502,6 +502,16 @@ database and the app on the emulator stay as they are. It needs LocalDB and the
 Debug build of `HR DBPJ`, like the API integration tests, and shares their
 database: never run them at the same time.
 
+`integration_test/sandwich_leave_test.dart` (MOB-SW-01) follows leave around a
+weekend: the employee asks for a Friday and then for the Monday after it and is
+warned that both may become unpaid, the manager sees it before approving, the
+request then shows the unpaid day, and after HR keeps it paid the reason. It runs
+the same way, under the same conditions and without touching `HR`:
+
+```bash
+tool/run-sandwich-test.sh
+```
+
 ## Code quality
 
 ```bash

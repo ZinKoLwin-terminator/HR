@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'e2e_app.dart';
 
-/// Fills in and sends the leave form for one whole day, from the dashboard.
-Future<void> applyForLeave(
+/// Fills in the leave form for one whole day, from the dashboard.
+Future<void> fillLeaveForm(
   E2eApp app, {
   required Json type,
   required DateTime day,
@@ -25,6 +25,16 @@ Future<void> applyForLeave(
     ),
     reason,
   );
+}
+
+/// Fills in and sends the leave form for one whole day, from the dashboard.
+Future<void> applyForLeave(
+  E2eApp app, {
+  required Json type,
+  required DateTime day,
+  required String reason,
+}) async {
+  await fillLeaveForm(app, type: type, day: day, reason: reason);
   await app.tapText('Submit request');
 }
 

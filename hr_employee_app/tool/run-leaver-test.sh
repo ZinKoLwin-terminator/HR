@@ -7,6 +7,13 @@
 # the session already on the emulator stay. Screenshots and logs go to a new temporary folder, printed first.
 set -u
 
+# run-sandwich-test.sh runs its own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
+case ${SUITE:=leaver} in
+  leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="signed-in resigned signed-out login-refused" ;;
+  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned approver unpaid kept-paid" ;;
+  *) echo "Unknown suite '$SUITE'."; exit 1 ;;
+esac
+
 DEVICE=${1:-emulator-5554}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd) || exit 1
 TESTS=tests/Apex.Hrms.MobileApi.IntegrationTests
@@ -38,13 +45,13 @@ trap 'exit 130' INT TERM
 cd "$ROOT/mobile-api" || exit 1
 dotnet build $TESTS -c Release -nologo -v q || exit 1
 
-dotnet test $TESTS -c Release --no-build --filter "FullyQualifiedName~EmulatorLeaverHost" > "$DIR/host.txt" 2>&1 & HOST=$!
+dotnet test $TESTS -c Release --no-build --filter "FullyQualifiedName~$HOST_TEST" > "$DIR/host.txt" 2>&1 & HOST=$!
 for _ in $(seq 120); do
   [ -s "$DIR/defines.json" ] && break
   kill -0 "$HOST" 2>/dev/null || break
   sleep 1
 done
-[ -s "$DIR/defines.json" ] || { echo "The employee was not made:"; tail -20 "$DIR/host.txt"; exit 1; }
+[ -s "$DIR/defines.json" ] || { echo "The test data was not made:"; tail -20 "$DIR/host.txt"; exit 1; }
 
 cd "$ROOT/mobile-api/src/Apex.Hrms.MobileApi/bin/Release/net10.0" || exit 1
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5000 \
@@ -62,21 +69,21 @@ case $("$ADB" -s "$DEVICE" shell getprop ro.product.cpu.abi | tr -d '\r') in
   arm64-v8a) PLATFORM=android-arm64 ;;
   *) PLATFORM=android-arm ;;
 esac
-flutter build apk --debug --target-platform "$PLATFORM" --target integration_test/leaver_test.dart \
+flutter build apk --debug --target-platform "$PLATFORM" --target integration_test/$TEST.dart \
   --dart-define-from-file="$DIR/defines.json" > "$DIR/build.txt" 2>&1 \
   || { echo "The app did not build:"; tail -20 "$DIR/build.txt"; exit 1; }
 grep -q '"applicationId": "com.apexcore.hr_employee_app.leavertest"' build/app/outputs/apk/debug/output-metadata.json \
   || { echo "The test build does not have its own package name; nothing was installed."; exit 1; }
 "$ADB" -s "$DEVICE" logcat -c
-flutter test integration_test/leaver_test.dart -d "$DEVICE" --no-uninstall \
+flutter test integration_test/$TEST.dart -d "$DEVICE" --no-uninstall \
   --dart-define-from-file="$DIR/defines.json" > "$DIR/app.txt" 2>&1 & APP=$!
 
 while kill -0 "$APP" 2>/dev/null; do
-  for mark in signed-in resigned signed-out login-refused; do
+  for mark in $MARKS; do
     if [ ! -e "$DIR/$mark.png" ] && grep -q "E2E-MARK $mark" "$DIR/app.txt"; then
       "$ADB" -s "$DEVICE" exec-out screencap -p > "$DIR/$mark.png"
       echo "$(date +%T) $mark"
-      [ "$mark" = signed-in ] && touch "$DIR/go"
+      [ "$mark" = "$GO" ] && touch "$DIR/go"
     fi
   done
   sleep 0.5
@@ -87,11 +94,11 @@ touch "$DIR/finish"
 wait "$HOST"; host=$?
 HOST=""
 
-if [ "$app" = 0 ] && [ "$host" = 0 ] && [ -s "$DIR/exited" ]; then
-  echo "MOB-LV-01 passed (HR recorded: $(cat "$DIR/exited"))."
+if [ "$app" = 0 ] && [ "$host" = 0 ] && [ -s "$DIR/done" ]; then
+  echo "$ID passed (HR recorded: $(cat "$DIR/done"))."
   exit 0
 fi
-echo "MOB-LV-01 FAILED (app $app, HR side $host)."
+echo "$ID FAILED (app $app, HR side $host)."
 grep -vE '^[│┌├└]' "$DIR/app.txt" | tail -25
 tail -10 "$DIR/host.txt"
 exit 1

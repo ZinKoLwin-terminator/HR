@@ -82,7 +82,8 @@ now. It never changes the days. Details: [payroll.md](payroll.md), "Unpaid days 
 ## 6. Mobile app
 
 The request form warns before sending, a manager sees the days before approving, and the details of a leave list them.
-Keeping a day paid, working the days out again and the rules are on the web only.
+Keeping a day paid, working the days out again and the rules are on the web only. The emulator test MOB-SW-01
+(`hr_employee_app/tool/run-sandwich-test.sh`) checks these screens.
 
 ## 7. API
 
