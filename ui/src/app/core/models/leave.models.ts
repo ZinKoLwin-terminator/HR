@@ -9,6 +9,11 @@ export interface LeaveType extends Entity {
   isPaid: boolean;
   /** Paid leave only: days around a weekend or holiday may become unpaid (see SandwichLeaveRule). */
   sandwichRule?: boolean;
+  /**
+   * Employees must submit before the shift starts plus this many minutes (negative: before the
+   * start). Null or missing: no limit.
+   */
+  applyCutoffMinutes?: number | null;
   requiresDocument: boolean;
   maxConsecutiveDays: number;
   carryForward: boolean;

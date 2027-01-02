@@ -6,6 +6,7 @@ import { LeaveApplication } from '../../core/models/leave.models';
 import {
   AttendanceRecordDataService,
   HolidayDataService,
+  ShiftDataService,
 } from '../../core/services/data/attendance-data.services';
 import { EmployeeDataService } from '../../core/services/data/employee-data.service';
 import {
@@ -308,6 +309,40 @@ describe('leave data', () => {
       );
       const balance = await expectError(firstValueFrom(apps.submit(tooMuch.id)), 'Conflict');
       expect(balance.message).toMatch(/Insufficient Annual leave balance/);
+    });
+
+    it('refuses leave after the apply cutoff of its type, and accepts it without one', async () => {
+      const day = '2027-03-02'; // A Tuesday. The signed-in user is HR: employee 2.
+      const employee = await firstValueFrom(TestBed.inject(EmployeeDataService).getById(2));
+      const shift = (await firstValueFrom(TestBed.inject(ShiftDataService).getAll())).find(
+        (s) => s.id === employee.shiftId,
+      )!;
+      const type = await firstValueFrom(types.getById(1));
+      const limit = (applyCutoffMinutes: number | null) =>
+        firstValueFrom(types.update(1, { ...type, applyCutoffMinutes }));
+      const created = await firstValueFrom(
+        apps.create(draft({ employeeId: 2, startDate: day, endDate: day })),
+      );
+      const other = await firstValueFrom(apps.create(draft({ startDate: day, endDate: day })));
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        await limit(0);
+        vi.setSystemTime(new Date(`${day}T${shift.startTime}:00`));
+        const error = await expectError(firstValueFrom(apps.submit(created.id)), 'Validation');
+        expect(error.message).toBe(
+          `${type.name} must be requested before ${shift.startTime} on 02/03/2027.`,
+        );
+        expect(error.fieldErrors?.['startDate']).toContain('Too late');
+
+        // HR may still submit for someone else.
+        expect((await firstValueFrom(apps.submit(other.id))).status).toBe('Submitted');
+
+        await limit(60);
+        expect((await firstValueFrom(apps.submit(created.id))).status).toBe('Submitted');
+        await expectError(limit(10081), 'Validation');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('checks a leave against the balance of the year it starts in, as the API does', async () => {

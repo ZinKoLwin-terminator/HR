@@ -76,8 +76,8 @@ internal static class LeaveActivity
     };
 }
 
-/// <summary>Draft to Submitted: status, overlap, supporting document and balance are checked, then the application date becomes today.</summary>
-internal sealed class SubmitLeaveAction(LeaveApplicationRules rules, IClock clock) : ILeaveCommandAction<SubmitLeaveCommand>
+/// <summary>Draft to Submitted: status, overlap, supporting document, balance and apply cutoff are checked, then the application date becomes today.</summary>
+internal sealed class SubmitLeaveAction(LeaveApplicationRules rules, LeaveCutoffRule cutoff, IClock clock) : ILeaveCommandAction<SubmitLeaveCommand>
 {
     public async Task<Result> ExecuteAsync(LeaveApplication application, SubmitLeaveCommand command, CancellationToken cancellationToken)
     {
@@ -88,7 +88,13 @@ internal sealed class SubmitLeaveAction(LeaveApplicationRules rules, IClock cloc
         }
 
         var checkedRules = await rules.CheckSubmitAsync(application, cancellationToken);
-        return checkedRules.IsFailure ? checkedRules : application.Submit(clock.Today);
+        if (checkedRules.IsFailure)
+        {
+            return checkedRules;
+        }
+
+        var inTime = await cutoff.CheckAsync(application, cancellationToken);
+        return inTime.IsFailure ? inTime : application.Submit(clock.Today);
     }
 }
 

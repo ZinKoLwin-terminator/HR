@@ -31,6 +31,16 @@ export function todayIso(): string {
   return displayTimeZone ? isoDateInZone(new Date(), displayTimeZone) : toIsoDate(new Date());
 }
 
+/** The time of day now (`HH:mm`), in the same zone as {@link todayIso}. */
+export function nowTime(): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    ...(displayTimeZone ? { timeZone: displayTimeZone } : {}),
+  }).format(new Date());
+}
+
 export function addDays(value: string, days: number): string {
   const date = parseIsoDate(value);
   date.setDate(date.getDate() + days);

@@ -21,6 +21,7 @@ public sealed record LeaveTypeDto(
     string? EligibleGender,
     string Status,
     bool SandwichRule,
+    short? ApplyCutoffMinutes,
     byte[] RowVersion) : IIdentified;
 
 /// <summary>The fields a leave type has on create and update.</summary>
@@ -51,6 +52,9 @@ internal interface ILeaveTypeFields
 
     /// <summary>Leave of this type on both sides of days off can become unpaid (paid types only).</summary>
     bool SandwichRule { get; }
+
+    /// <summary>Minutes from the shift start until which employees may submit (negative: before it); null for no limit.</summary>
+    short? ApplyCutoffMinutes { get; }
 }
 
 /// <summary>POST body. Status is the status the new leave type starts with.</summary>
@@ -67,7 +71,8 @@ public sealed record LeaveTypeCreateRequest(
     string Color,
     string? EligibleGender,
     string Status,
-    bool SandwichRule = false) : ILeaveTypeFields, ICreateRequest<LeaveTypeDetails>
+    bool SandwichRule = false,
+    short? ApplyCutoffMinutes = null) : ILeaveTypeFields, ICreateRequest<LeaveTypeDetails>
 {
     public LeaveTypeDetails ToDetails() => LeaveTypeDetailsFactory.From(this);
 
@@ -88,7 +93,8 @@ public sealed record LeaveTypeUpdateRequest(
     string Color,
     string? EligibleGender,
     string? RowVersion,
-    bool SandwichRule = false) : ILeaveTypeFields, IDetailsRequest<LeaveTypeDetails>, IVersionedRequest
+    bool SandwichRule = false,
+    short? ApplyCutoffMinutes = null) : ILeaveTypeFields, IDetailsRequest<LeaveTypeDetails>, IVersionedRequest
 {
     public LeaveTypeDetails ToDetails() => LeaveTypeDetailsFactory.From(this);
 }
@@ -107,7 +113,8 @@ internal static class LeaveTypeDetailsFactory
         fields.MaxCarryForwardDays,
         fields.Color,
         string.IsNullOrWhiteSpace(fields.EligibleGender) ? null : GenderText.Parse(fields.EligibleGender.Trim()),
-        fields.SandwichRule).Normalized();
+        fields.SandwichRule,
+        fields.ApplyCutoffMinutes).Normalized();
 }
 
 public sealed record LeaveTypeFilter(string? Status = null);

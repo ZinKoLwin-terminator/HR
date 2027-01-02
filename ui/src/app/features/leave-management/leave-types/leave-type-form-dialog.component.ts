@@ -14,6 +14,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { map, startWith } from 'rxjs';
 import { isAppError } from '../../../core/models/common.models';
@@ -53,6 +54,35 @@ function setRule(control: AbstractControl | null, message: string | null): void 
  * Cross-field rules: one request cannot be longer than the year's days, and carried-forward days
  * cannot exceed them either. The carry-forward amount only counts while carry forward is on.
  */
+type CutoffMode = 'none' | 'start' | 'before' | 'after';
+
+const CUTOFF_MODES: readonly { value: CutoffMode; label: string }[] = [
+  { value: 'none', label: 'Any time (no limit)' },
+  { value: 'start', label: 'Until the shift starts' },
+  { value: 'before', label: 'Until some hours before the shift' },
+  { value: 'after', label: 'Until some hours after the shift starts' },
+];
+
+function cutoffMode(minutes: number | null | undefined): CutoffMode {
+  if (minutes === null || minutes === undefined) return 'none';
+  return minutes === 0 ? 'start' : minutes < 0 ? 'before' : 'after';
+}
+
+/** Fields whose control has another name than the API field. */
+const SERVER_KEYS: Readonly<Record<string, string>> = {
+  status: 'active',
+  applyCutoffMinutes: 'cutoffMode',
+};
+
+const needsHours = (mode: CutoffMode): boolean => mode === 'before' || mode === 'after';
+
+/** The setting as the API keeps it: minutes from the shift start, null without a limit. */
+function cutoffMinutes(mode: CutoffMode, hours: number | null): number | null {
+  if (mode === 'none') return null;
+  const minutes = needsHours(mode) ? Math.round(Number(hours) * 60) : 0;
+  return mode === 'before' ? -minutes : minutes;
+}
+
 const entitlementRules: ValidatorFn = (group) => {
   const days = Number(group.get('defaultDaysPerYear')?.value);
   const longest = group.get('maxConsecutiveDays');
@@ -101,6 +131,7 @@ function withoutId(type: LeaveType): Omit<LeaveType, 'id'> {
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    MatSelectModule,
     MatSlideToggleModule,
     FieldErrorComponent,
     UpperCaseInputDirective,
@@ -289,6 +320,48 @@ function withoutId(type: LeaveType): Omit<LeaveType, 'id'> {
               </div>
               <mat-slide-toggle formControlName="carryForward" aria-labelledby="lt-carry" />
             </div>
+            <div class="field">
+              <span class="label" id="lt-cutoff">Employees can apply</span>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-select formControlName="cutoffMode" aria-labelledby="lt-cutoff">
+                  @for (o of cutoffModes; track o.value) {
+                    <mat-option [value]="o.value">{{ o.label }}</mat-option>
+                  }
+                </mat-select>
+                <mat-hint>After that, and for past days, only HR can apply for them</mat-hint>
+                <mat-error
+                  ><app-field-error
+                    [control]="form.controls.cutoffMode"
+                    label="Employees can apply"
+                /></mat-error>
+              </mat-form-field>
+            </div>
+            @if (cutoffNeedsHours()) {
+              <div class="field">
+                <label class="label" for="lt-cutoff-hours">
+                  Hours {{ values().cutoffMode === 'before' ? 'before' : 'after' }} the shift starts
+                  <span class="req" aria-hidden="true">*</span>
+                </label>
+                <mat-form-field subscriptSizing="dynamic">
+                  <input
+                    matInput
+                    id="lt-cutoff-hours"
+                    type="number"
+                    min="0.25"
+                    max="168"
+                    step="0.25"
+                    formControlName="cutoffHours"
+                  />
+                  <span matTextSuffix class="unit">hours</span>
+                  <mat-hint>0.5 is 30 minutes; at most 168 (7 days)</mat-hint>
+                  <mat-error
+                    ><app-field-error
+                      [control]="form.controls.cutoffHours"
+                      label="Hours from the shift start"
+                  /></mat-error>
+                </mat-form-field>
+              </div>
+            }
             @if (values().carryForward) {
               <div class="field">
                 <label class="label" for="lt-carry-days">
@@ -729,6 +802,7 @@ export class LeaveTypeFormDialogComponent {
 
   protected readonly isEdit = this.data.type !== null;
   protected readonly eligibility = ELIGIBILITY_OPTIONS;
+  protected readonly cutoffModes = CUTOFF_MODES;
 
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
@@ -763,6 +837,14 @@ export class LeaveTypeFormDialogComponent {
       }),
       isPaid: new FormControl(this.data.type?.isPaid ?? true, { nonNullable: true }),
       sandwichRule: new FormControl(this.data.type?.sandwichRule ?? false, { nonNullable: true }),
+      cutoffMode: new FormControl<CutoffMode>(cutoffMode(this.data.type?.applyCutoffMinutes), {
+        nonNullable: true,
+      }),
+      // Two decimals keep every whole minute.
+      cutoffHours: new FormControl<number | null>(
+        Math.round((Math.abs(this.data.type?.applyCutoffMinutes || 60) / 60) * 100) / 100,
+        { validators: [Validators.required, HrmsValidators.numberBetween(0.01, 168)] },
+      ),
       requiresDocument: new FormControl(this.data.type?.requiresDocument ?? false, {
         nonNullable: true,
       }),
@@ -789,6 +871,8 @@ export class LeaveTypeFormDialogComponent {
     ),
     { initialValue: this.form.getRawValue() },
   );
+
+  protected readonly cutoffNeedsHours = computed(() => needsHours(this.values().cutoffMode));
 
   /** The palette, plus the type's own colour when it is not one of them. */
   protected readonly colors = computed(() => {
@@ -819,6 +903,11 @@ export class LeaveTypeFormDialogComponent {
   });
 
   constructor() {
+    // Hidden hours must not block saving.
+    const { cutoffMode: mode, cutoffHours: hours } = this.form.controls;
+    const toggleHours = () => (needsHours(mode.value) ? hours.enable() : hours.disable());
+    toggleHours();
+    mode.valueChanges.subscribe(toggleHours);
     // A server message may depend on any field: editing anything lets the user try again.
     this.form.valueChanges.subscribe(() => {
       if (this.formError() && !this.saving()) {
@@ -861,6 +950,7 @@ export class LeaveTypeFormDialogComponent {
       maxConsecutiveDays: Number(v.maxConsecutiveDays),
       isPaid: v.isPaid,
       sandwichRule: v.isPaid && v.sandwichRule,
+      applyCutoffMinutes: cutoffMinutes(v.cutoffMode, v.cutoffHours),
       requiresDocument: v.requiresDocument,
       carryForward: v.carryForward,
       maxCarryForwardDays: v.carryForward ? Number(v.maxCarryForwardDays) : 0,
@@ -880,7 +970,7 @@ export class LeaveTypeFormDialogComponent {
         if (isAppError(error)) {
           this.formError.set(error.message);
           for (const [key, message] of Object.entries(error.fieldErrors ?? {})) {
-            const control = this.form.get(key === 'status' ? 'active' : key);
+            const control = this.form.get(SERVER_KEYS[key] ?? key);
             control?.setErrors({ server: message });
             control?.markAsTouched();
           }

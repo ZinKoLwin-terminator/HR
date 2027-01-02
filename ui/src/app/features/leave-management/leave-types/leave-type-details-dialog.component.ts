@@ -4,6 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { LeaveType } from '../../../core/models/leave.models';
+import { applyCutoffText } from '../../../core/utilities/leave-cutoff';
 import { contrastText } from './leave-type-utils';
 
 export interface LeaveTypeDetailsData {
@@ -368,6 +369,16 @@ export class LeaveTypeDetailsDialogComponent {
             },
           ]
         : []),
+      ...(t.applyCutoffMinutes === null || t.applyCutoffMinutes === undefined
+        ? []
+        : [
+            {
+              icon: 'schedule',
+              title: `Apply by: ${applyCutoffText(t.applyCutoffMinutes).toLowerCase()}`,
+              hint: 'Later requests, and past days, go through HR',
+              tone: 'warn' as const,
+            },
+          ]),
       t.requiresDocument
         ? {
             icon: 'attach_file',

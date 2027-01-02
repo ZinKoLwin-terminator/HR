@@ -405,7 +405,7 @@ Leave types, leave policies, leave applications, and the sandwich rule with the 
 | --- | ---: | --- |
 | [`lve.LeaveApplication`](../HR%20DBPJ/lve/Tables/lve.LeaveApplication.sql) | 23 | temporal |
 | [`lve.LeavePolicy`](../HR%20DBPJ/lve/Tables/lve.LeavePolicy.sql) | 14 |  |
-| [`lve.LeaveType`](../HR%20DBPJ/lve/Tables/lve.LeaveType.sql) | 19 |  |
+| [`lve.LeaveType`](../HR%20DBPJ/lve/Tables/lve.LeaveType.sql) | 20 |  |
 | [`lve.LeaveUnpaidDay`](../HR%20DBPJ/lve/Tables/lve.LeaveUnpaidDay.sql) | 14 | temporal |
 | [`lve.SandwichLeaveRule`](../HR%20DBPJ/lve/Tables/lve.SandwichLeaveRule.sql) | 11 |  |
 

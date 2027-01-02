@@ -31,6 +31,7 @@ internal sealed class LeaveTypeMapping :
         entity.EligibleGender is { } gender ? GenderText.ToText(gender) : null,
         entity.Status.ToString(),
         entity.SandwichRule,
+        entity.ApplyCutoffMinutes,
         entity.RowVersion);
 
     public Result Validate(LeaveTypeDetails details, LeaveType? existing) => LeaveType.Validate(details);

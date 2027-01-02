@@ -258,6 +258,14 @@ the range (the same rule as the Excel export's dateFrom / dateTo). Users with
 on all dates. All dates shows every application, undated drafts included, and an application saved
 outside the range switches to All dates so it stays in view. The approvals queue has no date filter.
 
+**Apply cutoff (web and mobile app).** A leave type can limit until when employees submit (`applyCutoffMinutes`: minutes from
+the shift start, negative before it, null for no limit, at most 7 days either way; "Employees can apply" on the Leave Type
+form). The shift is the one scheduled on the first working day of the leave, rotations and night shifts included; afternoon
+leave counts from the second half, and grace minutes do not count. Once the moment has come, leave for that day and for every
+earlier day is refused when it is submitted, by the server's clock; approving later is fine, and a draft saved in time does not
+help. HR staff (`leave:Approve` with `employees:Edit`) may submit late for someone else, not for themselves; managers may not.
+Without a cutoff, the default, past leave is accepted.
+
 **Sandwich rule (web and mobile app).** With a rule switched on at Leave → Sandwich Leave
 (`/api/sandwich-leave-rules`, changes need `leave:Edit`; one rule for every company plus one per company that differs),
 whole-day leave on both sides of a weekend or holiday makes the two days next to it unpaid. Only leave types with
