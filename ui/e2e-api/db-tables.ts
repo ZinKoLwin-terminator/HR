@@ -806,6 +806,38 @@ export const FLOW_DB = {
     ],
     stays: 'the Cancelled application',
   },
+  'LV-RS-16': {
+    writes: [
+      'lve.LeaveType (ApplyCutoffMinutes of Casual leave, then as it was)',
+      'lve.LeaveApplication (insert, submit, cancel or delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'hr.Employee',
+    ],
+    stays: 'the two Cancelled applications',
+  },
+  'LV-RS-17': {
+    writes: [
+      'lve.LeaveType (ApplyCutoffMinutes of Casual leave, then as it was)',
+      'lve.LeaveApplication (insert, submit, cancel)',
+      ACTIVITY,
+    ],
+    reads: [
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'att.Shift',
+      'att.EmployeeShiftAssignment',
+      'hr.Employee',
+    ],
+    stays: 'the Cancelled application',
+  },
 
   // Recruitment
   'REC-RS-01': {

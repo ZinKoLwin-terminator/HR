@@ -220,7 +220,7 @@ Geofence: Inside verdict (တစ်နေ့ punch တစ်ခုပဲ ကျ�
 
 ---
 
-## 5. Leave (`leave.flow.spec.ts`, `sandwich-leave.flow.spec.ts`)
+## 5. Leave (`leave.flow.spec.ts`, `sandwich-leave.flow.spec.ts`, `leave-cutoff.flow.spec.ts`)
 
 **Draft → Submitted → Approved / Rejected → (Cancelled)**။ Leave balance ကို table မှာ မသိမ်းပါ။ `lve.LeavePolicy` (entitlement) ထဲက
 approved + pending application တွေကို နုတ်ပြီး ခေါ်တိုင်း တွက်ပါတယ်။ ဒါကြောင့် cancel လုပ်ရင် ရက်ပြန်ရတယ်။
@@ -242,6 +242,8 @@ approved + pending application တွေကို နုတ်ပြီး ခ�
 | LV-RS-13 | **Real-world: နှစ်ကုန်ခွင့်နဲ့ carry forward။** Chan Myae Aung (EMP058၊ intern၊ တစ်နှစ် ၆ ရက်): မသုံးရသေးတဲ့ Annual က နောက်နှစ်ကို အများဆုံး ၅ ရက် ကူး → ဒီနှစ်ကုန်မှာ ၃ ရက် ခွင့်တင် (Waiting) → ဒီနှစ် pending +3၊ left −3 → နောက်နှစ် entitled က ကူးတာ လျော့သလောက် လျော့ (၆ ရက် ကျန်ရင် 5 → 3) → withdraw → နှစ်နှစ်လုံး မူလအတိုင်း ပြန်။ ဒီနှစ်ထဲ အလုပ်ရက် ၃ ရက် မကျန်တော့ရင် (ဒီဇင်ဘာ နောက်ဆုံးရက်တွေ) skip (LV-E36) | `lve.LeaveApplication` | `lve.LeaveType`, `lve.LeavePolicy`, `att.Holiday`, `hr.Employee` |
 | LV-RS-14 | **Sandwich rule** (`sandwich-leave.flow.spec.ts`): Hnin Ei Phyu ရဲ့ company rule နဲ့ Casual leave ရဲ့ Sandwich rule ကို screen ကနေ On → နောက်နှစ် သောကြာ တစ်ရက် တင်ပြီး approve: လစာရ → တနင်္လာ တင်: form နဲ့ approver က ၂ ရက် သတိပေး → approve: ၂ ရက်လုံး Unpaid၊ balance မသုံး → တနင်္လာ cancel: သောကြာ လစာပြန်ရ → သောကြာ cancel: balance မူလအတိုင်း | `lve.SandwichLeaveRule`, `lve.LeaveType` (ပြီးရင် မူလအတိုင်း ပြန်ထား)၊ `lve.LeaveApplication`, `lve.LeaveUnpaidDay` | `lve.LeavePolicy`, `att.Holiday`, `att.AttendanceRecord`, `pay.PayrollRun`, `hr.Employee`, `org.Company` |
 | LV-RS-15 | သောကြာ–တနင်္လာ request တစ်ခု approve: ၂ ရက် Unpaid → reason မပါဘဲ waive ရင် API က 400 → Keep paid (reason မပါရင် form က ငြင်း) → တနင်္လာ Waived၊ balance ၁ ရက် သုံး → Work out again: Waived အတိုင်း → cancel: balance မူလအတိုင်း | `lve.SandwichLeaveRule`, `lve.LeaveType` (ပြီးရင် မူလအတိုင်း ပြန်ထား)၊ `lve.LeaveApplication`, `lve.LeaveUnpaidDay` | `lve.LeavePolicy`, `att.Holiday`, `att.AttendanceRecord`, `pay.PayrollRun`, `hr.Employee`, `org.Company` |
+| LV-RS-16 | **Apply cutoff** (`leave-cutoff.flow.spec.ts`): Casual leave ရဲ့ "Employees can apply" ကို "Until the shift starts" → Su Myat Noe ကိုယ်တိုင်အတွက် ပြီးခဲ့တဲ့ရက်: API က 400 "must be requested before HH:mm on …"၊ draft အတိုင်း ကျန် → လာမယ့်ရက်: ရ → HR က Hnin Ei Phyu အတွက် ပြီးခဲ့တဲ့ရက်ပဲ တင်: ရ | `lve.LeaveType` (ပြီးရင် မူလအတိုင်း ပြန်ထား)၊ `lve.LeaveApplication` | `lve.LeavePolicy`, `att.Holiday`, `att.Shift`, `att.EmployeeShiftAssignment`, `hr.Employee` |
+| LV-RS-17 | "Until some hours before the shift" 168 နာရီ → 169 ဆို form က ငြင်း၊ API ကလည်း 400 → ၆ ရက်အတွင်းက ရက်: 400 (အရင်အပတ်က တင်ရမှာ) → "Any time (no limit)": အဲဒီရက်ပဲ ရ။ ၆ ရက်အတွင်း အလုပ်ရက်လွတ် မရှိရင် အဲဒီအပိုင်းကို skip | `lve.LeaveType` (ပြီးရင် မူလအတိုင်း ပြန်ထား)၊ `lve.LeaveApplication` | `lve.LeavePolicy`, `att.Holiday`, `att.Shift`, `att.EmployeeShiftAssignment`, `hr.Employee` |
 
 Scenario id: LV-RS-02 = LV-E20, LV-E21၊ LV-RS-03 = LV-E17၊ LV-RS-04 = LV-E10 (comment နဲ့ ထည့်ပြီး)။ Section 4.2–4.4 (LV-E06–E35) ထဲက 27 ခု ဖုံးထားပါတယ် (2026-12-17)။
 List က approver တွေအတွက် Today နဲ့ ပွင့်လာပြီးကတည်းက (commit 186d752) LV-RS-01 ကနေ ရပ်သွားခဲ့လို့ `openApplication` က application ရှာခင် **All dates** ကို ရွေးပါတယ်။
@@ -249,6 +251,7 @@ List က approver တွေအတွက် Today နဲ့ ပွင့်လာ
 **ကျန်:** Cancelled (LV-RS-01, 06, 07, 08, 09, 10) နဲ့ Rejected (LV-RS-02) application တွေ (Reason ထဲမှာ `RS-...`; submit လုပ်ပြီးသားကို ဖျက်လို့ မရ)၊ `lve.LeaveApplicationHistory` (ဖျက်ထားတဲ့ draft တွေရဲ့ history row လည်း ပါ)၊ `app.ActivityLog` (LV-RS-12 ရဲ့ Excel export ပါ)။
 Draft တွေ (LV-RS-03, 10, 12) ကို ဖျက်ပါတယ်။ Balance က မူလအတိုင်း (LV-RS-07 နဲ့ LV-RS-10 က နှစ် ၂ နှစ်လုံး စစ်)။ Seed ရဲ့ Submitted request တွေ (Pyae Phyo Kyaw အပါအဝင်) ကို ဖတ်ရုံပဲ၊ မဆုံးဖြတ်ပါ။
 LV-RS-14 နဲ့ 15 က ဘာမှ မပြင်ခင် rule နဲ့ leave type ကို ဖတ်ထားပြီး `afterAll` မှာ မူလအတိုင်း ပြန်ထားပါတယ် (Cancelled application ၃ ခု ကျန်)။ Run ကို အတင်းပိတ်လိုက်ရင်တော့ `/leave/sandwich` နဲ့ Casual leave ကို ကိုယ်တိုင် စစ်ပါ။ Payroll နုတ်တာကို ဒီ test တွေက မစစ်ပါ (API integration test က စစ်)။
+LV-RS-16 နဲ့ 17 လည်း Casual leave ရဲ့ cutoff ကို မူလအတိုင်း ပြန်ထားပါတယ် (Cancelled application ၃ ခု ကျန်၊ draft တွေ ဖျက်)။ ဘာမှ approve မလုပ်လို့ attendance နဲ့ payroll မပြောင်းပါ။
 Test ကြားမှာ ရပ်သွားရင် `afterAll` safety net က ဒီ run ရဲ့ draft ကို ဖျက်ပြီး waiting / approved future leave ကို cancel လုပ်ပါတယ်။ App bug အသစ် မတွေ့ပါ (2026-12-17)။
 
 **မစမ်းရသေးတာ:** LV-E26 (phone width 390 px layout)၊ LV-E27–28 (Department Manager / Employee role နဲ့ တခြား account ကို sign in လုပ်ရလို့ manual)၊ LV-E35 ရဲ့ "`leave:Approve` မရှိတဲ့ user က All dates နဲ့ ပွင့်" (တခြား account လို)၊
