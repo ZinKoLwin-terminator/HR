@@ -2,9 +2,11 @@ import 'package:dio/dio.dart';
 import 'package:hr_employee_app/core/network/api_client.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/features/leave/data/models/apply_deadline_model.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
 import 'package:hr_employee_app/features/leave/data/models/unpaid_day_models.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
@@ -31,6 +33,13 @@ abstract interface class LeaveRemoteDataSource {
   Future<LeaveRequestModel> cancelRequest(String id);
 
   Future<List<UnpaidDayForecast>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  });
+
+  Future<ApplyDeadline?> getApplyDeadline({
     required String leaveTypeId,
     required DateTime startDate,
     required DateTime endDate,
@@ -163,6 +172,25 @@ class LeaveRemoteDataSourceImpl implements LeaveRemoteDataSource {
         'dayPortion': LeaveDayPortionMapper.toApi(dayPortion),
       },
       decode: UnpaidDayModels.forecasts,
+    );
+  }
+
+  @override
+  Future<ApplyDeadline?> getApplyDeadline({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  }) {
+    return _client.get<ApplyDeadline?>(
+      ApiEndpoints.leaveApplyDeadline,
+      queryParameters: <String, dynamic>{
+        'leaveTypeId': leaveTypeId,
+        'startDate': DateFormatter.toApiDate(startDate),
+        'endDate': DateFormatter.toApiDate(endDate),
+        'dayPortion': LeaveDayPortionMapper.toApi(dayPortion),
+      },
+      decode: ApplyDeadlineModel.fromData,
     );
   }
 }

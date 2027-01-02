@@ -93,6 +93,9 @@ internal static class MobileSelfServiceEndpoints
         group.MapGet("/unpaid-days", async (string? leaveTypeId, string? startDate, string? endDate, string? dayPortion, IUseCase<GetUnpaidDaysPreviewQuery, IReadOnlyList<UnpaidLeavePreviewDto>> preview, CancellationToken cancellationToken) =>
             (await preview.HandleAsync(new GetUnpaidDaysPreviewQuery(leaveTypeId, Date(startDate), Date(endDate), dayPortion), cancellationToken)).ToEnvelope());
 
+        group.MapGet("/apply-deadline", async (string? leaveTypeId, string? startDate, string? endDate, string? dayPortion, IUseCase<GetLeaveDeadlineQuery, MobileLeaveDeadlineDto> deadline, CancellationToken cancellationToken) =>
+            (await deadline.HandleAsync(new GetLeaveDeadlineQuery(leaveTypeId, Date(startDate), Date(endDate), dayPortion), cancellationToken)).ToEnvelope());
+
         group.MapGet("/requests", async (int? pageNumber, int? pageSize, string? status, IUseCase<GetLeaveRequestsQuery, MobilePage<MobileLeaveRequestDto>> requests, CancellationToken cancellationToken) =>
             (await requests.HandleAsync(new GetLeaveRequestsQuery(MobilePageRequest.From(pageNumber, pageSize), status), cancellationToken)).ToEnvelope());
 

@@ -2,6 +2,7 @@ import 'package:hr_employee_app/core/exceptions/app_exception.dart';
 import 'package:hr_employee_app/features/leave/data/datasources/leave_remote_datasource.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_models.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/unpaid_day.dart';
@@ -162,4 +163,13 @@ class LeaveMockDataSource implements LeaveRemoteDataSource {
     required DateTime endDate,
     required LeaveDayPortion dayPortion,
   }) async => const <UnpaidDayForecast>[];
+
+  /// No leave type has a cutoff by default, here as on the server.
+  @override
+  Future<ApplyDeadline?> getApplyDeadline({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  }) async => null;
 }

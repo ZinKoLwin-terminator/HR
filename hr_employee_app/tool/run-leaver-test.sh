@@ -1,27 +1,30 @@
 #!/usr/bin/env bash
 # The emulator test integration_test/leaver_test.dart: HR records an exit while the employee has the app open.
 # Run in Git Bash on Windows, with the emulator started and port 5000 free:  hr_employee_app/tool/run-leaver-test.sh
+# When your own mobile API holds port 5000, leave it running and name another port:  HRMS_E2E_PORT=5010 hr_employee_app/tool/...
 #
 # Everything is fictional and thrown away. The mobile API runs on HR_IntegrationTests (LocalDB), never on HR, so do not run the
 # integration tests of api/ or mobile-api/ at the same time. The app is installed under a package name of its own, so the app and
 # the session already on the emulator stay. Screenshots and logs go to a new temporary folder, printed first.
 set -u
 
-# run-sandwich-test.sh runs its own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
+# run-sandwich-test.sh and run-cutoff-test.sh run their own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
 case ${SUITE:=leaver} in
   leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="signed-in resigned signed-out login-refused" ;;
   sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my leave-my types-my requests-my unpaid-my unpaid kept-paid kept-paid-my" ;;
+  cutoff) ID=MOB-CO-01 TEST=leave_cutoff_test HOST_TEST=EmulatorCutoffHost GO=too-late MARKS="too-late accepted in-time in-time-my past-day" ;;
   *) echo "Unknown suite '$SUITE'."; exit 1 ;;
 esac
 
 DEVICE=${1:-emulator-5554}
+export HRMS_E2E_PORT=${HRMS_E2E_PORT:-5000}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd) || exit 1
 TESTS=tests/Apex.Hrms.MobileApi.IntegrationTests
 ADB="${LOCALAPPDATA:-}/Android/Sdk/platform-tools/adb.exe"
 command -v adb >/dev/null 2>&1 && ADB=adb
 
 "$ADB" -s "$DEVICE" get-state >/dev/null 2>&1 || { echo "No emulator '$DEVICE': start it first."; exit 1; }
-if netstat -ano | grep LISTENING | grep -q ":5000 "; then echo "Port 5000 is in use: stop the mobile API first."; exit 1; fi
+if netstat -ano | grep LISTENING | grep -q ":$HRMS_E2E_PORT "; then echo "Port $HRMS_E2E_PORT is in use: stop the mobile API or set HRMS_E2E_PORT."; exit 1; fi
 
 DIR=$(cygpath -m "$(mktemp -d)") || exit 1
 echo "Screenshots and logs: $DIR"
@@ -54,7 +57,7 @@ done
 [ -s "$DIR/defines.json" ] || { echo "The test data was not made:"; tail -20 "$DIR/host.txt"; exit 1; }
 
 cd "$ROOT/mobile-api/src/Apex.Hrms.MobileApi/bin/Release/net10.0" || exit 1
-ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5000 \
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:$HRMS_E2E_PORT \
   ConnectionStrings__Hrms='Server=(localdb)\MSSQLLocalDB;Database=HR_IntegrationTests;Integrated Security=True;TrustServerCertificate=True' \
   Employee__PhotoFolder="$DIR/photo" Announcement__FileFolder="$DIR/announcement" \
   Kpi__EvidenceFolder="$DIR/evidence" Grievance__FileFolder="$DIR/grievance" \

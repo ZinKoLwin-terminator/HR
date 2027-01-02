@@ -52,6 +52,7 @@ abstract final class ApiEndpoints {
   static const String leaveBalances = '/leave/balances';
   static const String leaveRequests = '/leave/requests';
   static const String leaveUnpaidDays = '/leave/unpaid-days';
+  static const String leaveApplyDeadline = '/leave/apply-deadline';
 
   static String leaveRequestById(String id) => '/leave/requests/$id';
 

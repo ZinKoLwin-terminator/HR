@@ -187,6 +187,15 @@ public sealed record MobileUnpaidDayDto(DateOnly Date, string Outcome, string? R
 /// <summary>A request that is not sent yet; the fields of <see cref="ApplyLeaveCommand"/>.</summary>
 public sealed record GetUnpaidDaysPreviewQuery(string? LeaveTypeId, DateOnly? StartDate, DateOnly? EndDate, string? DayPortion);
 
+/// <summary>A request that is not sent yet; the fields of <see cref="ApplyLeaveCommand"/>.</summary>
+public sealed record GetLeaveDeadlineQuery(string? LeaveTypeId, DateOnly? StartDate, DateOnly? EndDate, string? DayPortion);
+
+/// <summary>
+/// Until when the request may be sent: a day and a time (<c>HH:mm</c>) of the workplace, not of the phone. Both are null when the
+/// leave type has no cutoff.
+/// </summary>
+public sealed record MobileLeaveDeadlineDto(DateOnly? Date, string? Time, bool IsTooLate);
+
 // ---- Payslips (§6) ----
 
 public sealed record GetPayslipsQuery(MobilePageRequest Page, int? Year);

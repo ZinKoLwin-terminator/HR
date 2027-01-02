@@ -25,8 +25,9 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The only server these tests may reach: the mobile API on this PC, as the
-/// Android emulator sees it.
-const String localApi = 'http://10.0.2.2:5000/api/v1';
+/// Android emulator sees it. Only the scripts in `tool/` name another port.
+const int _localPort = int.fromEnvironment('HRMS_E2E_PORT', defaultValue: 5000);
+const String localApi = 'http://10.0.2.2:$_localPort/api/v1';
 
 /// How long the login screen waits for the person at the emulator.
 const Duration _signInPatience = Duration(minutes: 8);

@@ -1,4 +1,5 @@
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
@@ -37,6 +38,15 @@ abstract interface class LeaveRepository {
   /// The days that may become unpaid because of a request that is not sent
   /// yet: leave on both sides of a holiday or weekend.
   Future<Result<List<UnpaidDayForecast>>> previewUnpaidDays({
+    required String leaveTypeId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required LeaveDayPortion dayPortion,
+  });
+
+  /// Until when a request that is not sent yet may be sent. Null when the
+  /// leave type has no cutoff.
+  Future<Result<ApplyDeadline?>> getApplyDeadline({
     required String leaveTypeId,
     required DateTime startDate,
     required DateTime endDate,

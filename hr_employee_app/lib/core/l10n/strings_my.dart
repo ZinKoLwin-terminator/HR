@@ -70,6 +70,9 @@ const Map<String, String> stringsMy = <String, String>{
   'No decision details were recorded.': 'ဆုံးဖြတ်ချက် အသေးစိတ် မှတ်တမ်းမရှိပါ။',
   'Awaiting your decision': 'သင့်ဆုံးဖြတ်ချက် စောင့်နေသည်',
   'With you': 'သင့်ထံတွင်',
+  'Apply before {0}, {1}.': '{0} {1} မတိုင်မီ တင်ရပါမည်။',
+  'Too late to apply: the deadline was {0}, {1}.':
+      'ခွင့်တင်ရန် နောက်ကျသွားပါပြီ။ {0} {1} မတိုင်မီ တင်ရမည် ဖြစ်သည်။',
   'May become unpaid if this is approved':
       'ခွင့်ပြုလျှင် လစာမရသောရက် ဖြစ်နိုင်သည်',
   'Will become unpaid when you approve': 'သင်ခွင့်ပြုလျှင် လစာမရသောရက် ဖြစ်မည်',

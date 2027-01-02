@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/features/dashboard/presentation/providers/dashboard_controller.dart';
+import 'package:hr_employee_app/features/leave/domain/entities/apply_deadline.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_overview.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_request.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
@@ -81,7 +82,7 @@ final leaveRequestDetailProvider = FutureProvider.autoDispose
     });
 
 /// The type and dates of a request that is being filled in.
-typedef UnpaidDaysQuery = ({
+typedef LeaveDraftQuery = ({
   String leaveTypeId,
   DateTime startDate,
   DateTime endDate,
@@ -92,8 +93,8 @@ typedef UnpaidDaysQuery = ({
 /// the form, so none when the server gives no answer: the request can be sent
 /// all the same.
 final unpaidDaysPreviewProvider = FutureProvider.autoDispose
-    .family<List<UnpaidDayForecast>, UnpaidDaysQuery>(
-      (Ref ref, UnpaidDaysQuery query) async =>
+    .family<List<UnpaidDayForecast>, LeaveDraftQuery>(
+      (Ref ref, LeaveDraftQuery query) async =>
           (await ref
                   .watch(leaveRepositoryProvider)
                   .previewUnpaidDays(
@@ -104,6 +105,22 @@ final unpaidDaysPreviewProvider = FutureProvider.autoDispose
                   ))
               .valueOrNull ??
           const <UnpaidDayForecast>[],
+    );
+
+/// Until when the request may be sent. Only a hint on the form, so none when
+/// the server gives no answer: the server checks it again on submit.
+final applyDeadlineProvider = FutureProvider.autoDispose
+    .family<ApplyDeadline?, LeaveDraftQuery>(
+      (Ref ref, LeaveDraftQuery query) async =>
+          (await ref
+                  .watch(leaveRepositoryProvider)
+                  .getApplyDeadline(
+                    leaveTypeId: query.leaveTypeId,
+                    startDate: query.startDate,
+                    endDate: query.endDate,
+                    dayPortion: query.dayPortion,
+                  ))
+              .valueOrNull,
     );
 
 /// Submits a leave application.

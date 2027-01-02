@@ -1,8 +1,10 @@
+using System.Globalization;
 using Apex.Hrms.Application.Employees;
 using Apex.Hrms.Application.Leave.Applications;
 using Apex.Hrms.Application.Leave.LeaveTypes;
 using Apex.Hrms.Application.Tests.Fakes;
 using Apex.Hrms.Domain.Common;
+using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Application.Tests.Leave;
 
@@ -143,6 +145,38 @@ public sealed class LeaveCutoffTests : IDisposable
         host.Permissions.Only("leave:View", "leave:Create", "leave:Approve");
 
         ResultAssert.FailedOnField(await host.Submit(draft), "startDate", "Annual Leave must be requested before 09:00 on 09/11/2026.");
+    }
+
+    [Theory]
+    [InlineData(null, 8, 59, "2026-11-09 09:00", false)]
+    [InlineData(null, 9, 0, "2026-11-09 09:00", true)]
+    [InlineData("Afternoon", 9, 0, "2026-11-09 13:30", false)]
+    public async Task The_form_is_told_the_deadline_that_the_submit_checks(string? period, int hour, int minute, string before, bool tooLate)
+    {
+        var (employee, type) = await SeedAsync(0);
+        host.User.EmployeeId = employee.Id;
+        host.Permissions.Only("leave:View", "leave:Create");
+        host.Clock.TimeNow = new TimeOnly(hour, minute);
+        HalfDayPeriod? half = period is null ? null : Enum.Parse<HalfDayPeriod>(period);
+
+        var found = ResultAssert.Succeeded(await host.Get<ILeaveDeadlinePreviewHandler>().HandleAsync(
+            new LeaveDeadlinePreviewRequest(employee.Id, type.Id, Today, Today, half), default));
+
+        Assert.Equal((DateTime.Parse(before, CultureInfo.InvariantCulture), tooLate), (found.ApplyBefore!.Value, found.IsTooLate));
+    }
+
+    [Fact]
+    public async Task The_form_gets_no_deadline_without_a_cutoff_and_none_of_a_colleague()
+    {
+        var (employee, type) = await SeedAsync(null);
+        var preview = host.Get<ILeaveDeadlinePreviewHandler>();
+        host.User.EmployeeId = employee.Id;
+        host.Permissions.Only("leave:View", "leave:Create");
+
+        var none = await preview.HandleAsync(new LeaveDeadlinePreviewRequest(employee.Id, type.Id, Today, Today), default);
+        Assert.Equal(new LeaveDeadlinePreviewDto(null, false), ResultAssert.Succeeded(none));
+        Assert.True((await preview.HandleAsync(new LeaveDeadlinePreviewRequest(employee.Id, type.Id, Today, Today.AddYears(50)), default)).IsFailure);
+        Assert.True((await preview.HandleAsync(new LeaveDeadlinePreviewRequest(employee.Id + 1000, type.Id, Today, Today), default)).IsFailure);
     }
 
     [Theory]
