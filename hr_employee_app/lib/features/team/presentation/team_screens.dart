@@ -203,7 +203,7 @@ class _RequestTile extends StatelessWidget {
     final AppPalette palette = context.palette;
     final TextTheme textStyles = Theme.of(context).textTheme;
     final (IconData icon, Color accent) = teamKindIcon(kind);
-    final String? dayPill = teamDayPill(kind, request);
+    final String? dayPill = teamDayPill(context, kind, request);
     final String when = DateFormatter.isSameDay(request.start, request.end)
         ? DateFormatter.weekdayDayMonth(request.start)
         : DateFormatter.dateRange(request.start, request.end);
@@ -791,7 +791,7 @@ class _LeaveTile extends StatelessWidget {
     final int days = leave.end.difference(leave.start).inDays + 1;
     final String length = leave.isHalfDay
         ? context.tr('Half day')
-        : DayCountFormatter.format(days);
+        : context.trDays(days);
 
     return AppCard(
       onTap: () => context.pushNamed(RouteNames.teamLeaveDetail, extra: leave),

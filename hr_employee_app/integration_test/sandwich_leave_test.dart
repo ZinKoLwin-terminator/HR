@@ -108,6 +108,23 @@ void main() {
       await app.useLanguage(AppLanguage.english);
     }
 
+    /// The whole page in Burmese, with [english] as a sample of its texts.
+    Future<void> pageInBurmese(
+      E2eApp app,
+      String name,
+      List<String> english,
+    ) async {
+      await app.useLanguage(AppLanguage.myanmar);
+      for (final String text in english) {
+        await app.waitFor(
+          'the Burmese for "$text"',
+          find.text(stringsMy[text]!),
+        );
+      }
+      await mark('$name-my');
+      await app.useLanguage(AppLanguage.english);
+    }
+
     Future<void> signIn(E2eApp app, String code, String password) async {
       await app.typeInto('Employee ID or email', code);
       await app.typeInto('Password', password);
@@ -244,6 +261,21 @@ void main() {
     expect(await outcomesOn(app, monday), <String>[
       '${dateText(monday)} Unpaid',
     ]);
+    // The pages around it in Burmese: the overview, all requests, the types.
+    await app.openTab('Leave');
+    await app.waitFor('the requests', find.byType(LeaveRequestRow));
+    await pageInBurmese(app, 'leave', <String>['Your leave types', 'Apply']);
+    await app.tap('all types', find.textContaining('View all'));
+    await pageInBurmese(app, 'types', <String>[
+      'Days left this year. Tap a type to apply.',
+    ]);
+    await tester.tapAt(const Offset(40, 40)); // closes the sheet
+    await app.settle();
+    await app.tapText('See all');
+    await app.waitFor('the year', find.text('My requests'));
+    await pageInBurmese(app, 'requests', <String>['My requests', 'All']);
+    await app.goHome();
+
     await openRequest(app, friday);
     await app.shows('the outcome', 'Unpaid');
     await inBurmese(app, 'unpaid', list, _unpaidDay);

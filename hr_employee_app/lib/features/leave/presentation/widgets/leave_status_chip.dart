@@ -1,3 +1,4 @@
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_status.dart';
@@ -20,7 +21,7 @@ class LeaveStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StatusChip(
-      label: status.label,
+      label: context.tr(status.label),
       tone: toneFor(status),
       icon: iconFor(status),
       isCompact: isCompact,

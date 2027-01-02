@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_empty_view.dart';
 import 'package:hr_employee_app/core/widgets/async_value_view.dart';
@@ -65,10 +66,10 @@ class _LeaveRequestsScreenState extends ConsumerState<LeaveRequestsScreen> {
           Expanded(
             child: AsyncValueView<LeaveRequestYear>(
               value: value,
-              loadingMessages: const <String>[
-                'Fetching your requests…',
-                'Sorting them by month…',
-                'Almost there…',
+              loadingMessages: <String>[
+                context.tr('Fetching your requests…'),
+                context.tr('Sorting them by month…'),
+                context.tr('Almost there…'),
               ],
               loading: const PaginatedListSkeleton(lines: 3),
               onRetry: () => ref.invalidate(leaveRequestHistoryProvider),
@@ -80,8 +81,13 @@ class _LeaveRequestsScreenState extends ConsumerState<LeaveRequestsScreen> {
                 child: _MonthList(
                   groups: data.monthGroups(_status),
                   emptyTitle: _status == null || data.requests.isEmpty
-                      ? 'No leave requests yet'
-                      : 'No ${_status!.label.toLowerCase()} requests',
+                      ? context.tr('No leave requests yet')
+                      : context.tr(switch (_status!) {
+                          LeaveStatus.pending => 'No pending requests',
+                          LeaveStatus.approved => 'No approved requests',
+                          LeaveStatus.rejected => 'No rejected requests',
+                          _ => 'No cancelled requests',
+                        }),
                   emptyMessage: _emptyMessage(data),
                 ),
               ),
@@ -95,10 +101,20 @@ class _LeaveRequestsScreenState extends ConsumerState<LeaveRequestsScreen> {
   String _emptyMessage(LeaveRequestYear data) {
     final LeaveStatus? status = _status;
     if (status == null || data.requests.isEmpty) {
-      return 'When you apply for leave, your requests and their status '
-          'will show up here.';
+      return context.tr(
+        'When you apply for leave, your requests and their status will show '
+        'up here.',
+      );
     }
-    return 'No ${status.label.toLowerCase()} requests in $_year.';
+    return context.tr(
+      switch (status) {
+        LeaveStatus.pending => 'No pending requests in {0}.',
+        LeaveStatus.approved => 'No approved requests in {0}.',
+        LeaveStatus.rejected => 'No rejected requests in {0}.',
+        _ => 'No cancelled requests in {0}.',
+      },
+      <Object>[_year],
+    );
   }
 
   /// This year and the two before it, plus any older year with requests.
@@ -159,7 +175,7 @@ class _Header extends StatelessWidget {
                   children: <Widget>[
                     _GlassCircleButton(
                       icon: Icons.arrow_back_rounded,
-                      tooltip: 'Back',
+                      tooltip: context.tr('Back'),
                       onTap: () => context.canPop()
                           ? context.pop()
                           : context.goNamed(RouteNames.leave),
@@ -170,7 +186,7 @@ class _Header extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'My requests',
+                            context.tr('My requests'),
                             style: textStyles.titleLarge?.copyWith(
                               color: onBrand,
                               fontWeight: FontWeight.w800,
@@ -178,8 +194,15 @@ class _Header extends StatelessWidget {
                           ),
                           if (total != null)
                             Text(
-                              '$total ${total == 1 ? 'request' : 'requests'}'
-                              '${isThisYear ? ' this year' : ' in $year'}',
+                              context.tr(
+                                switch ((total == 1, isThisYear)) {
+                                  (true, true) => '{0} request this year',
+                                  (false, true) => '{0} requests this year',
+                                  (true, false) => '{0} request in {1}',
+                                  (false, false) => '{0} requests in {1}',
+                                },
+                                <Object>[total, year],
+                              ),
                               style: textStyles.bodySmall?.copyWith(
                                 color: onBrand.withValues(alpha: 0.72),
                               ),
@@ -199,7 +222,9 @@ class _Header extends StatelessWidget {
                   children: <Widget>[
                     for (final LeaveStatus? filter in filters) ...<Widget>[
                       _FilterChip(
-                        label: filter == null ? 'All' : filter.label,
+                        label: context.tr(
+                          filter == null ? 'All' : filter.label,
+                        ),
                         count: data?.countFor(filter),
                         isSelected: filter == selected,
                         onTap: () => onFilter(filter),
@@ -266,7 +291,7 @@ class _YearPicker extends StatelessWidget {
     const Color onBrand = AppColors.textOnPrimary;
 
     return PopupMenuButton<int>(
-      tooltip: 'Choose year',
+      tooltip: context.tr('Choose year'),
       initialValue: year,
       onSelected: onSelected,
       position: PopupMenuPosition.under,
@@ -411,7 +436,7 @@ class _MonthList extends StatelessWidget {
                   title: emptyTitle,
                   message: emptyMessage,
                   icon: Icons.event_note_outlined,
-                  actionLabel: 'Apply leave',
+                  actionLabel: context.tr('Apply leave'),
                   actionIcon: Icons.add_rounded,
                   onAction: () => context.pushNamed(RouteNames.applyLeave),
                 ),
@@ -455,7 +480,7 @@ class _MonthList extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    DayCountFormatter.format(group.countedDays),
+                    context.trDays(group.countedDays),
                     style: textStyles.labelMedium?.copyWith(
                       color: palette.textTertiary,
                     ),

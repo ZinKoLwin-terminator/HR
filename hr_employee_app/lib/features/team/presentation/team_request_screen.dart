@@ -25,14 +25,18 @@ import 'package:material_ui/material_ui.dart';
 
 /// The day count of a leave request (`1 day(s)` becomes `1 day`), or null for
 /// the kinds whose detail is not a count of days.
-String? teamDayPill(TeamRequestKind kind, TeamRequest request) {
+String? teamDayPill(
+  BuildContext context,
+  TeamRequestKind kind,
+  TeamRequest request,
+) {
   if (kind != TeamRequestKind.leave) {
     return null;
   }
   final num? days = num.tryParse(
     RegExp(r'^\d+(\.\d+)?').stringMatch(request.detail) ?? '',
   );
-  return days == null ? request.detail : DayCountFormatter.format(days);
+  return days == null ? request.detail : context.trDays(days);
 }
 
 /// One request in full, laid out like the employee's own leave page: a band
@@ -280,7 +284,7 @@ class _SummaryCard extends StatelessWidget {
     final AppPalette palette = context.palette;
     final TextTheme textStyles = Theme.of(context).textTheme;
     final (IconData icon, Color accent) = teamKindIcon(kind);
-    final String? dayPill = teamDayPill(kind, request);
+    final String? dayPill = teamDayPill(context, kind, request);
     final bool isSingleDay = DateFormatter.isSameDay(
       request.start,
       request.end,

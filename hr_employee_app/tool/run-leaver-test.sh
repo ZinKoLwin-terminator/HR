@@ -10,7 +10,7 @@ set -u
 # run-sandwich-test.sh runs its own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
 case ${SUITE:=leaver} in
   leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="signed-in resigned signed-out login-refused" ;;
-  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my unpaid-my unpaid kept-paid kept-paid-my" ;;
+  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my leave-my types-my requests-my unpaid-my unpaid kept-paid kept-paid-my" ;;
   *) echo "Unknown suite '$SUITE'."; exit 1 ;;
 esac
 
@@ -46,7 +46,7 @@ cd "$ROOT/mobile-api" || exit 1
 dotnet build $TESTS -c Release -nologo -v q || exit 1
 
 dotnet test $TESTS -c Release --no-build --filter "FullyQualifiedName~$HOST_TEST" > "$DIR/host.txt" 2>&1 & HOST=$!
-for _ in $(seq 120); do
+for _ in $(seq 300); do
   [ -s "$DIR/defines.json" ] && break
   kill -0 "$HOST" 2>/dev/null || break
   sleep 1

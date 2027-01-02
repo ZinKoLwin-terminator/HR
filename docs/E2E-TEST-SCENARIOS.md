@@ -656,7 +656,7 @@ Field rules: [FORM-FIELD-REFERENCE.md](FORM-FIELD-REFERENCE.md#employee-backgrou
 
 | ID | Type | Scenario and steps | Example data | Expected result | Status |
 |---|---|---|---|---|---|
-| LV-E23 | + | Policy-based entitlement | EMP056 Annual → 15 (standard); EMP005 Daniel Carter Annual → 23 (G6: 18, and 5 carried forward); EMP058 Chan Myae Aung Annual → 6 (intern) | Entitlement per employee matches | Automated: *shows policy-based entitlements…*. Real system: leave.flow.spec › LV-RS-11 |
+| LV-E23 | + | Policy-based entitlement | EMP056 Annual → 15 (standard); EMP005 Daniel Carter Annual → 18 (G6); EMP058 Chan Myae Aung Annual → 6 a year, half a day each month (intern). Each plus what was left last year, at most 5 | Entitlement per employee matches | Automated: *shows policy-based entitlements…*. Real system: leave.flow.spec › LV-RS-11 |
 | LV-E24 | + | Profile uses the same balances | EMP056 profile → Leave tab | Same numbers as the Balances page | Automated: *the employee profile uses the same entitlements*. Real system: leave.flow.spec › LV-RS-07 |
 | LV-E25 | + | Calendar: leave bars, filters, month navigation, day panel | Status Approved, then Waiting, then All leave; Casual in the legend; click a day with leave | Approved hides waiting (dashed) bars; Waiting shows only them; the legend filters by type; the side panel lists the day's people with type, dates, department and status | Automated: *shows leave as bars, filters, month navigation and day details*. Partly (real system): leave.flow.spec › LV-RS-07 (its request shows as waiting, then approved) |
 | LV-E26 | + | Mobile calendar becomes a list | 390 px width | List view; applications still usable | Automated: *the calendar becomes a list and applications stay usable* |

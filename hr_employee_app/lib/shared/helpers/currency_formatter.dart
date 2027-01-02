@@ -1,4 +1,6 @@
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Formats money for display.
 ///
@@ -107,4 +109,11 @@ abstract final class DayCountFormatter {
   static String formatNumber(num days) => days == days.roundToDouble()
       ? days.toInt().toString()
       : days.toStringAsFixed(1);
+}
+
+extension DayCountX on BuildContext {
+  /// [DayCountFormatter.format] in the chosen language.
+  String trDays(num days) => tr(days == 1 ? '{0} day' : '{0} days', <Object>[
+    DayCountFormatter.formatNumber(days),
+  ]);
 }

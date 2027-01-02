@@ -1,6 +1,7 @@
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/constants/app_constants.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/core/widgets/dashed_border.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,7 +45,7 @@ class AttachmentPicker extends StatelessWidget {
             Text.rich(
               TextSpan(
                 children: <InlineSpan>[
-                  const TextSpan(text: 'Attachments'),
+                  TextSpan(text: context.tr('Attachments')),
                   if (isRequired)
                     TextSpan(
                       text: ' *',
@@ -52,7 +53,7 @@ class AttachmentPicker extends StatelessWidget {
                     )
                   else
                     TextSpan(
-                      text: ' (optional)',
+                      text: ' (${context.tr('optional')})',
                       style: TextStyle(
                         color: palette.textTertiary,
                         fontWeight: FontWeight.w400,
@@ -83,7 +84,7 @@ class AttachmentPicker extends StatelessWidget {
 
         if (canAddMore)
           _DropZone(
-            label: files.isEmpty ? 'Add attachment' : 'Add another',
+            label: context.tr(files.isEmpty ? 'Add attachment' : 'Add another'),
             onTap: isEnabled ? onAdd : null,
           ),
 
@@ -157,9 +158,13 @@ class _DropZone extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'PDF, JPG or PNG · up to '
-                            '${UploadLimits.maxLeaveAttachmentBytes ~/ (1024 * 1024)}'
-                            ' MB each',
+                            context.tr(
+                              'PDF, JPG or PNG · up to {0} MB each',
+                              <Object>[
+                                UploadLimits.maxLeaveAttachmentBytes ~/
+                                    (1024 * 1024),
+                              ],
+                            ),
                             style: textStyles.bodySmall?.copyWith(
                               color: palette.textTertiary,
                             ),
@@ -229,7 +234,7 @@ class _AttachmentRow extends StatelessWidget {
             onPressed: onRemove,
             icon: const Icon(Icons.close_rounded),
             iconSize: AppSizes.iconMd,
-            tooltip: 'Remove ${file.name}',
+            tooltip: context.tr('Remove {0}', <Object>[file.name]),
           ),
         ],
       ),

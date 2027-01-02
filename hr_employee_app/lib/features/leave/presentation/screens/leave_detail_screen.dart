@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/extensions/string_extensions.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/color_utils.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
@@ -38,12 +39,17 @@ class LeaveDetailScreen extends ConsumerWidget {
   ) async {
     final bool confirmed = await ConfirmDialog.show(
       context,
-      title: 'Withdraw this request?',
-      message:
-          'Your ${request.leaveTypeName} request for '
-          '${DateFormatter.dateRange(request.startDate, request.endDate)} '
-          'will be withdrawn. You can apply again if you need to.',
-      confirmLabel: 'Withdraw',
+      title: context.tr('Withdraw this request?'),
+      message: context.tr(
+        'Your {0} request for {1} will be withdrawn. You can apply again if '
+        'you need to.',
+        <Object>[
+          request.leaveTypeName,
+          DateFormatter.dateRange(request.startDate, request.endDate),
+        ],
+      ),
+      confirmLabel: context.tr('Withdraw'),
+      cancelLabel: context.tr('Cancel'),
       isDestructive: true,
       icon: Icons.event_busy_outlined,
     );
@@ -61,7 +67,7 @@ class LeaveDetailScreen extends ConsumerWidget {
     }
 
     if (succeeded) {
-      AppSnackBar.success(context, 'Leave request withdrawn.');
+      AppSnackBar.success(context, context.tr('Leave request withdrawn.'));
       return;
     }
     final SubmissionState state = ref.read(cancelLeaveControllerProvider);
@@ -84,10 +90,10 @@ class LeaveDetailScreen extends ConsumerWidget {
       child: Scaffold(
         body: AsyncValueView<LeaveRequest>(
           value: request,
-          loadingMessages: const <String>[
-            'Fetching the request…',
-            'Checking its progress…',
-            'Almost there…',
+          loadingMessages: <String>[
+            context.tr('Fetching the request…'),
+            context.tr('Checking its progress…'),
+            context.tr('Almost there…'),
           ],
           onRetry: () =>
               ref.invalidate(leaveRequestDetailProvider(leaveRequestId)),
@@ -120,8 +126,8 @@ class LeaveDetailScreen extends ConsumerWidget {
                         if (data.isCancellable) ...<Widget>[
                           SizedBox(height: AppSpacing.xl),
                           AppButton.danger(
-                            label: 'Withdraw request',
-                            loadingLabel: 'Withdrawing…',
+                            label: context.tr('Withdraw request'),
+                            loadingLabel: context.tr('Withdrawing…'),
                             icon: Icons.close_rounded,
                             isLoading: isCancelling,
                             onPressed: () => _cancel(context, ref, data),
@@ -185,7 +191,7 @@ class _Header extends StatelessWidget {
               ],
               Expanded(
                 child: Text(
-                  'Leave request',
+                  context.tr('Leave request'),
                   style: textStyles.titleLarge?.copyWith(
                     color: onBrand,
                     fontWeight: FontWeight.w800,
@@ -230,7 +236,7 @@ class _StatusPill extends StatelessWidget {
             Gap.wXs,
           ],
           Text(
-            status.label,
+            context.tr(status.label),
             style: Theme.of(context).textTheme.labelMedium
                 ?.copyWith(color: _onNavy(tone), fontWeight: FontWeight.w700),
           ),
@@ -336,7 +342,7 @@ class _SummaryCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      request.dayPortion.label,
+                      context.tr(request.dayPortion.label),
                       style: textStyles.bodySmall?.copyWith(
                         color: palette.textTertiary,
                       ),
@@ -372,7 +378,7 @@ class _SummaryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
-                    DayCountFormatter.format(request.totalDays),
+                    context.trDays(request.totalDays),
                     style: textStyles.labelMedium?.copyWith(
                       color: AppColors.textOnPrimary,
                       fontWeight: FontWeight.w700,
@@ -394,7 +400,7 @@ class _SummaryCard extends StatelessWidget {
           if (request.reason.isNotBlank) ...<Widget>[
             Gap.md,
             Text(
-              'Reason',
+              context.tr('Reason'),
               style: textStyles.labelSmall?.copyWith(
                 color: palette.textTertiary,
               ),
@@ -414,7 +420,9 @@ class _SummaryCard extends StatelessWidget {
                 Gap.wXs,
                 Expanded(
                   child: Text(
-                    'Reachable on ${request.contactDuringLeave}',
+                    context.tr('Reachable on {0}', <Object>[
+                      request.contactDuringLeave!,
+                    ]),
                     style: textStyles.bodySmall?.copyWith(
                       color: palette.textSecondary,
                     ),
@@ -450,7 +458,7 @@ class _DateEnd extends StatelessWidget {
           : CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          caption,
+          context.tr(caption),
           style: textStyles.labelSmall?.copyWith(
             fontSize: 9,
             letterSpacing: 0.8,
@@ -489,17 +497,19 @@ class _ProgressCard extends StatelessWidget {
       LeaveStatus.approved => (
         'Approved',
         Icons.check_rounded,
-        _decidedMeta(request, approver),
+        _decidedMeta(context, request, approver),
       ),
       LeaveStatus.rejected => (
         'Rejected',
         Icons.close_rounded,
-        _decidedMeta(request, approver),
+        _decidedMeta(context, request, approver),
       ),
       LeaveStatus.pending => (
         'Awaiting approval',
         Icons.schedule_rounded,
-        approver == null ? 'With your manager' : 'With $approver',
+        approver == null
+            ? context.tr('With your manager')
+            : context.tr('With {0}', <Object>[approver]),
       ),
       LeaveStatus.cancelled => (
         'Withdrawn',
@@ -514,7 +524,7 @@ class _ProgressCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Progress',
+            context.tr('Progress'),
             style: Theme.of(context).textTheme.titleSmall
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
@@ -523,15 +533,17 @@ class _ProgressCard extends StatelessWidget {
             icon: Icons.send_rounded,
             tone: palette.textTertiary,
             isMuted: true,
-            title: 'Submitted',
-            meta: '${_shortDayYear(request.appliedAt)} · by you',
+            title: context.tr('Submitted'),
+            meta:
+                '${_shortDayYear(request.appliedAt)} · '
+                '${context.tr('by you')}',
             hasLineBelow: true,
           ),
           _Step(
             icon: icon,
             tone: tone,
             isMuted: request.status == LeaveStatus.pending,
-            title: title,
+            title: context.tr(title),
             meta: meta,
             remark: request.decisionRemark.isNotNullOrBlank
                 ? request.decisionRemark
@@ -543,10 +555,14 @@ class _ProgressCard extends StatelessWidget {
     );
   }
 
-  static String? _decidedMeta(LeaveRequest request, String? approver) {
+  static String? _decidedMeta(
+    BuildContext context,
+    LeaveRequest request,
+    String? approver,
+  ) {
     final List<String> parts = <String>[
       if (request.decidedAt != null) _shortDayYear(request.decidedAt!),
-      if (approver != null) 'by $approver',
+      if (approver != null) context.tr('by {0}', <Object>[approver]),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
@@ -768,14 +784,16 @@ class _AttachmentsCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Attachments',
+                  context.tr('Attachments'),
                   style: textStyles.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               Text(
-                count == 1 ? '1 file' : '$count files',
+                context.tr(count == 1 ? '{0} file' : '{0} files', <Object>[
+                  count,
+                ]),
                 style: textStyles.labelSmall?.copyWith(
                   color: palette.textTertiary,
                 ),

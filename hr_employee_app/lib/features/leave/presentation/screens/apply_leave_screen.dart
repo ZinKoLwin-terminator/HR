@@ -6,6 +6,7 @@ import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/constants/app_constants.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/file_picker_service.dart';
 import 'package:hr_employee_app/core/utils/color_utils.dart';
@@ -122,7 +123,7 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
     final List<LeaveType>? available = types.value;
 
     if (available == null || available.isEmpty) {
-      AppSnackBar.info(context, 'Leave types are still loading.');
+      AppSnackBar.info(context, context.tr('Leave types are still loading.'));
       return;
     }
 
@@ -166,7 +167,7 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
       // A year back covers a late submission; a year forward covers planning.
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 1, 12, 31),
-      helpText: isStart ? 'Select start date' : 'Select end date',
+      helpText: context.tr(isStart ? 'Select start date' : 'Select end date'),
     );
 
     if (picked == null) {
@@ -274,7 +275,7 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
       if (!mounted) {
         return;
       }
-      AppSnackBar.success(context, 'Leave request submitted.');
+      AppSnackBar.success(context, context.tr('Leave request submitted.'));
       Navigator.of(context).pop();
       return;
     }
@@ -400,7 +401,7 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
                                 if (_dateError != null) ...<Widget>[
                                   Gap.xs,
                                   Text(
-                                    _dateError!,
+                                    context.tr(_dateError!),
                                     style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
                                           color: context.palette.danger,
@@ -434,17 +435,18 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
                                 ),
                                 Gap.lg,
                                 AppTextField(
-                                  label: 'Contact during leave (optional)',
+                                  label: context.tr(
+                                    'Contact during leave (optional)',
+                                  ),
                                   controller: _contactController,
                                   isEnabled: !isSubmitting,
                                   keyboardType: TextInputType.phone,
                                   prefixIcon: Icons.phone_outlined,
-                                  hint: 'Phone number',
-                                  validator: (String? value) =>
-                                      Validators.phone(
-                                        value,
-                                        isRequired: false,
-                                      ),
+                                  hint: context.tr('Phone number'),
+                                  validator: (String? value) => _translated(
+                                    context,
+                                    Validators.phone(value, isRequired: false),
+                                  ),
                                 ),
                                 Gap.lg,
                                 AttachmentPicker(
@@ -481,6 +483,9 @@ class _ApplyLeaveScreenState extends ConsumerState<ApplyLeaveScreen> {
     );
   }
 }
+
+String? _translated(BuildContext context, String? error) =>
+    error == null ? null : context.tr(error);
 
 /// Navy band: back, title and the one-line promise of what happens next.
 class _ApplyLeaveHeader extends StatelessWidget {
@@ -530,14 +535,16 @@ class _ApplyLeaveHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      'Apply leave',
+                      context.tr('Apply leave'),
                       style: textStyles.titleLarge?.copyWith(
                         color: onBrand,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      'Your request goes to your manager for approval',
+                      context.tr(
+                        'Your request goes to your manager for approval',
+                      ),
                       style: textStyles.bodySmall?.copyWith(
                         color: onBrand.withValues(alpha: 0.72),
                       ),
@@ -643,13 +650,13 @@ class _LeaveTypeField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const _RequiredLabel(label: 'Leave type'),
+        _RequiredLabel(label: context.tr('Leave type')),
         Gap.xs,
         Semantics(
           button: true,
           label: chosen == null
-              ? 'Leave type, not selected'
-              : 'Leave type, ${chosen.name}',
+              ? context.tr('Leave type, not selected')
+              : '${context.tr('Leave type')}, ${chosen.name}',
           child: ExcludeSemantics(
             child: Material(
               color: context.palette.surface,
@@ -672,9 +679,11 @@ class _LeaveTypeField extends StatelessWidget {
                       Expanded(
                         child: chosen == null
                             ? Text(
-                                isLoading
-                                    ? 'Loading leave types…'
-                                    : 'Select a leave type',
+                                context.tr(
+                                  isLoading
+                                      ? 'Loading leave types…'
+                                      : 'Select a leave type',
+                                ),
                                 style: textStyles.bodyLarge?.copyWith(
                                   color: palette.textTertiary,
                                 ),
@@ -691,7 +700,7 @@ class _LeaveTypeField extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    _balanceLine(balance),
+                                    _balanceLine(context, balance),
                                     style: textStyles.bodySmall?.copyWith(
                                       color: palette.textTertiary,
                                     ),
@@ -714,15 +723,17 @@ class _LeaveTypeField extends StatelessWidget {
     );
   }
 
-  static String _balanceLine(LeaveBalance? balance) {
+  static String _balanceLine(BuildContext context, LeaveBalance? balance) {
     if (balance == null) {
-      return 'Balance unavailable';
+      return context.tr('Balance unavailable');
     }
     if (balance.entitledDays <= 0) {
-      return 'Unpaid · no balance to draw from';
+      return context.tr('Unpaid · no balance to draw from');
     }
-    return '${DayCountFormatter.formatNumber(balance.remainingDays)} of '
-        '${DayCountFormatter.format(balance.entitledDays)} left';
+    return context.tr('{0} of {1} left', <Object>[
+      DayCountFormatter.formatNumber(balance.remainingDays),
+      context.trDays(balance.entitledDays),
+    ]);
   }
 }
 
@@ -780,7 +791,7 @@ class _RequiredLabel extends StatelessWidget {
             ],
           ),
           style: Theme.of(context).textTheme.labelMedium,
-          semanticsLabel: '$label, required',
+          semanticsLabel: '$label, ${context.tr('required')}',
         ),
         const Spacer(),
         if (trailing != null) trailing!,
@@ -814,7 +825,7 @@ class _DateFields extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: AppPickerField(
-            label: showEnd ? 'Start date' : 'Date',
+            label: context.tr(showEnd ? 'Start date' : 'Date'),
             isRequired: true,
             isEnabled: isEnabled,
             prefixIcon: Icons.calendar_today_outlined,
@@ -822,7 +833,7 @@ class _DateFields extends StatelessWidget {
             value: startDate == null
                 ? null
                 : DateFormatter.dayMonthYear(startDate!),
-            hint: 'Select date',
+            hint: context.tr('Select date'),
             onTap: onPickStart,
           ),
         ),
@@ -830,7 +841,7 @@ class _DateFields extends StatelessWidget {
           Gap.wMd,
           Expanded(
             child: AppPickerField(
-              label: 'End date',
+              label: context.tr('End date'),
               isRequired: true,
               isEnabled: isEnabled,
               prefixIcon: Icons.event_outlined,
@@ -838,7 +849,7 @@ class _DateFields extends StatelessWidget {
               value: endDate == null
                   ? null
                   : DateFormatter.dayMonthYear(endDate!),
-              hint: 'Select date',
+              hint: context.tr('Select date'),
               onTap: onPickEnd,
             ),
           ),
@@ -878,32 +889,34 @@ class _DaysPreview extends StatelessWidget {
 
     final (String title, String detail) = switch ((requested, type, b)) {
       (null, _, _) => (
-        'Pick a type and dates',
-        "We'll show your balance after this request.",
+        context.tr('Pick a type and dates'),
+        context.tr("We'll show your balance after this request."),
       ),
       (final double d, null, _) => (
-        'About ${DayCountFormatter.format(d)}',
-        'Choose a leave type to check your balance.',
+        context.tr('About {0}', <Object>[context.trDays(d)]),
+        context.tr('Choose a leave type to check your balance.'),
       ),
       (final double d, _, null) => (
-        'About ${DayCountFormatter.format(d)}',
-        'HR confirms the final count against the holiday calendar.',
+        context.tr('About {0}', <Object>[context.trDays(d)]),
+        context.tr('HR confirms the final count against the holiday calendar.'),
       ),
       (final double d, _, final LeaveBalance bal) when bal.entitledDays <= 0 =>
         (
-          'About ${DayCountFormatter.format(d)}',
-          'Unpaid leave · no balance to draw from.',
+          context.tr('About {0}', <Object>[context.trDays(d)]),
+          context.tr('Unpaid leave · no balance to draw from.'),
         ),
       (final double d, _, final LeaveBalance bal) when isOver => (
-        'About ${DayCountFormatter.format(d)}',
-        'More than the ${DayCountFormatter.format(bal.remainingDays)} '
-            'you have left.',
+        context.tr('About {0}', <Object>[context.trDays(d)]),
+        context.tr('More than the {0} you have left.', <Object>[
+          context.trDays(bal.remainingDays),
+        ]),
       ),
       (final double d, _, final LeaveBalance bal) => (
-        'About ${DayCountFormatter.format(d)}',
-        'Leaves ${DayCountFormatter.formatNumber(bal.remainingDays - d)} of '
-            '${DayCountFormatter.format(bal.entitledDays)}. HR confirms the '
-            'final count.',
+        context.tr('About {0}', <Object>[context.trDays(d)]),
+        context.tr('Leaves {0} of {1}. HR confirms the final count.', <Object>[
+          DayCountFormatter.formatNumber(bal.remainingDays - d),
+          context.trDays(bal.entitledDays),
+        ]),
       ),
     };
 
@@ -945,7 +958,7 @@ class _DaysPreview extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'DAYS',
+                  context.tr('DAYS'),
                   style: textStyles.labelSmall?.copyWith(
                     fontSize: 8,
                     letterSpacing: 0.8,
@@ -1006,7 +1019,7 @@ class _ReasonField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         _RequiredLabel(
-          label: 'Reason',
+          label: context.tr('Reason'),
           trailing: ValueListenableBuilder<TextEditingValue>(
             valueListenable: controller,
             builder: (BuildContext context, TextEditingValue value, _) => Text(
@@ -1026,9 +1039,10 @@ class _ReasonField extends StatelessWidget {
           maxLength: maxLength,
           style: textStyles.bodyLarge,
           autovalidateMode: AutovalidateMode.onUserInteraction,
-          validator: Validators.leaveReason,
+          validator: (String? value) =>
+              _translated(context, Validators.leaveReason(value)),
           decoration: InputDecoration(
-            hintText: 'Give your manager enough context to decide.',
+            hintText: context.tr('Give your manager enough context to decide.'),
             errorText: errorText,
             counterText: '',
           ),
@@ -1087,9 +1101,9 @@ class _SubmitBar extends StatelessWidget {
                 Gap.md,
               ],
               AppButton(
-                label: 'Submit request',
-                loadingLabel: 'Submitting…',
-                successLabel: 'Request sent',
+                label: context.tr('Submit request'),
+                loadingLabel: context.tr('Submitting…'),
+                successLabel: context.tr('Request sent'),
                 trailingIcon: Icons.send_rounded,
                 isLoading: isSubmitting,
                 isSuccess: isSent,
@@ -1124,7 +1138,7 @@ class _DayPortionSelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Duration', style: theme.textTheme.labelMedium),
+        Text(context.tr('Duration'), style: theme.textTheme.labelMedium),
         Gap.xs,
         Opacity(
           opacity: isEnabled ? 1 : 0.6,
@@ -1141,7 +1155,7 @@ class _DayPortionSelector extends StatelessWidget {
                     in LeaveDayPortion.selectable)
                   Expanded(
                     child: _PortionSegment(
-                      label: portion.label,
+                      label: context.tr(portion.label),
                       isSelected: portion == value,
                       onTap: isEnabled ? () => onChanged(portion) : null,
                     ),
@@ -1217,7 +1231,9 @@ class _UploadProgress extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'Uploading attachments ${(progress * 100).round()}%',
+          context.tr('Uploading attachments {0}%', <Object>[
+            (progress * 100).round(),
+          ]),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         Gap.xs,
@@ -1277,7 +1293,7 @@ class _LeaveTypeSheetState extends State<_LeaveTypeSheet> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Choose leave type',
+                      context.tr('Choose leave type'),
                       style: textStyles.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -1298,7 +1314,7 @@ class _LeaveTypeSheetState extends State<_LeaveTypeSheet> {
                 onChanged: (String value) => setState(() => _query = value),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Search leave types',
+                  hintText: context.tr('Search leave types'),
                   prefixIcon: Icon(
                     Icons.search_rounded,
                     size: AppSizes.iconMd,
@@ -1314,7 +1330,9 @@ class _LeaveTypeSheetState extends State<_LeaveTypeSheet> {
                   ? Padding(
                       padding: EdgeInsets.all(AppSpacing.xl),
                       child: Text(
-                        'No leave type matches "${_query.trim()}".',
+                        context.tr('No leave type matches "{0}".', <Object>[
+                          _query.trim(),
+                        ]),
                         textAlign: TextAlign.center,
                         style: textStyles.bodySmall,
                       ),
@@ -1373,7 +1391,7 @@ class _LeaveTypeRow extends StatelessWidget {
 
     final String figure = switch (b) {
       null => '',
-      final LeaveBalance bal when bal.entitledDays <= 0 => 'Unpaid',
+      final LeaveBalance bal when bal.entitledDays <= 0 => context.tr('Unpaid'),
       final LeaveBalance bal =>
         '${DayCountFormatter.formatNumber(bal.remainingDays)} / '
             '${DayCountFormatter.formatNumber(bal.entitledDays)}',
@@ -1445,7 +1463,7 @@ class _LeaveTypeRow extends StatelessWidget {
                       if (type.requiresAttachment) ...<Widget>[
                         Gap.xxs,
                         Text(
-                          'Needs a supporting document',
+                          context.tr('Needs a supporting document'),
                           style: textStyles.labelSmall?.copyWith(
                             color: palette.textTertiary,
                           ),
