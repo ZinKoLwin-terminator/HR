@@ -82,6 +82,7 @@ const Map<String, String> stringsMy = <String, String>{
       '{0} ကို လစာရမည်။ ထိုလ၏ လစာတွက်ချက်မှု ပြီးသွားပါပြီ။',
   'Leave around days off': 'ပိတ်ရက်ဘေးက ခွင့်ရက်များ',
   'Unpaid': 'လစာမရ',
+  '{0} unpaid': '{0} လစာမရ',
   'Kept paid': 'လစာရအောင် ထားသည်',
   'Kept paid: {0}': 'လစာရအောင် ထားသည်: {0}',
   'Paid: the payroll of that month was finished':

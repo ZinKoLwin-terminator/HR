@@ -79,6 +79,11 @@ abstract class LeaveRequest with _$LeaveRequest {
 
   bool get hasAttachments => attachments.isNotEmpty;
 
+  /// Days that payroll deducts; those kept paid do not count.
+  int get unpaidDayCount => unpaidDays
+      .where((UnpaidDay day) => day.outcome == UnpaidDayOutcome.unpaid)
+      .length;
+
   /// Whether this request can still be withdrawn.
   bool get isCancellable => status.isCancellable;
 

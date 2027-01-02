@@ -149,6 +149,14 @@ class LeaveRequestRow extends StatelessWidget {
                       color: palette.textSecondary,
                     ),
                   ),
+                  if (request.unpaidDayCount > 0) ...<Widget>[
+                    Gap.xs,
+                    StatusChip(
+                      label: _unpaidLabel(context),
+                      tone: StatusTone.negative,
+                      isCompact: true,
+                    ),
+                  ],
                   if (note != null) ...<Widget>[
                     Gap.xxs,
                     Text(
@@ -165,6 +173,14 @@ class LeaveRequestRow extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// `Unpaid`, or `1 day unpaid` when the rest of the leave is paid.
+  String _unpaidLabel(BuildContext context) {
+    final int days = request.unpaidDayCount;
+    return days >= request.totalDays
+        ? context.tr('Unpaid')
+        : context.tr('{0} unpaid', <Object>[context.trDays(days)]);
   }
 
   /// The one extra line a status earns: who it is waiting on, or why it was
