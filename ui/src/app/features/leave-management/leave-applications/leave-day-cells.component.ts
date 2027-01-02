@@ -17,7 +17,7 @@ import { LeaveDays } from './leave-application-utils';
           [class.cell--off]="!on"
           [style.background]="on ? color() : null"
           [style.color]="on ? text() : null"
-          [title]="c.kind === 'holiday' ? c.note : null"
+          [attr.title]="c.kind === 'holiday' ? c.note : null"
         >
           <span class="cell__wd">{{ c.weekday }}</span>
           <span class="cell__d">{{ c.day }}</span>

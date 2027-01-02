@@ -33,6 +33,7 @@ const TEMPORAL: Readonly<Record<string, string>> = {
   'kpi.ScorecardItem': 'kpi.ScorecardItemHistory',
   'kpi.Template': 'kpi.TemplateHistory',
   'lve.LeaveApplication': 'lve.LeaveApplicationHistory',
+  'lve.LeaveUnpaidDay': 'lve.LeaveUnpaidDayHistory',
   'pay.OvertimePolicy': 'pay.OvertimePolicyHistory',
   'pay.OvertimePolicyRate': 'pay.OvertimePolicyRateHistory',
   'pay.OvertimePolicyComponent': 'pay.OvertimePolicyComponentHistory',
@@ -766,6 +767,44 @@ export const FLOW_DB = {
     writes: ['lve.LeaveApplication (insert, submit, cancel)', ACTIVITY],
     reads: ['lve.LeaveType', 'lve.LeavePolicy', 'att.Holiday', 'hr.Employee'],
     stays: 'the Cancelled application (both balances are back where they started)',
+  },
+  'LV-RS-14': {
+    writes: [
+      'lve.SandwichLeaveRule (the company’s rule on, then as it was)',
+      'lve.LeaveType (the Sandwich rule of Casual leave on, then as it was)',
+      'lve.LeaveApplication (insert, submit, approve, cancel)',
+      'lve.LeaveUnpaidDay (insert, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'att.AttendanceRecord',
+      'pay.PayrollRun',
+      'hr.Employee',
+      'org.Company',
+    ],
+    stays: 'the two Cancelled applications',
+  },
+  'LV-RS-15': {
+    writes: [
+      'lve.SandwichLeaveRule (the company’s rule on, then as it was)',
+      'lve.LeaveType (the Sandwich rule of Casual leave on, then as it was)',
+      'lve.LeaveApplication (insert, submit, approve, cancel)',
+      'lve.LeaveUnpaidDay (insert, waive, then delete)',
+      ACTIVITY,
+    ],
+    reads: [
+      'lve.LeaveType',
+      'lve.LeavePolicy',
+      'att.Holiday',
+      'att.AttendanceRecord',
+      'pay.PayrollRun',
+      'hr.Employee',
+      'org.Company',
+    ],
+    stays: 'the Cancelled application',
   },
 
   // Recruitment
@@ -2253,6 +2292,7 @@ export const SCREEN_DB: Readonly<Record<string, DbUse>> = {
   '/leave/calendar': read('lve.LeaveApplication', 'lve.LeaveType', 'att.Holiday', 'hr.Employee'),
   '/leave/policies': read('lve.LeavePolicy', 'lve.LeaveType'),
   '/leave/types': read('lve.LeaveType'),
+  '/leave/sandwich': read('lve.SandwichLeaveRule', 'org.Company'),
 
   '/payroll/salary-components': read('pay.SalaryComponent'),
   '/payroll/salary-structures': read(

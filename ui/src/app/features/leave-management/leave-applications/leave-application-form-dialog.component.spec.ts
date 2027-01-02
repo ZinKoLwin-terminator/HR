@@ -102,6 +102,8 @@ describe('apply for leave form', () => {
     await settle();
     expect(el.querySelectorAll('app-leave-day-cells li')).toHaveLength(7);
     expect(el.querySelectorAll('app-leave-day-cells li.cell--off')).toHaveLength(2);
+    // Only a holiday has a tooltip (its name), never the text 'null'
+    expect(el.querySelector('app-leave-day-cells li[title="null"]')).toBeNull();
     expect(el.querySelector('.summary')?.textContent).toContain('5');
     expect(el.querySelector('.summary')?.textContent).toContain('weekends and holidays excluded');
 
