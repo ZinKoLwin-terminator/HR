@@ -10,6 +10,9 @@ import 'package:hr_employee_app/shared/models/submission_state.dart';
 
 /// Paginated payslips, newest first.
 class PayslipsController extends PaginatedListNotifier<PayslipSummary> {
+  @override
+  bool get isKeptForSession => true;
+
   /// Twelve rather than twenty: payslips are monthly, so a page is a year.
   @override
   int get pageSize => AppConstants.payslipPageSize;
@@ -27,20 +30,20 @@ class PayslipsController extends PaginatedListNotifier<PayslipSummary> {
 
 final AsyncNotifierProvider<PayslipsController, PaginatedState<PayslipSummary>>
 payslipsControllerProvider =
-    AsyncNotifierProvider<PayslipsController, PaginatedState<PayslipSummary>>(
-      PayslipsController.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      PayslipsController,
+      PaginatedState<PayslipSummary>
+    >(PayslipsController.new);
 
 /// The full breakdown for one period.
-final payslipDetailProvider = FutureProvider.family<PayslipDetail, String>((
-  Ref ref,
-  String id,
-) async {
-  final Result<PayslipDetail> result = await ref.watch(
-    getPayslipDetailUseCaseProvider,
-  )(id);
-  return result.valueOrThrow();
-});
+final payslipDetailProvider = FutureProvider.autoDispose
+    .family<PayslipDetail, String>((Ref ref, String id) async {
+      ref.keepAlive();
+      final Result<PayslipDetail> result = await ref.watch(
+        getPayslipDetailUseCaseProvider,
+      )(id);
+      return result.valueOrThrow();
+    });
 
 /// Downloads a payslip PDF and opens it.
 ///

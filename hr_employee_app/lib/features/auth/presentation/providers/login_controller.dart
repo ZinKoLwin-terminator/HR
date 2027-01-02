@@ -50,11 +50,11 @@ class LoginController extends Notifier<SubmissionState> {
     );
 
     return result.fold(
-      onSuccess: (AuthenticatedUser user) {
+      onSuccess: (AuthenticatedUser user) async {
         _persistRememberMe(userName: userName, rememberMe: rememberMe);
         // Promote to the session only once it has actually succeeded.
-        final AuthController auth = ref.read(authControllerProvider.notifier)
-          ..onSignedIn(user);
+        final AuthController auth = ref.read(authControllerProvider.notifier);
+        await auth.onSignedIn(user);
 
         // Push registration must not delay the sign-in, and a failure to
         // register must not fail it either.
@@ -62,7 +62,7 @@ class LoginController extends Notifier<SubmissionState> {
         state = const SubmissionState.success();
         return true;
       },
-      onFailure: (failure) {
+      onFailure: (failure) async {
         state = SubmissionState.failure(failure);
         return false;
       },

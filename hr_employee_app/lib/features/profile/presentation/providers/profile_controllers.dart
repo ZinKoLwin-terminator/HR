@@ -11,6 +11,7 @@ import 'package:hr_employee_app/shared/models/submission_state.dart';
 class ProfileController extends AsyncNotifier<EmployeeProfile> {
   @override
   Future<EmployeeProfile> build() async {
+    ref.keepAlive();
     final Result<EmployeeProfile> result = await ref.watch(
       getProfileUseCaseProvider,
     )();
@@ -30,7 +31,7 @@ class ProfileController extends AsyncNotifier<EmployeeProfile> {
 
 final AsyncNotifierProvider<ProfileController, EmployeeProfile>
 profileControllerProvider =
-    AsyncNotifierProvider<ProfileController, EmployeeProfile>(
+    AsyncNotifierProvider.autoDispose<ProfileController, EmployeeProfile>(
       ProfileController.new,
     );
 

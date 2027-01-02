@@ -4,6 +4,7 @@ import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
 import 'package:hr_employee_app/core/widgets/app_card.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/leave_balance_tile.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/leave_request_tile.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
@@ -155,6 +156,14 @@ void main() {
       }
     }
 
+    /// The waiting days of the one leave type, on the leave page.
+    Future<void> pendingDays(E2eApp app, double days) async {
+      await app.openTab('Leave');
+      final Finder tile = find.byType(LeaveTypeTile);
+      await app.waitFor('the leave type', tile);
+      expect(tester.widget<LeaveTypeTile>(tile).balance.pendingDays, days);
+    }
+
     Future<void> openRequest(E2eApp app, DateTime day) async {
       final Object? id = (await requestOn(app, day))['id'];
       await app.openTab('Leave');
@@ -210,11 +219,15 @@ void main() {
     await app.waitForMessage('Leave request submitted.');
     final Object? fridayId = (await requestOn(app, friday))['id'];
     final Object? mondayId = (await requestOn(app, monday))['id'];
+    await pendingDays(app, 2);
     await app.signOut();
 
     // --- The manager approves: the Friday has no effect on pay, the Monday
     // makes both days unpaid. ---
     await signIn(app, _manager, _managerPassword);
+    // The employee's waiting days are not the manager's.
+    await pendingDays(app, 0);
+    await app.goHome();
     Json row = await openTeamRequest(app, TeamRequestKind.leave, fridayId);
     await hold(3);
     expect(notice, findsNothing);
@@ -262,7 +275,8 @@ void main() {
       '${dateText(monday)} Unpaid',
     ]);
     // The pages around it in Burmese: the overview, all requests, the types.
-    await app.openTab('Leave');
+    // Approved since the sign-out, and unpaid days do not use the balance.
+    await pendingDays(app, 0);
     await app.waitFor('the requests', find.byType(LeaveRequestRow));
     await pageInBurmese(app, 'leave', <String>['Your leave types', 'Apply']);
     await app.tap('all types', find.textContaining('View all'));

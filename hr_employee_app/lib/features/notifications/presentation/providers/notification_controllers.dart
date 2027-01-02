@@ -21,6 +21,9 @@ final NotifierProvider<UnreadOnlyFilter, bool> unreadOnlyFilterProvider =
 /// The paginated notification inbox.
 class NotificationsController extends PaginatedListNotifier<AppNotification> {
   @override
+  bool get isKeptForSession => true;
+
+  @override
   Future<Result<PaginatedResponse<AppNotification>>> fetchPage(
     PageRequest page,
   ) {
@@ -94,13 +97,16 @@ final AsyncNotifierProvider<
   PaginatedState<AppNotification>
 >
 notificationsControllerProvider =
-    AsyncNotifierProvider<
+    AsyncNotifierProvider.autoDispose<
       NotificationsController,
       PaginatedState<AppNotification>
     >(NotificationsController.new);
 
 /// The unread badge count.
-final unreadNotificationCountProvider = FutureProvider<int>((Ref ref) async {
+final unreadNotificationCountProvider = FutureProvider.autoDispose<int>((
+  Ref ref,
+) async {
+  ref.keepAlive();
   final Result<int> result = await ref.watch(
     getUnreadNotificationCountUseCaseProvider,
   )();
@@ -114,14 +120,12 @@ final unreadNotificationCountProvider = FutureProvider<int>((Ref ref) async {
 /// There is no single-notification endpoint in the contract, and adding one
 /// would be a round trip for data the inbox already holds. The detail screen
 /// is only ever reached from the list, so the row is always loaded.
-final notificationByIdProvider = Provider.family<AppNotification?, String>((
-  Ref ref,
-  String id,
-) {
-  final PaginatedState<AppNotification>? state = ref
-      .watch(notificationsControllerProvider)
-      .value;
-  return state?.items
-      .where((AppNotification item) => item.id == id)
-      .firstOrNull;
-});
+final notificationByIdProvider = Provider.autoDispose
+    .family<AppNotification?, String>((Ref ref, String id) {
+      final PaginatedState<AppNotification>? state = ref
+          .watch(notificationsControllerProvider)
+          .value;
+      return state?.items
+          .where((AppNotification item) => item.id == id)
+          .firstOrNull;
+    });
