@@ -21,6 +21,7 @@ import 'package:hr_employee_app/features/leave/presentation/providers/leave_prov
 import 'package:hr_employee_app/features/payslip/data/datasources/payslip_document_store.dart';
 import 'package:hr_employee_app/features/payslip/data/repositories/payslip_repository_impl.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
+import 'package:hr_employee_app/features/profile/presentation/screens/services_screen.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -452,6 +453,10 @@ class E2eApp {
     // The keyboard would cover the buttons below the field.
     FocusManager.instance.primaryFocus?.unfocus();
     await settle();
+    await waitUntil(
+      'the keyboard to close',
+      () => tester.view.viewInsets.bottom == 0,
+    );
   }
 
   /// Fills the date picker that [opener] opens, by its text field.
@@ -578,6 +583,18 @@ class E2eApp {
       await tap('the Services button again', find.byTooltip('Services'));
     }
     await waitFor('the Services page', hub);
+    // The approvals come last: on a short screen they are not built until the
+    // list is scrolled to them, and they wait for the server.
+    final Finder service = find.text(label);
+    final Finder list = find.descendant(
+      of: find.byType(ServicesScreen),
+      matching: find.byType(ListView),
+    );
+    final Stopwatch clock = Stopwatch()..start();
+    while (service.evaluate().isEmpty && clock.elapsed < _patience) {
+      await tester.drag(list.first, const Offset(0, -150));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await tapText(label);
   }
 
