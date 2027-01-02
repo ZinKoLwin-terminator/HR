@@ -531,7 +531,7 @@ Run these after every build, then the full module tables before release.
 | Employees, dates | `employees.spec.ts` | `employee-data.spec.ts`, `employee-screens.spec.ts`, `hrms-validators.spec.ts`, `date.util.spec.ts` |
 | Organization | `organization.spec.ts` | `organization-pages.spec.ts` |
 | Attendance | `attendance.spec.ts` | `attendance-calc.spec.ts`, `attendance-data.spec.ts`, `attendance-screens.spec.ts` |
-| Leave | `leave.spec.ts` | `leave-balance.spec.ts`, `leave-data.spec.ts`, `leave-screens.spec.ts` |
+| Leave | `leave.spec.ts`, `sandwich-leave.spec.ts` | `leave-balance.spec.ts`, `leave-data.spec.ts`, `leave-screens.spec.ts` |
 | Payroll | `payroll.spec.ts` | `payroll-calc.spec.ts`, `payroll-data.spec.ts` |
 | Recruitment | `recruitment.spec.ts` | `recruitment-data.spec.ts` |
 | Excel | `excel.spec.ts` | `excel-engine.spec.ts`, `excel-coercion.spec.ts`, `employee-excel.spec.ts`, `excel-import-wizard.component.spec.ts` |
