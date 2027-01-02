@@ -534,6 +534,7 @@ The three scripts also run on a phone with USB debugging: give its serial from
 phone reaches the API through the cable, its screen stays on until the end, and its
 own app is not touched. `HRMS_E2E_32BIT=1` installs a 32-bit app instead, when the
 64-bit engine (190 MB) is not on this PC yet. The pictures show the whole screen, notifications included.
+`HRMS_E2E_VIDEO=1` films the app as well (`video-1.mp4` ... beside the pictures).
 
 ## Code quality
 

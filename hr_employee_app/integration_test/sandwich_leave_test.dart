@@ -287,11 +287,20 @@ void main() {
     await app.settle();
     await app.tapText('See all');
     await app.waitFor('the year', find.text('My requests'));
+    expect(
+      find.descendant(
+        of: find.byType(LeaveRequestRow),
+        matching: find.text('Unpaid'),
+      ),
+      findsNWidgets(2),
+      reason: 'The list marks both days as unpaid.',
+    );
+    await mark('requests');
     await pageInBurmese(app, 'requests', <String>['My requests', 'All']);
     await app.goHome();
 
     await openRequest(app, friday);
-    await app.shows('the outcome', 'Unpaid');
+    await app.shows('the outcome', 'Unpaid', within: list);
     await inBurmese(app, 'unpaid', list, _unpaidDay);
     // HR keeps the Friday paid now, on the web.
     await mark('unpaid');

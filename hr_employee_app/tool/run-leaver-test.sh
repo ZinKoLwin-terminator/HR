@@ -6,6 +6,9 @@
 # is kept on during the run. The pictures show the whole screen, so switch notifications off. HRMS_E2E_32BIT=1 installs a 32-bit app, for a PC without the
 # 64-bit engine files (a download of 190 MB).
 #
+# HRMS_E2E_VIDEO=1 also films the app: video-1.mp4, video-2.mp4 ... (170 seconds each) beside the pictures, and in marks.txt the video and
+# the second of each step.
+#
 # Everything is fictional and thrown away. The mobile API runs on HR_IntegrationTests (LocalDB), never on HR, so do not run the
 # integration tests of api/ or mobile-api/ at the same time. The app is installed under a package name of its own, so the app and
 # the session already on the emulator stay. Screenshots and logs go to a new temporary folder, printed first.
@@ -14,7 +17,7 @@ set -u
 # run-sandwich-test.sh and run-cutoff-test.sh run their own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
 case ${SUITE:=leaver} in
   leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="signed-in resigned signed-out login-refused" ;;
-  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my leave-my types-my requests-my unpaid-my unpaid kept-paid kept-paid-my" ;;
+  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my leave-my types-my requests requests-my unpaid-my unpaid kept-paid kept-paid-my" ;;
   cutoff) ID=MOB-CO-01 TEST=leave_cutoff_test HOST_TEST=EmulatorCutoffHost GO=too-late MARKS="too-late accepted in-time in-time-my past-day" ;;
   *) echo "Unknown suite '$SUITE'."; exit 1 ;;
 esac
@@ -37,9 +40,35 @@ HOST=""
 API=""
 APP=""
 STAY_ON=""
+VIDEO=""
+FILM=/data/local/tmp/hrms-e2e-video
+
+# One recording lasts three minutes at most, so a new one starts where the last one ended.
+film() {
+  local part=1
+  while [ ! -e "$DIR/cut" ]; do
+    echo "$part $(date +%s)" > "$DIR/film.txt"
+    MSYS_NO_PATHCONV=1 "$ADB" -s "$DEVICE" shell screenrecord --bit-rate 6000000 --time-limit 170 "$FILM-$part.mp4" >/dev/null 2>&1 || break
+    part=$((part + 1))
+  done
+}
+
+stop_film() {
+  [ -n "$VIDEO" ] || return 0
+  touch "$DIR/cut"
+  "$ADB" -s "$DEVICE" shell pkill -INT screenrecord >/dev/null 2>&1
+  wait "$VIDEO"
+  VIDEO=""
+  local file
+  for file in $("$ADB" -s "$DEVICE" shell "ls $FILM-*.mp4" 2>/dev/null | tr -d '\r'); do
+    MSYS_NO_PATHCONV=1 "$ADB" -s "$DEVICE" pull "$file" "$DIR/video-${file##*-}" >/dev/null 2>&1
+    MSYS_NO_PATHCONV=1 "$ADB" -s "$DEVICE" shell rm "$file"
+  done
+}
 
 finish() {
   trap - EXIT
+  stop_film
   [ -n "$APP" ] && kill "$APP" 2>/dev/null
   [ -n "$API" ] && kill "$API" 2>/dev/null
   touch "$DIR/finish"
@@ -106,10 +135,22 @@ else
 fi
 
 while kill -0 "$APP" 2>/dev/null; do
+  # Only while the test app is on the screen, so that nothing else on a phone is filmed.
+  if [ -n "${HRMS_E2E_VIDEO:-}" ] && [ ! -e "$DIR/cut" ]; then
+    if [ -n "$VIDEO" ]; then
+      grep -q "All tests passed\|Some tests failed" "$DIR/app.txt" && stop_film
+    elif "$ADB" -s "$DEVICE" shell dumpsys window | grep mCurrentFocus | grep -q leavertest; then
+      film & VIDEO=$!
+    fi
+  fi
   for mark in $MARKS; do
     if [ ! -e "$DIR/$mark.png" ] && grep -qE "E2E-MARK $mark\s*$" "$DIR/app.txt"; then
       "$ADB" -s "$DEVICE" exec-out screencap -p > "$DIR/$mark.png"
       echo "$(date +%T) $mark"
+      if [ -n "$VIDEO" ]; then
+        read -r part started < "$DIR/film.txt"
+        echo "$mark $part $(($(date +%s) - started))" >> "$DIR/marks.txt"
+      fi
       [ "$mark" = "$GO" ] && touch "$DIR/go"
     fi
   done
