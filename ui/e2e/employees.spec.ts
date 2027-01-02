@@ -170,22 +170,23 @@ test.describe('add, edit and delete an employee', () => {
     // Required-field validation
     await page.getByRole('button', { name: 'Create employee' }).click();
     await expect(page.getByText(/\d+ fields? needs? your attention/)).toBeVisible();
-    await expect(page.getByText('First name is required.')).toBeVisible();
+    // Personal and emergency contact both have a "Full name" field.
+    const personal = page.locator('#sec-personal');
+    await expect(personal.getByText('Full name is required.')).toBeVisible();
 
     // Format / cross-field validation
     await page.getByLabel('Date of birth').fill('2015-01-01');
     await page.getByLabel('Mobile phone').fill('abc');
-    await page.getByLabel('Last name').click();
+    await page.getByLabel('Nationality').click();
     await expect(page.getByText('Employee must be at least 16 years old.')).toBeVisible();
     await expect(page.getByText(/Enter a valid phone number/)).toBeVisible();
     await page.getByLabel('Probation end date').fill('2020-01-01');
-    await page.getByLabel('Last name').click();
+    await page.getByLabel('Nationality').click();
     await expect(page.getByText('End date must be on or after the start date.')).toBeVisible();
     await page.getByLabel('Probation end date').fill('2027-02-01');
 
     // Fill the form
-    await page.getByLabel('First name').fill('Nilar');
-    await page.getByLabel('Last name').fill('Htay');
+    await personal.getByLabel('Full name').fill('Nilar Htay');
     await page.getByRole('radio', { name: 'Female' }).click();
     await page.getByLabel('Date of birth').fill('1996-04-12');
     await choose(page, 'Marital status', 'Single');
@@ -194,7 +195,7 @@ test.describe('add, edit and delete an employee', () => {
     await page.getByLabel('Mobile phone').fill('+95 9 123 456 789');
     await page.getByLabel('Address line 1').fill('No. 5, Parami Road');
     await page.getByLabel('City').fill('Yangon');
-    await page.getByLabel('Full name').fill('Htay Win');
+    await page.locator('#sec-emergency').getByLabel('Full name').fill('Htay Win');
     await choose(page, 'Relationship', 'Father');
     await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 987 654 321');
 
@@ -280,13 +281,14 @@ test.describe('add, edit and delete an employee', () => {
 
   test('warns before discarding unsaved changes', async ({ page }) => {
     await page.goto('/employees/new');
-    await page.getByLabel('First name').fill('Draft');
+    const fullName = page.locator('#sec-personal').getByLabel('Full name');
+    await fullName.fill('Draft');
 
     await page.getByRole('link', { name: 'Back' }).click();
     await expect(confirmDialog(page)).toContainText('Discard unsaved changes?');
     await confirmDialog(page).getByRole('button', { name: 'Keep editing' }).click();
     await expect(page).toHaveURL(/\/employees\/new$/);
-    await expect(page.getByLabel('First name')).toHaveValue('Draft');
+    await expect(fullName).toHaveValue('Draft');
 
     await page.getByRole('link', { name: 'Back' }).click();
     await confirmDialog(page).getByRole('button', { name: 'Discard changes' }).click();

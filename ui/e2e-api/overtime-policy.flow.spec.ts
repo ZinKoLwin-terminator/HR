@@ -2075,7 +2075,7 @@ async function signInAs(
   const page = await context.newPage();
   await blockWebFonts(page);
   await page.goto('/login');
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Email, employee ID or phone').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });

@@ -89,6 +89,28 @@ internal sealed class EfAccountLogins(
         return locked.ToHashSet(StringComparer.Ordinal);
     }
 
+    public async Task<Result> SetPasswordAsync(string subject, string newPassword, CancellationToken cancellationToken)
+    {
+        var user = await users.FindByIdAsync(subject)
+            ?? throw new InvalidOperationException("The identity user of the account does not exist.");
+
+        // The Identity reset path: the password is checked against the password policy, hashed with a salt and the security
+        // stamp changes, which ends every open session. The token never leaves this method.
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var reset = await users.ResetPasswordAsync(user, token, newPassword);
+        if (!reset.Succeeded)
+        {
+            // Identity error descriptions never contain the password; they are safe to show.
+            return Result.Failure(AppError.Validation(
+                "The password could not be set.",
+                new Dictionary<string, string[]> { ["newPassword"] = [.. reset.Errors.Select(error => error.Description)] }));
+        }
+
+        ThrowIfFailed(await users.SetLockoutEndDateAsync(user, null));
+        ThrowIfFailed(await users.ResetAccessFailedCountAsync(user));
+        return Result.Success();
+    }
+
     public async Task SendPasswordResetAsync(string subject, CancellationToken cancellationToken)
     {
         var user = await users.FindByIdAsync(subject);

@@ -6,7 +6,7 @@ namespace Apex.Hrms.MobileApi.Endpoints;
 
 /// <summary>
 /// <c>/api/v1/auth</c> (hr_employee_app/docs/api_contracts.md §2). Each endpoint binds the request, runs its use case and
-/// turns the result into the envelope; nothing else. Anonymous: login, refresh and forgot-password (rate limited per IP). With a valid access
+/// turns the result into the envelope; nothing else. Anonymous: login, refresh, forgot-password and request-password-reset (rate limited per IP). With a valid access
 /// token: logout, me and change-password.
 /// </summary>
 internal static class MobileAuthEndpoints
@@ -34,6 +34,13 @@ internal static class MobileAuthEndpoints
             .AllowAnonymous()
             .RequireRateLimiting(MobileAuthenticationSetup.RateLimitPolicy);
 
+        // Asks an administrator to set a new password: { identifier } is the employee code or the phone number. No email server is
+        // needed. 200 with the same message for every well-formed request, whether or not anything matched.
+        group.MapPost("/request-password-reset", async (RequestPasswordResetRequest request, IUseCase<RequestPasswordResetCommand, MobilePasswordResetRequestedDto> handler, CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(new RequestPasswordResetCommand(request.Identifier), cancellationToken)).ToEnvelope())
+            .AllowAnonymous()
+            .RequireRateLimiting(MobileAuthenticationSetup.RateLimitPolicy);
+
         // The app sends { refreshToken } as the body; the session is taken from the access token instead, so the body is ignored.
         group.MapPost("/logout", async (HttpContext http, IUseCase<LogoutCommand, Done> logout, CancellationToken cancellationToken) =>
             MobileClaims.Read(http.User) is { } caller
@@ -58,6 +65,8 @@ internal static class MobileAuthEndpoints
     internal sealed record LoginRequest(string? UserName, string? Password, string? DeviceId, string? DeviceName);
 
     internal sealed record ForgotPasswordRequest(string? Email);
+
+    internal sealed record RequestPasswordResetRequest(string? Identifier);
 
     internal sealed record RefreshRequest(string? RefreshToken, string? DeviceId);
 

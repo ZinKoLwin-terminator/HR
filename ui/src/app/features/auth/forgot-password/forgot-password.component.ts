@@ -9,7 +9,8 @@ import { isAppError } from '../../../core/models/common.models';
 import { AuthService } from '../../../core/services/auth.service';
 
 /** The only confirmation shown, whether or not the account exists (no account enumeration). */
-export const FORGOT_PASSWORD_MESSAGE = 'If an account exists, a reset link has been sent.';
+export const FORGOT_PASSWORD_MESSAGE =
+  'Your request was sent. An administrator will set a new password and give it to you.';
 
 @Component({
   selector: 'app-forgot-password',
@@ -34,7 +35,7 @@ export class ForgotPasswordComponent {
   protected readonly confirmation = FORGOT_PASSWORD_MESSAGE;
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
+    identifier: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(25)]],
   });
 
   protected submit(): void {
@@ -44,7 +45,7 @@ export class ForgotPasswordComponent {
 
     this.busy.set(true);
     this.failure.set('');
-    this.auth.forgotPassword(this.form.controls.email.value.trim()).subscribe({
+    this.auth.requestPasswordReset(this.form.controls.identifier.value.trim()).subscribe({
       next: () => this.done(),
       error: (err: unknown) => {
         // Only a connectivity problem is reported; every API answer shows the same message.

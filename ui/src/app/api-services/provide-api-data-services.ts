@@ -116,6 +116,7 @@ import {
   GeneralSettingsDataService,
   RoleDataService,
   RolePermissionDataService,
+  PasswordResetRequestDataService,
   UserDataService,
 } from '../core/services/data/settings-data.services';
 import { API_BASE_URL } from './api-base-url';
@@ -166,6 +167,7 @@ import {
   GeneralSettingsHttpService,
   RolePermissionHttpService,
 } from './settings/settings-config-http.services';
+import { PasswordResetRequestHttpService } from './settings/password-reset-request-http.service';
 import { RoleHttpService, UserHttpService } from './settings/user-role-http.services';
 import { OvertimePolicyHttpService } from './payroll/overtime-policy-http.service';
 import {
@@ -332,6 +334,7 @@ export function provideApiDataServices(options: ApiDataOptions): EnvironmentProv
     // Settings: users and roles (status commands, admin-only), permission matrix, general settings.
     bind(UserDataService, UserHttpService),
     bind(RoleDataService, RoleHttpService),
+    bind(PasswordResetRequestDataService, PasswordResetRequestHttpService),
     bind(RolePermissionDataService, RolePermissionHttpService),
     bind(GeneralSettingsDataService, GeneralSettingsHttpService),
     // Excel import and export: files are parsed and built on the server.

@@ -80,6 +80,30 @@ internal sealed class FakeAccountLogins : IAccountLogins
     public Task<IReadOnlySet<string>> LockedOutAsync(IReadOnlyCollection<string> subjects, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlySet<string>>(subjects.Where(LockedOut.Contains).ToHashSet());
 
+    /// <summary>The subjects whose password was set. The password itself is never kept.</summary>
+    public List<string> PasswordsSetFor { get; } = [];
+
+    /// <summary>The length of the password of the last set: all a test may know about it.</summary>
+    public int LastSetPasswordLength { get; private set; }
+
+    /// <summary>When set, setting a password fails with this exception, as the real store throws when Identity refuses.</summary>
+    public Exception? SetPasswordFailure { get; set; }
+
+    public Task<Result> SetPasswordAsync(string subject, string newPassword, CancellationToken cancellationToken)
+    {
+        if (SetPasswordFailure is not null)
+        {
+            throw SetPasswordFailure;
+        }
+
+        LastSetPasswordLength = newPassword.Length;
+        PasswordsSetFor.Add(subject);
+        LockedOut.Remove(subject);
+        Unlocked.Add(subject);
+        SessionsInvalidated.Add(subject);
+        return Task.FromResult(Result.Success());
+    }
+
     public Task SendPasswordResetAsync(string subject, CancellationToken cancellationToken)
     {
         if (SendFailure is not null)
@@ -209,12 +233,12 @@ internal sealed class SettingsHost : IDisposable
     }
 
     /// <summary>A current employee with a work email of its own; each call makes a new one.</summary>
-    public async Task<EmployeeDto> SeedEmployeeAsync(string? email = null)
+    public async Task<EmployeeDto> SeedEmployeeAsync(string? email = null, string? phone = null)
     {
         org ??= await Host.SeedOrgAsync();
         var number = ++employeeNumber;
         var created = await Host.Get<ICreateHandler<EmployeeCreateRequest, EmployeeDto>>()
-            .HandleAsync(EmployeeFixtures.NewEmployee(org, null, email ?? $"person{number}@example.test"), default);
+            .HandleAsync(EmployeeFixtures.NewEmployee(org, null, email ?? $"person{number}@example.test") with { Phone = phone ?? $"+95 9 555 {number:0000}" }, default);
         return ResultAssert.Succeeded(created);
     }
 

@@ -94,7 +94,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByRole('button', { name: 'User menu' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login/);
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Email, employee ID or phone').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard/);

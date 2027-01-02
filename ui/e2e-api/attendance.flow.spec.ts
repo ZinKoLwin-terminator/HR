@@ -1364,8 +1364,10 @@ test(
         await page.getByRole('option', { name: option, exact: true }).click();
         await expect(page.getByRole('listbox')).toHaveCount(0);
       };
-      await page.getByLabel('First name').fill(HIRE.first);
-      await page.getByLabel('Last name').fill(HIRE.last);
+      await page
+        .locator('#sec-personal')
+        .getByLabel('Full name')
+        .fill(`${HIRE.first} ${HIRE.last}`);
       await page
         .getByRole('radiogroup', { name: 'Gender' })
         .getByRole('radio', { name: 'Male', exact: true })
@@ -1380,7 +1382,10 @@ test(
       await page.getByLabel('City').fill('Yangon');
       await page.getByLabel('Country').fill('Myanmar');
       // Emergency contact: "Full name" and "Phone" (exact, so not "Mobile phone").
-      await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Fictional Contact');
+      await page
+        .locator('#sec-emergency')
+        .getByRole('textbox', { name: 'Full name', exact: true })
+        .fill('Fictional Contact');
       await choose('Relationship', 'Father');
       await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 000 000 001');
       await page.getByLabel('Employee code').fill(HIRE.code);
@@ -3742,7 +3747,10 @@ test(
     const editShift = async (option: string | null, employmentType?: string) => {
       await page.goto(`/employees/${id}/edit`);
       await expect(page.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
-      await expect(page.getByLabel('First name')).toHaveValue(MOVER.first, { timeout: 15_000 });
+      await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+        new RegExp(`^${MOVER.first} `),
+        { timeout: 15_000 },
+      );
       await loaded(page);
       const choose = async (name: string, value: string) => {
         await openSelect(page.getByRole('combobox', { name, exact: true }));

@@ -86,6 +86,7 @@ test('GRV-E2E-10 to 22: submit, acknowledge, assign, investigate, request info, 
   await page.getByRole('checkbox', { name: /I confirm that what I have written is true/ }).check();
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   await dialog(page).getByRole('button', { name: 'Submit' }).click();
+  await dialog(page).getByRole('button', { name: 'Yes, use my name' }).click();
   await expect(toast(page, /submitted\./)).toBeVisible();
   await expect(myStatus(page)).toHaveText('Submitted');
   const caseNo = ((await card(page, 'Your grievance').textContent()) ?? '').match(CASE_NO)?.[0];

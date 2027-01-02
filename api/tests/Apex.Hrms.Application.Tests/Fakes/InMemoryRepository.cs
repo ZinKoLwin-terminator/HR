@@ -14,6 +14,7 @@ internal sealed class InMemoryRepository<TEntity> : IRepository<TEntity>, IRecor
 {
     private static readonly System.Reflection.PropertyInfo IdProperty = typeof(Entity).GetProperty(nameof(Entity.Id))!;
     private static readonly System.Reflection.PropertyInfo RowVersionProperty = typeof(AuditedEntity).GetProperty(nameof(AuditedEntity.RowVersion))!;
+    private static readonly System.Reflection.PropertyInfo PlainRowVersionProperty = typeof(Apex.Hrms.Domain.Security.PasswordResetRequest).GetProperty(nameof(Apex.Hrms.Domain.Security.PasswordResetRequest.RowVersion))!;
     private static readonly System.Reflection.PropertyInfo ConfidentialRowVersionProperty = typeof(ConfidentialEntity).GetProperty(nameof(ConfidentialEntity.RowVersion))!;
     private static readonly System.Reflection.PropertyInfo ConfidentialModifiedProperty = typeof(ConfidentialEntity).GetProperty(nameof(ConfidentialEntity.ModifiedAtUtc))!;
     private static readonly System.Reflection.PropertyInfo ConfidentialCreatedProperty = typeof(ConfidentialEntity).GetProperty(nameof(ConfidentialEntity.CreatedAtUtc))!;
@@ -83,6 +84,10 @@ internal sealed class InMemoryRepository<TEntity> : IRepository<TEntity>, IRecor
         {
             RowVersionProperty.SetValue(entity, database.NextRowVersion());
         }
+        else if (entity is Apex.Hrms.Domain.Security.PasswordResetRequest)
+        {
+            PlainRowVersionProperty.SetValue(entity, database.NextRowVersion());
+        }
         else if (entity is ConfidentialEntity)
         {
             // Like the database and the audit interceptor: a row version, and increasing creation and modification times.
@@ -115,6 +120,10 @@ internal sealed class InMemoryRepository<TEntity> : IRepository<TEntity>, IRecor
             {
                 ConfidentialRowVersionProperty.SetValue(entity, database.NextRowVersion());
                 ConfidentialModifiedProperty.SetValue(entity, NextConfidentialTime());
+            }
+            else if (entity is Apex.Hrms.Domain.Security.PasswordResetRequest)
+            {
+                PlainRowVersionProperty.SetValue(entity, database.NextRowVersion());
             }
             else
             {

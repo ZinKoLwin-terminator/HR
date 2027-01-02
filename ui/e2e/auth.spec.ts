@@ -9,7 +9,7 @@ test.describe('authentication', () => {
   }) => {
     await page.goto('/employees/list');
     await expect(page).toHaveURL(/\/login\?returnUrl=%2Femployees%2Flist$/);
-    await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+    await page.getByLabel('Email, employee ID or phone').fill(EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/employees\/list$/);
@@ -17,7 +17,7 @@ test.describe('authentication', () => {
 
   test('shows an error for wrong credentials', async ({ page }) => {
     await page.goto('/login');
-    await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+    await page.getByLabel('Email, employee ID or phone').fill(EMAIL);
     await page.getByLabel('Password', { exact: true }).fill('wrong');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toContainText('Incorrect email or password.');
@@ -27,13 +27,13 @@ test.describe('authentication', () => {
   test('validates required fields', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByText('Enter a valid email address.')).toBeVisible();
+    await expect(page.getByText('Enter your email, employee ID or phone number.')).toBeVisible();
     await expect(page.getByText('Enter your password.')).toBeVisible();
   });
 
   test('signs out from the user menu', async ({ page }) => {
     await page.goto('/login');
-    await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+    await page.getByLabel('Email, employee ID or phone').fill(EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/dashboard$/);

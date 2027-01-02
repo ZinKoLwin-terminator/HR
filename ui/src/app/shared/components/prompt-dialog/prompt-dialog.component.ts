@@ -1,8 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 
 export interface PromptDialogData {
@@ -14,6 +15,8 @@ export interface PromptDialogData {
   confirmText: string;
   destructive?: boolean;
   maxLength?: number;
+  /** Masks the text (a password). It is still returned trimmed. */
+  secret?: boolean;
 }
 
 /** Asks for a short piece of text (e.g. a rejection reason). Closes with the trimmed text, or `null`. */
@@ -24,6 +27,7 @@ export interface PromptDialogData {
     MatDialogModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
   ],
   template: `
@@ -36,13 +40,40 @@ export interface PromptDialogData {
         }
         <mat-form-field class="full">
           <mat-label>{{ data.label }}</mat-label>
-          <textarea
-            matInput
-            rows="3"
-            [formControl]="text"
-            [attr.maxlength]="data.maxLength ?? 250"
-            cdkFocusInitial
-          ></textarea>
+          <!-- One element per block: a block with several roots would not reach the matSuffix slot. -->
+          @if (data.secret) {
+            <input
+              matInput
+              [type]="revealed() ? 'text' : 'password'"
+              autocomplete="new-password"
+              [formControl]="text"
+              [attr.maxlength]="data.maxLength ?? 250"
+              cdkFocusInitial
+            />
+          }
+          @if (data.secret) {
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              [attr.aria-label]="revealed() ? 'Hide password' : 'Show password'"
+              [attr.aria-pressed]="revealed()"
+              (click)="revealed.set(!revealed())"
+            >
+              <mat-icon aria-hidden="true">{{
+                revealed() ? 'visibility_off' : 'visibility'
+              }}</mat-icon>
+            </button>
+          }
+          @if (!data.secret) {
+            <textarea
+              matInput
+              rows="3"
+              [formControl]="text"
+              [attr.maxlength]="data.maxLength ?? 250"
+              cdkFocusInitial
+            ></textarea>
+          }
           @if (text.hasError('required')) {
             <mat-error>{{ data.label }} is required.</mat-error>
           }
@@ -70,6 +101,8 @@ export class PromptDialogComponent {
   protected readonly data = inject<PromptDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef =
     inject<MatDialogRef<PromptDialogComponent, string | null>>(MatDialogRef);
+  /** Whether a secret text is shown as typed. */
+  protected readonly revealed = signal(false);
   protected readonly text = new FormControl('', {
     nonNullable: true,
     validators: this.data.required ? [Validators.required, Validators.pattern(/\S/)] : [],
@@ -81,6 +114,7 @@ export class PromptDialogComponent {
     if (this.text.invalid) {
       return;
     }
-    this.dialogRef.close(this.text.value.trim());
+    // A password is returned as typed; any other text is trimmed.
+    this.dialogRef.close(this.data.secret ? this.text.value : this.text.value.trim());
   }
 }

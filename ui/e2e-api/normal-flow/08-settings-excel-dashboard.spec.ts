@@ -16,8 +16,7 @@ import { dialog, expect, openMenu, requireWritesForNormalFlow, RUN_ID, test } fr
  *   general settings (organization name "APEX Group Test", date format dd MMM yyyy, then put
  *   back) -> Excel export of a filtered list and of the departments -> Excel import of two
  *   fictional employees from the template ("2 inserted"), a file with a blank required field and
- *   its error report, the import history -> the dashboard cards and recent activity -> printing
- *   a list.
+ *   its error report, the import history -> the dashboard cards and recent activity.
  *
  * Where the real system differs from the demo: the starter roles' permissions are never changed
  * (the save and Reset are shown on this run's own role); EMP012 is not locked in the real seed and
@@ -256,8 +255,6 @@ const rows = (page: Page) =>
   page.locator('table:not(.print-table) > tbody > tr:has(> td):not(:has(> td[colspan]))');
 const toast = (page: Page, text: string | RegExp) =>
   page.locator('.app-toast').filter({ hasText: text });
-const printCalls = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls);
 
 /** Opens a Material select at its arrow end (the floating label can sit over the centre). */
 async function openSelect(select: Locator) {
@@ -323,18 +320,10 @@ async function uploadAndValidate(page: Page, name: string, buffer: Buffer) {
 
 // ---- The flow --------------------------------------------------------------------------------
 
-test('settings, Excel and dashboard: users and permissions, export, import, dashboard, print', async ({
+test('settings, Excel and dashboard: users and permissions, export, import, dashboard', async ({
   page,
 }) => {
   test.setTimeout(360_000);
-  // The browser's print dialog would block the test: count the requests instead.
-  await page.addInitScript(() => {
-    const w = window as unknown as { __printCalls: number; print: () => void };
-    w.__printCalls = 0;
-    w.print = () => {
-      w.__printCalls++;
-    };
-  });
   await page.goto('/dashboard');
   await loaded(page);
 
@@ -491,13 +480,6 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await openMenu(page, 'Settings', 'Users');
     const own = await findOne(page, 'Search by name or email', 'Su Myat Noe');
     await expect(own).toContainText(/\b\d{2} [A-Z][a-z]{2} \d{4}\b/);
-    // The shell no longer shows the organization name (the sidebar and page footers lost it in the
-    // list workspace redesign): printed pages carry it. Print the users list and read its header.
-    const printsBefore = await printCalls(page);
-    await page.getByRole('button', { name: /^Print / }).click();
-    await page.getByRole('menuitem', { name: /Print current view/ }).click();
-    await expect.poll(() => printCalls(page)).toBe(printsBefore + 1);
-    await expect(page.locator('.print-only .print-header__org')).toHaveText(ORG_NAME);
   });
 
   await test.step('She puts the organization name and the date format back (they apply to everybody)', async () => {
@@ -724,23 +706,5 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
       );
       expect(newest.json.items.filter((a) => a.id > own!.id).length).toBeGreaterThanOrEqual(6);
     }
-  });
-
-  await test.step('She prints a list: "Print current view" lays it out without the Actions column', async () => {
-    await openMenu(page, 'Organization', 'Departments');
-    await expect(page).toHaveURL(/\/organization\/departments$/);
-    await expect(page.getByRole('heading', { name: 'Departments', level: 1 })).toBeVisible();
-    await expect(rows(page).first()).toBeVisible({ timeout: 15_000 });
-    const printsBefore = await printCalls(page);
-    await page.getByRole('button', { name: /^Print / }).click();
-    const current = page.getByRole('menuitem', { name: /Print current view \(\d+ rows\)/ });
-    const count = Number(/\((\d+) rows\)/.exec(await current.innerText())![1]);
-    // The menu counts the rows on the screen.
-    await expect(rows(page)).toHaveCount(count);
-    await current.click();
-    await expect.poll(() => printCalls(page)).toBe(printsBefore + 1);
-    const printTable = page.locator('.print-only table.print-table');
-    await expect(printTable.locator('tbody tr')).toHaveCount(count);
-    await expect(printTable).not.toContainText('Actions');
   });
 });

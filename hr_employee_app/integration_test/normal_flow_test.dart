@@ -365,6 +365,8 @@ void main() {
     await app.waitFor('the declaration', find.text('Submit this grievance?'));
     await app.tap('the declaration', _key('grievance-declaration-checkbox'));
     await app.tap('submit', _key('grievance-declaration-submit'));
+    await app.waitFor('the name check', find.text('Submit with your name?'));
+    await app.tap('the name check', find.text('Yes, use my name'));
     await app.waitForMessage('submitted.');
 
     final Json sent = (await _grievances(app))

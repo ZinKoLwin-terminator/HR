@@ -95,7 +95,7 @@ void main() {
       // can be coloured, so they are matched through rich text rather than
       // with a plain `find.text`.
       expect(
-        find.textContaining('Employee ID or email', findRichText: true),
+        find.textContaining('Employee ID, phone or email', findRichText: true),
         findsOneWidget,
       );
       expect(find.textContaining('Password', findRichText: true), findsWidgets);

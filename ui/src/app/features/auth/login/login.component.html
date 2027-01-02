@@ -271,22 +271,24 @@
 
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         @let emailInvalid = form.controls.email.touched && form.controls.email.invalid;
-        <label class="field" for="login-email">Email</label>
+        <label class="field" for="login-email">Email, employee ID or phone</label>
         <div class="input" [class.input--invalid]="emailInvalid">
-          <mat-icon aria-hidden="true">mail</mat-icon>
+          <mat-icon aria-hidden="true">person</mat-icon>
           <input
             id="login-email"
-            type="email"
+            type="text"
             formControlName="email"
             autocomplete="username"
-            placeholder="name@company.com"
+            placeholder="Email, employee ID or phone number"
             required
             [attr.aria-invalid]="emailInvalid"
             [attr.aria-describedby]="emailInvalid ? 'login-email-error' : null"
           />
         </div>
         @if (emailInvalid) {
-          <p class="field-error" id="login-email-error">Enter a valid email address.</p>
+          <p class="field-error" id="login-email-error">
+            Enter your email, employee ID or phone number.
+          </p>
         }
 
         @let passwordInvalid = form.controls.password.touched && form.controls.password.invalid;

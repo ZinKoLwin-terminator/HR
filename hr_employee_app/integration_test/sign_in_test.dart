@@ -144,11 +144,11 @@ void main() {
     await app.tapText('Sign in');
     await app.waitFor(
       'the missing code',
-      find.text('Employee ID or email is required.'),
+      find.text('Employee ID, phone or email is required.'),
     );
     await app.shows('the missing password', 'Password is required.');
 
-    await app.typeInto('Employee ID or email', 'TST-NOBODY-1');
+    await app.typeInto('Employee ID, phone or email', 'TST-NOBODY-1');
     await app.typeInto('Password', 'not-the-password');
     await app.tapText('Sign in');
     await app.waitForMessage('Sign-in failed.');

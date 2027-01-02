@@ -7,6 +7,16 @@ void main() {
       expect(Validators.loginIdentifier('EMP-00421'), isNull);
     });
 
+    test('accepts a phone number in any common format', () {
+      expect(Validators.loginIdentifier('09 555 0001'), isNull);
+      expect(Validators.loginIdentifier('+95 9 555 0001'), isNull);
+      expect(Validators.loginIdentifier('(095) 555-0001'), isNull);
+    });
+
+    test('rejects a phone number with too few digits', () {
+      expect(Validators.loginIdentifier('+95 12'), isNotNull);
+    });
+
     test('accepts a work email', () {
       expect(Validators.loginIdentifier('aye.chan@example.com'), isNull);
     });

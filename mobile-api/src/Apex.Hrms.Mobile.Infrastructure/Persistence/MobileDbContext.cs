@@ -55,6 +55,7 @@ internal sealed class MobileDbContext(DbContextOptions<MobileDbContext> options)
             employee.Property(e => e.FirstName).HasMaxLength(60);
             employee.Property(e => e.LastName).HasMaxLength(60);
             employee.Property(e => e.PhotoUrl).HasMaxLength(400);
+            employee.Property(e => e.Phone).HasMaxLength(25);
         });
 
         modelBuilder.Entity<DepartmentRow>(department =>
@@ -103,7 +104,7 @@ internal sealed class AccountRow
     public string? ExternalSubject { get; set; }
 }
 
-/// <summary>hr.Employee, read only: the work identity (no personal data columns are mapped).</summary>
+/// <summary>hr.Employee, read only: the work identity, and the phone number (only ever compared, to sign in with it).</summary>
 internal sealed class EmployeeRow
 {
     public int Id { get; set; }
@@ -119,6 +120,8 @@ internal sealed class EmployeeRow
     public int PositionId { get; set; }
 
     public string? PhotoUrl { get; set; }
+
+    public string Phone { get; set; } = string.Empty;
 }
 
 /// <summary>org.Department, read only.</summary>

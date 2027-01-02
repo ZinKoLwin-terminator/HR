@@ -52,6 +52,9 @@ const PHOTO_PNG = Buffer.from(
 );
 
 test('Flow 1: organization structure and a new employee', async ({ page }) => {
+  // Nilar joins "today" and asks for leave in March 2027, which needs three months of service: the
+  // clock is held at a date from which that is true.
+  await page.clock.install({ time: new Date('2026-11-18T10:00:00+06:30') });
   await startAs(page, PEOPLE.suMyatNoe);
 
   await test.step('Su Myat Noe looks at the companies and adds Brand New Co', async () => {
@@ -185,8 +188,7 @@ test('Flow 1: organization structure and a new employee', async ({ page }) => {
     await expect(page.getByLabel('Employee code')).toHaveValue('EMP061');
 
     const personal = section(page, 'personal');
-    await personal.getByLabel('First name').fill('Nilar');
-    await personal.getByLabel('Last name').fill('Htay');
+    await personal.getByLabel('Full name').fill('Nilar Htay');
     await personal.getByRole('radio', { name: 'Female' }).click();
     await personal.getByLabel('Date of birth').fill('1996-04-12');
     await choose(page, personal, 'Marital status', 'Single');

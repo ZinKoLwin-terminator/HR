@@ -273,31 +273,18 @@ void main() {
       await app.tapText('Forgot password?');
       await app.waitFor('the page', find.text('Forgot your password?'));
 
-      await app.typeInto('Work email', 'not an address');
-      await app.tapText('Send reset link');
+      // An empty form is not sent.
+      await app.tapText('Request password reset');
       await app.settle();
       expect(find.text('Forgot your password?'), findsOneWidget);
 
-      // Nobody has this address, so no mail goes out. The answer is the same
-      // for one that exists.
-      const String nobody = 'tst-nobody@example.invalid';
-      final int status = await app.send(
-        'POST',
-        ApiEndpoints.forgotPassword,
-        <String, dynamic>{'email': nobody},
-      );
-      debugPrint('E2E: forgot password answers $status');
-      expect(status, anyOf(204, 503));
-      await app.typeInto('Work email', nobody);
-      await app.tapText('Send reset link');
-      if (status == 503) {
-        // This server has no mail set up, and the app has to say so.
-        await app.waitForMessage('Password reset by email is not available');
-      } else {
-        await app.waitFor('the answer', find.text('Check your email'));
-        await app.tapText('Back to sign in');
-        await app.waitUntil('the login screen', () => app.isAtLogin);
-      }
+      // Nobody has this code, so no administrator is asked. The answer is the
+      // same for one that exists.
+      await app.typeInto('Employee ID or phone number', 'TST-NOBODY-1');
+      await app.tapText('Request password reset');
+      await app.waitFor('the answer', find.text('Request sent'));
+      await app.tapText('Back to sign in');
+      await app.waitUntil('the login screen', () => app.isAtLogin);
       await app.close();
     } finally {
       await app.writeSession(session);

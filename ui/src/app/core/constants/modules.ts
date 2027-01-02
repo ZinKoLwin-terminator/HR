@@ -246,6 +246,7 @@ export const PAGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   '/fines/staff': 'Issue fines and track them to the payslip.',
   '/settings/general': 'Company name, currency, dates and defaults.',
   '/settings/users': 'Who can sign in.',
+  '/settings/password-reset-requests': 'Forgotten passwords that people asked you to reset.',
   '/settings/roles': 'Roles and what each one can do.',
   '/settings/permissions': 'Every permission key, by module.',
   '/data-exchange/import': 'Bring employees and other records in from Excel.',

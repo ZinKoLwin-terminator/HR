@@ -302,6 +302,11 @@ void main() {
       await tester.tap(confirm);
       await tester.pumpAndSettle();
 
+      // A named report is confirmed a second time.
+      expect(find.text('Submit with your name?'), findsOneWidget);
+      await tester.tap(find.text('Yes, use my name'));
+      await tester.pumpAndSettle();
+
       final MyGrievanceDetailModel created = store.cases.last;
       expect(created.status, 'Submitted');
       expect(created.declarationAcceptedAtUtc, isNotNull);

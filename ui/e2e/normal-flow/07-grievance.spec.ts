@@ -93,6 +93,7 @@ test('grievance: submit, acknowledge, investigate, resolve and close', async ({ 
     });
     await expect(dialog(page)).toContainText('HR will receive it with your name.');
     await dialog(page).getByRole('button', { name: 'Submit' }).click();
+    await dialog(page).getByRole('button', { name: 'Yes, use my name' }).click();
     await expect(toast(page, new RegExp(`Grievance ${CASE_NO.source} submitted\\.`))).toBeVisible();
     await expect(page.getByRole('heading', { name: SUBJECT, level: 1 })).toBeVisible();
     await expect(myStatus(page)).toHaveText('Submitted');

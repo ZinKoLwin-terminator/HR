@@ -38,7 +38,9 @@ void main() {
       ),
     );
     registerFallbackValue(const LogoutRequestModel(refreshToken: 'fallback'));
-    registerFallbackValue(const ForgotPasswordRequestModel(email: 'fallback'));
+    registerFallbackValue(
+      const PasswordResetRequestModel(identifier: 'fallback'),
+    );
   });
 
   setUp(() {

@@ -98,8 +98,7 @@ const ACCOUNT_NUMBER = '123456789012';
 
 /** Fills every required field of the add-employee form with fictional data. */
 async function fillHire(page: Page, h: Hire) {
-  await page.getByLabel('First name').fill(h.first);
-  await page.getByLabel('Last name').fill(h.last);
+  await page.locator('#sec-personal').getByLabel('Full name').fill(`${h.first} ${h.last}`);
   await page
     .getByRole('radiogroup', { name: 'Gender' })
     .getByRole('radio', { name: 'Female' })
@@ -112,7 +111,10 @@ async function fillHire(page: Page, h: Hire) {
   await page.getByLabel('Address line 1').fill('No. 5, Parami Road');
   await page.getByLabel('City').fill('Yangon');
   // Emergency contact: "Full name" and "Phone" (exact, so not "Mobile phone").
-  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Htay Win');
+  await page
+    .locator('#sec-emergency')
+    .getByRole('textbox', { name: 'Full name', exact: true })
+    .fill('Htay Win');
   await choose(page, 'Relationship', 'Father');
   await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 987 654 321');
   await choose(page, 'Company', h.company ?? 'APEX Technologies');
@@ -158,9 +160,12 @@ async function hire(page: Page, h: Hire): Promise<Hired> {
 async function openEdit(page: Page, who: Hired) {
   await page.goto(`/employees/${who.id}/edit`);
   await expect(page.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
-  await expect(page.getByLabel('First name')).toHaveValue(who.name.split(' ')[0], {
-    timeout: 15_000,
-  });
+  await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+    new RegExp(`^${who.name.split(' ')[0]} `),
+    {
+      timeout: 15_000,
+    },
+  );
 }
 
 async function saveEdit(page: Page, who: Hired) {
@@ -579,7 +584,7 @@ test(
     await step('HR presses Create on the empty form and is shown what is missing', async () => {
       await page.getByRole('button', { name: 'Create employee' }).click();
       await expect(formBanner(page)).toContainText(/\d+ fields? needs? your attention/);
-      await expect(page.getByText('First name is required.')).toBeVisible();
+      await expect(page.locator('#sec-personal').getByText('Full name is required.')).toBeVisible();
     });
 
     await step(
@@ -595,7 +600,7 @@ test(
           .fill(`${young.getFullYear()}-${pad(young.getMonth() + 1)}-${pad(young.getDate())}`);
         await page.getByLabel('Mobile phone').fill('abc');
         await page.getByLabel('Probation end date').fill('2020-01-01');
-        await page.getByLabel('Last name').click();
+        await page.getByLabel('Nationality').click();
         await expect(page.getByText('Employee must be at least 16 years old.')).toBeVisible();
         await expect(page.getByText(/Enter a valid phone number/)).toBeVisible();
         await expect(page.getByText('End date must be on or after the start date.')).toBeVisible();
@@ -608,7 +613,7 @@ test(
       await page
         .getByLabel('Date of birth')
         .fill(`${today.getFullYear() - 16}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
-      await page.getByLabel('Last name').click();
+      await page.getByLabel('Nationality').click();
       await expect(page.getByText('Employee must be at least 16 years old.')).toBeHidden();
     });
 
@@ -759,7 +764,7 @@ test(
 
     await step('An exit date before the joining date is refused', async () => {
       await exitDate.fill('2020-01-01');
-      await page.getByLabel('Last name').click();
+      await page.getByLabel('Nationality').click();
       await expect(page.getByText('End date must be on or after the start date.')).toBeVisible();
     });
 
@@ -979,7 +984,9 @@ test(
       await expect(alertDialog(page)).toContainText('Discard unsaved changes?');
       await alertDialog(page).getByRole('button', { name: 'Keep editing' }).click();
       await expect(page).toHaveURL(/\/employees\/new$/);
-      await expect(page.getByLabel('First name')).toHaveValue(person.first);
+      await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+        new RegExp(`^${person.first} `),
+      );
     });
 
     await step('HR walks away again and discards the form; nothing was saved', async () => {
@@ -1887,9 +1894,12 @@ test(
         reference.value = await snapshot();
         await page.goto(`/employees/${id}/edit`);
         await expect(page.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
-        await expect(page.getByLabel('First name')).toHaveValue(before.employee.firstName, {
-          timeout: 15_000,
-        });
+        await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+          new RegExp(`^${before.employee.firstName} `),
+          {
+            timeout: 15_000,
+          },
+        );
         const label = before.employee.paymentMethod === 'Cash' ? 'Cash' : 'Bank transfer';
         await expect(methodGroup(page).getByRole('radio', { name: label })).toHaveAttribute(
           'aria-checked',
@@ -2445,7 +2455,7 @@ async function signInAs(browser: Browser, baseURL: string, email: string, passwo
   const user = await context.newPage();
   await blockWebFonts(user);
   await user.goto('/login');
-  await user.getByLabel('Email', { exact: true }).fill(email);
+  await user.getByLabel('Email, employee ID or phone').fill(email);
   await user.getByLabel('Password', { exact: true }).fill(password);
   await user.getByRole('button', { name: 'Sign in' }).click();
   await expect(user).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
@@ -2563,9 +2573,12 @@ test(
     const openUserEdit = async (who: Hired) => {
       await user.goto(`/employees/${who.id}/edit`);
       await expect(user.getByRole('heading', { level: 1, name: 'Edit employee' })).toBeVisible();
-      await expect(user.getByLabel('First name')).toHaveValue(who.name.split(' ')[0], {
-        timeout: 15_000,
-      });
+      await expect(user.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+        new RegExp(`^${who.name.split(' ')[0]} `),
+        {
+          timeout: 15_000,
+        },
+      );
     };
     const saveUserEdit = async (who: Hired) => {
       await user.getByRole('button', { name: 'Save changes' }).click();

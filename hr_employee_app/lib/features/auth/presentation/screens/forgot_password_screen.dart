@@ -10,12 +10,12 @@ import 'package:hr_employee_app/features/auth/presentation/widgets/auth_scaffold
 import 'package:hr_employee_app/shared/models/submission_state.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Requests a password reset email.
+/// Asks an administrator to set a new password.
 ///
-/// On success the screen switches to a confirmation panel rather than popping,
-/// because the user now has to leave the app to read their email and may come
-/// back to re-read the instructions. The heading changes with it, so the
-/// whole screen — not just the card — reflects which step the user is on.
+/// The person types their employee ID or phone number; no email is sent. On
+/// success the screen switches to a confirmation panel rather than popping, so
+/// the instructions stay readable. The heading changes with it, so the whole
+/// screen reflects which step the user is on.
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
@@ -26,7 +26,7 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _identifierController = TextEditingController();
 
   @override
   void initState() {
@@ -40,7 +40,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     super.dispose();
   }
 
@@ -52,7 +52,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     await ref
         .read(forgotPasswordControllerProvider.notifier)
-        .submit(_emailController.text);
+        .submit(_identifierController.text);
 
     if (!mounted) {
       return;
@@ -70,25 +70,24 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     );
 
     if (submission.isSuccess) {
-      final String email = _emailController.text.trim();
-      return AuthScaffold(
-        title: 'Check your email',
-        // Worded so it is true whether or not the address has an account —
+      return const AuthScaffold(
+        title: 'Request sent',
+        // Worded so it is true whether or not the details match an account —
         // the API deliberately does not reveal which, and neither does this
         // screen.
         subtitle:
-            'If $email is on file, a reset link is on its way. The link '
-            'expires shortly, so use it soon.',
-        footer: const AuthSupportFooter(),
-        child: const _SentConfirmation(),
+            'An administrator will set a new password for you and give it to '
+            'you. Use it to sign in, then change it from your profile.',
+        footer: AuthSupportFooter(),
+        child: _SentConfirmation(),
       );
     }
 
     return AuthScaffold(
       title: 'Forgot your password?',
       subtitle:
-          'Enter the email address on your HR record. If it matches an '
-          'account, we will send you a link to set a new password.',
+          'Enter your employee ID or the phone number on your HR record. An '
+          'administrator will set a new password for you.',
       footer: const AuthSupportFooter(),
       child: Form(
         key: _formKey,
@@ -96,22 +95,24 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             AppTextField(
-              label: 'Work email',
-              controller: _emailController,
-              hint: 'name@example.com',
+              label: 'Employee ID or phone number',
+              controller: _identifierController,
+              hint: 'e.g. YN0001 or 09xxxxxxxxx',
               isRequired: true,
-              prefixIcon: Icons.mail_outline_rounded,
-              keyboardType: TextInputType.emailAddress,
+              prefixIcon: Icons.badge_outlined,
+              keyboardType: TextInputType.text,
               textInputAction: TextInputAction.done,
               isEnabled: !submission.isSubmitting,
-              validator: Validators.email,
-              errorText: submission.errorFor('email'),
-              autofillHints: const <String>[AutofillHints.email],
+              validator: (String? value) => Validators.required(
+                value,
+                field: 'Employee ID or phone number',
+              ),
+              errorText: submission.errorFor('identifier'),
               onFieldSubmitted: (_) => _submit(),
             ),
             Gap.xl,
             AuthPrimaryButton(
-              label: 'Send reset link',
+              label: 'Request password reset',
               loadingLabel: 'Sending…',
               isSubmitting: submission.isSubmitting,
               onPressed: _submit,
@@ -151,7 +152,7 @@ class _SentConfirmation extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              Icons.mark_email_read_outlined,
+              Icons.task_alt_rounded,
               size: 40,
               color: palette.success,
             ),
@@ -159,8 +160,7 @@ class _SentConfirmation extends StatelessWidget {
         ),
         Gap.lg,
         Text(
-          'Still nothing after a few minutes? Check your spam folder, then '
-          'try again.',
+          'Not sure when it will be ready? Ask your HR administrator.',
           style: textStyles.bodyMedium,
           textAlign: TextAlign.center,
         ),

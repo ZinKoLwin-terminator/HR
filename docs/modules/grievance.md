@@ -11,7 +11,7 @@
 ## 2. အလုပ်လုပ်ပုံ (Flow)
 
 ```
-① တင်ပြခြင်း (ဝန်ထမ်း)      Draft အဖြစ် သိမ်း → Declaration အတည်ပြု → Submit (Case နံပါတ် GRV-yyyy-nnnnn ရ)
+① တင်ပြခြင်း (ဝန်ထမ်း)      Draft အဖြစ် သိမ်း → Declaration အတည်ပြု → Submit (နာမည်နဲ့တိုင်လျှင် ထပ်မံ confirm မေး) (Case နံပါတ် GRV-yyyy-nnnnn ရ)
         ↓
 ② လက်ခံခြင်း (HR Management) Priority နှင့် Target date ဖြင့် Acknowledge (Critical ဆိုလျှင် ချက်ချင်း Escalate)
         ↓

@@ -231,6 +231,8 @@ export interface CrudExtraAction<T extends Entity> {
     confirmText: string;
     /** Longest text accepted (default 250). */
     maxLength?: number;
+    /** Masks the text (a password). */
+    secret?: boolean;
   };
   run: (row: T, input: string) => Observable<unknown>;
   /** Toast text after `run` emits; `result` is the value it emitted (e.g. the server response). */

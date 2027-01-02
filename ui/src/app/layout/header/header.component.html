@@ -148,6 +148,9 @@
       <a mat-menu-item routerLink="/settings/general"
         ><mat-icon>tune</mat-icon><span>Settings</span></a
       >
+      <button mat-menu-item type="button" (click)="changePassword()">
+        <mat-icon>lock_reset</mat-icon><span>Change password</span>
+      </button>
       <button mat-menu-item type="button" (click)="theme.toggle()">
         <mat-icon>contrast</mat-icon><span>Toggle theme</span>
       </button>

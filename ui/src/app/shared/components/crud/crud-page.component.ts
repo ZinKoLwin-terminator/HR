@@ -676,6 +676,7 @@ export class CrudPageComponent<T extends Entity> implements OnInit {
           confirmText: action.prompt.confirmText,
           destructive: action.destructive,
           maxLength: action.prompt.maxLength,
+          secret: action.prompt.secret,
         })
         .pipe(filter((text): text is string => text !== null))
         .subscribe((text) => execute(text));

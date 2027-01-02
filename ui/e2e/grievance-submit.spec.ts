@@ -131,6 +131,15 @@ test('GRV-E2E-01 to 05: a draft needs category and subject; edit, files, then su
 
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   await dialog(page).getByRole('button', { name: 'Submit' }).click();
+  // A named report is confirmed a second time, and can still be cancelled there.
+  await expect(dialog(page)).toContainText('Are you sure you want to report this with your name?');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/edit$/);
+
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Submit' }).click();
+  await dialog(page).getByRole('button', { name: 'Yes, use my name' }).click();
   await expect(toast(page, new RegExp(`Grievance ${CASE_NO.source} submitted\\.`))).toBeVisible();
   await expect(page).toHaveURL(/\/grievances\/my\/\d+$/);
   await expect(page.getByRole('heading', { name: 'Lift out of order', level: 1 })).toBeVisible();

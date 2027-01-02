@@ -13,6 +13,26 @@ import { UiNotificationService } from '../../../core/services/ui-notification.se
 import { AppDownloadComponent } from './app-download.component';
 import { DEMO_PASSWORD } from '../../../mock-services/auth/auth-mock.service';
 
+/** Holds only the sign-in name of the last "Remember me" sign-in, never the password. */
+export const REMEMBERED_LOGIN_KEY = 'hrms.login-name';
+
+function readRememberedLogin(): string {
+  try {
+    return localStorage.getItem(REMEMBERED_LOGIN_KEY) ?? '';
+  } catch {
+    return ''; // Storage unavailable (private mode).
+  }
+}
+
+function saveRememberedLogin(name: string | null): void {
+  try {
+    if (name) localStorage.setItem(REMEMBERED_LOGIN_KEY, name);
+    else localStorage.removeItem(REMEMBERED_LOGIN_KEY);
+  } catch {
+    // Storage unavailable: nothing is remembered.
+  }
+}
+
 @Component({
   selector: 'app-login',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -100,10 +120,16 @@ export class LoginComponent {
     },
   ];
 
+  private readonly rememberedLogin = readRememberedLogin();
+
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
+    // Not only an email: an employee code or a phone number signs in too (the API decides which it is).
+    email: [
+      this.rememberedLogin,
+      [Validators.required, Validators.pattern(/\S/), Validators.maxLength(120)],
+    ],
     password: ['', Validators.required],
-    remember: false,
+    remember: this.rememberedLogin !== '',
   });
 
   protected forgot(): void {
@@ -125,6 +151,7 @@ export class LoginComponent {
     this.error.set('');
     this.auth.signIn(email, password, remember).subscribe({
       next: () => {
+        saveRememberedLogin(remember ? email.trim() : null);
         const target = this.route.snapshot.queryParamMap.get('returnUrl');
         // Only follow in-app paths ("/x", never "//host" or absolute URLs).
         const safe = target && target.startsWith('/') && !target.startsWith('//');

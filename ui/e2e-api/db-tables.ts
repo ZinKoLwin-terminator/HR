@@ -2415,6 +2415,11 @@ export const SCREEN_DB: Readonly<Record<string, DbUse>> = {
 
   '/settings/general': read('cfg.GeneralSettings'),
   '/settings/users': read('sec.AppUser', 'sec.Role', 'hr.Employee'),
+  '/settings/password-reset-requests': read(
+    'sec.PasswordResetRequest',
+    'sec.AppUser',
+    'hr.Employee',
+  ),
   '/settings/roles': read('sec.Role', 'sec.RolePermission'),
   '/settings/permissions': read(
     'sec.PermissionModule',

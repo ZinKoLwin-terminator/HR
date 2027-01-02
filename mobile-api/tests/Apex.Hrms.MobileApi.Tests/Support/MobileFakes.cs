@@ -175,6 +175,14 @@ internal sealed class FakeEmployeeDirectory : IMobileEmployeeDirectory
     private readonly ConcurrentDictionary<string, string> subjectsByCode = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<int, MobileEmployeeProfile> profiles = new();
 
+    private readonly ConcurrentDictionary<string, string> subjectsByPhone = new();
+
+    /// <summary>Lets the employee sign in with this phone number (digits only, as the directory compares them).</summary>
+    public void AddPhone(string digits, string identityUserId) => subjectsByPhone[digits] = identityUserId;
+
+    public Task<string?> FindIdentityUserIdByPhoneAsync(string phone, CancellationToken cancellationToken) =>
+        Task.FromResult(subjectsByPhone.GetValueOrDefault(new string([.. phone.Where(char.IsAsciiDigit)])));
+
     public void Add(int employeeId, string identityUserId, MobileEmployeeProfile profile)
     {
         subjectsByCode[profile.EmployeeCode] = identityUserId;
@@ -251,6 +259,7 @@ internal static class TestPeople
     public const string Password = "correct horse battery";
     public const string EmployeeCode = "TST-00421";
     public const string Email = "aye.chan@example.test";
+    public const string PhoneDigits = "95955500421";
     public const int AccountId = 7;
     public const int EmployeeId = 42;
 

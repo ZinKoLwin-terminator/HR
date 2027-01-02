@@ -29,7 +29,7 @@ abstract interface class AuthRepository {
 
   /// Starts the reset flow. Succeeds even for an unknown address, so the
   /// response cannot be used to discover which emails have accounts.
-  Future<Result<void>> requestPasswordReset(String email);
+  Future<Result<void>> requestPasswordReset(String identifier);
 
   /// Completes the reset flow with the emailed token.
   Future<Result<void>> resetPassword(PasswordResetRequest request);

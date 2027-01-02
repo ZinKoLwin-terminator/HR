@@ -48,7 +48,7 @@ public sealed class AuthEndpointSecurityTests(WebApplicationFactory<Program> fix
         (await response.Content.ReadFromJsonAsync<JsonElement>())!;
 
     [Fact]
-    public void Only_the_four_auth_endpoints_the_two_health_probes_and_the_openapi_document_allow_anonymous_callers()
+    public void Only_the_five_auth_endpoints_the_two_health_probes_and_the_openapi_document_allow_anonymous_callers()
     {
         var factory = Development();
         using var client = factory.CreateClient();
@@ -61,7 +61,7 @@ public sealed class AuthEndpointSecurityTests(WebApplicationFactory<Program> fix
             .ToList();
 
         Assert.Equal(
-            ["/api/auth/antiforgery", "/api/auth/forgot-password", "/api/auth/login", "/api/auth/reset-password", "/health/live", "/health/ready", "/openapi/{documentName}.json"],
+            ["/api/auth/antiforgery", "/api/auth/forgot-password", "/api/auth/login", "/api/auth/request-password-reset", "/api/auth/reset-password", "/health/live", "/health/ready", "/openapi/{documentName}.json"],
             anonymous);
     }
 
@@ -121,8 +121,10 @@ public sealed class AuthEndpointSecurityTests(WebApplicationFactory<Program> fix
     [Theory]
     [InlineData("POST", "/api/auth/login")]
     [InlineData("POST", "/api/auth/forgot-password")]
+    [InlineData("POST", "/api/auth/request-password-reset")]
     [InlineData("POST", "/api/auth/reset-password")]
     [InlineData("POST", "/api/auth/logout")]
+    [InlineData("POST", "/api/auth/change-password")]
     [InlineData("POST", "/api/companies")]
     [InlineData("PUT", "/api/companies/1")]
     [InlineData("PATCH", "/api/companies/1")]

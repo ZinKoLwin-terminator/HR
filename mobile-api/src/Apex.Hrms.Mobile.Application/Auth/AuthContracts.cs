@@ -30,6 +30,12 @@ public sealed record GetMeQuery(MobileCaller Caller);
 
 public sealed record ForgotPasswordCommand(string? Email);
 
+/// <summary><c>identifier</c> is the employee code or the phone number of the person asking an administrator for a new password.</summary>
+public sealed record RequestPasswordResetCommand(string? Identifier);
+
+/// <summary>The answer of a password reset request: the same text for every outcome.</summary>
+public sealed record MobilePasswordResetRequestedDto(string Message);
+
 public sealed record ChangePasswordCommand(MobileCaller Caller, string? CurrentPassword, string? NewPassword);
 
 /// <summary>
@@ -75,5 +81,6 @@ public static class MobileAuthMessages
     public const string PasswordNotChanged = "The password could not be changed.";
     public const string EnterEmail = "Enter your work email address.";
     public const string ResetUnavailable = "Password reset by email is not available right now. Please contact HR.";
+    public const string PasswordResetRequested = "Your request was sent to an administrator. If the details match an account, they will set a new password for you.";
     public const string TokenType = "Bearer";
 }

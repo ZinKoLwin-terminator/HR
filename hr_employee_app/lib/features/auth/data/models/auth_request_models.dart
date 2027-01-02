@@ -39,14 +39,15 @@ abstract class RefreshTokenRequestModel with _$RefreshTokenRequestModel {
   String toString() => 'RefreshTokenRequestModel(deviceId: $deviceId)';
 }
 
-/// Request body for `/auth/forgot-password`.
+/// Request body for `/auth/request-password-reset`: the employee code or phone
+/// number the person typed.
 @freezed
-abstract class ForgotPasswordRequestModel with _$ForgotPasswordRequestModel {
-  const factory ForgotPasswordRequestModel({required String email}) =
-      _ForgotPasswordRequestModel;
+abstract class PasswordResetRequestModel with _$PasswordResetRequestModel {
+  const factory PasswordResetRequestModel({required String identifier}) =
+      _PasswordResetRequestModel;
 
-  factory ForgotPasswordRequestModel.fromJson(Map<String, dynamic> json) =>
-      _$ForgotPasswordRequestModelFromJson(json);
+  factory PasswordResetRequestModel.fromJson(Map<String, dynamic> json) =>
+      _$PasswordResetRequestModelFromJson(json);
 }
 
 /// Request body for `/auth/reset-password`.

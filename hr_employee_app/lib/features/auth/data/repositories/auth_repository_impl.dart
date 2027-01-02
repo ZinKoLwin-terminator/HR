@@ -120,11 +120,11 @@ class AuthRepositoryImpl with RepositoryGuard implements AuthRepository {
   }
 
   @override
-  Future<Result<void>> requestPasswordReset(String email) {
+  Future<Result<void>> requestPasswordReset(String identifier) {
     return guard(
       operation: 'requestPasswordReset',
       () => _remote.requestPasswordReset(
-        ForgotPasswordRequestModel(email: email),
+        PasswordResetRequestModel(identifier: identifier),
       ),
     );
   }

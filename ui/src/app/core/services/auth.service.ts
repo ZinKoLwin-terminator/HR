@@ -83,9 +83,17 @@ export class AuthService {
     this.clearStorage();
   }
 
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.data().changePassword(currentPassword, newPassword);
+  }
+
   /** Forgot-password and reset-password pass through the contract. */
   forgotPassword(email: string): Observable<void> {
     return this.data().forgotPassword(email);
+  }
+
+  requestPasswordReset(identifier: string): Observable<void> {
+    return this.data().requestPasswordReset(identifier);
   }
 
   resetPassword(email: string, token: string, newPassword: string): Observable<void> {

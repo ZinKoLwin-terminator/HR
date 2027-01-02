@@ -18,6 +18,9 @@ abstract final class ApiEndpoints {
   static const String refreshToken = '/auth/refresh';
   static const String logout = '/auth/logout';
   static const String forgotPassword = '/auth/forgot-password';
+
+  /// Asks an administrator to set a new password (employee ID or phone number).
+  static const String requestPasswordReset = '/auth/request-password-reset';
   static const String resetPassword = '/auth/reset-password';
   static const String changePassword = '/auth/change-password';
 
@@ -27,6 +30,7 @@ abstract final class ApiEndpoints {
     login,
     refreshToken,
     forgotPassword,
+    requestPasswordReset,
     resetPassword,
   };
 

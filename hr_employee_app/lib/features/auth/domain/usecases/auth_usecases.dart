@@ -26,18 +26,19 @@ class LogoutUseCase {
   Future<Result<void>> call() => _repository.logout();
 }
 
-/// Sends a password reset email.
+/// Asks an administrator to set a new password. The person types the employee
+/// code or the phone number on their HR record; no email is involved.
 class RequestPasswordResetUseCase {
   const RequestPasswordResetUseCase(this._repository);
 
   final AuthRepository _repository;
 
-  Future<Result<void>> call(String email) {
-    final String normalized = email.trim().toLowerCase();
+  Future<Result<void>> call(String identifier) {
+    final String normalized = identifier.trim();
     if (normalized.isEmpty) {
       return Future<Result<void>>.value(
         const Result<void>.failure(
-          ValidationFailure('Enter the email address on your HR record.'),
+          ValidationFailure('Enter your employee ID or phone number.'),
         ),
       );
     }

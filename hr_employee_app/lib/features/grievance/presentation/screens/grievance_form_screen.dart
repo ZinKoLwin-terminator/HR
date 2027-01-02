@@ -12,6 +12,7 @@ import 'package:hr_employee_app/core/widgets/app_error_view.dart';
 import 'package:hr_employee_app/core/widgets/app_page_loader.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
+import 'package:hr_employee_app/core/widgets/confirm_dialog.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance.dart';
 import 'package:hr_employee_app/features/grievance/domain/entities/grievance_rules.dart';
 import 'package:hr_employee_app/features/grievance/presentation/providers/grievance_controllers.dart';
@@ -199,6 +200,20 @@ class _GrievanceFormScreenState extends ConsumerState<GrievanceFormScreen> {
     );
     if (!confirmed || !mounted) {
       return;
+    }
+    // A named report is confirmed a second time.
+    if (!_input(category).isAnonymous) {
+      final bool named = await ConfirmDialog.show(
+        context,
+        title: 'Submit with your name?',
+        message:
+            'Are you sure you want to report this with your name? HR will '
+            'see your name, department and position.',
+        confirmLabel: 'Yes, use my name',
+      );
+      if (!named || !mounted) {
+        return;
+      }
     }
     final GrievanceDetail? submitted = await ref
         .read(grievanceFormControllerProvider.notifier)

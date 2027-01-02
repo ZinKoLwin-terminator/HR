@@ -808,6 +808,18 @@ export class GrievanceFormComponent implements HasUnsavedChanges {
       })
       .pipe(
         filter(Boolean),
+        // A named report is confirmed a second time.
+        switchMap(() =>
+          anonymous
+            ? of(true)
+            : this.confirm.confirm({
+                title: 'Submit with your name?',
+                message:
+                  'Are you sure you want to report this with your name? HR will see your name, department and position.',
+                confirmText: 'Yes, use my name',
+              }),
+        ),
+        filter(Boolean),
         switchMap(() => {
           this.saving.set(true);
           return this.persist().pipe(

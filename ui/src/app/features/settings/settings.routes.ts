@@ -25,6 +25,15 @@ export const SETTINGS_ROUTES: Routes = [
     loadComponent: () => import('./users/users-page.component').then((m) => m.UsersPageComponent),
   },
   {
+    path: 'password-reset-requests',
+    title: 'Password Reset Requests',
+    data: { breadcrumb: 'Password Reset Requests' },
+    loadComponent: () =>
+      import('./password-reset-requests/password-reset-requests-page.component').then(
+        (m) => m.PasswordResetRequestsPageComponent,
+      ),
+  },
+  {
     path: 'roles',
     title: 'Roles',
     data: { breadcrumb: 'Roles' },

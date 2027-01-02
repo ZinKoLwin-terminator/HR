@@ -4,7 +4,7 @@ using Apex.Hrms.Application.Abstractions;
 namespace Apex.Hrms.Api.Endpoints;
 
 /// <summary>
-/// <c>/api/auth</c>. Anonymous: antiforgery, login, forgot-password, reset-password. Signed in: logout, me. The
+/// <c>/api/auth</c>. Anonymous: antiforgery, login, forgot-password, request-password-reset, reset-password. Signed in: logout, me, change-password. The
 /// antiforgery token is checked on every unsafe method by <see cref="AntiforgeryMiddleware"/>, not here.
 /// </summary>
 internal static class AuthEndpoints
@@ -33,9 +33,18 @@ internal static class AuthEndpoints
             .AllowAnonymous()
             .RequireRateLimiting(AuthenticationSetup.RateLimitPolicy);
 
+        group.MapPost("/request-password-reset", (PasswordResetRequestBody request, AuthFlows flows, CancellationToken cancellationToken) =>
+                flows.RequestPasswordResetAsync(request, cancellationToken))
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationSetup.RateLimitPolicy);
+
         group.MapPost("/reset-password", (ResetPasswordRequest request, AuthFlows flows, CancellationToken cancellationToken) =>
                 flows.ResetPasswordAsync(request, cancellationToken))
             .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationSetup.RateLimitPolicy);
+
+        group.MapPost("/change-password", (HttpContext http, ChangePasswordRequest request, ICurrentUser user, AuthFlows flows, CancellationToken cancellationToken) =>
+                flows.ChangePasswordAsync(http, request, user, cancellationToken))
             .RequireRateLimiting(AuthenticationSetup.RateLimitPolicy);
 
         return app;

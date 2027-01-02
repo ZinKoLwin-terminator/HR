@@ -302,7 +302,9 @@ test.describe('payroll processing workflow', () => {
     page,
   }) => {
     const RAISED = { code: 'EMP006', name: 'Hnin Ei Phyu', basic: 3_000_000 };
-    // The Draft period is the current month: the raise starts on its 16th.
+    // The Draft period is the current month: the raise starts on its 16th and is then moved to the
+    // 1st. The sample data revises salaries on 1 January, so the clock is held outside January.
+    await page.clock.install({ time: new Date('2026-11-18T10:00:00+06:30') });
     await page.goto('/payroll/employee-salaries');
     const month = await page.evaluate(() =>
       new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Yangon' }).slice(0, 7),
@@ -343,6 +345,10 @@ test.describe('payroll processing workflow', () => {
     await expect(split).toHaveCount(0); // from the 1st: nothing to split
     await dialog(page).getByLabel('Effective from').fill(`${month}-16`);
     await expect(split).toBeVisible();
+    // "Before" comes from a preview that follows the date: wait until it is the one for the 16th.
+    const monthName = new Date(year, number - 1, 15).toLocaleString('en-US', { month: 'short' });
+    const until = `15 ${monthName} ${year}`;
+    await expect(dialog(page).getByText(`applies until ${until}`)).toBeVisible();
     const before = dialog(page).locator('.change__col').first().locator('strong');
     const old = Number((await before.innerText()).replace(/\D/g, ''));
     expect(old).not.toBe(RAISED.basic);

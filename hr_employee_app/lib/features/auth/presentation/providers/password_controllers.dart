@@ -11,15 +11,16 @@ import 'package:hr_employee_app/shared/models/submission_state.dart';
 /// Each keeps its own provider so one screen's error cannot appear on
 /// another.
 
-/// "Forgot password" — sends the reset email.
+/// "Forgot password" — asks an administrator to set a new password.
 class ForgotPasswordController extends Notifier<SubmissionState> {
   @override
   SubmissionState build() => const SubmissionState.idle();
 
   /// Always reports success when the request reaches the server, including
-  /// for an address with no account. The server answers 200 either way so
-  /// that the screen cannot be used to discover which emails are registered.
-  Future<bool> submit(String email) async {
+  /// for an employee code or phone number that matches nobody. The server
+  /// answers 200 either way so that the screen cannot be used to discover
+  /// who has an account.
+  Future<bool> submit(String identifier) async {
     if (state.isSubmitting) {
       return false;
     }
@@ -28,12 +29,14 @@ class ForgotPasswordController extends Notifier<SubmissionState> {
     final RequestPasswordResetUseCase requestReset = ref.read(
       requestPasswordResetUseCaseProvider,
     );
-    final Result<void> result = await requestReset(email);
+    final Result<void> result = await requestReset(identifier);
 
     return result.fold(
       onSuccess: (_) {
         state = const SubmissionState.success(
-          message: 'If that address is on file, a reset link is on its way.',
+          message:
+              'Your request was sent. An administrator will set a new '
+              'password and give it to you.',
         );
         return true;
       },

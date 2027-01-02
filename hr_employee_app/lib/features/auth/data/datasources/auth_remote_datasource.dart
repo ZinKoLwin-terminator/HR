@@ -12,7 +12,7 @@ abstract interface class AuthRemoteDataSource {
 
   Future<void> logout(LogoutRequestModel request);
 
-  Future<void> requestPasswordReset(ForgotPasswordRequestModel request);
+  Future<void> requestPasswordReset(PasswordResetRequestModel request);
 
   Future<void> resetPassword(ResetPasswordRequestModel request);
 
@@ -41,9 +41,9 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
-  Future<void> requestPasswordReset(ForgotPasswordRequestModel request) {
+  Future<void> requestPasswordReset(PasswordResetRequestModel request) {
     return _client.postVoid(
-      ApiEndpoints.forgotPassword,
+      ApiEndpoints.requestPasswordReset,
       body: request.toJson(),
     );
   }

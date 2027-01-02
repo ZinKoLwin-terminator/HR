@@ -116,8 +116,10 @@ import {
   GeneralSettingsDataService,
   RoleDataService,
   RolePermissionDataService,
+  PasswordResetRequestDataService,
   UserDataService,
 } from '../core/services/data/settings-data.services';
+import { PasswordResetRequestMockService } from './settings/password-reset-request-mock.service';
 import {
   GeneralSettingsMockService,
   RoleMockService,
@@ -364,6 +366,7 @@ export function provideMockDataServices(options: MockDataOptions = {}): Environm
     bind(InterviewDataService, InterviewMockService),
     bind(UserDataService, UserMockService),
     bind(RoleDataService, RoleMockService),
+    bind(PasswordResetRequestDataService, PasswordResetRequestMockService),
     bind(RolePermissionDataService, RolePermissionMockService),
     bind(GeneralSettingsDataService, GeneralSettingsMockService),
     // Excel import/export modules (each module registers itself here).

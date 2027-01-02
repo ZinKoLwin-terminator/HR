@@ -18,13 +18,7 @@ import {
   RUN_ID,
   step,
 } from './helpers';
-import {
-  moduleLink,
-  openPage,
-  printCurrentView,
-  printedOrganization,
-  stubPrint,
-} from './list-layout-b';
+import { moduleLink, openPage } from './list-layout-b';
 import { SESSION_FILE } from './session';
 
 /**
@@ -300,7 +294,7 @@ async function signInPage(browser: Browser, baseURL: string) {
 
 /** Signs in on the sign-in page and returns the HTTP status of the API's answer. */
 async function signIn(page: Page, email: string, password: string): Promise<number> {
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Email, employee ID or phone').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   const answer = page.waitForResponse(
     (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/auth/login',
@@ -350,7 +344,6 @@ test(
 
     // SET-22
     await step('HR opens General settings; nothing to save or reset yet', async () => {
-      await stubPrint(page);
       await page.goto('/settings/general');
       await loaded(page);
       await expect(name).not.toHaveValue('');
@@ -396,19 +389,6 @@ test(
       await expect(page.getByText('General settings saved.')).toBeVisible();
       await expect(save).toBeDisabled();
     });
-
-    await step(
-      'Printed pages carry the new name at once (the shell no longer shows it)',
-      async () => {
-        // The list workspace redesign removed the organization name from the shell: the header of a
-        // printed page is where the app shows it outside the form. Print the Users list, in the app.
-        await openMenuLink(page, 'Settings', 'Users');
-        await expect(page).toHaveURL(/\/settings\/users$/);
-        await listLoaded(page);
-        await printCurrentView(page);
-        await expect(printedOrganization(page)).toHaveText(changed);
-      },
-    );
 
     await step('The name is kept on the server: a reload shows it again', async () => {
       await openMenuLink(page, 'Settings', 'General Settings');

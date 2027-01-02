@@ -293,7 +293,7 @@ async function signInAs(browser: Browser, baseURL: string, email: string, passwo
   const page = await context.newPage();
   await blockWebFonts(page);
   await page.goto('/login');
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Email, employee ID or phone').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
@@ -404,8 +404,7 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
   const codeField = page.getByLabel('Employee code');
   await expect(codeField).toHaveValue(/^EMP\d{3,}$/, { timeout: 15_000 });
   const code = await codeField.inputValue();
-  await page.getByLabel('First name').fill(first);
-  await page.getByLabel('Last name').fill(last);
+  await page.locator('#sec-personal').getByLabel('Full name').fill(`${first} ${last}`);
   await page
     .getByRole('radiogroup', { name: 'Gender' })
     .getByRole('radio', { name: 'Male', exact: true })
@@ -417,7 +416,10 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
   await page.getByLabel('Mobile phone').fill('+95 9 450 000 654');
   await page.getByLabel('Address line 1').fill('No. 7, Fictional Street');
   await page.getByLabel('City').fill('Yangon');
-  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Daw Hla');
+  await page
+    .locator('#sec-emergency')
+    .getByRole('textbox', { name: 'Full name', exact: true })
+    .fill('Daw Hla');
   await choose(page, 'Relationship', 'Mother');
   await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 450 000 655');
   await choose(page, 'Company', 'APEX Technologies');
@@ -444,9 +446,12 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
  */
 async function terminate(page: Page, who: Former) {
   await page.goto(`/employees/${who.id}/edit`);
-  await expect(page.getByLabel('First name')).toHaveValue(who.name.split(' ')[0], {
-    timeout: 15_000,
-  });
+  await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+    new RegExp(`^${who.name.split(' ')[0]} `),
+    {
+      timeout: 15_000,
+    },
+  );
   await page.getByLabel('Account number').fill(ACCOUNT_NUMBER);
   await choose(page, 'Employment status', 'Terminated');
   await page.getByLabel('Exit date').fill(await page.getByLabel('Joining date').inputValue());

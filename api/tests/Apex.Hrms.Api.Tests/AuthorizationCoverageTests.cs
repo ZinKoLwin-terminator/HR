@@ -353,7 +353,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     private static bool IsActivityRoute(RouteEndpoint endpoint) =>
         ActivityPrefixes.Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
 
-    private static readonly string[] SettingsPrefixes = ["/api/users", "/api/roles", "/api/role-permissions", "/api/general-settings"];
+    private static readonly string[] SettingsPrefixes = ["/api/users", "/api/roles", "/api/role-permissions", "/api/general-settings", "/api/password-reset-requests"];
 
     private static bool IsSettingsRoute(RouteEndpoint endpoint) =>
         SettingsPrefixes.Any(prefix => endpoint.RoutePattern.RawText!.StartsWith(prefix, StringComparison.Ordinal));
@@ -365,11 +365,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
             endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(data => data.Policy!).Order(StringComparer.Ordinal).ToArray());
 
     [Fact]
-    public void Settings_maps_twenty_three_endpoints_and_no_unpaged_user_list_and_no_sign_up()
+    public void Settings_maps_twenty_six_endpoints_and_no_unpaged_user_list_and_no_sign_up()
     {
         var policies = SettingsPolicies();
 
-        Assert.Equal(23, policies.Count);
+        Assert.Equal(26, policies.Count);
         Assert.DoesNotContain("GET /api/users/", policies.Keys);
         Assert.Contains("GET /api/users/query", policies.Keys);
 
@@ -391,6 +391,9 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/users/{id:int}/activate"]);
         Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/users/{id:int}/deactivate"]);
         Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/users/{id:int}/unlock"]);
+        Assert.Equal(["hr-administrator", "settings:View"], policies["GET /api/password-reset-requests/"]);
+        Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/password-reset-requests/{id:int}/complete"]);
+        Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/password-reset-requests/{id:int}/reject"]);
         Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/users/{id:int}/link-employee"]);
         Assert.Equal(["hr-administrator", "settings:Edit"], policies["POST /api/users/{id:int}/password-reset"]);
         Assert.Equal(["hr-administrator", "settings:Create"], policies["POST /api/roles/"]);

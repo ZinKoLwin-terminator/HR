@@ -2,6 +2,7 @@ import { Observable } from 'rxjs';
 import {
   AppUser,
   GeneralSettings,
+  PasswordResetRequest,
   PermissionGrants,
   Role,
   RolePermissions,
@@ -26,6 +27,18 @@ export abstract class UserDataService extends CrudDataService<AppUser> {
   abstract linkEmployee(id: number, rowVersion?: string): Observable<AppUser>;
 }
 export abstract class RoleDataService extends CrudDataService<Role> {}
+
+/** Password reset requests made from the sign-in pages (administrators only). Listed and answered; never created here. */
+export abstract class PasswordResetRequestDataService extends CrudDataService<PasswordResetRequest> {
+  /**
+   * Sets the new password the administrator typed and closes the request. The password only lives
+   * in that call: it is not kept, logged or returned. Refused with `Validation` (`newPassword`) for
+   * a weak password and `Conflict` when the request was already answered or cannot be reset.
+   */
+  abstract complete(id: number, newPassword: string): Observable<PasswordResetRequest>;
+  /** Closes the request without changing anything. The note is optional. */
+  abstract reject(id: number, note: string): Observable<PasswordResetRequest>;
+}
 
 /** Role permission matrix (UI simulation only — nothing is enforced). */
 export abstract class RolePermissionDataService {

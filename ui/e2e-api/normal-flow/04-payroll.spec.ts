@@ -615,6 +615,13 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
       await dialog(page).getByRole('textbox', { name: 'Remarks' }).fill(`Raise (${TAG})`);
       // The old row is not changed: it ends the day before, and payroll pays each for its days.
       await expect(dialog(page).getByText(/Payroll splits that month by days/)).toBeVisible();
+      // "Before" comes from a preview that follows the date: wait until it is the one for the 16th.
+      const monthName = new Date(run.year, run.month - 1, 15).toLocaleString('en-US', {
+        month: 'short',
+      });
+      await expect(
+        dialog(page).getByText(`applies until 15 ${monthName} ${run.year}`),
+      ).toBeVisible();
       const before = dialog(page).locator('.change__col').first().locator('strong');
       oldBasic = Number((await before.innerText()).replace(/\D/g, ''));
       expect(oldBasic).toBeGreaterThan(0);

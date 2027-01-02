@@ -351,6 +351,7 @@ test(
       await expect(dialog(page)).toContainText('Submit this grievance?');
       await expect(dialog(page)).toContainText('HR will receive it with your name.');
       await dialog(page).getByRole('button', { name: 'Submit' }).click();
+      await dialog(page).getByRole('button', { name: 'Yes, use my name' }).click();
       await expect(toast(page, new RegExp(`Grievance ${CASE_NO.source} submitted\\.`))).toBeVisible(
         {
           timeout: 15_000,

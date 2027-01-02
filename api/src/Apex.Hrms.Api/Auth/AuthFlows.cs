@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Apex.Hrms.Api.Http;
 using Apex.Hrms.Application.Abstractions;
 using Apex.Hrms.Application.Security;
+using Apex.Hrms.Application.Settings;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Security;
 using Microsoft.AspNetCore.Antiforgery;
@@ -19,6 +20,8 @@ namespace Apex.Hrms.Api.Auth;
 internal sealed partial class AuthFlows(
     UserManager<IdentityUser> users,
     IAccountDirectory accounts,
+    IPasswordResetRequestIntake resetRequests,
+    ILoginIdentifierResolver loginNames,
     IEmailSender email,
     IAntiforgery antiforgery,
     TimeProvider time,
@@ -45,6 +48,7 @@ internal sealed partial class AuthFlows(
     public const string PasswordResetPageUrlKey = "Auth:PasswordResetUrl";
     public const string GenericSignInFailure = "Sign-in failed. Check your details or contact your administrator.";
     public const string ForgotPasswordAnswer = "If an account exists for this address, a password reset email has been sent.";
+    public const string PasswordResetRequestAnswer = "Your request was sent to an administrator. If the details match an account, they will set a new password for you.";
     public const string InvalidResetMessage = "The reset link is invalid or has expired. Request a new one.";
     public const string EmailNotConfiguredMessage = "Password reset by email is not configured on this server. Ask an administrator to configure email.";
 
@@ -63,7 +67,7 @@ internal sealed partial class AuthFlows(
         var fieldErrors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(request.Email))
         {
-            fieldErrors["email"] = ["Enter your email address."];
+            fieldErrors["email"] = ["Enter your email, employee code or phone number."];
         }
 
         if (string.IsNullOrEmpty(request.Password))
@@ -73,10 +77,22 @@ internal sealed partial class AuthFlows(
 
         if (fieldErrors.Count > 0)
         {
-            return Results.Problem(ApiProblems.From(AppError.Validation("Enter your email address and password.", fieldErrors)));
+            return Results.Problem(ApiProblems.From(AppError.Validation("Enter your email, employee code or phone number, and your password.", fieldErrors)));
         }
 
-        var user = await users.FindByEmailAsync(request.Email!.Trim());
+        // An email signs in as before; anything else is an employee code or a phone number.
+        var signInName = request.Email!.Trim();
+        IdentityUser? user;
+        if (signInName.Contains('@', StringComparison.Ordinal))
+        {
+            user = await users.FindByEmailAsync(signInName);
+        }
+        else
+        {
+            var subject = await loginNames.FindIdentitySubjectAsync(signInName, cancellationToken);
+            user = subject is null ? null : await users.FindByIdAsync(subject);
+        }
+
         if (user is null)
         {
             users.PasswordHasher.VerifyHashedPassword(new IdentityUser(), DummyHash.Value, request.Password!);
@@ -197,6 +213,18 @@ internal sealed partial class AuthFlows(
         return Results.Ok(new MessageResponse(ForgotPasswordAnswer));
     }
 
+    /// <summary>
+    /// Records a request for an administrator to set a new password (no email server needed). The answer is the same for an
+    /// employee code or phone number that matches an account, several employees or nobody; only a blank or over-long value is refused.
+    /// </summary>
+    public async Task<IResult> RequestPasswordResetAsync(PasswordResetRequestBody request, CancellationToken cancellationToken)
+    {
+        var recorded = await resetRequests.RequestAsync(request.Identifier, PasswordResetChannel.Web, cancellationToken);
+        return recorded.IsFailure
+            ? Results.Problem(ApiProblems.From(recorded.Error))
+            : Results.Ok(new MessageResponse(PasswordResetRequestAnswer));
+    }
+
     public async Task<IResult> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         // Checked before any lookup, for everyone, so the answer does not depend on whether the account exists.
@@ -246,6 +274,71 @@ internal sealed partial class AuthFlows(
         // changed the security stamp, which ends every open session of this user.
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Changes the password of the signed-in user after checking the current one (a wrong current password counts as a
+    /// failed sign-in, so it cannot be guessed without limit). The change ends every other session of the user; this
+    /// session is signed in again with the new security stamp and keeps its original hard end.
+    /// </summary>
+    public async Task<IResult> ChangePasswordAsync(
+        HttpContext http, ChangePasswordRequest request, ICurrentUser currentUser, CancellationToken cancellationToken)
+    {
+        var fieldErrors = new Dictionary<string, string[]>();
+        if (string.IsNullOrEmpty(request.CurrentPassword))
+        {
+            fieldErrors["currentPassword"] = ["Enter your current password."];
+        }
+
+        if (SecurityPolicy.PasswordViolation(request.NewPassword) is { } passwordProblem)
+        {
+            fieldErrors["newPassword"] = [passwordProblem];
+        }
+        else if (request.NewPassword == request.CurrentPassword)
+        {
+            fieldErrors["newPassword"] = ["Choose a password different from the current one."];
+        }
+
+        if (fieldErrors.Count > 0)
+        {
+            return Results.Problem(ApiProblems.From(AppError.Validation("The password could not be changed.", fieldErrors)));
+        }
+
+        if (currentUser.UserId is not { } id)
+        {
+            return Results.Problem(ApiProblems.From(AppError.Unauthorized("Sign in to continue.")));
+        }
+
+        var account = await accounts.FindByIdAsync(id, includePermissions: true, cancellationToken);
+        var user = account?.ExternalSubject is { } subject ? await users.FindByIdAsync(subject) : null;
+        if (account is null || user is null || Refusal(account) is not null)
+        {
+            return Results.Problem(ApiProblems.From(AppError.Unauthorized("Sign in to continue.")));
+        }
+
+        var credentials = await CheckCredentialsAsync(user, request.CurrentPassword!);
+        if (credentials != CredentialCheck.Valid)
+        {
+            LogRefused("ChangePassword" + credentials, user.Id);
+            const string wrong = "The current password is incorrect.";
+            return Results.Problem(ApiProblems.From(AppError.Validation(wrong, "currentPassword", wrong)));
+        }
+
+        var result = await users.ChangePasswordAsync(user, request.CurrentPassword!, request.NewPassword!);
+        if (!result.Succeeded)
+        {
+            var message = result.Errors.FirstOrDefault()?.Description ?? "The password could not be changed.";
+            return Results.Problem(ApiProblems.From(AppError.Validation(message, "newPassword", message)));
+        }
+
+        // ChangePasswordAsync rotated the security stamp, which ended this session too: sign it in again.
+        var authenticated = await http.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        var properties = authenticated.Properties ?? new AuthenticationProperties();
+        var principal = BuildPrincipal(user, account, await users.GetSecurityStampAsync(user));
+        await http.SignInAsync(IdentityConstants.ApplicationScheme, principal, properties);
+        http.User = principal;
+        IssueXsrfCookie(http);
         return Results.NoContent();
     }
 

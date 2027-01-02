@@ -17,19 +17,6 @@ test.beforeEach(async ({ page }) => {
 const printCalls = (page: Page) =>
   page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls);
 
-test('a list prints its rows through a print-only table', async ({ page }) => {
-  await page.goto('/organization/departments');
-  const screenRows = page.locator('tr.mat-mdc-row');
-  await expect(screenRows.first()).toBeVisible();
-  const count = await screenRows.count();
-  await page.getByRole('button', { name: /^Print / }).click();
-  await page.getByRole('menuitem', { name: /Print current view/ }).click();
-  await expect.poll(() => printCalls(page)).toBe(1);
-  // Laid out for paper (hidden on screen): one row per row on the page, no action column.
-  await expect(page.locator('.print-only table.print-table tbody tr')).toHaveCount(count);
-  await expect(page.locator('.print-only table.print-table')).not.toContainText('Actions');
-});
-
 test('a payslip has a Print payslip button', async ({ page }) => {
   await page.goto('/payroll/payslips');
   // The list opens as a sheet; each row is named "Open the payslip of <name>".

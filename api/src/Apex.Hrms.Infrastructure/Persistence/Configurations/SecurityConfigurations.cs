@@ -129,3 +129,27 @@ internal sealed class GeneralSettingsConfiguration : IEntityTypeConfiguration<Ge
         builder.Property(settings => settings.FiscalYearStartMonth).HasColumnType("tinyint");
     }
 }
+
+/// <summary>Maps sec.PasswordResetRequest. CHECK constraints, defaults and the indexes stay in the SSDT project.</summary>
+internal sealed class PasswordResetRequestConfiguration : IEntityTypeConfiguration<PasswordResetRequest>
+{
+    public void Configure(EntityTypeBuilder<PasswordResetRequest> builder)
+    {
+        builder.ToTable("PasswordResetRequest", "sec");
+        builder.HasKey(request => request.Id).HasName("PK_PasswordResetRequest");
+        builder.Property(request => request.Id).UseIdentityColumn();
+        builder.Property(request => request.RequestedIdentifier).HasMaxLength(PasswordResetRequest.IdentifierMaxLength);
+        builder.Property(request => request.IdentifierType).HasConversion<string>().HasMaxLength(15).IsUnicode(false);
+        builder.Property(request => request.Channel).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        builder.Property(request => request.Status).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        builder.Property(request => request.RequestedAtUtc).HasColumnType("datetime2(3)");
+        builder.Property(request => request.ResolvedAtUtc).HasColumnType("datetime2(3)");
+        builder.Property(request => request.Note).HasMaxLength(PasswordResetRequest.NoteMaxLength);
+        builder.Property(request => request.RowVersion).IsRowVersion();
+
+        builder.HasOne<AppAccount>().WithMany().HasForeignKey(request => request.AppUserId)
+            .HasConstraintName("FK_PasswordResetRequest_AppUser").OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<AppAccount>().WithMany().HasForeignKey(request => request.ResolvedByUserId)
+            .HasConstraintName("FK_PasswordResetRequest_ResolvedBy").OnDelete(DeleteBehavior.NoAction);
+    }
+}

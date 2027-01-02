@@ -14,6 +14,44 @@ public sealed class MobileLoginTests
 {
     private const string LoginPath = "/api/v1/auth/login";
 
+    [Theory]
+    [InlineData("+95 9 555 00421")]
+    [InlineData("(95) 9-555-00421")]
+    public async Task An_employee_signs_in_with_the_phone_number_in_any_format(string phone)
+    {
+        using var host = new MobileHost();
+        using var client = host.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(LoginPath, new
+        {
+            userName = phone,
+            password = TestPeople.Password,
+            deviceId = "device-a",
+            deviceName = "Pixel 8 / Android 15",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = (await MobileHost.Json(response)).GetProperty("data").GetProperty("user");
+        Assert.Equal(TestPeople.EmployeeCode, user.GetProperty("employeeId").GetString());
+    }
+
+    [Fact]
+    public async Task An_unknown_phone_number_is_refused_like_any_other_failed_sign_in()
+    {
+        using var host = new MobileHost();
+        using var client = host.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(LoginPath, new
+        {
+            userName = "09 999 0000",
+            password = TestPeople.Password,
+            deviceId = "device-a",
+            deviceName = "Pixel 8 / Android 15",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task An_employee_signs_in_with_the_employee_code_and_gets_both_tokens_and_the_user_in_the_envelope()
     {

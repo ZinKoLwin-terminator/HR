@@ -55,7 +55,7 @@ export async function startAs(page: Page, who: Person) {
 
 /** Signs in on the sign-in page that is already open. */
 export async function signInAs(page: Page, who: Person) {
-  await page.getByLabel('Email', { exact: true }).fill(who.email);
+  await page.getByLabel('Email, employee ID or phone').fill(who.email);
   await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);

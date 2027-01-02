@@ -119,8 +119,7 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
   const codeField = page.getByLabel('Employee code');
   await expect(codeField).toHaveValue(/^EMP\d{3,}$/, { timeout: 15_000 });
   const code = await codeField.inputValue();
-  await page.getByLabel('First name').fill(first);
-  await page.getByLabel('Last name').fill(last);
+  await page.locator('#sec-personal').getByLabel('Full name').fill(`${first} ${last}`);
   await page
     .getByRole('radiogroup', { name: 'Gender' })
     .getByRole('radio', { name: 'Male', exact: true })
@@ -133,7 +132,10 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
   await page.getByLabel('Address line 1').fill('No. 12, Strand Road');
   await page.getByLabel('City').fill('Yangon');
   // Emergency contact: "Full name" and "Phone" (exact, so not "Mobile phone").
-  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Daw Mya');
+  await page
+    .locator('#sec-emergency')
+    .getByRole('textbox', { name: 'Full name', exact: true })
+    .fill('Daw Mya');
   await choose(page, 'Relationship', 'Mother');
   await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('+95 9 450 000 999');
   await choose(page, 'Company', 'APEX Technologies');
@@ -161,9 +163,12 @@ async function hireEmployee(page: Page, first: string, last: string): Promise<Fo
  */
 async function terminate(page: Page, who: Former) {
   await page.goto(`/employees/${who.id}/edit`);
-  await expect(page.getByLabel('First name')).toHaveValue(who.name.split(' ')[0], {
-    timeout: 15_000,
-  });
+  await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+    new RegExp(`^${who.name.split(' ')[0]} `),
+    {
+      timeout: 15_000,
+    },
+  );
   await page.getByLabel('Account number').fill(ACCOUNT_NUMBER);
   await choose(page, 'Employment status', 'Terminated');
   await page.getByLabel('Exit date').fill(await page.getByLabel('Joining date').inputValue());

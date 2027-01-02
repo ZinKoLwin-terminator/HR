@@ -56,7 +56,7 @@ class AuthMockDataSource implements AuthRemoteDataSource {
   Future<void> logout(LogoutRequestModel request) => MockSupport.delay();
 
   @override
-  Future<void> requestPasswordReset(ForgotPasswordRequestModel request) =>
+  Future<void> requestPasswordReset(PasswordResetRequestModel request) =>
       MockSupport.delay(const Duration(milliseconds: 700));
 
   @override

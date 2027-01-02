@@ -1579,7 +1579,10 @@ test(
         await expect(page.getByRole('listbox')).toHaveCount(0);
       };
       await page.goto(`/employees/${employeeId}/edit`);
-      await expect(page.getByLabel('First name')).toHaveValue(who.first, { timeout: 15_000 });
+      await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+        new RegExp(`^${who.first} `),
+        { timeout: 15_000 },
+      );
       await loaded(page);
       await pick('Department', 'Human Resources');
       await pick('Position', 'HR Executive');

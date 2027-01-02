@@ -34,43 +34,12 @@ export const moduleLink = (page: Page, module: string) =>
   mainNav(page).getByRole('link', { name: module, exact: true });
 
 /**
- * Replaces window.print with a counter (call before the first page load). The print header of a
- * printed page (`.print-only .print-header__org`) is where the organization name shows since the
- * list workspace redesign removed it from the shell.
- */
-export async function stubPrint(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __printCalls: number; print: () => void };
-    w.__printCalls = 0;
-    w.print = () => {
-      w.__printCalls++;
-    };
-  });
-}
-
-/** How often the page called window.print (after stubPrint). */
-export const printCalls = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __printCalls?: number }).__printCalls ?? 0);
-
-/** Prints the current view of a list page (its Print menu) and waits for the print call. */
-export async function printCurrentView(page: Page) {
-  const before = await printCalls(page);
-  await page.getByRole('button', { name: /^Print / }).click();
-  await page.getByRole('menuitem', { name: /Print current view/ }).click();
-  await expect.poll(() => printCalls(page)).toBe(before + 1);
-}
-
-/**
  * The group heading row ("Earnings 3 components", "Deductions ...") a row of a grouped list sits
  * under: the nearest heading row above it in the same table body. The salary components list
  * groups its rows this way in one table (it had a table per group before the list workspace).
  */
 export const groupHeadingOf = (row: Locator) =>
   row.locator('xpath=preceding-sibling::tr[th[@scope="colgroup"]][1]');
-
-/** The organization name in the header of a printed page. */
-export const printedOrganization = (page: Page) =>
-  page.locator('.print-only .print-header__org').first();
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

@@ -408,6 +408,28 @@ public sealed partial class AuthHttpTests : DatabaseTest, IDisposable
     }
 
     [IntegrationFact]
+    public async Task Change_password_needs_the_current_password_keeps_this_session_and_ends_others()
+    {
+        var account = await AccountAsync("change-pw");
+        var client = NewClient();
+        await client.SignInAsync(account);
+        var otherSession = NewClient();
+        await otherSession.SignInAsync(account);
+        var newPassword = TestAccounts.NewPassword();
+
+        var wrong = await client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = "not-the-password", newPassword });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+
+        var changed = await client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = account.Password, newPassword });
+
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await otherSession.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(NewClient(), account.Email, account.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(NewClient(), account.Email, newPassword)).StatusCode);
+    }
+
+    [IntegrationFact]
     public async Task Reset_password_fails_the_same_way_for_a_bad_token_and_an_unknown_address()
     {
         var account = await AccountAsync("reset-bad");

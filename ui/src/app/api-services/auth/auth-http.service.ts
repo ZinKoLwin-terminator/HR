@@ -91,9 +91,31 @@ export class AuthHttpService implements AuthDataService {
     );
   }
 
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.antiforgery().pipe(
+      switchMap(() =>
+        this.http.post<void>(`${this.url}/change-password`, { currentPassword, newPassword }),
+      ),
+      // The API signs this session in again and issues a token for it: fetch it for later writes.
+      switchMap(() => this.antiforgery().pipe(catchError(() => of(undefined)))),
+      map(() => undefined),
+      catchError((e) => throwError(() => mapHttpError(e))),
+    );
+  }
+
   forgotPassword(email: string): Observable<void> {
     return this.antiforgery().pipe(
       switchMap(() => this.http.post<void>(`${this.url}/forgot-password`, { email })),
+      map(() => undefined),
+      catchError((e) => throwError(() => mapHttpError(e))),
+    );
+  }
+
+  requestPasswordReset(identifier: string): Observable<void> {
+    return this.antiforgery().pipe(
+      switchMap(() =>
+        this.http.post<unknown>(`${this.url}/request-password-reset`, { identifier }),
+      ),
       map(() => undefined),
       catchError((e) => throwError(() => mapHttpError(e))),
     );

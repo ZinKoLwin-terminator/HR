@@ -182,11 +182,11 @@ class _LoginFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppTextField(
-          label: 'Employee ID or email',
+          label: 'Employee ID, phone or email',
           controller: userNameController,
-          hint: 'EMP-00421 or name@company.com',
+          hint: 'EMP-00421, 09xxxxxxxxx or name@company.com',
           prefixIcon: Icons.person_outline_rounded,
-          keyboardType: TextInputType.emailAddress,
+          keyboardType: TextInputType.text,
           textInputAction: TextInputAction.next,
           isEnabled: !isBusy,
           validator: Validators.loginIdentifier,

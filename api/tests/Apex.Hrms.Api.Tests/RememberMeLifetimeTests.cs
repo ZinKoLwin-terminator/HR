@@ -17,7 +17,7 @@ public sealed class RememberMeLifetimeTests
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var flows = new AuthFlows(null!, null!, null!, null!, TimeProvider.System, configuration, new TestEnvironment(), NullLogger<AuthFlows>.Instance);
+        var flows = new AuthFlows(null!, null!, null!, null!, null!, null!, TimeProvider.System, configuration, new TestEnvironment(), NullLogger<AuthFlows>.Instance);
         return flows.RememberMeAbsoluteMaximum();
     }
 

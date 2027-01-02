@@ -14,6 +14,7 @@ internal static class SettingsServiceCollectionExtensions
     public static IServiceCollection AddSettings(this IServiceCollection services) => services
         .AddRoles()
         .AddUsers()
+        .AddPasswordResetRequests()
         .AddPermissionsAndGeneralSettings();
 
     /// <summary>Roles use the shared reads, create and update; activate is a plain command and deactivate and delete have their own rules.</summary>
@@ -54,6 +55,19 @@ internal static class SettingsServiceCollectionExtensions
 
         // An employee who has a user account cannot be deleted: the account has to go first.
         return services.AddReference<Employee, AppAccount>("user account(s)", ReferenceUse.Delete, employeeId => account => account.EmployeeId == employeeId);
+    }
+
+    /// <summary>Admin-mediated password reset: the anonymous intake, the list and the complete and reject actions.</summary>
+    private static IServiceCollection AddPasswordResetRequests(this IServiceCollection services)
+    {
+        services.AddScoped<IPasswordResetRequestIntake, PasswordResetRequestIntake>();
+        services.AddScoped<ILoginIdentifierResolver, LoginIdentifierResolver>();
+        services.AddScoped<PasswordResetRequestViews>();
+        services.AddScoped<PasswordResetRequestLoader>();
+        services.AddScoped<IQueryHandler<PasswordResetRequestDto, PasswordResetRequestFilter>, PasswordResetRequestQueryHandler>();
+        services.AddScoped<ICommandHandler<CompletePasswordResetCommand, PasswordResetRequestDto>, CompletePasswordResetHandler>();
+        services.AddScoped<ICommandHandler<RejectPasswordResetCommand, PasswordResetRequestDto>, RejectPasswordResetHandler>();
+        return services;
     }
 
     private static IServiceCollection AddPermissionsAndGeneralSettings(this IServiceCollection services)

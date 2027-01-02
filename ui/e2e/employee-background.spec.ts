@@ -25,8 +25,7 @@ async function choose(page: Page, scope: Locator, name: string, option: string) 
 /** The required employee fields (as in employees.spec.ts), each scoped to its own section. */
 async function fillRequiredEmployeeFields(page: Page, first: string, last: string, email: string) {
   const personal = section(page, 'personal');
-  await personal.getByLabel('First name').fill(first);
-  await personal.getByLabel('Last name').fill(last);
+  await personal.getByLabel('Full name').fill(`${first} ${last}`);
   await personal.getByRole('radio', { name: 'Female' }).click();
   await personal.getByLabel('Date of birth').fill('1994-02-03');
   await choose(page, personal, 'Marital status', 'Married');

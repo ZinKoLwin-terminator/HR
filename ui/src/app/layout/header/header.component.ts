@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, Injector, inject } from '@angular/core';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
@@ -42,6 +42,7 @@ export class HeaderComponent {
   protected readonly theme = inject(ThemeService);
   protected readonly user = inject(CurrentUserService);
   private readonly actions = inject(ShellActionsService);
+  private readonly injector = inject(Injector);
 
   protected readonly notificationList = this.actions.notificationList;
   protected readonly unreadCount = this.actions.unreadCount;
@@ -52,6 +53,13 @@ export class HeaderComponent {
 
   protected markAllRead(): void {
     this.actions.markAllRead();
+  }
+
+  /** The dialog is loaded on first use, so its form code stays out of the initial bundle. */
+  protected async changePassword(): Promise<void> {
+    const { openChangePasswordDialog } =
+      await import('../../features/auth/change-password/open-change-password-dialog');
+    openChangePasswordDialog(this.injector);
   }
 
   protected signOut(): void {

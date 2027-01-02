@@ -25,6 +25,7 @@ internal static class SettingsEndpoints
     public static IEndpointRouteBuilder MapSettingsEndpoints(this IEndpointRouteBuilder app)
     {
         MapUsers(app);
+        MapPasswordResetRequests(app);
         MapRoles(app);
         MapRolePermissions(app);
         MapGeneralSettings(app);
@@ -111,6 +112,35 @@ internal static class SettingsEndpoints
                 return result.ToAccepted();
             })
             .RequireAuthorization(Module.PolicyName(Permission.Edit));
+    }
+
+    /// <summary>
+    /// <c>/api/password-reset-requests</c>: the requests people made from the sign-in page, answered by an administrator. Listing
+    /// needs settings:View, completing and rejecting settings:Edit, and (like the users) the HR Administrator role.
+    /// </summary>
+    private static void MapPasswordResetRequests(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/password-reset-requests").WithTags(Tag).RequireAuthorization(AuthorizationSetup.AdministratorPolicy);
+
+        group.MapGet(
+            "/",
+            async (
+                [AsParameters] PageQuery page,
+                [AsParameters] PasswordResetRequestFilter filter,
+                IQueryHandler<PasswordResetRequestDto, PasswordResetRequestFilter> handler,
+                CancellationToken cancellationToken) =>
+                (await handler.HandleAsync(page.ToRequest(filter), cancellationToken)).ToOk())
+            .RequireAuthorization(Module.PolicyName(Permission.View));
+
+        group.MapCommand<PasswordResetRequestDto, CompletePasswordResetBody, CompletePasswordResetCommand>(
+            "complete",
+            Module,
+            (id, body) => new CompletePasswordResetCommand(id, body?.NewPassword, body?.RowVersion));
+
+        group.MapCommand<PasswordResetRequestDto, RejectPasswordResetBody, RejectPasswordResetCommand>(
+            "reject",
+            Module,
+            (id, body) => new RejectPasswordResetCommand(id, body?.Note, body?.RowVersion));
     }
 
     private static void MapRoles(IEndpointRouteBuilder app)

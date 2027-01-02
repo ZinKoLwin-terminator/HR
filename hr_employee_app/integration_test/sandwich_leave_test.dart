@@ -127,7 +127,7 @@ void main() {
     }
 
     Future<void> signIn(E2eApp app, String code, String password) async {
-      await app.typeInto('Employee ID or email', code);
+      await app.typeInto('Employee ID, phone or email', code);
       await app.typeInto('Password', password);
       await app.tapText('Sign in');
       await app.waitFor('the dashboard', find.text('Leave left'));

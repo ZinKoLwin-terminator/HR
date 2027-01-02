@@ -196,6 +196,14 @@ public interface IAccountLogins
     /// <summary>Of these identity users, the ones whose sign-in is locked out at the moment.</summary>
     Task<IReadOnlySet<string>> LockedOutAsync(IReadOnlyCollection<string> subjects, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Sets a new password (an administrator answering a password reset request): hashed by the Identity password hasher and
+    /// never kept, returned or logged. It also clears the sign-in lockout and the failed attempts and ends every open session of
+    /// the user. A password that breaks the policy is a Validation failure on <c>newPassword</c>. Call it inside the transaction
+    /// of the change that records the answer.
+    /// </summary>
+    Task<Result> SetPasswordAsync(string subject, string newPassword, CancellationToken cancellationToken);
+
     /// <summary>Mails a password reset token to the address of the identity user (the same mail as forgot-password).</summary>
     Task SendPasswordResetAsync(string subject, CancellationToken cancellationToken);
 }

@@ -28,7 +28,7 @@ setup('sign in to the real system', async ({ browser, page }) => {
   await page.goto('/login');
 
   if (email && password) {
-    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Email, employee ID or phone').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page, 'the sign-in is accepted').toHaveURL(/\/dashboard$/, { timeout: 15_000 });

@@ -36,6 +36,12 @@ public interface IMobileEmployeeDirectory
     /// <summary>The identity user id of the account linked to the employee with this code, or null.</summary>
     Task<string?> FindIdentityUserIdByEmployeeCodeAsync(string employeeCode, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The identity user id of the account linked to the one employee with this phone number (spaces, dashes, brackets and "+"
+    /// are ignored; eight digits or more are compared by their last eight), or null when nothing matches or several employees share it.
+    /// </summary>
+    Task<string?> FindIdentityUserIdByPhoneAsync(string phone, CancellationToken cancellationToken);
+
     Task<MobileEmployeeProfile?> FindProfileAsync(int employeeId, CancellationToken cancellationToken);
 }
 

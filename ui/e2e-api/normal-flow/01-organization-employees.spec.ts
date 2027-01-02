@@ -143,7 +143,9 @@ async function openProfile(page: Page, search: string, name: string) {
 async function editProfile(page: Page, firstName: string) {
   await page.getByRole('link', { name: 'Edit profile' }).click();
   await expect(page).toHaveURL(/\/edit$/);
-  await expect(page.getByLabel('First name')).toHaveValue(firstName);
+  await expect(page.locator('#sec-personal').getByLabel('Full name')).toHaveValue(
+    new RegExp(`^${firstName} `),
+  );
 }
 
 async function saveProfile(page: Page, name: string) {
@@ -442,8 +444,7 @@ test('Flow 1: organization structure and a new employee', async ({ page }) => {
     employeeCode = await code.inputValue();
 
     const personal = section(page, 'personal');
-    await personal.getByLabel('First name').fill(NILAR.first);
-    await personal.getByLabel('Last name').fill(NILAR.last);
+    await personal.getByLabel('Full name').fill(`${NILAR.first} ${NILAR.last}`);
     await personal.getByRole('radio', { name: 'Female' }).click();
     await personal.getByLabel('Date of birth').fill('1996-04-12');
     await choose(page, personal, 'Marital status', 'Single');

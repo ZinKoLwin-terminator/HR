@@ -40,9 +40,9 @@ abstract final class Validators {
     return null;
   }
 
-  /// The login field accepts either an employee ID or a work email.
+  /// The login field accepts an employee ID, a phone number or a work email.
   static String? loginIdentifier(String? value) {
-    final String? empty = required(value, field: 'Employee ID or email');
+    final String? empty = required(value, field: 'Employee ID, phone or email');
     if (empty != null) {
       return empty;
     }
@@ -53,9 +53,13 @@ abstract final class Validators {
     if (trimmed.contains('@')) {
       return _email.hasMatch(trimmed) ? null : 'Enter a valid email address.';
     }
+    if (_phone.hasMatch(trimmed)) {
+      final int digits = RegExp(r'\d').allMatches(trimmed).length;
+      return digits >= 6 ? null : 'Enter a valid phone number.';
+    }
     return _employeeId.hasMatch(trimmed)
         ? null
-        : 'Enter a valid employee ID or email.';
+        : 'Enter a valid employee ID, phone number or email.';
   }
 
   /// Used on the login screen, where only presence matters — the server

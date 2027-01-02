@@ -88,6 +88,8 @@ public sealed class MobileForgotPasswordTests
     {
         public List<string> Sent { get; } = [];
 
+        public Task<Result> SetPasswordAsync(string subject, string newPassword, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task SendPasswordResetAsync(string subject, CancellationToken cancellationToken)
         {
             Sent.Add(subject);

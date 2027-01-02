@@ -103,25 +103,26 @@ describe('reset-password screen', () => {
 });
 
 describe('forgot-password screen', () => {
-  const GENERIC = 'If an account exists, a reset link has been sent.';
+  const GENERIC =
+    'Your request was sent. An administrator will set a new password and give it to you.';
 
   it('always shows the generic message, even when the API rejects the request', () => {
     for (const answer of [
       of(undefined),
-      throwError(() => ({ code: 'Validation', message: 'Unknown email' }) satisfies AppError),
+      throwError(() => ({ code: 'Validation', message: 'Unknown employee' }) satisfies AppError),
     ]) {
       TestBed.resetTestingModule();
-      setup({}, { forgotPassword: () => answer });
+      setup({}, { requestPasswordReset: () => answer });
       const fixture = TestBed.createComponent(ForgotPasswordComponent);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
 
-      type(el, 'email', 'someone@apexhorizon.example');
+      type(el, 'identifier', 'YN0001');
       submit(el);
       fixture.detectChanges();
 
       expect(el.textContent).toContain(GENERIC);
-      expect(el.textContent).not.toContain('Unknown email');
+      expect(el.textContent).not.toContain('Unknown employee');
     }
   });
 });

@@ -27,6 +27,7 @@ internal sealed class MobileHost : IDisposable
         Users.Add(Employee);
         Accounts.Set(TestPeople.Account(Employee.Id));
         Lookup.Add(TestPeople.EmployeeId, Employee.Id, TestPeople.Profile);
+        Lookup.AddPhone(TestPeople.PhoneDigits, Employee.Id);
 
         // An account without an employee (the built-in administrator): the web app only, never the mobile app.
         Admin = TestPeople.NewUser(TestPeople.AdminEmail);

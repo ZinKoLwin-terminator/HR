@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Apex.Hrms.Mobile.Application.Auth;
 
 /// <summary>
-/// Signs an employee in on a device: the employee code or the work email and the password, with the lockout of the
+/// Signs an employee in on a device: the employee code, the phone number or the work email and the password, with the lockout of the
 /// credential store. Starts the device's session (replacing an earlier one) and answers both tokens and the user.
 /// Every refusal gets the same generic 401; the real reason is logged with the identity user id, never the name or password.
 /// </summary>
@@ -31,7 +31,8 @@ internal sealed partial class LoginHandler(
         var userName = request.UserName!.Trim();
         var userId = userName.Contains('@', StringComparison.Ordinal)
             ? await identity.FindUserIdByEmailAsync(userName, cancellationToken)
-            : await employees.FindIdentityUserIdByEmployeeCodeAsync(userName, cancellationToken);
+            : await employees.FindIdentityUserIdByEmployeeCodeAsync(userName, cancellationToken)
+                ?? await employees.FindIdentityUserIdByPhoneAsync(userName, cancellationToken);
         if (userId is null)
         {
             identity.SpendPasswordCheck(request.Password!);
@@ -74,7 +75,7 @@ internal sealed partial class LoginHandler(
         var fieldErrors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(request.UserName))
         {
-            fieldErrors["userName"] = ["Enter your employee ID or work email."];
+            fieldErrors["userName"] = ["Enter your employee ID, phone number or work email."];
         }
 
         if (string.IsNullOrEmpty(request.Password))

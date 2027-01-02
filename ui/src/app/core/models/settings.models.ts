@@ -180,3 +180,47 @@ export const ADMIN_ROLE_NAME = 'HR Administrator';
  * be given a user account.
  */
 export const BUILT_IN_ADMIN_EMPLOYEE_ID = 0;
+
+export type PasswordResetStatus = 'Pending' | 'Completed' | 'Rejected';
+export const PASSWORD_RESET_STATUSES: readonly PasswordResetStatus[] = [
+  'Pending',
+  'Completed',
+  'Rejected',
+];
+
+/**
+ * A "forgot password" request from the sign-in page (web or mobile) that an administrator
+ * answers by setting a new password. `requestedIdentifier` is the employee code or phone number
+ * the person typed; the account fields are empty when it matched nobody (or several people).
+ * A password is never part of it.
+ */
+export interface PasswordResetRequest extends Entity {
+  requestedIdentifier: string;
+  identifierType: 'EmployeeCode' | 'Phone';
+  userId: number | null;
+  displayName: string;
+  employeeCode: string;
+  phone: string;
+  channel: 'Web' | 'Mobile';
+  status: PasswordResetStatus;
+  requestedAtUtc: string;
+  /** `requestedAtUtc` as local "yyyy-MM-dd HH:mm", for the details dialog. */
+  requestedOn: string;
+  resolvedAtUtc: string | null;
+  /** `resolvedAtUtc` as local "yyyy-MM-dd HH:mm", empty while pending. */
+  resolvedOn: string;
+  resolvedByName: string;
+  note: string;
+  /** True when a new password can be set right now (pending, matched, active account). */
+  canReset: boolean;
+}
+
+/** An ISO time as local "yyyy-MM-dd HH:mm"; empty when missing or invalid. */
+export function localDateTime(iso: string | null | undefined): string {
+  const date = iso ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

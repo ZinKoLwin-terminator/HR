@@ -10,7 +10,7 @@ import { PEOPLE, dialog, expect, openMenu, startAs, test } from './helpers';
  *   account for EMP056 (name and email from the employee record) and unlocking EMP012 -> general
  *   settings (organization name, date format) -> Excel export of a filtered list -> Excel import
  *   of two new employees from the template ("2 inserted") and the import history -> the dashboard
- *   cards and recent activity -> printing a list.
+ *   cards and recent activity.
  * Permissions are a simulation in this demo: nothing is enforced.
  * Guide: Flow 8 (docs/BUSINESS-FLOW-LEARNING-GUIDE.md; quick path steps 9-10).
  */
@@ -24,8 +24,6 @@ async function excel(): Promise<ExcelJSModule> {
 const rows = (page: Page) => page.locator('tr.mat-mdc-row');
 const toast = (page: Page, text: string | RegExp) =>
   page.locator('.app-toast').filter({ hasText: text });
-const printCalls = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls);
 
 /** Opens a Material select at its arrow end (the floating label can sit over the centre). */
 async function openSelect(select: Locator) {
@@ -71,17 +69,9 @@ async function openMainDashboard(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
-test('settings, Excel and dashboard: users and permissions, export, import, dashboard, print', async ({
+test('settings, Excel and dashboard: users and permissions, export, import, dashboard', async ({
   page,
 }) => {
-  // The browser's print dialog would block the test: count the requests instead.
-  await page.addInitScript(() => {
-    const w = window as unknown as { __printCalls: number; print: () => void };
-    w.__printCalls = 0;
-    w.print = () => {
-      w.__printCalls++;
-    };
-  });
   await startAs(page, PEOPLE.suMyatNoe);
 
   // ---- Users and permissions --------------------------------------------------------------
@@ -327,20 +317,5 @@ test('settings, Excel and dashboard: users and permissions, export, import, dash
     await openMainDashboard(page);
     const activity = page.getByRole('region', { name: 'Recent activity' });
     await expect(activity).toContainText('Excel import of Employees (two-new-employees.xlsx)');
-  });
-
-  await test.step('She prints a list: "Print current view" lays it out without the Actions column', async () => {
-    await openMenu(page, 'Organization', 'Departments');
-    const screenRows = rows(page);
-    await expect(screenRows.first()).toBeVisible();
-    const count = await screenRows.count();
-    await page.getByRole('button', { name: /^Print / }).click();
-    await page.getByRole('menuitem', { name: /Print current view/ }).click();
-    await expect.poll(() => printCalls(page)).toBe(1);
-    const printTable = page.locator('.print-only table.print-table');
-    await expect(printTable.locator('tbody tr')).toHaveCount(count);
-    await expect(printTable).not.toContainText('Actions');
-    // The printed page is headed with the organization name saved in General Settings.
-    await expect(page.locator('.print-only .print-header__org')).toHaveText('APEX Group Test');
   });
 });

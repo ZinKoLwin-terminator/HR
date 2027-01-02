@@ -482,6 +482,11 @@ export const NAVIGATION: NavItem[] = [
     children: [
       { label: 'General Settings', icon: 'tune', route: '/settings/general' },
       { label: 'Users', icon: 'manage_accounts', route: '/settings/users' },
+      {
+        label: 'Password Requests',
+        icon: 'lock_reset',
+        route: '/settings/password-reset-requests',
+      },
       { label: 'Roles', icon: 'admin_panel_settings', route: '/settings/roles' },
       { label: 'Permissions', icon: 'key', route: '/settings/permissions' },
     ],
