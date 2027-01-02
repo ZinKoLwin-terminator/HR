@@ -515,6 +515,20 @@ the same way, under the same conditions and without touching `HR`:
 tool/run-sandwich-test.sh
 ```
 
+`integration_test/leave_cutoff_test.dart` (MOB-CO-01) follows the apply cutoff of a
+leave type on the real clock: with "7 days before the shift starts" the next
+working day is refused and the message names the deadline, HR changes the cutoff to
+"until the shift starts" while the form is open and the same form is accepted, and
+a working day whose shift has already started is refused. A refused request leaves
+nothing behind. Same conditions again:
+
+```bash
+tool/run-cutoff-test.sh
+```
+
+If your own mobile API holds port 5000, leave it running and give the script
+another port: `HRMS_E2E_PORT=5010 tool/run-cutoff-test.sh`.
+
 ## Code quality
 
 ```bash

@@ -27,7 +27,8 @@ public sealed class EmulatorLeaverHost : MobileApiTest
         {
             ["APP_ENV"] = "development",
             ["USE_MOCK_DATA"] = "false",
-            ["API_BASE_URL"] = "http://10.0.2.2:5000/api/v1",
+            ["API_BASE_URL"] = EmulatorFiles.ApiBaseUrl,
+            ["HRMS_E2E_PORT"] = EmulatorFiles.ApiPort,
             ["LEAVER_CODE"] = employee.EmployeeCode,
             ["LEAVER_PASSWORD"] = account.Password,
         }));
@@ -49,6 +50,12 @@ internal static class EmulatorFiles
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(30);
 
     private static string Folder => Environment.GetEnvironmentVariable(LeaverHostFactAttribute.FolderVariable)!;
+
+    /// <summary>The port the script starts the mobile API on: 5000 unless it is in use and the run names another one.</summary>
+    public static string ApiPort => Environment.GetEnvironmentVariable("HRMS_E2E_PORT") is { Length: > 0 } port ? port : "5000";
+
+    /// <summary>The mobile API of the script, as the emulator sees it.</summary>
+    public static string ApiBaseUrl => $"http://10.0.2.2:{ApiPort}/api/v1";
 
     /// <summary>Written under another name first, so the script never reads half a file.</summary>
     public static async Task WriteAsync(string name, string text)
