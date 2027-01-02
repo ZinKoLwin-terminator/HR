@@ -1,5 +1,6 @@
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/color_utils.dart';
 import 'package:hr_employee_app/core/widgets/status_chip.dart';
 import 'package:hr_employee_app/features/leave/data/models/leave_enum_mappers.dart';
@@ -34,7 +35,7 @@ class LeaveRequestRow extends StatelessWidget {
   static final DateFormat _monthShort = DateFormat('MMM');
 
   /// `Mon 24 – Tue 25 Nov · 2 days`, `Wed 14 Oct · first half · 0.5 days`.
-  static String whenLine(LeaveRequest request) {
+  static String whenLine(BuildContext context, LeaveRequest request) {
     final DateTime start = request.startDate;
     final DateTime end = request.endDate;
     final String dates;
@@ -48,8 +49,8 @@ class LeaveRequestRow extends StatelessWidget {
     }
     final String portion = request.dayPortion == LeaveDayPortion.fullDay
         ? ''
-        : ' · ${request.dayPortion.label.toLowerCase()}';
-    return '$dates$portion · ${DayCountFormatter.format(request.totalDays)}';
+        : ' · ${context.tr(request.dayPortion.label).toLowerCase()}';
+    return '$dates$portion · ${context.trDays(request.totalDays)}';
   }
 
   @override
@@ -61,7 +62,7 @@ class LeaveRequestRow extends StatelessWidget {
       request.colorHex,
       fallback: Theme.of(context).colorScheme.primary,
     );
-    final (String? note, Color noteColour) = _note(palette);
+    final (String? note, Color noteColour) = _note(context, palette);
 
     return InkWell(
       onTap: onTap,
@@ -135,7 +136,7 @@ class LeaveRequestRow extends StatelessWidget {
                       ),
                       Gap.wSm,
                       StatusChip(
-                        label: request.status.label,
+                        label: context.tr(request.status.label),
                         tone: LeaveStatusChip.toneFor(request.status),
                         isCompact: true,
                       ),
@@ -143,7 +144,7 @@ class LeaveRequestRow extends StatelessWidget {
                   ),
                   Gap.xxs,
                   Text(
-                    whenLine(request),
+                    whenLine(context, request),
                     style: textStyles.bodySmall?.copyWith(
                       color: palette.textSecondary,
                     ),
@@ -169,18 +170,23 @@ class LeaveRequestRow extends StatelessWidget {
   /// The one extra line a status earns: who it is waiting on, or why it was
   /// turned down. A rejection reason is shown in full rather than behind a
   /// tap, because it is the first thing the employee wants to read.
-  (String?, Color) _note(AppPalette palette) {
+  (String?, Color) _note(BuildContext context, AppPalette palette) {
     final String? remark = request.decisionRemark?.trim();
     return switch (request.status) {
-      LeaveStatus.pending => ('Waiting for your manager', palette.textTertiary),
+      LeaveStatus.pending => (
+        context.tr('Waiting for your manager'),
+        palette.textTertiary,
+      ),
       LeaveStatus.cancelled => (
-        'You cancelled this request',
+        context.tr('You cancelled this request'),
         palette.textTertiary,
       ),
       LeaveStatus.rejected => (
         (remark == null || remark.isEmpty)
-            ? 'Not approved by your manager'
-            : 'Manager: ${remark[0].toLowerCase()}${remark.substring(1)}',
+            ? context.tr('Not approved by your manager')
+            : context.tr('Manager: {0}', <Object>[
+                '${remark[0].toLowerCase()}${remark.substring(1)}',
+              ]),
         palette.danger,
       ),
       LeaveStatus.approved ||

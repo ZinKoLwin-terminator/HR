@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/widgets/app_avatar.dart';
 import 'package:hr_employee_app/core/widgets/app_loading_indicator.dart';
 import 'package:hr_employee_app/core/widgets/app_page_loader.dart';
@@ -51,13 +52,13 @@ class LeaveScreen extends ConsumerWidget {
     bool isFirstLoad(AsyncValue<Object?> value) =>
         !value.hasValue && !value.hasError;
     if (isFirstLoad(balances) || isFirstLoad(history)) {
-      return const Scaffold(
+      return Scaffold(
         body: AppPageLoader(
-          background: _LeaveSkeleton(),
+          background: const _LeaveSkeleton(),
           messages: <String>[
-            'Fetching your balances…',
-            'Checking pending requests…',
-            'Almost there…',
+            context.tr('Fetching your balances…'),
+            context.tr('Checking pending requests…'),
+            context.tr('Almost there…'),
           ],
         ),
       );
@@ -168,14 +169,15 @@ class _LeaveHero extends ConsumerWidget {
                     _SummaryPanel(summary: LeaveSummary.fromBalances(value)),
                   AsyncError<List<LeaveBalance>>() when data == null =>
                     _HeroMessage(
-                      message: "Couldn't load your balances.",
+                      message: context.tr("Couldn't load your balances."),
                       onRetry: () =>
                           ref.invalidate(leaveBalancesProvider(year)),
                     ),
-                  AsyncData<List<LeaveBalance>>() => const _HeroMessage(
-                    message:
-                        'Your leave types have not been set up yet. Contact '
-                        'HR if you think this is wrong.',
+                  AsyncData<List<LeaveBalance>>() => _HeroMessage(
+                    message: context.tr(
+                      'Your leave types have not been set up yet. Contact HR '
+                      'if you think this is wrong.',
+                    ),
                   ),
                   _ when data != null && data.isNotEmpty => _SummaryPanel(
                     summary: LeaveSummary.fromBalances(data),
@@ -191,7 +193,7 @@ class _LeaveHero extends ConsumerWidget {
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          'Your leave types',
+                          context.tr('Your leave types'),
                           style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(
                                 color: AppColors.textOnPrimary,
@@ -200,7 +202,9 @@ class _LeaveHero extends ConsumerWidget {
                         ),
                       ),
                       _GlassPill(
-                        label: 'View all ${data.length}',
+                        label: context.tr('View all {0}', <Object>[
+                          data.length,
+                        ]),
                         trailing: Icons.chevron_right_rounded,
                         onTap: () => showLeaveTypesSheet(
                           context,
@@ -251,7 +255,7 @@ class _TitleRow extends StatelessWidget {
     return Row(
       children: <Widget>[
         Text(
-          'Leave',
+          context.tr('Leave'),
           style: textStyles.headlineSmall?.copyWith(
             color: onBrand,
             fontWeight: FontWeight.w800,
@@ -297,7 +301,7 @@ class _TitleRow extends StatelessWidget {
                   ),
                   Gap.wXs,
                   Text(
-                    'Apply',
+                    context.tr('Apply'),
                     style: textStyles.labelLarge?.copyWith(
                       color: AppColors.brand,
                       fontWeight: FontWeight.w700,
@@ -334,9 +338,9 @@ class _SummaryPanel extends StatelessWidget {
       children: <Widget>[
         Semantics(
           label:
-              '${DayCountFormatter.format(summary.left)} left, '
-              '${DayCountFormatter.format(summary.pending)} pending, '
-              '${DayCountFormatter.format(summary.used)} used',
+              '${context.tr('{0} left', <Object>[context.trDays(summary.left)])}, '
+              '${context.tr('{0} pending', <Object>[context.trDays(summary.pending)])}, '
+              '${context.tr('{0} used', <Object>[context.trDays(summary.used)])}',
           child: ExcludeSemantics(
             child: SizedBox.square(
               dimension: 136,
@@ -363,7 +367,7 @@ class _SummaryPanel extends StatelessWidget {
                       ),
                       Gap.xxs,
                       Text(
-                        'days left',
+                        context.tr('days left'),
                         style: textStyles.labelSmall?.copyWith(
                           color: onBrand.withValues(alpha: 0.75),
                         ),
@@ -382,19 +386,19 @@ class _SummaryPanel extends StatelessWidget {
             children: <Widget>[
               _LegendRow(
                 colour: _leftColour,
-                label: 'Left',
+                label: context.tr('Left'),
                 value: summary.left,
               ),
               Gap.sm,
               _LegendRow(
                 colour: _pendingColour,
-                label: 'Pending',
+                label: context.tr('Pending'),
                 value: summary.pending,
               ),
               Gap.sm,
               _LegendRow(
                 colour: _usedColour,
-                label: 'Used',
+                label: context.tr('Used'),
                 value: summary.used,
               ),
               Padding(
@@ -404,7 +408,10 @@ class _SummaryPanel extends StatelessWidget {
                   color: onBrand.withValues(alpha: 0.16),
                 ),
               ),
-              _LegendRow(label: 'Entitled', value: summary.entitled),
+              _LegendRow(
+                label: context.tr('Entitled'),
+                value: summary.entitled,
+              ),
               Gap.xs,
               Text(
                 summary.includedTypeNames.join(' · '),
@@ -690,7 +697,7 @@ class _HeroMessage extends StatelessWidget {
             ),
             if (onRetry != null) ...<Widget>[
               Gap.md,
-              _GlassPill(label: 'Try again', onTap: onRetry!),
+              _GlassPill(label: context.tr('Try again'), onTap: onRetry!),
             ],
           ],
         ),
@@ -723,7 +730,9 @@ class _RequestsSections extends ConsumerWidget {
               ? TextButton.icon(
                   onPressed: () => ref.invalidate(leaveRequestHistoryProvider),
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text("Couldn't load your requests. Try again"),
+                  label: Text(
+                    context.tr("Couldn't load your requests. Try again"),
+                  ),
                 )
               : const CircularProgressIndicator(),
         ),
@@ -754,7 +763,7 @@ class _RequestsSections extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (pending.isNotEmpty) ...<Widget>[
-            Text('Pending approval', style: textStyles.titleMedium),
+            Text(context.tr('Pending approval'), style: textStyles.titleMedium),
             Gap.md,
             for (final LeaveRequest request in pending) ...<Widget>[
               _PendingCard(request: request),
@@ -765,11 +774,14 @@ class _RequestsSections extends ConsumerWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: Text('Recent requests', style: textStyles.titleMedium),
+                child: Text(
+                  context.tr('Recent requests'),
+                  style: textStyles.titleMedium,
+                ),
               ),
               TextButton(
                 onPressed: () => context.pushNamed(RouteNames.leaveRequests),
-                child: const Text('See all'),
+                child: Text(context.tr('See all')),
               ),
             ],
           ),
@@ -778,9 +790,12 @@ class _RequestsSections extends ConsumerWidget {
             Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
               child: Text(
-                pending.isEmpty
-                    ? 'Requests you submit will appear here with their status.'
-                    : 'Nothing decided yet.',
+                context.tr(
+                  pending.isEmpty
+                      ? 'Requests you submit will appear here with their '
+                            'status.'
+                      : 'Nothing decided yet.',
+                ),
                 style: textStyles.bodySmall,
                 textAlign: TextAlign.center,
               ),
@@ -835,12 +850,14 @@ class _PendingCard extends ConsumerWidget {
   Future<void> _cancel(BuildContext context, WidgetRef ref) async {
     final bool confirmed = await ConfirmDialog.show(
       context,
-      title: 'Cancel this request?',
-      message:
-          'Your ${sentenceLeaveTypeName(request.leaveTypeName)} request for '
-          '$_dates will be withdrawn. You can apply again if you need to.',
-      confirmLabel: 'Cancel request',
-      cancelLabel: 'Keep it',
+      title: context.tr('Cancel this request?'),
+      message: context.tr(
+        'Your {0} request for {1} will be withdrawn. You can apply again if '
+        'you need to.',
+        <Object>[sentenceLeaveTypeName(request.leaveTypeName), _dates],
+      ),
+      confirmLabel: context.tr('Cancel request'),
+      cancelLabel: context.tr('Keep it'),
       isDestructive: true,
       icon: Icons.event_busy_outlined,
     );
@@ -855,7 +872,7 @@ class _PendingCard extends ConsumerWidget {
       return;
     }
     if (succeeded) {
-      AppSnackBar.success(context, 'Leave request cancelled.');
+      AppSnackBar.success(context, context.tr('Leave request cancelled.'));
       return;
     }
     final SubmissionState state = ref.read(cancelLeaveControllerProvider);
@@ -915,7 +932,7 @@ class _PendingCard extends ConsumerWidget {
                                 children: <Widget>[
                                   Text(
                                     '${sentenceLeaveTypeName(request.leaveTypeName)}'
-                                    ' · ${DayCountFormatter.format(request.totalDays)}',
+                                    ' · ${context.trDays(request.totalDays)}',
                                     style: textStyles.titleSmall?.copyWith(
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -932,7 +949,7 @@ class _PendingCard extends ConsumerWidget {
                             ),
                             Gap.wSm,
                             StatusChip(
-                              label: 'Pending',
+                              label: context.tr('Pending'),
                               tone: LeaveStatusChip.toneFor(
                                 LeaveStatus.pending,
                               ),
@@ -955,7 +972,7 @@ class _PendingCard extends ConsumerWidget {
                             Gap.wSm,
                             Expanded(
                               child: Text(
-                                'Waiting for your manager',
+                                context.tr('Waiting for your manager'),
                                 style: textStyles.bodySmall?.copyWith(
                                   color: palette.textSecondary,
                                 ),
@@ -975,7 +992,7 @@ class _PendingCard extends ConsumerWidget {
                                     horizontal: AppSpacing.md,
                                   ),
                                 ),
-                                child: const Text('Cancel'),
+                                child: Text(context.tr('Cancel')),
                               ),
                           ],
                         ),

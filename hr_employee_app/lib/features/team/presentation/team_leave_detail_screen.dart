@@ -49,7 +49,7 @@ class TeamLeaveDetailScreen extends StatelessWidget {
         : (leave.days ?? leave.end.difference(leave.start).inDays + 1);
     final String length = leave.isHalfDay
         ? context.tr('Half day')
-        : DayCountFormatter.format(days);
+        : context.trDays(days);
     final bool isSingleDay = DateFormatter.isSameDay(leave.start, leave.end);
     final bool isDecided =
         leave.actionedByName != null || leave.actionedOn != null;

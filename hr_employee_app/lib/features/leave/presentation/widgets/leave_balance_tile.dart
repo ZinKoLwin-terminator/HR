@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/utils/color_utils.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_overview.dart';
 import 'package:hr_employee_app/features/leave/domain/entities/leave_type.dart';
@@ -33,24 +34,30 @@ class LeaveBalanceLook {
     final (Color accent, String caption, Color captionColour) = switch (state) {
       LeaveBalanceState.noBalance => (
         palette.textTertiary,
-        'No balance',
+        context.tr('No balance'),
         palette.textTertiary,
       ),
-      LeaveBalanceState.usedUp => (palette.danger, 'Used up', palette.danger),
+      LeaveBalanceState.usedUp => (
+        palette.danger,
+        context.tr('Used up'),
+        palette.danger,
+      ),
       LeaveBalanceState.almostUsedUp => (
         typeColour,
-        'Almost used up',
+        context.tr('Almost used up'),
         palette.warning,
       ),
       LeaveBalanceState.pending => (
         typeColour,
-        'of $entitled · '
-            '${DayCountFormatter.formatNumber(balance.pendingDays)} pending',
+        context.tr('of {0} · {1} pending', <Object>[
+          entitled,
+          DayCountFormatter.formatNumber(balance.pendingDays),
+        ]),
         palette.warning,
       ),
       LeaveBalanceState.available => (
         typeColour,
-        'of ${DayCountFormatter.format(balance.entitledDays)}',
+        context.tr('of {0}', <Object>[context.trDays(balance.entitledDays)]),
         palette.textSecondary,
       ),
     };
@@ -190,9 +197,10 @@ class LeaveTypeTile extends StatelessWidget {
       width: width,
       child: Semantics(
         button: true,
-        label:
-            '$name: ${look.figure} days left, ${look.caption}. Apply for '
-            '$name leave',
+        label: context.tr(
+          '{0}: {1} days left, {2}. Apply for {0} leave',
+          <Object>[name, look.figure, look.caption],
+        ),
         child: ExcludeSemantics(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -312,7 +320,10 @@ class _LeaveTypesSheet extends StatelessWidget {
               AppSpacing.lg,
               AppSpacing.xs,
             ),
-            child: Text('Your leave types', style: textStyles.titleMedium),
+            child: Text(
+              context.tr('Your leave types'),
+              style: textStyles.titleMedium,
+            ),
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(
@@ -322,7 +333,7 @@ class _LeaveTypesSheet extends StatelessWidget {
               AppSpacing.sm,
             ),
             child: Text(
-              'Days left this year. Tap a type to apply.',
+              context.tr('Days left this year. Tap a type to apply.'),
               style: textStyles.bodySmall,
             ),
           ),
@@ -427,7 +438,7 @@ class _LeaveTypeRow extends StatelessWidget {
                             if (hasEntitlement)
                               TextSpan(
                                 text:
-                                    ' / ${DayCountFormatter.format(balance.entitledDays)}',
+                                    ' / ${context.trDays(balance.entitledDays)}',
                                 style: textStyles.bodySmall?.copyWith(
                                   color: palette.textTertiary,
                                 ),
@@ -452,11 +463,15 @@ class _LeaveTypeRow extends StatelessWidget {
                   ],
                   Text(
                     switch (look.state) {
-                      LeaveBalanceState.available =>
-                        '${DayCountFormatter.format(balance.usedDays)} used',
+                      LeaveBalanceState.available => context.tr(
+                        '{0} used',
+                        <Object>[context.trDays(balance.usedDays)],
+                      ),
                       // The figure beside it already says "of 14".
-                      LeaveBalanceState.pending =>
-                        '${DayCountFormatter.format(balance.pendingDays)} pending',
+                      LeaveBalanceState.pending => context.tr(
+                        '{0} pending',
+                        <Object>[context.trDays(balance.pendingDays)],
+                      ),
                       _ => look.caption,
                     },
                     style: textStyles.labelSmall?.copyWith(
