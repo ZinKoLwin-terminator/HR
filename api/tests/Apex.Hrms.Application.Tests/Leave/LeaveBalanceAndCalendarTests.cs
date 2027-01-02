@@ -211,6 +211,28 @@ public sealed class LeaveBalanceAndCalendarTests : IDisposable
         ResultAssert.FailedOnField(await host.Balances(employee.Id, 2101), "year");
     }
 
+    [Fact]
+    public async Task Balances_of_several_employees_are_those_of_each_one()
+    {
+        var (org, older, type) = await SeedAsync();
+        var newer = await host.CreateLeaveEmployeeAsync(org, "newer@apexhorizon.example", joined: new DateOnly(2026, 2, 2));
+        await host.SubmittedAsync(LeaveFixtures.NewApplication(older.Id, type.Id));
+        var handler = host.Get<ILeaveBalanceHandler>();
+
+        var both = ResultAssert.Succeeded(await handler.ForEmployeesAsync([newer.Id, older.Id, newer.Id], 2026, default));
+
+        Assert.Equal([newer.Id, older.Id], both.Select(row => row.EmployeeId));
+        foreach (var row in both)
+        {
+            Assert.Equal(ResultAssert.Succeeded(await host.Balances(row.EmployeeId, 2026)), row.Balances);
+        }
+
+        Assert.NotEqual(both[0].Balances.Single(line => line.LeaveTypeId == type.Id).Pending, both[1].Balances.Single(line => line.LeaveTypeId == type.Id).Pending);
+        ResultAssert.Failed(await handler.ForEmployeesAsync([newer.Id, 9999], 2026, default), ErrorType.NotFound);
+        ResultAssert.FailedOnField(await handler.ForEmployeesAsync([], 2026, default), "employeeIds");
+        ResultAssert.FailedOnField(await handler.ForEmployeesAsync([.. Enumerable.Range(1, 201)], 2026, default), "employeeIds");
+    }
+
     // ---- Calendar ----
 
     private async Task<(LeaveApplicationDto Approved, LeaveApplicationDto Pending, EmployeeDto Employee, EmployeeDto Colleague, LeaveTypeDto Type)> CalendarDataAsync()

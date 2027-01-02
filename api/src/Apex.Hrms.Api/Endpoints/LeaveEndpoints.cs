@@ -136,6 +136,14 @@ internal static class LeaveEndpoints
             .WithTags(Tag)
             .RequireAuthorization(view);
 
+        // The balances page: one request for a page of employees (employeeIds=1&employeeIds=2).
+        app.MapGet(
+            "/api/leave/balances/employees",
+            async ([FromQuery] int[] employeeIds, [FromQuery] int? year, ILeaveBalanceHandler handler, CancellationToken cancellationToken) =>
+                (await handler.ForEmployeesAsync(employeeIds, year, cancellationToken)).ToOk())
+            .WithTags(Tag)
+            .RequireAuthorization(view);
+
         app.MapGet(
             "/api/leave/calendar",
             async ([AsParameters] LeaveCalendarRequest request, ILeaveCalendarHandler handler, CancellationToken cancellationToken) =>

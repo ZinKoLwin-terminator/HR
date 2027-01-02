@@ -283,6 +283,18 @@ public sealed class LeaveHttpTests : DatabaseTest, IDisposable
         var raw = await ReadAsync(await client.GetAsync($"/api/leave/balances?employeeId={employee.Id}&year={start.Year}"));
         var names = raw.EnumerateArray().First(element => element.GetProperty("leaveTypeId").GetInt32() == type.Id).EnumerateObject().Select(property => property.Name).ToList();
         Assert.Equal(["leaveTypeId", "code", "name", "color", "entitled", "taken", "pending", "available", "carriedForward"], names);
+
+        // A page of employees in one request: in the order asked for, each with the figures of the single request.
+        var other = await SeedEmployeeAsync(org, "2", "other");
+        var page = (await client.GetFromJsonAsync<List<EmployeeLeaveBalancesDto>>(
+            $"/api/leave/balances/employees?employeeIds={other.Id}&employeeIds={employee.Id}&year={start.Year}"))!;
+        Assert.Equal([other.Id, employee.Id], page.Select(row => row.EmployeeId));
+        Assert.Equal(lines, page[1].Balances);
+        Assert.Equal((0m, 0m), page[0].Balances.Where(candidate => candidate.LeaveTypeId == type.Id).Select(own => (own.Taken, own.Pending)).Single());
+
+        var noOne = await client.GetAsync("/api/leave/balances/employees");
+        var unknown = await client.GetAsync($"/api/leave/balances/employees?employeeIds={employee.Id}&employeeIds=2000000");
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.NotFound), (noOne.StatusCode, unknown.StatusCode));
     }
 
     [IntegrationFact]

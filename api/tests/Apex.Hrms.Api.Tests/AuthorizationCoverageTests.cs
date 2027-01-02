@@ -846,11 +846,11 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
     }
 
     [Fact]
-    public void Leave_maps_thirty_six_endpoints_and_no_unpaged_application_list()
+    public void Leave_maps_thirty_seven_endpoints_and_no_unpaged_application_list()
     {
         var policies = LeavePolicies();
 
-        Assert.Equal(36, policies.Count);
+        Assert.Equal(37, policies.Count);
         Assert.DoesNotContain("GET /api/leave-applications/", policies.Keys);
         Assert.Contains("GET /api/leave-types/", policies.Keys);
         Assert.Contains("GET /api/leave-policies/", policies.Keys);
@@ -871,6 +871,7 @@ public sealed class AuthorizationCoverageTests : IClassFixture<WebApplicationFac
         Assert.Equal("leave:Approve", policies["POST /api/leave-applications/{id:int}/approve"]);
         Assert.Equal("leave:Approve", policies["POST /api/leave-applications/{id:int}/reject"]);
         Assert.Equal("leave:View", policies["GET /api/leave/balances"]);
+        Assert.Equal("leave:View", policies["GET /api/leave/balances/employees"]);
         Assert.Equal("leave:Edit", policies["GET /api/leave-policies/usage"]);
         Assert.Equal("leave:View", policies["GET /api/leave/calendar"]);
         Assert.Equal("leave:Edit", policies["POST /api/leave-types/{id:int}/activate"]);

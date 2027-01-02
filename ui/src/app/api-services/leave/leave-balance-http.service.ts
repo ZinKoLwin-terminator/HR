@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, forkJoin, map, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, throwError } from 'rxjs';
 import { PagedResult, isAppError } from '../../core/models/common.models';
 import {
   EmployeeLeaveBalances,
@@ -21,10 +21,10 @@ const SORT_KEYS: Record<string, string> = {
  * HTTP implementation of the leave balance contract.
  *
  *  - `getForEmployee`: `GET /leave/balances?employeeId&year`.
- *  - `query` (all employees): the API has no all-employees balance endpoint, so the adapter pages the
- *    employee list (search, department, branch, sort and paging are done by the employee API) and
- *    then calls `/leave/balances` once per employee on the visible page only. A failure of any of
- *    those calls fails the page; nothing is returned as empty.
+ *  - `query` (all employees): the adapter pages the employee list (search, department, branch, sort
+ *    and paging are done by the employee API), then asks for the balances of that page in one
+ *    request, `GET /leave/balances/employees?employeeIds&year`. If either fails, the page fails;
+ *    nothing is returned as empty.
  *
  * Limit: the employee API filters by ONE employment status, so exited employees are not excluded
  * here the way the mock excludes them. See the report for the suggested API change.
@@ -57,9 +57,9 @@ export class LeaveBalanceHttpService implements LeaveBalanceDataService {
       })
       .pipe(
         switchMap((page) =>
-          (page.items.length === 0
-            ? of([] as LeaveBalance[][])
-            : forkJoin(page.items.map((e) => this.getForEmployee(e.id, request.year)))
+          this.getForEmployees(
+            page.items.map((e) => e.id),
+            request.year,
           ).pipe(
             map((balances) => ({
               items: page.items.map((e, i): EmployeeLeaveBalances => ({
@@ -70,7 +70,7 @@ export class LeaveBalanceHttpService implements LeaveBalanceDataService {
                 departmentName: e.departmentName,
                 branchId: e.branchId,
                 branchName: e.branchName,
-                balances: balances[i],
+                balances: balances[i].balances,
               })),
               total: page.total,
               pageIndex: page.pageIndex,
@@ -80,6 +80,18 @@ export class LeaveBalanceHttpService implements LeaveBalanceDataService {
         ),
         catchError((e) => this.fail(e)),
       );
+  }
+
+  /** The balances of these employees, in this order. */
+  private getForEmployees(
+    employeeIds: readonly number[],
+    year: number,
+  ): Observable<{ employeeId: number; balances: LeaveBalance[] }[]> {
+    if (employeeIds.length === 0) return of([]);
+    return this.http.get<{ employeeId: number; balances: LeaveBalance[] }[]>(
+      `${this.baseUrl}/leave/balances/employees`,
+      { params: { employeeIds, year } },
+    );
   }
 
   private fail(error: unknown): Observable<never> {

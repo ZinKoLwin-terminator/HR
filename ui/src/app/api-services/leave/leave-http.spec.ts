@@ -440,7 +440,7 @@ describe('Leave HTTP adapters', () => {
       expect(await promise).toEqual(rows);
     });
 
-    it('query pages the employee list and loads balances for the visible page only', async () => {
+    it('query pages the employee list and loads the balances of that page in one request', async () => {
       setup();
       const http = TestBed.inject(HttpTestingController);
       const employees = TestBed.inject(EmployeeDataService);
@@ -474,16 +474,18 @@ describe('Leave HTTP adapters', () => {
           filters: { departmentId: 3, branchId: null },
         }),
       );
-      const calls = http.match((r) => r.url === '/api/leave/balances');
-      expect(calls.map((c) => c.request.params.get('employeeId'))).toEqual(['1', '2']);
-      for (const c of calls) {
-        c.flush([]);
-      }
+      const call = http.expectOne((r) => r.url === '/api/leave/balances/employees');
+      expect(call.request.params.getAll('employeeIds')).toEqual(['1', '2']);
+      expect(call.request.params.get('year')).toBe('2026');
+      call.flush([
+        { employeeId: 1, balances: [] },
+        { employeeId: 2, balances: [{ leaveTypeId: 2 }] },
+      ]);
       const page = await promise;
       expect(page.total).toBe(40);
       expect(page.items.map((r) => r.employeeName)).toEqual(['Person 1', 'Person 2']);
       expect(page.items[0].departmentName).toBe('Finance');
-      expect(page.items[0].balances).toEqual([]);
+      expect(page.items.map((r) => r.balances.length)).toEqual([0, 1]);
     });
   });
 

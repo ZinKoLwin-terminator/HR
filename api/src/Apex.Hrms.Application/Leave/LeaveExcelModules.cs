@@ -206,10 +206,11 @@ internal sealed class LeaveBalanceExcelModule(
         }
 
         var departmentNames = (await departments.ListAsync(Predicates.Always<Department>(), cancellationToken)).ToDictionary(d => d.Id, d => d.Name);
+        var lines = await balances.ForEmployeesAsync(people.Value, year.Value, cancellationToken);
         var rows = new List<Dictionary<string, object?>>();
         foreach (var person in people.Value)
         {
-            foreach (var line in await balances.ForEmployeeAsync(person, year.Value, cancellationToken))
+            foreach (var line in lines[person.Id])
             {
                 rows.Add(new Dictionary<string, object?>
                 {
