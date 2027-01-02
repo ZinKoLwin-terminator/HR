@@ -5,6 +5,7 @@ import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/validators/validators.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
@@ -68,7 +69,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _explainExpiredSessionIfNeeded() {
     final AuthState? auth = ref.read(authControllerProvider).value;
     if (auth is AuthUnauthenticated && auth.wasSessionExpired) {
-      AppSnackBar.info(context, 'Your session expired. Please sign in again.');
+      AppSnackBar.info(
+        context,
+        context.tr('Your session expired. Please sign in again.'),
+      );
     }
   }
 
@@ -102,7 +106,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     final Failure? failure = ref.read(loginControllerProvider).failureOrNull;
     if (failure != null) {
-      AppSnackBar.failure(context, failure);
+      AppSnackBar.error(context, context.tr(failure.message));
     }
   }
 
@@ -125,8 +129,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final AppConfig config = ref.watch(appConfigProvider);
 
     return AuthScaffold(
-      title: 'Welcome back',
-      subtitle: 'Sign in to your workspace to continue.',
+      title: context.tr('Welcome back'),
+      subtitle: context.tr('Sign in to your workspace to continue.'),
       footer: const AuthSupportFooter(),
       child: Form(
         key: _formKey,
@@ -177,35 +181,39 @@ class _LoginFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isBusy = submission.isSubmitting;
+    String? inLanguage(String? message) =>
+        message == null ? null : context.tr(message);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppTextField(
-          label: 'Employee ID, phone or email',
+          label: context.tr('Employee ID, phone or email'),
           controller: userNameController,
-          hint: 'EMP-00421, 09xxxxxxxxx or name@company.com',
+          hint: context.tr('EMP-00421, 09xxxxxxxxx or name@company.com'),
           prefixIcon: Icons.person_outline_rounded,
           keyboardType: TextInputType.text,
           textInputAction: TextInputAction.next,
           isEnabled: !isBusy,
-          validator: Validators.loginIdentifier,
-          errorText: submission.errorFor('userName'),
+          validator: (String? value) =>
+              inLanguage(Validators.loginIdentifier(value)),
+          errorText: inLanguage(submission.errorFor('userName')),
           autofillHints: const <String>[AutofillHints.username],
           onFieldSubmitted: (_) => passwordFocus.requestFocus(),
         ),
         Gap.lg,
 
         AppPasswordField(
-          label: 'Password',
+          label: context.tr('Password'),
           controller: passwordController,
           focusNode: passwordFocus,
-          hint: 'Enter your password',
+          hint: context.tr('Enter your password'),
           isRequired: false,
           isEnabled: !isBusy,
           textInputAction: TextInputAction.done,
-          validator: Validators.loginPassword,
-          errorText: submission.errorFor('password'),
+          validator: (String? value) =>
+              inLanguage(Validators.loginPassword(value)),
+          errorText: inLanguage(submission.errorFor('password')),
           autofillHints: const <String>[AutofillHints.password],
           onFieldSubmitted: (_) => onSubmit(),
         ),
@@ -237,8 +245,8 @@ class _LoginFields extends StatelessWidget {
                   onPressed: isBusy
                       ? null
                       : () => context.pushNamed(RouteNames.forgotPassword),
-                  child: const Text(
-                    'Forgot password?',
+                  child: Text(
+                    context.tr('Forgot password?'),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -249,8 +257,8 @@ class _LoginFields extends StatelessWidget {
         Gap.xl,
 
         AuthPrimaryButton(
-          label: 'Sign in',
-          loadingLabel: 'Signing in…',
+          label: context.tr('Sign in'),
+          loadingLabel: context.tr('Signing in…'),
           isSubmitting: isBusy,
           onPressed: onSubmit,
         ),
@@ -262,7 +270,7 @@ class _LoginFields extends StatelessWidget {
 
         if (onUseDemo != null) ...<Widget>[
           Gap.xl,
-          const AuthOrDivider(label: 'or explore first'),
+          AuthOrDivider(label: context.tr('or explore first')),
           Gap.lg,
           MockCredentialsHint(onUseDemo: isBusy ? null : onUseDemo),
         ],
@@ -310,7 +318,7 @@ class _RememberMeToggle extends StatelessWidget {
             Gap.wSm,
             Flexible(
               child: Text(
-                'Keep me signed in',
+                context.tr('Keep me signed in'),
                 style: Theme.of(context).textTheme.bodyMedium,
                 overflow: TextOverflow.ellipsis,
               ),

@@ -7,6 +7,7 @@ import 'package:hr_employee_app/app/router/app_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/core/constants/storage_keys.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
@@ -21,13 +22,19 @@ import 'package:hr_employee_app/features/leave/presentation/providers/leave_prov
 import 'package:hr_employee_app/features/payslip/data/datasources/payslip_document_store.dart';
 import 'package:hr_employee_app/features/payslip/data/repositories/payslip_repository_impl.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
+import 'package:hr_employee_app/features/profile/presentation/screens/services_screen.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The only server these tests may reach: the mobile API on this PC, as the
 /// Android emulator sees it. Only the scripts in `tool/` name another port.
 const int _localPort = int.fromEnvironment('HRMS_E2E_PORT', defaultValue: 5000);
-const String localApi = 'http://10.0.2.2:$_localPort/api/v1';
+
+/// A phone on the USB cable reaches this PC as itself, through `adb reverse`.
+const String _localHost = bool.fromEnvironment('HRMS_E2E_PHONE')
+    ? '127.0.0.1'
+    : '10.0.2.2';
+const String localApi = 'http://$_localHost:$_localPort/api/v1';
 
 /// How long the login screen waits for the person at the emulator.
 const Duration _signInPatience = Duration(minutes: 8);
@@ -186,7 +193,10 @@ class E2eApp {
     return app;
   }
 
-  bool get isAtLogin => find.text('Welcome back').evaluate().isNotEmpty;
+  bool get isAtLogin => <String>[
+    'Welcome back',
+    stringsMy['Welcome back']!,
+  ].any((String title) => find.text(title).evaluate().isNotEmpty);
 
   /// The device's own encrypted storage, where the session is kept.
   /// Still usable when the test that opened the app is over.
@@ -447,6 +457,10 @@ class E2eApp {
     // The keyboard would cover the buttons below the field.
     FocusManager.instance.primaryFocus?.unfocus();
     await settle();
+    await waitUntil(
+      'the keyboard to close',
+      () => tester.view.viewInsets.bottom == 0,
+    );
   }
 
   /// Fills the date picker that [opener] opens, by its text field.
@@ -573,6 +587,18 @@ class E2eApp {
       await tap('the Services button again', find.byTooltip('Services'));
     }
     await waitFor('the Services page', hub);
+    // The approvals come last: on a short screen they are not built until the
+    // list is scrolled to them, and they wait for the server.
+    final Finder service = find.text(label);
+    final Finder list = find.descendant(
+      of: find.byType(ServicesScreen),
+      matching: find.byType(ListView),
+    );
+    final Stopwatch clock = Stopwatch()..start();
+    while (service.evaluate().isEmpty && clock.elapsed < _patience) {
+      await tester.drag(list.first, const Offset(0, -150));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await tapText(label);
   }
 

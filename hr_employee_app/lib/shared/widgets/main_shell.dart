@@ -36,11 +36,15 @@ class MainShell extends ConsumerWidget {
           const SafeArea(bottom: false, child: MockDataBanner(compact: true)),
         // The banner has taken the status-bar inset; without this every tab
         // whose header pads for the status bar would pad for it twice.
+        // The Builder gives the insets left inside the Scaffold's body: with
+        // those outside it, a tab would make room for the keyboard twice.
         Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: config.useMockData,
-            child: shell,
+          child: Builder(
+            builder: (BuildContext context) => MediaQuery.removePadding(
+              context: context,
+              removeTop: config.useMockData,
+              child: shell,
+            ),
           ),
         ),
       ],

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The app's text input.
@@ -206,7 +207,9 @@ class _AppPasswordFieldState extends State<AppPasswordField> {
               : Icons.visibility_off_outlined,
           size: AppSizes.iconLg,
         ),
-        tooltip: _isObscured ? 'Show password' : 'Hide password',
+        tooltip: _isObscured
+            ? context.tr('Show password')
+            : context.tr('Hide password'),
       ),
     );
   }

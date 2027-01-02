@@ -1,5 +1,6 @@
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/widgets/dashed_border.dart';
 import 'package:hr_employee_app/shared/helpers/mock_support.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,7 +58,7 @@ class MockCredentialsHint extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    'Demo workspace',
+                    context.tr('Demo workspace'),
                     style: textStyles.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -93,7 +94,7 @@ class MockCredentialsHint extends StatelessWidget {
                 textStyle: textStyles.labelLarge,
                 shape: RoundedRectangleBorder(borderRadius: AppRadius.field),
               ),
-              child: const Text('Use demo'),
+              child: Text(context.tr('Use demo')),
             ),
           ],
         ),

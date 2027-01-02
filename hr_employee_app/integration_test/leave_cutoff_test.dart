@@ -66,7 +66,7 @@ void main() {
       allowWrites: true,
     );
     expect(app.isAtLogin, isTrue, reason: 'A session was already saved.');
-    await app.typeInto('Employee ID or email', _employee);
+    await app.typeInto('Employee ID, phone or email', _employee);
     await app.typeInto('Password', _password);
     await app.tapText('Sign in');
     await app.waitFor('the dashboard', find.text('Leave left'));

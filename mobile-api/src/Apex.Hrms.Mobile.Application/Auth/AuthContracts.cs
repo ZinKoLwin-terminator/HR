@@ -75,9 +75,9 @@ public interface IMobileAccessValidator
 /// <summary>The messages the app shows. Every refused sign-in and refresh gets the same one, whatever the reason.</summary>
 public static class MobileAuthMessages
 {
-    public const string SignInFailed = "Sign-in failed. Check your employee ID or email and password, or contact HR.";
+    public const string SignInFailed = "Sign-in failed. Check your employee ID, phone number or email and your password, or contact HR.";
     public const string SessionEnded = "Your session has expired. Please sign in again.";
-    public const string EnterCredentials = "Enter your employee ID or work email and password.";
+    public const string EnterCredentials = "Enter your employee ID, phone number or work email and your password.";
     public const string WrongCurrentPassword = "Your current password is incorrect.";
     public const string ChangeLockedOut = "Too many incorrect attempts. Wait 15 minutes and try again.";
     public const string PasswordNotChanged = "The password could not be changed.";

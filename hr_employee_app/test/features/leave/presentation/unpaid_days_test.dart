@@ -16,6 +16,7 @@ import 'package:hr_employee_app/features/leave/presentation/providers/leave_cont
 import 'package:hr_employee_app/features/leave/presentation/providers/leave_providers.dart';
 import 'package:hr_employee_app/features/leave/presentation/screens/apply_leave_screen.dart';
 import 'package:hr_employee_app/features/leave/presentation/screens/leave_detail_screen.dart';
+import 'package:hr_employee_app/features/leave/presentation/widgets/leave_request_tile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -201,5 +202,48 @@ void main() {
     expect(find.text('Leave around days off'), findsOneWidget);
     expect(find.text('Unpaid'), findsOneWidget);
     expect(find.text('Kept paid: Family emergency'), findsOneWidget);
+  });
+
+  group('the list marks leave that is not paid', () {
+    Future<void> row(
+      WidgetTester tester,
+      num totalDays,
+      List<String> outcomes,
+    ) => show(
+      tester,
+      Scaffold(
+        body: LeaveRequestRow(
+          request: LeaveRequestModel.fromJson(<String, dynamic>{
+            ..._requestJson(
+              unpaidDays: <Map<String, dynamic>>[
+                for (final (int i, String outcome) in outcomes.indexed)
+                  <String, dynamic>{
+                    'date': '2027-01-0${i + 4}',
+                    'outcome': outcome,
+                  },
+              ],
+            ),
+            'totalDays': totalDays,
+          }).toEntity(),
+          onTap: () {},
+        ),
+      ),
+    );
+
+    testWidgets('all of it', (WidgetTester tester) async {
+      await row(tester, 1, <String>['Unpaid']);
+      expect(find.text('Unpaid'), findsOneWidget);
+      expect(find.text('Approved'), findsOneWidget);
+    });
+
+    testWidgets('a part of it', (WidgetTester tester) async {
+      await row(tester, 3, <String>['Unpaid', 'Waived']);
+      expect(find.text('1 day unpaid'), findsOneWidget);
+    });
+
+    testWidgets('not when every day is paid', (WidgetTester tester) async {
+      await row(tester, 2, <String>['Waived', 'MonthClosed']);
+      expect(find.textContaining('npaid'), findsNothing);
+    });
   });
 }
