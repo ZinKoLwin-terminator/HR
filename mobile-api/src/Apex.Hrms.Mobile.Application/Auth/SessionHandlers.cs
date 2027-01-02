@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Notifications;
 using Apex.Hrms.Application.Security;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Mobile.Application.Abstractions;
@@ -6,11 +7,12 @@ using Microsoft.Extensions.Logging;
 namespace Apex.Hrms.Mobile.Application.Auth;
 
 /// <summary>Signs the calling device out: its session ends, and with it the access token (checked on every request).</summary>
-internal sealed class LogoutHandler(IMobileSessionStore sessions) : IUseCase<LogoutCommand, Done>
+internal sealed class LogoutHandler(IMobileSessionStore sessions, IPushDeviceStore devices) : IUseCase<LogoutCommand, Done>
 {
     public async Task<Result<Done>> HandleAsync(LogoutCommand request, CancellationToken cancellationToken)
     {
         await sessions.RemoveAsync(request.Caller.IdentityUserId, request.Caller.DeviceId, cancellationToken);
+        await devices.RemoveAsync(request.Caller.DeviceId, cancellationToken);
         return Result.Success(Done.Value);
     }
 }

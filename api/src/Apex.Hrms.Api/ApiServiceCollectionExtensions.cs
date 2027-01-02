@@ -1,3 +1,4 @@
+using Apex.Hrms.Application.Notifications;
 using System.Diagnostics;
 using Apex.Hrms.Api.Auth;
 using Apex.Hrms.Api.Authorization;
@@ -49,6 +50,15 @@ internal static class ApiServiceCollectionExtensions
         if (configuration.GetValue(AnnouncementPublisher.EnabledKey, true))
         {
             services.AddHostedService<AnnouncementPublisher>();
+        }
+
+        // Sends notifications to phones. The web host only, and only when a Firebase service account key is configured.
+        if (configuration[PushNotificationWorker.CredentialsFileKey] is { Length: > 0 } credentialsFile)
+        {
+            services.AddSingleton<IPushSender>(_ => FcmPushSender.FromFile(credentialsFile));
+            services.AddSingleton(new PushSettings(configuration.GetValue(PushNotificationWorker.HideContentKey, false)));
+            services.AddScoped<PushDispatcher>();
+            services.AddHostedService<PushNotificationWorker>();
         }
 
         // Removes punch locations past the retention period. The web host only, too.

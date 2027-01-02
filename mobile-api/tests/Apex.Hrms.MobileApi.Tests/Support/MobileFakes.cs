@@ -297,3 +297,20 @@ internal static class TestPeople
         return user;
     }
 }
+
+internal sealed class InMemoryPushDeviceStore : Apex.Hrms.Application.Notifications.IPushDeviceStore
+{
+    public ConcurrentDictionary<string, (int UserId, string Platform, string Token)> Devices { get; } = new();
+
+    public Task RegisterAsync(int userId, string deviceId, string platform, string token, CancellationToken cancellationToken)
+    {
+        Devices[deviceId] = (userId, platform, token);
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveAsync(string deviceId, CancellationToken cancellationToken)
+    {
+        Devices.TryRemove(deviceId, out _);
+        return Task.CompletedTask;
+    }
+}

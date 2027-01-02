@@ -143,9 +143,8 @@ class AuthController extends AsyncNotifier<AuthState> {
 
   /// Registers the device for push delivery.
   ///
-  /// Called after a successful sign-in. With the no-op push service shipped
-  /// today the token is null and this returns immediately — the wiring is in
-  /// place so that configuring a provider is the only remaining step.
+  /// Called by the push coordinator whenever somebody is signed in, also after
+  /// a restored session. Without a token there is nothing to register.
   Future<void> registerForPushNotifications() async {
     final String? token = await ref
         .read(pushNotificationServiceProvider)

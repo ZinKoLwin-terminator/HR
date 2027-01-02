@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Apex.Hrms.Application;
 using Apex.Hrms.Application.Notifications;
 using Apex.Hrms.Domain.Common;
@@ -11,7 +10,7 @@ namespace Apex.Hrms.Mobile.Application.SelfService;
 /// The caller's notifications through the HRMS notification rules: their own and the broadcasts, newest first. The web stores an
 /// icon and a web route; the app wants a type and an <c>hrapp://</c> link, worked out here.
 /// </summary>
-internal static partial class MobileNotifications
+internal static class MobileNotifications
 {
     public static MobileNotificationDto ToDto(NotificationDto notification) => new(
         MobileIds.Text(notification.Id),
@@ -58,37 +57,8 @@ internal static partial class MobileNotifications
         return icon is "campaign" or "announcement" ? "Announcement" : "General";
     }
 
-    /// <summary>
-    /// The web route as a link the app can open: the employee's own grievance (<c>/grievances/my/{id}</c>), an announcement, leave request, attendance
-    /// record or payslip. Anything else (a case-team route, a web-only screen) has no link in the app.
-    /// </summary>
-    public static string? DeepLinkOf(string? link)
-    {
-        if (string.IsNullOrWhiteSpace(link))
-        {
-            return null;
-        }
-
-        var match = KnownRoute().Match(link.Trim());
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var area = match.Groups["area"].Value.ToUpperInvariant() switch
-        {
-            "GRIEVANCES/MY" => "grievance",
-            "MY/ANNOUNCEMENTS" => "announcement",
-            "LEAVE" or "LEAVE/APPLICATIONS" or "LEAVE/REQUESTS" => "leave",
-            "ATTENDANCE" or "ATTENDANCE/RECORDS" => "attendance",
-            "ME/PAYSLIPS" or "PAYSLIPS" => "payslip",
-            _ => null,
-        };
-        return area is null ? null : $"hrapp://{area}/{match.Groups["id"].Value}";
-    }
-
-    [GeneratedRegex(@"^/(?<area>grievances/my|my/announcements|leave/applications|leave/requests|leave|attendance/records|attendance|me/payslips|payslips)/(?<id>\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
-    private static partial Regex KnownRoute();
+    /// <inheritdoc cref="MobileDeepLinks.Of"/>
+    public static string? DeepLinkOf(string? link) => MobileDeepLinks.Of(link);
 }
 
 internal sealed class GetNotificationsHandler(MobileSelf self, INotificationQueryHandler notifications) : IUseCase<GetNotificationsQuery, MobilePage<MobileNotificationDto>>

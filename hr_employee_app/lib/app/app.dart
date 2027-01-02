@@ -11,6 +11,7 @@ import 'package:hr_employee_app/core/l10n/day_first_localizations.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/widgets/responsive_layout.dart';
 import 'package:hr_employee_app/features/app_lock/app_lock.dart';
+import 'package:hr_employee_app/features/notifications/presentation/providers/push_coordinator.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The application widget.
@@ -23,6 +24,7 @@ class HrEmployeeApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final GoRouter router = ref.watch(routerProvider);
+    ref.watch(pushCoordinatorProvider);
 
     return ScreenUtilInit(
       designSize: AppSizes.designSize,
@@ -38,6 +40,7 @@ class HrEmployeeApp extends ConsumerWidget {
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
           routerConfig: router,
+          scaffoldMessengerKey: appMessengerKey,
           // Date pickers write day/month/year, like the rest of the app.
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
             DayFirstMaterialLocalizations.delegate,

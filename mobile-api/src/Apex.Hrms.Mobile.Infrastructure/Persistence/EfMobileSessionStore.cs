@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Apex.Hrms.Application.Notifications;
 using Apex.Hrms.Mobile.Application.Abstractions;
 using Apex.Hrms.Mobile.Domain.Sessions;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,7 @@ namespace Apex.Hrms.Mobile.Infrastructure.Persistence;
 internal sealed class EfMobileSessionStore(MobileDbContext context) : IMobileSessionStore
 {
     /// <summary>Distinguishes the mobile sessions from the other Identity tokens of the user (password reset ...).</summary>
-    public const string LoginProvider = "hrms-mobile";
+    public const string LoginProvider = MobileSessionTokens.LoginProvider;
 
     private const char Separator = '|';
 

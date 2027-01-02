@@ -45,6 +45,7 @@ internal sealed class MobileHost : IDisposable
                 services.AddSingleton<IAccountDirectory>(Accounts);
                 services.AddSingleton<IMobileEmployeeDirectory>(Lookup);
                 services.AddSingleton<IMobileSessionStore>(Sessions);
+                services.AddSingleton<Apex.Hrms.Application.Notifications.IPushDeviceStore>(PushDevices);
                 configure?.Invoke(services);
             });
         });
@@ -59,6 +60,8 @@ internal sealed class MobileHost : IDisposable
     public FakeEmployeeDirectory Lookup { get; } = new();
 
     public InMemoryMobileSessionStore Sessions { get; }
+
+    public InMemoryPushDeviceStore PushDevices { get; } = new();
 
     public IdentityUser Employee { get; }
 

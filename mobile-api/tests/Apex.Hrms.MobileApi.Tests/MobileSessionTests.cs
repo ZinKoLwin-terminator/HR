@@ -174,6 +174,38 @@ public sealed class MobileSessionTests
     }
 
     [Fact]
+    public async Task A_phone_registers_for_push_under_its_session_and_logout_forgets_it()
+    {
+        using var host = new MobileHost();
+        var login = await host.LoginAsync(deviceId: "device-a");
+        using var client = host.CreateClient(Access(login));
+
+        using var register = await client.PostAsJsonAsync("/api/v1/devices/register", new { deviceId = "somebody-else", platform = "android", pushToken = "token-1", appVersion = "1.0.0+1" });
+
+        Assert.Equal(HttpStatusCode.NoContent, register.StatusCode);
+        Assert.Equal("token-1", Assert.Single(host.PushDevices.Devices, device => device.Key == "device-a").Value.Token);
+
+        using var logout = await client.PostAsync("/api/v1/auth/logout", null);
+
+        Assert.Empty(host.PushDevices.Devices);
+    }
+
+    [Fact]
+    public async Task Push_registration_needs_a_sign_in_and_a_known_platform()
+    {
+        using var host = new MobileHost();
+        using var anonymous = host.CreateClient();
+        using var refused = await anonymous.PostAsJsonAsync("/api/v1/devices/register", new { platform = "android", pushToken = "token-1" });
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+
+        using var client = host.CreateClient(Access(await host.LoginAsync()));
+        using var invalid = await client.PostAsJsonAsync("/api/v1/devices/register", new { platform = "windows", pushToken = "" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Empty(host.PushDevices.Devices);
+    }
+
+    [Fact]
     public async Task Logout_on_one_device_leaves_the_other_devices_signed_in()
     {
         using var host = new MobileHost();

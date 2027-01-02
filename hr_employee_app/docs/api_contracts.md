@@ -688,8 +688,7 @@ Response `data`: `{ "profilePhotoUrl": "https://..." }`
 
 ## 8. Notifications
 
-> **Implemented**, except `POST /devices/register` (no push provider yet; the app never
-> calls it). The caller sees their own notifications and the broadcasts; the HRMS has one
+> **Implemented.** The caller sees their own notifications and the broadcasts; the HRMS has one
 > read flag per row, so reading a broadcast marks it read for everyone, and `readAt` is
 > always null. The HRMS keeps no type: it is worked out from the wording, route and icon
 > (`General` otherwise). `deepLink` is set only for something the app can open, for
@@ -742,8 +741,10 @@ Returns `204`.
 }
 ```
 
-Returns `204`. Called after login once a push provider is wired up. The app currently
-ships a **no-op** push service; see `core/services/push_notification_service.dart`.
+Returns `204`. Called whenever somebody is signed in and when Firebase rotates the token.
+`platform` is `android` or `ios` (any case). The device is the access token's, so `deviceId`
+and `appVersion` are ignored. Logout forgets the device. The push carries `title`, `body`,
+`notificationId` and, when the app can open it, `deepLink`.
 
 ---
 
@@ -754,7 +755,7 @@ ships a **no-op** push service; see `core/services/push_notification_service.dar
 3. Answered: geofencing is server-side, per branch (§4).
 4. Is `GET /payslips/{id}/pdf` a direct stream or a short-lived pre-signed URL?
 5. What is the maximum page size the API will honour?
-6. Which push provider — FCM, APNs direct, or Azure Notification Hubs?
+6. Answered: FCM (APNs through it). Earlier question: which push provider — FCM, APNs direct, or Azure Notification Hubs?
 7. Is multi-tenancy in play (does the client need to send a tenant header)?
 
 ---

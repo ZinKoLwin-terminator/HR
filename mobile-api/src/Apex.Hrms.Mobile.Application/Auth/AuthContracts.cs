@@ -26,6 +26,8 @@ public sealed record RefreshSessionCommand(string? RefreshToken, string? DeviceI
 
 public sealed record LogoutCommand(MobileCaller Caller);
 
+public sealed record RegisterPushDeviceCommand(MobileCaller Caller, string? Platform, string? PushToken);
+
 public sealed record GetMeQuery(MobileCaller Caller);
 
 public sealed record ForgotPasswordCommand(string? Email);

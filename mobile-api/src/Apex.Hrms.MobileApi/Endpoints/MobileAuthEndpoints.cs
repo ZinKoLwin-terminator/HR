@@ -58,11 +58,20 @@ internal static class MobileAuthEndpoints
                     : MobileResults.SessionEnded())
             .RequireRateLimiting(MobileAuthenticationSetup.RateLimitPolicy);
 
+        // The app also sends deviceId and appVersion: the device is taken from the access token, the version is not kept.
+        app.MapPost("/api/v1/devices/register", async (HttpContext http, RegisterDeviceRequest request, IUseCase<RegisterPushDeviceCommand, Done> register, CancellationToken cancellationToken) =>
+                MobileClaims.Read(http.User) is { } caller
+                    ? (await register.HandleAsync(new RegisterPushDeviceCommand(caller, request.Platform, request.PushToken), cancellationToken)).ToNoContent()
+                    : MobileResults.SessionEnded())
+            .WithTags("Notifications");
+
         return app;
     }
 
     /// <summary>The login body. <c>userName</c> is the employee code or the work email.</summary>
     internal sealed record LoginRequest(string? UserName, string? Password, string? DeviceId, string? DeviceName);
+
+    internal sealed record RegisterDeviceRequest(string? Platform, string? PushToken);
 
     internal sealed record ForgotPasswordRequest(string? Email);
 

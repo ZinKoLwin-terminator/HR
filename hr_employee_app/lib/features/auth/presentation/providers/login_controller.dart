@@ -55,10 +55,6 @@ class LoginController extends Notifier<SubmissionState> {
         // Promote to the session only once it has actually succeeded.
         final AuthController auth = ref.read(authControllerProvider.notifier);
         await auth.onSignedIn(user);
-
-        // Push registration must not delay the sign-in, and a failure to
-        // register must not fail it either.
-        auth.registerForPushNotifications().ignore();
         state = const SubmissionState.success();
         return true;
       },

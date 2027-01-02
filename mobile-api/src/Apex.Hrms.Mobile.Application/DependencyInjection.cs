@@ -38,6 +38,7 @@ public static class DependencyInjection
             .AddScoped<IUseCase<ChangePasswordCommand, Done>, ChangePasswordHandler>()
             .AddScoped<IUseCase<ForgotPasswordCommand, Done>, ForgotPasswordHandler>()
             .AddScoped<IUseCase<RequestPasswordResetCommand, MobilePasswordResetRequestedDto>, RequestPasswordResetHandler>()
+            .AddScoped<IUseCase<RegisterPushDeviceCommand, Done>, RegisterPushDeviceHandler>()
             .AddScoped<IMobileAccessValidator, MobileAccessValidator>();
 
     /// <summary>The employee's own records: dashboard, attendance, leave, payslips, profile and notifications.</summary>

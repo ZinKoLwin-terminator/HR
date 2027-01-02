@@ -14,6 +14,12 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
+// Push notifications: android/app/google-services.json (git-ignored; CI writes it from a secret). Without it the app is
+// built without push. The suffixed test build has no Firebase app of its own.
+if (file("google-services.json").exists() && System.getenv("HRMS_APP_ID_SUFFIX") == null) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.example.hr_employee_app"
     compileSdk = flutter.compileSdkVersion

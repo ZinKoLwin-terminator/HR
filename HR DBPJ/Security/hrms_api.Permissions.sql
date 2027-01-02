@@ -59,6 +59,8 @@ GO
 -- ---- Other app tables ---------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::[app].[Notification] TO [hrms_api];
 GO
+GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::[app].[PushDevice]   TO [hrms_api];
+GO
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::[app].[ImportBatch]  TO [hrms_api];
 GO
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::[app].[ImportIssue]  TO [hrms_api];

@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/config/app_config.dart';
+import 'package:hr_employee_app/core/platform/platform_info.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
+import 'package:hr_employee_app/core/services/firebase_push_notification_service.dart';
 import 'package:hr_employee_app/core/services/push_notification_service.dart';
+import 'package:hr_employee_app/core/utils/app_logger.dart';
 import 'package:hr_employee_app/features/notifications/data/datasources/notification_mock_datasource.dart';
 import 'package:hr_employee_app/features/notifications/data/datasources/notification_remote_datasource.dart';
 import 'package:hr_employee_app/features/notifications/data/repositories/notification_repository_impl.dart';
@@ -12,13 +15,15 @@ import 'package:hr_employee_app/features/notifications/domain/usecases/notificat
 
 /// The push provider.
 ///
-/// Currently a no-op — see [PushNotificationService] for why, and for the
-/// four steps to wire up a real provider. This is the only line that changes.
+/// Firebase on a phone; nothing with mock data or on another platform.
 final Provider<PushNotificationService> pushNotificationServiceProvider =
     Provider<PushNotificationService>((Ref ref) {
-      final PushNotificationService service = NoopPushNotificationService(
-        ref.watch(appLoggerProvider),
-      );
+      final AppLogger logger = ref.watch(appLoggerProvider);
+      final bool isPhone = PlatformInfo.isAndroid || PlatformInfo.isIOS;
+      final PushNotificationService service =
+          isPhone && !ref.watch(appConfigProvider).useMockData
+          ? FirebasePushNotificationService(logger)
+          : NoopPushNotificationService(logger);
       ref.onDispose(service.dispose);
       return service;
     });

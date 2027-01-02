@@ -12,6 +12,8 @@ CREATE TABLE [app].[Notification]
     [CreatedAtUtc]    datetime2(3)  NOT NULL CONSTRAINT [DF_Notification_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()),
     [IsRead]          bit           NOT NULL CONSTRAINT [DF_Notification_IsRead] DEFAULT (0),
     [ReadAtUtc]       datetime2(3)  NULL,
+    -- When the push dispatcher took the row; NULL until then.
+    [PushedAtUtc]     datetime2(3)  NULL,
     CONSTRAINT [PK_Notification] PRIMARY KEY CLUSTERED ([Id]),
     -- A user's notifications are removed with the user.
     CONSTRAINT [FK_Notification_AppUser_RecipientUserId] FOREIGN KEY ([RecipientUserId]) REFERENCES [sec].[AppUser] ([Id]) ON DELETE CASCADE,
@@ -22,3 +24,9 @@ GO
 CREATE NONCLUSTERED INDEX [IX_Notification_RecipientUserId_CreatedAtUtc]
     ON [app].[Notification] ([RecipientUserId], [CreatedAtUtc] DESC)
     INCLUDE ([IsRead]);
+
+GO
+
+-- The push dispatcher's queue. Not a filtered index: those break inserts from sessions with QUOTED_IDENTIFIER OFF (sqlcmd).
+CREATE NONCLUSTERED INDEX [IX_Notification_PushedAtUtc_CreatedAtUtc]
+    ON [app].[Notification] ([PushedAtUtc], [CreatedAtUtc]);

@@ -45,6 +45,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationStore, EfNotificationStore>();
         services.AddScoped<INotificationWriter, EfNotificationWriter>();
         services.AddScoped<INotificationRecipients, EfNotificationRecipients>();
+        services.AddScoped<IPushDeviceStore, EfPushDeviceStore>();
+        services.AddScoped<IPushOutbox, EfPushOutbox>();
         services.AddScoped<IDashboardSource, EfDashboardSource>();
         services.AddScoped<IReadModel, EfReadModel>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();

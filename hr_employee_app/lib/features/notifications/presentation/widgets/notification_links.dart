@@ -14,8 +14,12 @@ typedef NotificationDestination = ({
 /// Only the destinations the app actually has are handled; anything else
 /// returns null and the action is simply not offered, rather than taking the
 /// user somewhere that does not exist.
-NotificationDestination? notificationDestination(AppNotification notification) {
-  final String? link = notification.deepLink;
+NotificationDestination? notificationDestination(
+  AppNotification notification,
+) => destinationOfLink(notification.deepLink);
+
+/// The same, for a link on its own (a push carries no inbox row).
+NotificationDestination? destinationOfLink(String? link) {
   if (link == null || link.isEmpty) {
     return null;
   }

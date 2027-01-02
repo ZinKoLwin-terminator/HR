@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Apex.Hrms.Api.Tests" />
     <InternalsVisibleTo Include="Apex.Hrms.IntegrationTests" />
+    <PackageReference Include="FirebaseAdmin" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
     <ProjectReference Include="..\Apex.Hrms.Application\Apex.Hrms.Application.csproj" />

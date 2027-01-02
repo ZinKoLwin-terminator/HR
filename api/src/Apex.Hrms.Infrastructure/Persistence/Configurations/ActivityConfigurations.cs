@@ -26,6 +26,8 @@ internal sealed class ActivityLogEntryConfiguration : IEntityTypeConfiguration<A
 /// <summary>Maps app.Notification. The foreign key to sec.AppUser and the read CHECK stay in the SSDT project.</summary>
 internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 {
+    public const string PushedAtUtc = "PushedAtUtc";
+
     public void Configure(EntityTypeBuilder<Notification> builder)
     {
         builder.ToTable("Notification", "app");
@@ -40,6 +42,9 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.Property(notification => notification.CreatedAtUtc).HasColumnType("datetime2(3)");
         builder.Property(notification => notification.IsRead);
         builder.Property(notification => notification.ReadAtUtc).HasColumnType("datetime2(3)");
+        // Only the push dispatcher reads or writes it (see EfPushOutbox).
+        builder.Property<DateTime?>(NotificationConfiguration.PushedAtUtc).HasColumnType("datetime2(3)");
+        builder.HasIndex([PushedAtUtc, nameof(Notification.CreatedAtUtc)], "IX_Notification_PushedAtUtc_CreatedAtUtc");
         builder.HasIndex(notification => new { notification.RecipientUserId, notification.CreatedAtUtc })
             .IsDescending(false, true)
             .HasDatabaseName("IX_Notification_RecipientUserId_CreatedAtUtc");

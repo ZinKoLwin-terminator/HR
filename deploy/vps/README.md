@@ -169,3 +169,17 @@ powershell -ExecutionPolicy Bypass -File .\pull-backup.ps1 -Register  # နေ�
 - `/etc/hrms/*.env` ကို commit၊ chat၊ screenshot ထဲ မထည့်ပါနဲ့
 - SQL Server Express မှာ database တစ်ခုကို 10 GB အထိပဲ သုံးလို့ရပါတယ်
 - Mobile app (APK) က `.github/workflows/build-uat-apk.yml` ရဲ့ `API_BASE_URL` (`https://118-27-148-116.sslip.io/api/v1`) ကို ချိတ်ပါတယ်။ VPS ရဲ့ host (IP ဒါမှမဟုတ် domain) ပြောင်းမှပဲ အဲဒီ value ကို ပြောင်းရပါမယ်
+
+## Push notification (FCM)
+
+Web API က `app.Notification` ထဲ အသစ်ဝင်တာတွေကို ၁၅ စက္ကန့်တစ်ခါ ဖုန်းဆီ ပို့ပါတယ်။ Key မထည့်ထားရင် ပိတ်ထားပါတယ်။
+
+**အစဉ်အတိုင်း လုပ်ရပါမယ်။** Schema မ publish ဘဲ API အသစ် deploy လုပ်ရင် notification ပါတဲ့ လုပ်ဆောင်ချက်တွေ (grievance၊ announcement publish) error ဖြစ်ပါမယ်။
+
+1. **Schema publish** (`publish-schema.ps1`): `app.PushDevice` table၊ `app.Notification.PushedAtUtc` column။
+2. **Server key:** Firebase console → Project settings → Service accounts → Generate new private key။ File ကို VPS မှာ `/etc/hrms/firebase-push.json` အဖြစ်ထားပြီး `chown root:hrms`၊ `chmod 640` လုပ်ပါ။ Git၊ chat ထဲ မထည့်ပါနဲ့။
+3. `/etc/hrms/hrms.env` မှာ `Push__CredentialsFile=/etc/hrms/firebase-push.json` ထည့်ပါ။ Lock screen မှာ အကြောင်းအရာ မပြချင်ရင် `Push__HideContent=true` ပါ ထည့်ပါ။
+4. `uat_deploy` သို့ push (API၊ mobile API deploy)။
+5. **APK:** Firebase console မှ `google-services.json` ကို download လုပ်ပြီး base64 ပြောင်းကာ GitHub secret `GOOGLE_SERVICES_JSON_BASE64` ထည့်ပါ။ Local build အတွက် `hr_employee_app/android/app/google-services.json` (git-ignored)။
+
+**iOS (နောက်မှ):** server ဘက် ပြင်စရာမလိုပါ။ Apple Developer account၊ Firebase မှာ APNs key upload၊ `ios/Runner/GoogleService-Info.plist`၊ Xcode မှာ Push Notifications capability၊ Mac build လိုပါတယ်။
